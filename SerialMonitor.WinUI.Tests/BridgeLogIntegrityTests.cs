@@ -51,21 +51,26 @@ public sealed class BridgeLogIntegrityTests
     }
 
     [Theory]
-    [InlineData(RxEncodingMode.Utf8)]
-    [InlineData(RxEncodingMode.Cp949)]
-    public async Task TerminalIdleBoundary_PreservesIncompleteCharacterForNextGroup(RxEncodingMode encodingMode)
+    [InlineData(RxEncodingMode.Utf8, false)]
+    [InlineData(RxEncodingMode.Cp949, false)]
+    [InlineData(RxEncodingMode.Utf8, true)]
+    [InlineData(RxEncodingMode.Cp949, true)]
+    public async Task TerminalDisplayBoundary_PreservesIncompleteCharacterForNextGroup(
+        RxEncodingMode encodingMode, bool latencyBoundary)
     {
         var bytes = GetEncoding(encodingMode).GetBytes("가ERROR나");
-        await using var processor = new BridgeLogProcessor(TimeSpan.FromMilliseconds(10));
+        await using var processor = new BridgeLogProcessor(latencyBoundary
+            ? TimeSpan.FromSeconds(30) : TimeSpan.FromMilliseconds(10));
         Assert.True(processor.TryEnqueue(bytes[..1], RxDisplayMode.Terminal, encodingMode));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var first = await processor.Logs.ReadAsync(timeout.Token); // Wait for the actual idle flush.
+        var first = await processor.Logs.ReadAsync(timeout.Token); // Wait for the actual idle/latency flush.
         Assert.Equal(string.Empty, first.Text);
         Assert.Equal(0, processor.DecodeErrorCount);
 
         Assert.True(processor.TryEnqueue(bytes[1..], RxDisplayMode.Terminal, encodingMode));
+        var second = await processor.Logs.ReadAsync(timeout.Token);
         await processor.FlushAsync(timeout.Token);
-        var lines = new[] { first }.Concat(ReadAvailable(processor)).ToArray();
+        var lines = new[] { first, second }.Concat(ReadAvailable(processor)).ToArray();
 
         Assert.Equal("가ERROR나", string.Concat(lines.Select(line => line.Text)));
         Assert.Equal(bytes, lines.SelectMany(line => line.RawBytes ?? []).ToArray());

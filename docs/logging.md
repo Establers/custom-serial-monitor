@@ -137,8 +137,11 @@ entries.
 
 Bridge HEX logs keep a short on-screen preview but save the full byte sequence
 to live files and history exports. Bridge Terminal decoding preserves partial
-UTF-8/CP949 characters across idle and 64 KiB display groups. Stopping the bridge
-flushes accepted log data and delivers it to file/event queues before cleanup;
+UTF-8/CP949 characters across idle, 50 ms latency and 64 KiB display groups.
+Terminal and HEX bridge logs have a 50 ms grouping deadline, so continuous
+external input does not have to stop before logs are emitted. UI scheduling and
+queued rendering can add delay; this is not a serial packet boundary.
+Stopping the bridge flushes accepted log data and delivers it to file/event queues before cleanup;
 an incomplete trailing character uses the normal replacement policy at that
 stream end. Bounded-queue saturation is still counted and can drop bridge logs.
 

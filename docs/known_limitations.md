@@ -89,7 +89,10 @@ This file tracks current intentional limits and validation gaps.
   bridge-priority parser-drop counters must be checked. With Bridge OFF, the
   original awaited RX pipeline is used unchanged.
 - Virtual-to-device Terminal bridge logs group adjacent read chunks until a
-  short idle boundary so split multibyte characters and keywords remain intact.
+  short idle boundary, 50 ms grouping deadline, or 64 KiB size limit. Continuous
+  input therefore emits logs without waiting for idle. Multibyte decoding is
+  preserved across display groups; a keyword split across records is not
+  guaranteed to match as a single rule. These are display, not packet boundaries.
   Bridge log queue/drop/decode counters are reported separately; these logging
   conditions never change the forwarded bytes.
 - In HEX mode, device-to-virtual chunks inside the active HEX idle timeout are

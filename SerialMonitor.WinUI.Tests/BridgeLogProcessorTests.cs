@@ -189,8 +189,10 @@ public sealed class BridgeLogProcessorTests
         Assert.Equal(bytes, received.ToArray());
     }
 
-    [Fact]
-    public async Task HexMode_ContinuousTrickle_EmitsByMaximumLatency()
+    [Theory]
+    [InlineData(RxDisplayMode.Terminal)]
+    [InlineData(RxDisplayMode.Hex)]
+    public async Task ContinuousTrickle_EmitsByMaximumLatency(RxDisplayMode mode)
     {
         // Idle cannot flush within the read timeout; fewer than MaxHexLogBytes
         // also rules out a size flush, without timing the CI thread scheduler.
@@ -203,21 +205,29 @@ public sealed class BridgeLogProcessorTests
             {
                 Assert.True(processor.TryEnqueue(
                     new[] { (byte)value },
-                    RxDisplayMode.Hex,
+                    mode,
                     RxEncodingMode.Utf8));
                 await Task.Delay(10, timeout.Token);
             }
         }, timeout.Token);
 
+        LogLine first;
         try
         {
-            var first = await processor.Logs.ReadAsync(timeout.Token);
+            first = await processor.Logs.ReadAsync(timeout.Token);
             Assert.InRange(first.RawBytes!.Length, 1, byteCount);
         }
         finally
         {
             await producer;
         }
+
+        await processor.FlushAsync(timeout.Token);
+        var received = new List<byte>(first.RawBytes!);
+        while (processor.Logs.TryRead(out var line)) received.AddRange(line.RawBytes!);
+        Assert.Equal(Enumerable.Range(0, byteCount).Select(value => (byte)value), received);
+        Assert.Equal(0, processor.DroppedInputChunkCount);
+        Assert.Equal(0, processor.DroppedOutputLineCount);
     }
 
     [Fact]

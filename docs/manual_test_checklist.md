@@ -442,12 +442,17 @@ LAB 부하 생성은 RTU 시험을 끝낸 다음 별도 구간에서 실행한�
   disabled immediately on the Waiting transition and remain disabled through
   Sending, without waiting for the footer status refresh timer.
 - [ ] Split one HEX rule pattern at every byte boundary across consecutive
-  writes on COM5 and confirm the TxOnly/Both rule fires once for each logical
+  writes on COM5 and confirm the RxOnly/Both rule fires once for each logical
   idle group while the bytes reaching the device remain unchanged.
 - [ ] Send HEX continuously without a 25 ms idle gap and confirm display records
   appear within 50 ms or 256 bytes, each `RawBytes` payload is at most 256 bytes,
   and a pattern split across two display records does not match Event, Highlight,
   or View filter rules.
+- [ ] Send Terminal text continuously without a 25 ms idle gap and confirm logs
+  appear while transmission is still running, without waiting for 64 KiB.
+  Grouping has a 50 ms deadline (UI scheduling/rendering adds latency). Repeat
+  after an idle pause and with UTF-8/CP949 characters split across groups.
+- [ ] Send once without CR/LF and confirm it appears; device echo is not required.
 - [ ] Stop the bridge while a COM5 read is completing and confirm normal stop
   does not increase virtual-to-device drop/overflow counters or set a fault.
 - [ ] Confirm command sequences cannot start while Bridge is ON.

@@ -15,7 +15,7 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
     internal const int MaxHexLogBytes = 256;
     private const int HexPreviewBytes = 64;
     private static readonly TimeSpan DefaultLogIdleTimeout = TimeSpan.FromMilliseconds(25);
-    private static readonly TimeSpan MaxHexLogLatency = TimeSpan.FromMilliseconds(50);
+    private static readonly TimeSpan MaxLogLatency = TimeSpan.FromMilliseconds(50);
     private static readonly TimeSpan FlushTimeout = TimeSpan.FromSeconds(5);
 
     private readonly Channel<BridgeLogChunk> _input;
@@ -206,9 +206,10 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
                 }
 
                 var inputReady = _input.Reader.WaitToReadAsync(cancellationToken).AsTask();
-                var flushDelay = pendingHex is null
-                    ? _logIdleTimeout
-                    : Min(_logIdleTimeout, pendingHex.RemainingLatency(MaxHexLogLatency));
+                var remainingLatency = pendingHex?.RemainingLatency(MaxLogLatency)
+                    ?? pendingTerminal?.RemainingLatency(MaxLogLatency)
+                    ?? _logIdleTimeout;
+                var flushDelay = Min(_logIdleTimeout, remainingLatency);
                 var idle = Task.Delay(flushDelay, cancellationToken);
                 if (await Task.WhenAny(inputReady, idle) == idle)
                 {
@@ -314,6 +315,12 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
 
             var count = Math.Min(available, chunk.Bytes.Length - offset);
             var segment = chunk.Bytes.AsSpan(offset, count);
+            // The decoder survives display flushes, but each nonempty group gets
+            // its own deadline so continuous Terminal RX cannot wait for 64 KiB.
+            if (terminal.RawBytes.Count == 0)
+            {
+                terminal.StartedTimestamp = Stopwatch.GetTimestamp();
+            }
             terminal.RawBytes.AddRange(segment.ToArray());
             var decoded = terminal.Decoder.Decode(segment, flush: false);
             terminal.Text.Append(decoded.Text);
@@ -384,7 +391,7 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
             group.RawBytes.ToArray(),
             displayText: displayText,
             contentMode: LogRuleMatchMode.Terminal));
-        // Idle/size limits delimit display records, not the encoded byte stream.
+        // Idle/size/latency limits delimit display records, not the encoded byte stream.
         group.RawBytes.Clear();
         group.Text.Clear();
     }
@@ -516,6 +523,15 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         public List<byte> RawBytes { get; } = new();
 
         public StringBuilder Text { get; } = new();
+
+        public long StartedTimestamp { get; set; }
+
+        public TimeSpan RemainingLatency(TimeSpan maximumLatency)
+        {
+            if (RawBytes.Count == 0) return maximumLatency;
+            var remaining = maximumLatency - Stopwatch.GetElapsedTime(StartedTimestamp);
+            return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
+        }
     }
 
     private sealed class HexGroup
