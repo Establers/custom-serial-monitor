@@ -36,7 +36,7 @@ public sealed partial class MainViewModel
             }
             catch (InvalidOperationException ex) { SetStatus(ex.Message); return false; }
         };
-        _serialService.SetTransmitMode(SerialTransmitMode.Observe);
+        _serialService.SetTransmitMode(SerialTransmitMode.Normal);
         var lastRole = Protocol.SelectedViewIndex;
         Protocol.PropertyChanged += (_, args) =>
         {

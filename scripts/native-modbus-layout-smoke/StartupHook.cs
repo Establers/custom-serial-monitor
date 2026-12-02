@@ -71,8 +71,8 @@ public static partial class StartupHook
         var analyzerEnabled = StartupProperty<bool>(analyzer, "Enabled");
         var modbusBusy = StartupProperty<bool>(monitor, "IsBusy");
         var writtenByteCount = StartupProperty<long>(serial, "WrittenByteCount");
-        var passed = !connected && selectedViewIndex == 1 && selectedProtocolIndex == 1 &&
-            !isRegisterMonitorSelected && analyzerEnabled && !modbusBusy && writtenByteCount == 0;
+        var passed = !connected && selectedViewIndex == 0 && selectedProtocolIndex == 0 &&
+            !isRegisterMonitorSelected && !analyzerEnabled && !modbusBusy && writtenByteCount == 0;
         Startup = new
         {
             passed, connected, selectedViewIndex, selectedProtocolIndex, isRegisterMonitorSelected,
@@ -81,7 +81,7 @@ public static partial class StartupHook
             packetViewLabel = P(protocol, "ModbusPacketViewLabel")
         };
         if (!passed)
-            throw new InvalidOperationException("Application startup must select the Modbus observation view with passive analysis enabled, no active Modbus operation and zero written serial bytes.");
+            throw new InvalidOperationException("Application startup must select the disabled protocol view with analysis off, no active Modbus operation and zero written serial bytes.");
     }
     public static void Initialize() => _ = Task.Run(async () =>
     {
@@ -1058,9 +1058,18 @@ public static partial class StartupHook
                 if (string.IsNullOrEmpty(filter) || filter == "packet-details")
                 {
                     var packetModel = P(startupModel, "Protocol")!;
-                    S(packetModel, "SelectedViewIndex", 1);
+                    S(packetModel, "SelectedViewIndex", 0);
                     var packetView = New("SerialMonitor.WinUI.Views.ProtocolView");
-                    await View(packetView, "details-collapsed" + suffix, packetModel);
+                    await View(packetView, "protocol-disabled" + suffix, packetModel);
+                    var selector = Field(packetView, "PresentationSelector");
+                    var analyzer = P(packetModel, "Analyzer")!;
+                    if (P(selector, "SelectedIndex") is not 0 || P(analyzer, "Enabled") is not false)
+                        Issue("protocol selector must show the disabled option with analysis off");
+                    S(selector, "SelectedIndex", 1);
+                    await Settle(packetView);
+                    if (P(packetModel, "SelectedViewIndex") is not 1 || P(analyzer, "Enabled") is not true)
+                        Issue("selecting Modbus communication monitoring must enable analysis");
+                    await Probe(packetView, "details-collapsed" + suffix);
                     S(packetModel, "SelectedFrame", New("SerialMonitor.WinUI.ViewModels.ProtocolFrameRow", ResponseFrame()));
                     var rawDetails = Field(packetView, "RawDetailsExpander");
                     foreach (var expanded in new[] { false, true, false })
@@ -1079,6 +1088,9 @@ public static partial class StartupHook
                         Results.Add(new { name = "packet-details-geometry" + suffix, expanded, height, chevronWidth, chevronHeight });
                         Save();
                     }
+                    S(selector, "SelectedIndex", 0);
+                    if (P(packetModel, "SelectedViewIndex") is not 0 || P(analyzer, "Enabled") is not false)
+                        Issue("selecting the disabled option must turn analysis off");
                     if (filter == "packet-details") continue;
                 }
                 if (string.IsNullOrEmpty(filter) || defaultViewName.Contains(filter, StringComparison.OrdinalIgnoreCase))
