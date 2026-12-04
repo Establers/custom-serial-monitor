@@ -43,6 +43,7 @@ try {
         'return-bundled-50' = @('true', '0.5', 'serialmonitor-background-bundled.local')
         'disabled' = @('false', '0.5', '')
         'alignment-initial' = @('true', '1', 'serialmonitor-background-bundled.local')
+        'alignment-reenabled' = @('true', '1', 'serialmonitor-background-bundled.local')
         'alignment-narrow' = @('true', '1', 'serialmonitor-background-bundled.local')
         'alignment-wide' = @('true', '1', 'serialmonitor-background-bundled.local')
         'alignment-collapsed' = @('true', '1', 'serialmonitor-background-bundled.local')

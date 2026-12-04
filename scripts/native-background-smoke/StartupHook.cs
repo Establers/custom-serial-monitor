@@ -249,6 +249,9 @@ public static class StartupHook
             vm.GetType().GetProperty("CuteBackgroundOpacity")!.SetValue(vm, 1.0);
             vm.GetType().GetProperty("XtermBackgroundTransparencyPercent")!.SetValue(vm, 0);
             await SnapshotAsync(core, window, vm, "alignment-initial", alignment: true);
+            vm.GetType().GetProperty("CuteBackgroundMode")!.SetValue(vm, false);
+            vm.GetType().GetProperty("CuteBackgroundMode")!.SetValue(vm, true);
+            await SnapshotAsync(core, window, vm, "alignment-reenabled", alignment: true);
             var appWindow = window.GetType().GetProperty("AppWindow")!.GetValue(window)!;
             appWindow.GetType().GetMethod("Resize")!.Invoke(appWindow, [new SizeInt32(1000, 820)]);
             await SnapshotAsync(core, window, vm, "alignment-narrow", alignment: true);

@@ -2427,11 +2427,13 @@ public sealed partial class MainWindow : Window
 
     private XtermBackgroundLayout? GetXtermBackgroundLayout()
     {
-        if (!CuteBackgroundImage.IsLoaded || !XtermLogWebView.IsLoaded ||
-            CuteBackgroundImage.ActualWidth <= 0 || CuteBackgroundImage.ActualHeight <= 0 ||
+        if (_lastAppliedBackgroundImageLayout is not { } layout ||
+            !CuteBackgroundCanvas.IsLoaded || !XtermLogWebView.IsLoaded ||
             XtermLogWebView.ActualWidth <= 0 || XtermLogWebView.ActualHeight <= 0) return null;
-        var bounds = CuteBackgroundImage.TransformToVisual(XtermLogWebView).TransformBounds(
-            new Windows.Foundation.Rect(0, 0, CuteBackgroundImage.ActualWidth, CuteBackgroundImage.ActualHeight));
+        // The image's arranged offset can still belong to the previous source.
+        // Map the same canvas rectangle that positions the native image.
+        var bounds = CuteBackgroundCanvas.TransformToVisual(XtermLogWebView).TransformBounds(
+            new Windows.Foundation.Rect(layout.Left, layout.Top, layout.Width, layout.Height));
         return new XtermBackgroundLayout(
             Math.Round(bounds.X / XtermLogWebView.ActualWidth, 6),
             Math.Round(bounds.Y / XtermLogWebView.ActualHeight, 6),
@@ -2439,7 +2441,9 @@ public sealed partial class MainWindow : Window
             Math.Round(bounds.Height / XtermLogWebView.ActualHeight, 6));
     }
 
-    private void BackgroundLayout_Updated(object? sender, object args)
+    private void BackgroundLayout_Updated(object? sender, object args) => QueueXtermBackgroundLayoutSync();
+
+    private void QueueXtermBackgroundLayoutSync()
     {
         if (!_isXtermReady || IsClosingOrClosed || !_viewModel.CuteBackgroundMode) return;
         try
@@ -2620,6 +2624,7 @@ public sealed partial class MainWindow : Window
                 if (CuteBackgroundImage.Source is not null)
                 {
                     CuteBackgroundImage.Source = null;
+                    UpdateCuteBackgroundLayout();
                 }
 
                 _cachedCuteBackgroundPath = null;

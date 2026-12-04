@@ -23,11 +23,11 @@ public sealed partial class MainWindow
             source?.PixelWidth ?? 0, source?.PixelHeight ?? 0, _viewModel.BackgroundPosition);
         if (layout == _lastAppliedBackgroundImageLayout) return;
         _lastAppliedBackgroundImageLayout = layout;
+        _lastObservedBackgroundLayout = null;
         Canvas.SetLeft(CuteBackgroundImage, layout?.Left ?? 0);
         Canvas.SetTop(CuteBackgroundImage, layout?.Top ?? 0);
         CuteBackgroundImage.Width = layout?.Width ?? 0;
         CuteBackgroundImage.Height = layout?.Height ?? 0;
-        // LayoutUpdated sends the final arranged rectangle to xterm through
-        // the existing coalesced update path, without reloading either image.
+        QueueXtermBackgroundLayoutSync();
     }
 }
