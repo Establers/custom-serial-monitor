@@ -36,6 +36,7 @@ public sealed class BackgroundProfileTests : IDisposable
 
     [Theory]
     [InlineData(".jpg", true)]
+    [InlineData(".GIF", true)]
     [InlineData(".png", true)]
     [InlineData(".png", false)]
     public async Task CustomImage_PreservesOwnedCopyAndModeAcrossRestart(string extension, bool enabled)

@@ -120,12 +120,37 @@ public static class StartupHook
         return error / samples;
     }
 
+    private static async Task<string> CaptureWebViewAsync(object core, string parameters)
+    {
+        var result = await ((IAsyncOperation<string>)core.GetType().GetMethod("CallDevToolsProtocolMethodAsync")!
+            .Invoke(core, ["Page.captureScreenshot", parameters])!).AsTask();
+        using var json = JsonDocument.Parse(result);
+        return json.RootElement.GetProperty("data").GetString()!;
+    }
+
+    private static async Task VerifyGifPlaybackAsync(object core, object window)
+    {
+        var image = Field(window, "CuteBackgroundImage");
+        var bitmap = image.GetType().GetProperty("Source")!.GetValue(image)!;
+        if (!(bool)bitmap.GetType().GetProperty("IsPlaying")!.GetValue(bitmap)!)
+            throw new InvalidOperationException("The native GIF is not playing.");
+
+        // Sample an empty spot below the retained log line, away from the cursor.
+        const string clip = """{"format":"png","clip":{"x":40,"y":50,"width":1,"height":1,"scale":1}}""";
+        var first = await CaptureWebViewAsync(core, clip);
+        for (var attempt = 0; attempt < 15; attempt++)
+        {
+            await Task.Delay(90);
+            if (await CaptureWebViewAsync(core, clip) != first) return;
+        }
+        throw new InvalidOperationException("The xterm GIF stayed on one frame.");
+    }
+
     private static async Task SnapshotAsync(object core, object window, object vm, string name, bool alignment = false)
     {
         await Task.Delay(1200);
         var state = await Script(core, "JSON.stringify({source:document.getElementById('terminalBackground').src,loaded:document.getElementById('terminalBackground').naturalWidth,visible:document.documentElement.dataset.terminalBackground,opacity:getComputedStyle(document.getElementById('terminalBackground')).opacity,theme:terminal.options.theme.background,text:terminal.buffer.active.getLine(0).translateToString(true),imageBounds:document.getElementById('terminalBackground').getBoundingClientRect().toJSON()})");
-        var screenshot = await ((IAsyncOperation<string>)core.GetType().GetMethod("CallDevToolsProtocolMethodAsync")!.Invoke(core, ["Page.captureScreenshot", "{\"format\":\"png\"}"])!).AsTask();
-        var bytes = Convert.FromBase64String(JsonDocument.Parse(screenshot).RootElement.GetProperty("data").GetString()!);
+        var bytes = Convert.FromBase64String(await CaptureWebViewAsync(core, """{"format":"png"}"""));
         await File.WriteAllBytesAsync(Output + "." + name + ".png", bytes);
         double? alignmentError = alignment ? await MeasureAlignmentAsync(window, bytes) : null;
         var picker = Field(window, "BackgroundAnchorPicker");
@@ -213,6 +238,7 @@ public static class StartupHook
                 await SnapshotAsync(core, window, vm, "custom-100");
                 vm.GetType().GetProperty("XtermBackgroundTransparencyPercent")!.SetValue(vm, 0);
                 await SnapshotAsync(core, window, vm, "custom-0");
+                await VerifyGifPlaybackAsync(core, window);
                 vm.GetType().GetProperty("CuteBackgroundImagePath")!.SetValue(vm, "");
                 vm.GetType().GetProperty("XtermBackgroundTransparencyPercent")!.SetValue(vm, 50);
                 await SnapshotAsync(core, window, vm, "return-bundled-50");

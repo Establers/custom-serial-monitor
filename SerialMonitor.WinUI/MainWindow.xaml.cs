@@ -2615,17 +2615,6 @@ public sealed partial class MainWindow : Window
             _lastAppliedCuteBackgroundSource = source;
             _lastAppliedCuteBackgroundOpacity = opacity;
 
-            if (!enabled)
-            {
-                _viewModel.RecordCuteBackgroundApplyResult(
-                    fileExists: false,
-                    loaded: false,
-                    error: null,
-                    source: source,
-                    bundledPath: bundledPath);
-                return;
-            }
-
             if (string.IsNullOrWhiteSpace(resolvedPath))
             {
                 if (CuteBackgroundImage.Source is not null)
@@ -4650,10 +4639,8 @@ public sealed partial class MainWindow : Window
             {
                 SuggestedStartLocation = PickerLocationId.PicturesLibrary
             };
-            picker.FileTypeFilter.Add(".png");
-            picker.FileTypeFilter.Add(".jpg");
-            picker.FileTypeFilter.Add(".jpeg");
-            picker.FileTypeFilter.Add(".webp");
+            foreach (var extension in BackgroundImageStore.Extensions)
+                picker.FileTypeFilter.Add(extension);
 
             var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
             WinRT.Interop.InitializeWithWindow.Initialize(picker, windowHandle);

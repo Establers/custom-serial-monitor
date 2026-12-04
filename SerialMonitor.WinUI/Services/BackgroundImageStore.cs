@@ -5,7 +5,7 @@ namespace SerialMonitor.WinUI.Services;
 public sealed class BackgroundImageStore : IBackgroundImageStore
 {
     public const long MaxImageBytes = 20L * 1024 * 1024;
-    private static readonly string[] Extensions = [".png", ".jpg", ".jpeg", ".webp"];
+    internal static IReadOnlyList<string> Extensions { get; } = Array.AsReadOnly(new[] { ".png", ".jpg", ".jpeg", ".webp", ".gif" });
 
     public bool IsStoredImage(string profilePath, int presetNumber, string imagePath)
     {
@@ -18,7 +18,7 @@ public sealed class BackgroundImageStore : IBackgroundImageStore
     {
         var extension = Path.GetExtension(sourcePath).ToLowerInvariant();
         if (!Extensions.Contains(extension))
-            throw new InvalidDataException("Choose a PNG, JPG, JPEG or WebP background image.");
+            throw new InvalidDataException("Choose a PNG, JPG, JPEG, WebP or GIF background image.");
 
         var destination = GetImagePath(profilePath, presetNumber, extension);
         cancellationToken.ThrowIfCancellationRequested();

@@ -18,9 +18,10 @@ dotnet build $project -c Release --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Native startup hook build failed.' }
 $hook = Join-Path $PSScriptRoot 'native-background-smoke/bin/Release/net8.0-windows10.0.19041.0/NativeBackgroundHook.dll'
 $result = Join-Path $output 'result.txt'
-$source = Join-Path $output 'source.png'
-$fixture = Join-Path ($profile + '.backgrounds') ('native-background-smoke-' + [guid]::NewGuid().ToString('N') + ' 한글 #.png')
-[IO.File]::WriteAllBytes($source, [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAJUlEQVR4AYXBAQEAIAyAMKSF/UxsId9AtrXPfXxIkCBBggQJEgZigwJeitSBCAAAAABJRU5ErkJggg=='))
+$source = Join-Path $output 'source.gif'
+$fixture = Join-Path ($profile + '.backgrounds') ('native-background-smoke-' + [guid]::NewGuid().ToString('N') + ' 한글 #.gif')
+# One solid pixel alternates between black and white every 250 ms.
+[IO.File]::WriteAllBytes($source, [Convert]::FromBase64String('R0lGODlhAQABAIAAAAAAAP///yH/C05FVFNDQVBFMi4wAwEAAAAh+QQEGQAAACwAAAAAAQABAAACAkQBACH5BAQZAAAALAAAAAABAAEAAAICTAEAOw=='))
 $start = [Diagnostics.ProcessStartInfo]::new($app)
 $start.UseShellExecute = $false
 $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
