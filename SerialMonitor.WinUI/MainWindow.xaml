@@ -3383,7 +3383,7 @@
                                                     Style="{StaticResource FormActionButtonStyle}"
                                                     Click="BrowseCuteBackgroundImage_Click"
                                                     IsEnabled="{Binding CanEditBackgroundPresets}"
-                                                    infra:AppToolTipService.ToolTip="Choose a PNG, JPG, JPEG, WebP or GIF image (up to 20 MB) for this preset. Animated GIFs play automatically. A copy is saved with the profile." />
+                                                    infra:AppToolTipService.ToolTip="Choose a PNG, JPG, JPEG, WebP or GIF image (up to 50 MB) for this preset. Animated GIFs play automatically. A copy is saved with the profile." />
                                             <Button x:Uid="StaticUi180"
                                                     Grid.Column="3"
                                                     Style="{StaticResource FormActionButtonStyle}"

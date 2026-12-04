@@ -4,7 +4,7 @@ namespace SerialMonitor.WinUI.Services;
 // bound storage to five images per supported extension, even after replacements.
 public sealed class BackgroundImageStore : IBackgroundImageStore
 {
-    public const long MaxImageBytes = 20L * 1024 * 1024;
+    public const long MaxImageBytes = 50L * 1024 * 1024;
     internal static IReadOnlyList<string> Extensions { get; } = Array.AsReadOnly(new[] { ".png", ".jpg", ".jpeg", ".webp", ".gif" });
 
     public bool IsStoredImage(string profilePath, int presetNumber, string imagePath)
@@ -27,7 +27,7 @@ public sealed class BackgroundImageStore : IBackgroundImageStore
         await using var source = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read,
             64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
         if (source.Length is <= 0 or > MaxImageBytes)
-            throw new InvalidDataException("Background images must be between 1 byte and 20 MB.");
+            throw new InvalidDataException("Background images must be between 1 byte and 50 MB.");
 
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -43,7 +43,7 @@ public sealed class BackgroundImageStore : IBackgroundImageStore
                 while ((count = await source.ReadAsync(buffer, cancellationToken)) != 0)
                 {
                     copied += count;
-                    if (copied > MaxImageBytes) throw new InvalidDataException("Background images must not exceed 20 MB.");
+                    if (copied > MaxImageBytes) throw new InvalidDataException("Background images must not exceed 50 MB.");
                     await target.WriteAsync(buffer.AsMemory(0, count), cancellationToken);
                 }
                 if (copied == 0) throw new InvalidDataException("The background image is empty.");

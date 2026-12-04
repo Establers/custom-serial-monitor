@@ -496,7 +496,7 @@
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi179.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Choose a PNG, JPG, JPEG, WebP or GIF image (up to 20 MB) for this preset. Animated GIFs play automatically. A copy is saved with the profile.</value>
+    <value>Choose a PNG, JPG, JPEG, WebP or GIF image (up to 50 MB) for this preset. Animated GIFs play automatically. A copy is saved with the profile.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi180.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
