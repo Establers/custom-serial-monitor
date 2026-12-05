@@ -10933,15 +10933,22 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         Interlocked.Increment(ref _xtermBackpressureFullRerenderDeferredCount);
     }
 
-    private Task ClearScreenAsync()
+    private async Task ClearScreenAsync()
     {
+        const long collectionThresholdBytes = 16 * 1024 * 1024;
+        var historyBytes = Log.RetainedMemoryBytes + Log.VisibleCharacterCount * sizeof(char);
         ClearVisibleLogState();
         if (IsHexRxViewSelected)
         {
             RestartSerialBusUtilizationMeasurement("visible log cleared");
         }
         SetFooter(CreateFooterStatus());
-        return Task.CompletedTask;
+        // Idle RX may leave a large discarded history in generation 2 until
+        // the next allocation burst. Request a background GC on explicit clear.
+        if (historyBytes >= collectionThresholdBytes)
+        {
+            await Task.Run(() => GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: false, compacting: false));
+        }
     }
 
     private void ClearVisibleLogState()

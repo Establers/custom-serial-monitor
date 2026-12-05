@@ -697,9 +697,7 @@ public sealed partial class LogViewModel : ViewModelBase
         _retainedMemoryBytes = 0;
         _retainedVisibleLineContributions.Clear();
         _visibleLines.Clear();
-        _retainedLines.TrimExcess();
-        _retainedVisibleLineContributions.TrimExcess();
-        _visibleLines.TrimExcess();
+        TrimScreenStorageCapacity();
         _lastVisibleLine = null;
         _visibleCharacterCount = 0;
         _partialRxVisualLineActive = false;

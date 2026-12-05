@@ -1258,6 +1258,7 @@
     }
 
     function hideContextMenu() {
+      contextMenuSelection = '';
       contextMenu.style.display = 'none';
       contextMenu.setAttribute('aria-hidden', 'true');
     }
@@ -1685,6 +1686,7 @@
 
     window.serialMonitorClear = function () {
       navigationReplacing = false;
+      hideContextMenu();
       hideHexSelectionHint();
       pointerSelectionGesture = false;
       appendQueue.length = 0;
@@ -2611,8 +2613,8 @@
         // terminal.write callback cannot perform one final stale scroll.
         window.serialMonitorSetAutoScrollEnabled(!autoScrollEnabled);
       }
-      hideContextMenu();
       postContextMenuAction(action);
+      hideContextMenu();
     });
 
     document.addEventListener('pointerdown', event => {

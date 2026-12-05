@@ -54,7 +54,8 @@ const { chromium } = require('playwright');
           hasSelectedText: Object.hasOwn(message, 'selectedText'), jsonChars: JSON.stringify(message).length });
       }
       terminal.getSelection = getSelection;
-      return { original, copied, disabledWithoutSelection, otherActions, autoScrollEnabled };
+      return { original, copied, disabledWithoutSelection, otherActions, autoScrollEnabled,
+        retainedSelectionLength: contextMenuSelection.length };
     });
     assert.ok(result.original.includes('한글'));
     for (const [index, action] of ['copy', 'searchSelected'].entries()) {
@@ -67,6 +68,7 @@ const { chromium } = require('playwright');
       assert.ok(message.jsonChars < 200, message.action);
     }
     assert.equal(result.autoScrollEnabled, false);
+    assert.equal(result.retainedSelectionLength, 0);
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ ...result, errors }, null, 2));
   } finally { await browser.close(); }

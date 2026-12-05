@@ -48,6 +48,31 @@ const { chromium } = require('playwright');
     await page.setViewportSize({ width: 800, height: 600 });
     await page.waitForTimeout(500);
     await page.evaluate(() => { terminal.clearSelection(); terminal.scrollToBottom(); });
+    await page.evaluate(() => {
+      compactScrollback.compact(Infinity, Infinity);
+      const lines = terminal._core._bufferService.buffers.normal.lines;
+      const row = lines.get(10);
+      row.translateToString(true); // Populate the decoded row cache.
+      window.beforeClear = { lines: new WeakRef(lines), row: new WeakRef(row) };
+      window.serialMonitorClear();
+    });
+    // Collect in a separate browser task, with no further writes or resize.
+    const devtools = await page.context().newCDPSession(page);
+    await devtools.send('HeapProfiler.collectGarbage');
+    const cleared = await page.evaluate(() => ({
+      keepsOldBuffer: !!window.beforeClear.lines.deref(),
+      keepsCachedRow: !!window.beforeClear.row.deref(),
+      retainedIds: getParsedLogLineIdCount()
+    }));
+    assert.deepEqual(cleared, { keepsOldBuffer: false, keepsCachedRow: false, retainedIds: 0 });
+    const nextLine = await page.evaluate(async () => {
+      window.serialMonitorAppendLog('\x1b]777;110001\x07after clear\r\n', true, 111);
+      while (window.serialMonitorGetAppendQueueState().writing || window.serialMonitorGetAppendQueueState().queueLength) {
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      return terminal.buffer.active.getLine(0).translateToString(true);
+    });
+    assert.equal(nextLine, 'after clear');
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ ...result, errors }, null, 2));
   } finally {

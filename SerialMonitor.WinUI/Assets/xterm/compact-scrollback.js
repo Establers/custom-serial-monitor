@@ -167,6 +167,7 @@
 
     function track(lines) {
       for (const subscription of subscriptions) subscription.dispose();
+      cache.clear();
       trackedLines = lines;
       scanned = 0;
       subscriptions = [
@@ -207,12 +208,18 @@
       }
     }
 
+    // Reset replaces the normal buffer even when RX is idle. Detach the old
+    // row list and its decoded cells without waiting for another write/resize.
+    const bufferSubscription = buffers.onBufferActivate(() => {
+      if (trackedLines !== buffers.normal.lines) track(buffers.normal.lines);
+    });
     const resizeSubscription = terminal.onResize(() => { scanned = 0; compact(); });
     return {
       compact,
       dispose() {
         disposed = true;
         if (timer !== null) clearTimeout(timer);
+        bufferSubscription.dispose();
         resizeSubscription.dispose();
         for (const subscription of subscriptions) subscription.dispose();
         // Keep rows readable if the owner disposes the adapter before xterm.
