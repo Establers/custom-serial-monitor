@@ -19,6 +19,7 @@ public sealed class LogPipeline : ILogPipeline
     // Worker-owned state, bounded by the encoding's incomplete-character buffer.
     // A UI partial flush is not an encoding boundary.
     private StreamingEncodingDecoder? _terminalDecoder;
+    private DateTimeOffset? _terminalReceivedAt;
     private readonly LineParser _lineParser;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly object _displayConfigurationGate = new();
@@ -157,6 +158,7 @@ public sealed class LogPipeline : ILogPipeline
         {
             await StopCurrentPipelineAsync(CancellationToken.None);
             _terminalDecoder = null;
+            _terminalReceivedAt = null;
             _lineParser.Clear();
             _nextRxStreamOffset = 0;
             _hexPendingBytes.Clear();
@@ -493,7 +495,7 @@ public sealed class LogPipeline : ILogPipeline
             }
             else
             {
-                await FlushPartialRxAsync(settings, cancellationToken);
+                await FlushPartialRxAsync(settings, cancellationToken, endOfStream: true);
                 await FlushTerminalDecoderTailAsync(settings, cancellationToken);
             }
         }
@@ -589,10 +591,8 @@ public sealed class LogPipeline : ILogPipeline
             }
 
             if (Volatile.Read(ref _hexGroupOpen) == 0) _hexGroupReceivedAt = chunk.ReceivedAt;
-            _hexPendingBytes.AddRange(bytes);
             Interlocked.Add(ref _processedRxByteCount, bytes.Length);
             Interlocked.Add(ref _hexAcceptedByteCount, bytes.Length);
-            Volatile.Write(ref _hexPendingByteCount, _hexPendingBytes.Count);
             Interlocked.Add(ref _hexCurrentGroupByteCount, bytes.Length);
             Volatile.Write(ref _hexGroupOpen, 1);
             RecordRxChunk(
@@ -603,9 +603,15 @@ public sealed class LogPipeline : ILogPipeline
 
             // This is only a bounded-memory transport segment. No newline is
             // emitted here, so segments still appear as one HEX packet line.
-            if (_hexPendingBytes.Count >= HexStreamingSegmentBytes)
+            var remaining = bytes.AsMemory();
+            while (!remaining.IsEmpty)
             {
-                await FlushHexSegmentAsync(settings, cancellationToken);
+                var length = Math.Min(remaining.Length, ReceivedByteChunk.MaxParserChunkBytes);
+                _hexPendingBytes.AddRange(remaining.Span[..length]);
+                remaining = remaining[length..];
+                Volatile.Write(ref _hexPendingByteCount, _hexPendingBytes.Count);
+                if (_hexPendingBytes.Count >= HexStreamingSegmentBytes)
+                    await FlushHexSegmentAsync(settings, cancellationToken);
             }
 
             if (chunk.EndsAtNativeIdleBoundary)
@@ -685,7 +691,7 @@ public sealed class LogPipeline : ILogPipeline
         CancellationToken cancellationToken)
     {
         var hadPendingPartialTerminator = _lineParser.HasPendingPartialTerminator;
-        var flushedPartial = await FlushPartialRxAsync(settings, cancellationToken);
+        var flushedPartial = await FlushPartialRxAsync(settings, cancellationToken, endOfStream: true);
         var flushedDecoderTail = await FlushTerminalDecoderTailAsync(settings, cancellationToken);
         _lineParser.Clear();
         if (!flushedPartial && !hadPendingPartialTerminator && !flushedDecoderTail)
@@ -695,7 +701,7 @@ public sealed class LogPipeline : ILogPipeline
         }
 
         var sequenceNumber = Interlocked.Increment(ref _sequenceNumber);
-        await _logs.Writer.WriteAsync(LogLine.RxStreamBoundary(sequenceNumber), cancellationToken);
+        await _logs.Writer.WriteAsync(LogLine.RxStreamBoundary(sequenceNumber, _terminalReceivedAt), cancellationToken);
         RecordPartialBufferLength();
     }
 
@@ -707,7 +713,7 @@ public sealed class LogPipeline : ILogPipeline
         while (GetConfiguredRxDisplayMode() == RxDisplayMode.Terminal && source.TryRead(out var chunk))
         {
             await EndDiscontinuousInputAsync(chunk, settings, RxDisplayMode.Terminal, cancellationToken);
-            await ProcessRxChunkAsync(chunk.Bytes, chunk.ReceivedTimestamp, settings, cancellationToken);
+            await ProcessRxChunkAsync(chunk, settings, cancellationToken);
             if (_lineParser.PartialBufferLength >= PartialFlushThresholdBytes)
             {
                 await FlushPartialRxAsync(settings, cancellationToken);
@@ -729,7 +735,7 @@ public sealed class LogPipeline : ILogPipeline
         else await FinalizeTerminalPartialForModeSwitchAsync(settings, cancellationToken);
         _lineParser.Clear();
         _terminalDecoder = null;
-        await _logs.Writer.WriteAsync(LogLine.RxStreamBoundary(Interlocked.Increment(ref _sequenceNumber)), cancellationToken);
+        await _logs.Writer.WriteAsync(LogLine.RxStreamBoundary(Interlocked.Increment(ref _sequenceNumber), chunk.ReceivedAt), cancellationToken);
         var message = offset > expected
             ? $"RX data gap: {offset - expected:N0} byte(s) omitted before parser input."
             : "RX data gap: parser input moved backwards in the transport stream.";
@@ -739,27 +745,36 @@ public sealed class LogPipeline : ILogPipeline
     }
 
     private async Task ProcessRxChunkAsync(
-        byte[] bytes,
-        long receivedTimestamp,
+        ReceivedByteChunk chunk,
         SerialSettings settings,
         CancellationToken cancellationToken)
     {
+        var bytes = chunk.Bytes;
+        if (bytes.Length > 0) _terminalReceivedAt = chunk.ReceivedAt;
         Interlocked.Add(ref _processedRxByteCount, bytes.Length);
         var parsedLinesInChunk = 0;
-        foreach (var rawLine in _lineParser.Append(bytes, settings.RxLineEnding))
+        var remaining = bytes.AsMemory();
+        while (!remaining.IsEmpty)
         {
-            await WriteRawLineAsync(rawLine, settings, cancellationToken);
-            parsedLinesInChunk++;
+            var length = Math.Min(remaining.Length, ReceivedByteChunk.MaxParserChunkBytes);
+            foreach (var rawLine in _lineParser.Append(remaining[..length], settings.RxLineEnding))
+            {
+                await WriteRawLineAsync(rawLine, settings, cancellationToken);
+                parsedLinesInChunk++;
+            }
+            remaining = remaining[length..];
+            if (!remaining.IsEmpty && _lineParser.PartialBufferLength >= PartialFlushThresholdBytes)
+                await FlushPartialRxAsync(settings, cancellationToken);
         }
 
         var hadNewline = ContainsLineEnding(bytes, settings.RxLineEnding);
-        RecordRxChunk(bytes, parsedLinesInChunk, hadNewline, receivedTimestamp);
+        RecordRxChunk(bytes, parsedLinesInChunk, hadNewline, chunk.ReceivedTimestamp);
         RecordPartialBufferLength();
     }
 
-    private async Task<bool> FlushPartialRxAsync(SerialSettings settings, CancellationToken cancellationToken)
+    private async Task<bool> FlushPartialRxAsync(SerialSettings settings, CancellationToken cancellationToken, bool endOfStream = false)
     {
-        var rawLine = _lineParser.FlushPartial(settings.RxLineEnding);
+        var rawLine = _lineParser.FlushPartial(settings.RxLineEnding, endOfStream);
         if (rawLine is null)
         {
             RecordPartialBufferLength();
@@ -785,7 +800,7 @@ public sealed class LogPipeline : ILogPipeline
         {
             await FlushTerminalDecoderTailAsync(settings, cancellationToken);
             var terminatorSequence = Interlocked.Increment(ref _sequenceNumber);
-            await _logs.Writer.WriteAsync(LogLine.RxPartialTerminator(terminatorSequence), cancellationToken);
+            await _logs.Writer.WriteAsync(LogLine.RxPartialTerminator(terminatorSequence, _terminalReceivedAt), cancellationToken);
             Volatile.Write(ref _lastPartialFinalizedByNewline, 1);
             Interlocked.Increment(ref _partialDuplicateSuppressionCount);
             RaiseStatusChanged();
@@ -794,10 +809,9 @@ public sealed class LogPipeline : ILogPipeline
 
         var sequenceNumber = Interlocked.Increment(ref _sequenceNumber);
         var decoded = DecodeTerminalSafely(rawLine.Bytes, settings.Encoding, flush: !rawLine.IsPartial);
-        var line = LogLine.Rx(decoded.Text, rawLine.Bytes, sequenceNumber, rawLine.IsPartial);
+        var line = LogLine.Rx(decoded.Text, rawLine.Bytes, sequenceNumber, rawLine.IsPartial, timestamp: _terminalReceivedAt);
 
-        await _logs.Writer.WriteAsync(line, cancellationToken);
-        AddParsedLine();
+        await WriteTerminalSegmentAsync(line, cancellationToken);
         if (rawLine.IsPartial)
         {
             Volatile.Write(ref _lastPartialFinalizedByNewline, 0);
@@ -837,29 +851,34 @@ public sealed class LogPipeline : ILogPipeline
         if (decoded.Text.Length == 0) return false;
         var sequence = Interlocked.Increment(ref _sequenceNumber);
         // Raw bytes were already emitted with the earlier partial segment.
-        var line = LogLine.Rx(decoded.Text, Array.Empty<byte>(), sequence, isPartialRxSegment: true);
+        var line = LogLine.Rx(decoded.Text, Array.Empty<byte>(), sequence, isPartialRxSegment: true, timestamp: _terminalReceivedAt);
+        await WriteTerminalSegmentAsync(line, token);
+        return true;
+    }
+
+    private async Task WriteTerminalSegmentAsync(LogLine line, CancellationToken token)
+    {
         try { await _logs.Writer.WriteAsync(line, token); }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            // Decode consumed/reset the old state before the channel await.
-            // Recover that tail if Stop raced with the write, but never wait
+            // The parser/decoder has already consumed these bytes. Keep the
+            // record if Stop raced with the write, but never wait
             // for capacity on an aborted pipeline's bounded output channel.
             if (_logs.Writer.TryWrite(line)) AddParsedLine();
             throw;
         }
         AddParsedLine();
-        return true;
     }
 
     private void TryFlushTerminalAtStop(SerialSettings settings)
     {
         try
         {
-            if (_lineParser.FlushPartial(settings.RxLineEnding) is { } raw)
+            if (_lineParser.FlushPartial(settings.RxLineEnding, endOfStream: true) is { } raw)
             {
                 var decoded = DecodeTerminalSafely(raw.Bytes, settings.Encoding, flush: false);
                 var sequence = Interlocked.Increment(ref _sequenceNumber);
-                if (_logs.Writer.TryWrite(LogLine.Rx(decoded.Text, raw.Bytes, sequence, isPartialRxSegment: true)))
+                if (_logs.Writer.TryWrite(LogLine.Rx(decoded.Text, raw.Bytes, sequence, isPartialRxSegment: true, timestamp: _terminalReceivedAt)))
                     AddParsedLine();
             }
             if (_terminalDecoder is not null)
@@ -868,7 +887,7 @@ public sealed class LogPipeline : ILogPipeline
                 if (decoded.Text.Length > 0)
                 {
                     var sequence = Interlocked.Increment(ref _sequenceNumber);
-                    if (_logs.Writer.TryWrite(LogLine.Rx(decoded.Text, Array.Empty<byte>(), sequence, isPartialRxSegment: true)))
+                    if (_logs.Writer.TryWrite(LogLine.Rx(decoded.Text, Array.Empty<byte>(), sequence, isPartialRxSegment: true, timestamp: _terminalReceivedAt)))
                         AddParsedLine();
                 }
             }
@@ -1050,13 +1069,6 @@ public sealed class LogPipeline : ILogPipeline
         StatusChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private static Channel<LogLine> CreateLogChannel()
-    {
-        return Channel.CreateBounded<LogLine>(new BoundedChannelOptions(10_000)
-        {
-            FullMode = BoundedChannelFullMode.Wait,
-            SingleReader = true,
-            SingleWriter = true
-        });
-    }
+    private static Channel<LogLine> CreateLogChannel() =>
+        new ByteBoundedChannel<LogLine>(10_000, 32L * 1024 * 1024, LogViewMemoryPolicy.EstimateRetainedBytes);
 }

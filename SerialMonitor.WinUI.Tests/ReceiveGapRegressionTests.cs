@@ -30,6 +30,46 @@ public sealed class ReceiveGapRegressionTests
         Assert.Equal(SerialConnectionState.Disconnected, serial.ConnectionState);
     }
 
+    [Fact]
+    public async Task LargeMockEchoWaitsForParserCapacityAndKeepsTheOriginalCapture()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using var serial = new SerialService();
+        var capture = new TaskCompletionSource<ReceivedByteChunk>(TaskCreationOptions.RunContinuationsAsynchronously);
+        const int readSize = 1024 * 1024;
+        var echo = new string('x', 17 * readSize);
+        serial.CaptureBytesReceived += (_, chunk) =>
+        {
+            if (chunk.Bytes.Length > readSize) capture.TrySetResult(chunk);
+        };
+        await serial.ConnectAsync(new() { PortName = "MOCK" }, new(), deadline.Token);
+        var reader = serial.ReceivedBytes;
+        var send = serial.SendBytesAsync([1], echo, deadline.Token);
+        var original = await capture.Task.WaitAsync(deadline.Token);
+        Assert.Equal(echo.Length + Environment.NewLine.Length, original.Bytes.Length);
+        while (reader.Count < 16 && !send.IsCompleted) await Task.Delay(1, deadline.Token);
+        Assert.False(send.IsCompleted);
+        long? firstOffset = null;
+        var consumed = 0;
+        while (consumed < original.Bytes.Length)
+        {
+            var chunk = await reader.ReadAsync(deadline.Token);
+            if (chunk.ReceivedAt != original.ReceivedAt || chunk.ReceivedTimestamp != original.ReceivedTimestamp)
+            {
+                Assert.Equal(0, consumed);
+                continue;
+            }
+            firstOffset ??= chunk.StreamOffset;
+            Assert.NotNull(firstOffset);
+            Assert.Equal(firstOffset + consumed, chunk.StreamOffset);
+            Assert.InRange(chunk.Bytes.Length, 1, readSize);
+            Assert.True(original.Bytes.AsSpan(consumed, chunk.Bytes.Length).SequenceEqual(chunk.Bytes));
+            consumed += chunk.Bytes.Length;
+        }
+        await send.WaitAsync(deadline.Token);
+        Assert.Equal(0, serial.BridgePriorityDroppedPipelineByteCount);
+    }
+
     [Theory]
     [InlineData(RxDisplayMode.Terminal, true)]
     [InlineData(RxDisplayMode.Hex, true)]

@@ -21,20 +21,25 @@ internal sealed class ChannelMemoryBudget<T>(long capacity, Func<T, long> estima
         return false;
     }
     internal void Release(T item) => Interlocked.Add(ref _bytes, -estimate(item));
-    internal ChannelReader<T> Wrap(ChannelReader<T> reader) => new BudgetReader(reader, this);
+    internal ChannelReader<T> Wrap(ChannelReader<T> reader) => new ReleasingChannelReader<T>(reader, Release);
+}
 
-    private sealed class BudgetReader(ChannelReader<T> reader, ChannelMemoryBudget<T> budget) : ChannelReader<T>
+// Base ReadAsync and ReadAllAsync both go through TryRead.
+internal sealed class ReleasingChannelReader<T>(ChannelReader<T> reader, Action<T> release) : ChannelReader<T>
+{
+    public override Task Completion => reader.Completion;
+    public override bool CanCount => reader.CanCount;
+    public override int Count => reader.Count;
+    public override bool CanPeek => reader.CanPeek;
+    public override bool TryPeek(out T item) => reader.TryPeek(out item!);
+
+    public override bool TryRead(out T item)
     {
-        public override Task Completion => reader.Completion;
-        public override bool CanCount => reader.CanCount;
-        public override int Count => reader.Count;
-        public override bool TryRead(out T item)
-        {
-            if (!reader.TryRead(out item!)) return false;
-            budget.Release(item);
-            return true;
-        }
-        public override ValueTask<bool> WaitToReadAsync(CancellationToken cancellationToken = default) =>
-            reader.WaitToReadAsync(cancellationToken);
+        if (!reader.TryRead(out item!)) return false;
+        release(item);
+        return true;
     }
+
+    public override ValueTask<bool> WaitToReadAsync(CancellationToken cancellationToken = default) =>
+        reader.WaitToReadAsync(cancellationToken);
 }

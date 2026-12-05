@@ -54,7 +54,7 @@ public sealed class LineParser
         _suppressNextEmptyTerminatorLine = false;
     }
 
-    public RawLogLine? FlushPartial(RxLineEndingMode mode)
+    public RawLogLine? FlushPartial(RxLineEndingMode mode, bool endOfStream = false)
     {
         var flushLength = _pending.Count;
         if (flushLength == 0)
@@ -62,7 +62,7 @@ public sealed class LineParser
             return null;
         }
 
-        if (mode == RxLineEndingMode.Crlf && _pending[^1] == '\r')
+        if (!endOfStream && mode == RxLineEndingMode.Crlf && _pending[^1] == '\r')
         {
             flushLength--;
         }

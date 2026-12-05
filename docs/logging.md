@@ -130,6 +130,11 @@ timestamp name.
 
 ## Terminal And HEX Content
 
+Terminal RX lines use the host receive time of the chunk that completes the line.
+A partial line keeps the last contributing chunk's receive time across idle flushes
+and shutdown. With CRLF framing, a trailing CR waits for the next byte. If the
+stream ends, changes mode, or has a gap before LF arrives, the CR is kept as data.
+
 Each log line stores the display representation active when that line was
 created. Terminal lines are written as decoded text. HEX lines are written as
 byte-exact hexadecimal text. Switching modes does not rewrite earlier disk log

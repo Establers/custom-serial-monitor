@@ -4,6 +4,8 @@ namespace SerialMonitor.WinUI.Models;
 
 public sealed class ReceivedByteChunk
 {
+    internal const int MaxParserChunkBytes = 1024 * 1024;
+
     public ReceivedByteChunk(
         byte[] bytes,
         long receivedTimestamp,

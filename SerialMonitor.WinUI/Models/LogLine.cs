@@ -126,11 +126,11 @@ public sealed class LogLine
             contentMode: contentMode,
             fileText: fileText);
 
-    public static LogLine RxPartialTerminator(long? sequenceNumber = null) =>
-        new(DateTimeOffset.Now, LogDirection.Rx, string.Empty, null, sequenceNumber, isPartialRxTerminator: true);
+    public static LogLine RxPartialTerminator(long? sequenceNumber = null, DateTimeOffset? timestamp = null) =>
+        new(timestamp ?? DateTimeOffset.Now, LogDirection.Rx, string.Empty, null, sequenceNumber, isPartialRxTerminator: true);
 
-    public static LogLine RxStreamBoundary(long? sequenceNumber = null) =>
-        new(DateTimeOffset.Now, LogDirection.Rx, string.Empty, null, sequenceNumber,
+    public static LogLine RxStreamBoundary(long? sequenceNumber = null, DateTimeOffset? timestamp = null) =>
+        new(timestamp ?? DateTimeOffset.Now, LogDirection.Rx, string.Empty, null, sequenceNumber,
             isPartialRxTerminator: true, isRxStreamBoundary: true);
 
     public static LogLine Tx(

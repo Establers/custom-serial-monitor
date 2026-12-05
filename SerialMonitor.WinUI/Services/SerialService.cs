@@ -1,13 +1,14 @@
 using System.Text;
 using System.Threading.Channels;
 using RJCP.IO.Ports;
+using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI.Services;
 
 public sealed partial class SerialService : ISerialService
 {
-    private const int SerialReadBufferBytes = 1024 * 1024;
+    private const int SerialReadBufferBytes = ReceivedByteChunk.MaxParserChunkBytes;
     private const int MockVisualPacketOverheadBytes = 16;
     private static readonly TimeSpan ReceiveTeardownTimeout = TimeSpan.FromSeconds(10);
 
@@ -1210,8 +1211,7 @@ public sealed partial class SerialService : ISerialService
             cancellationToken.ThrowIfCancellationRequested();
 
             var bytes = receivedChunk.Bytes;
-            var parserChunk = new ReceivedByteChunk(bytes, receivedChunk.ReceivedTimestamp,
-                receivedChunk.EndsAtNativeIdleBoundary, session.PublishedBytes, receivedChunk.ReceivedAt);
+            var streamOffset = session.PublishedBytes;
             session.PublishedBytes += bytes.LongLength;
             // Publish in every receive mode, before parser/bridge routing. An
             // observer must only offer to its own bounded queue.
@@ -1224,24 +1224,41 @@ public sealed partial class SerialService : ISerialService
                     catch (Exception ex) { ReportError($"Capture RX observer failed: {ex.Message}", countConnectionError: false); }
                 }
             }
-            if (IsRawBridgePriorityEnabled)
+            var bridgePriority = IsRawBridgePriorityEnabled;
+            if (bridgePriority)
             {
                 PublishRawBytesReceived(new BridgeRxChunk(
                     bytes,
                     receivedChunk.ReceivedTimestamp,
                     receivedChunk.EndsAtNativeIdleBoundary,
                     AppliedReceiveIdleTimeoutMs));
-                if (!session.Channel.Writer.TryWrite(parserChunk))
-                {
-                    Interlocked.Add(ref _bridgePriorityDroppedPipelineByteCount, bytes.Length);
-                    Interlocked.Increment(ref _bridgePriorityDroppedPipelineChunkCount);
-                    RaiseStatusChanged();
-                }
             }
-            else
+
+            // Native completions already fit in one read buffer. A large mock
+            // echo can exceed it; keep the original observation for raw consumers.
+            var offset = 0;
+            do
             {
-                await session.Channel.Writer.WriteAsync(parserChunk, cancellationToken);
-            }
+                var length = Math.Min(SerialReadBufferBytes, bytes.Length - offset);
+                var end = offset + length;
+                var segment = length == bytes.Length ? bytes : bytes[offset..end];
+                var parserChunk = new ReceivedByteChunk(segment, receivedChunk.ReceivedTimestamp,
+                    end == bytes.Length && receivedChunk.EndsAtNativeIdleBoundary, streamOffset + offset, receivedChunk.ReceivedAt);
+                if (bridgePriority)
+                {
+                    if (!session.Channel.Writer.TryWrite(parserChunk))
+                    {
+                        Interlocked.Add(ref _bridgePriorityDroppedPipelineByteCount, length);
+                        Interlocked.Increment(ref _bridgePriorityDroppedPipelineChunkCount);
+                        RaiseStatusChanged();
+                    }
+                }
+                else
+                {
+                    await session.Channel.Writer.WriteAsync(parserChunk, cancellationToken);
+                }
+                offset = end;
+            } while (offset < bytes.Length);
 
             if (countReceived)
             {
@@ -1455,15 +1472,8 @@ public sealed partial class SerialService : ISerialService
         };
     }
 
-    private static Channel<ReceivedByteChunk> CreateChannel()
-    {
-        return Channel.CreateBounded<ReceivedByteChunk>(new BoundedChannelOptions(4096)
-        {
-            FullMode = BoundedChannelFullMode.Wait,
-            SingleReader = true,
-            SingleWriter = false
-        });
-    }
+    private static Channel<ReceivedByteChunk> CreateChannel() =>
+        new ByteBoundedChannel<ReceivedByteChunk>(4096, 16L * 1024 * 1024, chunk => chunk.Bytes.LongLength);
 
     private static Channel<ReceivedByteChunk> CreateCompletedChannel()
     {

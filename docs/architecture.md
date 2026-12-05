@@ -28,6 +28,13 @@ app-side virtual COM RX
   -> SerialService raw TX
 ```
 
+The parser input holds up to 4,096 chunks or 16 MiB of payload, whichever fills
+first. Parsed output holds up to 10,000 records or 32 MiB of estimated retained
+memory, counting raw bytes and distinct text representations. Both queues wait
+for capacity in the normal RX path. With raw bridge priority enabled, parser
+admission remains non-blocking and counts omitted chunks and bytes. These
+limits apply to queued data; native buffers and records in processing are separate.
+
 TX commands and user markers join the flow after parsing as `LogLine` objects.
 Only RX data passes through the byte decoder. ANSI highlighting is generated for
 the xterm view only; persisted logs remain plain text.
