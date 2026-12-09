@@ -30,6 +30,8 @@ public sealed class ModbusRtuFramer(ProtocolDirection direction)
 
     public void Flush(Action<ModbusRtuFrame> emit) => Process(emit, finalize: true, force: false);
 
+    internal void EmitAvailable(Action<ModbusRtuFrame> emit) => Process(emit, finalize: false, force: false);
+
     private void Process(Action<ModbusRtuFrame> emit, bool finalize, bool force)
     {
         Span<int> candidates = stackalloc int[3];

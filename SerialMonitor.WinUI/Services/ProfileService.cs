@@ -626,6 +626,7 @@ public sealed class ProfileService : IProfileService
         BridgeSettings = profile.BridgeSettings, ModbusSettings = profile.ModbusSettings.Clone(),
         ModbusPolling = profile.ModbusPolling?.Clone(),
         ModbusCommands = profile.ModbusCommands?.Clone(),
+        ModbusMonitorProducts = profile.ModbusMonitorProducts is { Count: > 0 } products ? new(products) : null,
         LogRules = profile.LogRules.Select(rule => rule.Clone()).ToList(),
         EventRules = profile.EventRules, HighlightRules = profile.HighlightRules,
         SavedCommands = profile.SavedCommands, CommandHistory = profile.CommandHistory, CommandSequences = sequences

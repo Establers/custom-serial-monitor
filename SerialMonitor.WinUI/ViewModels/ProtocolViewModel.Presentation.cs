@@ -110,6 +110,9 @@ public sealed partial class ProtocolViewModel
         OnPropertyChanged(nameof(PacketAnalysisVisibility));
         OnPropertyChanged(nameof(RoleHelp));
         OnPropertyChanged(nameof(IsModbusViewSelectionEnabled));
+        OnPropertyChanged(nameof(DeviceDefinitionsVisibility));
+        EnsureMonitorProductsLoaded();
+        UpdateMonitorValues();
         NotifyWorkspaceHeader();
     }
 

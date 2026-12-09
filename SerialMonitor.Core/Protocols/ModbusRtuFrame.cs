@@ -15,6 +15,7 @@ public sealed record ModbusRtuFrame(
     ReadOnlyMemory<byte> Bytes, ModbusFrameKind Kind, ModbusCrcStatus CrcStatus) : IProtocolFrame
 {
     public const int MaximumBytes = 256;
+    public ModbusReadMatch? ReadMatch { get; init; }
     public byte? UnitId => Bytes.Length > 0 ? Bytes.Span[0] : null;
     public byte? FunctionCode => Bytes.Length > 1 ? Bytes.Span[1] : null;
     public int Length => Bytes.Length;

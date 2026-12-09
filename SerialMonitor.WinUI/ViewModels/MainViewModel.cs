@@ -12221,6 +12221,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             EventContextSettings = _currentEventContextSettings.Clone(),
             BridgeSettings = CreatePersistedBridgeSettings(),
             ModbusSettings = Modbus?.CreatePersistableSettingsSnapshot() ?? new ModbusMonitorSettings(),
+            ModbusMonitorProducts = Protocol.GetMonitorProducts(),
             ModbusPolling = Modbus?.CreatePersistablePollingSettingsSnapshot(),
             ModbusCommands = Modbus?.CreatePersistableCommandSettingsSnapshot(),
             LogRules = LogRules.Select(CloneLogRule).ToList(),
@@ -12250,6 +12251,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         try
         {
             Modbus?.ApplySettings(profile.ModbusSettings);
+            Protocol.RestoreMonitorProducts(profile.ModbusMonitorProducts);
             Modbus?.ApplySavedPollingSettings(profile.ModbusPolling);
             Modbus?.ApplySavedCommandSettings(profile.ModbusCommands);
             _currentSerialSettings = profile.SerialSettings.Clone();

@@ -2,10 +2,11 @@ using System.Globalization;
 using Microsoft.UI.Xaml;
 using SerialMonitor.Core.Protocols;
 using SerialMonitor.WinUI.Infrastructure;
+using SerialMonitor.WinUI.Services;
 
 namespace SerialMonitor.WinUI.ViewModels;
 
-public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer) : ViewModelBase
+public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbusDeviceLibrary? deviceLibrary = null) : ViewModelBase
 {
     private int _selectedProtocolIndex;
     private long _version = -1;
@@ -367,6 +368,7 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer) : View
         if (_selectedFrame is null) PacketSummary = string.Empty;
         if (RegisterMonitorVisibility != Visibility.Visible)
             ValueInterpreter.SetFrame(SelectedProtocolIndex == 1 ? _selectedFrame?.Frame as ModbusRtuFrame : null);
+        UpdateMonitorValues();
         OnPropertyChanged(nameof(HasFrames));
         OnPropertyChanged(nameof(EmptyStateVisibility));
         OnPropertyChanged(nameof(DetailsVisibility));

@@ -9,13 +9,26 @@ namespace SerialMonitor.WinUI.ViewModels;
 public sealed class ModbusValueInterpreterViewModel : ViewModelBase
 {
     private ModbusRtuFrame? _frame;
+    private bool _hasDeviceValues, _isExpanded = true;
     private bool _canInterpret, _swapBytes, _swapWords;
     private int _formatIndex;
     private string _offsetText = "0", _scaleText = "1";
     private string _valuesText = string.Empty, _validationError = string.Empty, _remainderText = string.Empty;
 
     public IReadOnlyList<string> Formats { get; } = ["UInt16", "Int16", "UInt32", "Int32", "Float32"];
-    public string Title => UiText.Get("ModbusValuesTitle", "Value interpretation");
+    public string Title => HasDeviceValues ? UiText.Get("ModbusObservedManual", "Manual value interpretation")
+        : UiText.Get("ModbusValuesTitle", "Value interpretation");
+    public bool IsExpanded { get => _isExpanded; set => SetProperty(ref _isExpanded, value); }
+    public bool HasDeviceValues
+    {
+        get => _hasDeviceValues;
+        set
+        {
+            if (!SetProperty(ref _hasDeviceValues, value)) return;
+            IsExpanded = !value;
+            OnPropertyChanged(nameof(Title));
+        }
+    }
     public string FormatLabel => UiText.Get("ModbusValuesFormat", "Data type");
     public string OffsetLabel => UiText.Get("ModbusValuesOffset", "Offset (+)");
     public string ScaleLabel => UiText.Get("ModbusValuesScale", "Multiplier");

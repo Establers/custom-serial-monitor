@@ -43,6 +43,7 @@ public sealed partial class ProtocolView : UserControl
         // Less frequent packet actions remain available in the overflow.
         var overflow = args.NewSize.Width < 940;
         PacketBuilderSlot.Visibility = overflow ? Visibility.Collapsed : Visibility.Visible;
+        DeviceDefinitionsSlot.Visibility = overflow ? Visibility.Collapsed : Visibility.Visible;
         PacketUtilityActions.Visibility = overflow ? Visibility.Collapsed : Visibility.Visible;
         PacketOverflowButton.Visibility = overflow ? Visibility.Visible : Visibility.Collapsed;
         // Stacking needs enough vertical space for two headers and scrollable
@@ -54,8 +55,8 @@ public sealed partial class ProtocolView : UserControl
         // A fixed minimum here pushes the footer and details out of small panels.
         PacketWorkspace.ColumnDefinitions[0].Width = new GridLength(narrow ? 1 : 3, GridUnitType.Star);
         PacketWorkspace.ColumnDefinitions[1].Width = narrow ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
-        PacketWorkspace.RowDefinitions[0].Height = new GridLength(narrow ? 3 : 1, GridUnitType.Star);
-        PacketWorkspace.RowDefinitions[1].Height = narrow ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
+        PacketWorkspace.RowDefinitions[0].Height = new GridLength(narrow ? 2 : 1, GridUnitType.Star);
+        PacketWorkspace.RowDefinitions[1].Height = narrow ? new GridLength(3, GridUnitType.Star) : new GridLength(0);
         PacketWorkspace.ColumnSpacing = narrow ? 0 : 6;
         PacketWorkspace.RowSpacing = narrow ? 6 : 0;
         Grid.SetColumn(DetailsPanel, narrow ? 0 : 1);
@@ -136,6 +137,30 @@ public sealed partial class ProtocolView : UserControl
         {
             RuntimeDiagnostics.RecordError("Protocol.PacketBuilder", ex);
             if (Model is { } model) model.ReportPacketBuilderError();
+        }
+        finally { button.IsEnabled = true; }
+    }
+
+    private void DeviceDefinitionsFromOverflow_Click(object sender, RoutedEventArgs args)
+    {
+        PacketActionsFlyout.Hide();
+        DeviceDefinitions_Click(sender, args);
+    }
+
+    private async void DeviceDefinitions_Click(object sender, RoutedEventArgs args)
+    {
+        if (Model is not { SelectedViewIndex: 1 } model) return;
+        var button = (Button)sender;
+        button.IsEnabled = false;
+        try
+        {
+            var dialog = new ModbusMonitorDefinitionsDialog(model) { XamlRoot = XamlRoot, RequestedTheme = ActualTheme };
+            await dialog.ShowAsync();
+        }
+        catch (Exception ex)
+        {
+            RuntimeDiagnostics.RecordError("Protocol.DeviceDefinitions", ex);
+            model.ReportDeviceDefinitionsError();
         }
         finally { button.IsEnabled = true; }
     }

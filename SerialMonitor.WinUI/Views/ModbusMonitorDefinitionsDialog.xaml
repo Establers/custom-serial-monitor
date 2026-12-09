@@ -1,0 +1,78 @@
+<ContentDialog
+    x:Class="SerialMonitor.WinUI.Views.ModbusMonitorDefinitionsDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    x:Uid="ModbusMonitorDefinitionsDialog"
+    Style="{StaticResource CompactContentDialogStyle}" TitleTemplate="{StaticResource ModbusDialogTitleTemplate}"
+    FontSize="12" Opened="Dialog_Opened" Closing="Dialog_Closing">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">460</x:Double>
+        <x:Double x:Key="ComboBoxMinHeight">24</x:Double>
+        <Style x:Key="DefinitionLine" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="MaxLines" Value="1" />
+        </Style>
+        <Style x:Key="DefinitionListItem" TargetType="ListViewItem">
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+    </ContentDialog.Resources>
+    <ScrollViewer MaxHeight="420" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel x:Name="Form" Spacing="6" Margin="0,0,12,0" MinWidth="290">
+            <TextBlock x:Uid="ModbusMonitorDefinitionsHelp" FontSize="11" TextWrapping="Wrap"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Grid ColumnDefinitions="128,*" RowDefinitions="Auto,Auto" Style="{StaticResource ModbusFormGridStyle}">
+                <TextBlock x:Name="UnitLabel" x:Uid="ModbusMonitorDefinitionsUnit" Style="{StaticResource ModbusFieldLabelStyle}" />
+                <TextBlock x:Name="ProductLabel" x:Uid="ModbusMonitorDefinitionsProduct" Grid.Column="1" Style="{StaticResource ModbusFieldLabelStyle}" />
+                <TextBox x:Name="UnitIdBox" Grid.Row="1" Style="{StaticResource CompactTextBoxStyle}"
+                         AutomationProperties.Name="{Binding Text, ElementName=UnitLabel}" MaxLength="3" TextChanged="UnitId_Changed" />
+                <ComboBox x:Name="ProductPicker" Grid.Row="1" Grid.Column="1" Style="{StaticResource ModbusComboBoxStyle}"
+                          HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Text, ElementName=ProductLabel}"
+                          SelectionChanged="Product_Changed">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Label}" ToolTipService.ToolTip="{Binding Label}" Style="{StaticResource DefinitionLine}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <Button x:Name="ImportButton" x:Uid="ModbusMonitorDefinitionsImport" Click="Import_Click" Style="{StaticResource ModbusActionButtonStyle}" />
+                <Button x:Name="AssignButton" x:Uid="ModbusMonitorDefinitionsAssign" Grid.Column="1" Click="Assign_Click"
+                        IsEnabled="False" Style="{StaticResource ModbusAccentButtonStyle}" />
+            </Grid>
+            <Expander x:Name="Preview" x:Uid="ModbusMonitorDefinitionsPreview" Visibility="Collapsed" IsExpanded="True"
+                      Style="{StaticResource PacketDetailsExpanderStyle}">
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="SourceText" Style="{StaticResource DefinitionLine}" />
+                    <ListView x:Name="PointList" x:Uid="ModbusMonitorDefinitionsPointList" SelectionMode="None" Padding="0" MaxHeight="110"
+                              ItemContainerStyle="{StaticResource DefinitionListItem}" HorizontalContentAlignment="Stretch"
+                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" ToolTipService.ToolTip="{Binding}" Style="{StaticResource DefinitionLine}" />
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </StackPanel>
+            </Expander>
+            <TextBlock x:Name="AssignmentsLabel" x:Uid="ModbusMonitorDefinitionsAssignments" FontWeight="SemiBold" />
+            <TextBlock x:Name="EmptyAssignments" x:Uid="ModbusMonitorDefinitionsEmpty" FontSize="11"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <ListView x:Name="AssignmentList" SelectionChanged="Assignment_Changed" SelectionMode="Single" Padding="0" MaxHeight="100"
+                      ItemContainerStyle="{StaticResource DefinitionListItem}" HorizontalContentAlignment="Stretch"
+                      AutomationProperties.Name="{Binding Text, ElementName=AssignmentsLabel}">
+                <ListView.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Label}" ToolTipService.ToolTip="{Binding Label}" Style="{StaticResource DefinitionLine}" />
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <Button x:Name="RemoveButton" x:Uid="ModbusMonitorDefinitionsRemove" HorizontalAlignment="Right" IsEnabled="False"
+                    Click="Remove_Click" Style="{StaticResource ModbusActionButtonStyle}" />
+            <TextBlock x:Name="Feedback" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

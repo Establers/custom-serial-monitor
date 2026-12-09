@@ -728,6 +728,10 @@ public static partial class StartupHook
     {
         if (Environment.GetEnvironmentVariable("SERIAL_DIALOG_SCREENSHOTS") != "1") return;
         var surface = Tree(root).First(e => P(e,"Name")?.ToString() == "BackgroundElement");
+        await CaptureElement(surface, name);
+    }
+    private static async Task CaptureElement(object surface, string name)
+    {
         var bitmap = New("Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap");
         await (IAsyncAction)Call(bitmap,"RenderAsync",surface)!;
         var pixels = await (IAsyncOperation<Windows.Storage.Streams.IBuffer>)Call(bitmap,"GetPixelsAsync")!;
@@ -1032,6 +1036,8 @@ public static partial class StartupHook
                 var suffix = $"-{size.Width}x{size.Height}";
                 var defaultViewName = "default-view" + suffix;
                 var filter = Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER");
+                if (string.IsNullOrEmpty(filter) || filter == "definitions") await CheckModbusDefinitions(suffix, startupModel);
+                if (filter == "definitions") continue;
                 if (filter == "monitor-flyouts")
                 {
                     var monitor = P(startupModel, "Modbus")!;

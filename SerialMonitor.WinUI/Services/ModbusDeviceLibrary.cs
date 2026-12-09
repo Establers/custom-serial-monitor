@@ -31,6 +31,8 @@ public sealed class ModbusDeviceLibrary(string directory, string examplePath) : 
         Encoder = JavaScriptEncoder.Create(UnicodeRanges.All)
     };
     public static string DefaultDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SerialMonitor", "modbus-devices");
+    public static IModbusDeviceLibrary CreateDefault() => new ModbusDeviceLibrary(DefaultDirectory,
+        Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_ee071.json"));
     private string CatalogPath => Path.Combine(directory, "catalog");
 
     public Task<ModbusDeviceLibraryResult> LoadAsync(CancellationToken token) => Task.Run(async () =>

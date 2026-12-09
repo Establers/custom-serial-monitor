@@ -67,6 +67,10 @@
                                 Click="BuildPacket_Click" Style="{StaticResource ToolbarButton}"
                                 ToolTipService.ToolTip="{Binding BuildPacketToolTip}" />
                         </Grid>
+                        <Grid x:Name="DeviceDefinitionsSlot">
+                            <Button x:Name="DeviceDefinitionsButton" Content="{Binding DeviceDefinitionsLabel}" Visibility="{Binding DeviceDefinitionsVisibility}"
+                                    ToolTipService.ToolTip="{Binding DeviceDefinitionsSummary}" Click="DeviceDefinitions_Click" Style="{StaticResource ToolbarButton}" />
+                        </Grid>
                         <ToggleButton Content="{Binding FollowLabel}" IsChecked="{Binding IsFollowingLatest, Mode=TwoWay}"
                                       Style="{StaticResource ToolbarToggle}" ToolTipService.ToolTip="{Binding FollowToolTip}" />
                         <ToggleButton Content="{Binding PauseLabel}" IsChecked="{Binding IsDisplayPaused, Mode=TwoWay}"
@@ -120,6 +124,9 @@
                                     <StackPanel x:Name="PacketActionsPanel" Spacing="4">
                                         <Button Content="{Binding BuildPacketLabel}" Visibility="{Binding PacketBuilderVisibility}"
                                                 Click="BuildPacketFromOverflow_Click" Style="{StaticResource ToolbarButton}" />
+                                        <Button Content="{Binding DeviceDefinitionsLabel}" Visibility="{Binding DeviceDefinitionsVisibility}"
+                                                ToolTipService.ToolTip="{Binding DeviceDefinitionsSummary}"
+                                                Click="DeviceDefinitionsFromOverflow_Click" Style="{StaticResource ToolbarButton}" />
                                         <Button Content="{Binding ClearLabel}" Click="Clear_Click" Style="{StaticResource ToolbarButton}" />
                                         <Button Content="{Binding ResetStatisticsLabel}" Click="ResetStatistics_Click" Style="{StaticResource ToolbarButton}" />
                                     </StackPanel>
@@ -232,6 +239,37 @@
                         <StackPanel Padding="9,7" Spacing="8">
                             <TextBlock Text="{Binding PacketSummary}" Visibility="{Binding DetailsVisibility}" IsTextSelectionEnabled="True"
                                        FontSize="12" LineHeight="17" TextWrapping="Wrap" />
+                            <Expander x:Name="DeviceValuesExpander" Header="{Binding DeviceValuesLabel}" IsExpanded="True"
+                                      Visibility="{Binding DeviceValuesVisibility}" Style="{StaticResource PacketDetailsExpanderStyle}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding DeviceValuesHeading}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding DeviceValuesHint}" FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <ListView x:Name="DeviceValueList" ItemsSource="{Binding DeviceValues}" SelectionMode="None"
+                                              Visibility="{Binding DeviceValueRowsVisibility}" MaxHeight="176" Padding="0"
+                                              HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollMode="Disabled"
+                                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                              AutomationProperties.Name="{Binding DeviceValuesLabel}">
+                                        <ListView.ItemContainerStyle>
+                                            <Style TargetType="ListViewItem">
+                                                <Setter Property="MinHeight" Value="24" />
+                                                <Setter Property="Padding" Value="0,2,10,2" />
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                            </Style>
+                                        </ListView.ItemContainerStyle>
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid ColumnDefinitions="66,*,*" ColumnSpacing="6" AutomationProperties.Name="{Binding Details}"
+                                                      ToolTipService.ToolTip="{Binding Details}">
+                                                    <TextBlock Text="{Binding Address}" FontFamily="Consolas" FontSize="11" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" TextWrapping="Wrap" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding Value}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                </StackPanel>
+                            </Expander>
                             <views:ModbusValueInterpreterView DataContext="{Binding ValueInterpreter}" />
                             <Expander x:Name="RawDetailsExpander" Header="{Binding RawDetailsLabel}" IsExpanded="False"
                                       Visibility="{Binding DetailsVisibility}" Style="{StaticResource PacketDetailsExpanderStyle}">

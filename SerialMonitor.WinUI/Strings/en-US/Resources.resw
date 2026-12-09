@@ -1785,4 +1785,34 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="RuleRegexCheckBox.Content" xml:space="preserve">
     <value>Regex</value>
   </data>
+  <data name="ModbusObservedUndefined" xml:space="preserve"><value>Undefined address</value></data>
+  <data name="ModbusObservedPartial" xml:space="preserve"><value>Partial value</value></data>
+  <data name="ModbusObservedNonFinite" xml:space="preserve"><value>Non-finite value</value></data>
+  <data name="ModbusObservedAssignment" xml:space="preserve"><value>ID {0} · {1}</value></data>
+  <data name="ModbusObservedDefinitions" xml:space="preserve"><value>Device definitions…</value></data>
+  <data name="ModbusObservedDefinitionsSummary" xml:space="preserve"><value>Definitions assigned to {0} device IDs</value></data>
+  <data name="ModbusObservedValues" xml:space="preserve"><value>Values by device definition</value></data>
+  <data name="ModbusObservedMissingProduct" xml:space="preserve"><value>Product file unavailable</value></data>
+  <data name="ModbusObservedCatalogError" xml:space="preserve"><value>Couldn't load products: {0}</value></data>
+  <data name="ModbusObservedRange" xml:space="preserve"><value>Wire address {0} · Request matched</value></data>
+  <data name="ModbusObservedNoMatch" xml:space="preserve"><value>Matching request unavailable. Check the raw data below.</value></data>
+  <data name="ModbusObservedLoading" xml:space="preserve"><value>Loading device definitions…</value></data>
+  <data name="ModbusObservedManual" xml:space="preserve"><value>Manual value interpretation</value></data>
+  <data name="ModbusObservedOpenError" xml:space="preserve"><value>Could not open device definitions. See Health diagnostics.</value></data>
+  <data name="ModbusObservedImported" xml:space="preserve"><value>Loaded {0}. Confirm the device ID and apply.</value></data>
+  <data name="ModbusObservedImportError" xml:space="preserve"><value>Couldn't load JSON: {0}</value></data>
+  <data name="ModbusObservedAssigned" xml:space="preserve"><value>Applied {0} to device ID {1}.</value></data>
+  <data name="ModbusObservedRemoved" xml:space="preserve"><value>Removed the definition for device ID {0}.</value></data>
+  <data name="ModbusMonitorDefinitionsDialog.Title" xml:space="preserve"><value>Device definitions</value></data>
+  <data name="ModbusMonitorDefinitionsDialog.CloseButtonText" xml:space="preserve"><value>Close</value></data>
+  <data name="ModbusMonitorDefinitionsHelp.Text" xml:space="preserve"><value>Choose a product and enter the device ID seen in the packet list (1–247). Preview addresses are zero-based wire addresses.</value></data>
+  <data name="ModbusMonitorDefinitionsUnit.Text" xml:space="preserve"><value>Device ID</value></data>
+  <data name="ModbusMonitorDefinitionsProduct.Text" xml:space="preserve"><value>Product</value></data>
+  <data name="ModbusMonitorDefinitionsImport.Content" xml:space="preserve"><value>Import JSON…</value></data>
+  <data name="ModbusMonitorDefinitionsAssign.Content" xml:space="preserve"><value>Apply to device ID</value></data>
+  <data name="ModbusMonitorDefinitionsPreview.Header" xml:space="preserve"><value>Address preview</value></data>
+  <data name="ModbusMonitorDefinitionsPointList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Address preview</value></data>
+  <data name="ModbusMonitorDefinitionsAssignments.Text" xml:space="preserve"><value>Assigned device IDs</value></data>
+  <data name="ModbusMonitorDefinitionsEmpty.Text" xml:space="preserve"><value>No definitions applied yet.</value></data>
+  <data name="ModbusMonitorDefinitionsRemove.Content" xml:space="preserve"><value>Remove selected assignment</value></data>
 </root>

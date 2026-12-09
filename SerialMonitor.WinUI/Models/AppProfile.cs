@@ -28,6 +28,8 @@ public sealed class AppProfile
 
     public ModbusCommandSettings? ModbusCommands { get; set; }
 
+    public Dictionary<int, string>? ModbusMonitorProducts { get; set; }
+
     public List<LogRule> LogRules { get; set; } = new();
 
     public List<EventRule> EventRules { get; set; } = new();

@@ -1,0 +1,121 @@
+using System.Buffers.Binary;
+using Microsoft.UI.Xaml;
+using SerialMonitor.Core.Protocols;
+using SerialMonitor.WinUI.Services;
+using SerialMonitor.WinUI.ViewModels;
+
+namespace SerialMonitor.WinUI.Tests;
+
+public sealed class ModbusMonitorProductTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "SerialMonitor-observed-" + Guid.NewGuid().ToString("N"));
+    private ModbusDeviceLibrary Library => new(Path.Combine(_directory, "products"), Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_ee071.json"));
+
+    [Fact]
+    public async Task ApplyExistingProductToAnotherIdAndShowOnlyMatchedWireValues()
+    {
+        await using var analyzer = new ModbusRtuAnalyzer();
+        var model = new ProtocolViewModel(analyzer, Library) { IsVisible = true, SelectedViewIndex = 1 };
+        var product = Assert.Single((await model.LoadMonitorCatalogAsync()).Items);
+        model.AssignMonitorProduct(9, product);
+        model.AssignMonitorProduct(12, product);
+        Directory.CreateDirectory(_directory);
+        var profilePath = Path.Combine(_directory, "profile.json");
+        var profiles = new ProfileService();
+        var profile = profiles.CreateDefaultProfile();
+        profile.ModbusMonitorProducts = model.GetMonitorProducts();
+        await profiles.SaveAsync(profilePath, profile, default);
+        model.RemoveMonitorProduct(9);
+        model.RestoreMonitorProducts((await profiles.LoadAsync(profilePath, default)).ModbusMonitorProducts);
+
+        var time = DateTimeOffset.UtcNow;
+        Offer(analyzer, ModbusRtuRequestBuilder.Read(9, 4, 39, 3), time);
+        Offer(analyzer, Response([9, 4, 6, 0x08, 0xCA, 0x1C, 0x84, 0x10, 0x9A]), time.AddMilliseconds(10));
+        Offer(analyzer, Response([9, 4, 6, 0x08, 0xCA, 0x1C, 0x84, 0x10, 0x9A]), time.AddMilliseconds(20));
+        await WaitForFrames(analyzer, 3);
+        model.Refresh();
+        model.SelectedFrame = model.Frames[1];
+        Assert.Equal(product.Definition.Name, model.DeviceValuesHeading);
+        Assert.Contains("39–41", model.DeviceValuesHint);
+        Assert.Collection(model.DeviceValues, row => Assert.Equal(("온도 (정수)", "22.5 °C"), (row.Name, row.Value)),
+            row => Assert.Equal(("온도 (화씨·정수)", "73 °F"), (row.Name, row.Value)),
+            row => Assert.Equal(("상대 습도 (정수)", "42.5 %RH"), (row.Name, row.Value)));
+        Assert.Equal("08CA", model.DeviceValues[0].Raw);
+        Assert.False(model.ValueInterpreter.IsExpanded);
+        Assert.Contains("08 CA", model.Details);
+        model.SelectedFrame = model.Frames[2];
+        Assert.Empty(model.DeviceValues);
+        Assert.Contains("Matching request unavailable", model.DeviceValuesHint);
+        Assert.True(model.ValueInterpreter.IsExpanded);
+        Assert.Contains("+0: 2250", model.ValueInterpreter.ValuesText);
+        model.RemoveMonitorProduct(9);
+        Assert.Equal(Visibility.Collapsed, model.DeviceValuesVisibility);
+        Assert.Equal(12, Assert.Single(model.GetMonitorProductRows()).UnitId);
+    }
+
+    [Fact]
+    public async Task ImportedMapDecodesEveryValueTypeIncludingBothBitAreasAndPartialReads()
+    {
+        Directory.CreateDirectory(_directory);
+        var importedPath = Path.Combine(_directory, "product-upload.txt");
+        await File.WriteAllTextAsync(importedPath, """
+            {"schemaVersion":1,"name":"Mixed values","unitId":1,"points":[
+              {"name":"Relay","area":1,"address":0,"initialValue":"0"},
+              {"name":"Contact","area":2,"address":0,"initialValue":"0"},
+              {"name":"Signed","area":3,"address":0,"initialValue":"0","valueType":"Int16","scale":0.1,"unit":"V"},
+              {"name":"Unsigned","area":3,"address":1,"initialValue":"0","swapBytes":true,"scale":0.25,"unit":"A"},
+              {"name":"Counter","area":3,"address":2,"initialValue":"0","valueType":"UInt32","swapBytes":true,"swapWords":true},
+              {"name":"Total","area":3,"address":4,"initialValue":"0","valueType":"Int32","swapWords":true,"scale":0.5,"unit":"Ah"},
+              {"name":"Temperature","area":3,"address":6,"initialValue":"0","valueType":"Float32","swapWords":true,"unit":"°C"},
+              {"name":"Input","area":4,"address":0,"initialValue":"0"}
+            ]}
+            """);
+        await using var analyzer = new ModbusRtuAnalyzer();
+        var model = new ProtocolViewModel(analyzer, Library) { SelectedViewIndex = 1 };
+        var product = await model.ImportMonitorProductAsync(importedPath);
+        model.AssignMonitorProduct(1, product);
+        Assert.Contains((await Library.LoadAsync(default)).Items, item => item.Id == product.Id);
+
+        Select(model, 3, 0, 9, [0xFF, 0xE7, 0x34, 0x12, 0x78, 0x56, 0x34, 0x12, 0xFF, 0xEC, 0xFF, 0xFF, 0, 0, 0x41, 0xCC, 0, 7]);
+        Assert.Equal(new[] { "-2.5 V", "1165 A", "305419896", "-10 Ah", "25.5 °C", "0x0007" }, model.DeviceValues.Select(row => row.Value));
+        Assert.Equal(new[] { "0", "1", "2–3", "4–5", "6–7", "8" }, model.DeviceValues.Select(row => row.Address));
+        Assert.Equal("Undefined address", model.DeviceValues[^1].Name);
+        Select(model, 3, 3, 1, [0x34, 0x12]);
+        var partial = Assert.Single(model.DeviceValues);
+        Assert.Equal(("3", "Counter", "Partial value", "3412"), (partial.Address, partial.Name, partial.Value, partial.Raw));
+        Select(model, 1, 0, 1, [1]);
+        Assert.Equal(("Relay", "1"), (model.DeviceValues[0].Name, model.DeviceValues[0].Value));
+        Select(model, 2, 0, 1, [0]);
+        Assert.Equal(("Contact", "0"), (model.DeviceValues[0].Name, model.DeviceValues[0].Value));
+        Select(model, 4, 0, 1, [0, 12]);
+        Assert.Equal(("Input", "12"), (model.DeviceValues[0].Name, model.DeviceValues[0].Value));
+    }
+
+    private static void Select(ProtocolViewModel model, byte area, int address, int quantity, byte[] bytes)
+    {
+        var frame = new ModbusRtuFrame(2, 1, DateTimeOffset.UtcNow, ProtocolDirection.Rx, Response([1, area, (byte)bytes.Length, .. bytes]),
+            ModbusFrameKind.Response, ModbusCrcStatus.Valid) { ReadMatch = new(1, area, address, quantity) };
+        model.SelectedFrame = new(frame);
+    }
+
+    private static byte[] Response(byte[] body)
+    {
+        Array.Resize(ref body, body.Length + 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(body.AsSpan(^2), ModbusRtuCrc.Compute(body.AsSpan(..^2)));
+        return body;
+    }
+
+    private static void Offer(ModbusRtuAnalyzer analyzer, byte[] bytes, DateTimeOffset time) =>
+        Assert.True(analyzer.TryEnqueue(bytes, ProtocolDirection.Rx, 1, time));
+
+    private static async Task WaitForFrames(ModbusRtuAnalyzer analyzer, int count)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (analyzer.Snapshot(includeFrames: false).TotalFrames < count) await Task.Delay(5, timeout.Token);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
+    }
+}

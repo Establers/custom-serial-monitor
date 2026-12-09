@@ -22,7 +22,7 @@ public sealed partial class ModbusSensorViewModel : ViewModelBase
     {
         _service = service; _available = available; _changed = changed;
         _unavailableReason = unavailableReason ?? (() => "시리얼 포트를 연결하고 진행 중인 다른 통신을 중지하세요.");
-        _library = library ?? new ModbusDeviceLibrary(ModbusDeviceLibrary.DefaultDirectory, Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_ee071.json"));
+        _library = library ?? ModbusDeviceLibrary.CreateDefault();
         ValidateCommand = new AsyncRelayCommand(() => { Validate(); return Task.CompletedTask; }, () => CanEdit);
         StartCommand = new AsyncRelayCommand(StartAsync, () => CanEdit && _definition is not null && _available());
         StopCommand = new AsyncRelayCommand(StopAsync, () => IsBusy);

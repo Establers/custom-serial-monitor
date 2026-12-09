@@ -17,7 +17,7 @@
         <Style TargetType="ComboBox" BasedOn="{StaticResource CompactComboBoxStyle}" />
         <Style TargetType="CheckBox" BasedOn="{StaticResource CompactCheckBoxStyle}" />
     </UserControl.Resources>
-    <Expander Header="{Binding Title}" Visibility="{Binding Visibility}" IsExpanded="True"
+    <Expander Header="{Binding Title}" Visibility="{Binding Visibility}" IsExpanded="{Binding IsExpanded, Mode=TwoWay}"
               Style="{StaticResource PacketDetailsExpanderStyle}">
         <StackPanel Spacing="3">
             <StackPanel Visibility="{Binding EditorVisibility}" Spacing="3">

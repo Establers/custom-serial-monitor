@@ -1,0 +1,94 @@
+using System.Buffers.Binary;
+using SerialMonitor.Core.Protocols;
+
+namespace SerialMonitor.Core.Tests;
+
+public sealed class ModbusReadCorrelationTests
+{
+    [Theory]
+    [InlineData(1, ProtocolDirection.Rx, 1)]
+    [InlineData(2, ProtocolDirection.Rx, 2)]
+    [InlineData(3, ProtocolDirection.Tx, 3)]
+    [InlineData(4, ProtocolDirection.Rx, 4)]
+    [InlineData(23, ProtocolDirection.Rx, 3)]
+    public async Task ReadRangeSurvivesEvenAfterRequestEviction(byte function, ProtocolDirection direction, byte area)
+    {
+        await using var analyzer = new ModbusRtuAnalyzer(historyCapacity: 1);
+        analyzer.SetEnabled(true);
+        var time = DateTimeOffset.UtcNow;
+        var request = function == 23 ? ModbusRtuRequestBuilder.ReadWriteMultiple(17, 39, 2, 100, [25])
+            : ModbusRtuRequestBuilder.Read(17, function, 39, 2);
+        var response = Packet(function <= 2 ? [17, function, 1, 2] : [17, function, 4, 0, 11, 0, 12]);
+        Assert.True(analyzer.TryEnqueue(request, direction, 1, time));
+        Assert.True(analyzer.TryEnqueue(response, ProtocolDirection.Rx, 1, time.AddMilliseconds(5)));
+        var state = await ModbusRtuAnalyzerTests.Wait(analyzer, value => value.TotalFrames == 2);
+        var frame = Assert.IsType<ModbusRtuFrame>(Assert.Single(state.Results!));
+        Assert.Equal(new ModbusReadMatch(1, area, 39, 2), frame.ReadMatch);
+    }
+
+    [Theory]
+    [InlineData("unit")]
+    [InlineData("function")]
+    [InlineData("count")]
+    [InlineData("crc")]
+    [InlineData("expired")]
+    [InlineData("overlapping")]
+    [InlineData("session")]
+    [InlineData("clear")]
+    [InlineData("dropped")]
+    [InlineData("exception")]
+    public async Task UncertainReadsNeverCarryAnAddress(string reason)
+    {
+        await using var analyzer = new ModbusRtuAnalyzer(queueByteLimit: 32);
+        analyzer.SetEnabled(true);
+        var time = DateTimeOffset.UtcNow;
+        analyzer.TryEnqueue(ModbusRtuRequestBuilder.Read(1, 3, 25, 2), ProtocolDirection.Rx, 1, time);
+        await ModbusRtuAnalyzerTests.Wait(analyzer, value => value.TotalFrames == 1);
+        var expected = 2;
+        if (reason == "overlapping")
+        {
+            analyzer.TryEnqueue(ModbusRtuRequestBuilder.Read(1, 3, 39, 2), ProtocolDirection.Rx, 1, time.AddMilliseconds(4));
+            expected++;
+        }
+        if (reason == "exception")
+        {
+            analyzer.TryEnqueue(Packet([1, 0x83, 2]), ProtocolDirection.Rx, 1, time.AddMilliseconds(4));
+            expected++;
+        }
+        if (reason == "clear") analyzer.Clear();
+        if (reason == "dropped") Assert.False(analyzer.TryEnqueue(new byte[33], ProtocolDirection.Rx, 1, time));
+
+        var response = reason == "count" ? Packet([1, 3, 2, 0, 10]) :
+            Packet([(byte)(reason == "unit" ? 2 : 1), (byte)(reason == "function" ? 4 : 3), 4, 0, 10, 0, 20]);
+        if (reason == "crc") response[^1] ^= 1;
+        analyzer.TryEnqueue(response, ProtocolDirection.Rx, reason == "session" ? 2 : 1,
+            time.AddMilliseconds(reason == "expired" ? 2100 : 8));
+        var state = await ModbusRtuAnalyzerTests.Wait(analyzer, value => value.TotalFrames == expected);
+        Assert.Null(Assert.IsType<ModbusRtuFrame>(state.Results![^1]).ReadMatch);
+    }
+
+    [Fact]
+    public async Task TxEchoIsIgnoredAndEachRequestMatchesOnlyOneResponse()
+    {
+        await using var analyzer = new ModbusRtuAnalyzer();
+        analyzer.SetEnabled(true);
+        var request = ModbusRtuRequestBuilder.Read(1, 3, 39, 1);
+        var response = Packet([1, 3, 2, 0, 10]);
+        var time = DateTimeOffset.UtcNow;
+        analyzer.TryEnqueue(request, ProtocolDirection.Tx, 1, time);
+        analyzer.TryEnqueue(request, ProtocolDirection.Rx, 1, time.AddMilliseconds(1));
+        analyzer.TryEnqueue(response, ProtocolDirection.Rx, 1, time.AddMilliseconds(5));
+        analyzer.TryEnqueue(response, ProtocolDirection.Rx, 1, time.AddMilliseconds(9));
+        var state = await ModbusRtuAnalyzerTests.Wait(analyzer, value => value.TotalFrames == 4);
+        var frames = state.Results!.Cast<ModbusRtuFrame>().ToArray();
+        Assert.Equal(new ModbusReadMatch(1, 3, 39, 1), frames[2].ReadMatch);
+        Assert.Null(frames[3].ReadMatch);
+    }
+
+    private static byte[] Packet(byte[] bytes)
+    {
+        Array.Resize(ref bytes, bytes.Length + 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(^2), ModbusRtuCrc.Compute(bytes.AsSpan(..^2)));
+        return bytes;
+    }
+}
