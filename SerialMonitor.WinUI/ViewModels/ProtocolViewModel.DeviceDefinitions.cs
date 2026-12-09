@@ -21,7 +21,7 @@ public sealed partial class ProtocolViewModel
     private string _deviceCatalogWarning = "";
     public string DeviceDefinitionsLabel => UiText.Get("ModbusObservedDefinitions", "Device definitions…");
     public Visibility DeviceDefinitionsVisibility => SelectedViewIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
-    public string DeviceDefinitionsSummary => UiText.Format("ModbusObservedDefinitionsSummary", "Definitions assigned to {0} device IDs", _monitorProducts.Count);
+    public string DeviceDefinitionsSummary => UiText.Format("ModbusObservedDefinitionsSummary", "Products linked to {0} device IDs", _monitorProducts.Count);
     public string DeviceValuesLabel => UiText.Get("ModbusObservedValues", "Values by device definition");
     public string DeviceValuesHeading { get; private set; } = "";
     public string DeviceValuesHint { get; private set; } = "";
@@ -125,7 +125,7 @@ public sealed partial class ProtocolViewModel
                 DeviceValuesHeading = product.Definition.Name;
                 if (frame.ReadMatch is { } match)
                 {
-                    DeviceValuesHint = UiText.Format("ModbusObservedRange", "Wire address {0} · Request matched",
+                    DeviceValuesHint = UiText.Format("ModbusObservedRange", "Wire address {0}",
                         ModbusObservedValues.RangeText(match.Address, match.Quantity));
                     DeviceValues = ModbusObservedValues.Decode(frame, match, product.Definition);
                 }

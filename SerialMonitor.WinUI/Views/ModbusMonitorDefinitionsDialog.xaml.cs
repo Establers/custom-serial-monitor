@@ -11,14 +11,16 @@ namespace SerialMonitor.WinUI.Views;
 public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
 {
     private readonly ProtocolViewModel _model;
+    private readonly ClipboardCopySession _copySession = new();
     private bool _busy;
-    private int? _defaultUnit;
+    private string? _suggestedUnitId;
     private ModbusDevicePreset[] _products = [];
 
     public ModbusMonitorDefinitionsDialog(ProtocolViewModel model)
     {
         _model = model;
         InitializeComponent();
+        Closed += (_, _) => _copySession.Cancel();
         if (model.SelectedFrame?.Frame.Address is byte unitId && unitId is >= 1 and <= 247)
             UnitIdBox.Text = unitId.ToString(CultureInfo.InvariantCulture);
     }
@@ -38,6 +40,45 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
 
     private void Dialog_Closing(ContentDialog sender, ContentDialogClosingEventArgs args) => args.Cancel = _busy;
 
+    internal Func<string, CancellationToken, Task> CopyTextAsync { get; set; } = ClipboardTextCopy.CopyAsync;
+
+    private void Guide_Opening(object sender, object args) => SetGuideFeedback(string.Empty);
+    private void Guide_Closed(object sender, object args) => _copySession.Cancel();
+
+    private async void CopyExample_Click(object sender, RoutedEventArgs args) =>
+        await CopyAuthoringFileAsync("modbus_sensor_example.json",
+            UiText.Get("ModbusObservedExampleCopied", "Example copied. Edit it and save it as a .json file."));
+
+    private async void CopyGuide_Click(object sender, RoutedEventArgs args) =>
+        await CopyAuthoringFileAsync("modbus_sensor_authoring.md",
+            UiText.Get("ModbusObservedGuideCopied", "Instructions copied. Paste them with the register table into your AI chat."));
+
+    private async Task CopyAuthoringFileAsync(string file, string success)
+    {
+        using var request = _copySession.TryBegin(file);
+        if (request is null) return;
+        SetGuideFeedback(UiText.Get("ModbusObservedCopying", "Copying…"));
+        try
+        {
+            var text = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "docs", file), request.Token);
+            await CopyTextAsync(text, request.Token);
+            if (_copySession.IsCurrent(request)) SetGuideFeedback(success);
+        }
+        catch (OperationCanceledException) when (request.Token.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (_copySession.IsCurrent(request))
+                SetGuideFeedback(UiText.Format("ModbusObservedCopyError", "Couldn't copy. Try again. {0}", ex.Message));
+        }
+        finally { _copySession.Complete(request); }
+    }
+
+    private void SetGuideFeedback(string message)
+    {
+        GuideFeedback.Text = message;
+        GuideFeedback.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private async void Import_Click(object sender, RoutedEventArgs args)
     {
         var previousFeedback = Feedback.Text;
@@ -56,7 +97,8 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
             }
             var product = await _model.ImportMonitorProductAsync(file.Path);
             UpdateProducts([.. _products, product], product);
-            ShowFeedback(UiText.Format("ModbusObservedImported", "Loaded {0}. Confirm the device ID and apply.", product.Definition.Name));
+            Preview.IsExpanded = true;
+            ShowFeedback(UiText.Get("ModbusObservedImported", "Check the packet's ID, then link the product."));
         }
         catch (Exception ex) { ShowFeedback(UiText.Format("ModbusObservedImportError", "Couldn't load JSON: {0}", ex.Message)); }
         finally { SetBusy(false); }
@@ -74,8 +116,7 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
         var assignments = _model.GetMonitorProductRows().ToArray();
         AssignmentList.ItemsSource = assignments;
         AssignmentList.SelectedItem = assignments.FirstOrDefault(item => item.UnitId == selected);
-        EmptyAssignments.Visibility = assignments.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        AssignmentList.Visibility = assignments.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        AssignmentsPanel.Visibility = assignments.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         RefreshActions();
     }
 
@@ -89,12 +130,12 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
             return;
         }
         var definition = product.Definition;
-        if (UnitIdBox.Text.Length == 0 || (TryGetUnit(out var unit) && unit == _defaultUnit))
-            UnitIdBox.Text = definition.UnitId.ToString(CultureInfo.InvariantCulture);
-        _defaultUnit = definition.UnitId;
-        SourceText.Text = definition.Source;
-        SourceText.Visibility = definition.Source.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        ToolTipService.SetToolTip(SourceText, definition.Source);
+        if (UnitIdBox.Text.Length == 0 || UnitIdBox.Text == _suggestedUnitId)
+        {
+            _suggestedUnitId = definition.UnitId.ToString(CultureInfo.InvariantCulture);
+            UnitIdBox.Text = _suggestedUnitId;
+        }
+        ToolTipService.SetToolTip(Preview, definition.Source.Length > 0 ? definition.Source : null);
         PointList.ItemsSource = definition.Points.OrderBy(point => point.Area).ThenBy(point => point.Address)
             .Select(point => $"FC{point.Area:00} · {ModbusObservedValues.RangeText(point.Address, point.Item().RegisterCount)} · {point.Name} · {point.ValueType} × {point.Scale} {point.Unit}".TrimEnd()).ToArray();
         Preview.Visibility = Visibility.Visible;
@@ -108,6 +149,7 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
             var productId = _model.GetMonitorProducts()?.GetValueOrDefault(row.UnitId);
             ProductPicker.SelectedItem = _products.FirstOrDefault(product => product.Id == productId);
             UnitIdBox.Text = row.UnitId.ToString(CultureInfo.InvariantCulture);
+            _suggestedUnitId = null;
         }
         RefreshActions();
     }
@@ -117,7 +159,7 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
         if (_busy || !TryGetUnit(out var unitId) || ProductPicker.SelectedItem is not ModbusDevicePreset product) return;
         _model.AssignMonitorProduct(unitId, product);
         UpdateAssignments(unitId);
-        ShowFeedback(UiText.Format("ModbusObservedAssigned", "Applied {0} to device ID {1}.", product.Definition.Name, unitId));
+        ShowFeedback(string.Empty);
     }
 
     private void Remove_Click(object sender, RoutedEventArgs args)
@@ -125,11 +167,15 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
         if (_busy || AssignmentList.SelectedItem is not ModbusMonitorProductRow row) return;
         _model.RemoveMonitorProduct(row.UnitId);
         UpdateAssignments(null);
-        ShowFeedback(UiText.Format("ModbusObservedRemoved", "Removed the definition for device ID {0}.", row.UnitId));
+        ShowFeedback(string.Empty);
     }
 
     private bool TryGetUnit(out int unitId) => int.TryParse(UnitIdBox.Text, NumberStyles.None, CultureInfo.InvariantCulture, out unitId) && unitId is >= 1 and <= 247;
-    private void UnitId_Changed(object sender, TextChangedEventArgs args) => RefreshActions();
+    private void UnitId_Changed(object sender, TextChangedEventArgs args)
+    {
+        if (UnitIdBox.Text != _suggestedUnitId) _suggestedUnitId = null;
+        RefreshActions();
+    }
 
     private void SetBusy(bool value)
     {
@@ -141,7 +187,7 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
     private void RefreshActions()
     {
         if (AssignmentList is null) return;
-        UnitIdBox.IsEnabled = ProductPicker.IsEnabled = ImportButton.IsEnabled = AssignmentList.IsEnabled = !_busy;
+        UnitIdBox.IsEnabled = ProductPicker.IsEnabled = ImportButton.IsEnabled = GuideButton.IsEnabled = AssignmentList.IsEnabled = !_busy;
         AssignButton.IsEnabled = !_busy && TryGetUnit(out _) && ProductPicker.SelectedItem is ModbusDevicePreset;
         RemoveButton.IsEnabled = !_busy && AssignmentList.SelectedItem is ModbusMonitorProductRow;
     }

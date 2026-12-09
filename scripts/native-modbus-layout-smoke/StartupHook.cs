@@ -931,7 +931,7 @@ public static partial class StartupHook
         await Settle(view);
         await Probe(view, name);
     }
-    private static async Task Flyout(object view, string field, string anchor, string name)
+    private static async Task Flyout(object view, string field, string anchor, string name, Func<object, Task>? inspect = null)
     {
         var flyout = Field(view, field);
         // Hide() returns before Closed/focus restoration. Starting the next popup
@@ -953,6 +953,7 @@ public static partial class StartupHook
             var content = P(flyout, "Content") ?? throw new InvalidOperationException(
                 $"{field} ({flyout.GetType().FullName}) has no content to inspect.");
             await Probe(content, name);
+            if (inspect is not null) await inspect(content);
             var expanders = Tree(content).Where(e => e.GetType().Name == "Expander").ToArray();
             foreach (var expander in expanders) S(expander, "IsExpanded", true);
             if (expanders.Length > 0) { await Task.Delay(350); await Probe(content, name + "-expanded"); }

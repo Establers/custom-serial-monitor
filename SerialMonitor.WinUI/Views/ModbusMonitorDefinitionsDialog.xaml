@@ -20,14 +20,14 @@
         </Style>
     </ContentDialog.Resources>
     <ScrollViewer MaxHeight="420" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel x:Name="Form" Spacing="6" Margin="0,0,12,0" MinWidth="290">
+        <StackPanel Spacing="6" Margin="0,0,12,0" MinWidth="290">
             <TextBlock x:Uid="ModbusMonitorDefinitionsHelp" FontSize="11" TextWrapping="Wrap"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <Grid ColumnDefinitions="128,*" RowDefinitions="Auto,Auto" Style="{StaticResource ModbusFormGridStyle}">
                 <TextBlock x:Name="UnitLabel" x:Uid="ModbusMonitorDefinitionsUnit" Style="{StaticResource ModbusFieldLabelStyle}" />
                 <TextBlock x:Name="ProductLabel" x:Uid="ModbusMonitorDefinitionsProduct" Grid.Column="1" Style="{StaticResource ModbusFieldLabelStyle}" />
                 <TextBox x:Name="UnitIdBox" Grid.Row="1" Style="{StaticResource CompactTextBoxStyle}"
-                         AutomationProperties.Name="{Binding Text, ElementName=UnitLabel}" MaxLength="3" TextChanged="UnitId_Changed" />
+                         AutomationProperties.Name="{Binding Text, ElementName=UnitLabel}" PlaceholderText="1–247" MaxLength="3" TextChanged="UnitId_Changed" />
                 <ComboBox x:Name="ProductPicker" Grid.Row="1" Grid.Column="1" Style="{StaticResource ModbusComboBoxStyle}"
                           HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Text, ElementName=ProductLabel}"
                           SelectionChanged="Product_Changed">
@@ -38,40 +38,54 @@
                     </ComboBox.ItemTemplate>
                 </ComboBox>
             </Grid>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                 <Button x:Name="ImportButton" x:Uid="ModbusMonitorDefinitionsImport" Click="Import_Click" Style="{StaticResource ModbusActionButtonStyle}" />
-                <Button x:Name="AssignButton" x:Uid="ModbusMonitorDefinitionsAssign" Grid.Column="1" Click="Assign_Click"
+                <Button x:Name="GuideButton" x:Uid="ModbusMonitorDefinitionsGuide" Grid.Column="1" Style="{StaticResource ModbusActionButtonStyle}">
+                    <Button.Flyout>
+                        <Flyout x:Name="GuideFlyout" Opening="Guide_Opening" Closed="Guide_Closed" Placement="BottomEdgeAlignedLeft"
+                                FlyoutPresenterStyle="{StaticResource CompactFlyoutPresenterStyle}">
+                            <StackPanel Width="300" Spacing="6">
+                                <TextBlock x:Uid="ModbusMonitorDefinitionsGuideExample" TextWrapping="Wrap" FontSize="12" />
+                                <Button x:Name="CopyExampleButton" x:Uid="ModbusMonitorDefinitionsCopyExample" Click="CopyExample_Click"
+                                        Style="{StaticResource ModbusActionButtonStyle}" />
+                                <TextBlock x:Uid="ModbusMonitorDefinitionsGuideAi" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0" />
+                                <Button x:Name="CopyGuideButton" x:Uid="ModbusMonitorDefinitionsCopyGuide" Click="CopyGuide_Click"
+                                        Style="{StaticResource ModbusActionButtonStyle}" />
+                                <TextBlock x:Name="GuideFeedback" Visibility="Collapsed" TextWrapping="Wrap" FontSize="11"
+                                           AutomationProperties.LiveSetting="Polite" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <Button x:Name="AssignButton" x:Uid="ModbusMonitorDefinitionsAssign" Grid.Column="2" Click="Assign_Click"
                         IsEnabled="False" Style="{StaticResource ModbusAccentButtonStyle}" />
             </Grid>
-            <Expander x:Name="Preview" x:Uid="ModbusMonitorDefinitionsPreview" Visibility="Collapsed" IsExpanded="True"
+            <Expander x:Name="Preview" x:Uid="ModbusMonitorDefinitionsPreview" Visibility="Collapsed"
                       Style="{StaticResource PacketDetailsExpanderStyle}">
-                <StackPanel Spacing="4">
-                    <TextBlock x:Name="SourceText" Style="{StaticResource DefinitionLine}" />
-                    <ListView x:Name="PointList" x:Uid="ModbusMonitorDefinitionsPointList" SelectionMode="None" Padding="0" MaxHeight="110"
-                              ItemContainerStyle="{StaticResource DefinitionListItem}" HorizontalContentAlignment="Stretch"
-                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                        <ListView.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding}" ToolTipService.ToolTip="{Binding}" Style="{StaticResource DefinitionLine}" />
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
-                </StackPanel>
+                <ListView x:Name="PointList" x:Uid="ModbusMonitorDefinitionsPointList" SelectionMode="None" Padding="0" MaxHeight="110"
+                          ItemContainerStyle="{StaticResource DefinitionListItem}" HorizontalContentAlignment="Stretch"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding}" ToolTipService.ToolTip="{Binding}" Style="{StaticResource DefinitionLine}" />
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
             </Expander>
-            <TextBlock x:Name="AssignmentsLabel" x:Uid="ModbusMonitorDefinitionsAssignments" FontWeight="SemiBold" />
-            <TextBlock x:Name="EmptyAssignments" x:Uid="ModbusMonitorDefinitionsEmpty" FontSize="11"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <ListView x:Name="AssignmentList" SelectionChanged="Assignment_Changed" SelectionMode="Single" Padding="0" MaxHeight="100"
-                      ItemContainerStyle="{StaticResource DefinitionListItem}" HorizontalContentAlignment="Stretch"
-                      AutomationProperties.Name="{Binding Text, ElementName=AssignmentsLabel}">
-                <ListView.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding Label}" ToolTipService.ToolTip="{Binding Label}" Style="{StaticResource DefinitionLine}" />
-                    </DataTemplate>
-                </ListView.ItemTemplate>
-            </ListView>
-            <Button x:Name="RemoveButton" x:Uid="ModbusMonitorDefinitionsRemove" HorizontalAlignment="Right" IsEnabled="False"
-                    Click="Remove_Click" Style="{StaticResource ModbusActionButtonStyle}" />
+            <StackPanel x:Name="AssignmentsPanel" Visibility="Collapsed" Spacing="4">
+                <TextBlock x:Name="AssignmentsLabel" x:Uid="ModbusMonitorDefinitionsAssignments" FontWeight="SemiBold" />
+                <ListView x:Name="AssignmentList" SelectionChanged="Assignment_Changed" SelectionMode="Single" Padding="0" MaxHeight="100"
+                          ItemContainerStyle="{StaticResource DefinitionListItem}" HorizontalContentAlignment="Stretch"
+                          AutomationProperties.Name="{Binding Text, ElementName=AssignmentsLabel}">
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Label}" ToolTipService.ToolTip="{Binding Label}" Style="{StaticResource DefinitionLine}" />
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <Button x:Name="RemoveButton" x:Uid="ModbusMonitorDefinitionsRemove" HorizontalAlignment="Right" IsEnabled="False"
+                        Click="Remove_Click" Style="{StaticResource ModbusActionButtonStyle}" />
+            </StackPanel>
             <TextBlock x:Name="Feedback" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
     </ScrollViewer>

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Reflection;
 using Windows.Foundation;
 
 public static partial class StartupHook
@@ -30,9 +31,9 @@ public static partial class StartupHook
                 var apply = Field(dialog, "AssignButton");
                 for (var i = 0; i < 100 && P(apply, "IsEnabled") is not true; i++) await Task.Delay(20);
                 if (P(apply, "IsEnabled") is not true) throw new InvalidOperationException("The built-in Modbus definition did not load.");
-                var peer = New("Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer", apply);
-                var invoke = Call(peer, "GetPattern", Enum.Parse(FindType("Microsoft.UI.Xaml.Automation.Peers.PatternInterface"), "Invoke"))!;
-                FindType("Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider").GetMethod("Invoke")!.Invoke(invoke, null);
+                if (Visible(Field(dialog, "AssignmentsPanel"))) Issue("an empty linked-device panel takes up space");
+                await CheckDefinitionAuthoringGuide(dialog, suffix);
+                InvokeDefinitionButton(apply);
                 await Probe(dialog, "definitions-dialog" + suffix);
                 if (!((IEnumerable)Call(model, "GetMonitorProductRows")!).Cast<object>().Any(row => P(row, "UnitId") is 247))
                     Issue("Apply did not assign the built-in definition to device 247");
@@ -74,5 +75,36 @@ public static partial class StartupHook
                 await CaptureElement(view, "definitions-response" + suffix);
         }
         finally { await (ValueTask)Call(analyzer, "DisposeAsync")!; }
+    }
+
+    private static Task CheckDefinitionAuthoringGuide(object dialog, string suffix) =>
+        Flyout(dialog, "GuideFlyout", "GuideButton", "definitions-guide" + suffix, async content =>
+        {
+            string? copied = null;
+            Func<string, CancellationToken, Task> capture = (text, _) => { copied = text; return Task.CompletedTask; };
+            dialog.GetType().GetProperty("CopyTextAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(dialog, capture);
+            foreach (var (button, file) in new[]
+            {
+                ("CopyExampleButton", "modbus_sensor_example.json"), ("CopyGuideButton", "modbus_sensor_authoring.md")
+            })
+            {
+                copied = null;
+                InvokeDefinitionButton(Field(dialog, button));
+                for (var i = 0; i < 100 && copied is null; i++) await Task.Delay(20);
+                var expected = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "docs", file));
+                if (copied != expected || !Visible(Field(dialog, "GuideFeedback")))
+                    Issue($"{button} failed to copy the bundled authoring file and show feedback");
+                if (copied is not null && button == "CopyExampleButton")
+                    FindType("SerialMonitor.Core.Modbus.ModbusSensorDefinition").GetMethod("Parse")!.Invoke(null, [copied]);
+            }
+            if (Environment.GetEnvironmentVariable("SERIAL_DIALOG_SCREENSHOTS") == "1")
+                await CaptureElement(content, "definitions-guide" + suffix);
+        });
+
+    private static void InvokeDefinitionButton(object button)
+    {
+        var peer = New("Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer", button);
+        var invoke = Call(peer, "GetPattern", Enum.Parse(FindType("Microsoft.UI.Xaml.Automation.Peers.PatternInterface"), "Invoke"))!;
+        FindType("Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider").GetMethod("Invoke")!.Invoke(invoke, null);
     }
 }
