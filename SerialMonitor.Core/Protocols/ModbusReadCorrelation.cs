@@ -12,7 +12,7 @@ internal sealed class ModbusReadCorrelation
     private readonly Dictionary<(byte Unit, byte Function), PendingRead> _pending = new();
 
     private readonly record struct PendingRead(ModbusReadMatch Match, DateTimeOffset Timestamp,
-        ProtocolDirection Direction, bool Ambiguous);
+        ProtocolDirection Direction, long RepliesToDiscard);
 
     public void Reset() => _pending.Clear();
 
@@ -32,12 +32,6 @@ internal sealed class ModbusReadCorrelation
         if (!IsRead(function)) return null;
 
         var key = (unit, function);
-        if (frame.Kind == ModbusFrameKind.Exception)
-        {
-            if (frame.Direction == ProtocolDirection.Rx) _pending.Remove(key);
-            return null;
-        }
-
         var hasPending = _pending.TryGetValue(key, out var previous);
         if (hasPending && (frame.Timestamp < previous.Timestamp || frame.Timestamp - previous.Timestamp > MaximumResponseAge))
         {
@@ -46,28 +40,32 @@ internal sealed class ModbusReadCorrelation
         }
 
         var bytes = frame.Bytes.Span;
-        if (frame.Kind == ModbusFrameKind.Request)
+        if ((frame.Kind is ModbusFrameKind.Request or ModbusFrameKind.RequestOrResponse) &&
+            TryReadRange(bytes, function, frameId, out var read))
         {
-            if (!TryReadRange(bytes, function, frameId, out var read))
-            {
-                _pending.Remove(key);
-                return null;
-            }
             // A read request echoed to RX after the same PC TX carries the
             // identical read range. Keep the earlier observation and deadline.
-            if (hasPending && !previous.Ambiguous && previous.Direction == ProtocolDirection.Tx &&
+            if (hasPending && previous.RepliesToDiscard == 0 && frame.Kind == ModbusFrameKind.Request && previous.Direction == ProtocolDirection.Tx &&
                 frame.Direction == ProtocolDirection.Rx && function != 23 &&
                 previous.Match.Address == read.Address && previous.Match.Quantity == read.Quantity)
                 return null;
-            _pending[key] = new(read, frame.Timestamp, frame.Direction, hasPending);
+            var repliesToDiscard = hasPending ? Math.Max(1, previous.RepliesToDiscard) + 1
+                : frame.Kind == ModbusFrameKind.RequestOrResponse ? 1 : 0;
+            _pending[key] = new(read, frame.Timestamp, frame.Direction, repliesToDiscard);
             return null;
         }
 
-        if (frame.Direction != ProtocolDirection.Rx || !hasPending) return null;
+        if (frame.Direction != ProtocolDirection.Rx || !hasPending || frame.Kind == ModbusFrameKind.Request) return null;
+        // An overlapping read may still reply after the first reply or exception.
+        // Keep the ambiguity until all possible replies have been observed or expired.
+        if (previous.RepliesToDiscard > 1)
+        {
+            _pending[key] = previous with { RepliesToDiscard = previous.RepliesToDiscard - 1 };
+            return null;
+        }
         _pending.Remove(key);
-        if (previous.Ambiguous || (frame.Kind == ModbusFrameKind.RequestOrResponse &&
-            TryReadRange(bytes, function, frameId, out _))) return null;
-        return MatchesResponse(bytes, function, previous.Match.Quantity) ? previous.Match : null;
+        return previous.RepliesToDiscard == 0 && frame.Kind != ModbusFrameKind.Exception &&
+            MatchesResponse(bytes, function, previous.Match.Quantity) ? previous.Match : null;
     }
 
     private static bool TryReadRange(ReadOnlySpan<byte> bytes, byte function, long requestId, out ModbusReadMatch read)

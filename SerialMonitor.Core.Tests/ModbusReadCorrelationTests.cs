@@ -85,6 +85,36 @@ public sealed class ModbusReadCorrelationTests
         Assert.Null(frames[3].ReadMatch);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DelayedReplyFromOverlappingReadsCannotAcquireTheNextRequestsAddress(bool firstReplyIsException)
+    {
+        await using var analyzer = new ModbusRtuAnalyzer();
+        analyzer.SetEnabled(true);
+        var time = DateTimeOffset.UtcNow;
+        var response = Packet([1, 3, 2, 0, 10]);
+        byte[][] packets =
+        [
+            ModbusRtuRequestBuilder.Read(1, 3, 25, 1),
+            ModbusRtuRequestBuilder.Read(1, 3, 39, 1),
+            firstReplyIsException ? Packet([1, 0x83, 2]) : response,
+            ModbusRtuRequestBuilder.Read(1, 3, 53, 1),
+            response,
+            response,
+            ModbusRtuRequestBuilder.Read(1, 3, 67, 1),
+            response
+        ];
+        for (var i = 0; i < packets.Length; i++)
+            Assert.True(analyzer.TryEnqueue(packets[i], ProtocolDirection.Rx, 1, time.AddMilliseconds(i)));
+
+        var state = await ModbusRtuAnalyzerTests.Wait(analyzer, value => value.TotalFrames == packets.Length);
+        var frames = state.Results!.Cast<ModbusRtuFrame>().ToArray();
+        Assert.Null(frames[4].ReadMatch);
+        Assert.Null(frames[5].ReadMatch);
+        Assert.Equal(new ModbusReadMatch(7, 3, 67, 1), frames[7].ReadMatch);
+    }
+
     private static byte[] Packet(byte[] bytes)
     {
         Array.Resize(ref bytes, bytes.Length + 2);
