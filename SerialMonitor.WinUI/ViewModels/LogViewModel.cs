@@ -679,7 +679,7 @@ public sealed partial class LogViewModel : ViewModelBase
         DroppedPendingLineCount += droppedCount;
     }
 
-    public void Clear()
+    public void Clear(bool clearTerminalWhenEmpty = false)
     {
         _visibleRebuildVersion++;
         _highlightMatcher.Reset();
@@ -690,6 +690,8 @@ public sealed partial class LogViewModel : ViewModelBase
         if (_retainedLines.Count == 0 &&
             _visibleLines.Count == 0)
         {
+            // Console echo can precede the first retained RX or complete TX.
+            if (clearTerminalWhenEmpty) TextCleared?.Invoke(this, EventArgs.Empty);
             return;
         }
 

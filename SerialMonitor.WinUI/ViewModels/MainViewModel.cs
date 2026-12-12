@@ -10962,7 +10962,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
         Interlocked.Exchange(ref _pendingLogDropCount, 0);
         Interlocked.Exchange(ref _ruleChangesSinceClearCount, 0);
-        Log.Clear();
+        Log.Clear(clearTerminalWhenEmpty: IsTerminalDirectInputEnabled);
         ClearSearchResultsForVisibleLogReset();
         OnPropertyChanged(nameof(PendingVisualLineCount));
         OnPropertyChanged(nameof(RuleChangesSinceClearCount));

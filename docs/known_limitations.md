@@ -195,6 +195,8 @@ This file tracks current intentional limits and validation gaps.
   Use the TX editor when editing commands for such a device; a fresh uppercase
   `STOP` plus Enter is accepted, while lowercase `stop` is not a command.
 - Direct input turns off on disconnect, HEX mode, view pause or an unavailable terminal.
+  Clear screen also returns to Log view, even when the screen only contains local
+  echo. It sends no Enter or cancel key. The device may still have a partial command.
   GUI sequences keep ON and raw RX history; typing/paste is locked only while running.
   Accepted input drains before sequence TX. Finish/cancel an unfinished terminal command
   first so a sequence cannot append to it. It is unavailable during a bridge or automation

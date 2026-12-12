@@ -66,6 +66,20 @@ const { chromium } = require('playwright');
       assert.deepEqual(await screen(), reference, 'Wrapped cluster editing must match the actual xterm cells and cursor');
     }
 
+    // Direct input can echo text before there is a single retained host row.
+    await page.evaluate(id => window.serialMonitorSetDirectInput(true, id, true), ++session);
+    await text('unfinished');
+    assert.equal((await screen()).rows[0], 'unfinished');
+    const sent = () => page.evaluate(() => window.messages.filter(m => m.type === 'terminalInput').map(m => m.data).join(''));
+    assert.equal(await sent(), 'unfinished');
+    await page.evaluate(() => {
+      window.serialMonitorSetDirectInput(false, 0);
+      window.serialMonitorClear();
+    });
+    await settle();
+    assert.equal((await screen()).rows[0], '');
+    assert.equal(await sent(), 'unfinished', 'clearing must not send Enter or control bytes');
+
     await start();
     await keys('Backspace', 'Backspace');
     await expect('device>', 8);

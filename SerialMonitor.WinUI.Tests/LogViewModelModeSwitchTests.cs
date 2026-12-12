@@ -5,6 +5,25 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class LogViewModelModeSwitchTests
 {
+    [Fact]
+    public void ConsoleClear_NotifiesTerminalWithoutRetainedRows_AndAcceptsNextLog()
+    {
+        var log = new LogViewModel(100);
+        var clears = 0;
+        log.TextCleared += (_, _) => clears++;
+
+        log.Clear(clearTerminalWhenEmpty: true);
+        Assert.Equal(1, clears);
+        log.SetRxDisplayMode(RxDisplayMode.Hex, clearExisting: true);
+        Assert.Equal(1, clears);
+
+        log.AddRange([LogLine.Rx("NEW", "NEW"u8.ToArray())]);
+        Assert.Contains("4E 45 57", log.GetXtermTextSnapshot());
+        log.Clear(clearTerminalWhenEmpty: true);
+        Assert.Equal(2, clears);
+        Assert.Empty(log.GetXtermTextSnapshot());
+    }
+
     [Theory]
     [InlineData(RxDisplayMode.Terminal, RxDisplayMode.Hex)]
     [InlineData(RxDisplayMode.Hex, RxDisplayMode.Terminal)]
