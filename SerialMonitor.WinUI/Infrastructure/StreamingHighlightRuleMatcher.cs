@@ -12,7 +12,10 @@ internal sealed class StreamingHighlightRuleMatcher
         string ContextPrefix, string MatchPrefix, string RegexPrefix = "", string? Error = null,
         byte[]? HexContextPrefix = null, byte[]? HexHiddenPrefix = null, byte[]? HexMatchPrefix = null);
 
-    private readonly Dictionary<LogRuleMatcher.CompiledHighlightRule, string> _tails = new();
+    // Every literal sees a suffix of the same RX stream. A rule may have less
+    // history after a filter change, so share the text, not its valid length.
+    private readonly Dictionary<LogRuleMatcher.CompiledHighlightRule, int> _tails = new();
+    private string _literalTail = "";
     private readonly Dictionary<LogRuleMatcher.CompiledHighlightRule, byte[]> _hexTails = new();
     private int _hiddenBytes;
     private RegexLineBuffer _regexBuffer = new();
@@ -25,7 +28,7 @@ internal sealed class StreamingHighlightRuleMatcher
     private long _lastRxPosition;
     private bool _afterBoundary;
 
-    internal int RetainedCharacterCount => _regexBuffer.Length + _tails.Values.Sum(tail => tail.Length);
+    internal int RetainedCharacterCount => _regexBuffer.Length + _literalTail.Length;
     internal int RetainedByteCount => _hexTails.Values.Sum(tail => tail.Length);
     internal bool PreviousRxPartial => _previousRxPartial;
     internal long LastRxPosition => _lastRxPosition;
@@ -33,6 +36,7 @@ internal sealed class StreamingHighlightRuleMatcher
     public void Reset()
     {
         _tails.Clear();
+        _literalTail = "";
         _hexTails.Clear();
         _hiddenBytes = 0;
         _regexBuffer.Reset();
@@ -78,14 +82,17 @@ internal sealed class StreamingHighlightRuleMatcher
                     rule.Rule.Keyword == previous.Rule.Keyword &&
                     rule.Rule.CaseSensitive == previous.Rule.CaseSensitive &&
                     rule.Rule.UseRegex == previous.Rule.UseRegex)
+                {
                     result._tails[rule] = tail;
+                    if (tail > result._literalTail.Length) result._literalTail = source._literalTail[^tail..];
+                }
             }
             foreach (var rule in rules)
             foreach (var (previous, tail) in source._hexTails)
                 if (rule.IsHexRule && previous.IsHexRule && rule.HexPattern!.AsSpan().SequenceEqual(previous.HexPattern))
                     result._hexTails[rule] = tail;
         }
-        result._hiddenCharacters = Math.Max(result._regexBuffer.Length, result._tails.Values.Select(tail => tail.Length).DefaultIfEmpty().Max());
+        result._hiddenCharacters = Math.Max(result._regexBuffer.Length, result._literalTail.Length);
         result._hiddenBytes = result._hexTails.Values.Select(tail => tail.Length).DefaultIfEmpty().Max();
         return result;
     }
@@ -112,6 +119,7 @@ internal sealed class StreamingHighlightRuleMatcher
         if (rulesChanged || breakBefore)
         {
             _tails.Clear();
+            _literalTail = "";
             _hexTails.Clear();
             _hiddenBytes = 0;
             _regexBuffer.Reset();
@@ -135,11 +143,13 @@ internal sealed class StreamingHighlightRuleMatcher
         var regexPrefix = regexRetainedPrefix.Length > bufferedPrefix.Length ? regexRetainedPrefix : bufferedPrefix;
         var regexLine = hasRegex ? _regexBuffer.Append(line, regexRetainedPrefix) : null;
         string? matchError = null;
-        if (line.IsPartialRxTerminator) { _tails.Clear(); _hexTails.Clear(); }
+        if (line.IsPartialRxTerminator) { _tails.Clear(); _literalTail = ""; _hexTails.Clear(); }
 
         LogRuleMatcher.CompiledHighlightRule? best = null;
         var prefix = string.Empty;
-        var contextPrefix = string.Empty;
+        var history = retainedPrefix.Length > _literalTail.Length ? retainedPrefix : _literalTail;
+        string? combined = null;
+        int contextLength = 0, nextLength = 0, matchedLength = 0, hiddenLength = 0;
         var matchPrefix = string.Empty;
         var maxRetainedLength = 0;
         byte[] hexContext = [], hexHidden = [], hexMatch = [];
@@ -192,59 +202,47 @@ internal sealed class StreamingHighlightRuleMatcher
                 if (hidden > hexHidden.Length) hexHidden = hexTail![^hidden..];
                 continue;
             }
-            var candidate = line;
-            string? tail = null;
-            var restoredContext = false;
             if (isRx && activeMode == LogRuleMatchMode.Terminal && rule.IsTerminalRule &&
                 source.Enabled && !string.IsNullOrWhiteSpace(source.Keyword) &&
                 source.MatchDirection != HighlightMatchDirection.TxOnly)
             {
-                _tails.TryGetValue(rule, out tail);
-                var retainedLength = Math.Min(source.Keyword.Length - 1, retainedPrefix.Length);
-                if (retainedLength > (tail?.Length ?? 0))
-                {
-                    tail = retainedPrefix[^retainedLength..];
-                    restoredContext = true;
-                }
-                if ((tail?.Length ?? 0) > contextPrefix.Length) contextPrefix = tail!;
-                var text = string.Concat(tail, line.Text);
-                if (!string.IsNullOrEmpty(tail))
-                    candidate = WithText(line, text);
-                var length = Math.Min(source.Keyword.Length - 1, text.Length);
-                maxRetainedLength = Math.Max(maxRetainedLength, length);
-                if (line.IsPartialRxSegment && length > 0)
-                    _tails[rule] = text[^length..];
+                _tails.TryGetValue(rule, out var previousLength);
+                var limit = source.Keyword.Length - 1;
+                var tailLength = Math.Max(previousLength, Math.Min(limit, retainedPrefix.Length));
+                var restored = tailLength > previousLength;
+                contextLength = Math.Max(contextLength, tailLength);
+                combined ??= string.Concat(history, line.Text);
+                var text = combined.AsSpan(history.Length - tailLength);
+                var length = Math.Min(limit, text.Length);
+                nextLength = Math.Max(nextLength, length);
+                if (line.IsPartialRxSegment && length > 0) _tails[rule] = length;
                 else
                     _tails.Remove(rule);
+                var start = text.IndexOf(source.Keyword.AsSpan(), rule.TextComparison);
+                if (start < 0) continue;
+                var missing = Math.Max(0, tailLength - start);
+                matchedLength = Math.Max(matchedLength, missing);
+                hiddenLength = Math.Max(hiddenLength, restored ? missing : Math.Min(missing, _hiddenCharacters));
+                if (restored && missing > 0) breakBefore = true;
             }
-
-            if (!LogRuleMatcher.IsMatch(candidate, rule, activeMode, out _))
+            else if (!LogRuleMatcher.IsMatch(line, rule, activeMode, out _))
                 continue;
             if (best is null || source.Priority > best.Rule.Priority)
                 best = rule;
-            // Restore only text hidden by the filter, without duplicating a
-            // suffix which is already present in the visible partial line.
-            var matchStart = tail is { Length: > 0 }
-                ? candidate.Text.IndexOf(source.Keyword, rule.TextComparison) : -1;
-            var missingPrefix = matchStart >= 0 && matchStart < (tail?.Length ?? 0)
-                ? tail!.Length - matchStart : 0;
-            if (missingPrefix > matchPrefix.Length) matchPrefix = tail![^missingPrefix..];
-            // Cached context bridges screen eviction, not a real RX gap. Start
-            // a fresh visual line if its earlier text is no longer available.
-            var hiddenLength = restoredContext ? missingPrefix : Math.Min(missingPrefix, _hiddenCharacters);
-            if (restoredContext && missingPrefix > 0) breakBefore = true;
-            if (hiddenLength > prefix.Length)
-                prefix = tail![^hiddenLength..];
         }
 
         if (isRx)
         {
+            _literalTail = line.IsPartialRxSegment && nextLength > 0 ? combined![^nextLength..] : "";
+            maxRetainedLength = Math.Max(maxRetainedLength, nextLength);
+            if (matchedLength > matchPrefix.Length) matchPrefix = history[^matchedLength..];
+            if (hiddenLength > prefix.Length) prefix = history[^hiddenLength..];
             _hiddenCharacters = best is null && line.IsPartialRxSegment
                 ? (int)Math.Min(maxRetainedLength, (long)_hiddenCharacters + line.Text.Length) : 0;
             _hiddenBytes = best is null && line.IsPartialRxSegment
                 ? (int)Math.Min(maxRetainedBytes, (long)_hiddenBytes + (line.RawBytes?.Length ?? 0)) : 0;
         }
-        return new(best, prefix, breakBefore, contextPrefix, matchPrefix, regexPrefix, matchError,
+        return new(best, prefix, breakBefore, history[^contextLength..], matchPrefix, regexPrefix, matchError,
             hexContext, hexHidden, hexMatch);
     }
 

@@ -13,6 +13,10 @@ internal sealed record SequenceLogDisplayOptions(RxLineEndingMode LineEnding = R
 
 internal static class SequenceTimelineFormatter
 {
+    internal static bool HasInvalidMatch(SequenceStepResult step) =>
+        step.MatchLength < 0 || step.MatchStart is { } start &&
+        (start < 0 || start > long.MaxValue - step.MatchLength);
+
     // The stored byte page may consist entirely of newlines. Bound the number
     // of RichTextBlock paragraphs even if the display line ending changes.
     // The next read resumes at the exact byte after this prefix.
@@ -47,6 +51,9 @@ internal static class SequenceTimelineFormatter
         SequenceLogDisplayOptions? options = null, SequenceRxPageContinuation continuation = default)
     {
         options ??= new();
+        // A display setting can redraw a previously selected damaged record.
+        // Never pass a negative count to the decoder or the HEX slice.
+        if (HasInvalidMatch(step)) step = step with { MatchStart = null, MatchLength = 0 };
         // Display the mode frozen with the executed step. A legacy expectation's
         // pattern kind must not override the actual TX mode.
         var hex = IsHex(step);
@@ -76,7 +83,7 @@ internal static class SequenceTimelineFormatter
                 decoder.Reset();
             }
             var parts = new List<SequenceTimelinePart>();
-            var start = (int)Math.Clamp((step.MatchStart ?? -1) - slice.Offset, 0, slice.Bytes.Length);
+            var start = step.MatchStart is null ? 0 : (int)Math.Clamp(step.MatchStart.Value - slice.Offset, 0, slice.Bytes.Length);
             var end = step.MatchStart is null ? start : (int)Math.Clamp(step.MatchStart.Value + step.MatchLength - slice.Offset, 0, slice.Bytes.Length);
             void Add(int offset, int length, bool matched)
             {

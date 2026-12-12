@@ -10,6 +10,45 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class SequenceRxPageBoundaryTests
 {
     [Fact]
+    public async Task TruncatedNextPagePreservesCurrentDataAndHistoryAndAllowsReload()
+    {
+        await WithResult(new string('A', SequenceRunStore.RxPageSize) + "READY", async model =>
+        {
+            var first = model.RxBytes;
+            var path = Path.Combine(model.SelectedRunDirectory!, "rx-000000.bin");
+            var original = await File.ReadAllBytesAsync(path);
+            await File.WriteAllBytesAsync(path, first);
+            await model.LoadDetailAsync(nextRx: true);
+            await model.LoadDetailAsync(nextRx: true);
+            Assert.NotEmpty(model.Error);
+            Assert.False(model.CanNextRx);
+            Assert.False(model.CanPreviousRx);
+            Assert.Same(first, model.RxBytes);
+            Assert.Equal(0, model.RxStart);
+            await File.WriteAllBytesAsync(path, original);
+            await model.LoadDetailAsync();
+            Assert.True(model.CanNextRx);
+            await model.LoadDetailAsync(nextRx: true);
+            Assert.Equal("READY", Encoding.UTF8.GetString(model.RxBytes));
+        });
+    }
+
+    [Theory]
+    [InlineData("Terminal", -1)]
+    [InlineData("Hex", -1)]
+    [InlineData("Terminal", 5)]
+    public void InvalidMatchCannotBreakRedrawingARecording(string mode, int length)
+    {
+        var at = DateTimeOffset.Now;
+        var step = new SequenceStepResult(1, 1, 1, 1, "", "", "not_requested", "matched", "READY", "text", 0,
+            at, at, null, 0, 8, 8, length < 0 ? 2 : long.MaxValue, length, null, StepKind: "RxCheck", TxMode: mode);
+        var rows = SequenceTimelineFormatter.Format(step, [new(0, "OK READY"u8.ToArray(), at)], Encoding.UTF8);
+        var parts = Assert.Single(rows).Parts;
+        Assert.DoesNotContain(parts, p => p.Matched);
+        Assert.Equal(mode == "Hex" ? "4F 4B 20 52 45 41 44 59 " : "OK READY", string.Concat(parts.Select(p => p.Text)));
+    }
+
+    [Fact]
     public void BinaryNewlinesDoNotSplitHexFrames()
     {
         var at = DateTimeOffset.Now;

@@ -9,7 +9,9 @@ public sealed class PluginGuideViewModel : ViewModelBase
 {
     private int _selectedPageIndex;
     private int _selectedClientIndex;
-    private string _toolPath = McpClientConfiguration.FindToolPath(AppContext.BaseDirectory);
+    private readonly BackgroundPathChecks _checks = new();
+    private CancellationTokenSource? _discovery, _validation;
+    private string _toolPath = Path.Combine(AppContext.BaseDirectory, "tools", "serialctl.exe");
     private string _actionStatus = "";
 
     public IReadOnlyList<string> Pages { get; } = ["빠른 시작", "업데이트", "사용 예시", "문제 해결"];
@@ -31,7 +33,12 @@ public sealed class PluginGuideViewModel : ViewModelBase
     public string ToolPath
     {
         get => _toolPath;
-        set { if (SetProperty(ref _toolPath, value)) Rebuild(); }
+        set
+        {
+            if (!SetProperty(ref _toolPath, value)) return;
+            _discovery?.Cancel();
+            Rebuild();
+        }
     }
 
     public string ActionStatus { get => _actionStatus; set => SetProperty(ref _actionStatus, value); }
@@ -59,21 +66,61 @@ public sealed class PluginGuideViewModel : ViewModelBase
         _ => "https://code.visualstudio.com/docs/agent-customization/agent-plugins"
     });
 
-    public PluginGuideViewModel() => Rebuild();
-
-    public void RefreshToolPath()
+    public PluginGuideViewModel()
     {
-        _toolPath = McpClientConfiguration.FindToolPath(AppContext.BaseDirectory);
-        OnPropertyChanged(nameof(ToolPath));
         Rebuild();
+        RefreshToolPath();
+    }
+
+    public void RefreshToolPath() => _ = DiscoverAsync();
+
+    private async Task DiscoverAsync()
+    {
+        _discovery?.Cancel();
+        using var request = _discovery = new CancellationTokenSource();
+        try
+        {
+            var path = await _checks.RunAsync(() => McpClientConfiguration.FindToolPath(AppContext.BaseDirectory), request.Token);
+            if (request.IsCancellationRequested) return;
+            _toolPath = path;
+            OnPropertyChanged(nameof(ToolPath));
+            Rebuild();
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception ex) { RuntimeDiagnostics.RecordError("PluginGuide.Discover", ex); }
+        finally { if (ReferenceEquals(_discovery, request)) _discovery = null; }
+    }
+
+    private async Task CheckPathAsync(string path)
+    {
+        using var request = _validation = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(180, request.Token);
+            var exists = await _checks.RunAsync(() => File.Exists(path), request.Token);
+            if (request.IsCancellationRequested) return;
+            PathStatus = exists ? "실행 파일 확인됨 · 플러그인은 설치 위치를 자동으로 찾습니다. 경로를 입력해도 AI 설정은 변경하지 않습니다."
+                : "이 경로에 파일이 없습니다. 배포 폴더의 tools\\serialctl.exe 위치를 확인하세요.";
+            OnPropertyChanged(nameof(PathStatus));
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (request.IsCancellationRequested) return;
+            RuntimeDiagnostics.RecordError("PluginGuide.CheckPath", ex);
+            PathStatus = "실행 파일 위치를 확인할 수 없습니다. 경로를 다시 확인하세요.";
+            OnPropertyChanged(nameof(PathStatus));
+        }
+        finally { if (ReferenceEquals(_validation, request)) _validation = null; }
     }
 
     private void Rebuild()
     {
+        _validation?.Cancel();
         var valid = McpClientConfiguration.TryNormalizePath(ToolPath, out var path);
         PathStatus = !valid ? "따옴표 없이 Windows .exe 절대 경로를 입력하세요. 플러그인 설치 안내는 계속 볼 수 있습니다."
-            : File.Exists(path) ? "실행 파일 확인됨 · 플러그인은 설치 위치를 자동으로 찾습니다. 경로를 입력해도 AI 설정은 변경하지 않습니다."
-            : "이 경로에 파일이 없습니다. 배포 폴더의 tools\\serialctl.exe 위치를 확인하세요.";
+            : "실행 파일 위치 확인 중…";
+        if (valid) _ = CheckPathAsync(path);
         Sections = SelectedPageIndex switch
         {
             1 => Updates((PluginClient)SelectedClientIndex, valid ? path : null),

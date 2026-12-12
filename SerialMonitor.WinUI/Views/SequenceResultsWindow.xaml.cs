@@ -42,7 +42,11 @@ public sealed partial class SequenceResultsWindow : Window
         try { await _model.RefreshRunsAsync(); }
         finally { if (_loaded) _timer.Start(); }
     }
-    private async void Refresh_Click(object sender, RoutedEventArgs args) => await _model.RefreshRunsAsync();
+    private async void Refresh_Click(object sender, RoutedEventArgs args)
+    {
+        await _model.RefreshRunsAsync();
+        if (_loaded && _model.NeedsRxReload) await _model.LoadDetailAsync();
+    }
     private async void Run_Changed(object sender, SelectionChangedEventArgs args) { if (_loaded) await _model.RefreshAsync(); }
     private async void Step_Changed(object sender, SelectionChangedEventArgs args) { if (_loaded) await _model.LoadDetailAsync(); }
     private async void Filter_Changed(object sender, SelectionChangedEventArgs args) { if (_loaded) await ApplyFilterAsync(); }

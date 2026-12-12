@@ -25,11 +25,15 @@ public sealed class XtermBackgroundBridge
     {
         var presetFolder = Path.GetFullPath(profilePath) + ".backgrounds";
         // The root must exist even when the first custom image is imported later.
-        await Task.Run(() => Directory.CreateDirectory(presetFolder), cancellationToken);
+        var bundledRoot = Path.GetFullPath(bundledFolder);
+        var hasBundledImages = await Task.Run(() =>
+        {
+            Directory.CreateDirectory(presetFolder);
+            return Directory.Exists(bundledRoot);
+        }, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         webView.SetVirtualHostNameToFolderMapping(ImageHost, presetFolder, CoreWebView2HostResourceAccessKind.DenyCors);
-        var bundledRoot = Path.GetFullPath(bundledFolder);
-        if (Directory.Exists(bundledRoot))
+        if (hasBundledImages)
             webView.SetVirtualHostNameToFolderMapping(BundledImageHost, bundledRoot, CoreWebView2HostResourceAccessKind.DenyCors);
         _owner = webView;
         _presetFolder = presetFolder;

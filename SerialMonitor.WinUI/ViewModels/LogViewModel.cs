@@ -855,7 +855,12 @@ public sealed partial class LogViewModel : ViewModelBase
             if (_retainedLines.Count <= _capacity && !NeedsMemoryTrim(projectedVisibleCharacterCount) &&
                 trimMaySplitPartialLine &&
                 _retainedVisibleLineContributions.Count > 0 &&
-                _retainedVisibleLineContributions.Peek() > 0)
+                _retainedVisibleLineContributions.Peek() > 0 &&
+                // A restored prefix belongs to the fragment being evicted.
+                // Trim that visual group as a unit when a newer one exists.
+                // Preserve the final match even if its prefix just expired.
+                (_retainedVisibleLineContributions.Peek() == 1 ||
+                 _visibleLines.Count - removedVisibleLineCount <= 1))
             {
                 needsRebuild |= _retainedVisibleLineContributions.Peek() == 2;
                 trimMaySplitPartialLine = false;

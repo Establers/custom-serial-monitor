@@ -117,6 +117,8 @@ public sealed partial class MainWindow : Window
     private string? _lastAppliedCuteBackgroundSource;
     private double? _lastAppliedCuteBackgroundOpacity;
     private string? _cachedCuteBackgroundPath;
+    private readonly BackgroundPathChecks _backgroundChecks = new();
+    private CancellationTokenSource? _backgroundCheck;
     private BitmapImage? _cachedCuteBackgroundImage;
     private readonly record struct XtermAppendChunk(string Text, int LineCount);
     private sealed record XtermScrollState(bool Ok, int ViewportY, int BaseY, int Rows, bool AtBottom);
@@ -242,6 +244,7 @@ public sealed partial class MainWindow : Window
         }
 
         _closeCleanupStarted = true;
+        _backgroundCheck?.Cancel();
         CancelInspectorDockDrag();
         FinishInspectorResize(InspectorResizeHandle, releasePointerCapture: true);
         // Hiding keeps the window/dispatcher alive until RX drain, file flush,
@@ -2395,9 +2398,7 @@ public sealed partial class MainWindow : Window
             UpdateCuteBackgroundImage();
         }
 
-        if (args.PropertyName is nameof(MainViewModel.CuteBackgroundImageRevision) or
-            nameof(MainViewModel.CuteBackgroundMode) or nameof(MainViewModel.CuteBackgroundImagePath) or
-            nameof(MainViewModel.XtermBackgroundOpacity))
+        if (args.PropertyName == nameof(MainViewModel.XtermBackgroundOpacity))
         {
             _ = SyncXtermBackgroundAsync();
         }
@@ -2535,8 +2536,13 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void UpdateCuteBackgroundImage()
+    private void UpdateCuteBackgroundImage() => _ = ApplyBackgroundImageAsync();
+
+    private async Task ApplyBackgroundImageAsync()
     {
+        _backgroundCheck?.Cancel();
+        if (IsClosingOrClosed) return;
+        using var request = _backgroundCheck = new CancellationTokenSource();
         try
         {
             var enabled = _viewModel.CuteBackgroundMode;
@@ -2545,31 +2551,22 @@ public sealed partial class MainWindow : Window
             var bundledPath = BundledCuteBackgroundPath;
             var customExists = false;
             var bundledExists = false;
+            string? error = null;
 
-            if (!string.IsNullOrWhiteSpace(customPath))
+            if (enabled)
             {
-                try
+                if (!string.IsNullOrWhiteSpace(customPath))
                 {
-                    customExists = File.Exists(customPath);
+                    try { customExists = await _backgroundChecks.RunAsync(() => File.Exists(customPath), request.Token); }
+                    catch (TimeoutException ex) { error = ex.Message; }
                 }
-                catch
-                {
-                    customExists = false;
-                }
-            }
-
-            try
-            {
-                bundledExists = File.Exists(bundledPath);
-            }
-            catch
-            {
-                bundledExists = false;
+                if (!customExists)
+                    bundledExists = await _backgroundChecks.RunAsync(() => File.Exists(bundledPath), request.Token);
+                if (request.IsCancellationRequested || IsClosingOrClosed) return;
             }
 
             var resolvedPath = string.Empty;
             var source = "none";
-            string? error = null;
 
             if (enabled)
             {
@@ -2588,12 +2585,12 @@ public sealed partial class MainWindow : Window
                     else
                     {
                         source = "fallback bundled default";
-                        error = $"Custom background image not found; using bundled default: {customPath}";
+                        error ??= $"Custom background image not found; using bundled default: {customPath}";
                     }
                 }
                 else
                 {
-                    error = string.IsNullOrWhiteSpace(customPath)
+                    error ??= string.IsNullOrWhiteSpace(customPath)
                         ? "Bundled background image not found."
                         : "Custom and bundled background images were not found.";
                 }
@@ -2666,8 +2663,10 @@ public sealed partial class MainWindow : Window
                 source: source,
                 bundledPath: bundledPath);
         }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex)
         {
+            if (request.IsCancellationRequested || IsClosingOrClosed) return;
             if (CuteBackgroundImage.Source is not null)
             {
                 CuteBackgroundImage.Source = null;
@@ -2681,6 +2680,15 @@ public sealed partial class MainWindow : Window
                 error: $"Background image failed to load: {ex.Message}",
                 source: "none",
                 bundledPath: BundledCuteBackgroundPath);
+        }
+        finally
+        {
+            if (ReferenceEquals(_backgroundCheck, request))
+            {
+                _backgroundCheck = null;
+                // Only publish the path resolved for the current preset.
+                await SyncXtermBackgroundAsync();
+            }
         }
     }
 
@@ -3092,25 +3100,26 @@ public sealed partial class MainWindow : Window
             }
 
             var xtermRenderGeneration = Interlocked.Increment(ref _xtermRenderGeneration);
-            var text = _viewModel.Log.GetXtermTextSnapshot();
+            var snapshot = _viewModel.Log.CaptureXtermSnapshot();
             var currentVisibleLineCount = _viewModel.Log.CurrentVisibleLineCount;
             var displayedLineCount = _viewModel.Log.DisplayedLineCount;
             // The bulk-replace bridge does not scroll between transport chunks.
             suppressedIntermediateAutoScrollCount = 0;
 
-            _viewModel.RecordXtermAppendQueued(text.Length);
+            var totalChars = await Task.Run(snapshot.Measure);
+            _viewModel.RecordXtermAppendQueued(totalChars);
             var appendCompleted = false;
             try
             {
                 appendCompleted = await ReplaceXtermLogAsync(
-                    text,
+                    snapshot, totalChars,
                     autoScroll: false,
                     expectedGeneration: xtermRenderGeneration);
                 clearCount = 1;
             }
             finally
             {
-                _viewModel.RecordXtermAppendDequeued(text.Length);
+                _viewModel.RecordXtermAppendDequeued(totalChars);
             }
 
             if (!appendCompleted)
@@ -3377,10 +3386,11 @@ public sealed partial class MainWindow : Window
         return await XtermLogWebView.ExecuteScriptAsync(script).AsTask(timeout.Token);
     }
 
-    private async Task<bool> ReplaceXtermLogAsync(string text, bool autoScroll, long expectedGeneration)
+    private async Task<bool> ReplaceXtermLogAsync(LogViewModel.XtermSnapshot snapshot, int totalChars,
+        bool autoScroll, long expectedGeneration)
     {
-        _logRestoreProgress?.SetTotal(text.Length);
-        if (IsXtermVisualAppendSuspended() ||
+        _logRestoreProgress?.SetTotal(totalChars);
+        if (IsClosingOrClosed || IsXtermVisualAppendSuspended() ||
             expectedGeneration != Interlocked.Read(ref _xtermRenderGeneration))
         {
             return false;
@@ -3397,8 +3407,11 @@ public sealed partial class MainWindow : Window
             // Never queue a second full copy of the million-line snapshot in JS.
             // The 30-second deadline applies to each chunk's progress, not to
             // the total restore. Normal live appends remain behind _xtermAppendGate.
-            foreach (var chunk in SplitXtermFullRenderTransportText(text))
+            using var chunks = snapshot.Chunks(XtermFullRenderTransportMaxChars).GetEnumerator();
+            while (true)
             {
+                var encodedText = await Task.Run(() => chunks.MoveNext() ? JsonSerializer.Serialize(chunks.Current) : null);
+                if (encodedText is null) break;
                 if (IsClosingOrClosed || IsXtermVisualAppendSuspended() ||
                     expectedGeneration != Interlocked.Read(ref _xtermRenderGeneration)) return false;
 
@@ -3411,12 +3424,11 @@ public sealed partial class MainWindow : Window
 
                 try
                 {
-                    var encodedText = JsonSerializer.Serialize(chunk);
                     var queuedResult = await ExecuteXtermScriptAsync(
                         $"window.serialMonitorQueueReplaceChunk && window.serialMonitorCommitReplaceLog && window.serialMonitorQueueReplaceChunk({encodedText}) && window.serialMonitorCommitReplaceLog(false, {requestId});");
                     if (TryParseScriptBoolean(queuedResult) != true ||
                         !await acknowledgement.Task.WaitAsync(XtermLiveAppendAckTimeout)) return false;
-                    _logRestoreProgress?.Advance(chunk.Length);
+                    _logRestoreProgress?.Advance(chunks.Current.Length);
                 }
                 finally
                 {
@@ -3879,43 +3891,6 @@ public sealed partial class MainWindow : Window
         {
             var lineCount = linesInChunk > 0 ? linesInChunk : Math.Max(1, fallbackLineCount);
             yield return new XtermAppendChunk(text[start..], lineCount);
-        }
-    }
-
-    private static IEnumerable<string> SplitXtermFullRenderTransportText(string text)
-    {
-        // BeginReplace must always have a matching Commit, including when the
-        // startup snapshot is empty. The empty chunk is a protocol boundary;
-        // JavaScript acknowledges it without scheduling a terminal write.
-        if (text.Length == 0)
-        {
-            yield return string.Empty;
-            yield break;
-        }
-
-        for (var start = 0; start < text.Length;)
-        {
-            var end = Math.Min(text.Length, start + XtermFullRenderTransportMaxChars);
-            if (end < text.Length)
-            {
-                var newline = text.LastIndexOf('\n', end - 1, end - start);
-                if (newline >= start)
-                {
-                    end = newline + 1;
-                }
-                else if (end > start && text[end - 1] == '\r' && text[end] == '\n')
-                {
-                    end--;
-                }
-            }
-
-            if (end <= start)
-            {
-                end = Math.Min(text.Length, start + XtermFullRenderTransportMaxChars);
-            }
-
-            yield return text[start..end];
-            start = end;
         }
     }
 

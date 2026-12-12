@@ -15,6 +15,8 @@ public sealed class SequenceResultsViewModel(ISequenceRunReader store) : ViewMod
     private byte[] _rxPrefix = [], _rxTail = [];
     private SequenceRxPageContinuation _rxContinuation, _rxTailContinuation;
     private bool _loadingRx;
+    private string _rxError = "";
+    internal bool NeedsRxReload => _rxError.Length > 0;
     public byte[] RxDecoderPrefix => _rxPrefix;
     internal SequenceRxPageContinuation RxPageContinuation => _rxContinuation;
     private IReadOnlyList<SequenceRxSlice> _rxSlices = [];
@@ -46,7 +48,8 @@ public sealed class SequenceResultsViewModel(ISequenceRunReader store) : ViewMod
     public long RxStart => _rxStart;
     public bool CanNext { get; private set; }
     public bool CanPrevious => _previous.Count > 0;
-    public bool CanNextRx => SelectedStep is { } step && _rxStart + _rx.Length < step.RxEnd;
+    public bool CanNextRx => !NeedsRxReload && _rx.Length > 0 &&
+        SelectedStep is { } step && _rxStart + _rx.Length < step.RxEnd;
     public bool CanPreviousRx => _previousRx.Count > 0;
     public string? SelectedRunDirectory => SelectedRun is null ? null : store.RunPath(SelectedRun.RunId);
     public SequenceRunSummary? SelectedRun
@@ -91,6 +94,8 @@ public sealed class SequenceResultsViewModel(ISequenceRunReader store) : ViewMod
             // Clear the previous request before notifying the binding. SelectionChanged
             // may immediately start a new detail read; never cancel that new read.
             _detailStop?.Cancel(); _previousRx.Clear(); _rx = []; _rxSlices = [];
+            _rxStart = value?.RxStart ?? 0;
+            if (NeedsRxReload) { _rxError = ""; Error = ""; }
             _rxPrefix = []; _rxTail = []; Detail = "";
             _rxContinuation = _rxTailContinuation = default;
             SetProperty(ref _selectedStep, value);
@@ -218,7 +223,9 @@ public sealed class SequenceResultsViewModel(ISequenceRunReader store) : ViewMod
         }
         _next = page.NextCursor; CanNext = page.HasMore;
         var selected = SelectedStep?.Id;
-        if (!Rows.Select(r => r.Id).SequenceEqual(page.Rows.Select(r => r.Id)))
+        var repairedMatch = SelectedStep is { } previous && SequenceTimelineFormatter.HasInvalidMatch(previous) &&
+            page.Rows.Any(row => row.Id == previous.Id && !SequenceTimelineFormatter.HasInvalidMatch(row));
+        if (repairedMatch || !Rows.Select(r => r.Id).SequenceEqual(page.Rows.Select(r => r.Id)))
         {
             Rows.Clear(); foreach (var row in page.Rows) Rows.Add(row);
         }
@@ -226,7 +233,7 @@ public sealed class SequenceResultsViewModel(ISequenceRunReader store) : ViewMod
         // a populated list with no details. Existing selection keeps its RX page.
         SelectedStep = Rows.FirstOrDefault(r => r.Id == selected) ?? Rows.FirstOrDefault(r => r.StepKind == "RxCheck") ?? Rows.FirstOrDefault();
         OnPropertyChanged(nameof(CanNext)); OnPropertyChanged(nameof(CanPrevious));
-        Error = "";
+        Error = _rxError;
     }
 
     public async Task FilterAsync(string? status, string repeat)
@@ -259,31 +266,41 @@ public sealed class SequenceResultsViewModel(ISequenceRunReader store) : ViewMod
         SequenceRxPageContinuation continuation = default;
         if (previousRx)
         {
-            if (!_previousRx.TryPop(out var previous)) return;
+            if (!_previousRx.TryPeek(out var previous)) return;
             start = previous.Offset; prefix = previous.Prefix; continuation = previous.Continuation;
         }
         else if (nextRx)
         {
-            _previousRx.Push((_rxStart, _rxPrefix, _rxContinuation));
             start = _rxStart + _rx.Length; prefix = _rxTail; continuation = _rxTailContinuation;
         }
-        else _previousRx.Clear();
         _loadingRx = true;
         _detailStop?.Cancel(); _detailStop?.Dispose();
         var request = _detailStop = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         try
         {
+            if (SequenceTimelineFormatter.HasInvalidMatch(step))
+                throw new InvalidDataException("기록된 일치 범위가 올바르지 않습니다.");
             var slices = await store.ReadRxTimelineAsync(run.RunId, start, step.RxEnd, request.Token);
             if (_disposed || request.IsCancellationRequested || SelectedStep?.Id != step.Id || SelectedRun?.RunId != run.RunId) return;
             slices = SequenceTimelineFormatter.LimitDisplayPage(step, slices);
+            var bytes = slices.SelectMany(row => row.Bytes).ToArray();
+            if (start < step.RxEnd && bytes.Length == 0)
+                throw new InvalidDataException("기록이 중간에 끊겼습니다. 파일을 확인한 뒤 새로고침을 누르세요.");
             if (slices.Count > 0 && !continuation.CanContinue(slices[0]))
             {
                 continuation = default;
                 prefix = [];
             }
-            _rxStart = start; _rxSlices = slices; _rx = slices.SelectMany(row => row.Bytes).ToArray();
-            _rxPrefix = prefix; _rxTail = SequenceTimelineFormatter.PendingBytes(slices, RxEncoding, prefix);
-            _rxContinuation = continuation; _rxTailContinuation = continuation.Advance(slices);
+            var tail = SequenceTimelineFormatter.PendingBytes(slices, RxEncoding, prefix);
+            var tailContinuation = continuation.Advance(slices);
+            // Commit navigation only after a successful read and decode.
+            if (previousRx) _previousRx.Pop();
+            else if (nextRx) _previousRx.Push((_rxStart, _rxPrefix, _rxContinuation));
+            else _previousRx.Clear();
+            _rxStart = start; _rxSlices = slices; _rx = bytes;
+            _rxPrefix = prefix; _rxTail = tail;
+            _rxContinuation = continuation; _rxTailContinuation = tailContinuation;
+            if (NeedsRxReload) { _rxError = ""; Error = ""; }
             var rx = step.StepKind == "RxCheck";
             var result = rx ? SequenceResultStatusConverter.Text(step.CheckStatus) : SequenceResultStatusConverter.Text(step.SendStatus);
             Detail = $"회차 {step.Repeat} · 단계 #{step.Step} · {step.KindText} · {result}" +
@@ -298,7 +315,12 @@ public sealed class SequenceResultsViewModel(ISequenceRunReader store) : ViewMod
             OnPropertyChanged(nameof(RxBytes)); OnPropertyChanged(nameof(CanNextRx)); OnPropertyChanged(nameof(CanPreviousRx));
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { if (!_disposed) Error = "RX 읽기 실패: " + ex.Message; }
+        catch (Exception ex)
+        {
+            if (_disposed || request.IsCancellationRequested) return;
+            Error = _rxError = "RX 읽기 실패: " + ex.Message;
+            OnPropertyChanged(nameof(CanNextRx));
+        }
         finally { if (ReferenceEquals(_detailStop, request)) _loadingRx = false; }
     }
     public void Dispose()
