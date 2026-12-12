@@ -608,6 +608,32 @@
     <DataTemplate x:Key="ModbusDialogTitleTemplate">
         <TextBlock Text="{Binding}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
     </DataTemplate>
+    <!-- Put the overlay scrollbar in the dialog's 12-DIP gutter. The form and
+         footer keep the same right edge even when the preview expands. -->
+    <Style x:Key="ModbusProductDialogScrollStyle" TargetType="ScrollViewer">
+        <Setter Property="MaxHeight" Value="420" />
+        <Setter Property="Margin" Value="0,0,-12,0" />
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
+        <Setter Property="HorizontalScrollMode" Value="Auto" />
+    </Style>
+    <Style x:Key="ModbusProductDialogBodyStyle" TargetType="StackPanel">
+        <Setter Property="Width" Value="494" />
+        <Setter Property="Margin" Value="0,0,12,0" />
+        <Setter Property="Spacing" Value="8" />
+    </Style>
+    <Style x:Key="ModbusHintStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="LineHeight" Value="18" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style x:Key="ModbusPreviewHeaderStyle" TargetType="Grid">
+        <Setter Property="Padding" Value="8,4,24,4" />
+        <Setter Property="ColumnSpacing" Value="8" />
+        <Setter Property="Background" Value="{ThemeResource ControlFillColorSecondaryBrush}" />
+        <Setter Property="CornerRadius" Value="4" />
+    </Style>
     <Style x:Key="ModbusPreviewListItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="Padding" Value="8,3,24,3" />

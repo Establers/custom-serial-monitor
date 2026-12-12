@@ -10,6 +10,11 @@ public sealed record ModbusMonitorProductRow(int UnitId, string Name)
     public string Label => UiText.Format("ModbusObservedAssignment", "ID {0} · {1}", UnitId, Name);
 }
 
+public sealed record ModbusPointPreviewRow(string Address, string Name, string Format, string BitFields)
+{
+    public string Details => $"{Address} · {Name} · {Format}" + (BitFields.Length == 0 ? "" : "\n" + BitFields);
+}
+
 public sealed partial class ProtocolViewModel
 {
     private readonly Dictionary<int, string> _monitorProducts = new();

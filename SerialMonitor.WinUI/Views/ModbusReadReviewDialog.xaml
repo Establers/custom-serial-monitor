@@ -4,27 +4,30 @@
     x:Uid="ModbusReadReviewDialog" Style="{StaticResource CompactContentDialogStyle}"
     TitleTemplate="{StaticResource ModbusDialogTitleTemplate}" FontSize="12" Opened="Dialog_Opened" Closed="Dialog_Closed">
     <ContentDialog.Resources>
-        <x:Double x:Key="ContentDialogMaxWidth">560</x:Double>
+        <x:Double x:Key="ContentDialogMaxWidth">520</x:Double>
     </ContentDialog.Resources>
-    <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel MinWidth="300" Margin="0,0,14,0" Spacing="6">
-            <TextBlock x:Name="Heading" TextWrapping="Wrap" FontWeight="SemiBold" />
-            <TextBlock x:Name="SourceText" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" FontSize="11" />
-            <TextBlock x:Uid="ModbusReviewHelp" TextWrapping="Wrap" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+    <ScrollViewer Style="{StaticResource ModbusProductDialogScrollStyle}">
+        <StackPanel Style="{StaticResource ModbusProductDialogBodyStyle}">
+            <StackPanel Spacing="4">
+                <TextBlock x:Name="Heading" TextWrapping="Wrap" FontWeight="SemiBold" />
+                <TextBlock x:Name="SourceText" MaxLines="2" TextTrimming="CharacterEllipsis" Style="{StaticResource ModbusHintStyle}" />
+                <TextBlock x:Uid="ModbusReviewHelp" Style="{StaticResource ModbusHintStyle}" />
+            </StackPanel>
             <Expander x:Name="ExampleEditor" x:Uid="ModbusExampleEditor" Style="{StaticResource PacketDetailsExpanderStyle}">
-                <StackPanel Spacing="4">
+                <StackPanel Spacing="4" Margin="4">
                     <TextBlock x:Name="RequestLabel" x:Uid="ModbusReviewRequest" Style="{StaticResource ModbusFieldLabelStyle}" />
                     <TextBox x:Name="RequestBox" Style="{StaticResource CompactTextBoxStyle}" FontFamily="Consolas" TextChanging="Example_Changed"
                              AutomationProperties.Name="{Binding Text, ElementName=RequestLabel}" />
-                    <TextBlock x:Name="ResponseLabel" x:Uid="ModbusReviewResponse" Style="{StaticResource ModbusFieldLabelStyle}" />
+                    <TextBlock x:Name="ResponseLabel" x:Uid="ModbusReviewResponse" Style="{StaticResource ModbusFieldLabelStyle}" Margin="0,4,0,0" />
                     <TextBox x:Name="ResponseBox" Style="{StaticResource CompactTextBoxStyle}" FontFamily="Consolas" TextChanging="Example_Changed"
                              AutomationProperties.Name="{Binding Text, ElementName=ResponseLabel}" />
-                    <Button x:Name="CompareButton" x:Uid="ModbusReviewCompare" Style="{StaticResource ModbusActionButtonStyle}" Click="Compare_Click" />
+                    <Button x:Name="CompareButton" x:Uid="ModbusReviewCompare" Style="{StaticResource ModbusActionButtonStyle}" Click="Compare_Click"
+                            HorizontalAlignment="Right" Margin="0,4,0,0" />
                 </StackPanel>
             </Expander>
-            <TextBlock x:Name="Feedback" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" FontSize="11" />
+            <TextBlock x:Name="Feedback" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
             <StackPanel x:Name="Comparison" Spacing="4" Visibility="Collapsed">
-                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                <Grid x:Name="ComparisonHeader" ColumnDefinitions="*,*" Style="{StaticResource ModbusPreviewHeaderStyle}">
                     <TextBlock x:Uid="ModbusReviewExample" FontWeight="SemiBold" />
                     <TextBlock Grid.Column="1" x:Uid="ModbusReviewReceived" FontWeight="SemiBold" />
                 </Grid>
@@ -32,7 +35,7 @@
                           ItemContainerStyle="{StaticResource ModbusPreviewListItemStyle}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListView.ItemTemplate>
                         <DataTemplate>
-                            <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,*" ColumnSpacing="8" Padding="0,2,12,4">
+                            <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,*" ColumnSpacing="8" RowSpacing="4" Padding="0,1">
                                 <TextBlock Grid.ColumnSpan="2" Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" FontSize="12" />
                                 <TextBlock Grid.Row="1" Text="{Binding ExampleValue}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="12" />
                                 <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ReceivedValue}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="12" />
@@ -41,13 +44,16 @@
                     </ListView.ItemTemplate>
                 </ListView>
             </StackPanel>
-            <TextBlock x:Uid="ModbusReviewChanges" FontWeight="SemiBold" />
-            <TextBlock x:Name="ChangeHint" FontSize="11" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            <StackPanel Spacing="4">
+                <TextBlock x:Uid="ModbusReviewChanges" FontWeight="SemiBold" />
+                <TextBlock x:Name="ChangeHint" Style="{StaticResource ModbusHintStyle}" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
             <ListView x:Name="ChangesList" MaxHeight="132" SelectionMode="None" Padding="0" HorizontalContentAlignment="Stretch"
+                      Background="{ThemeResource ControlFillColorDefaultBrush}" CornerRadius="4"
                       ItemContainerStyle="{StaticResource ModbusPreviewListItemStyle}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListView.ItemTemplate>
                     <DataTemplate>
-                        <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Margin="0,0,12,0" IsTextSelectionEnabled="True" FontSize="12" />
+                        <TextBlock Text="{Binding Label}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="12" />
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>

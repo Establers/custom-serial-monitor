@@ -40,6 +40,18 @@ public static partial class StartupHook
                 if (!((IEnumerable)Call(model, "GetMonitorProductRows")!).Cast<object>().Any(row => P(row, "UnitId") is 247))
                     Issue("Apply did not assign the built-in definition to device 247");
                 await CaptureDialog(dialog, "definitions-dialog" + suffix);
+                var picker = Field(dialog, "ProductPicker");
+                var originalWidth = N(picker, "ActualWidth");
+                var links = Field(dialog, "AssignmentList");
+                var remove = Field(dialog, "RemoveButton");
+                S(Field(dialog, "UnitIdBox"), "Text", "23");
+                await Settle(dialog);
+                if (P(links, "SelectedItem") is not null || P(remove, "IsEnabled") is true)
+                    Issue("editing the ID must clear the previous unlink target");
+                S(links, "SelectedIndex", 0);
+                await Settle(dialog);
+                if (P(Field(dialog, "UnitIdBox"), "Text")?.ToString() != "247" || P(remove, "IsEnabled") is not true)
+                    Issue("selecting an existing link must restore its ID and enable unlink");
 
                 var file = Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_example.json");
                 Func<nint, Task<string?>> pick = _ => Task.FromResult<string?>(file);
@@ -50,8 +62,11 @@ public static partial class StartupHook
                     N(P(Field(dialog, "PointList"), "Items")!, "Count") != 4 ||
                     ((IEnumerable)Call(model, "GetMonitorProductRows")!).Cast<object>().Count() != 1)
                     Issue("JSON import must preview four points without linking the example");
+                if (P(links, "SelectedItem") is not null || P(remove, "IsEnabled") is true)
+                    Issue("importing a new product must clear the previous unlink target");
                 S(Field(dialog, "UnitIdBox"), "Text", "1");
                 await Probe(dialog, "definitions-import" + suffix);
+                await CaptureDialog(dialog, "definitions-import" + suffix);
                 InvokeDefinitionButton(apply);
                 await Settle(dialog);
 
@@ -65,6 +80,12 @@ public static partial class StartupHook
                     Issue("importing the AI example file must preview two points and keep existing links");
                 S(Field(dialog, "UnitIdBox"), "Text", "2");
                 await Probe(dialog, "definitions-agent-file" + suffix);
+                if (Math.Abs(N(picker, "ActualWidth") - originalWidth) > 1)
+                    Issue("choosing a different product shifted the form width");
+                var points = Field(dialog, "PointList");
+                CheckPreviewColumns(Field(dialog, "PointHeader"), points, "Address", "Name", "Format");
+                if (!Tree(points).Any(e => Visible(e) && P(e, "Text")?.ToString() == "b0 운전 · b4–6 모드"))
+                    Issue("bit field labels are missing in the address preview");
                 await CaptureDialog(dialog, "definitions-agent-file" + suffix);
                 InvokeDefinitionButton(apply);
                 await Settle(dialog);
@@ -146,7 +167,9 @@ public static partial class StartupHook
             var changes = Field(dialog, "ChangesList");
             for (var i = 0; i < 100 && N(P(changes, "Items")!, "Count") == 0; i++) await Task.Delay(20);
             await Probe(dialog, "definitions-review" + suffix);
+            await CaptureDialog(dialog, "definitions-review" + suffix);
             var comparison = Field(dialog, "ComparisonList");
+            CheckPreviewColumns(Field(dialog, "ComparisonHeader"), comparison, "ExampleValue", "ReceivedValue");
             if (!Visible(comparison) || N(P(comparison, "Items")!, "Count") != 2 ||
                 !Tree(comparison).Any(e => P(e, "Text")?.ToString()?.Contains("-2.5 °C") == true) ||
                 N(P(changes, "Items")!, "Count") != 1 ||
@@ -155,6 +178,7 @@ public static partial class StartupHook
             S(Field(dialog, "ExampleEditor"), "IsExpanded", true);
             await Task.Delay(350);
             await Probe(dialog, "definitions-review-input" + suffix);
+            await CaptureDialog(dialog, "definitions-review-input" + suffix);
             S(Field(dialog, "ResponseBox"), "Text", "0103");
             InvokeDefinitionButton(Field(dialog, "CompareButton"));
             await Settle(dialog);
@@ -186,6 +210,7 @@ public static partial class StartupHook
                 if (P(add, "IsEnabled") is not true || P(Field(dialog, "IncludeGroups"), "IsChecked") is not false ||
                     P(Field(dialog, "RangePreview"), "Text")?.ToString()?.StartsWith("ID 12 · FC") != true)
                     Issue("read group preview must show the chosen target without enabling polling");
+                await CaptureProductFlyout(content, "definitions-groups" + suffix);
                 InvokeDefinitionButton(add);
                 await Task.Delay(100);
             });
@@ -211,9 +236,43 @@ public static partial class StartupHook
             var expected = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_authoring.md"));
             if (copied != expected || !Visible(Field(dialog, "GuideFeedback")))
                 Issue("the AI guide must copy the bundled instructions and show feedback");
-            if (Environment.GetEnvironmentVariable("SERIAL_DIALOG_SCREENSHOTS") == "1")
-                await CaptureElement(content, "definitions-guide" + suffix);
+            await CaptureProductFlyout(content, "definitions-guide" + suffix);
         });
+
+    private static void CheckPreviewColumns(object header, object list, params string[] fields)
+    {
+        var headings = Tree(header).Where(e => e.GetType().Name == "TextBlock" && Visible(e)).ToArray();
+        var first = ((IEnumerable)P(list, "Items")!).Cast<object>().FirstOrDefault();
+        if (first is null || headings.Length != fields.Length)
+        {
+            Issue("missing preview headings or rows");
+            return;
+        }
+        var cells = Tree(list).Where(e => e.GetType().Name == "TextBlock" && Visible(e)).ToArray();
+        for (var i = 0; i < fields.Length; i++)
+        {
+            var text = P(first, fields[i])?.ToString();
+            var cell = cells.FirstOrDefault(e => P(e, "Text")?.ToString() == text);
+            if (cell is null) { Issue($"missing preview cell {fields[i]}"); continue; }
+            var transform = Call(cell, "TransformToVisual", headings[i])!;
+            var offset = ((Rect)Call(transform, "TransformBounds", new Rect(0, 0, 1, 1))!).Left;
+            if (Math.Abs(offset) > 1) Issue($"preview column {fields[i]} is misaligned by {offset:F1} DIP");
+        }
+    }
+
+    private static async Task CaptureProductFlyout(object content, string name)
+    {
+        if (Environment.GetEnvironmentVariable("SERIAL_DIALOG_SCREENSHOTS") != "1") return;
+        await Settle(content);
+        var parent = FindType("Microsoft.UI.Xaml.Media.VisualTreeHelper").GetMethod("GetParent")!;
+        var surface = content;
+        while (parent.Invoke(null, [surface]) is { } container && container.GetType().Name != "FlyoutPresenter")
+        {
+            if (N(container, "ActualWidth") <= 0 || N(container, "ActualHeight") <= 0) break;
+            surface = container;
+        }
+        await CaptureElement(surface, name);
+    }
 
     private static void InvokeDefinitionButton(object button)
     {

@@ -117,6 +117,10 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
             RefreshActions();
             return;
         }
+        if (AssignmentList.SelectedItem is ModbusMonitorProductRow row &&
+            _model.GetMonitorProducts()?.GetValueOrDefault(row.UnitId) != product.Id)
+            AssignmentList.SelectedItem = null;
+
         var definition = product.Definition;
         if (UnitIdBox.Text.Length == 0 || UnitIdBox.Text == _suggestedUnitId)
         {
@@ -129,9 +133,12 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
         var swapBytes = UiText.Get("ModbusValuesSwapBytes", "Swap bytes");
         var swapWords = UiText.Get("ModbusValuesSwapWords", "Swap words");
         PointList.ItemsSource = definition.Points.OrderBy(point => point.Area).ThenBy(point => point.Address)
-            .Select(point => $"FC{point.Area:00} · {ModbusObservedValues.RangeText(point.Address, point.Item().RegisterCount)} · {point.Name} · {point.ValueType} × {point.Scale} {point.Unit}".TrimEnd()
-                + (point.SwapBytes ? " · " + swapBytes : "") + (point.SwapWords ? " · " + swapWords : "")
-                + (point.BitFields is { } fields ? " · " + ModbusObservedValues.FormatBits(fields) : "")).ToArray();
+            .Select(point => new ModbusPointPreviewRow(
+                $"FC{point.Area:00} · {ModbusObservedValues.RangeText(point.Address, point.Item().RegisterCount)}",
+                point.Name,
+                $"{point.ValueType} × {point.Scale} {point.Unit}".TrimEnd()
+                    + (point.SwapBytes ? " · " + swapBytes : "") + (point.SwapWords ? " · " + swapWords : ""),
+                point.BitFields is { } fields ? ModbusObservedValues.FormatBits(fields) : "")).ToArray();
         Preview.Visibility = Visibility.Visible;
         RefreshActions();
     }
@@ -141,9 +148,10 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
         if (AssignmentList.SelectedItem is ModbusMonitorProductRow row)
         {
             var productId = _model.GetMonitorProducts()?.GetValueOrDefault(row.UnitId);
-            ProductPicker.SelectedItem = _products.FirstOrDefault(product => product.Id == productId);
-            UnitIdBox.Text = row.UnitId.ToString(CultureInfo.InvariantCulture);
             _suggestedUnitId = null;
+            UnitIdBox.Text = row.UnitId.ToString(CultureInfo.InvariantCulture);
+            ProductPicker.SelectedItem = _products.FirstOrDefault(product => product.Id == productId);
+            if (!_busy) ShowFeedback(string.Empty);
         }
         RefreshActions();
     }
@@ -158,7 +166,8 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
 
     private void Remove_Click(object sender, RoutedEventArgs args)
     {
-        if (_busy || AssignmentList.SelectedItem is not ModbusMonitorProductRow row) return;
+        if (_busy || AssignmentList.SelectedItem is not ModbusMonitorProductRow row ||
+            !TryGetUnit(out var unitId) || unitId != row.UnitId) return;
         _model.RemoveMonitorProduct(row.UnitId);
         UpdateAssignments(null);
         ShowFeedback(string.Empty);
@@ -168,6 +177,9 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
     private void UnitId_Changed(object sender, TextChangedEventArgs args)
     {
         if (UnitIdBox.Text != _suggestedUnitId) _suggestedUnitId = null;
+        if (AssignmentList?.SelectedItem is ModbusMonitorProductRow row &&
+            (!TryGetUnit(out var unitId) || unitId != row.UnitId))
+            AssignmentList.SelectedItem = null;
         RefreshActions();
     }
 

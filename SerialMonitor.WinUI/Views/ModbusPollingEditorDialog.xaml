@@ -47,8 +47,8 @@
                         <Button.Flyout>
                             <Flyout x:Name="ProductFlyout" Opening="ProductFlyout_Opening" Closed="ProductFlyout_Closed"
                                     FlyoutPresenterStyle="{StaticResource CompactFlyoutPresenterStyle}">
-                                <StackPanel x:Name="ProductPanel" Width="324" Spacing="6">
-                                    <TextBlock x:Uid="ModbusProductGroupsHelp" FontSize="11" TextWrapping="Wrap" />
+                                <StackPanel x:Name="ProductPanel" Width="420" Spacing="8">
+                                    <TextBlock x:Uid="ModbusProductGroupsHelp" Style="{StaticResource ModbusHintStyle}" />
                                     <Grid ColumnDefinitions="128,*" RowDefinitions="Auto,Auto" Style="{StaticResource ModbusFormGridStyle}">
                                         <TextBlock Text="{Binding UnitLabel}" Style="{StaticResource ModbusFieldLabelStyle}" />
                                         <TextBlock x:Name="ProductLabel" x:Uid="ModbusMonitorDefinitionsProduct" Grid.Column="1" Style="{StaticResource ModbusFieldLabelStyle}" />
@@ -64,12 +64,16 @@
                                             </ComboBox.ItemTemplate>
                                         </ComboBox>
                                     </Grid>
-                                    <ScrollViewer MaxHeight="130" VerticalScrollBarVisibility="Auto">
-                                        <TextBlock x:Name="RangePreview" Margin="0,0,14,0" FontSize="12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                    <ScrollViewer MaxHeight="130" VerticalScrollBarVisibility="Auto"
+                                                  Background="{ThemeResource ControlFillColorDefaultBrush}" CornerRadius="4">
+                                        <TextBlock x:Name="RangePreview" Margin="8,5,20,5" FontSize="12" LineHeight="20"
+                                                   TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                                     </ScrollViewer>
-                                    <CheckBox x:Name="IncludeGroups" Content="{Binding EnabledLabel}" Style="{StaticResource CompactCheckBoxStyle}" />
-                                    <Button x:Name="AddProductGroupsButton" x:Uid="ModbusAddProductGroups" Click="AddProductGroups_Click"
-                                            Style="{StaticResource ModbusAccentButtonStyle}" HorizontalAlignment="Right" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <CheckBox x:Name="IncludeGroups" Content="{Binding EnabledLabel}" Style="{StaticResource CompactCheckBoxStyle}" />
+                                        <Button x:Name="AddProductGroupsButton" Grid.Column="1" x:Uid="ModbusAddProductGroups" Click="AddProductGroups_Click"
+                                                Style="{StaticResource ModbusAccentButtonStyle}" />
+                                    </Grid>
                                 </StackPanel>
                             </Flyout>
                         </Button.Flyout>

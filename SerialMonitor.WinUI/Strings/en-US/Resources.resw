@@ -1809,11 +1809,14 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ModbusMonitorDefinitionsImport.Content" xml:space="preserve"><value>Import JSON file…</value></data>
   <data name="ModbusMonitorDefinitionsAssign.Content" xml:space="preserve"><value>Link product</value></data>
   <data name="ModbusMonitorDefinitionsPreview.Header" xml:space="preserve"><value>Address preview</value></data>
+  <data name="ModbusPreviewAddress.Text" xml:space="preserve"><value>FC · Address</value></data>
+  <data name="ModbusPreviewName.Text" xml:space="preserve"><value>Item</value></data>
+  <data name="ModbusPreviewFormat.Text" xml:space="preserve"><value>Type · Scale · Unit</value></data>
   <data name="ModbusMonitorDefinitionsPointList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Address preview</value></data>
   <data name="ModbusMonitorDefinitionsAssignments.Text" xml:space="preserve"><value>Linked devices</value></data>
   <data name="ModbusMonitorDefinitionsRemove.Content" xml:space="preserve"><value>Unlink selected device</value></data>
   <data name="ModbusMonitorDefinitionsGuide.Content" xml:space="preserve"><value>AI guide</value></data>
-  <data name="ModbusMonitorDefinitionsGuideAi.Text" xml:space="preserve"><value>1. Copy the instructions below.&#x0a;2. Send them to your AI chat with the PDF manual.&#x0a;3. Save the .json file you receive, then choose Import JSON file here.</value></data>
+  <data name="ModbusMonitorDefinitionsGuideAi.Text" xml:space="preserve"><value>1. Copy the instructions below.&#x0a;2. Send them to your AI chat with the PDF manual.&#x0a;3. Save the file you receive and choose Import JSON file.</value></data>
   <data name="ModbusMonitorDefinitionsCopyGuide.Content" xml:space="preserve"><value>Copy AI instructions</value></data>
   <data name="ModbusObservedCopying" xml:space="preserve"><value>Copying…</value></data>
   <data name="ModbusObservedGuideCopied" xml:space="preserve"><value>Instructions copied, including the example.</value></data>
