@@ -7,7 +7,13 @@ namespace SerialMonitor.Core.Protocols;
 public sealed class ModbusRtuFramer(ProtocolDirection direction)
 {
     private readonly byte[] _buffer = new byte[ModbusRtuFrame.MaximumBytes];
-    private readonly DateTimeOffset[] _timestamps = new DateTimeOffset[ModbusRtuFrame.MaximumBytes];
+    private readonly Observation[] _observations = new Observation[ModbusRtuFrame.MaximumBytes];
+    private long _inputId;
+    internal readonly record struct Observation(long InputId, DateTimeOffset Timestamp);
+    // Read only by the synchronous emit callback. Delayed flushes and split
+    // frames must retain the input boundaries of the actual bytes.
+    internal Observation FirstByte { get; private set; }
+    internal Observation LastByte { get; private set; }
     private int _count;
     public int PendingBytes => _count;
     public void Reset() => _count = 0;
@@ -15,12 +21,13 @@ public sealed class ModbusRtuFramer(ProtocolDirection direction)
     public void Feed(ReadOnlySpan<byte> bytes, DateTimeOffset timestamp, Action<ModbusRtuFrame> emit,
         CancellationToken cancellationToken = default, bool qualifiedBoundaryAtEnd = false)
     {
+        var observation = new Observation(++_inputId, timestamp);
         while (!bytes.IsEmpty)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var take = Math.Min(bytes.Length, _buffer.Length - _count);
             bytes[..take].CopyTo(_buffer.AsSpan(_count));
-            _timestamps.AsSpan(_count, take).Fill(timestamp);
+            _observations.AsSpan(_count, take).Fill(observation);
             _count += take;
             bytes = bytes[take..];
             if (_count == _buffer.Length) Process(emit, finalize: false, force: true);
@@ -139,9 +146,11 @@ public sealed class ModbusRtuFramer(ProtocolDirection direction)
         var kind = undecoded ? ModbusFrameKind.Undecoded : valid && crcMatches ? Classify(bytes, direction == ProtocolDirection.Tx) : crcMatches ? ModbusFrameKind.Undecoded : ModbusFrameKind.Incomplete;
         // A CRC-invalid complete candidate may be inspected, but is never used
         // as a valid register response or as evidence of a successful request.
-        var result = new ModbusRtuFrame(0, 0, _timestamps[0], direction, bytes, kind, status);
+        FirstByte = _observations[0];
+        LastByte = _observations[length - 1];
+        var result = new ModbusRtuFrame(0, 0, FirstByte.Timestamp, direction, bytes, kind, status);
         Array.Copy(_buffer, length, _buffer, 0, _count - length);
-        Array.Copy(_timestamps, length, _timestamps, 0, _count - length);
+        Array.Copy(_observations, length, _observations, 0, _count - length);
         _count -= length;
         emit(result);
     }

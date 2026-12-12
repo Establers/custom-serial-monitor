@@ -1501,6 +1501,11 @@ Review commands and Terminal/HEX mode before running.</value></data>
 <data name="ProtocolPacketUndecodedWarning" xml:space="preserve"><value>Frame not decoded; no value interpretation is applied.</value></data>
 <data name="ProtocolPacketMstpScope" xml:space="preserve"><value>MS/TP frame only; application data is not decoded.</value></data>
 <data name="ProtocolPacketRequest" xml:space="preserve"><value>Request</value></data>
+<data name="ProtocolExchange.Text" xml:space="preserve"><value>Request / reply · PC time</value></data>
+<data name="ProtocolExchange.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Matching numbers link each pair. Time runs from the last request byte to the first response byte observed by the PC. A single receive batch hides the gap.</value></data>
+<data name="ProtocolSharedReceive" xml:space="preserve"><value>Same RX batch</value></data>
+<data name="ProtocolUnknownDelay" xml:space="preserve"><value>Time unknown</value></data>
+<data name="ProtocolObservedReply" xml:space="preserve"><value>Request #{0} · PC observed {1}</value></data>
 <data name="ProtocolPacketResponse" xml:space="preserve"><value>Response</value></data>
 <data name="ProtocolPacketRequestOrResponse" xml:space="preserve"><value>Request / response (same layout)</value></data>
 <data name="ProtocolPacketExceptionResponse" xml:space="preserve"><value>Exception response</value></data>

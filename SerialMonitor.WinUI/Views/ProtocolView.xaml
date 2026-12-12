@@ -13,6 +13,7 @@
     SizeChanged="View_SizeChanged">
     <UserControl.Resources>
         <x:Double x:Key="ComboBoxMinHeight">24</x:Double>
+        <x:Double x:Key="ExchangeWidth">132</x:Double>
         <Style x:Key="CellText" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -174,16 +175,20 @@
                 <RowDefinition Height="0" />
             </Grid.RowDefinitions>
             <Border x:Name="PacketsPanel" Style="{StaticResource PanelBorder}">
-                <Grid RowDefinitions="Auto,*" MinHeight="0">
+                <ScrollViewer x:Name="PacketScroll" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" VerticalContentAlignment="Stretch">
+                <Grid RowDefinitions="Auto,*" MinHeight="0" MinWidth="480" Width="{Binding ViewportWidth, ElementName=PacketScroll}">
                     <Border Background="{ThemeResource InspectorHeaderBrush}" BorderThickness="0,0,0,1"
                             BorderBrush="{ThemeResource AppSurfaceBorderBrush}" Padding="8,4,22,4">
-                        <Grid ColumnDefinitions="82,32,30,30,82,*" ColumnSpacing="8">
+                        <Grid ColumnDefinitions="80,32,24,24,74,Auto,*" ColumnSpacing="6">
                             <TextBlock Text="{Binding TimeLabel}" Style="{StaticResource ColumnHeader}" />
                             <TextBlock Grid.Column="1" Text="RX/TX" Style="{StaticResource ColumnHeader}" />
                             <TextBlock Grid.Column="2" Text="{Binding AddressLabel}" Style="{StaticResource ColumnHeader}" />
                             <TextBlock Grid.Column="3" Text="{Binding CodeLabel}" Style="{StaticResource ColumnHeader}" />
                             <TextBlock Grid.Column="4" Text="{Binding StateLabel}" Style="{StaticResource ColumnHeader}" ToolTipService.ToolTip="{Binding StateToolTip}" />
-                            <TextBlock Grid.Column="5" Text="{Binding FunctionLabel}" Style="{StaticResource ColumnHeader}" />
+                            <TextBlock Grid.Column="5" x:Uid="ProtocolExchange" Width="{StaticResource ExchangeWidth}"
+                                       Visibility="{Binding PacketBuilderVisibility}" Style="{StaticResource ColumnHeader}" />
+                            <TextBlock Grid.Column="6" Text="{Binding FunctionLabel}" Style="{StaticResource ColumnHeader}" />
                         </Grid>
                     </Border>
                     <Grid Grid.Row="1" MinHeight="0">
@@ -202,7 +207,7 @@
                             </ListView.ItemContainerStyle>
                             <ListView.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid ColumnDefinitions="82,32,30,30,82,*" ColumnSpacing="8"
+                                    <Grid ColumnDefinitions="80,32,24,24,74,Auto,*" ColumnSpacing="6"
                                           ToolTipService.ToolTip="{Binding Summary}" AutomationProperties.Name="{Binding Heading}">
                                         <TextBlock Text="{Binding TimeText}" FontFamily="Consolas" Style="{StaticResource CellText}" />
                                         <Border Grid.Column="1" Background="{ThemeResource AppAccentTintBrush}" CornerRadius="3" Padding="2,0">
@@ -215,7 +220,9 @@
                                             <TextBlock Text="{Binding StatusText}" Visibility="{Binding ErrorVisibility}" Style="{StaticResource CellText}"
                                                        Foreground="{ThemeResource ErrorTextBrush}" FontWeight="SemiBold" />
                                         </Grid>
-                                        <TextBlock Grid.Column="5" Text="{Binding FunctionText}" Style="{StaticResource CellText}" />
+                                        <TextBlock Grid.Column="5" Text="{Binding ExchangeText}" Width="{StaticResource ExchangeWidth}"
+                                                   Visibility="{Binding ExchangeVisibility}" Style="{StaticResource CellText}" />
+                                        <TextBlock Grid.Column="6" Text="{Binding FunctionText}" Style="{StaticResource CellText}" />
                                     </Grid>
                                 </DataTemplate>
                             </ListView.ItemTemplate>
@@ -231,6 +238,7 @@
                         </ScrollViewer>
                     </Grid>
                 </Grid>
+                </ScrollViewer>
             </Border>
             <Border x:Name="DetailsPanel" Grid.Column="1" Style="{StaticResource PanelBorder}">
                 <Grid RowDefinitions="Auto,*" MinHeight="0">

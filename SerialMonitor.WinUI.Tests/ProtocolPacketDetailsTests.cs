@@ -7,6 +7,25 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class ProtocolPacketDetailsTests
 {
     [Fact]
+    public void ExchangeLabelsDistinguishSharedInputFromEqualTimesAndEchoLayouts()
+    {
+        var request = Frame("010300000002C40B", ModbusFrameKind.Request);
+        var reply = Frame("010304FFE701F47A07", ModbusFrameKind.Response) with { Id = 2 };
+        ProtocolFrameRow Row(TimeSpan? delay, bool shared = false) =>
+            new(reply with { ResponseMatch = new ModbusResponseMatch(request.Id, delay, shared) });
+
+        Assert.Equal("Request #1", new ProtocolFrameRow(request).ExchangeText);
+        Assert.Equal("Response #1 · 5 ms", Row(TimeSpan.FromMilliseconds(5)).ExchangeText);
+        Assert.Contains("Request #1 · PC observed 5 ms", ProtocolPacketPresentation.Summary(Row(TimeSpan.FromMilliseconds(5))));
+        Assert.Contains("Same RX batch", Row(null, true).Heading);
+        Assert.Contains("Time unknown", Row(null).Summary);
+        Assert.DoesNotContain("0 ms", Row(null, true).ExchangeText);
+        Assert.Equal("Response", new ProtocolFrameRow(reply).ExchangeText);
+        var ambiguous = Frame("01061010000FCCCB", ModbusFrameKind.RequestOrResponse);
+        Assert.Equal("Request / response (same layout)", new ProtocolFrameRow(ambiguous).ExchangeText);
+    }
+
+    [Fact]
     public async Task ReadResponse_ShowsValuesOnceAndKeepsWireDiagnosticsSeparate()
     {
         await using var analyzer = new ModbusRtuAnalyzer();

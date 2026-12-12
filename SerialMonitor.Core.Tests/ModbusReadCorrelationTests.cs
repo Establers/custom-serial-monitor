@@ -24,6 +24,49 @@ public sealed class ModbusReadCorrelationTests
         var state = await ModbusRtuAnalyzerTests.Wait(analyzer, value => value.TotalFrames == 2);
         var frame = Assert.IsType<ModbusRtuFrame>(Assert.Single(state.Results!));
         Assert.Equal(new ModbusReadMatch(1, area, 39, 2), frame.ReadMatch);
+        Assert.Equal(new ModbusResponseMatch(1, TimeSpan.FromMilliseconds(5), false), frame.ResponseMatch);
+    }
+
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 0)]
+    [InlineData(false, 7)]
+    public async Task TimingUsesTheActualInputsAtBothSidesOfTheBoundary(bool shared, int milliseconds)
+    {
+        await using var analyzer = new ModbusRtuAnalyzer();
+        analyzer.SetEnabled(true);
+        var time = DateTimeOffset.UtcNow;
+        var request = ModbusRtuRequestBuilder.Read(1, 3, 25, 1);
+        var response = Packet([1, 3, 2, 0, 10]);
+        void Receive(byte[] bytes, int offset) =>
+            Assert.True(analyzer.TryEnqueue(bytes, ProtocolDirection.Rx, 1, time.AddMilliseconds(offset)));
+        Receive(request[..4], -3);
+        if (shared) Receive([..request[4..], ..response[..3]], 0);
+        else
+        {
+            Receive(request[4..], 0);
+            Receive(response[..3], milliseconds);
+        }
+        Receive(response[3..], milliseconds + 3);
+        var result = await ModbusRtuAnalyzerTests.Wait(analyzer, s => s.TotalFrames == 2);
+        var match = result.Frames![1].ResponseMatch;
+        Assert.Equal(new ModbusResponseMatch(1, milliseconds == 0 ? null : TimeSpan.FromMilliseconds(milliseconds), shared), match);
+    }
+
+    [Theory]
+    [InlineData(15, 39, true)]
+    [InlineData(16, 39, true)]
+    [InlineData(16, 40, false)]
+    public async Task MultipleWriteRequiresMatchingAddressAndCount(byte function, byte address, bool matches)
+    {
+        await using var analyzer = new ModbusRtuAnalyzer();
+        analyzer.SetEnabled(true);
+        var request = ModbusRtuRequestBuilder.WriteMultiple(1, function, 39, [0, 1]);
+        var response = Packet([1, function, 0, address, 0, 2]);
+        Assert.True(analyzer.TryEnqueue(request.Concat(response).ToArray(), ProtocolDirection.Rx, 1, DateTimeOffset.UtcNow));
+        var result = await ModbusRtuAnalyzerTests.Wait(analyzer, s => s.TotalFrames == 2);
+        Assert.Equal(matches, result.Frames![1].ResponseMatch is { RequestId: 1, SharedReceive: true });
+        Assert.Null(result.Frames[1].ReadMatch);
     }
 
     [Theory]
@@ -64,7 +107,13 @@ public sealed class ModbusReadCorrelationTests
         analyzer.TryEnqueue(response, ProtocolDirection.Rx, reason == "session" ? 2 : 1,
             time.AddMilliseconds(reason == "expired" ? 2100 : 8));
         var state = await ModbusRtuAnalyzerTests.Wait(analyzer, value => value.TotalFrames == expected);
-        Assert.Null(Assert.IsType<ModbusRtuFrame>(state.Results![^1]).ReadMatch);
+        Assert.Null(state.Frames![^1].ReadMatch);
+        Assert.Null(state.Frames[^1].ResponseMatch);
+        if (reason == "exception")
+        {
+            Assert.Equal(new ModbusResponseMatch(1, TimeSpan.FromMilliseconds(4), false), state.Frames[1].ResponseMatch);
+            Assert.Null(state.Frames[1].ReadMatch);
+        }
     }
 
     [Fact]
@@ -103,6 +152,8 @@ public sealed class ModbusReadCorrelationTests
         var state = await ModbusRtuAnalyzerTests.Wait(analyzer, value => value.TotalFrames == 4);
         var frames = state.Results!.Cast<ModbusRtuFrame>().ToArray();
         Assert.Equal(new ModbusReadMatch(1, 3, 39, 1), frames[2].ReadMatch);
+        Assert.Equal(new ModbusResponseMatch(1, TimeSpan.FromMilliseconds(5), false), frames[2].ResponseMatch);
+        Assert.Null(frames[3].ResponseMatch);
         Assert.Null(frames[3].ReadMatch);
     }
 

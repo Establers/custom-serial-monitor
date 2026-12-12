@@ -8,6 +8,10 @@ public enum ModbusFrameKind { Request, Response, RequestOrResponse, Exception, U
 public enum ModbusCrcStatus { Valid, Invalid, Unavailable }
 public enum ModbusFrameStatus { Decoded, CrcError, Incomplete, Undecoded, Exception }
 
+// A host-side observation, not an RTU wire gap. Two separate reads can
+// have identical clock values even though they did not share a buffer.
+public readonly record struct ModbusResponseMatch(long RequestId, TimeSpan? ObservedDelay, bool SharedReceive);
+
 // Owns at most one RTU ADU. Text and register expansion are produced only for a
 // selected result; the receive queue and retained history hold binary data.
 public sealed record ModbusRtuFrame(
@@ -16,12 +20,13 @@ public sealed record ModbusRtuFrame(
 {
     public const int MaximumBytes = 256;
     public ModbusReadMatch? ReadMatch { get; init; }
+    public ModbusResponseMatch? ResponseMatch { get; init; }
     // A discontinuity in observed traffic invalidates comparisons across this boundary.
     public long CaptureSegment { get; init; }
     public byte? UnitId => Bytes.Length > 0 ? Bytes.Span[0] : null;
     public byte? FunctionCode => Bytes.Length > 1 ? Bytes.Span[1] : null;
     public int Length => Bytes.Length;
-    public long RetainedBytes => Length + 256L;
+    public long RetainedBytes => Length + 288L;
     public byte? Address => UnitId;
     public byte? Code => FunctionCode;
     public string CodeName => Status == ModbusFrameStatus.Exception && Length == 5

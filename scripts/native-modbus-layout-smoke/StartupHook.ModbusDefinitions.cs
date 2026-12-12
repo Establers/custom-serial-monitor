@@ -99,8 +99,8 @@ public static partial class StartupHook
             var direction = Enum.Parse(FindType("SerialMonitor.Core.Protocols.ProtocolDirection"), "Rx");
             var timing = Activator.CreateInstance(FindType("SerialMonitor.Core.Protocols.ProtocolInputTiming"));
             var time = DateTimeOffset.UtcNow;
-            Call(analyzer, "TryEnqueue", new ReadOnlyMemory<byte>(Convert.FromHexString("F70300270003A156")), direction, 1L, time, timing);
-            Call(analyzer, "TryEnqueue", new ReadOnlyMemory<byte>(Convert.FromHexString("F7030609F61E6E1388ACFE")), direction, 1L, time.AddMilliseconds(5), timing);
+            // The first request and response arrive in one host read, the second pair in two.
+            Call(analyzer, "TryEnqueue", new ReadOnlyMemory<byte>(Convert.FromHexString("F70300270003A156F7030609F61E6E1388ACFE")), direction, 1L, time, timing);
             var list = Field(view, "PacketList");
             for (var i = 0; i < 100 && N(P(list, "Items")!, "Count") < 2; i++)
             {
@@ -134,6 +134,12 @@ public static partial class StartupHook
             }
             S(list, "SelectedIndex", 3);
             await Probe(view, "definitions-json" + suffix);
+            var rows = Tree(list).Where(e => Visible(e) && e.GetType().Name == "TextBlock").ToArray();
+            foreach (var label in new[] { "요청 #1", "응답 #1 · 동시 수신", "요청 #3", "응답 #3 · 5 ms" })
+                if (!rows.Any(e => P(e,"Text")?.ToString() == label && P(e,"IsTextTrimmed") is not true))
+                    Issue("missing or truncated Modbus exchange: " + label);
+            if (Environment.GetEnvironmentVariable("SERIAL_DIALOG_SCREENSHOTS") == "1")
+                await CaptureElement(view, "definitions-exchanges" + suffix);
             if (!Tree(values).Any(element => P(element, "Text")?.ToString() == "-2.5 °C" && Visible(element)) ||
                 !Tree(values).Any(element => P(element, "Text")?.ToString() == "50 %" && Visible(element)))
                 Issue("the JSON example must decode both received measurements");

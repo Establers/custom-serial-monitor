@@ -119,17 +119,19 @@ public sealed class ModbusRtuAnalyzer : IProtocolAnalyzer
     {
         var rx = new ModbusRtuFramer(ProtocolDirection.Rx);
         var tx = new ModbusRtuFramer(ProtocolDirection.Tx);
-        var reads = new ModbusReadCorrelation();
+        var requests = new ModbusRequestCorrelation();
         long epoch = -1, session = -1, previousSequence = -1, rxAt = 0, txAt = 0;
         long segment = 0;
-        void Reset() { rx.Reset(); tx.Reset(); reads.Reset(); rxAt = txAt = 0; segment++; }
+        void Reset() { rx.Reset(); tx.Reset(); requests.Reset(); rxAt = txAt = 0; segment++; }
         void Store(ModbusRtuFrame frame)
         {
             lock (_gate)
             {
                 if (!_enabled || epoch != _epoch || _disposed) return;
                 var id = ++_nextFrameId;
-                var item = frame with { Id = id, Session = session, CaptureSegment = segment, ReadMatch = reads.Observe(frame, id) };
+                var source = frame.Direction == ProtocolDirection.Rx ? rx : tx;
+                var (response, read) = requests.Observe(frame, id, source.FirstByte, source.LastByte);
+                var item = frame with { Id = id, Session = session, CaptureSegment = segment, ReadMatch = read, ResponseMatch = response };
                 _totalFrames++;
                 if (item.Direction == ProtocolDirection.Rx) _rx++; else _tx++;
                 if (item.CrcStatus == ModbusCrcStatus.Valid)

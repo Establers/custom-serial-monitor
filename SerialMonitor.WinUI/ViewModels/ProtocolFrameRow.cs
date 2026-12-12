@@ -14,6 +14,8 @@ public sealed class ProtocolFrameRow(IProtocolFrame frame)
     public string UnitText => Frame.Address?.ToString(CultureInfo.InvariantCulture) ?? "—";
     public string FunctionCodeText => Frame.Code?.ToString("X2", CultureInfo.InvariantCulture) ?? "—";
     public string FunctionText => Frame.CodeName;
+    public Visibility ExchangeVisibility => Frame is ModbusRtuFrame ? Visibility.Visible : Visibility.Collapsed;
+    public string ExchangeText => Frame is ModbusRtuFrame packet ? ProtocolPacketPresentation.Exchange(packet) : "";
     public string StatusText => Frame.Status switch
     {
         ProtocolFrameStatus.CrcError => UiText.Get("ProtocolStateCrcError", "CRC error"),
@@ -26,6 +28,7 @@ public sealed class ProtocolFrameRow(IProtocolFrame frame)
     public bool IsError => Frame.Status is ProtocolFrameStatus.CrcError or ProtocolFrameStatus.Exception;
     public Visibility ErrorVisibility => IsError ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NeutralVisibility => IsError ? Visibility.Collapsed : Visibility.Visible;
-    public string Heading => $"{TimeText}  {DirectionText}  {(Frame is BacnetMstpFrame ? "Src" : "ID")} {UnitText}  {(Frame is BacnetMstpFrame ? "Type" : "FC")} {FunctionCodeText}  ·  {StatusText} · {Frame.Length} B";
-    public string Summary => $"{FunctionText} · {StatusText} · CRC: {Frame.CrcStatus}";
+    private string ExchangePrefix => ExchangeText is { Length: > 0 } value ? value + " · " : "";
+    public string Heading => $"{TimeText}  {DirectionText}  {(Frame is BacnetMstpFrame ? "Src" : "ID")} {UnitText}  {(Frame is BacnetMstpFrame ? "Type" : "FC")} {FunctionCodeText}  ·  {ExchangePrefix}{StatusText} · {Frame.Length} B";
+    public string Summary => $"{ExchangePrefix}{FunctionText} · {StatusText} · CRC: {Frame.CrcStatus}";
 }
