@@ -54,6 +54,55 @@ public sealed class ModbusMonitorProductTests : IDisposable
     }
 
     [Fact]
+    public async Task AgentGuideExampleImportsAndReimportKeepsTheOriginalLink()
+    {
+        var guide = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_authoring.md"));
+        var json = guide.Split("```json")[1].Split("```")[0];
+        Directory.CreateDirectory(_directory);
+        var path = Path.Combine(_directory, "agent.json");
+        await File.WriteAllTextAsync(path, json);
+        await using var analyzer = new ModbusRtuAnalyzer();
+        var model = new ProtocolViewModel(analyzer, Library) { SelectedViewIndex = 1 };
+        var product = await model.ImportMonitorProductAsync(path);
+        model.AssignMonitorProduct(1, product);
+        var copy = await model.ImportMonitorProductAsync(path);
+        Assert.Equal(product.Definition.Name + " (2)", copy.Definition.Name);
+        Assert.Equal(product.Id, model.GetMonitorProducts()![1]);
+        Select(model, 3, 1, 1, [0, 49]);
+        Assert.Equal("b0 운전=1 · b4–6 모드=3", Assert.Single(model.DeviceValues).BitFields);
+    }
+
+    [Fact]
+    public async Task SpreadsheetRoundTripKeepsBitLabelsAndOnlyDecodesCompleteLogicalWords()
+    {
+        Directory.CreateDirectory(_directory);
+        var path = Path.Combine(_directory, "map.csv");
+        await File.WriteAllTextAsync(path, """
+            area,address,name,type,scale,unit,swapBytes,swapWords,bits
+            3,0xFFFE,상태,Int32,0.5,V,true,true,0=운전;14-17=모드;31=경보
+            """);
+        await using var analyzer = new ModbusRtuAnalyzer();
+        var model = new ProtocolViewModel(analyzer, Library) { SelectedViewIndex = 1 };
+        var imported = await model.ImportMonitorProductAsync(path);
+        Assert.Null(model.GetMonitorProducts());
+        var saved = (await model.LoadMonitorCatalogAsync()).Items.Single(item => item.Id == imported.Id);
+        Assert.Contains("bitFields", saved.Json);
+        model.AssignMonitorProduct(1, saved);
+        // Logical Int32 0xFFFD0001, with the middle field crossing the word boundary.
+        Select(model, 3, 65534, 2, [1, 0, 0xFD, 0xFF]);
+        var row = Assert.Single(model.DeviceValues);
+        Assert.Equal(("65534–65535", "상태", "-98303.5 V", "0100 FDFF"), (row.Address, row.Name, row.Value, row.Raw));
+        Assert.Equal("b0 운전=1 · b14–17 모드=4 · b31 경보=1", row.BitFields);
+        Select(model, 3, 65535, 1, [0xFD, 0xFF]);
+        Assert.Empty(Assert.Single(model.DeviceValues).BitFields);
+
+        await File.AppendAllTextAsync(path, "\n3,65535,충돌");
+        await Assert.ThrowsAsync<InvalidDataException>(() => model.ImportMonitorProductAsync(path));
+        Assert.Equal(saved.Id, model.GetMonitorProducts()![1]);
+        Assert.Equal(saved.Json, Assert.Single((await Library.LoadAsync(default)).Items.Where(item => !item.IsBuiltIn)).Json);
+    }
+
+    [Fact]
     public async Task ImportedMapDecodesEveryValueTypeIncludingBothBitAreasAndPartialReads()
     {
         Directory.CreateDirectory(_directory);

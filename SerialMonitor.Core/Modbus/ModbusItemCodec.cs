@@ -20,26 +20,28 @@ public static class ModbusItemCodec
 
     public static ModbusItemValue Decode(ReadOnlySpan<ushort> registers, ModbusItemDefinition definition)
     {
+        var bits = DecodeBits(registers, definition);
+        double raw = definition.ValueType switch
+        {
+            ModbusValueType.Int16 => (double)unchecked((short)bits),
+            ModbusValueType.Int32 => (double)unchecked((int)bits),
+            ModbusValueType.Float32 => (double)BitConverter.Int32BitsToSingle(unchecked((int)bits)),
+            _ => (double)bits
+        };
+        return new(raw, raw * definition.Scale);
+    }
+
+    // Bit offsets refer to the logical value after byte/word swaps, before sign or scaling.
+    public static uint DecodeBits(ReadOnlySpan<ushort> registers, ModbusItemDefinition definition)
+    {
         ArgumentNullException.ThrowIfNull(definition);
         definition.Validate();
         if (registers.Length < definition.RegisterCount)
             throw new ArgumentException("The item is missing one or more registers.", nameof(registers));
         var first = Swap(registers[0], definition.SwapBytes);
-        double raw;
-        if (definition.RegisterCount == 1)
-            raw = definition.ValueType == ModbusValueType.Int16 ? unchecked((short)first) : first;
-        else
-        {
-            var second = Swap(registers[1], definition.SwapBytes);
-            var bits = definition.SwapWords ? ((uint)second << 16) | first : ((uint)first << 16) | second;
-            raw = definition.ValueType switch
-            {
-                ModbusValueType.UInt32 => (double)bits,
-                ModbusValueType.Int32 => (double)unchecked((int)bits),
-                _ => (double)BitConverter.Int32BitsToSingle(unchecked((int)bits))
-            };
-        }
-        return new(raw, raw * definition.Scale);
+        if (definition.RegisterCount == 1) return first;
+        var second = Swap(registers[1], definition.SwapBytes);
+        return definition.SwapWords ? ((uint)second << 16) | first : ((uint)first << 16) | second;
     }
 
     public static ushort[] Encode(string value, ModbusItemDefinition definition, bool isCoil = false)

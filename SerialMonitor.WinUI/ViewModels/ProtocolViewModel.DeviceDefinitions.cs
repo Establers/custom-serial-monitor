@@ -70,10 +70,11 @@ public sealed partial class ProtocolViewModel
         return new(_deviceCatalog.Values.ToArray(), _deviceCatalogWarning);
     }
 
-    public async Task<ModbusDevicePreset> ImportMonitorProductAsync(string path)
+    public async Task<ModbusDevicePreset> ImportMonitorProductAsync(string path, CancellationToken token = default)
     {
-        var json = await ModbusDeviceLibrary.ReadJsonFileAsync(path, CancellationToken.None);
-        var saved = await _deviceLibrary.SaveAsync(json, null, CancellationToken.None);
+        var names = _deviceCatalog.Values.Select(item => item.Definition.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var json = await ModbusDeviceLibrary.ReadImportFileAsync(path, token, names);
+        var saved = await _deviceLibrary.SaveAsync(json, null, token);
         var catalog = new Dictionary<string, ModbusDevicePreset>(_deviceCatalog) { [saved.Id] = saved };
         _deviceCatalog = catalog;
         MonitorProductsChanged();

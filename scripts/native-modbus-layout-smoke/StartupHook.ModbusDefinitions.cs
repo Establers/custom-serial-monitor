@@ -9,7 +9,9 @@ public static partial class StartupHook
         var analyzer = New("SerialMonitor.Core.Protocols.ModbusRtuAnalyzer", 10000, 16L * 1024 * 1024, 4L * 1024 * 1024);
         try
         {
-            var model = New("SerialMonitor.WinUI.ViewModels.ProtocolViewModel", analyzer, null);
+            var library = New("SerialMonitor.WinUI.Services.ModbusDeviceLibrary", Path.Combine(Path.GetDirectoryName(Output)!, "products" + suffix),
+                Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_ee071.json"));
+            var model = New("SerialMonitor.WinUI.ViewModels.ProtocolViewModel", analyzer, library);
             S(model, "Modbus", P(startupModel, "Modbus"));
             S(model, "SelectedViewIndex", 1);
             var view = New("SerialMonitor.WinUI.Views.ProtocolView");
@@ -38,6 +40,18 @@ public static partial class StartupHook
                 if (!((IEnumerable)Call(model, "GetMonitorProductRows")!).Cast<object>().Any(row => P(row, "UnitId") is 247))
                     Issue("Apply did not assign the built-in definition to device 247");
                 await CaptureDialog(dialog, "definitions-dialog" + suffix);
+
+                Func<nint, Task<string?>> pick = _ => Task.FromResult<string?>(Path.Combine(AppContext.BaseDirectory, "docs", "modbus_register_template.tsv"));
+                dialog.GetType().GetProperty("PickFileAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(dialog, pick);
+                InvokeDefinitionButton(Field(dialog, "ImportButton"));
+                for (var i = 0; i < 150 && P(Field(dialog, "Preview"), "IsExpanded") is not true; i++) await Task.Delay(20);
+                if (P(Field(dialog, "ProductSource"), "Text")?.ToString() != "modbus_register_template.tsv" ||
+                    N(P(Field(dialog, "PointList"), "Items")!, "Count") != 4 ||
+                    ((IEnumerable)Call(model, "GetMonitorProductRows")!).Cast<object>().Count() != 1)
+                    Issue("import must preview four points without linking the template");
+                S(Field(dialog, "UnitIdBox"), "Text", "1");
+                await Probe(dialog, "definitions-import" + suffix);
+                InvokeDefinitionButton(apply);
             }
             finally
             {
@@ -73,6 +87,18 @@ public static partial class StartupHook
             }
             if (Environment.GetEnvironmentVariable("SERIAL_DIALOG_SCREENSHOTS") == "1")
                 await CaptureElement(view, "definitions-response" + suffix);
+
+            Call(analyzer, "TryEnqueue", new ReadOnlyMemory<byte>(Convert.FromHexString("010300100002C5CE")), direction, 1L, time.AddMilliseconds(20), timing);
+            Call(analyzer, "TryEnqueue", new ReadOnlyMemory<byte>(Convert.FromHexString("010304FFE70031BBC4")), direction, 1L, time.AddMilliseconds(25), timing);
+            for (var i = 0; i < 100 && N(P(list, "Items")!, "Count") < 4; i++)
+            {
+                Call(model, "Refresh", false);
+                await Task.Delay(20);
+            }
+            S(list, "SelectedIndex", 3);
+            await Probe(view, "definitions-bits" + suffix);
+            if (!Tree(values).Any(element => P(element, "Text")?.ToString() == "b0 운전=1 · b1 고장=0 · b4–6 모드=3" && Visible(element)))
+                Issue("imported bit field values are missing from the selected response");
         }
         finally { await (ValueTask)Call(analyzer, "DisposeAsync")!; }
     }
@@ -85,6 +111,7 @@ public static partial class StartupHook
             dialog.GetType().GetProperty("CopyTextAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(dialog, capture);
             foreach (var (button, file) in new[]
             {
+                ("CopyTableButton", "modbus_register_template.tsv"),
                 ("CopyExampleButton", "modbus_sensor_example.json"), ("CopyGuideButton", "modbus_sensor_authoring.md")
             })
             {

@@ -48,10 +48,8 @@ public sealed partial class ModbusSensorView : UserControl
         if (Model is not { CanManage: true } model) return;
         try
         {
-            var picker = new FileOpenPicker(); picker.FileTypeFilter.Add(".json");
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, WindowHandle);
-            var file = await picker.PickSingleFileAsync();
-            if (file is not null) await model.ImportProductAsync(file.Path);
+            var path = await ModbusProductFilePicker.PickAsync(WindowHandle);
+            if (path is not null) await model.ImportProductAsync(path);
         }
         catch (Exception ex) { model.ShowFeedback("불러오기 실패: " + ex.Message); }
     }

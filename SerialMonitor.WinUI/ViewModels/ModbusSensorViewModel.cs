@@ -63,14 +63,9 @@ public sealed partial class ModbusSensorViewModel : ViewModelBase
         if (IsBusy) return;
         try
         {
-            using var stream = File.OpenRead(path);
-            if (stream.Length > 262144) throw new IOException("JSON 파일은 256 KiB 이하로 선택하세요.");
-            using var reader = new StreamReader(stream);
-            var buffer = new char[262145];
-            var count = await reader.ReadBlockAsync(buffer, 0, buffer.Length);
-            if (count > 262144) throw new IOException("JSON 파일이 너무 커요.");
+            var json = await ModbusDeviceLibrary.ReadImportFileAsync(path, CancellationToken.None);
             if (IsBusy) return;
-            Json = new string(buffer, 0, count); Validate();
+            Json = json; Validate();
         }
         catch (Exception ex) { Status = ex.Message; }
     }

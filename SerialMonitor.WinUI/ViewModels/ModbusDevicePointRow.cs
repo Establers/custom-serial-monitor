@@ -6,6 +6,8 @@ namespace SerialMonitor.WinUI.ViewModels;
 public sealed class ModbusDevicePointRow : ViewModelBase
 {
     private readonly ModbusItemDefinition _item;
+    private readonly ModbusBitField[]? _fields;
+    private readonly string _initialBits;
     private readonly string _initialInput;
     private long _revision;
     private DateTimeOffset _changedAt;
@@ -18,7 +20,10 @@ public sealed class ModbusDevicePointRow : ViewModelBase
         InitialValue = $"{point.InitialValue} {point.Unit}".TrimEnd();
         Format = $"{point.ValueType} · {(point.Writable ? "마스터 읽기/쓰기" : "마스터 읽기 전용")}";
         Details = $"{Name}\n{Format} · 배율 {point.Scale} · 바이트 교환 {(point.SwapBytes ? "켬" : "끔")} · 워드 교환 {(point.SwapWords ? "켬" : "끔")}";
-        _initialInput = ModbusItemCodec.FormatEngineeringValue(ModbusItemCodec.Encode(point.InitialValue, _item, point.Area <= 2), _item);
+        _fields = point.BitFields;
+        var initial = ModbusItemCodec.Encode(point.InitialValue, _item, point.Area <= 2);
+        _initialInput = ModbusItemCodec.FormatEngineeringValue(initial, _item);
+        _initialBits = BitDetails(initial);
         ResetPreview();
     }
     public int Index { get; }
@@ -36,7 +41,7 @@ public sealed class ModbusDevicePointRow : ViewModelBase
     {
         _revision = 0; _changedAt = default; InputValue = _initialInput;
         CurrentValue = $"{InputValue} {_item.Unit}".TrimEnd(); ChangeSource = "초기값";
-        ValueDetails = $"초기값 {InitialValue}\n{Details}"; HighlightOpacity = 0;
+        ValueDetails = $"초기값 {InitialValue}\n{Details}{_initialBits}"; HighlightOpacity = 0;
     }
     internal void Update(ModbusSensorPointState state)
     {
@@ -45,7 +50,9 @@ public sealed class ModbusDevicePointRow : ViewModelBase
         InputValue = ModbusItemCodec.FormatEngineeringValue(state.Words.AsSpan(), _item);
         CurrentValue = $"{InputValue} {_item.Unit}".TrimEnd();
         ChangeSource = state.Source switch { ModbusSensorChangeSource.Master => "마스터 쓰기", ModbusSensorChangeSource.User => "사용자 변경", ModbusSensorChangeSource.Reset => "초기값 복원", _ => "초기값" };
-        ValueDetails = $"{ChangeSource} · {state.ChangedAt.ToLocalTime():HH:mm:ss.fff}\n원본 HEX: {string.Join(" ", state.Words.Select(word => word.ToString("X4")))}\n초기값 {InitialValue}\n{Details}";
+        ValueDetails = $"{ChangeSource} · {state.ChangedAt.ToLocalTime():HH:mm:ss.fff}\n원본 HEX: {string.Join(" ", state.Words.Select(word => word.ToString("X4")))}\n초기값 {InitialValue}\n{Details}{BitDetails(state.Words.AsSpan())}";
     }
+    private string BitDetails(ReadOnlySpan<ushort> words) => _fields is null ? "" :
+        "\n" + ModbusObservedValues.FormatBits(_fields, ModbusItemCodec.DecodeBits(words, _item));
     internal void RefreshHighlight(DateTimeOffset now) => HighlightOpacity = _changedAt != default && now - _changedAt < TimeSpan.FromSeconds(2) ? 0.22 : 0;
 }

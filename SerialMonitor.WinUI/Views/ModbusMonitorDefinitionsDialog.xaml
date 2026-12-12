@@ -45,11 +45,14 @@
                         <Flyout x:Name="GuideFlyout" Opening="Guide_Opening" Closed="Guide_Closed" Placement="BottomEdgeAlignedLeft"
                                 FlyoutPresenterStyle="{StaticResource CompactFlyoutPresenterStyle}">
                             <StackPanel Width="300" Spacing="6">
-                                <TextBlock x:Uid="ModbusMonitorDefinitionsGuideExample" TextWrapping="Wrap" FontSize="12" />
-                                <Button x:Name="CopyExampleButton" x:Uid="ModbusMonitorDefinitionsCopyExample" Click="CopyExample_Click"
-                                        Style="{StaticResource ModbusActionButtonStyle}" />
-                                <TextBlock x:Uid="ModbusMonitorDefinitionsGuideAi" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0" />
+                                <TextBlock x:Uid="ModbusMonitorDefinitionsGuideAi" TextWrapping="Wrap" FontSize="12" />
                                 <Button x:Name="CopyGuideButton" x:Uid="ModbusMonitorDefinitionsCopyGuide" Click="CopyGuide_Click"
+                                        Style="{StaticResource ModbusActionButtonStyle}" />
+                                <TextBlock x:Uid="ModbusMonitorDefinitionsGuideTable" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0" />
+                                <Button x:Name="CopyTableButton" x:Uid="ModbusMonitorDefinitionsCopyTable" Click="CopyTable_Click"
+                                        Style="{StaticResource ModbusActionButtonStyle}" />
+                                <TextBlock x:Uid="ModbusMonitorDefinitionsGuideExample" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0" />
+                                <Button x:Name="CopyExampleButton" x:Uid="ModbusMonitorDefinitionsCopyExample" Click="CopyExample_Click"
                                         Style="{StaticResource ModbusActionButtonStyle}" />
                                 <TextBlock x:Name="GuideFeedback" Visibility="Collapsed" TextWrapping="Wrap" FontSize="11"
                                            AutomationProperties.LiveSetting="Polite" />
@@ -62,15 +65,19 @@
             </Grid>
             <Expander x:Name="Preview" x:Uid="ModbusMonitorDefinitionsPreview" Visibility="Collapsed"
                       Style="{StaticResource PacketDetailsExpanderStyle}">
-                <ListView x:Name="PointList" x:Uid="ModbusMonitorDefinitionsPointList" SelectionMode="None" Padding="0" MaxHeight="110"
-                          ItemContainerStyle="{StaticResource DefinitionListItem}" HorizontalContentAlignment="Stretch"
-                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListView.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding}" ToolTipService.ToolTip="{Binding}" Style="{StaticResource DefinitionLine}" />
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="ProductSource" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                               FontSize="11" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <ListView x:Name="PointList" x:Uid="ModbusMonitorDefinitionsPointList" SelectionMode="None" Padding="0" MaxHeight="110"
+                              ItemContainerStyle="{StaticResource DefinitionListItem}" HorizontalContentAlignment="Stretch"
+                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" ToolTipService.ToolTip="{Binding}" Style="{StaticResource DefinitionLine}" />
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </StackPanel>
             </Expander>
             <StackPanel x:Name="AssignmentsPanel" Visibility="Collapsed" Spacing="4">
                 <TextBlock x:Name="AssignmentsLabel" x:Uid="ModbusMonitorDefinitionsAssignments" FontWeight="SemiBold" />

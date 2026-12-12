@@ -30,6 +30,7 @@ public sealed class ModbusDeviceLibrary(string directory, string examplePath) : 
     {
         Encoder = JavaScriptEncoder.Create(UnicodeRanges.All)
     };
+    private static readonly JsonSerializerOptions CompactOptions = new(JsonOptions) { WriteIndented = false };
     public static string DefaultDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SerialMonitor", "modbus-devices");
     public static IModbusDeviceLibrary CreateDefault() => new ModbusDeviceLibrary(DefaultDirectory,
         Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_ee071.json"));
@@ -69,8 +70,7 @@ public sealed class ModbusDeviceLibrary(string directory, string examplePath) : 
     {
         if (previous?.IsBuiltIn == true) throw new InvalidOperationException("기본 예제는 복제해서 편집하세요.");
         var definition = ModbusSensorDefinition.Parse(json);
-        var canonical = JsonSerializer.Serialize(definition, JsonOptions);
-        if (Encoding.UTF8.GetByteCount(canonical) > MaximumBytes) throw new IOException("제품 JSON은 256 KiB 이하로 저장하세요.");
+        var canonical = Serialize(definition);
         await using var lease = await ProfileFileLease.AcquireAsync(CatalogPath, token);
         if (previous is null && Directory.EnumerateFiles(directory, "*.json").Take(MaximumProducts).Count() >= MaximumProducts)
             throw new IOException($"제품은 {MaximumProducts}개까지 저장할 수 있어요.");
@@ -107,6 +107,44 @@ public sealed class ModbusDeviceLibrary(string directory, string examplePath) : 
         if (!File.Exists(path) || await ReadJsonFileAsync(path, token) != previous.Json)
             throw new IOException("다른 창에서 이 제품을 변경했어요. 제품 관리 → 목록 새로 고침 후 다시 편집하세요.");
     }
+
+    internal static string Serialize(ModbusSensorDefinition definition)
+    {
+        var json = JsonSerializer.Serialize(definition, JsonOptions);
+        if (Encoding.UTF8.GetByteCount(json) <= MaximumBytes) return json;
+        // A valid 1024-point table can exceed the library limit just from indentation.
+        json = JsonSerializer.Serialize(definition, CompactOptions);
+        if (Encoding.UTF8.GetByteCount(json) > MaximumBytes) throw new IOException("제품 JSON은 256 KiB 이하로 저장하세요.");
+        return json;
+    }
+
+    internal static string UniqueName(string name, IReadOnlySet<string> existing, bool copy = false)
+    {
+        var root = name[..Math.Min(name.Length, 110)];
+        var candidate = copy ? root + " 복사본" : name;
+        for (var index = 2; existing.Contains(candidate); index++) candidate = $"{root} ({index})";
+        return candidate;
+    }
+
+    internal static Task<string> ReadImportFileAsync(string path, CancellationToken token, IReadOnlySet<string>? existing = null) =>
+        Task.Run(async () =>
+        {
+            ModbusSensorDefinition definition;
+            if (Path.GetExtension(path).ToLowerInvariant() is ".xlsx" or ".csv" or ".tsv")
+            {
+                using var stream = File.OpenRead(path);
+                definition = ModbusRegisterTable.Read(stream, path, token);
+            }
+            else
+            {
+                var json = await ReadJsonFileAsync(path, token);
+                if (existing is null || existing.Count == 0) return json;
+                definition = ModbusSensorDefinition.Parse(json);
+                if (!existing.Contains(definition.Name)) return json;
+            }
+            if (existing is not null) definition.Name = UniqueName(definition.Name, existing);
+            return Serialize(definition);
+        }, token);
 
     public static async Task<string> ReadJsonFileAsync(string path, CancellationToken token)
     {

@@ -1800,25 +1800,28 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ModbusObservedManual" xml:space="preserve"><value>Manual value interpretation</value></data>
   <data name="ModbusObservedOpenError" xml:space="preserve"><value>Could not open device definitions. See Health diagnostics.</value></data>
   <data name="ModbusObservedImported" xml:space="preserve"><value>Check the packet's ID, then link the product.</value></data>
-  <data name="ModbusObservedImportError" xml:space="preserve"><value>Couldn't load JSON: {0}</value></data>
+  <data name="ModbusObservedImportError" xml:space="preserve"><value>Couldn't import the product. {0}</value></data>
   <data name="ModbusMonitorDefinitionsDialog.Title" xml:space="preserve"><value>Device definitions</value></data>
   <data name="ModbusMonitorDefinitionsDialog.CloseButtonText" xml:space="preserve"><value>Close</value></data>
   <data name="ModbusMonitorDefinitionsHelp.Text" xml:space="preserve"><value>Link a product to the ID in the packet list to see its value names and units.</value></data>
   <data name="ModbusMonitorDefinitionsUnit.Text" xml:space="preserve"><value>ID in packet list</value></data>
   <data name="ModbusMonitorDefinitionsProduct.Text" xml:space="preserve"><value>Product</value></data>
-  <data name="ModbusMonitorDefinitionsImport.Content" xml:space="preserve"><value>Import JSON…</value></data>
+  <data name="ModbusMonitorDefinitionsImport.Content" xml:space="preserve"><value>Import table or JSON…</value></data>
   <data name="ModbusMonitorDefinitionsAssign.Content" xml:space="preserve"><value>Link product</value></data>
   <data name="ModbusMonitorDefinitionsPreview.Header" xml:space="preserve"><value>Address preview</value></data>
   <data name="ModbusMonitorDefinitionsPointList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Address preview</value></data>
   <data name="ModbusMonitorDefinitionsAssignments.Text" xml:space="preserve"><value>Linked devices</value></data>
   <data name="ModbusMonitorDefinitionsRemove.Content" xml:space="preserve"><value>Unlink selected device</value></data>
-  <data name="ModbusMonitorDefinitionsGuide.Content" xml:space="preserve"><value>JSON writing guide</value></data>
-  <data name="ModbusMonitorDefinitionsGuideExample.Text" xml:space="preserve"><value>Use the register table to fill in the function code, zero-based wire address, data type, multiplier, and unit. Save the edited example as a .json file and import it here.</value></data>
+  <data name="ModbusMonitorDefinitionsGuide.Content" xml:space="preserve"><value>Guide</value></data>
+  <data name="ModbusMonitorDefinitionsGuideTable.Text" xml:space="preserve"><value>Paste the template into Excel and use zero-based wire addresses. Save a single sheet as XLSX or UTF-8 CSV or TSV and import it here.</value></data>
+  <data name="ModbusMonitorDefinitionsCopyTable.Content" xml:space="preserve"><value>Copy register template</value></data>
+  <data name="ModbusObservedTableCopied" xml:space="preserve"><value>Template copied. Paste into cell A1 in Excel.</value></data>
+  <data name="ModbusMonitorDefinitionsGuideExample.Text" xml:space="preserve"><value>To write JSON yourself, edit the example and save it as a .json file.</value></data>
   <data name="ModbusMonitorDefinitionsCopyExample.Content" xml:space="preserve"><value>Copy example JSON</value></data>
-  <data name="ModbusMonitorDefinitionsGuideAi.Text" xml:space="preserve"><value>To have AI write the JSON, paste the copied instructions and the product's register table into your chat.</value></data>
+  <data name="ModbusMonitorDefinitionsGuideAi.Text" xml:space="preserve"><value>Attach the PDF manual or register map to your AI chat and paste the instructions below. Import the resulting product JSON here.</value></data>
   <data name="ModbusMonitorDefinitionsCopyGuide.Content" xml:space="preserve"><value>Copy AI instructions</value></data>
   <data name="ModbusObservedCopying" xml:space="preserve"><value>Copying…</value></data>
   <data name="ModbusObservedExampleCopied" xml:space="preserve"><value>Example copied. Edit it and save it as a .json file.</value></data>
-  <data name="ModbusObservedGuideCopied" xml:space="preserve"><value>Instructions copied. Paste them with the register table into your AI chat.</value></data>
+  <data name="ModbusObservedGuideCopied" xml:space="preserve"><value>Instructions copied. Paste them in your AI chat and attach the manual.</value></data>
   <data name="ModbusObservedCopyError" xml:space="preserve"><value>Couldn't copy. Try again. {0}</value></data>
 </root>

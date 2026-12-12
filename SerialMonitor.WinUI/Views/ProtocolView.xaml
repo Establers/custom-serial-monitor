@@ -259,11 +259,13 @@
                                         </ListView.ItemContainerStyle>
                                         <ListView.ItemTemplate>
                                             <DataTemplate>
-                                                <Grid ColumnDefinitions="66,*,*" ColumnSpacing="6" AutomationProperties.Name="{Binding Details}"
+                                                <Grid ColumnDefinitions="66,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" AutomationProperties.Name="{Binding Details}"
                                                       ToolTipService.ToolTip="{Binding Details}">
                                                     <TextBlock Text="{Binding Address}" FontFamily="Consolas" FontSize="11" />
                                                     <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" TextWrapping="Wrap" />
                                                     <TextBlock Grid.Column="2" Text="{Binding Value}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                                    <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding BitFields}" Visibility="{Binding BitFieldsVisibility}"
+                                                               FontSize="11" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                                                 </Grid>
                                             </DataTemplate>
                                         </ListView.ItemTemplate>

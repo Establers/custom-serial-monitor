@@ -15,8 +15,22 @@
         "valueType": {"enum": ["UInt16","Int16","UInt32","Int32","Float32"]},
         "scale": {"type": "number", "not": {"const": 0}}, "unit": {"type": "string", "maxLength": 32},
         "swapBytes": {"type": "boolean"}, "swapWords": {"type": "boolean"}, "writable": {"type": "boolean"},
+        "bitFields": {
+          "type": "array", "minItems": 1, "maxItems": 32,
+          "description": "Named, non-overlapping fields in an integer register value after byte and word swaps, before scaling. Bit 0 is the least significant bit.",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["name", "offset"],
+            "properties": {
+              "name": {"type": "string", "minLength": 1, "maxLength": 128},
+              "offset": {"type": "integer", "minimum": 0, "maximum": 31},
+              "width": {"type": "integer", "minimum": 1, "maximum": 32, "default": 1}
+            }
+          }
+        },
         "initialValue": {"type": "string", "minLength": 1, "maxLength": 256}
-      }
+      },
+      "if": {"required": ["bitFields"]},
+      "then": {"properties": {"area": {"enum": [3,4]}, "valueType": {"enum": ["UInt16","Int16","UInt32","Int32"]}}}
     }}
   }
 }

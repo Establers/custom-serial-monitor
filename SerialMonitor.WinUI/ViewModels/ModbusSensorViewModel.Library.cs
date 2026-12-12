@@ -60,13 +60,19 @@ public sealed partial class ModbusSensorViewModel
         finally { _libraryBusy = false; RefreshManagement(); Refresh(); }
     }
 
-    public async Task SaveProductAsync(string json, ModbusDevicePreset? previous = null)
+    public Task SaveProductAsync(string json, ModbusDevicePreset? previous = null) =>
+        SaveProductCoreAsync(() => Task.FromResult(json), previous, CancellationToken.None);
+
+    public Task ImportProductAsync(string path, CancellationToken token = default) => !CanManage ? Task.CompletedTask :
+        SaveProductCoreAsync(() => ModbusDeviceLibrary.ReadImportFileAsync(path, token, ProductNames()), null, token);
+
+    private async Task SaveProductCoreAsync(Func<Task<string>> prepare, ModbusDevicePreset? previous, CancellationToken token)
     {
         if (!CanManage) throw new InvalidOperationException("응답을 중지한 뒤 제품을 편집하세요.");
         _libraryBusy = true; RefreshManagement(); Refresh();
         try
         {
-            var saved = await _library.SaveAsync(json, previous, CancellationToken.None);
+            var saved = await _library.SaveAsync(await prepare(), previous, token);
             var index = previous is null ? -1 : Products.IndexOf(previous);
             if (index >= 0) Products[index] = saved; else Products.Add(saved);
             _libraryBusy = false; SelectedProduct = saved;
@@ -75,15 +81,8 @@ public sealed partial class ModbusSensorViewModel
         finally { _libraryBusy = false; RefreshManagement(); Refresh(); }
     }
 
-    public async Task ImportProductAsync(string path)
-    {
-        if (!CanManage) return;
-        var json = await ModbusDeviceLibrary.ReadJsonFileAsync(path, CancellationToken.None);
-        await SaveProductAsync(UniqueCopyJson(json, forceSuffix: false));
-    }
-
     public Task DuplicateProductAsync() => SelectedProduct is { } product
-        ? SaveProductAsync(UniqueCopyJson(product.Json, forceSuffix: true)) : Task.CompletedTask;
+        ? SaveProductAsync(UniqueCopyJson(product.Json)) : Task.CompletedTask;
 
     public async Task DeleteProductAsync()
     {
@@ -101,27 +100,21 @@ public sealed partial class ModbusSensorViewModel
     public string GetEditorJson(bool createNew)
     {
         if (!createNew && SelectedProduct is { } product)
-            return product.IsBuiltIn ? UniqueCopyJson(product.Json, forceSuffix: true) : product.Json;
+            return product.IsBuiltIn ? UniqueCopyJson(product.Json) : product.Json;
         return JsonSerializer.Serialize(new ModbusSensorDefinition
         {
-            SchemaVersion = 1, Name = UniqueName("새 장치"), UnitId = 1,
+            SchemaVersion = 1, Name = ModbusDeviceLibrary.UniqueName("새 장치", ProductNames()), UnitId = 1,
             Points = [new() { Name = "설정값", Area = 3, Address = 0, InitialValue = "0", Writable = true }]
         }, ModbusDeviceLibrary.JsonOptions);
     }
 
-    private string UniqueCopyJson(string json, bool forceSuffix)
+    private HashSet<string> ProductNames() => Products.Select(p => p.Definition.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private string UniqueCopyJson(string json)
     {
         var definition = ModbusSensorDefinition.Parse(json);
-        definition.Name = UniqueName(definition.Name, forceSuffix);
-        return JsonSerializer.Serialize(definition, ModbusDeviceLibrary.JsonOptions);
-    }
-    private string UniqueName(string name, bool forceSuffix = false)
-    {
-        var root = name[..Math.Min(name.Length, 110)];
-        var candidate = forceSuffix ? root + " 복사본" : root;
-        for (var index = 2; Products.Any(p => string.Equals(p.Definition.Name, candidate, StringComparison.OrdinalIgnoreCase)); index++)
-            candidate = $"{root} ({index})";
-        return candidate;
+        definition.Name = ModbusDeviceLibrary.UniqueName(definition.Name, ProductNames(), copy: true);
+        return ModbusDeviceLibrary.Serialize(definition);
     }
 
     public void ShowFeedback(string text) => Feedback = text;

@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml.Controls;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Services;
 using SerialMonitor.WinUI.ViewModels;
-using Windows.Storage.Pickers;
 
 namespace SerialMonitor.WinUI.Views;
 
@@ -41,9 +40,14 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
     private void Dialog_Closing(ContentDialog sender, ContentDialogClosingEventArgs args) => args.Cancel = _busy;
 
     internal Func<string, CancellationToken, Task> CopyTextAsync { get; set; } = ClipboardTextCopy.CopyAsync;
+    internal Func<nint, Task<string?>> PickFileAsync { get; set; } = ModbusProductFilePicker.PickAsync;
 
     private void Guide_Opening(object sender, object args) => SetGuideFeedback(string.Empty);
     private void Guide_Closed(object sender, object args) => _copySession.Cancel();
+
+    private async void CopyTable_Click(object sender, RoutedEventArgs args) =>
+        await CopyAuthoringFileAsync("modbus_register_template.tsv",
+            UiText.Get("ModbusObservedTableCopied", "Template copied. Paste into cell A1 in Excel."));
 
     private async void CopyExample_Click(object sender, RoutedEventArgs args) =>
         await CopyAuthoringFileAsync("modbus_sensor_example.json",
@@ -51,7 +55,7 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
 
     private async void CopyGuide_Click(object sender, RoutedEventArgs args) =>
         await CopyAuthoringFileAsync("modbus_sensor_authoring.md",
-            UiText.Get("ModbusObservedGuideCopied", "Instructions copied. Paste them with the register table into your AI chat."));
+            UiText.Get("ModbusObservedGuideCopied", "Instructions copied. Paste them in your AI chat and attach the manual."));
 
     private async Task CopyAuthoringFileAsync(string file, string success)
     {
@@ -85,22 +89,19 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
         SetBusy(true);
         try
         {
-            var picker = new FileOpenPicker();
-            picker.FileTypeFilter.Add(".json");
             var handle = Microsoft.UI.Win32Interop.GetWindowFromWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId);
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, handle);
-            var file = await picker.PickSingleFileAsync();
-            if (file is null)
+            var path = await PickFileAsync(handle);
+            if (path is null)
             {
                 ShowFeedback(previousFeedback);
                 return;
             }
-            var product = await _model.ImportMonitorProductAsync(file.Path);
+            var product = await _model.ImportMonitorProductAsync(path);
             UpdateProducts([.. _products, product], product);
             Preview.IsExpanded = true;
             ShowFeedback(UiText.Get("ModbusObservedImported", "Check the packet's ID, then link the product."));
         }
-        catch (Exception ex) { ShowFeedback(UiText.Format("ModbusObservedImportError", "Couldn't load JSON: {0}", ex.Message)); }
+        catch (Exception ex) { ShowFeedback(UiText.Format("ModbusObservedImportError", "Couldn't import the product. {0}", ex.Message)); }
         finally { SetBusy(false); }
     }
 
@@ -135,9 +136,15 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
             _suggestedUnitId = definition.UnitId.ToString(CultureInfo.InvariantCulture);
             UnitIdBox.Text = _suggestedUnitId;
         }
-        ToolTipService.SetToolTip(Preview, definition.Source.Length > 0 ? definition.Source : null);
+        ProductSource.Text = definition.Source;
+        ProductSource.Visibility = definition.Source.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ToolTipService.SetToolTip(ProductSource, definition.Source.Length > 0 ? definition.Source : null);
+        var swapBytes = UiText.Get("ModbusValuesSwapBytes", "Swap bytes");
+        var swapWords = UiText.Get("ModbusValuesSwapWords", "Swap words");
         PointList.ItemsSource = definition.Points.OrderBy(point => point.Area).ThenBy(point => point.Address)
-            .Select(point => $"FC{point.Area:00} · {ModbusObservedValues.RangeText(point.Address, point.Item().RegisterCount)} · {point.Name} · {point.ValueType} × {point.Scale} {point.Unit}".TrimEnd()).ToArray();
+            .Select(point => $"FC{point.Area:00} · {ModbusObservedValues.RangeText(point.Address, point.Item().RegisterCount)} · {point.Name} · {point.ValueType} × {point.Scale} {point.Unit}".TrimEnd()
+                + (point.SwapBytes ? " · " + swapBytes : "") + (point.SwapWords ? " · " + swapWords : "")
+                + (point.BitFields is { } fields ? " · " + ModbusObservedValues.FormatBits(fields) : "")).ToArray();
         Preview.Visibility = Visibility.Visible;
         RefreshActions();
     }
