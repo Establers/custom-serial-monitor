@@ -1,7 +1,7 @@
 <div align="center">
   <img src="icon.PNG" width="80" alt="Serial Monitor" />
   <h1>Serial Monitor</h1>
-  <p>UART 로그 수집과 반복 검증을 위한 Windows 시리얼 모니터</p>
+  <p>UART 로그 수집, 장치 응답 검증, Modbus RTU 분석을 위한 Windows 시리얼 모니터</p>
   <p>
     <a href="https://github.com/Establers/custom-serial-monitor/releases/latest"><img src="https://img.shields.io/github/v/release/Establers/custom-serial-monitor?display_name=tag&style=flat-square" alt="Latest release" /></a>
     <a href="https://github.com/Establers/custom-serial-monitor/actions/workflows/ci.yml"><img src="https://github.com/Establers/custom-serial-monitor/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
@@ -10,127 +10,152 @@
   </p>
   <p>
     <a href="#다운로드">다운로드</a> ·
+    <a href="#시작하기">시작하기</a> ·
+    <a href="#시퀀스와-rx-check">시퀀스</a> ·
+    <a href="#modbus-rtu">Modbus RTU</a> ·
     <a href="#ai-plugin-install">AI 플러그인</a> ·
-    <a href="docs/release_notes_v1.7.4.md">v1.7.4 변경 사항</a> ·
+    <a href="#개발">개발</a> ·
     <a href="#문서">문서</a>
   </p>
 </div>
 
-<p align="center">
-  <a href="docs/media/serial-monitor-promo-ko.mp4"><img src="docs/media/serial-monitor-promo-ko.gif" width="800" alt="시퀀스의 반복 전송과 RX Check, 룰의 이벤트·강조·필터, AI 플러그인 제어를 소개하는 20초 한국어 영상" /></a>
-</p>
-
 ## 다운로드
 
-| 배포 형식 | 파일 | 실행 방법 |
-| --- | --- | --- |
-| 설치형 | [SerialMonitorSetup.exe](https://github.com/Establers/custom-serial-monitor/releases/latest/download/SerialMonitorSetup.exe) | 설치 후 시작 메뉴에서 실행 |
-| 포터블 | [SerialMonitorPortable.zip](https://github.com/Establers/custom-serial-monitor/releases/latest/download/SerialMonitorPortable.zip) | 전체 압축 해제 후 `SerialMonitor.WinUI.exe` 실행 |
+Windows 10/11 **x64**에서 실행합니다. 터미널을 표시하려면 Microsoft Edge WebView2 Runtime이 필요합니다.
 
-Windows 10/11 **x64**와 Microsoft Edge WebView2 Runtime이 필요합니다.
-현재 설치 파일은 코드 서명이 없어 SmartScreen에서 게시자 확인 경고가 표시될 수 있습니다.
-배포 파일의 SHA-256 체크섬은 [릴리스 페이지](https://github.com/Establers/custom-serial-monitor/releases/latest)에서 확인할 수 있습니다.
-
-## 주요 기능
-
-| 영역 | 기능 |
+| 최신 릴리스 | 실행 방법 |
 | --- | --- |
-| 통신 | Terminal·HEX 보기, 직접 입력, 자동 재연결, COM 브리지 |
-| 시퀀스 | 명령 반복 전송, RX Check 응답 검사, 회차별 결과, JSON 공유 |
-| 룰 | 문자·HEX 규칙으로 이벤트 탐지, 강조·필터·알림 |
-| AI 플러그인 | Codex·Claude Code·GitHub Copilot에서 명령 전송과 RX 수집 |
-| 로그 | 파일 기록·회전·내보내기, 검색·필터, 시간별 이동 |
-| 프로토콜 | Modbus RTU·BACnet MS/TP 분석, Modbus RTU 자동 폴링·레지스터 표·직접 쓰기·설정 저장 |
-| 프로필 | 연결 설정·룰·명령·시퀀스 저장 및 불러오기 |
+| [설치형 · SerialMonitorSetup.exe](https://github.com/Establers/custom-serial-monitor/releases/latest/download/SerialMonitorSetup.exe) | 설치 후 시작 메뉴에서 **Serial Monitor**를 엽니다. |
+| [포터블 · SerialMonitorPortable.zip](https://github.com/Establers/custom-serial-monitor/releases/latest/download/SerialMonitorPortable.zip) | 압축을 모두 풀고 폴더 안의 `SerialMonitor.WinUI.exe`를 실행합니다. |
 
-수신 과부하와 백그라운드 오류는 하단 **Health** 상태에서 확인할 수 있습니다.
+설치 파일에 코드 서명이 없어 SmartScreen 경고가 표시될 수 있습니다. [릴리스 페이지](https://github.com/Establers/custom-serial-monitor/releases/latest)에서 SHA-256 체크섬을 확인하세요.
+앱에서는 **About → 업데이트 확인**을 사용하세요.
+
+> 이 문서는 현재 소스 코드 기준입니다. [v1.7.4](docs/release_notes_v1.7.4.md) 이후 제품별 읽기 그룹 생성, 시뮬레이터 응답 시험, CLI의 `doctor`, CLI·MCP의 Modbus RTU와 RX Check 지원이 추가됐습니다.
 
 ## 시작하기
 
-1. **연결** — `Port`와 `Baud`를 선택하고 `Connect`를 누릅니다. 인코딩과 줄 끝은 `Settings`에서 설정합니다.
-2. **수신 확인** — `Terminal` 또는 `HEX` 모드에서 장치의 RX/TX를 확인합니다.
-3. **기록** — `Log` 탭에서 저장 폴더를 지정하고 `LOG ON`으로 파일 기록을 시작합니다.
-4. **검증** — 룰로 이벤트를 탐지하거나, 저장 명령과 시퀀스로 시험 절차를 반복합니다. 설정은 프로필로 저장합니다.
+1. 상단에서 장치의 **Port**와 **Baud**를 선택하고 `Settings`에서 패리티와 인코딩을 맞춥니다. 문자는 `Terminal`, 바이트는 `HEX`로 봅니다.
+2. 첫 수신부터 기록하려면 `Log` 탭에서 저장 폴더를 지정하고 연결 전에 **Start Logging**을 누릅니다. 앱을 시작하거나 프로필을 불러올 때마다 파일 기록은 꺼집니다.
+3. **Connect**를 누릅니다. PC가 받은 데이터는 `RX`, 보낸 데이터는 `TX`로 표시됩니다. 연결에 실패하면 [포트 점유 프로그램과 오류 코드](docs/connection-failure-diagnostics.md)를 확인하세요.
+4. 기록을 마치려면 **Stop Logging**을 누릅니다. 장시간 수집할 때는 하단 **Health**에서 수신 과부하와 기록 오류를 확인하세요.
 
-파일 기록을 켜기 전의 데이터도 화면에 보관 중이면 `로그 내보내기...`로 저장할 수 있습니다.
+**이미 받은 로그가 필요하면** `로그 내보내기...`를 누르세요. 파일 기록을 켜기 전의 데이터도 메모리에 남아 있으면 저장됩니다.
+필터로 숨긴 항목도 포함되며, 버튼을 누른 뒤에 들어온 로그는 제외됩니다. [파일 저장·회전·내보내기 안내](docs/logging.md)
 
-`Settings`에서 **HEX timeout**에 마우스를 올리면 패킷이 나뉠 때의 조정 방법을 볼 수 있습니다.
-`Protocol`에서는 역할 선택기에 마우스를 올리면 송수신 방식을 확인할 수 있습니다.
-직접 시험과 시뮬레이터를 선택하면 장치 충돌 방지 안내가 패널 아래에 표시됩니다.
+<p align="center">
+  <a href="docs/media/serial-monitor-promo-ko.mp4"><img src="docs/media/serial-monitor-promo-ko.gif" width="720" alt="시퀀스와 RX Check, 로그 룰, AI 플러그인 사용 예시" /></a><br />
+  <a href="docs/media/serial-monitor-promo-ko.mp4">한국어 해설로 보기 · 20초</a>
+</p>
 
-장치 셸에 직접 입력하려면 연결 후 `Terminal` 모드에서 **콘솔 설정 아이콘(>_) → 콘솔 입력**을 선택하세요.
-같은 메뉴에서 **로그 보기**를 선택하면 일반 로그 화면으로 돌아옵니다.
-키 입력은 즉시 장치로 전송되며, 지원하는 편집 기능은 장치 셸에 따라 다릅니다.
-선택한 텍스트가 있을 때 Ctrl+C는 복사하고, 선택이 없으면 장치로 전달합니다.
-글자가 두 번 표시되면 같은 메뉴에서 **로컬 에코**를 끄세요. 자세한 동작은 [직접 입력 안내](docs/known_limitations.md#direct-terminal-input)를 참고하세요.
+## 주요 기능
 
-같은 메뉴에서 **Enter**, **Backspace**, **수신 줄바꿈**을 설정할 수 있습니다.
-기본값은 각각 `CR`, `DEL`, `원본 유지`이며 현재 값이 메뉴에 표시됩니다.
-수신 줄바꿈 보정은 콘솔 화면에만 적용되고 수신 원본·파일 로그에는 영향을 주지 않습니다.
-키 설정은 해당 키를 누를 때 적용되며 붙여넣기 내용은 기존 방식으로 전송합니다. 네 설정은 프로필에 저장됩니다.
+| 하려는 작업 | 사용 방법 |
+| --- | --- |
+| 장치 셸에 직접 입력 | `Terminal`에서 **콘솔 설정(`>_`) → 콘솔 입력**을 선택합니다. 키 입력은 즉시 전송됩니다. **로그 보기**로 돌아가면 직접 입력이 꺼집니다. |
+| 오류가 발생한 줄 찾기 | `Search`에서 `Enter`를 눌러 메모리에 남은 로그를 검색합니다. `F3`는 다음 일치 항목으로, `Shift+F3`는 이전 항목으로 이동합니다. |
+| 특정 응답 감시 | `Rules`에서 [문자·정규식·HEX 룰](docs/rules-sharing-and-regex.md)을 등록해 일치하는 로그를 강조하거나 이벤트 알림을 받습니다. |
+| 외부 프로그램의 통신 보기 | [COM 브리지](docs/bridge-log-verification.md)에 가상 포트 쌍의 한쪽을 지정하고 외부 프로그램에서 반대쪽을 엽니다. |
+| 패킷 분석 | `Protocol`에서 [Modbus RTU](#modbus-rtu) 역할을 고르거나 **BACnet MS/TP · 패킷 분석**을 선택합니다. |
+| 설정 재사용 | `Settings`의 **Profile**에서 연결 설정, 룰, 저장 명령과 시퀀스를 함께 저장하고 불러옵니다. |
 
-업데이트는 `About`의 `Check for updates`에서 확인합니다.
+## 시퀀스와 RX Check
+
+`Sequences`에서 **TX**는 명령을 보내고 **RX Check**는 수신 데이터에서 기대한 패턴을 찾습니다.
+예를 들어 `status`에 `CRLF`를 붙여 보낸 뒤 1초 안에 `STATE=READY`가 들어오는지 확인할 수 있습니다.
+
+1. [문자·HEX 응답 검사 예제](docs/sequence_rx_example.json)를 저장하고 **시퀀스 관리 → JSON 불러오기**로 엽니다. 이때는 명령을 보내지 않습니다.
+2. 실행 전에 **모든 단계**의 명령, 줄 끝, 응답 패턴과 반복 횟수를 장치 사양에 맞춥니다. HEX 패턴 `AA 55 ?? 00`에서 `??`는 임의의 한 바이트입니다.
+3. 시퀀스를 실행하고 **실행 결과**에서 회차별 판정과 수신 원본을 확인합니다. 패턴이 일치하지 않아도 다음 단계로 진행합니다.
+
+**자동 재연결**을 켜면 예기치 않게 연결이 끊겨도 GUI 시퀀스는 재연결 후 이어서 실행됩니다.
+이때 전송에 실패한 단계는 재시도하므로 장치가 같은 명령을 두 번 받을 수 있습니다. 재연결을 기다리는 중에 **Stop**을 누르면 실행이 취소됩니다.
+
+[시퀀스 작성·대기·일시정지](docs/sequence_authoring.md) · [응답 검사 없이 반복 전송하는 예제](docs/sequence_examples.json)
+
+## Modbus RTU
+
+`Protocol`에서 PC의 역할을 고릅니다. 역할을 선택하거나 제품 JSON을 불러오는 것만으로는 송신하지 않습니다.
+
+| 목적 | 선택할 역할 | 확인할 내용 |
+| --- | --- | --- |
+| 통신 분석 | [통신 모니터링](docs/modbus-rtu-analysis.md) | 같은 번호의 요청과 응답을 찾아 CRC, PC에서 관측한 시간 간격, 값과 비트 변화를 확인합니다. |
+| 장치 읽기·쓰기 | [장치 직접 시험](docs/modbus-rtu-monitor.md) | 같은 버스의 다른 마스터를 중지하고 장치 ID와 전송 주소 범위(0부터 시작)를 확인하세요. **선택 그룹 읽기**는 한 그룹을 한 번, **자동 읽기**는 포함한 모든 그룹을 반복해서 읽습니다. |
+| 마스터 시험 | [장치 시뮬레이터](docs/modbus-roles-and-sensor-simulator.md) | 같은 ID의 실제 장치를 분리하고 **응답 시작**을 누르면 PC가 장치 역할을 합니다. **응답 시험**에서 다음 요청 한 번에 지연, 응답 누락, CRC 오류 또는 예외 응답을 예약할 수 있습니다. |
+
+레지스터에 이름과 단위를 표시하려면 **통신 모니터링 → 장치 정의**에서 [제품 JSON을 불러와 장치 ID에 연결](docs/modbus-rtu-analysis.md#장치-정의로-해석)하세요.
+[PDF 설명서로 제품 JSON 만들기](docs/modbus_sensor_authoring.md)와 [같은 제품으로 읽기 그룹 만들기](docs/modbus-rtu-monitor.md#제품에서-읽기-그룹-만들기)를 참고하세요.
 
 <a id="ai-skill-install"></a>
 <a id="ai-plugin-install"></a>
 
 ## AI 플러그인
 
-같은 Windows PC에서 실행 중인 Serial Monitor를 Codex·Claude Code·GitHub Copilot으로 제어할 수 있습니다.
-앱이 연결한 COM 포트를 통해 명령을 보내고 실제 RX를 수집합니다.
+**Codex, Claude Code, GitHub Copilot** 중 사용할 도구와 Serial Monitor를 같은 PC에서 같은 Windows 계정으로 실행하세요.
+COM 포트는 앱이 열고, CLI와 MCP는 앱을 통해 명령을 보내거나 RX를 수집합니다.
 
-앱의 **Plugin** 탭에서 클라이언트별 설치 명령과 연결 테스트를 확인하세요.
-프로그램과 플러그인은 각각 업데이트하며, 플러그인 사용에는 프로그램 v1.6.0 이상이 필요합니다.
+1. 앱(v1.6.0 이상)의 **Plugin** 탭에서 사용할 도구의 [설치 명령](docs/agent_plugins.md)을 복사해 실행합니다. 앱과 플러그인은 각각 업데이트합니다.
+2. 새 AI 세션에서 먼저 연결 상태만 확인하세요. 앱을 여러 개 실행했다면 대상 창과 포트를 지정합니다.
 
-- [플러그인 설치·업데이트](docs/agent_plugins.md)
-- [CLI/MCP 제어 가이드](docs/ai_control.md)
-- [기존 단독 스킬 설치](docs/agent_skills.md)
+> Serial Monitor에서 실행 중인 창과 연결된 포트를 보여 줘. 연결을 바꾸거나 장치에 데이터를 보내지 마.
+
+설치 폴더나 포터블 폴더에서 PowerShell을 열고 `.\tools\serialctl.exe describe --json`으로 CLI의 지원 기능을 확인하세요.
+`doctor`가 목록에 있으면 `.\tools\serialctl.exe doctor`로 실행 중인 앱과의 호환성도 확인할 수 있습니다.
+
+[CLI·MCP 제어와 캡처 내보내기](docs/ai_control.md) · [Modbus 읽기·쓰기와 응답 검증](docs/automation-modbus.md) · [자동화용 RX Check 형식](docs/automation-rx-check.md) · [단독 스킬 설치](docs/agent_skills.md)
 
 ## 사용 범위
 
-- 검색·필터·로그 내보내기는 현재 메모리에 보관된 로그를 대상으로 합니다. 디스크 전체 로그 검색은 외부 도구를 사용합니다.
-- 시간·RX/TX 표시나 필터를 바꾸면 기존 화면을 유지하며 백그라운드에서 로그를 다시 구성합니다. 그동안 수신한 로그도 보관 한도 내에서 함께 반영합니다.
-- 보관 한도에 도달하면 필터가 한 줄로 합친 가장 오래된 수신 조각은 함께 지워질 수 있습니다. 파일 로그에는 영향을 주지 않습니다.
-- 빈 일치를 반복하는 정규식 규칙은 검사 시간 한도를 넘으면 중지됩니다. 해당 규칙을 수정하거나 다시 적용하면 검사를 재개합니다.
-- 시퀀스 결과에서 줄바꿈이 많은 Terminal 응답은 작은 구간으로 나뉩니다. **이전 RX 구간**과 **다음 RX 구간**으로 이동하세요. 저장된 수신 데이터는 그대로 유지됩니다.
-- RX 기록이 끊겼다면 마지막으로 읽은 구간과 오류가 표시됩니다. 파일을 복구한 뒤 **새로고침**을 누르면 선택한 단계의 첫 구간부터 다시 읽습니다.
-- 로그 파일 열기와 경로 복사는 실행할 때 파일을 확인합니다. 파일 확인이 10초를 넘으면 오류가 표시되며, 기존 확인이 끝난 뒤 다시 시도할 수 있습니다.
-- 검색 버튼·Enter는 결과를 갱신하고 첫 일치 항목으로 이동합니다. Shift+Enter는 마지막 항목부터, F3·Shift+F3는 검색된 결과의 다음·이전 항목으로 이동합니다. Search 탭의 Refresh는 같은 조건일 때 보던 로그를 유지하며, 조건이 바뀌면 첫 결과부터 표시합니다. 결과는 수동으로 갱신합니다.
-- [CLI·MCP](docs/ai_control.md)에서 [Modbus RTU 읽기·쓰기](docs/automation-modbus.md), [RX Check 시퀀스](docs/automation-rx-check.md), 캡처 조회와 결과 내보내기를 지원합니다. `serialctl doctor`로 실행 중인 GUI와 CLI의 호환성을 확인하세요.
-- 자동 재연결은 같은 COM 포트 이름을 대상으로 하며, 중단된 시퀀스와 브리지는 자동으로 재시작하지 않습니다.
-- HEX 파일 로그는 16진수 텍스트로 저장합니다. 원시 `.bin` 기록은 지원하지 않습니다.
+- `Terminal`과 `HEX`를 전환하면 화면 기록과 검색 결과가 지워집니다. 진행 중인 파일 기록은 계속됩니다. HEX 로그는 16진수 텍스트로 저장됩니다.
+- 자동 재연결은 같은 COM 포트 이름을 사용합니다. Windows가 다른 번호를 할당하면 포트를 다시 선택하세요. 중단된 브리지는 직접 시작해야 합니다.
 
-자세한 동작과 검증 범위는 [알려진 제한 사항](docs/known_limitations.md)을 참고하세요.
+<details>
+<summary>콘솔 입력, 검색, 로그와 시퀀스 결과 문제 해결</summary>
+
+- **입력한 글자가 두 번 보이면** 콘솔 설정에서 **로컬 에코**를 끄세요. `Ctrl+C`는 선택한 글자가 있을 때 복사하고, 선택이 없으면 장치로 보냅니다. [Enter·Backspace·수신 줄바꿈 설정](docs/known_limitations.md#direct-terminal-input)
+- **검색 결과에 새 로그가 없으면** `Enter` 또는 `Refresh`로 갱신하세요. `Shift+Enter`는 마지막 일치 항목부터 보여 줍니다. 디스크에 저장한 전체 로그는 외부 도구로 검색하세요.
+- **필터를 바꾸면** 기존 화면을 유지한 채 로그를 다시 구성합니다. 보관 한도에 도달하면 한 줄로 합쳐진 오래된 수신 조각이 함께 지워질 수 있습니다. 파일 로그는 유지됩니다.
+- **HEX 패킷이 나뉘면** `Settings`의 **HEX timeout**에 마우스를 올려 조정 방법을 확인하세요.
+- **정규식 검사가 시간 초과로 멈추면** 빈 문자열에 반복해서 일치하는 패턴을 수정하고 룰을 다시 적용하세요.
+- **긴 응답은** 실행 결과에서 **이전 RX 구간**과 **다음 RX 구간**으로 나눠 봅니다. RX 파일 읽기에 실패하면 파일을 복구한 뒤 **새로고침**을 눌러 선택한 단계의 첫 구간부터 다시 읽으세요.
+- **로그 파일 열기나 경로 복사에 10초 넘게 걸리면** 오류가 표시됩니다. 진행 중인 파일 확인이 끝난 뒤 다시 시도하세요.
+
+</details>
 
 ## 개발
 
-Windows x64, .NET 8 SDK, Visual Studio 2022 또는 동등한 MSBuild 환경이 필요합니다.
-저장소 루트에서 실행합니다.
+Windows x64에서 .NET 8 SDK와 Visual Studio 2022 또는 동등한 MSBuild 환경을 준비하세요.
+저장소 루트에서 빌드가 성공한 뒤 테스트를 실행합니다.
 
 ```powershell
 dotnet build SerialMonitor.WinUI\SerialMonitor.WinUI.sln -c Release
 dotnet test SerialMonitor.WinUI\SerialMonitor.WinUI.sln -c Release --no-build -m:1
 ```
 
-장치 없이 검증하려면 Debug 빌드에서 `Test` 탭의 `Show MOCK test port`를 켜고 `[TEST] MOCK`에 연결합니다.
-배포 패키지 생성은 [포터블 배포](docs/portable_deployment.md)와 [설치 파일 배포](docs/installer_deployment.md)를 참고하세요.
+### 장치 없이 확인하기
+
+**GUI**는 Debug 빌드에서 **Test → Show MOCK test port**를 켜고 `[TEST] MOCK`에 연결하세요.
+
+**CLI**는 위 Release 빌드 후 [연습용 온습도 센서](docs/modbus_sensor_example.json)의 예시 응답으로 시험할 수 있습니다.
+다음 두 명령은 GUI나 COM 연결 없이 실행되며 장치에 데이터를 보내지 않습니다.
+
+```powershell
+$cli = '.\SerialMonitor.Cli\bin\Release\net8.0\serialctl.exe'
+& $cli modbus build --unit 1 --function 3 --address 0 --quantity 2
+& $cli modbus decode --request-hex 010300000002C40B --response-hex 01030400FA01F4DA15
+```
+
+첫 명령은 장치 ID 1의 주소 0과 1을 읽는 요청 `010300000002C40B`를 만듭니다.
+두 번째 명령은 예시 응답의 CRC를 검사하고 `data.response.values`에 `[250, 500]`을 반환합니다.
+센서 JSON의 배율 `0.1`을 적용하면 온도 25.0 °C, 습도 50.0 %입니다.
 
 ## 문서
 
-| 문서 | 내용 |
+| 주제 | 안내 |
 | --- | --- |
-| [시퀀스 작성](docs/sequence_authoring.md) | JSON 규격, AI 요청문, [기본 예제](docs/sequence_examples.json)와 [RX Check 예제](docs/sequence_rx_example.json) |
-| [로깅 동작](docs/logging.md) | 파일 기록, 회전, 내보내기와 오류 처리 |
-| [도구 패널 이동](docs/inspector-docking.md) | 패널 전체 드래그, 좌우·하단 배치와 크기 조절 |
-| [연결 실패 진단](docs/connection-failure-diagnostics.md) | 원본 오류·Windows 오류 코드·확인된 포트 점유 프로그램/PID |
-| [시리얼 제어선](docs/serial-control-lines.md) | CTS·DSR·DCD·RI 상태, 연결 중 DTR/RTS 조작과 RTS 송신 자동 제어 |
-| [아키텍처](docs/architecture.md) | 수신 파이프라인과 백그라운드 처리 구조 |
-| [Modbus RTU 분석](docs/modbus-rtu-analysis.md) | 수신값 해석, 설명서 예시 비교와 비트 변경 이력 |
-| [PDF로 Modbus 제품 만들기](docs/modbus_sensor_authoring.md) | 에이전트에 전달할 지침, [JSON 파일 불러오기와 ID 연결](docs/modbus-rtu-analysis.md#장치-정의로-해석), 비트 필드와 읽기 예시 |
-| [Modbus RTU 레지스터 모니터](docs/modbus-rtu-monitor.md) | 제품에서 읽기 그룹 만들기, 자동 폴링·직접 쓰기·프로필 저장과 송신 소유권 |
-| [테스트 체크리스트](docs/manual_test_checklist.md) | 기능별 수동 회귀 검사 |
-| [장치 테스트](docs/device-test-development-guide.md) | STM32 테스트 펌웨어와 실제 RX 기반 검증 |
-| [릴리스 기록](https://github.com/Establers/custom-serial-monitor/releases) | 버전별 변경 사항과 배포 파일 |
+| 통신과 화면 | [시리얼 제어선](docs/serial-control-lines.md) · [HEX 버스 사용률](docs/bus_utilization.md) · [도구 패널 배치](docs/inspector-docking.md) · [알려진 제한 사항](docs/known_limitations.md) |
+| 개발과 검증 | [개발 워크플로](docs/development-workflow.md) · [아키텍처](docs/architecture.md) · [수동 테스트](docs/manual_test_checklist.md) · [STM32 장치 테스트](docs/device-test-development-guide.md) |
+| 배포 | [포터블 빌드](docs/portable_deployment.md) · [설치 파일 만들기](docs/installer_deployment.md) · [릴리스 기록](https://github.com/Establers/custom-serial-monitor/releases) |
 
 ## 라이선스
 

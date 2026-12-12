@@ -39,9 +39,13 @@ This file tracks current intentional limits and validation gaps.
   assigns a different COM number.
 - Manual Disconnect, `Cancel Reconnect`, disabling the setting, and application
   shutdown cancel the retry loop. `MOCK` is intentionally excluded.
-- Active file logging and event detection remain alive across reconnect attempts.
-  A bridge and an in-progress command sequence are stopped and are not resumed
-  automatically after reconnect.
+- Active file logging and event detection continue across reconnect attempts.
+  A stopped bridge must be restarted manually.
+- With automatic reconnect enabled, a [GUI sequence](sequence_authoring.md)
+  waits for the connection and resumes at the first unfinished step. A TX that
+  failed during disconnection may be retried even if the device received it.
+  Use **Stop** to cancel the sequence while it waits. [CLI/MCP runs](automation-rx-check.md)
+  stop further transmissions when the connection changes.
 
 ## Hardware Validation
 
@@ -122,15 +126,17 @@ This file tracks current intentional limits and validation gaps.
 - Raw binary `.bin` logging is not offered.
 - Event detection and bounded context capture do not create a separate event log
   file.
-- Optional log file names apply on the next LOG ON; historical files are never
-  renamed.
+- Optional log file names apply the next time you click **Start Logging**.
+  Existing files keep their names.
 
 ## Command Workflows
 
-- Command sequences send fixed ordered TX commands with delays.
-- Expected-response automation is intentionally not implemented yet.
+- Sequences run enabled steps in order. TX sends a command. RX Check looks
+  for a literal text or HEX pattern in received data. In HEX, `??` matches
+  any single byte.
+- A missing match does not trigger a retry or a branch. The sequence proceeds
+  to the next step. See [sequence examples and timing](sequence_authoring.md).
 - Command parameter templates are intentionally not implemented yet.
-- Sequence steps do not currently parse device responses or branch on output.
 
 ## UI Scope
 
