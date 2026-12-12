@@ -829,7 +829,7 @@ public sealed partial class MainWindow : Window
             DefaultButton = ContentDialogButton.Close
         };
 
-        var result = await dialog.ShowAsync();
+        var result = await ShowWindowDialogAsync(dialog);
         if (result != ContentDialogResult.Primary)
         {
             _viewModel.RecordDisconnectConfirmationResult("canceled");
@@ -879,7 +879,7 @@ public sealed partial class MainWindow : Window
             DefaultButton = ContentDialogButton.Close
         };
 
-        await dialog.ShowAsync();
+        await ShowWindowDialogAsync(dialog);
     }
 
     private void OnLogTextBatchAppended(object? sender, LogTextBatch batch)
@@ -2089,6 +2089,7 @@ public sealed partial class MainWindow : Window
 
         var normalized = reason.Trim();
         return normalized.Contains("RX view", StringComparison.OrdinalIgnoreCase) ||
+            normalized.Contains("direction prefix", StringComparison.OrdinalIgnoreCase) ||
             normalized.Contains("timestamp", StringComparison.OrdinalIgnoreCase) ||
             normalized.Contains("capacity", StringComparison.OrdinalIgnoreCase) ||
             normalized.Contains("filter", StringComparison.OrdinalIgnoreCase) ||
@@ -5030,7 +5031,7 @@ public sealed partial class MainWindow : Window
             eventArgs.Cancel = true;
             CopySequenceAiPrompt(status);
         };
-        try { await dialog.ShowAsync(); }
+        try { await ShowWindowDialogAsync(dialog); }
         catch (Exception ex) { RuntimeDiagnostics.RecordError("ShowSequenceAiGuide", ex); }
     }
 
@@ -5198,7 +5199,7 @@ public sealed partial class MainWindow : Window
         var source = new CommandSequenceStep { Kind = kind, DelayAfterMs = kind == CommandSequenceStepKind.RxCheck ? 1000 : 300 };
         var dialog = new SerialMonitor.WinUI.Views.SequenceStepDialog(source,
             _viewModel.GetSequenceStepInputMode(), _viewModel.SelectedTxSendMode) { XamlRoot = Root.XamlRoot };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary && dialog.Result is { } step)
+        if (await ShowWindowDialogAsync(dialog) == ContentDialogResult.Primary && dialog.Result is { } step)
             _viewModel.AddCommandSequenceStep(step);
     }
 
@@ -5334,7 +5335,7 @@ public sealed partial class MainWindow : Window
             XamlRoot = Root.XamlRoot,
             Title = title
         };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary ? dialog.Rule : null;
+        return await ShowWindowDialogAsync(dialog) == ContentDialogResult.Primary ? dialog.Rule : null;
     }
 
     private async Task<EventRule?> ShowEventRuleDialogAsync(string title, EventRule source)
@@ -5554,7 +5555,7 @@ public sealed partial class MainWindow : Window
             }
         };
 
-        var result = await dialog.ShowAsync();
+        var result = await ShowWindowDialogAsync(dialog);
         if (result != ContentDialogResult.Primary)
         {
             return null;
@@ -5566,6 +5567,19 @@ public sealed partial class MainWindow : Window
             LineEndingMode = ParseOptionalTxLineEnding(GetSelectedString(endingBox, "Global")),
             OptionalShortcut = normalizedShortcut
         };
+    }
+
+    private DialogGate? _dialogGate;
+
+    private Task<ContentDialogResult> ShowWindowDialogAsync(ContentDialog dialog)
+    {
+        if (IsClosingOrClosed) return Task.FromResult(ContentDialogResult.None);
+        _dialogGate ??= new DialogGate(ex =>
+        {
+            RuntimeDiagnostics.RecordError("MainWindow.ShowWindowDialogAsync", ex);
+            _viewModel.ReportDialogError(ex.Message);
+        });
+        return _dialogGate.ShowAsync(() => dialog.ShowAsync().AsTask());
     }
 
     private async Task<CommandSequence?> ShowCommandSequenceDialogAsync(string title, CommandSequence source)
@@ -5602,7 +5616,7 @@ public sealed partial class MainWindow : Window
 
         };
 
-        var result = await dialog.ShowAsync();
+        var result = await ShowWindowDialogAsync(dialog);
         if (result != ContentDialogResult.Primary)
         {
             return null;
@@ -5617,7 +5631,7 @@ public sealed partial class MainWindow : Window
     {
         var dialog = new SerialMonitor.WinUI.Views.SequenceStepDialog(source,
             _viewModel.GetSequenceStepInputMode(_viewModel.SelectedCommandSequenceStep), _viewModel.SelectedTxSendMode) { XamlRoot = Root.XamlRoot };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary ? dialog.Result : null;
+        return await ShowWindowDialogAsync(dialog) == ContentDialogResult.Primary ? dialog.Result : null;
     }
 
     private async Task<ContentDialogResult> ShowEditorDialogAsync(string title, object content)
@@ -5632,7 +5646,7 @@ public sealed partial class MainWindow : Window
             DefaultButton = ContentDialogButton.Primary
         };
 
-        return await dialog.ShowAsync();
+        return await ShowWindowDialogAsync(dialog);
     }
 
     private async Task<ContentDialogResult> ShowValidatedEditorDialogAsync(
@@ -5651,7 +5665,7 @@ public sealed partial class MainWindow : Window
         };
         dialog.PrimaryButtonClick += (_, clickArgs) => validatePrimaryClick(clickArgs);
 
-        return await dialog.ShowAsync();
+        return await ShowWindowDialogAsync(dialog);
     }
 
     private async Task<bool> ConfirmDeleteAsync(string title, string message)
@@ -5670,7 +5684,7 @@ public sealed partial class MainWindow : Window
             DefaultButton = ContentDialogButton.Close
         };
 
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await ShowWindowDialogAsync(dialog) == ContentDialogResult.Primary;
     }
 
     private static StackPanel CreateDialogPanel()

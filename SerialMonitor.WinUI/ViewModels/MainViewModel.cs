@@ -838,7 +838,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         CopyHelpCommand = new AsyncRelayCommand(CopyHelpAsync);
         OpenLogFolderCommand = new AsyncRelayCommand(OpenLogFolderAsync);
         OpenCurrentLogLocationCommand = new AsyncRelayCommand(OpenCurrentLogLocationAsync);
-        OpenCurrentSerialLogCommand = new AsyncRelayCommand(OpenCurrentSerialLogAsync, CanOpenCurrentSerialLog);
+        OpenCurrentSerialLogCommand = new AsyncRelayCommand(OpenCurrentSerialLogAsync, CanUseCurrentSerialLogPath);
         CopySerialLogPathCommand = new AsyncRelayCommand(CopySerialLogPathAsync, CanUseCurrentSerialLogPath);
         ToggleFileLoggingCommand = new AsyncRelayCommand(ToggleFileLoggingAsync,
             () => !IsBusy && (FileLoggingEnabled || !_isLogSaveDirectoryValidating));
@@ -2830,8 +2830,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             try
             {
                 _currentUiSettings.ShowTimestampInLogView = value;
-                SetVisibleLogRebuildReason("timestamp display change");
-                Log.SetShowTimestampInLogView(value);
+                _ = ApplyVisibleLogViewAsync(recordStatus: false, presentationReason: "timestamp display change");
                 _lastTimestampDisplayModeChangeTimeText = FormatDiagnosticTime(DateTimeOffset.Now);
                 _lastTimestampDisplayModeError = string.Empty;
                 OnPropertyChanged();
@@ -2860,8 +2859,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             }
 
             _currentUiSettings.ShowRxTxDirectionPrefixInLogView = value;
-            SetVisibleLogRebuildReason("RX/TX direction prefix display change");
-            Log.SetShowRxTxDirectionPrefixInLogView(value);
+            _ = ApplyVisibleLogViewAsync(recordStatus: false, presentationReason: "RX/TX direction prefix display change");
             OnPropertyChanged();
             InvalidateSearchResultsForCriteriaChange();
             RecordSettingsChange(
@@ -4240,6 +4238,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         if (!TryBeginShutdown()) return;
         CancelLogHistoryExport();
         _settingsValidationCancellation.Cancel();
+        Log.CancelPendingViewFilter();
         Interlocked.Increment(ref _searchGeneration);
         _searchShortcutCancellation.Cancel();
         CancelActiveSearch();
@@ -6385,8 +6384,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             }
 
             _currentUiSettings.TimestampDisplayFormat = value.Format;
-            SetVisibleLogRebuildReason("timestamp format change");
-            Log.SetTimestampDisplayFormat(value.Format);
+            _ = ApplyVisibleLogViewAsync(recordStatus: false, presentationReason: "timestamp format change");
             _lastTimestampDisplayModeChangeTimeText = FormatDiagnosticTime(DateTimeOffset.Now);
             _lastTimestampDisplayModeError = string.Empty;
             OnPropertyChanged();
@@ -9409,7 +9407,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
         if (applyFilter && (_visibleLogFilterSelection.CurrentCount > 0 || selectionChanged))
         {
-            _ = ApplyVisibleLogFiltersAsync(recordStatus: false);
+            _ = ApplyVisibleLogViewAsync(recordStatus: false);
         }
     }
 
@@ -9441,28 +9439,31 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         _visibleLogFilterSelection.ApplyDraft();
         SynchronizeVisibleLogFilterDraft();
         NotifyPendingVisibleLogFilterStateChanged(wasPending);
-        await ApplyVisibleLogFiltersAsync(recordStatus: true);
+        await ApplyVisibleLogViewAsync(recordStatus: true);
     }
 
-    private async Task ApplyVisibleLogFiltersAsync(bool recordStatus)
+    private async Task ApplyVisibleLogViewAsync(bool recordStatus, string? presentationReason = null)
     {
         try
         {
             var selected = GetSelectedVisibleLogFilterOptions();
-            SetVisibleLogRebuildReason("visible log filter change");
+            SetVisibleLogRebuildReason(presentationReason ?? "visible log filter change");
             if (recordStatus)
             {
                 SetStatus(UiText.Get("VisibleFilterApplyingStatus", "Applying filter to retained logs..."));
             }
-            if (!await Log.SetViewFiltersAsync(selected.Select(option => option.Rule!).ToArray()))
+            if (!await Log.SetViewAsync(selected.Select(option => option.Rule!),
+                _currentUiSettings.ShowTimestampInLogView, _currentUiSettings.ShowRxTxDirectionPrefixInLogView,
+                _currentUiSettings.TimestampDisplayFormat, _settingsValidationCancellation.Token))
             {
                 return;
             }
             MarkSearchResultsStale();
-            _lastVisibleFilterChangeTimeText = FormatDiagnosticTime(DateTimeOffset.Now);
-            _lastVisibleFilterError = string.Empty;
             OnPropertyChanged(nameof(CurrentVisibleFilterText));
             OnPropertyChanged(nameof(CurrentVisibleFilterToolTip));
+            if (presentationReason is not null) return;
+            _lastVisibleFilterChangeTimeText = FormatDiagnosticTime(DateTimeOffset.Now);
+            _lastVisibleFilterError = string.Empty;
             OnPropertyChanged(nameof(LastVisibleFilterChangeTimeText));
             OnPropertyChanged(nameof(LastVisibleFilterError));
             OnPropertyChanged(nameof(AvailableViewFilterCount));
@@ -9483,7 +9484,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            RecordVisibleFilterError($"Visible log filter update failed: {ex.Message}");
+            if (presentationReason is not null) RecordTimestampDisplayModeError($"Log display update failed: {ex.Message}");
+            else RecordVisibleFilterError($"Visible log filter update failed: {ex.Message}");
         }
     }
 
@@ -11337,7 +11339,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     return;
                 }
 
-                if (!PrepareLogFileNameForNewRun())
+                if (!await PrepareLogFileNameForNewRunAsync())
                 {
                     NotifyFileLoggingStateChanged();
                     return;
@@ -11469,17 +11471,11 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         RefreshStatusBar();
     }
 
-    private Task OpenCurrentSerialLogAsync()
-    {
-        OpenLogFile(CurrentSerialLogPath, "serial log");
-        return Task.CompletedTask;
-    }
+    private readonly LogFileProbe _logFileProbe = new();
 
-    private Task CopySerialLogPathAsync()
-    {
-        CopyLogPath(CurrentSerialLogPath, "serial log");
-        return Task.CompletedTask;
-    }
+    private Task OpenCurrentSerialLogAsync() => OpenLogFileAsync(CurrentSerialLogPath, "serial log");
+
+    private Task CopySerialLogPathAsync() => CopyLogPathAsync(CurrentSerialLogPath, "serial log");
 
     public async Task SetLogSaveDirectoryFromPickerAsync(string? selectedDirectory)
     {
@@ -11520,17 +11516,10 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         RecordSaveDirectoryError(message);
     }
 
-    private bool CanOpenCurrentSerialLog()
-    {
-        return File.Exists(CurrentSerialLogPath);
-    }
+    // WinUI reevaluates commands during status updates. Probe only on demand.
+    private bool CanUseCurrentSerialLogPath() => !string.IsNullOrWhiteSpace(CurrentSerialLogPath);
 
-    private bool CanUseCurrentSerialLogPath()
-    {
-        return !string.IsNullOrWhiteSpace(CurrentSerialLogPath) && File.Exists(CurrentSerialLogPath);
-    }
-
-    private void OpenLogFile(string path, string label)
+    private async Task OpenLogFileAsync(string path, string label)
     {
         try
         {
@@ -11540,17 +11529,16 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 return;
             }
 
-            if (!File.Exists(path))
+            if (!await _logFileProbe.ExistsAsync(path, _settingsValidationCancellation.Token))
             {
                 RecordLogFileActionError($"Open {label} failed: file does not exist: {path}");
                 return;
             }
 
-            Process.Start(new ProcessStartInfo
+            await Task.Run(() =>
             {
-                FileName = path,
-                UseShellExecute = true
-            });
+                using var process = Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
+            }, _settingsValidationCancellation.Token);
 
             RecordLogFileActionSuccess($"Opened {label}: {path}");
         }
@@ -11560,7 +11548,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
     }
 
-    private void CopyLogPath(string path, string label)
+    private async Task CopyLogPathAsync(string path, string label)
     {
         try
         {
@@ -11570,7 +11558,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 return;
             }
 
-            if (!File.Exists(path))
+            if (!await _logFileProbe.ExistsAsync(path, _settingsValidationCancellation.Token))
             {
                 RecordLogFileActionError($"Copy {label} path failed: file does not exist: {path}");
                 return;
@@ -12312,11 +12300,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             Log.SetCapacity(_currentUiSettings.MaxVisibleLogLines);
             Log.SetMemoryBudgetMiB(_currentUiSettings.LogMemoryBudgetMiB);
             _lastVisibleCapChangeTimeText = FormatDiagnosticTime(DateTimeOffset.Now);
-            SetVisibleLogRebuildReason("profile timestamp display restore");
-            Log.SetShowTimestampInLogView(_currentUiSettings.ShowTimestampInLogView);
-            SetVisibleLogRebuildReason("profile RX/TX direction prefix restore");
-            Log.SetShowRxTxDirectionPrefixInLogView(_currentUiSettings.ShowRxTxDirectionPrefixInLogView);
-            Log.SetTimestampDisplayFormat(_currentUiSettings.TimestampDisplayFormat);
             SetVisibleLogRebuildReason("profile RX view restore");
             Log.SetRxDisplayMode(_currentUiSettings.RxDisplayMode, clearExisting: true);
             _logPipeline.ConfigureRxDisplay(
@@ -12343,8 +12326,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             _eventDetector.UpdateRules(EventRules.Select(CloneEventRule).ToArray());
             _eventDetector.UpdateContextSettings(_currentEventContextSettings);
             Log.SetHighlightRules(HighlightRules.Select(CloneHighlightRule).ToArray());
-            SetVisibleLogRebuildReason("profile visible filter restore");
-            RefreshVisibleLogFilterOptions(preserveSelection: false, applyFilter: true);
+            RefreshVisibleLogFilterOptions(preserveSelection: false, applyFilter: false);
+            _ = ApplyVisibleLogViewAsync(recordStatus: false, presentationReason: "profile visible filter restore");
             RefreshBridgePortOptionsFromCurrentPorts();
             NotifyBridgePropertiesChanged();
 
@@ -12917,9 +12900,10 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
     }
 
-    private bool PrepareLogFileNameForNewRun()
+    private async Task<bool> PrepareLogFileNameForNewRunAsync()
     {
-        if (!LogFileNamePolicy.TryValidate(LogFileName, out var logFileName, out var validationError))
+        var requestedName = LogFileName;
+        if (!LogFileNamePolicy.TryValidate(requestedName, out var logFileName, out var validationError))
         {
             RecordLogToggleError($"LOG ON failed: {validationError}");
             SetStatus("LOG ON failed. Check the log file name.");
@@ -12930,8 +12914,18 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             try
             {
-                var path = Path.Combine(LogSaveDirectory, logFileName);
-                if (File.Exists(path))
+                var version = _logDestinationVersion;
+                var directory = LogSaveDirectory;
+                var path = Path.Combine(directory, logFileName);
+                var exists = await _logFileProbe.ExistsAsync(path, _settingsValidationCancellation.Token);
+                if (_settingsValidationCancellation.IsCancellationRequested) return false;
+                if (version != _logDestinationVersion || requestedName != LogFileName || directory != LogSaveDirectory)
+                {
+                    RecordLogToggleError("LOG ON canceled: log destination changed. Check the folder and file name.");
+                    SetStatus(LastLogToggleError);
+                    return false;
+                }
+                if (exists)
                 {
                     RecordLogToggleError($"LOG ON failed: log file already exists: {path}");
                     SetStatus("LOG ON failed. Choose a new log file name.");
@@ -12940,7 +12934,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             }
             catch (Exception ex)
             {
-                RecordLogToggleError($"LOG ON failed: invalid log file path: {ex.Message}");
+                RecordLogToggleError($"LOG ON failed: could not check log file path: {ex.Message}");
                 SetStatus("LOG ON failed. Check the log folder and file name.");
                 return false;
             }
@@ -13163,6 +13157,13 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         SerialStopBitsMode.Two => "2",
         _ => "1"
     };
+
+    internal void ReportDialogError(string message)
+    {
+        _lastBackgroundError = $"Dialog failed: {message}";
+        SetStatus(_lastBackgroundError);
+        RefreshStatusBar();
+    }
 
     private void SetStatus(string message)
     {

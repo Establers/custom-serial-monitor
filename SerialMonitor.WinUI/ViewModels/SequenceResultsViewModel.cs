@@ -275,6 +275,7 @@ public sealed class SequenceResultsViewModel(ISequenceRunReader store) : ViewMod
         {
             var slices = await store.ReadRxTimelineAsync(run.RunId, start, step.RxEnd, request.Token);
             if (_disposed || request.IsCancellationRequested || SelectedStep?.Id != step.Id || SelectedRun?.RunId != run.RunId) return;
+            slices = SequenceTimelineFormatter.LimitDisplayPage(step, slices);
             if (slices.Count > 0 && !continuation.CanContinue(slices[0]))
             {
                 continuation = default;

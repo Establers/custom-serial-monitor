@@ -13,6 +13,35 @@ internal sealed record SequenceLogDisplayOptions(RxLineEndingMode LineEnding = R
 
 internal static class SequenceTimelineFormatter
 {
+    // The stored byte page may consist entirely of newlines. Bound the number
+    // of RichTextBlock paragraphs even if the display line ending changes.
+    // The next read resumes at the exact byte after this prefix.
+    internal static IReadOnlyList<SequenceRxSlice> LimitDisplayPage(SequenceStepResult step,
+        IReadOnlyList<SequenceRxSlice> slices)
+    {
+        if (IsHex(step)) return slices;
+        var remaining = 256;
+        for (var i = 0; i < slices.Count; i++)
+        {
+            var bytes = slices[i].Bytes;
+            for (var j = 0; j < bytes.Length; j++)
+            {
+                if (bytes[j] != '\r' && bytes[j] != '\n') continue;
+                if (--remaining != 0) continue;
+                if (j + 1 == bytes.Length) return slices.Take(i + 1).ToArray();
+                return [.. slices.Take(i), slices[i] with { Bytes = bytes[..(j + 1)] }];
+            }
+        }
+        return slices;
+    }
+
+    private static bool IsHex(SequenceStepResult step) => step.TxMode?.ToLowerInvariant() switch
+    {
+        "hex" => true,
+        "terminal" or "text" => false,
+        _ => string.Equals(step.Kind, "hex", StringComparison.OrdinalIgnoreCase)
+    };
+
     public static IReadOnlyList<SequenceTimelineLine> Format(SequenceStepResult step,
         IReadOnlyList<SequenceRxSlice> slices, Encoding encoding, byte[]? decoderPrefix = null,
         SequenceLogDisplayOptions? options = null, SequenceRxPageContinuation continuation = default)
@@ -20,12 +49,7 @@ internal static class SequenceTimelineFormatter
         options ??= new();
         // Display the mode frozen with the executed step. A legacy expectation's
         // pattern kind must not override the actual TX mode.
-        var hex = step.TxMode?.ToLowerInvariant() switch
-        {
-            "hex" => true,
-            "terminal" or "text" => false,
-            _ => string.Equals(step.Kind, "hex", StringComparison.OrdinalIgnoreCase)
-        };
+        var hex = IsHex(step);
         var rows = new List<SequenceTimelineLine>();
         string Time(DateTimeOffset? at) => at?.ToLocalTime().ToString(LogLine.GetTimestampFormatPattern(options.TimestampFormat), CultureInfo.InvariantCulture) ?? "시간 기록 없음";
         string Tx(string? bytes, string? text) => hex ? SpaceHex(bytes ?? "") : (text ?? "");

@@ -9,6 +9,52 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class SequenceRxPageBoundaryTests
 {
+    [Fact]
+    public void BinaryNewlinesDoNotSplitHexFrames()
+    {
+        var at = DateTimeOffset.Now;
+        var step = new SequenceStepResult(1, 1, 1, 1, "", "", "not_requested", "matched", "0A", "hex", 0,
+            at, at, null, 0, 1024, 1024, 0, 1, null, StepKind: "RxCheck", TxMode: "Hex");
+        var bytes = Enumerable.Repeat((byte)10, 1024).ToArray();
+        var page = SequenceTimelineFormatter.LimitDisplayPage(step, [new(0, bytes, at)]);
+        Assert.Equal(bytes, Assert.Single(page).Bytes);
+    }
+
+    [Theory]
+    [InlineData("\n", RxLineEndingMode.Auto)]
+    [InlineData("\r", RxLineEndingMode.Cr)]
+    [InlineData("\r\n", RxLineEndingMode.Crlf)]
+    public async Task DenseTerminalPagesKeepEveryRowAndSupportReverseNavigation(string ending, RxLineEndingMode mode)
+    {
+        var rows = Enumerable.Range(0, 1200).Select(i => i % 2 == 0 ? "" : $"값{i}").ToArray();
+        var payload = string.Join(ending, rows) + ending;
+        await WithResult(payload, async model =>
+        {
+            var seen = new List<string>();
+            var offsets = new Stack<long>();
+            var bytes = new List<byte>();
+            while (true)
+            {
+                Assert.Equal(bytes.Count, model.RxStart);
+                var page = Lines(model, new(LineEnding: mode));
+                Assert.InRange(page.Length, 1, 512);
+                seen.AddRange(page);
+                bytes.AddRange(model.RxBytes);
+                if (!model.CanNextRx) break;
+                offsets.Push(model.RxStart);
+                await model.LoadDetailAsync(nextRx: true);
+            }
+            Assert.Equal(rows, seen);
+            Assert.Equal(Encoding.UTF8.GetBytes(payload), bytes);
+            while (offsets.TryPop(out var offset))
+            {
+                await model.LoadDetailAsync(previousRx: true);
+                Assert.Equal(offset, model.RxStart);
+            }
+            Assert.False(model.CanPreviousRx);
+        });
+    }
+
     [Theory]
     [InlineData(RxLineEndingMode.Auto)]
     [InlineData(RxLineEndingMode.Crlf)]

@@ -7,6 +7,48 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class LogViewModelRetainedFilterTests
 {
     [Fact]
+    public void InitialPresentationAppliesToFirstLineWithoutReplacingConsoleEcho()
+    {
+        using var ui = new FilterUiContext();
+        var log = new LogViewModel(10);
+        var publications = 0;
+        log.TextRebuilt += (_, _) => publications++;
+        Assert.True(ui.Complete(log.SetViewAsync([], true, false, TimestampDisplayFormat.TimeSeconds)));
+        log.AddRange([new LogLine(new DateTimeOffset(2026, 1, 1, 10, 20, 30, TimeSpan.Zero).ToLocalTime(),
+            LogDirection.Rx, "READY")]);
+        Assert.Matches(@"^\[\d{2}:\d{2}:\d{2}\] READY$", Assert.Single(log.GetVisibleSearchContentSnapshot()).FullText);
+        Assert.Equal(0, publications);
+    }
+
+    [Fact]
+    public void PresentationAndFilterPublishTogetherIncludingIncomingLines()
+    {
+        using var ui = new FilterUiContext();
+        var log = new LogViewModel(10);
+        log.AddRange([LogLine.Rx("KEEP original"), LogLine.Rx("hidden")]);
+        var before = log.GetVisibleTextSnapshot();
+        var publications = 0;
+        log.TextRebuilt += (_, _) => publications++;
+        var first = log.SetViewAsync([], false, true, TimestampDisplayFormat.TimeSeconds);
+        var last = log.SetViewAsync([Rule("KEEP")], false, false, TimestampDisplayFormat.TimeSeconds);
+        Assert.False(last.IsCompleted);
+        Assert.Equal(before, log.GetVisibleTextSnapshot());
+        log.AddRange([LogLine.Rx("KEEP live")]);
+        Assert.False(ui.Complete(first));
+        Assert.True(ui.Complete(last));
+        Assert.Equal(1, publications);
+        log.AddRange([LogLine.Rx("hidden"), LogLine.Rx("KEEP later")]);
+        Assert.Equal(new[] { "KEEP original", "KEEP live", "KEEP later" },
+            log.GetVisibleSearchContentSnapshot().Select(line => line.FullText));
+
+        var cancelled = log.SetViewAsync([], true, true, TimestampDisplayFormat.TimeSeconds);
+        log.CancelPendingViewFilter();
+        Assert.False(ui.Complete(cancelled));
+        Assert.Equal(1, publications);
+        Assert.Equal(3, log.CurrentVisibleLineCount);
+    }
+
+    [Fact]
     public void FilterAfterReceipt_SwitchRulesAndAll_RestoresOriginalOrderAndIds()
     {
         using var ui = new FilterUiContext();

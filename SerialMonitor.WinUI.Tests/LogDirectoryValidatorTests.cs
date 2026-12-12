@@ -5,6 +5,44 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class LogDirectoryValidatorTests
 {
     [Fact]
+    public async Task BlockedFileCheckTimesOutAndRefusesOverlappingRetries()
+    {
+        using var release = new ManualResetEventSlim();
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var probe = new LogFileProbe(_ =>
+        {
+            try { return release.Wait(TimeSpan.FromSeconds(5)); }
+            finally { finished.SetResult(); }
+        }, TimeSpan.FromMilliseconds(200));
+        try
+        {
+            var request = probe.ExistsAsync("slow", default);
+            Assert.False(request.IsCompleted);
+            await Assert.ThrowsAsync<TimeoutException>(() => request);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => probe.ExistsAsync("retry", default));
+        }
+        finally
+        {
+            release.Set();
+            await finished.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        }
+    }
+
+    [Fact]
+    public async Task FileCheckPreservesMissingAndExistingFilesAndSupportsCancellation()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var probe = new LogFileProbe();
+            Assert.True(await probe.ExistsAsync(path, default));
+            Assert.False(await probe.ExistsAsync(path + ".missing", default));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => probe.ExistsAsync(path, new(true)));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public async Task WritableDirectory_IsCreatedAndLeavesNoProbeFile()
     {
         var directory = Path.Combine(Path.GetTempPath(), "SerialMonitor.DirectoryTests", Guid.NewGuid().ToString("N"));

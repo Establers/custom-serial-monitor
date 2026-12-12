@@ -15,9 +15,23 @@ public sealed partial class LogViewModel
     // Start and await on the UI thread, just like AddRange. Only the detached
     // snapshot is formatted on a worker; publishing the result stays on the UI.
     // A superseding request or cancellation returns false without publishing.
-    public async Task<bool> SetViewFiltersAsync(
+    public Task<bool> SetViewFiltersAsync(
         IEnumerable<HighlightRule> viewFilters,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        RebuildViewAsync(viewFilters, null, cancellationToken);
+
+    private readonly record struct Presentation(bool Timestamp, bool Direction, TimestampDisplayFormat Format);
+
+    // A filter edit and a display edit can supersede one another. Always pass
+    // the complete desired view, keeping live appends on the old presentation
+    // until the new projection and its catch-up queue are ready together.
+    internal Task<bool> SetViewAsync(IEnumerable<HighlightRule> viewFilters, bool showTimestamp,
+        bool showDirection, TimestampDisplayFormat format, CancellationToken cancellationToken = default) =>
+        RebuildViewAsync(viewFilters, new Presentation(showTimestamp, showDirection,
+            NormalizeTimestampDisplayFormat(format)), cancellationToken);
+
+    private async Task<bool> RebuildViewAsync(IEnumerable<HighlightRule> viewFilters,
+        Presentation? presentation, CancellationToken cancellationToken)
     {
         var compiled = viewFilters.Select(LogRuleMatcher.Compile).ToArray();
         CancelPendingViewFilter();
@@ -30,18 +44,34 @@ public sealed partial class LogViewModel
             await _filterRebuildGate.WaitAsync(token);
             try
             {
+                if (presentation is { } initial && _retainedLines.Count == 0 &&
+                    compiled.Length == 0 && _viewFilters.Length == 0)
+                {
+                    // Loading the initial profile should not schedule a blank
+                    // terminal replacement that could race the first echo.
+                    _showTimestampInLogView = initial.Timestamp;
+                    _showRxTxDirectionPrefixInLogView = initial.Direction;
+                    _timestampDisplayFormat = initial.Format;
+                    return true;
+                }
                 while (true)
                 {
                     token.ThrowIfCancellationRequested();
                     var version = _visibleRebuildVersion;
-                    var rebuilt = CreateFilterSnapshot(compiled);
+                    var rebuilt = CreateFilterProjection(compiled, presentation);
+                    var retained = _retainedLines.ToArray();
                     _pendingFilterLines = new Queue<RetainedLogLine>();
                     _pendingFilterBytes = 0;
                     _filterRebuildOverflowed = false;
                     // Let the caller paint its applying status before starting
                     // the expensive formatting pass, even for a small history.
                     await Task.Yield();
-                    await Task.Run(() => rebuilt.RebuildVisibleLinesFromRetained(token), token);
+                    await Task.Run(() =>
+                    {
+                        rebuilt._retainedLines.EnsureCapacity(retained.Length);
+                        rebuilt.AppendRebuiltLines(retained, token);
+                        rebuilt.TrimScreenMemoryAfterRebuild();
+                    }, token);
 
                     while (version == _visibleRebuildVersion && !_filterRebuildOverflowed)
                     {
@@ -93,20 +123,16 @@ public sealed partial class LogViewModel
 
     public void CancelPendingViewFilter() => _filterRebuildCancellation?.Cancel();
 
-    private LogViewModel CreateFilterSnapshot(LogRuleMatcher.CompiledHighlightRule[] filters)
+    private LogViewModel CreateFilterProjection(LogRuleMatcher.CompiledHighlightRule[] filters, Presentation? presentation)
     {
-        var snapshot = new LogViewModel(_capacity, _memoryPolicy)
+        return new LogViewModel(_capacity, _memoryPolicy)
         {
             _viewFilters = filters,
-            _showTimestampInLogView = _showTimestampInLogView,
-            _showRxTxDirectionPrefixInLogView = _showRxTxDirectionPrefixInLogView,
-            _timestampDisplayFormat = _timestampDisplayFormat,
-            _rxDisplayMode = _rxDisplayMode,
-            _retainedMemoryBytes = _retainedMemoryBytes
+            _showTimestampInLogView = presentation?.Timestamp ?? _showTimestampInLogView,
+            _showRxTxDirectionPrefixInLogView = presentation?.Direction ?? _showRxTxDirectionPrefixInLogView,
+            _timestampDisplayFormat = presentation?.Format ?? _timestampDisplayFormat,
+            _rxDisplayMode = _rxDisplayMode
         };
-        snapshot._retainedLines.EnsureCapacity(_retainedLines.Count);
-        foreach (var line in _retainedLines) snapshot._retainedLines.Enqueue(line);
-        return snapshot;
     }
 
     private void TrackPendingFilterLine(RetainedLogLine line)
@@ -160,6 +186,9 @@ public sealed partial class LogViewModel
             DroppedVisibleLineCount++;
         }
         _viewFilters = filters;
+        _showTimestampInLogView = rebuilt._showTimestampInLogView;
+        _showRxTxDirectionPrefixInLogView = rebuilt._showRxTxDirectionPrefixInLogView;
+        _timestampDisplayFormat = rebuilt._timestampDisplayFormat;
         // Highlight detection already consumed every live input, including
         // screen-only rejected records which the worker never received.
         _filterMatcher = rebuilt._filterMatcher.WithLatestContext(

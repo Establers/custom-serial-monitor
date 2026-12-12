@@ -44,14 +44,14 @@ public sealed partial class SequenceResultsWindow : Window
     }
     private async void Refresh_Click(object sender, RoutedEventArgs args) => await _model.RefreshRunsAsync();
     private async void Run_Changed(object sender, SelectionChangedEventArgs args) { if (_loaded) await _model.RefreshAsync(); }
-    private async void Step_Changed(object sender, SelectionChangedEventArgs args) { if (_loaded) { await _model.LoadDetailAsync(); RenderRx(); } }
+    private async void Step_Changed(object sender, SelectionChangedEventArgs args) { if (_loaded) await _model.LoadDetailAsync(); }
     private async void Filter_Changed(object sender, SelectionChangedEventArgs args) { if (_loaded) await ApplyFilterAsync(); }
     private Task ApplyFilterAsync() => _model.FilterAsync((FilterBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() is { Length: > 0 } filter ? filter : null, RepeatBox.Text.Trim());
     private async void Apply_Click(object sender, RoutedEventArgs args) => await ApplyFilterAsync();
     private async void Previous_Click(object sender, RoutedEventArgs args) => await _model.PreviousAsync();
     private async void Next_Click(object sender, RoutedEventArgs args) => await _model.NextAsync();
-    private async void NextRx_Click(object sender, RoutedEventArgs args) { await _model.LoadDetailAsync(true); RenderRx(); }
-    private async void PreviousRx_Click(object sender, RoutedEventArgs args) { await _model.LoadDetailAsync(previousRx: true); RenderRx(); }
+    private async void NextRx_Click(object sender, RoutedEventArgs args) => await _model.LoadDetailAsync(true);
+    private async void PreviousRx_Click(object sender, RoutedEventArgs args) => await _model.LoadDetailAsync(previousRx: true);
     private async void Folder_Click(object sender, RoutedEventArgs args)
     {
         try
