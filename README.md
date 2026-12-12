@@ -31,7 +31,7 @@ Windows 10/11 **x64**에서 실행합니다. 터미널을 표시하려면 Micros
 설치 파일에 코드 서명이 없어 SmartScreen 경고가 표시될 수 있습니다. [릴리스 페이지](https://github.com/Establers/custom-serial-monitor/releases/latest)에서 SHA-256 체크섬을 확인하세요.
 앱에서는 **About → 업데이트 확인**을 사용하세요.
 
-> 이 문서는 현재 소스 코드 기준입니다. [v1.7.4](docs/release_notes_v1.7.4.md) 이후 제품별 읽기 그룹 생성, 시뮬레이터 응답 시험, CLI의 `doctor`, CLI·MCP의 Modbus RTU와 RX Check 지원이 추가됐습니다.
+> [v1.7.5 변경 사항](docs/release_notes_v1.7.5.md)에서 Modbus 제품별 읽기 그룹, 시뮬레이터 응답 시험, 시퀀스 대기 설정과 CLI·MCP 자동화 기능을 확인하세요.
 
 ## 시작하기
 
