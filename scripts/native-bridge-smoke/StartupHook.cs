@@ -148,7 +148,7 @@ public static class StartupHook
                 var externalBytes = Encoding.UTF8.GetBytes("EXTERNAL_TO_DEVICE\r\n");
                 await external.WriteAsync(externalBytes, deadline.Token);
                 expectedDeviceBytes += externalBytes.Length;
-                Check(externalBytes.SequenceEqual(await ReadExactly(device, externalBytes.Length, deadline.Token)), $"{mode}: external TX reaches device unchanged");
+                Check((await ReadExactly(device, externalBytes.Length, deadline.Token)).SequenceEqual(externalBytes), $"{mode}: external TX reaches device unchanged");
                 await WaitForScreen(core, mode == "Terminal" ? "EXTERNAL_TO_DEVICE" : "45 58 54 45 52 4E 41 4C");
                 var externalDisplay = mode == "Terminal" ? "EXTERNAL_TO_DEVICE" : "45 58 54 45 52 4E 41 4C";
                 Check((await Screen(core)).Contains("RX < " + externalDisplay), $"{mode}: external input is labelled RX");
@@ -157,14 +157,14 @@ public static class StartupHook
                 var reply = Encoding.UTF8.GetBytes("DEVICE_REPLY\r\n");
                 await device.WriteAsync(reply, deadline.Token);
                 expectedExternalBytes += reply.Length;
-                Check(reply.SequenceEqual(await ReadExactly(external, reply.Length, deadline.Token)), $"{mode}: device reply reaches external app unchanged");
+                Check((await ReadExactly(external, reply.Length, deadline.Token)).SequenceEqual(reply), $"{mode}: device reply reaches external app unchanged");
                 await WaitForScreen(core, mode == "Terminal" ? "DEVICE_REPLY" : "44 45 56 49 43 45 5F 52");
                 await Capture(core, mode + "-single");
 
                 var noEnding = mode == "Terminal" ? Encoding.UTF8.GetBytes("NO_ENDING") : new byte[] { 0x00, 0x80, 0xFF };
                 await external.WriteAsync(noEnding, deadline.Token);
                 expectedDeviceBytes += noEnding.Length;
-                Check(noEnding.SequenceEqual(await ReadExactly(device, noEnding.Length, deadline.Token)), $"{mode}: unterminated/binary TX preserved");
+                Check((await ReadExactly(device, noEnding.Length, deadline.Token)).SequenceEqual(noEnding), $"{mode}: unterminated/binary TX preserved");
                 await WaitForScreen(core, mode == "Terminal" ? "NO_ENDING" : "00 80 FF");
                 if (mode == "Terminal")
                 {
@@ -173,7 +173,7 @@ public static class StartupHook
                     await Task.Delay(120, deadline.Token);
                     await external.WriteAsync(korean.AsMemory(1), deadline.Token);
                     expectedDeviceBytes += korean.Length;
-                    Check(korean.SequenceEqual(await ReadExactly(device, korean.Length, deadline.Token)), "Split UTF-8 forwarded unchanged");
+                    Check((await ReadExactly(device, korean.Length, deadline.Token)).SequenceEqual(korean), "Split UTF-8 forwarded unchanged");
                     await WaitForScreen(core, "한글");
                 }
 

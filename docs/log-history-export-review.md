@@ -114,7 +114,7 @@ Log 탭과 우클릭 메뉴에서도 같은 작업을 실행한다.
 ```powershell
 dotnet build SerialMonitor.WinUI.Tests/SerialMonitor.WinUI.Tests.csproj --no-restore -c Release -p:Platform=x64 -p:UseSharedCompilation=false -m:1 -nr:false
 $env:SERIAL_HISTORY_PERF = '1'
-dotnet vstest SerialMonitor.WinUI.Tests/bin/x64/Release/net8.0-windows10.0.19041.0/win10-x64/SerialMonitor.WinUI.Tests.dll /TestCaseFilter:FullyQualifiedName~LogHistoryExportPerformanceTests '/Logger:console;verbosity=detailed'
+dotnet vstest SerialMonitor.WinUI.Tests/bin/x64/Release/net11.0-windows10.0.19041.0/win10-x64/SerialMonitor.WinUI.Tests.dll /TestCaseFilter:FullyQualifiedName~LogHistoryExportPerformanceTests '/Logger:console;verbosity=detailed'
 $env:SERIAL_HISTORY_PERF = $null
 ```
 

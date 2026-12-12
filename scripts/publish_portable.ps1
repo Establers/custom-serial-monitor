@@ -73,8 +73,8 @@ function Copy-WinUIResourceArtifacts {
     )
 
     $candidateBuildDirs = @(
-        (Join-Path $RepoPath "SerialMonitor.WinUI\bin\x64\$ConfigurationName\net8.0-windows10.0.19041.0\win-x64"),
-        (Join-Path $RepoPath "SerialMonitor.WinUI\bin\x64\$ConfigurationName\net8.0-windows10.0.19041.0\win10-x64")
+        (Join-Path $RepoPath "SerialMonitor.WinUI\bin\x64\$ConfigurationName\net11.0-windows10.0.19041.0\win-x64"),
+        (Join-Path $RepoPath "SerialMonitor.WinUI\bin\x64\$ConfigurationName\net11.0-windows10.0.19041.0\win10-x64")
     )
 
     $buildDir = $candidateBuildDirs | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1

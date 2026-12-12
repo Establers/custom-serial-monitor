@@ -23,7 +23,7 @@ $userLayoutHash = if (Test-Path -LiteralPath $userLayout) { (Get-FileHash -Liter
 $project = Join-Path $PSScriptRoot 'native-modbus-layout-smoke/NativeModbusLayoutHook.csproj'
 dotnet build $project -c Release --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Native Modbus layout hook build failed.' }
-$hook = Join-Path $PSScriptRoot 'native-modbus-layout-smoke/bin/Release/net8.0-windows10.0.19041.0/NativeModbusLayoutHook.dll'
+$hook = Join-Path $PSScriptRoot 'native-modbus-layout-smoke/bin/Release/net11.0-windows10.0.19041.0/NativeModbusLayoutHook.dll'
 $result = Join-Path $output 'result.json'
 $start = [Diagnostics.ProcessStartInfo]::new($app)
 $start.UseShellExecute = $false

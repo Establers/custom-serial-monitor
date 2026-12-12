@@ -43,7 +43,7 @@ internal sealed partial class LiveCheck
         {
             var written = _serial.WrittenByteCount;
             model.ApplySettings(ScenarioSettings(3, Bank, 4));
-            model.ApplyItemDefinitions([new() { Address = Bank + 2, Name = "Setpoint", ValueType = ModbusValueType.Int16,
+            model.ApplyItemDefinitions((ModbusItemDefinition[])[new() { Address = Bank + 2, Name = "Setpoint", ValueType = ModbusValueType.Int16,
                 Scale = 0.1, Unit = "C", Access = ModbusItemAccess.ReadWrite }]);
             await ScenarioButton(model.SaveSettingsCommand);
             Require(_scenarioSaves == 1 && _serial.WrittenByteCount == written && !model.IsBusy, "Setup/save unexpectedly transmitted or failed.");
@@ -70,7 +70,7 @@ internal sealed partial class LiveCheck
         });
         Add("scenario-engineering-item-write", async () =>
         {
-            model.ApplyItemDefinitions([new() { Address = Bank + 2, Name = "Setpoint", ValueType = ModbusValueType.Int16,
+            model.ApplyItemDefinitions((ModbusItemDefinition[])[new() { Address = Bank + 2, Name = "Setpoint", ValueType = ModbusValueType.Int16,
                 Scale = 0.1, Unit = "C", Access = ModbusItemAccess.ReadWrite }]);
             model.WriteModeIndex = 1; model.WriteAddressText = (Bank + 2).ToString(); model.WriteValuesText = "25.3";
             Require(model.WritePreview.Contains("0x00FD", StringComparison.Ordinal), "Engineering preview did not encode 25.3 as raw253.");

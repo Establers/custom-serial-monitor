@@ -50,7 +50,7 @@ public sealed class ShortcutArchitectureBuildTests
                 new XElement("ItemGroup", new XElement("Compile", new XAttribute("Include", probe))),
                 new XElement("Import", new XAttribute("Project", Path.Combine(root!.FullName, "build", "ShortcutArchitecture.targets")))));
             await File.WriteAllTextAsync(project, xml.ToString());
-            var start = new ProcessStartInfo("dotnet") { WorkingDirectory = directory, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+            var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet") { WorkingDirectory = directory, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
             foreach (var argument in new[] { "msbuild", project, "-t:ValidateShortcutArchitecture", "-nologo" }) start.ArgumentList.Add(argument);
             using var process = Process.Start(start)!;
             var output = ReadProcessStreamAsync(process.StandardOutput);

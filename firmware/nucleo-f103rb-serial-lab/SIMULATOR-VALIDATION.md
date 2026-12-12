@@ -41,7 +41,7 @@
 
 ```powershell
 ./scripts/verify-simulator.ps1 -Port COM3 `
-  -AppDirectory 'C:/Users/pjh/Desktop/serial/SerialMonitor.WinUI/bin/x64/Release/net8.0-windows10.0.19041.0/win10-x64' `
+  -AppDirectory 'C:/Users/pjh/Desktop/serial/SerialMonitor.WinUI/bin/x64/Release/net11.0-windows10.0.19041.0/win10-x64' `
   -EvidenceDirectory 'C:/Users/pjh/Desktop/serial/artifacts/simulator-hardware-new-run'
 ```
 

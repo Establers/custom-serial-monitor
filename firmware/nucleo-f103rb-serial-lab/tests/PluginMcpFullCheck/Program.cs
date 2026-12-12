@@ -43,7 +43,7 @@ sealed class Suite : IAsyncDisposable
         File.WriteAllText(Path.Combine(directory,"transport.json"),JsonSerializer.Serialize(new {
             pluginRoot=root, manifest=Path.Combine(root,"mcp.json"), command, arguments,
             cliOverride=Environment.GetEnvironmentVariable("SERIAL_MONITOR_CLI"),
-            client="Official ModelContextProtocol.Core 2.3.0 SDK; all device operations use plugin MCP tools"
+            client="Official ModelContextProtocol.Core 2.4.1 SDK; all device operations use plugin MCP tools"
         },new JsonSerializerOptions{WriteIndented=true}));
         var transport=new StdioClientTransport(new StdioClientTransportOptions {
             Name="SerialMonitorFullFeatureCheck",Command=command,Arguments=arguments,WorkingDirectory=root,

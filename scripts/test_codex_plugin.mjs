@@ -13,7 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const repo = realpathSync(new URL('../', import.meta.url));
 const artifacts = join(repo, 'artifacts');
-const cliBuild = join(repo, 'SerialMonitor.Cli/bin/Release/net8.0');
+const cliBuild = join(repo, 'SerialMonitor.Cli/bin/Release/net11.0');
 const codex = process.argv[2] ? resolve(process.argv[2]) : 'codex.exe';
 const pluginId = 'serial-monitor@serial-monitor-tools';
 mkdirSync(artifacts, { recursive: true });

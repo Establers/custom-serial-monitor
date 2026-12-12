@@ -100,6 +100,6 @@ TX 바이트는 RX 패턴에 섞이지 않으며 TX는 송신 기록 단위로 �
 ```powershell
 $env:SERIAL_DIALOG_SCREENSHOTS = '1'
 ./scripts/test_modbus_layout_native.ps1 `
-  -AppPath ./SerialMonitor.WinUI/bin/x64/Release/net8.0-windows10.0.19041.0/win10-x64/SerialMonitor.WinUI.exe `
+  -AppPath ./SerialMonitor.WinUI/bin/x64/Release/net11.0-windows10.0.19041.0/win10-x64/SerialMonitor.WinUI.exe `
   -OutputDirectory ./artifacts/rules-ui -CaseFilter rules
 ```

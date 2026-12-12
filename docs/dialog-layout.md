@@ -25,7 +25,7 @@ Release 빌드 후 아래 검사로 800×600 창과 일반 창을 확인한다. 
 아래·오른쪽·왼쪽에 붙여 검사한다. 스크린샷은 선택 사항이며 설정 탭 이미지는 현재 표시 설정을 포함한다.
 
 ```powershell
-$app = './SerialMonitor.WinUI/bin/x64/Release/net8.0-windows10.0.19041.0/win10-x64/SerialMonitor.WinUI.exe'
+$app = './SerialMonitor.WinUI/bin/x64/Release/net11.0-windows10.0.19041.0/win10-x64/SerialMonitor.WinUI.exe'
 foreach ($case in 'dialog-footer', 'rules', 'quick-command', 'inspector-docking') {
     ./scripts/test_modbus_layout_native.ps1 -AppPath $app -CaseFilter $case
 }

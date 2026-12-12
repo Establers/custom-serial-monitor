@@ -300,7 +300,7 @@ $passed++
 
 if (-not $CliPath) {
     foreach ($configuration in @('Debug', 'Release')) {
-        $candidate = Join-Path $repoRoot "SerialMonitor.Cli\bin\$configuration\net8.0\serialctl.exe"
+        $candidate = Join-Path $repoRoot "SerialMonitor.Cli\bin\$configuration\net11.0\serialctl.exe"
         if (Test-Path -LiteralPath $candidate -PathType Leaf) { $CliPath = $candidate; break }
     }
 }

@@ -157,7 +157,7 @@ internal static class Program
         }
         using (var document = JsonDocument.Parse(await File.ReadAllTextAsync(sequencePath, token)))
             Require(document.RootElement.GetProperty("FormatVersion").GetInt32() == 3, "Import file must be GUI format v3.");
-        var imported = await new CommandSequenceFileService().LoadAsync([Path.GetFullPath(sequencePath)], token);
+        var imported = await new CommandSequenceFileService().LoadAsync((string[])[Path.GetFullPath(sequencePath)], token);
         Require(imported.Count == 1 && imported[0].Steps.Count == 52 && imported[0].RepeatCount == 1 &&
             imported[0].Steps.Count(step => step.Kind == CommandSequenceStepKind.Tx) == 26 &&
             imported[0].Steps.Count(step => step.Kind == CommandSequenceStepKind.RxCheck) == 26, "Extended GUI sequence import contract: 52 steps, 26 TX, 26 RX Check.");
@@ -336,7 +336,7 @@ internal sealed partial class LiveCheck(string port, BuildManifest manifest, Evi
         await using var master = Master();
         var written = _serial.WrittenByteCount;
         var rejected = false;
-        try { await master.WriteAsync(Settings(4, Bank, 2), Bank, [1], token); }
+        try { await master.WriteAsync(Settings(4, Bank, 2), Bank, (ushort[])[1], token); }
         catch (InvalidOperationException) { rejected = true; }
         Require(rejected && _serial.WrittenByteCount == written && !master.IsBusy, "Read-only input was accepted or transmitted a write.");
     }
@@ -365,7 +365,7 @@ internal sealed partial class LiveCheck(string port, BuildManifest manifest, Evi
             }
             catch (InvalidOperationException) { rejected = true; }
             Require(rejected, "Existing sequence writer was not rejected during polling.");
-            await master.WriteAsync(settings, Bank + 1, [4321], token).WaitAsync(TimeSpan.FromSeconds(8), token);
+            await master.WriteAsync(settings, Bank + 1, (ushort[])[4321], token).WaitAsync(TimeSpan.FromSeconds(8), token);
             Require(master.GetSnapshot().WriteState == ModbusWriteState.Verified, "Queued polling write was not verified.");
             await Until(() => master.GetSnapshot().SuccessCount >= 105, 30000);
             await master.StopAsync().WaitAsync(TimeSpan.FromSeconds(8), token);
@@ -418,7 +418,7 @@ internal sealed partial class LiveCheck(string port, BuildManifest manifest, Evi
         var begin = evidence.Entries(_case).Length;
         await using var master = Master();
         var failed = false;
-        try { await master.WriteAsync(Settings(3, Bank, 2, 250), Bank, [0x55AA], token).WaitAsync(TimeSpan.FromSeconds(8), token); }
+        try { await master.WriteAsync(Settings(3, Bank, 2, 250), Bank, (ushort[])[0x55AA], token).WaitAsync(TimeSpan.FromSeconds(8), token); }
         catch (Exception ex) when (ex is not OperationCanceledException) { failed = true; }
         Require(failed && !_serial.IsConnected && _serial.ExclusiveSessionOwner is null, "Dropped ACK write did not fail closed.");
         var entries = evidence.Entries(_case).Skip(begin).ToArray();

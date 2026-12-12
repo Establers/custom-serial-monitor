@@ -140,7 +140,9 @@ COM 포트는 앱이 열고, CLI와 MCP는 앱을 통해 명령을 보내거나 
 
 ## 개발
 
-Windows x64에서 .NET 8 SDK와 Visual Studio 2022 또는 동등한 MSBuild 환경을 준비하세요.
+Windows x64에서 [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) 11.0.101 이상을 사용하세요.
+시스템에 호환되는 SDK가 없으면 [global.json](global.json)이 저장소 루트의 `.dotnet` 폴더도 확인합니다.
+로컬 SDK만 사용하는 경우 개발용 EXE를 직접 실행할 PowerShell에서 `$env:DOTNET_ROOT = (Resolve-Path .\.dotnet).Path`를 설정하세요.
 저장소 루트에서 빌드가 성공한 뒤 테스트를 실행합니다.
 
 ```powershell
@@ -156,7 +158,7 @@ dotnet test SerialMonitor.WinUI\SerialMonitor.WinUI.sln -c Release --no-build -m
 다음 두 명령은 GUI나 COM 연결 없이 실행되며 장치에 데이터를 보내지 않습니다.
 
 ```powershell
-$cli = '.\SerialMonitor.Cli\bin\Release\net8.0\serialctl.exe'
+$cli = '.\SerialMonitor.Cli\bin\Release\net11.0\serialctl.exe'
 & $cli modbus build --unit 1 --function 3 --address 0 --quantity 2
 & $cli modbus decode --request-hex 010300000002C40B --response-hex 01030400FA01F4DA15
 ```

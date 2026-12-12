@@ -56,7 +56,7 @@ internal sealed partial class LiveCheck
             var command = Definition(Step(Bank, "1.5", ModbusCommandVerificationMode.ReadBack));
             command.Steps[0].Item.ValueType = ModbusValueType.Float32;
             var result = await ActualCommand(command, ModbusCommandState.Verified);
-            CheckCommandExchanges(result, [Multiple(16, Bank, [0x3FC0, 0]), Read(3, Bank, 2)], [[0x3FC0, 0]]);
+            CheckCommandExchanges(result, [Multiple(16, Bank, (ushort[])[0x3FC0, 0]), Read(3, Bank, 2)], [[0x3FC0, 0]]);
             await CheckCommandEffects(before, 1, [0x3FC0, 0, CommandSentinel[2], CommandSentinel[3]]);
             // Only after observing the typed write, restore this known pair explicitly.
             await CommandRawWrite(16, Bank, CommandSentinel[..2]);

@@ -35,18 +35,26 @@ internal static class Program
             if (args[0] == "mcp") return InvokeCli(args);
             if (args[0] == "process-reader")
             {
-                var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, CreateNoWindow = true,
+                var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet") { UseShellExecute = false, CreateNoWindow = true,
                     RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
                 start.ArgumentList.Add(typeof(Program).Assembly.Location);
                 start.ArgumentList.Add("hold-stdio");
                 using var child = Process.Start(start)!;
                 try
                 {
-                    var pending = args[1] == "raw" ? child.StandardError.ReadToEndAsync() : ProcessStreamReader.ReadToEndAsync(child.StandardError);
+                    // .NET 11 redirects stderr asynchronously on Windows. Use an explicit
+                    // blocking read as the negative control for the single-worker fixture.
+                    var pending = args[1] switch
+                    {
+                        "blocking" => Task.Run(child.StandardError.ReadToEnd),
+                        "raw" => child.StandardError.ReadToEndAsync(),
+                        "dedicated" => ProcessStreamReader.ReadToEndAsync(child.StandardError),
+                        _ => throw new ArgumentException("Unknown process reader.")
+                    };
                     var tick = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                     ThreadPool.QueueUserWorkItem(_ => tick.TrySetResult());
                     var ran = tick.Task.Wait(TimeSpan.FromMilliseconds(400));
-                    Console.WriteLine(JsonSerializer.Serialize(new { heartbeatRan = ran,
+                    Console.WriteLine(JsonSerializer.Serialize(new { heartbeatRan = ran, readCompleted = pending.IsCompleted,
                         asyncHandle = child.StandardError.BaseStream is FileStream file && file.IsAsync }));
                     child.StandardInput.Close();
                     if (!child.WaitForExit(5000)) throw new TimeoutException("Owned stdio fixture did not exit.");

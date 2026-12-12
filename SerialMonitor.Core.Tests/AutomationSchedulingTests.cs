@@ -2,21 +2,22 @@ using System.Text.Json;
 using System.Text;
 using System.Diagnostics;
 using SerialMonitor.Core.Automation;
-using Xunit.Abstractions;
 
 namespace SerialMonitor.Core.Tests;
 
 public sealed class AutomationSchedulingTests(ITestOutputHelper output)
 {
     [Theory]
-    [InlineData("raw", false)]
+    [InlineData("blocking", false)]
+    [InlineData("raw", true)]
     [InlineData("dedicated", true)]
     public async Task RedirectedChildReadersDoNotOccupyTheGuiFixturesWorker(string adapter, bool expectedHeartbeat)
     {
         await using var probe = new TestProbeProcess("process-reader", adapter);
         var result = await probe.ReadAsync();
         output.WriteLine(result.ToString());
-        Assert.False(result.GetProperty("asyncHandle").GetBoolean());
+        Assert.True(result.GetProperty("asyncHandle").GetBoolean());
+        Assert.False(result.GetProperty("readCompleted").GetBoolean());
         Assert.Equal(expectedHeartbeat, result.GetProperty("heartbeatRan").GetBoolean());
     }
 

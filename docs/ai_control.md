@@ -106,7 +106,7 @@ CLI의 `connect`를 사용합니다. 포터블/설치 배포에는 `tools\serial
 ```
 
 개발 중에는 `dotnet build SerialMonitor.Cli\SerialMonitor.Cli.csproj -c Debug` 후
-`SerialMonitor.Cli\bin\Debug\net8.0\serialctl.exe`를 사용합니다(.NET 8 Runtime 필요).
+`SerialMonitor.Cli\bin\Debug\net11.0\serialctl.exe`를 사용합니다(.NET 11 Runtime 필요).
 배포 도구는 self-contained 단일 EXE입니다. 모든 데이터 명령은 JSON을 출력합니다.
 여러 GUI가 켜져 있으면 `--instance instance-<pid>-<launch-id>`를 추가합니다.
 

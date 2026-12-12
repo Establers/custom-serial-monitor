@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 11.0.x
       - run: dotnet restore SerialMonitor.WinUI\SerialMonitor.WinUI.sln
       - run: dotnet build SerialMonitor.WinUI\SerialMonitor.WinUI.sln --configuration ${{ matrix.configuration }} --no-restore
       # Keep process-heavy Core stress tests from starving WinUI timing checks
@@ -52,7 +52,7 @@ jobs:
       - name: Validate plugin packages, shared skill and local MCP launch
         if: matrix.configuration == 'Release'
         shell: powershell
-        run: .\scripts\test_agent_plugin.ps1 -CliPath .\SerialMonitor.Cli\bin\Release\net8.0\serialctl.exe
+        run: .\scripts\test_agent_plugin.ps1 -CliPath .\SerialMonitor.Cli\bin\Release\net11.0\serialctl.exe
       - name: Install the local marketplace in Codex and call read-only MCP tools
         if: matrix.configuration == 'Release'
         run: |

@@ -2,7 +2,6 @@ using Microsoft.Win32;
 using SerialMonitor.Core.Modbus;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
-using Xunit.Abstractions;
 
 namespace SerialMonitor.WinUI.Tests;
 

@@ -181,7 +181,7 @@ public sealed class PortOwnerProbeProcessTests
         var path = Path.Combine(Path.GetTempPath(), "serial-port-owner-test-" + Guid.NewGuid().ToString("N"));
         var client = new WindowsPortOwnerProbeClient(worker, timeout, () =>
         {
-            var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
             start.ArgumentList.Add(worker); start.ArgumentList.Add(path); start.ArgumentList.Add("hold");
             return start;
         });

@@ -47,7 +47,7 @@ dotnet build SerialMonitor.WinUI/SerialMonitor.WinUI.sln -c Release
 $env:SERIAL_COM0COM_TEST = '1'
 $env:SERIAL_COM0COM_ROUTING_TEST = '1'
 dotnet test SerialMonitor.WinUI/SerialMonitor.WinUI.sln -c Release --no-build -m:1
-./scripts/test_bridge_native.ps1 -AppPath ./SerialMonitor.WinUI/bin/x64/Release/net8.0-windows10.0.19041.0/win10-x64/SerialMonitor.WinUI.exe
+./scripts/test_bridge_native.ps1 -AppPath ./SerialMonitor.WinUI/bin/x64/Release/net11.0-windows10.0.19041.0/win10-x64/SerialMonitor.WinUI.exe
 ```
 
 다른 가상 쌍은 `-DevicePort`, `-DevicePeerPort`, `-BridgePort`,

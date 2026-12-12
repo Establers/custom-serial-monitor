@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.ViewModels;
-using Xunit.Abstractions;
 
 namespace SerialMonitor.WinUI.Tests;
 

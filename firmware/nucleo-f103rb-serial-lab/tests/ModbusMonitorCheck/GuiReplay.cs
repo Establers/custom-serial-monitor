@@ -16,7 +16,7 @@ internal sealed partial class LiveCheck
     private async Task LoadGuiSequence()
     {
         _guiHash = Hash(sequencePath);
-        var loaded = await new CommandSequenceFileService().LoadAsync([Path.GetFullPath(sequencePath)], token);
+        var loaded = await new CommandSequenceFileService().LoadAsync((string[])[Path.GetFullPath(sequencePath)], token);
         Require(loaded.Count == 1, "Expected one exact GUI sequence.");
         var sequence = loaded[0];
         Require(sequence.RepeatCount == 1 && sequence.Steps.Count == 52 && sequence.Steps.All(step => step.IsEnabled) &&

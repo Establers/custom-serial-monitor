@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
-using Xunit.Abstractions;
 
 namespace SerialMonitor.WinUI.Tests;
 

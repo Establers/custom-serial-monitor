@@ -7,7 +7,6 @@ using SerialMonitor.Core.Automation;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
-using Xunit.Abstractions;
 
 namespace SerialMonitor.WinUI.Tests;
 

@@ -34,7 +34,7 @@ Windows 오류 코드(확인 가능한 경우), 원본 오류 메시지를 함�
 정상 배포 시 보조 EXE, DLL, deps.json, runtimeconfig.json 및 SerialMonitor.Core.dll이
 같은 하위 폴더에 포함된다. 보조 파일이 없거나 응답 형식이 맞지 않아도 원본 연결 오류를 유지한다.
 앱을 `SelfContained=true`로 publish하면 보조 프로그램도 Windows x64 자체 실행형으로
-publish하여 해당 폴더에 .NET 런타임을 함께 넣는다. 일반 개발 빌드는 설치된 .NET 8을 사용한다.
+publish하여 해당 폴더에 .NET 런타임을 함께 넣는다. 일반 개발 빌드는 설치된 .NET 11을 사용한다.
 
 - UI 스레드에서 프로세스 시작/네이티브 조회를 수행하지 않는다.
 - 앱 응답 제한은 2.5초이고 보조 프로세스의 자체 종료 타이머는 2초다.

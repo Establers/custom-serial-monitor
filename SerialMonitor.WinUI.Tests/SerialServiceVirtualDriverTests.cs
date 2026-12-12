@@ -1,10 +1,10 @@
+using System.Runtime.CompilerServices;
 using System.Reflection;
 using System.Diagnostics;
 using Microsoft.Win32;
 using RJCP.IO.Ports;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
-using Xunit.Abstractions;
 
 namespace SerialMonitor.WinUI.Tests;
 
@@ -365,7 +365,8 @@ public sealed class SerialServiceVirtualDriverTests(ITestOutputHelper output)
 
 public sealed class Com0comPair0FactAttribute : FactAttribute
 {
-    public Com0comPair0FactAttribute()
+    public Com0comPair0FactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (Environment.GetEnvironmentVariable("SERIAL_MONITOR_TEST_COM0COM_PAIR0") != "1")
             Skip = "Set SERIAL_MONITOR_TEST_COM0COM_PAIR0=1 to test the explicit CNCA0/CNCB0 com0com emulator pair.";

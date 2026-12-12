@@ -5,7 +5,6 @@ using System.Text;
 using System.Text.Json;
 using SerialMonitor.Cli;
 using SerialMonitor.Core.Automation;
-using Xunit.Abstractions;
 
 namespace SerialMonitor.Core.Tests;
 
@@ -554,9 +553,7 @@ public sealed class AutomationConcurrentProcessTests(ITestOutputHelper output)
         finally { if (!process.HasExited) process.Kill(true); }
     }
 
-    // Windows redirected process streams use synchronous anonymous pipes. Async
-    // reads can pin pool workers until process exit, starving the GUI fixture
-    // sharing this test process. Give each bounded child stream its own reader.
+    // Give each bounded child stream its own reader, independent of the GUI fixture.
     private static Task<string> ReadProcessOutputAsync(StreamReader reader) => ProcessStreamReader.ReadToEndAsync(reader);
 
     private sealed class RpcProcess : IAsyncDisposable

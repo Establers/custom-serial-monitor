@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -5,7 +6,6 @@ using Microsoft.Win32;
 using SerialMonitor.Core.Sequences;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
-using Xunit.Abstractions;
 
 namespace SerialMonitor.WinUI.Tests;
 
@@ -99,7 +99,8 @@ public sealed class PhysicalUsbDisconnectTests(ITestOutputHelper output)
 
 public sealed class PhysicalUsbFactAttribute : FactAttribute
 {
-    public PhysicalUsbFactAttribute()
+    public PhysicalUsbFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SERIAL_MONITOR_TEST_USB_PORT")) ||
             string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SERIAL_MONITOR_TEST_USB_DEVICE")) ||

@@ -17,7 +17,7 @@ $start = [Diagnostics.ProcessStartInfo]::new($app)
 $start.UseShellExecute = $false
 $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
 $start.WorkingDirectory = Split-Path -Parent $app
-$start.Environment['DOTNET_STARTUP_HOOKS'] = Join-Path $PSScriptRoot 'native-search-smoke/bin/Release/net8.0-windows10.0.19041.0/NativeSearchHook.dll'
+$start.Environment['DOTNET_STARTUP_HOOKS'] = Join-Path $PSScriptRoot 'native-search-smoke/bin/Release/net11.0-windows10.0.19041.0/NativeSearchHook.dll'
 $start.Environment['SERIAL_SEARCH_TEST_RESULT'] = $result
 $process = $null
 try {

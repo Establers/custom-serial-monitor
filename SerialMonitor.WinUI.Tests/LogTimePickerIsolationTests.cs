@@ -2,7 +2,6 @@ using System.Diagnostics;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
 using SerialMonitor.WinUI.ViewModels;
-using Xunit.Abstractions;
 
 namespace SerialMonitor.WinUI.Tests;
 

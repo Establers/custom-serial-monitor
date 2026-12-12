@@ -38,7 +38,7 @@ internal static class McpClientConfiguration
             if (!File.Exists(Path.Combine(ancestor.FullName, "SerialMonitor.Cli", "SerialMonitor.Cli.csproj"))) continue;
             foreach (var configuration in new[] { "Debug", "Release" })
             {
-                var development = Path.Combine(ancestor.FullName, "SerialMonitor.Cli", "bin", configuration, "net8.0", "serialctl.exe");
+                var development = Path.Combine(ancestor.FullName, "SerialMonitor.Cli", "bin", configuration, "net11.0", "serialctl.exe");
                 if (File.Exists(development)) return development;
             }
             break;

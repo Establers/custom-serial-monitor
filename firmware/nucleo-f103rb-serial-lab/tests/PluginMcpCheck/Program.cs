@@ -26,7 +26,7 @@ int initialTimeout = 40;
 
 File.WriteAllText(Path.Combine(evidenceDirectory, "transport.json"), JsonSerializer.Serialize(new {
     pluginRoot, manifest = Path.Combine(pluginRoot, "mcp.json"), command, arguments = serverArguments,
-    client = "Official ModelContextProtocol.Core 2.3.0 SDK; no custom JSON-RPC; no direct serialctl/device transport"
+    client = "Official ModelContextProtocol.Core 2.4.1 SDK; no custom JSON-RPC; no direct serialctl/device transport"
 }, serializerOptions));
 var transport = new StdioClientTransport(new StdioClientTransportOptions {
     Name = "SerialMonitorPluginHardwareCheck", Command = command, Arguments = serverArguments,

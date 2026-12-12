@@ -77,7 +77,7 @@ foreach ($start in @($PSScriptRoot, (Get-Location).ProviderPath)) {
     $ancestor = [IO.DirectoryInfo]::new($start)
     for ($depth = 0; $depth -lt 10 -and $ancestor; $depth++) {
         foreach ($relative in @('tools\serialctl.exe', 'artifacts\serialctl\serialctl.exe',
-            'SerialMonitor.Cli\bin\Debug\net8.0\serialctl.exe', 'SerialMonitor.Cli\bin\Release\net8.0\serialctl.exe')) {
+            'SerialMonitor.Cli\bin\Debug\net11.0\serialctl.exe', 'SerialMonitor.Cli\bin\Release\net11.0\serialctl.exe')) {
             $candidate = Join-Path $ancestor.FullName $relative
             if (Test-Path -LiteralPath $candidate -PathType Leaf) { return Format-Resolution (Resolve-Executable $candidate) 'development' }
         }

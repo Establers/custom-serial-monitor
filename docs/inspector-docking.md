@@ -25,7 +25,7 @@ Esc를 누르거나, 다른 창으로 전환하면 이동을 취소한다. 손�
 ```powershell
 dotnet build SerialMonitor.WinUI/SerialMonitor.WinUI.sln -c Release
 dotnet test SerialMonitor.WinUI/SerialMonitor.WinUI.sln -c Release --no-build -m:1
-.\scripts\test_modbus_layout_native.ps1 -AppPath .\SerialMonitor.WinUI\bin\x64\Release\net8.0-windows10.0.19041.0\win10-x64\SerialMonitor.WinUI.exe -CaseFilter inspector-docking
+.\scripts\test_modbus_layout_native.ps1 -AppPath .\SerialMonitor.WinUI\bin\x64\Release\net11.0-windows10.0.19041.0\win10-x64\SerialMonitor.WinUI.exe -CaseFilter inspector-docking
 ```
 
 - 기하 검사: 좌우·하단·모서리 선택, 중앙·창 밖 취소, 반대 방향의 좌우 리사이즈, 최소 로그 공간.
