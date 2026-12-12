@@ -147,8 +147,9 @@ It cannot get/run enabled GUI RX Check steps or overwrite definitions containing
 RX Check/legacy ResponseCheck (`unsupported_sequence_feature`). Do not remove
 checks or move RX patterns into TX commands to bypass this. For GUI RX Check
 authoring, create a separate v3 import file: `FormatVersion:3`, `Kind:Tx|RxCheck`,
-empty RX `CommandText`, separate `RxPattern`, and `DelayAfterMs` as the whole check
-window. HEX `??` wildcards are GUI RX Check only, not automation HEX expectations.
+empty RX `CommandText`, separate `RxPattern`, and `DelayAfterMs` as the check window.
+Omit `DelayAfterMatchMs` to wait the full window. Set it on RX only to advance that
+many ms after a match (0 advances immediately). A miss adds no delay. HEX `??` wildcards are GUI RX Check only, not automation HEX expectations.
 Do not pass this PascalCase file to `sequence save`/`serial_sequence_save` or claim
 it was registered through those APIs; explain how to import it in the GUI.
 `sequence save` registers a validated definition in the GUI's shared profile without

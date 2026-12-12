@@ -13,9 +13,16 @@ internal sealed class SequenceRunObserver(SequenceRunSession session, SequenceRu
     {
         _lastPosition = position; _attempt = 1;
         phase?.Invoke("RX Check");
-        await session.BeginAsync(definition.Steps[position % definition.Steps.Count],
-            position / definition.Steps.Count + 1, 1, generation(), token);
-        await session.CheckFullWindowAsync(token);
+        var rx = definition.Steps[position % definition.Steps.Count];
+        await session.BeginAsync(rx, position / definition.Steps.Count + 1, 1, generation(), token);
+        var matched = await session.WaitForRxAsync(rx.DelayAfterMatchMs.HasValue, token);
+        if (matched && rx.DelayAfterMatchMs is int delay && delay > 0)
+        {
+            phase?.Invoke($"RX matched · Delay {delay} ms");
+            session.SetPhase("delay");
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, session.FailureToken);
+            await Task.Delay(delay, linked.Token);
+        }
     }
     public async Task BeforeSendAsync(int position, CommandSequenceStep step, CancellationToken token)
     {

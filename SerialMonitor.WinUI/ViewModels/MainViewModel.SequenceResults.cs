@@ -22,7 +22,7 @@ public sealed partial class MainViewModel
             var mode = step.TxMode ?? defaultMode;
             if (step.Kind == CommandSequenceStepKind.RxCheck)
                 return new SequenceRunStep(step.StepNumber, step.CommandText, mode.ToString(), "None", step.DelayAfterMs,
-                    new ResponseCheck(mode == TxSendMode.Hex ? "hex" : "text", step.CommandText), "", "RxCheck");
+                    new ResponseCheck(mode == TxSendMode.Hex ? "hex" : "text", step.CommandText), "", "RxCheck", step.DelayAfterMatchMs);
             var text = step.TxMode.HasValue ? step.CommandText : step.CommandText.Trim();
             byte[] bytes;
             if (mode == TxSendMode.Hex)

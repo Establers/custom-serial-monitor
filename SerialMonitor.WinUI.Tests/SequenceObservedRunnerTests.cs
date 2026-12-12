@@ -8,6 +8,64 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class SequenceObservedRunnerTests
 {
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(true, 100)]
+    [InlineData(false, 7_200_000)]
+    [InlineData(true, 7_200_000)]
+    public async Task PostMatchDelayAppliesOnlyToAConfirmedReplyAndCanBeStopped(bool reply, int delay)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        var store = new SequenceRunStore(root.FullName);
+        var window = reply ? 7_200_000 : 60;
+        var sequence = new CommandSequence { Name = "Timing", Steps = [
+            new() { CommandText = "query", DelayAfterMs = 0 },
+            new() { Kind = CommandSequenceStepKind.RxCheck, CommandText = "OK", DelayAfterMs = window, DelayAfterMatchMs = delay },
+            new() { CommandText = "next", DelayAfterMs = 0 }] };
+        var definition = new SequenceRunDefinition(sequence.Name, 1, "MOCK", "Utf8", [
+            new(1, "query", "Terminal", "None", 0, null, ""),
+            new(2, "OK", "Terminal", "None", window, new("text", "OK"), "", "RxCheck", delay),
+            new(3, "next", "Terminal", "None", 0, null, "")]);
+        try
+        {
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await using var session = await SequenceRunSession.StartAsync(store, definition, Encoding.UTF8, stop.Token);
+            var sent = new List<string>();
+            var cancelDelay = reply && delay == 7_200_000;
+            var delayStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var observer = new SequenceRunObserver(session, definition, () => 1, phase =>
+            {
+                if (phase.StartsWith("RX matched")) delayStarted.TrySetResult();
+            });
+            var run = new CommandSequenceRunner().RunAsync(sequence, _ => Task.FromResult(true), (step, _) =>
+            {
+                sent.Add(step.CommandText);
+                if (reply && step.CommandText == "query") session.Offer(1, "OK"u8.ToArray(), Stopwatch.GetTimestamp());
+                return Task.FromResult(true);
+            }, () => false, _ => { }, _ => { }, stop.Token, observer: observer);
+            if (cancelDelay)
+            {
+                await delayStarted.Task.WaitAsync(stop.Token);
+                stop.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+                Assert.Equal(new[] { "query" }, sent);
+            }
+            else
+            {
+                await run;
+                Assert.Equal(new[] { "query", "next" }, sent);
+            }
+            await session.FinishAsync(cancelDelay ? "canceled" : "completed");
+            var row = (await store.ReadPageAsync(session.RunId)).Rows[1];
+            Assert.Equal(reply ? "matched" : "not_matched", row.CheckStatus);
+            Assert.Equal(cancelDelay ? "canceled" : "completed", row.StepState);
+            Assert.Equal(reply && delay > 0, delayStarted.Task.IsCompleted);
+            if (!cancelDelay)
+                Assert.True((row.EndedAt - row.StartedAt).TotalMilliseconds >= (reply ? delay : window) - 15);
+        }
+        finally { root.Delete(true); }
+    }
+
     [Fact]
     public async Task ActualRunnerRecordsMixedMatchTimeoutAndUncheckedStepsWithoutBranchingOrRetrying()
     {

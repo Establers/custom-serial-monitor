@@ -4,7 +4,11 @@ using System.Text.Json.Serialization;
 namespace SerialMonitor.Core.Sequences;
 
 public sealed record SequenceRunStep(int Number, string Command, string TxMode, string LineEnding,
-    int DelayMs, ResponseCheck? ResponseCheck, string TxHex, string StepKind = "Tx");
+    int DelayMs, ResponseCheck? ResponseCheck, string TxHex, string StepKind = "Tx",
+    int? DelayAfterMatchMs = null)
+{
+    public const int MaxDelayMs = 7_200_000;
+}
 public sealed record SequenceRunDefinition(string Name, int RepeatCount, string Port, string Encoding,
     IReadOnlyList<SequenceRunStep> Steps);
 public sealed record SequenceRunSummary(string RunId, string Name, DateTimeOffset StartedAt,

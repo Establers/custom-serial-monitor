@@ -18,6 +18,7 @@ internal static class ProfileSequenceMerge
         {
             Name = step.Name, Kind = step.Kind, IsEnabled = step.IsEnabled, CommandText = step.CommandText, LineEndingMode = step.LineEndingMode,
             DelayAfterMs = step.DelayAfterMs, Comment = step.Comment, TxMode = step.TxMode,
+            DelayAfterMatchMs = step.DelayAfterMatchMs,
             CaptureMs = step.CaptureMs, Expect = step.Expect is { } expect ? expect with { } : null,
             ResponseCheck = step.ResponseCheck is { } check ? check with { } : null
         }))
@@ -57,7 +58,7 @@ internal static class ProfileSequenceMerge
             Steps = sequence.Steps.Select(step => new
             {
                 step.Name, step.Kind, step.IsEnabled, step.CommandText, step.LineEndingMode, step.DelayAfterMs,
-                step.Comment, step.TxMode, step.CaptureMs, step.Expect, step.ResponseCheck
+                step.DelayAfterMatchMs, step.Comment, step.TxMode, step.CaptureMs, step.Expect, step.ResponseCheck
             })
         });
         return Convert.ToHexString(SHA256.HashData(bytes));

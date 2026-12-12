@@ -189,15 +189,19 @@ LAB 부하 생성은 RTU 시험을 끝낸 다음 별도 구간에서 실행한�
   created and result storage adds no wait before/between TX. Existing normal
   file logging must still follow its own Log ON/OFF setting.
 - [ ] In the sequence step editor, add separate TX and RX Check steps; in HEX use `AA 55 ?? 00`
-  with 1000ms. The time input must remain editable, and an early match must still wait the full 1000ms. Split RX into AA / 55 37 / 00 and merge it with unrelated
+  with 1000ms. The time input must remain editable, and by default an early match must still wait the full 1000ms. Split RX into AA / 55 37 / 00 and merge it with unrelated
   bytes: verify matching across chunks. Invalid nibble wildcards/all-wildcard
   patterns must fail before TX. A text pattern must remain literal/case-sensitive.
+- [ ] Set TX delay, RX window and post-match delay to 7200000 ms and verify round-trip.
+  Check that 7200001 is rejected. With a 1000 ms window and 100 ms post-match delay,
+  verify the next TX follows a match at 200 ms around 300 ms and a miss around 1000 ms.
+  Try 0 ms for immediate progress and Stop during a long post-match delay.
 - [ ] Run mixed checked/unchecked/disabled steps for several repeats. A timeout
   must continue in order without retrying. Pause waits for response observation
   plus the normal delay; Stop cancels immediately without erasing an already
   completed match. Disconnect must not match bytes from a new connection generation.
 - [ ] Verify an immediate RX during the preceding TX delay can satisfy the next RX Check.
-  The RX step must never send its pattern or apply a second delay; earlier repeats and post-reconnect RX must not supply a match for the preceding TX.
+  The RX step must never send its pattern or repeat the post-match delay; earlier repeats and post-reconnect RX must not supply a match for the preceding TX.
 - [ ] Receive a complete response before disconnect/reconnect, both during the TX delay and during RX Check.
   Verify it remains matched with the original RX time and highlight. Repeat with an incomplete old response:
   bytes received after disconnect (including a complete reply on the new connection) must not complete the match.

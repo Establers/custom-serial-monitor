@@ -61,6 +61,10 @@ public sealed class CommandSequenceStep : INotifyPropertyChanged
 
     public int DelayAfterMs { get; set; } = 300;
 
+    // RX only. Missing means wait the full window. Zero advances on the first match.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? DelayAfterMatchMs { get; set; }
+
     // Reference note shown in the row tooltip and preserved in profile/sequence JSON.
     public string? Comment { get; set; }
 
@@ -133,7 +137,9 @@ public sealed class CommandSequenceStep : INotifyPropertyChanged
         {
             var details = $"{StepNumberText} | {KindText} | {CommandText} | {TxMode?.ToString() ?? "Global"} | {DelayText}";
             details += Kind == CommandSequenceStepKind.RxCheck
-                ? "\nRX Check: waits the full duration, including after a match. Global inherits the preceding TX mode."
+                ? DelayAfterMatchMs is int delay
+                    ? $"\nRX Check: wait up to {DelayAfterMs} ms. On match, wait {delay} ms before advancing."
+                    : "\nRX Check: waits the full duration, including after a match. Global inherits the preceding TX mode."
                 : $" | {LineEndingHelpText} | {AutomationHelpText}";
             if (!IsEnabled) details = $"Disabled: skipped during execution.{Environment.NewLine}{details}";
             if (ResponseCheck is { } check) details += $"{Environment.NewLine}Response ({check.Kind}, {check.TimeoutMs} ms): {(check.Pattern.Length > 80 ? check.Pattern[..80] + "…" : check.Pattern)}";

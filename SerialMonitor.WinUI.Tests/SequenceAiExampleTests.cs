@@ -34,6 +34,8 @@ public sealed class SequenceAiExampleTests
         Assert.Equal("", rows[3].GetProperty("CommandText").GetString());
         Assert.Equal("AA 55 ?? 00", rows[3].GetProperty("RxPattern").GetString());
         var copy = CommandSequenceFileService.Parse(exported.RootElement);
+        Assert.Null(copy.Steps[1].DelayAfterMatchMs);
+        Assert.Equal(100, copy.Steps[3].DelayAfterMatchMs);
         Assert.Equal(example.Steps.Select(step => step.CommandText), copy.Steps.Select(step => step.CommandText));
     }
 

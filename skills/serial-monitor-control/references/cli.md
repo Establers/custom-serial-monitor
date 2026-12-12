@@ -180,8 +180,10 @@ get/run projections. Do not strip conditions or send their patterns as commands.
 For GUI RX Check authoring, produce a separate GUI import object with
 `FormatVersion:3`, `Name`, `RepeatCount`, `Steps`, and `Kind:Tx|RxCheck` on each row.
 TX uses nonempty `CommandText`. RX requires `CommandText:""`, `RxPattern`,
-`LineEndingMode:"None"`, and `DelayAfterMs` (0..600000) as its whole check window,
-even if a match arrives early. RX `TxMode:null` inherits the preceding enabled TX
+`LineEndingMode:"None"`, and `DelayAfterMs` (0..7200000) as its check window.
+By default RX waits the full window. Optional RX-only `DelayAfterMatchMs`
+(0..7200000) advances that many ms after a match, immediately for zero.
+A miss adds no delay. RX `TxMode:null` inherits the preceding enabled TX
 mode in the same repeat, or the main mode. HEX RX patterns may use `??` for one
 byte and must contain a fixed byte. Never pass this GUI file to automation save;
 have the user import it through the GUI. TX-only GUI import files remain v1.

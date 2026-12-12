@@ -5038,7 +5038,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            var prompt = UiText.Get("SequenceAiPrompt", "Create one GUI import JSON using _manual. Confirm actual commands, modes, endings, post-TX delays, response patterns, check windows and repeats. Use FormatVersion 1 for TX only; change to 3 for RX Check. In v3 use Kind Tx/RxCheck; RX requires empty CommandText and a separate RxPattern. RX DelayAfterMs is the whole check window even after a match; HEX ?? matches one byte. Do not invent commands or legacy ResponseCheck fields. CLI/MCP supports only TX steps with its existing CaptureMs/Expect semantics, without HEX expectation wildcards; GUI import JSON is not its save API schema. Return only valid JSON.");
+            var prompt = UiText.Get("SequenceAiPrompt", "Create one GUI import JSON using _manual. Confirm actual commands, modes, endings, post-TX delays, response patterns, check windows and repeats. Use FormatVersion 1 for TX only; change to 3 for RX Check. In v3 use Kind Tx/RxCheck; RX requires empty CommandText and a separate RxPattern. RX waits the full DelayAfterMs by default. Optional RX-only DelayAfterMatchMs advances that many ms after a match (both 0..7200000). A miss adds no delay. HEX ?? matches one byte. Do not invent commands or legacy ResponseCheck fields. CLI/MCP supports only TX steps with its existing CaptureMs/Expect semantics, without HEX expectation wildcards; GUI import JSON is not its save API schema. Return only valid JSON.");
             var template = CommandSequenceFileService.Serialize(new CommandSequence
             {
                 Name = "My sequence",
@@ -5968,6 +5968,7 @@ public sealed partial class MainWindow : Window
             CommandText = step.CommandText,
             LineEndingMode = step.LineEndingMode,
             DelayAfterMs = step.DelayAfterMs,
+            DelayAfterMatchMs = step.DelayAfterMatchMs,
             Comment = step.Comment,
             IsEnabled = step.IsEnabled,
             TxMode = step.TxMode,

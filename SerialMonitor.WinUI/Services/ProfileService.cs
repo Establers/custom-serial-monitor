@@ -22,7 +22,7 @@ public sealed class ProfileService : IProfileService
     private const int MaxMockStressBurstSize = 10_000;
     private const double MinCuteBackgroundOpacity = 0.0;
     private const double MaxCuteBackgroundOpacity = 1.0;
-    private const int MaxSequenceDelayAfterMs = 600_000;
+    private const int MaxSequenceDelayAfterMs = SerialMonitor.Core.Sequences.SequenceRunStep.MaxDelayMs;
     private const int MaxCommandHistoryCount = 100;
     private const int CurrentProfileSchemaVersion = 1;
     private const long MinSizeRotationBytes = 1_048_576;
@@ -1784,6 +1784,9 @@ public sealed class ProfileService : IProfileService
                     step.DelayAfterMs = Math.Clamp(step.DelayAfterMs, 0, MaxSequenceDelayAfterMs);
                     warnings.Add("A command sequence delay was outside the safe range.");
                 }
+                if (step.DelayAfterMatchMs.HasValue && (step.Kind != CommandSequenceStepKind.RxCheck ||
+                    step.DelayAfterMatchMs is < 0 or > MaxSequenceDelayAfterMs))
+                    throw new InvalidDataException("Invalid RX Check post-match delay.");
 
                 if (step.LineEndingMode.HasValue && !Enum.IsDefined(step.LineEndingMode.Value))
                 {

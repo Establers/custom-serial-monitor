@@ -10075,9 +10075,15 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             return false;
         }
 
-        if (step.DelayAfterMs is < 0 or > 600_000)
+        const int maxDelayMs = SerialMonitor.Core.Sequences.SequenceRunStep.MaxDelayMs;
+        if (step.DelayAfterMs is < 0 or > maxDelayMs || step.DelayAfterMatchMs is < 0 or > maxDelayMs)
         {
-            error = "Sequence step delay must be between 0 and 600,000 ms.";
+            error = $"Sequence step delays must be between 0 and {maxDelayMs:N0} ms.";
+            return false;
+        }
+        if (step.DelayAfterMatchMs.HasValue && step.Kind != CommandSequenceStepKind.RxCheck)
+        {
+            error = "Only RX Check supports a post-match delay.";
             return false;
         }
 

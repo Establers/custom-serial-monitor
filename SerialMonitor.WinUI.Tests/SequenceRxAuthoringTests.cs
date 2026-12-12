@@ -13,6 +13,51 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class SequenceRxAuthoringTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(7_200_000)]
+    public async Task WaitSettingsSurviveEditingExportAndProfileRestart(int? delay)
+    {
+        var sequence = new CommandSequence { Name = "Timing", Steps = [
+            new() { CommandText = "query", DelayAfterMs = 7_200_000 },
+            new() { Kind = CommandSequenceStepKind.RxCheck, CommandText = "READY",
+                DelayAfterMs = 7_200_000, DelayAfterMatchMs = delay }] };
+        using var file = JsonDocument.Parse(CommandSequenceFileService.Serialize(sequence));
+        Assert.Equal(delay.HasValue, file.RootElement.GetProperty("Steps")[1].TryGetProperty("DelayAfterMatchMs", out _));
+        var copy = CommandSequenceFileService.Parse(file.RootElement);
+        var edit = new SequenceStepEditSession(CommandSequenceExecutionPlan.Create(copy).Steps[1]);
+        Assert.Equal(delay, edit.CreateResult().DelayAfterMatchMs);
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(directory.FullName, "profile.json");
+            var service = new ProfileService();
+            var profile = service.CreateDefaultProfile();
+            profile.CommandSequences = [copy];
+            await service.SaveAsync(path, profile, default);
+            var restored = Assert.Single((await new ProfileService().LoadAsync(path, default)).CommandSequences);
+            Assert.All(restored.Steps, step => Assert.Equal(7_200_000, step.DelayAfterMs));
+            Assert.Equal(delay, restored.Steps[1].DelayAfterMatchMs);
+            var baseline = ProfileSequenceMerge.Snapshot([restored]);
+            restored.Steps[1].DelayAfterMatchMs = 123;
+            Assert.NotEqual(baseline["Timing"], ProfileSequenceMerge.Snapshot([restored])["Timing"]);
+        }
+        finally { directory.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("RxCheck", -1)]
+    [InlineData("RxCheck", 7_200_001)]
+    [InlineData("Tx", 0)]
+    public void InvalidPostMatchDelayIsRejected(string kind, int delay)
+    {
+        var step = new CommandSequenceStep { Kind = Enum.Parse<CommandSequenceStepKind>(kind),
+            CommandText = "READY", DelayAfterMatchMs = delay };
+        Assert.Throws<InvalidDataException>(() =>
+            CommandSequenceFileService.Serialize(new() { Name = "Invalid", Steps = [step] }));
+    }
+
     [Fact]
     public void ProfileAndV3FilesStoreRxOutsideTheTransmitFieldAndCloneTheKind()
     {

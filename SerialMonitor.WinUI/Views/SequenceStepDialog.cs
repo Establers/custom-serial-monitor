@@ -41,8 +41,16 @@ internal sealed class SequenceStepDialog : ContentDialog
         txSettings.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         txSettings.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         txSettings.Children.Add(mode); Grid.SetColumn(ending, 1); txSettings.Children.Add(ending);
-        var duration = new TextBox { Header = "대기 시간 (ms)", Text = source.DelayAfterMs.ToString(CultureInfo.InvariantCulture),
-            PlaceholderText = "0 ~ 600000", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var duration = new TextBox { Text = source.DelayAfterMs.ToString(CultureInfo.InvariantCulture),
+            PlaceholderText = $"0 ~ {SequenceRunStep.MaxDelayMs}", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var waitMode = new ComboBox { Header = "대기 방식", ItemsSource = new[] { "확인 시간 끝까지 대기", "일치 후 지정 시간 대기" },
+            SelectedIndex = source.DelayAfterMatchMs.HasValue ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var afterMatch = new TextBox { Header = "일치 후 대기 (ms)", PlaceholderText = duration.PlaceholderText,
+            Text = (source.DelayAfterMatchMs ?? 0).ToString(CultureInfo.InvariantCulture) };
+        var rxSettings = new Grid { ColumnSpacing = 12 };
+        rxSettings.ColumnDefinitions.Add(new() { Width = new GridLength(3, GridUnitType.Star) });
+        rxSettings.ColumnDefinitions.Add(new() { Width = new GridLength(2, GridUnitType.Star) });
+        rxSettings.Children.Add(waitMode); Grid.SetColumn(afterMatch, 1); rxSettings.Children.Add(afterMatch);
         var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = .75, FontSize = 12 };
         var format = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
         var followTxMode = new HyperlinkButton { Content = "TX 모드 따르기", Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left };
@@ -51,7 +59,7 @@ internal sealed class SequenceStepDialog : ContentDialog
         var metadata = new StackPanel { Spacing = 10 }; metadata.Children.Add(name); metadata.Children.Add(comment);
         var error = new TextBlock { Foreground = new SolidColorBrush(Microsoft.UI.Colors.OrangeRed), TextWrapping = TextWrapping.Wrap };
         var panel = new StackPanel { Spacing = 14, MinWidth = 340 };
-        foreach (var item in new UIElement[] { kind, command, lineBreakHint, format, followTxMode, txSettings, duration, hint, metadata, error }) panel.Children.Add(item);
+        foreach (var item in new UIElement[] { kind, command, lineBreakHint, format, followTxMode, txSettings, duration, rxSettings, hint, metadata, error }) panel.Children.Add(item);
         Content = new ScrollViewer { Content = panel, MaxHeight = 590, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
         TxSendMode? SelectedMode() => mode.SelectedIndex switch { 1 => TxSendMode.Terminal, 2 => TxSendMode.Hex, _ => null };
@@ -67,12 +75,20 @@ internal sealed class SequenceStepDialog : ContentDialog
             format.Text = rx ? source.TxMode.HasValue ? $"{modeName} 모드 · 이 단계에 저장된 모드입니다."
                 : $"{modeName} 모드 · 시퀀스의 TX 모드를 따릅니다." : "Global은 실행 시작 시 메인 TX 설정을 사용합니다.";
             followTxMode.Visibility = rx && source.TxMode.HasValue ? Visibility.Visible : Visibility.Collapsed;
-            duration.Header = rx ? "RX 확인 시간 (ms)" : "전송 후 대기 (ms)";
-            hint.Text = rx ? "설정한 시간 전체를 기다립니다. 일치해도 대기는 유지됩니다. 직전 TX 이후 도착한 RX도 확인합니다."
-                + (effectiveMode == TxSendMode.Hex ? "\n??는 한 바이트를 무시합니다." : "\n입력한 문자를 그대로 찾습니다. 대소문자를 구분합니다.")
+            rxSettings.Visibility = rx ? Visibility.Visible : Visibility.Collapsed;
+            var early = waitMode.SelectedIndex == 1;
+            afterMatch.Visibility = early ? Visibility.Visible : Visibility.Collapsed;
+            Grid.SetColumnSpan(waitMode, early ? 1 : 2);
+            duration.Header = rx ? "RX 확인 시간 (ms, 최대 2시간)" : "전송 후 대기 (ms, 최대 2시간)";
+            hint.Text = rx ? (early
+                ? "일치하면 지정한 시간만 더 기다립니다. 0이면 즉시 진행합니다. 미일치 시 확인 시간이 끝나면 진행합니다."
+                : "일찍 일치해도 확인 시간이 끝날 때까지 기다립니다.")
+                + "\n직전 TX 이후 도착한 RX도 확인합니다."
+                + (effectiveMode == TxSendMode.Hex ? " ??는 한 바이트를 무시합니다." : " 대소문자를 구분합니다.")
                 : "전송한 뒤 설정한 시간만큼 기다리고 다음 단계로 진행합니다.";
         }
-        kind.SelectionChanged += (_, _) => Update(); mode.SelectionChanged += (_, _) => Update(); Update();
+        kind.SelectionChanged += (_, _) => Update(); mode.SelectionChanged += (_, _) => Update();
+        waitMode.SelectionChanged += (_, _) => Update(); Update();
         followTxMode.Click += (_, _) => { edit.FollowTxMode(); Update(); };
         command.BeforeTextChanging += (sender, args) =>
         {
@@ -90,20 +106,29 @@ internal sealed class SequenceStepDialog : ContentDialog
                     throw new ArgumentException("TX 내용과 RX 패턴은 한 줄만 입력할 수 있습니다.");
                 if (command.Text.Length == 0 || (!rx && selectedMode is null && string.IsNullOrWhiteSpace(command.Text)))
                     throw new ArgumentException(rx ? "기대 RX 패턴을 입력하세요." : "전송할 내용을 입력하세요.");
-                if (!int.TryParse(duration.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ms) || ms is < 0 or > 600000)
-                    throw new ArgumentException("시간은 0 ~ 600000 ms로 입력하세요.");
+                var ms = ParseDuration(duration);
+                int? delayAfterMatch = rx && waitMode.SelectedIndex == 1 ? ParseDuration(afterMatch) : null;
                 if (rx) new ResponseCheck((selectedMode ?? inheritedMode) == TxSendMode.Hex ? "hex" : "text", command.Text).Validate();
                 else if ((selectedMode ?? defaultTxMode ?? inheritedMode) == TxSendMode.Hex && !HexPayloadParser.TryParse(command.Text, out _, out var message))
                     throw new ArgumentException(message);
                 Result = edit.CreateResult();
                 Result.Kind = rx ? CommandSequenceStepKind.RxCheck : CommandSequenceStepKind.Tx;
                 Result.CommandText = command.Text; Result.TxMode = selectedMode;
+                Result.DelayAfterMatchMs = delayAfterMatch;
                 Result.DelayAfterMs = ms; Result.Name = string.IsNullOrWhiteSpace(name.Text) ? null : name.Text.Trim();
                 Result.Comment = string.IsNullOrWhiteSpace(comment.Text) ? null : comment.Text.Trim();
                 Result.LineEndingMode = rx ? TxLineEndingMode.None : ending.SelectedIndex switch
                 { 1 => TxLineEndingMode.None, 2 => TxLineEndingMode.Cr, 3 => TxLineEndingMode.Lf, 4 => TxLineEndingMode.Crlf, _ => null };
             }
-            catch (ArgumentException ex) { args.Cancel = true; error.Text = ex.Message; }
+            catch (ArgumentException ex) { args.Cancel = true; error.Text = ex.Message; error.StartBringIntoView(); }
         };
+    }
+
+    private static int ParseDuration(TextBox field)
+    {
+        if (!int.TryParse(field.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ms) ||
+            ms is < 0 or > SequenceRunStep.MaxDelayMs)
+            throw new ArgumentException($"{field.Header}에 0 ~ {SequenceRunStep.MaxDelayMs} 사이의 정수를 입력하세요.");
+        return ms;
     }
 }

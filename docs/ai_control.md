@@ -324,7 +324,9 @@ TX 전용 시퀀스도 이름으로 CLI/MCP에서 조회·실행할 수 있습�
 
 AI로 GUI 응답 검사 시퀀스를 작성하려면 별도 불러오기 JSON을 만드세요. `FormatVersion:3`,
 `Kind:Tx` / `RxCheck`를 사용하고 RX 단계에는 빈 `CommandText`와 별도 `RxPattern`을
-씁니다. RX `DelayAfterMs`는 일찍 일치해도 모두 기다리는 전체 검사 시간입니다.
+씁니다. RX는 기본적으로 `DelayAfterMs` 끝까지 기다립니다. 일치 후 지정 시간만 기다리려면
+RX 단계에 `DelayAfterMatchMs`를 넣습니다. 0이면 일치 즉시 진행하고 미일치 시 추가 대기는
+없습니다. 두 값 모두 GUI에서는 0~7,200,000ms입니다.
 사용자가 GUI에서 불러오도록 안내하고 `sequence save`/`serial_sequence_save`에
 GUI 파일을 그대로 넣거나 API로 저장·실행했다고 보고하지 마세요. TX 전용 GUI 파일은
 기존 버전 1을 사용합니다. GUI의 AI 요청문 복사에는 각 버전 규칙이 포함되어 있습니다.

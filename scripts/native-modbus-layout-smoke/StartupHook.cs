@@ -760,10 +760,39 @@ public static partial class StartupHook
             var dialogFooter = await CheckDialogFooter(dialog);
             await CaptureDialog(dialog,name);
             var surface = Tree(dialog).First(e => P(e, "Name")?.ToString() == "BackgroundElement");
+            if (name.StartsWith("dialog-footer-sequence-rx-", StringComparison.Ordinal))
+                await CheckRxWaitMode(dialog, name.Contains("-match-", StringComparison.Ordinal));
             Results.Add(new { name, width = N(surface,"ActualWidth"), height = N(surface,"ActualHeight"), dialogFooter, formGrids = Array.Empty<object>(), issues = Issues.Count - before });
             Save();
         }
         finally { Call(dialog, "Hide"); await Task.Delay(100); }
+    }
+    private static async Task CheckRxWaitMode(object dialog, bool early)
+    {
+        var mode = Tree(dialog).Single(e => e.GetType().Name == "ComboBox" && P(e, "Header")?.ToString() == "대기 방식");
+        var delay = Tree(dialog).Single(e => e.GetType().Name == "TextBox" && P(e, "Header")?.ToString() == "일치 후 대기 (ms)");
+        if (N(mode, "SelectedIndex") != (early ? 1 : 0) || Visible(delay) != early)
+            Issue("RX wait mode or post-match field visibility did not reflect the saved step");
+        S(mode, "SelectedIndex", early ? 0 : 1);
+        await Settle(dialog);
+        if (Visible(delay) == early) Issue("changing RX wait mode did not toggle the post-match field");
+        var primary = Tree(dialog).First(e => P(e, "Name")?.ToString() == "PrimaryButton");
+        var peer = New("Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer", primary);
+        var invoke = Call(peer, "GetPattern", Enum.Parse(FindType("Microsoft.UI.Xaml.Automation.Peers.PatternInterface"), "Invoke"))!;
+        void SaveStep() => FindType("Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider").GetMethod("Invoke")!.Invoke(invoke, null);
+        S(delay, "Text", "7200001");
+        if (!early)
+        {
+            SaveStep();
+            await Settle(dialog);
+            if (P(dialog, "Result") is not null) Issue("out-of-range post-match delay was accepted");
+            S(delay, "Text", "125");
+        }
+        SaveStep();
+        for (var i = 0; i < 80 && P(dialog, "Result") is null; i++) await Task.Delay(25);
+        if (P(dialog, "Result") is not { } result || N(result, "DelayAfterMs") != 7200000 ||
+            !Equals(P(result, "DelayAfterMatchMs"), early ? (int?)null : 125))
+            Issue("saving the RX step did not persist the selected wait mode and durations");
     }
     private static async Task AuditDialogFooters(string suffix)
     {
@@ -781,6 +810,12 @@ public static partial class StartupHook
         await FooterDialog(New("SerialMonitor.WinUI.Views.LogRuleDialog", rule, Array.Empty<string>(), sequences), "dialog-footer-log-rule" + suffix);
         await FooterDialog(New("SerialMonitor.WinUI.Views.SequenceStepDialog", New("SerialMonitor.WinUI.Models.CommandSequenceStep"),
             Enum.Parse(FindType("SerialMonitor.WinUI.Models.TxSendMode"),"Terminal"), null), "dialog-footer-sequence-step" + suffix);
+        var rx = New("SerialMonitor.WinUI.Models.CommandSequenceStep");
+        S(rx, "Kind", "RxCheck"); S(rx, "CommandText", "READY"); S(rx, "DelayAfterMs", 7200000);
+        var terminal = Enum.Parse(FindType("SerialMonitor.WinUI.Models.TxSendMode"), "Terminal");
+        await FooterDialog(New("SerialMonitor.WinUI.Views.SequenceStepDialog", rx, terminal, null), "dialog-footer-sequence-rx-full" + suffix);
+        S(rx, "DelayAfterMatchMs", 7200000);
+        await FooterDialog(New("SerialMonitor.WinUI.Views.SequenceStepDialog", rx, terminal, null), "dialog-footer-sequence-rx-match" + suffix);
         foreach (var theme in new[] { "Light", "Dark" })
         foreach (var topology in new[] { "close", "confirm", "three" })
         {

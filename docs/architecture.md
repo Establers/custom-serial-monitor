@@ -90,7 +90,10 @@ old captures are pinned, retention limits are temporarily exceeded until a later
 capture can clean them up.
 
 GUI sequence steps distinguish TX from RX Check. RX Check never invokes the
-send delegate and waits its entire configured 0..600000ms, even after a match.
+send delegate. TX delays and RX windows accept 0..7200000 ms. RX waits the full
+window by default. Optional DelayAfterMatchMs closes observation on the first
+confirmed match, then delays the next step by 0..7200000 ms. A miss or inconclusive
+result waits out the window without an extra delay.
 The pattern inherits the preceding enabled TX mode (or captured main mode), with
 no separate response-format selector. Legacy Expect/CaptureMs retain their API
 semantics; v2 attached conditions migrate into explicit RX steps. v3 RX patterns
@@ -99,7 +102,7 @@ are stored outside CommandText so older clients cannot transmit them.
 bytes, independent of receive chunk/packet boundaries. `SequenceRunSession`
 serializes RX and control markers through a bounded channel. A pre-TX marker
 anchors immediate replies; RX Check streams any intervening RX from disk in
-bounded pages, then observes through its fixed deadline. History never carries
+bounded pages, then observes until the configured deadline or early match. History never carries
 across repeats/connections. The worker writes segmented raw RX, fixed-width
 receive-time/offset indexes and JSONL step/attempt records. Host timestamps derive
 from monotonic receive timestamps anchored to wall time, independently of queue

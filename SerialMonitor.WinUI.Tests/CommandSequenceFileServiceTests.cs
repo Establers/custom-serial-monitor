@@ -47,7 +47,7 @@ public sealed class CommandSequenceFileServiceTests
     [InlineData("\"LineEndingMode\":\"Crlf\"", "\"LineEndingMode\":3")]
     [InlineData("\"LineEndingMode\":\"Crlf\",", "")]
     [InlineData("\"DelayAfterMs\":500", "\"DelayAfterMs\":-1")]
-    [InlineData("\"DelayAfterMs\":500", "\"DelayAfterMs\":600001")]
+    [InlineData("\"DelayAfterMs\":500", "\"DelayAfterMs\":7200001")]
     [InlineData("\"Comment\":\"설명\"", "\"Comment\":false")]
     [InlineData("\"FormatVersion\":1", "\"_manual\":{},\"FormatVersion\":1")]
     public void InvalidSchema_IsRejected(string from, string to)

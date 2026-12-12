@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text;
 using SerialMonitor.Core.Automation;
+using SerialMonitor.Core.Sequences;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Infrastructure;
 
@@ -19,7 +20,8 @@ public sealed class CommandSequenceFileService : ICommandSequenceFileService
         "Serial Monitor sequence format v1 (TX only), v3 (TX / RX Check). v2 attached ResponseCheck files are read and expanded into separate TX and RX Check steps.",
         "One UTF-8 JSON object: FormatVersion, nonblank Name, RepeatCount 1..9999, Steps array. Unknown/duplicate fields, comments and trailing commas are rejected. Import never executes a sequence.",
         "v3 steps have Kind: Tx or RxCheck. TX uses nonempty CommandText. RX Check uses RxPattern (1..4096 characters), with CommandText empty to prevent older clients from transmitting a pattern.",
-        "Each step requires DelayAfterMs (0..600000) and LineEndingMode (null, None, Cr, Lf, Crlf). TX waits DelayAfterMs after sending. RX Check waits its whole DelayAfterMs window even if a pattern matches early. A missing pattern never branches or retries.",
+        $"Each step requires DelayAfterMs (0..{SequenceRunStep.MaxDelayMs}) and LineEndingMode (null, None, Cr, Lf, Crlf). TX waits DelayAfterMs after sending. RX Check waits the full window by default.",
+        $"Optional RX Check only: DelayAfterMatchMs (0..{SequenceRunStep.MaxDelayMs}) ends the check on the first match and waits this long before advancing (0 = immediately). A miss advances at the timeout without extra delay or retry.",
         "Optional TxMode: null, Terminal, Hex. Null TX uses the main mode captured at run start. Null RX Check inherits the preceding enabled TX mode, or the main mode when no TX precedes it in that repeat. There is no separate response-format selector.",
         "Terminal TX uses UTF-8 plus ending; Terminal RX Check uses literal case-sensitive text in the connection RX encoding. HEX TX uses exact bytes; HEX RX Check accepts byte patterns such as AA 55 ?? 00. ?? ignores one byte; partial nibbles and all-wildcard patterns are invalid. Patterns span arbitrary receive chunks.",
         "RX Check also inspects RX already received since the preceding TX in the same repeat and connection. This prevents a fast response during the TX delay from being missed. RX-only checks start at their own activation. TX/RX timestamps refer to host write-start / receive-chunk times, not device-internal times.",
@@ -108,6 +110,7 @@ public sealed class CommandSequenceFileService : ICommandSequenceFileService
                 };
                 if (version == 3) fields["Kind"] = step.Kind.ToString();
                 if (step.Kind == CommandSequenceStepKind.RxCheck) fields["RxPattern"] = step.CommandText;
+                if (step.DelayAfterMatchMs.HasValue) fields["DelayAfterMatchMs"] = step.DelayAfterMatchMs;
                 return fields;
             })
         }, new JsonSerializerOptions { WriteIndented = true,
@@ -143,7 +146,7 @@ public sealed class CommandSequenceFileService : ICommandSequenceFileService
             CheckObject(step, path, format == 1
                 ? ["Name", "IsEnabled", "CommandText", "LineEndingMode", "DelayAfterMs", "Comment", "TxMode", "CaptureMs", "Expect"]
                 : format == 2 ? ["Name", "IsEnabled", "CommandText", "LineEndingMode", "DelayAfterMs", "Comment", "TxMode", "CaptureMs", "Expect", "ResponseCheck"]
-                : ["Name", "IsEnabled", "Kind", "RxPattern", "CommandText", "LineEndingMode", "DelayAfterMs", "Comment", "TxMode", "CaptureMs", "Expect"]);
+                : ["Name", "IsEnabled", "Kind", "RxPattern", "CommandText", "LineEndingMode", "DelayAfterMs", "DelayAfterMatchMs", "Comment", "TxMode", "CaptureMs", "Expect"]);
             var kind = CommandSequenceStepKind.Tx;
             if (step.TryGetProperty("Kind", out var kindValue))
             {
@@ -166,6 +169,8 @@ public sealed class CommandSequenceFileService : ICommandSequenceFileService
             var transmit = Required(step, "CommandText", path);
             if (kind == CommandSequenceStepKind.Tx && step.TryGetProperty("RxPattern", out _))
                 throw new InvalidDataException(path + ".RxPattern is valid only for RX Check.");
+            if (kind == CommandSequenceStepKind.Tx && step.TryGetProperty("DelayAfterMatchMs", out _))
+                throw new InvalidDataException(path + ".DelayAfterMatchMs is valid only for RX Check.");
             if (kind == CommandSequenceStepKind.RxCheck && (transmit.ValueKind != JsonValueKind.String || transmit.GetString() != ""))
                 throw new InvalidDataException(path + ".CommandText must be empty for RX Check; use RxPattern.");
             if (kind == CommandSequenceStepKind.RxCheck && command.ValueKind == JsonValueKind.String && command.GetString()!.Length > 4096)
@@ -185,7 +190,9 @@ public sealed class CommandSequenceFileService : ICommandSequenceFileService
                 IsEnabled = OptionalBoolean(step, "IsEnabled", path, defaultValue: true),
                 CommandText = kind == CommandSequenceStepKind.Tx && txMode is null ? command.GetString()!.Trim() : command.GetString()!,
                 LineEndingMode = mode,
-                DelayAfterMs = Integer(step, "DelayAfterMs", path, 0, 600_000),
+                DelayAfterMs = Integer(step, "DelayAfterMs", path, 0, SequenceRunStep.MaxDelayMs),
+                DelayAfterMatchMs = step.TryGetProperty("DelayAfterMatchMs", out _)
+                    ? Integer(step, "DelayAfterMatchMs", path, 0, SequenceRunStep.MaxDelayMs) : null,
                 Comment = NormalizeOptionalText(OptionalText(step, "Comment", path)),
                 TxMode = txMode,
                 CaptureMs = step.TryGetProperty("CaptureMs", out _) ? Integer(step, "CaptureMs", path, 0, 60000) : 2000,

@@ -2206,7 +2206,8 @@
                                                                Style="{StaticResource CompactCellTextStyle}"
                                                                infra:AppToolTipService.ToolTip="{Binding LineEndingHelpText}" />
                                                     <TextBlock Grid.Column="6"
-                                                               Text="{Binding DelayText}"
+                                                               Text="{Binding DelayAfterMs}"
+                                                               FontFamily="Consolas"
                                                                HorizontalAlignment="Right"
                                                                Style="{StaticResource CompactCellTextStyle}" />
                                                     <StackPanel Grid.Column="7"

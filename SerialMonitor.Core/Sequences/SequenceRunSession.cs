@@ -152,8 +152,9 @@ public sealed class SequenceRunSession : IAsyncDisposable
             if (_repeatNumber != repeat)
             { _repeatNumber = repeat; _repeatHasCheck = false; _repeatMiss = false; _repeatUncertain = false; _lastTx = null; }
             var receiveOnly = step.StepKind == "RxCheck";
-            if (receiveOnly && (step.DelayMs is < 0 or > 600000 || step.ResponseCheck is null))
-                throw new ArgumentException("RX Check needs a pattern and a duration of 0..600000 ms.");
+            if (receiveOnly && (step.DelayMs is < 0 or > SequenceRunStep.MaxDelayMs ||
+                step.DelayAfterMatchMs is < 0 or > SequenceRunStep.MaxDelayMs || step.ResponseCheck is null))
+                throw new ArgumentException($"RX Check needs a pattern and durations of 0..{SequenceRunStep.MaxDelayMs} ms.");
             _generation = generation;
             _startedTimestamp = beginning;
             _deadline = long.MaxValue;
@@ -260,22 +261,37 @@ public sealed class SequenceRunSession : IAsyncDisposable
         }
     }
 
-    public async Task CheckFullWindowAsync(CancellationToken token)
+    public Task CheckFullWindowAsync(CancellationToken token) => WaitForRxAsync(false, token);
+
+    public async Task<bool> WaitForRxAsync(bool stopOnMatch, CancellationToken token)
     {
         var item = Volatile.Read(ref _active);
         if (item is null || item.StepKind != "RxCheck") throw new InvalidOperationException("No active RX Check.");
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, FailureToken);
         // Preparing metadata/replaying earlier RX must not consume the user's
-        // configured wait. Observation is already armed; now wait the full interval.
+        // configured wait. A replayed match is already signaled at this point.
         Volatile.Write(ref _deadline, Stopwatch.GetTimestamp() + (long)(item.TimeoutMs * (double)Stopwatch.Frequency / 1000));
-        await Task.Delay(item.TimeoutMs, linked.Token).ConfigureAwait(false);
+        using var timerStop = CancellationTokenSource.CreateLinkedTokenSource(linked.Token);
+        var timer = Task.Delay(item.TimeoutMs, timerStop.Token);
+        if (stopOnMatch)
+            await Task.WhenAny(_matched!.Task, timer).ConfigureAwait(false);
+        else
+            await timer.ConfigureAwait(false);
+
+        // Drain queued evidence through the deadline before deciding. A connection
+        // error can also signal _matched, but must never trigger a post-match delay.
+        var matched = false;
         await EnqueueAsync(async () =>
         {
             if (_active is null || _active.StepKind != "RxCheck") throw new InvalidOperationException("No active RX Check.");
             if (!_checkClosed) _active = _active with { CheckStatus = _active.MatchStart.HasValue ? "matched" : "not_matched", CheckRxEnd = _checkEnd };
             _checkClosed = true;
+            matched = _active.CheckStatus == "matched";
             await SaveSummaryAsync().ConfigureAwait(false);
         }, linked.Token).ConfigureAwait(false);
+        if (matched) timerStop.Cancel();
+        else await timer.ConfigureAwait(false);
+        return matched;
     }
 
     // Ordered marker immediately before invoking TX, without an asynchronous

@@ -32,6 +32,7 @@ internal static class CommandSequenceExecutionPlan
         CommandText = step.CommandText,
         LineEndingMode = step.LineEndingMode,
         DelayAfterMs = step.DelayAfterMs,
+        DelayAfterMatchMs = step.DelayAfterMatchMs,
         Comment = step.Comment,
         TxMode = step.TxMode,
         CaptureMs = step.CaptureMs,

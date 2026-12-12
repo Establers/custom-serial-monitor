@@ -132,18 +132,62 @@ public sealed class SequenceRxStepTests
         });
     }
 
-    [Fact]
-    public async Task LongEditableRxWindowCanBeCanceledWithoutRecordingAStorageFault()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LongEditableRxWindowCanBeCanceledWithoutRecordingAStorageFault(bool stopOnMatch)
     {
         await Run(async (session, store) =>
         {
-            await session.BeginAsync(Rx("text", "READY", 600000), 1, 1, 1, default);
+            await session.BeginAsync(Rx("text", "READY", 7_200_000), 1, 1, 1, default);
             using var stop = new CancellationTokenSource(20);
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.CheckFullWindowAsync(stop.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.WaitForRxAsync(stopOnMatch, stop.Token));
             Assert.Null(session.Fault); await session.FinishAsync("canceled");
             var row = Assert.Single((await store.ReadPageAsync(session.RunId)).Rows);
-            Assert.Equal(600000, row.TimeoutMs); Assert.Equal("canceled", row.StepState); Assert.Equal(0, session.Summary.Sent);
+            Assert.Equal(7_200_000, row.TimeoutMs); Assert.Equal("canceled", row.StepState); Assert.Equal(0, session.Summary.Sent);
         }, finish: false);
+    }
+
+    [Fact]
+    public async Task FirstLiveMatchEndsTheCheckAcrossChunks()
+    {
+        await Run(async (session, store) =>
+        {
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await session.BeginAsync(Rx("hex", "AA ?? 00", 7_200_000), 1, 1, 1, stop.Token);
+            var waiting = session.WaitForRxAsync(true, stop.Token);
+            session.Offer(1, [0xAA, 0x55], Stopwatch.GetTimestamp());
+            await session.EnqueueAsync(() => Task.CompletedTask, stop.Token);
+            Assert.False(waiting.IsCompleted);
+            session.Offer(1, [0x00], Stopwatch.GetTimestamp());
+            Assert.True(await waiting);
+            session.Offer(1, [0xFF], Stopwatch.GetTimestamp());
+            await session.EndStepAsync(default);
+            var row = Assert.Single((await store.ReadPageAsync(session.RunId)).Rows);
+            Assert.Equal("matched", row.CheckStatus);
+            Assert.Equal(3, row.CheckRxEnd);
+            Assert.Equal(3, row.RxEnd);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingOrInvalidatedMatchWaitsUntilTimeout(bool serialError)
+    {
+        await Run(async (session, store) =>
+        {
+            await session.BeginAsync(Rx("text", "READY", 80), 1, 1, 1, default);
+            var clock = Stopwatch.StartNew();
+            var waiting = session.WaitForRxAsync(true, default);
+            if (serialError) session.ConnectionChanged(1, true, serialError: true);
+            session.Offer(1, "REA"u8.ToArray(), Stopwatch.GetTimestamp());
+            Assert.False(await waiting);
+            Assert.True(clock.ElapsedMilliseconds >= 70);
+            await session.EndStepAsync(default);
+            var row = Assert.Single((await store.ReadPageAsync(session.RunId)).Rows);
+            Assert.Equal(serialError ? "inconclusive" : "not_matched", row.CheckStatus);
+        });
     }
 
     [Fact]
