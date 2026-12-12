@@ -5,7 +5,7 @@
  <ScrollViewer MaxHeight="360" HorizontalScrollBarVisibility="Disabled">
   <StackPanel Spacing="12" MaxWidth="420" Margin="0,0,16,0">
    <TextBlock FontSize="12" TextWrapping="Wrap" Text="제품의 PDF 통신 설명서나 레지스터 맵을 AI에게 보내 제품 JSON을 만들 수 있어요." />
-   <TextBlock FontSize="12" TextWrapping="Wrap" Text="1. 아래 버튼으로 지침과 JSON 예제를 복사하세요.&#x0a;2. AI 채팅에 붙여 넣고 통신 자료를 첨부하세요.&#x0a;3. 받은 파일을 제품 관리 → JSON 불러오기에서 여세요. JSON을 복사했다면 새 제품에서 내용을 바꿔 붙여 넣고 목록에 저장하세요." />
+   <TextBlock FontSize="12" TextWrapping="Wrap" Text="1. 아래 버튼으로 지침과 JSON 예제를 복사하세요.&#x0a;2. AI 채팅에 지침과 통신 자료를 함께 보내세요.&#x0a;3. 받은 .json 파일을 저장한 뒤 제품 관리 → JSON 파일 불러오기에서 여세요." />
    <TextBlock FontSize="12" TextWrapping="Wrap" Text="추가한 뒤 장치 ID·주소·자료형·배율을 원본 자료와 확인하세요. 응답 시작을 누르면 선택한 제품으로 요청에 응답해요." />
    <TextBlock x:Name="CopyStatus" FontSize="12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
   </StackPanel>

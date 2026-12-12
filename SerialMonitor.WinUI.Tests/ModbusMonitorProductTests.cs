@@ -56,20 +56,27 @@ public sealed class ModbusMonitorProductTests : IDisposable
         Assert.Equal(12, Assert.Single(model.GetMonitorProductRows()).UnitId);
     }
 
-    [Fact]
-    public async Task AgentGuideExampleImportsAndReimportKeepsTheOriginalLink()
+    private async Task<string> CreateAgentFileAsync()
     {
         var guide = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_authoring.md"));
         var json = guide.Split("```json")[1].Split("```")[0];
         Directory.CreateDirectory(_directory);
         var path = Path.Combine(_directory, "agent.json");
         await File.WriteAllTextAsync(path, json);
+        return path;
+    }
+
+    [Fact]
+    public async Task AgentGuideExampleImportsAndReimportKeepsTheOriginalLink()
+    {
+        var path = await CreateAgentFileAsync();
         await using var analyzer = new ModbusRtuAnalyzer();
         var model = new ProtocolViewModel(analyzer, Library) { SelectedViewIndex = 1 };
         var product = await model.ImportMonitorProductAsync(path);
         model.AssignMonitorProduct(1, product);
         var copy = await model.ImportMonitorProductAsync(path);
         Assert.Equal(product.Definition.Name + " (2)", copy.Definition.Name);
+        Assert.Single(copy.Definition.ReadExamples!);
         Assert.Equal(product.Id, model.GetMonitorProducts()![1]);
         Select(model, 3, 1, 1, [0, 49]);
         Assert.Equal("b0 운전=1 · b4–6 모드=3", Assert.Single(model.DeviceValues).BitFields);
@@ -80,24 +87,34 @@ public sealed class ModbusMonitorProductTests : IDisposable
     }
 
     [Fact]
-    public async Task PastedGuidePreviewRequiresExplicitLinkAndComparesTheSameAddressesAcrossIds()
+    public async Task InvalidFilesLeaveTheProductAndIdLinkIntact()
     {
-        var guide = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_authoring.md"));
-        var json = guide.Split("```json")[1].Split("```")[0];
+        var path = await CreateAgentFileAsync();
+        var json = await File.ReadAllTextAsync(path);
+        await using var analyzer = new ModbusRtuAnalyzer();
+        var model = new ProtocolViewModel(analyzer, Library) { SelectedViewIndex = 1 };
+        var product = await model.ImportMonitorProductAsync(path);
+        model.AssignMonitorProduct(9, product);
+        await File.WriteAllTextAsync(path, "설명 " + json);
+        await Assert.ThrowsAnyAsync<JsonException>(() => model.ImportMonitorProductAsync(path));
+        await File.WriteAllTextAsync(path, new string('가', 90000));
+        await Assert.ThrowsAsync<IOException>(() => model.ImportMonitorProductAsync(path));
+        await File.WriteAllTextAsync(path, json.Replace("1BD6", "1BD7"));
+        await Assert.ThrowsAsync<ArgumentException>(() => model.ImportMonitorProductAsync(path));
+        Assert.Equal(product.Json, Assert.Single((await Library.LoadAsync(default)).Items.Where(p => !p.IsBuiltIn)).Json);
+        Assert.Equal(product.Id, model.GetMonitorProducts()![9]);
+    }
+
+    [Fact]
+    public async Task AgentFileRequiresExplicitLinkAndComparesTheSameAddressesAcrossIds()
+    {
+        var path = await CreateAgentFileAsync();
         await using var analyzer = new ModbusRtuAnalyzer();
         var model = new ProtocolViewModel(analyzer, Library) { IsVisible = true, SelectedViewIndex = 1 };
         await model.LoadMonitorCatalogAsync();
-        var product = await model.PasteMonitorProductAsync($" ```json\r\n{json}\n``` ");
+        var product = await model.ImportMonitorProductAsync(path);
         Assert.Null(model.GetMonitorProducts());
         model.AssignMonitorProduct(9, product);
-        var copy = await model.PasteMonitorProductAsync(json);
-        Assert.Equal(product.Definition.Name + " (2)", copy.Definition.Name);
-        Assert.Single(copy.Definition.ReadExamples!);
-        await Assert.ThrowsAnyAsync<JsonException>(() => model.PasteMonitorProductAsync("설명 " + json));
-        await Assert.ThrowsAsync<IOException>(() => model.PasteMonitorProductAsync(new string('가', 90000)));
-        await Assert.ThrowsAsync<ArgumentException>(() => model.PasteMonitorProductAsync(json.Replace("1BD6", "1BD7")));
-        Assert.Equal(2, (await Library.LoadAsync(default)).Items.Count(p => !p.IsBuiltIn));
-        Assert.Equal(product.Id, model.GetMonitorProducts()![9]);
 
         var time = DateTimeOffset.UtcNow;
         Offer(analyzer, ModbusRtuRequestBuilder.Read(9, 3, 1, 1), time);

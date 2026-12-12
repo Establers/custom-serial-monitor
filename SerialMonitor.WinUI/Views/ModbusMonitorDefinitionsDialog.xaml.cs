@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml.Controls;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Services;
 using SerialMonitor.WinUI.ViewModels;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace SerialMonitor.WinUI.Views;
 
@@ -46,16 +45,9 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
     private void Guide_Opening(object sender, object args) => SetGuideFeedback(string.Empty);
     private void Guide_Closed(object sender, object args) => _copySession.Cancel();
 
-    private async void CopyExample_Click(object sender, RoutedEventArgs args) =>
-        await CopyAuthoringFileAsync("modbus_sensor_example.json",
-            UiText.Get("ModbusObservedExampleCopied", "Example copied. Edit it and save it as a .json file."));
-
-    private async void CopyGuide_Click(object sender, RoutedEventArgs args) =>
-        await CopyAuthoringFileAsync("modbus_sensor_authoring.md",
-            UiText.Get("ModbusObservedGuideCopied", "Instructions copied. Paste them in your AI chat and attach the manual."));
-
-    private async Task CopyAuthoringFileAsync(string file, string success)
+    private async void CopyGuide_Click(object sender, RoutedEventArgs args)
     {
+        const string file = "modbus_sensor_authoring.md";
         using var request = _copySession.TryBegin(file);
         if (request is null) return;
         SetGuideFeedback(UiText.Get("ModbusObservedCopying", "Copying…"));
@@ -63,7 +55,8 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
         {
             var text = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "docs", file), request.Token);
             await CopyTextAsync(text, request.Token);
-            if (_copySession.IsCurrent(request)) SetGuideFeedback(success);
+            if (_copySession.IsCurrent(request))
+                SetGuideFeedback(UiText.Get("ModbusObservedGuideCopied", "Instructions copied. Send them with the manual to your AI chat."));
         }
         catch (OperationCanceledException) when (request.Token.IsCancellationRequested) { }
         catch (Exception ex)
@@ -80,36 +73,17 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
         GuideFeedback.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    internal Func<Task<string>> ReadClipboardAsync { get; set; } = async () =>
-    {
-        var content = Clipboard.GetContent();
-        return content.Contains(StandardDataFormats.Text) ? await content.GetTextAsync() : "";
-    };
-
-    private async void Paste_Click(object sender, RoutedEventArgs args) => await ImportAsync(paste: true);
-    private async void Import_Click(object sender, RoutedEventArgs args) => await ImportAsync(paste: false);
-
-    private async Task ImportAsync(bool paste)
+    private async void Import_Click(object sender, RoutedEventArgs args)
     {
         if (_busy) return;
         var previousFeedback = Feedback.Text;
         SetBusy(true);
         try
         {
-            ModbusDevicePreset product;
-            if (paste)
-            {
-                var text = await ReadClipboardAsync();
-                if (string.IsNullOrWhiteSpace(text)) { ShowFeedback(UiText.Get("ModbusObservedPasteEmpty", "Copy the product JSON first.")); return; }
-                product = await _model.PasteMonitorProductAsync(text);
-            }
-            else
-            {
-                var handle = Microsoft.UI.Win32Interop.GetWindowFromWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId);
-                var path = await PickFileAsync(handle);
-                if (path is null) { ShowFeedback(previousFeedback); return; }
-                product = await _model.ImportMonitorProductAsync(path);
-            }
+            var handle = Microsoft.UI.Win32Interop.GetWindowFromWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId);
+            var path = await PickFileAsync(handle);
+            if (path is null) { ShowFeedback(previousFeedback); return; }
+            var product = await _model.ImportMonitorProductAsync(path);
             UpdateProducts([.. _products, product], product);
             Preview.IsExpanded = true;
             ShowFeedback(UiText.Get("ModbusObservedImported", "Check the packet's ID, then link the product."));
@@ -207,7 +181,7 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
     private void RefreshActions()
     {
         if (AssignmentList is null) return;
-        UnitIdBox.IsEnabled = ProductPicker.IsEnabled = ImportButton.IsEnabled = PasteButton.IsEnabled = GuideButton.IsEnabled = AssignmentList.IsEnabled = !_busy;
+        UnitIdBox.IsEnabled = ProductPicker.IsEnabled = ImportButton.IsEnabled = GuideButton.IsEnabled = AssignmentList.IsEnabled = !_busy;
         AssignButton.IsEnabled = !_busy && TryGetUnit(out _) && ProductPicker.SelectedItem is ModbusDevicePreset;
         RemoveButton.IsEnabled = !_busy && AssignmentList.SelectedItem is ModbusMonitorProductRow;
     }

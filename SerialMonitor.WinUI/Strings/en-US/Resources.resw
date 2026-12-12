@@ -1806,23 +1806,18 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ModbusMonitorDefinitionsHelp.Text" xml:space="preserve"><value>Link a product to the ID in the packet list to see its value names and units.</value></data>
   <data name="ModbusMonitorDefinitionsUnit.Text" xml:space="preserve"><value>ID in packet list</value></data>
   <data name="ModbusMonitorDefinitionsProduct.Text" xml:space="preserve"><value>Product</value></data>
-  <data name="ModbusMonitorDefinitionsImport.Content" xml:space="preserve"><value>Import JSON…</value></data>
+  <data name="ModbusMonitorDefinitionsImport.Content" xml:space="preserve"><value>Import JSON file…</value></data>
   <data name="ModbusMonitorDefinitionsAssign.Content" xml:space="preserve"><value>Link product</value></data>
   <data name="ModbusMonitorDefinitionsPreview.Header" xml:space="preserve"><value>Address preview</value></data>
   <data name="ModbusMonitorDefinitionsPointList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Address preview</value></data>
   <data name="ModbusMonitorDefinitionsAssignments.Text" xml:space="preserve"><value>Linked devices</value></data>
   <data name="ModbusMonitorDefinitionsRemove.Content" xml:space="preserve"><value>Unlink selected device</value></data>
   <data name="ModbusMonitorDefinitionsGuide.Content" xml:space="preserve"><value>AI guide</value></data>
-  <data name="ModbusMonitorDefinitionsGuideExample.Text" xml:space="preserve"><value>To write JSON yourself, edit the example and save it as a .json file.</value></data>
-  <data name="ModbusMonitorDefinitionsCopyExample.Content" xml:space="preserve"><value>Copy example JSON</value></data>
-  <data name="ModbusMonitorDefinitionsGuideAi.Text" xml:space="preserve"><value>Paste the instructions below into your AI chat and attach the PDF manual or register map. Copy the returned JSON and choose Paste JSON here. If you received a file, choose Import JSON.</value></data>
+  <data name="ModbusMonitorDefinitionsGuideAi.Text" xml:space="preserve"><value>1. Copy the instructions below.&#x0a;2. Send them to your AI chat with the PDF manual.&#x0a;3. Save the .json file you receive, then choose Import JSON file here.</value></data>
   <data name="ModbusMonitorDefinitionsCopyGuide.Content" xml:space="preserve"><value>Copy AI instructions</value></data>
   <data name="ModbusObservedCopying" xml:space="preserve"><value>Copying…</value></data>
-  <data name="ModbusObservedExampleCopied" xml:space="preserve"><value>Example copied. Edit it and save it as a .json file.</value></data>
-  <data name="ModbusObservedGuideCopied" xml:space="preserve"><value>Instructions copied. Paste them in your AI chat and attach the manual.</value></data>
+  <data name="ModbusObservedGuideCopied" xml:space="preserve"><value>Instructions copied, including the example.</value></data>
   <data name="ModbusObservedCopyError" xml:space="preserve"><value>Couldn't copy. Try again. {0}</value></data>
-  <data name="ModbusMonitorDefinitionsPaste.Content" xml:space="preserve"><value>Paste JSON</value></data>
-  <data name="ModbusObservedPasteEmpty" xml:space="preserve"><value>Copy the product JSON first.</value></data>
   <data name="ModbusProductGroups.Content" xml:space="preserve"><value>Create groups from product…</value></data>
   <data name="ModbusProductGroupsHelp.Text" xml:space="preserve"><value>Add read-only groups for contiguous addresses. Existing groups are kept. Check the device ID and ranges.</value></data>
   <data name="ModbusAddProductGroups.Content" xml:space="preserve"><value>Add read groups</value></data>

@@ -38,7 +38,7 @@
                     </ComboBox.ItemTemplate>
                 </ComboBox>
             </Grid>
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                 <Button x:Name="GuideButton" x:Uid="ModbusMonitorDefinitionsGuide" Style="{StaticResource ModbusActionButtonStyle}">
                     <Button.Flyout>
                         <Flyout x:Name="GuideFlyout" Opening="Guide_Opening" Closed="Guide_Closed" Placement="BottomEdgeAlignedLeft"
@@ -47,18 +47,14 @@
                                 <TextBlock x:Uid="ModbusMonitorDefinitionsGuideAi" TextWrapping="Wrap" FontSize="12" />
                                 <Button x:Name="CopyGuideButton" x:Uid="ModbusMonitorDefinitionsCopyGuide" Click="CopyGuide_Click"
                                         Style="{StaticResource ModbusActionButtonStyle}" />
-                                <TextBlock x:Uid="ModbusMonitorDefinitionsGuideExample" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0" />
-                                <Button x:Name="CopyExampleButton" x:Uid="ModbusMonitorDefinitionsCopyExample" Click="CopyExample_Click"
-                                        Style="{StaticResource ModbusActionButtonStyle}" />
                                 <TextBlock x:Name="GuideFeedback" Visibility="Collapsed" TextWrapping="Wrap" FontSize="11"
                                            AutomationProperties.LiveSetting="Polite" />
                             </StackPanel>
                         </Flyout>
                     </Button.Flyout>
                 </Button>
-                <Button x:Name="PasteButton" x:Uid="ModbusMonitorDefinitionsPaste" Grid.Column="1" Click="Paste_Click" Style="{StaticResource ModbusActionButtonStyle}" />
-                <Button x:Name="ImportButton" x:Uid="ModbusMonitorDefinitionsImport" Grid.Column="2" Click="Import_Click" Style="{StaticResource ModbusActionButtonStyle}" />
-                <Button x:Name="AssignButton" x:Uid="ModbusMonitorDefinitionsAssign" Grid.Column="3" Click="Assign_Click"
+                <Button x:Name="ImportButton" x:Uid="ModbusMonitorDefinitionsImport" Grid.Column="1" Click="Import_Click" Style="{StaticResource ModbusActionButtonStyle}" />
+                <Button x:Name="AssignButton" x:Uid="ModbusMonitorDefinitionsAssign" Grid.Column="2" Click="Assign_Click"
                         IsEnabled="False" Style="{StaticResource ModbusAccentButtonStyle}" />
             </Grid>
             <Expander x:Name="Preview" x:Uid="ModbusMonitorDefinitionsPreview" Visibility="Collapsed"

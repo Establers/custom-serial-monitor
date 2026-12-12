@@ -77,17 +77,11 @@ public sealed partial class ProtocolViewModel
         return new(_deviceCatalog.Values.ToArray(), _deviceCatalogWarning);
     }
 
-    private HashSet<string> MonitorNames() => _deviceCatalog.Values.Select(item => item.Definition.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-    public Task<ModbusDevicePreset> ImportMonitorProductAsync(string path, CancellationToken token = default) =>
-        AddMonitorProductAsync(ModbusDeviceLibrary.ReadImportFileAsync(path, token, MonitorNames()), token);
-
-    public Task<ModbusDevicePreset> PasteMonitorProductAsync(string text, CancellationToken token = default) =>
-        AddMonitorProductAsync(ModbusDeviceLibrary.ReadPastedJsonAsync(text, MonitorNames(), token), token);
-
-    private async Task<ModbusDevicePreset> AddMonitorProductAsync(Task<string> prepared, CancellationToken token)
+    public async Task<ModbusDevicePreset> ImportMonitorProductAsync(string path, CancellationToken token = default)
     {
-        var saved = await _deviceLibrary.SaveAsync(await prepared, null, token);
+        var names = _deviceCatalog.Values.Select(item => item.Definition.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var json = await ModbusDeviceLibrary.ReadImportFileAsync(path, token, names);
+        var saved = await _deviceLibrary.SaveAsync(json, null, token);
         var catalog = new Dictionary<string, ModbusDevicePreset>(_deviceCatalog) { [saved.Id] = saved };
         _deviceCatalog = catalog;
         MonitorProductsChanged();

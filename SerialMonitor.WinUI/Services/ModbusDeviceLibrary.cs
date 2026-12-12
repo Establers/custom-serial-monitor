@@ -127,30 +127,14 @@ public sealed class ModbusDeviceLibrary(string directory, string examplePath) : 
     }
 
     internal static Task<string> ReadImportFileAsync(string path, CancellationToken token, IReadOnlySet<string> existing) =>
-        Task.Run(async () => PrepareJson(await ReadJsonFileAsync(path, token), existing), token);
-
-    internal static Task<string> ReadPastedJsonAsync(string text, IReadOnlySet<string> existing, CancellationToken token) =>
-        Task.Run(() =>
+        Task.Run(async () =>
         {
-            if (text.Length > MaximumBytes + 32) throw new IOException("제품 JSON은 256 KiB 이하로 붙여 넣으세요.");
-            var json = text.Trim().TrimStart('\uFEFF');
-            // Accept one fenced answer. Never extract a guessed object from surrounding prose.
-            var newline = json.IndexOf('\n');
-            if (json.StartsWith("```", StringComparison.Ordinal) && json.EndsWith("```", StringComparison.Ordinal)
-                && newline >= 3 && newline < json.Length - 3
-                && json[..newline].TrimEnd().ToLowerInvariant() is "```json" or "```")
-                json = json[(newline + 1)..^3].Trim();
-            if (Encoding.UTF8.GetByteCount(json) > MaximumBytes) throw new IOException("제품 JSON은 256 KiB 이하로 붙여 넣으세요.");
-            return PrepareJson(json, existing);
+            var json = await ReadJsonFileAsync(path, token);
+            var definition = ModbusSensorDefinition.Parse(json);
+            if (!existing.Contains(definition.Name)) return json;
+            definition.Name = UniqueName(definition.Name, existing);
+            return Serialize(definition);
         }, token);
-
-    private static string PrepareJson(string json, IReadOnlySet<string> existing)
-    {
-        var definition = ModbusSensorDefinition.Parse(json);
-        if (!existing.Contains(definition.Name)) return json;
-        definition.Name = UniqueName(definition.Name, existing);
-        return Serialize(definition);
-    }
 
     public static async Task<string> ReadJsonFileAsync(string path, CancellationToken token)
     {

@@ -41,7 +41,8 @@ public static partial class StartupHook
                     Issue("Apply did not assign the built-in definition to device 247");
                 await CaptureDialog(dialog, "definitions-dialog" + suffix);
 
-                Func<nint, Task<string?>> pick = _ => Task.FromResult<string?>(Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_example.json"));
+                var file = Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_example.json");
+                Func<nint, Task<string?>> pick = _ => Task.FromResult<string?>(file);
                 dialog.GetType().GetProperty("PickFileAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(dialog, pick);
                 InvokeDefinitionButton(Field(dialog, "ImportButton"));
                 for (var i = 0; i < 150 && P(Field(dialog, "Preview"), "IsExpanded") is not true; i++) await Task.Delay(20);
@@ -55,15 +56,16 @@ public static partial class StartupHook
                 await Settle(dialog);
 
                 var guide = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_authoring.md"));
-                Func<Task<string>> paste = () => Task.FromResult(guide.Split("```json")[1].Split("```")[0]);
-                dialog.GetType().GetProperty("ReadClipboardAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(dialog, paste);
-                InvokeDefinitionButton(Field(dialog, "PasteButton"));
+                file = Path.Combine(Path.GetDirectoryName(Output)!, "sensor" + suffix + ".json");
+                await File.WriteAllTextAsync(file, guide.Split("```json")[1].Split("```")[0]);
+                InvokeDefinitionButton(Field(dialog, "ImportButton"));
                 for (var i = 0; i < 150 && N(P(Field(dialog, "PointList"), "Items")!, "Count") != 2; i++) await Task.Delay(20);
                 if (N(P(Field(dialog, "PointList"), "Items")!, "Count") != 2 ||
                     ((IEnumerable)Call(model, "GetMonitorProductRows")!).Cast<object>().Count() != 2)
-                    Issue("pasting the AI guide example must preview two points and keep existing links");
+                    Issue("importing the AI example file must preview two points and keep existing links");
                 S(Field(dialog, "UnitIdBox"), "Text", "2");
-                await Probe(dialog, "definitions-paste" + suffix);
+                await Probe(dialog, "definitions-agent-file" + suffix);
+                await CaptureDialog(dialog, "definitions-agent-file" + suffix);
                 InvokeDefinitionButton(apply);
                 await Settle(dialog);
             }
@@ -126,7 +128,7 @@ public static partial class StartupHook
             S(list, "SelectedIndex", 7);
             await Probe(view, "definitions-bits" + suffix);
             if (!Tree(values).Any(element => P(element, "Text")?.ToString() == "b0 운전=0 · b4–6 모드=3" && Visible(element)))
-                Issue("pasted bit field values are missing from the selected response");
+                Issue("bit fields from the AI example file are missing from the selected response");
             if (!Visible(Field(view, "ReviewButton"))) Issue("the comparison action is missing for a matched read");
             await CheckReadReview(model, suffix);
             await CheckProductGroups(library, suffix);
@@ -204,20 +206,11 @@ public static partial class StartupHook
             string? copied = null;
             Func<string, CancellationToken, Task> capture = (text, _) => { copied = text; return Task.CompletedTask; };
             dialog.GetType().GetProperty("CopyTextAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(dialog, capture);
-            foreach (var (button, file) in new[]
-            {
-                ("CopyExampleButton", "modbus_sensor_example.json"), ("CopyGuideButton", "modbus_sensor_authoring.md")
-            })
-            {
-                copied = null;
-                InvokeDefinitionButton(Field(dialog, button));
-                for (var i = 0; i < 100 && copied is null; i++) await Task.Delay(20);
-                var expected = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "docs", file));
-                if (copied != expected || !Visible(Field(dialog, "GuideFeedback")))
-                    Issue($"{button} failed to copy the bundled authoring file and show feedback");
-                if (copied is not null && button == "CopyExampleButton")
-                    FindType("SerialMonitor.Core.Modbus.ModbusSensorDefinition").GetMethod("Parse")!.Invoke(null, [copied]);
-            }
+            InvokeDefinitionButton(Field(dialog, "CopyGuideButton"));
+            for (var i = 0; i < 100 && copied is null; i++) await Task.Delay(20);
+            var expected = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_authoring.md"));
+            if (copied != expected || !Visible(Field(dialog, "GuideFeedback")))
+                Issue("the AI guide must copy the bundled instructions and show feedback");
             if (Environment.GetEnvironmentVariable("SERIAL_DIALOG_SCREENSHOTS") == "1")
                 await CaptureElement(content, "definitions-guide" + suffix);
         });
