@@ -46,7 +46,7 @@ public sealed class PluginGuideViewModel : ViewModelBase
         1 => "플러그인은 아래 명령으로, GUI 프로그램은 인스톨러로 업데이트하세요.",
         2 => "예시의 COM7과 status는 실제 포트와 제품 명령으로 바꾸세요.",
         3 => "전송 완료와 제품의 실행 성공을 구분하고, 실제 수신 내용을 확인하세요.",
-        _ => "사용할 AI 도구를 선택하고 GitHub 설치 명령을 실행하세요. 설치 후 이 GUI를 켜 두고 연결을 확인합니다."
+        _ => "연결을 확인할 때는 Serial Monitor를 켜 두세요."
     };
     public string PathStatus { get; private set; } = "";
     public IReadOnlyList<PluginGuideSection> Sections { get; private set; } = [];

@@ -605,7 +605,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private long _cuteBackgroundApplyCount;
     private long _cuteBackgroundImageReloadCount;
     private long _cuteBackgroundSkippedUnchangedCount;
-    private string _lastLogFileActionStatus = "No log file actions yet.";
+    private string _lastLogFileActionStatus = string.Empty;
     private string _lastLogFileActionError = string.Empty;
     private long _logFileActionErrorCount;
     private string _lastSaveDirectoryAction = "No save directory browse yet.";
@@ -624,8 +624,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private long _settingsValidationErrorCount;
     private string _lastSettingsValidationError = string.Empty;
     private string _lastNormalizedSetting = "(none)";
-    private string _lastSettingsChange = "No settings changes yet.";
-    private string _lastSettingsApplyStatus = "No settings changes yet.";
+    private string _lastSettingsChange = string.Empty;
+    private string _lastSettingsApplyStatus = string.Empty;
     private readonly HashSet<string> _pendingReconnectSettings = new(StringComparer.Ordinal);
     private readonly HashSet<string> _pendingRestartSettings = new(StringComparer.Ordinal);
     private bool _suppressSettingsApplyRecording;
@@ -1618,7 +1618,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public int BridgePendingChunkCount =>
         BridgePendingDeviceToVirtualChunkCount + BridgePendingVirtualToDeviceChunkCount;
 
-    public string BridgePendingText => $"Pending {BridgePendingChunkCount:N0}";
+    public string BridgePendingText => $"Pending chunks {BridgePendingChunkCount:N0}";
 
     public string BridgeDroppedChunksText => $"Drop chunks {BridgeDroppedChunkCount:N0}";
 
@@ -1950,11 +1950,10 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         get
         {
-            var mode = _currentUiSettings.HexGroupTimeoutUserConfigured
-                ? $"custom {HexGroupTimeoutMs:N0} ms retained"
-                : "automatic default";
             var defaultTimeoutMs = HexGroupTimingPolicy.GetDefaultTimeoutMilliseconds(_currentSerialSettings);
-            return $"Auto {defaultTimeoutMs:N0} ms (3.5 chars + 2 ms, min 4 ms); {mode}";
+            return _currentUiSettings.HexGroupTimeoutUserConfigured
+                ? UiText.Format("HexCustomTimeoutHint", "Custom setting · Auto would use {0:N0} ms", defaultTimeoutMs)
+                : $"Auto {defaultTimeoutMs:N0} ms";
         }
     }
 
@@ -3967,14 +3966,23 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public string LastSettingsChange => _lastSettingsChange;
 
-    public string LastSettingsApplyStatus => _lastSettingsApplyStatus;
+    public string LastSettingsApplyStatus => string.IsNullOrEmpty(LastSettingsApplyError) ? _lastSettingsApplyStatus : string.Empty;
 
     public int PendingReconnectRequiredSettingsCount => _pendingReconnectSettings.Count;
 
     public int PendingRestartRequiredSettingsCount => _pendingRestartSettings.Count;
 
-    public string SettingsPendingSummaryText =>
-        $"Pending: reconnect {PendingReconnectRequiredSettingsCount:N0}, log start {PendingLogStartSettingsCount:N0}, next start {PendingRestartRequiredSettingsCount:N0}";
+    public string SettingsPendingSummaryText
+    {
+        get
+        {
+            var pending = new List<string>(3);
+            if (PendingReconnectRequiredSettingsCount > 0) pending.Add($"Reconnect {PendingReconnectRequiredSettingsCount:N0}");
+            if (PendingLogStartSettingsCount > 0) pending.Add($"Log start {PendingLogStartSettingsCount:N0}");
+            if (PendingRestartRequiredSettingsCount > 0) pending.Add($"Restart {PendingRestartRequiredSettingsCount:N0}");
+            return string.Join(" · ", pending);
+        }
+    }
 
     public long StatusChangedThreadMarshalErrorCount => Interlocked.Read(ref _statusChangedThreadMarshalErrorCount);
 

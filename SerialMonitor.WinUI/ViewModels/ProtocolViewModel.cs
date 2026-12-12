@@ -88,7 +88,7 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
     public ModbusValueInterpreterViewModel ValueInterpreter { get; } = new();
     public BulkObservableCollection<ProtocolFrameRow> Frames { get; } = new();
     public event EventHandler? LatestRequested;
-    private static string SelectionPrompt => UiText.Get("ProtocolSelectHint", "Select a packet to see its summary and values. Expand diagnostics for CRC details and raw HEX.");
+    private static string SelectionPrompt => UiText.Get("ProtocolSelectHint", "Select a packet to inspect it.");
     public string TabTitle => UiText.Get("ProtocolTitle", "Protocol");
     public string DisabledLabel => UiText.Get("ProtocolDisabled", "Not in use");
     public IReadOnlyList<string> ProtocolOptions { get; } = [UiText.Get("ProtocolDisabled", "Not in use"), "Modbus RTU", "BACnet MS/TP"];
@@ -124,8 +124,8 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
     public string EmptyLabel => HasActiveFilters && _displaySource.Count > 0
         ? UiText.Get("ProtocolNoMatchesHelp", "Change or reset the filters. Analysis continues in the background.")
         : IsDisplayPaused ? UiText.Get("ProtocolPausedEmptyHelp", "New results remain in recent history. Resume the list to see them.")
-        : SelectedProtocolIndex > 0 ? UiText.Get("ProtocolWaitingHint", "New RX/TX packets appear here. Analysis continues across tabs.")
-        : UiText.Get("ProtocolChoose", "Select a protocol above to start analyzing new RX/TX.");
+        : SelectedProtocolIndex > 0 ? UiText.Get("ProtocolWaitingHint", "Analysis continues across tabs.")
+        : string.Empty;
 
     public string Status { get => _status; private set => SetProperty(ref _status, value); }
     public string Statistics

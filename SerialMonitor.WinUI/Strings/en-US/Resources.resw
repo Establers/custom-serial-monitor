@@ -288,6 +288,7 @@
     <value>Forward raw bytes bidirectionally between the connected device and a virtual COM port.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
+  <data name="StaticUi079.Text" xml:space="preserve"><value>Virtual port</value></data>
   <data name="StaticUi079.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Virtual app-side COM port opened by Serial Monitor</value>
     <comment>Static MainWindow UI text.</comment>
@@ -297,7 +298,7 @@
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi083.Text" xml:space="preserve">
-    <value>Select the port opened by Serial Monitor. The external controller/analyzer must open the opposite port in the com0com pair.</value>
+    <value>Open the other port of the com0com pair in the external app.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi092.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -320,32 +321,23 @@
     <value>Actions and current paths</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
+  <data name="StaticUi099.Content" xml:space="preserve"><value>Open file</value></data>
   <data name="StaticUi099.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Open the active or most recently completed log file</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
+  <data name="StaticUi100.Content" xml:space="preserve"><value>Open folder</value></data>
   <data name="StaticUi100.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Open the configured Save dir folder (available while LOG is OFF or ON)</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
+  <data name="StaticUi101.Content" xml:space="preserve"><value>Copy path</value></data>
   <data name="StaticUi101.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Copy the active or most recently completed log file path</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
-  <data name="StaticUi102.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Open/copy actions run immediately and do not stop logging.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
-  <data name="StaticUi104.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately. OFF keeps the terminal and event detection live without saving serial logs.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
   <data name="StaticUi106.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>When checked, Pause View freezes only the screen. When cleared, records received during the pause are also omitted from the serial log file.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
-  <data name="StaticUi107.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately, including during an active view pause.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi109.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -353,34 +345,23 @@
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi110.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Change the folder while logging is OFF. It applies when logging next starts, without reconnecting.</value>
+    <value>Stop logging to change the folder or file name. Changes apply when logging starts again.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi110.Text" xml:space="preserve">
-    <value>OFF only</value>
+    <value>Edit with logging off</value>
   </data>
+  <data name="StaticUi112.PlaceholderText" xml:space="preserve"><value>Auto (timestamp)</value></data>
   <data name="StaticUi112.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>When entered, this exact file name is used. No date, time, _serial, or extension is added. Leave empty for an automatic timestamp name.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
-  <data name="StaticUi114.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>The log file name can be changed only while LOG is OFF.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
   <data name="StaticUi116.Text" xml:space="preserve">
-    <value>New file each time saving starts; no date-based split</value>
+    <value>New file on start · No daily split</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi116.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>An empty name creates yyyy-MM-dd_HHmmss_serial.log. The same file remains active until saving stops unless optional size rotation is enabled.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
-  <data name="StaticUi117.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Starting log saving creates a new file instead of appending to an earlier run.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
-  <data name="StaticUi121.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately to future writes.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi124.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -388,7 +369,7 @@
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi126.Text" xml:space="preserve">
-    <value>Serial and line controls: live when enabled</value>
+    <value>Changes apply live</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi126.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -397,10 +378,6 @@
   </data>
   <data name="StaticUi139.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Changes RX display and TX input together. Terminal uses text; HEX displays and sends exact bytes.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
-  <data name="StaticUi140.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately to RX display and the next TX send.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi142.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -415,14 +392,12 @@
     <value>Save and apply the entered timeout immediately without disconnecting the active port.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
+  <data name="HexCustomTimeoutHint" xml:space="preserve"><value>Custom setting · Auto would use {0:N0} ms</value></data>
   <data name="StaticUi145.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Until you press Set, the timeout follows baud rate, data bits, parity and stop bits. After Set, your custom value is retained in the profile.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
-  <data name="StaticUi146.Text" xml:space="preserve">
-    <value>Automatic: 4 ms at 115200 bps, 6 ms at 9600 bps (8N1). If a packet splits, increase the timeout or set FTDI Latency Timer to 2 ms in Device Manager and reconnect. A driver still at 16 ms may need a longer timeout.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
+  <data name="ReconnectOnLoss.Content" xml:space="preserve"><value>Retry on connection loss</value></data>
   <data name="StaticUi148.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Ask before manual disconnecting an active serial connection.</value>
     <comment>Static MainWindow UI text.</comment>
@@ -431,16 +406,8 @@
     <value>Applies immediately to the xterm log. If D2Coding or another optional font is not installed, xterm falls back to Consolas.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
-  <data name="StaticUi153.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately and is saved with the profile.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
   <data name="StaticUi155.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>xterm font size from 10 to 15 pixels. Changing it also recalculates terminal rows and columns.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
-  <data name="StaticUi156.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately and is saved with the profile.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi160.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -451,44 +418,28 @@
     <value>Applies immediately. Lower values trim the retained visible buffer; old lines are not reloaded from files.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
+  <data name="LogViewOptions.Text" xml:space="preserve"><value>Log view</value></data>
+  <data name="StaticUi163.Content" xml:space="preserve"><value>Auto-scroll</value></data>
   <data name="StaticUi163.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Applies immediately to xterm visual scrolling.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
-  <data name="StaticUi164.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
+  <data name="StaticUi166.Content" xml:space="preserve"><value>Show timestamps</value></data>
   <data name="StaticUi166.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Show or hide timestamps in the main xterm display. Log files still keep timestamps.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
-  <data name="StaticUi167.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately and re-renders retained visible logs.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
+  <data name="StaticUi169.Content" xml:space="preserve"><value>Show RX &lt; and TX &gt;</value></data>
   <data name="StaticUi169.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Show or hide RX &lt; and TX &gt; in the main xterm display. Search, event detection, filtering, and saved log files still use the original direction and payload.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
-  <data name="StaticUi170.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately and re-renders retained visible logs.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi172.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Timestamp format for the main xterm display. Saved log files keep the full yyyy-MM-dd HH:mm:ss.fff format.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
-  <data name="StaticUi173.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately and re-renders retained visible logs.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
   <data name="StaticUi175.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Use the bundled cute background, or an optional custom image, while keeping the UI readable. Visual only; logs and serial data are unchanged.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
-  <data name="StaticUi176.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately. Visual only.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi178.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -503,16 +454,8 @@
     <value>Clear only the selected preset's image and use the bundled background. Other presets are kept.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
-  <data name="StaticUi181.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>The selected image is copied and saved immediately.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
   <data name="StaticUi183.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>App background image transparency from 0 to 100, independent of xterm. 0 shows the full image; 100 hides it. Enter a whole number; values above 100 become 100.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
-  <data name="StaticUi184.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately to the app background. Saved separately for each preset.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="BackgroundOpacityLabel.Text" xml:space="preserve">
@@ -521,16 +464,10 @@
   <data name="XtermBackgroundOpacityLabel.Text" xml:space="preserve">
     <value>xterm transp.</value>
   </data>
-  <data name="AppBackgroundTransparencyRangeHint.Text" xml:space="preserve">
-    <value>0% full · 100% hidden</value>
-  </data>
-  <data name="XtermBackgroundTransparencyRangeHint.Text" xml:space="preserve">
-    <value>0% full · 100% hidden</value>
-  </data>
   <data name="XtermBackgroundOpacityInput.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Background image transparency inside xterm, from 0 to 100. Text stays fully opaque. 0 shows the full image; 100 hides only the xterm image. App background transparency is independent.</value>
   </data>
-  <data name="XtermBackgroundOpacityHelp.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
+  <data name="XtermBackgroundOpacityLabel.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Applies immediately without clearing logs. Saved separately for each preset. High contrast hides the xterm image.</value>
   </data>
   <data name="BackgroundPresetsLabel.Text" xml:space="preserve">
@@ -546,10 +483,6 @@
     <value>Load/reset disabled while connected</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
-  <data name="StaticUi191.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Profile actions run immediately when enabled.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
   <data name="StaticUi204.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Configure and run the built-in MOCK generator and stress tests.</value>
     <comment>Static MainWindow UI text.</comment>
@@ -559,39 +492,15 @@
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi208.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Show the built-in MOCK port for testing without hardware.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
-  <data name="StaticUi209.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Updates the port selector immediately. An active MOCK connection stays connected until disconnect.</value>
+    <value>Show the built-in MOCK port. Hiding it keeps an active MOCK connection open.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi211.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Visual HEX packets use AA 55 + F1/F2/F3 + group/index/count/length/sequence + 55 AA. Short gaps are 3-5 ms; intended group gaps are 25-40 ms.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
-  <data name="StaticUi212.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately to the MOCK generator.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
-  <data name="StaticUi214.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
-  <data name="StaticUi216.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
-  <data name="StaticUi220.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
   <data name="StaticUi225.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>MOCK only: send CRLF to finish the current no-newline partial RX line.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
-  <data name="StaticUi226.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Runs immediately.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi232.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -950,10 +859,8 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="AutomationStatus.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Local AI/CLI control uses this app's serial connection. RX captures are independent of the log view.</value></data>
   <data name="StopAutomation.Content" xml:space="preserve"><value>Stop AI</value></data>
   <data name="StopAutomation.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Stop RX capture. Already sent commands cannot be undone.</value></data>
-  <data name="AgentPluginTitle.Text" xml:space="preserve"><value>Connect with the AI plugin</value></data>
-  <data name="AgentPluginAboutBody.Text" xml:space="preserve"><value>Start AI device control with the plugin for Codex, Claude Code and GitHub Copilot. Open the Plugin tab for installation and updates.</value></data>
   <data name="AgentPluginRepositoryLink.Content" xml:space="preserve"><value>GitHub · Establers/custom-serial-monitor ↗</value></data>
-  <data name="AgentPluginGuideLink.Content" xml:space="preserve"><value>Plugin installation and updates ↗</value></data>
+  <data name="AgentPluginGuideLink.Content" xml:space="preserve"><value>AI plugin setup and updates ↗</value></data>
   <data name="TerminalModeDescription" xml:space="preserve"><value>Terminal: Text logs and text commands with the selected line ending.</value></data>
   <data name="HexModeDescription" xml:space="preserve"><value>HEX: Display and send raw bytes in hexadecimal, without a line ending.</value></data>
   <data name="SaveLogHistoryButton.Content" xml:space="preserve"><value>Export logs...</value></data>
@@ -1100,8 +1007,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ProtocolMstpSource" xml:space="preserve"><value>Source MAC</value></data>
   <data name="ProtocolMstpFilterHelp" xml:space="preserve"><value>Exact frame type in HEX: 03 Test Request, 04 Test Response, 00 Token.</value></data>
   <data name="ProtocolMstpCrcDetails" xml:space="preserve"><value> · header {0:N0} / data {1:N0}</value></data>
-  <data name="ProtocolChoose" xml:space="preserve"><value>Select a protocol above to start analyzing new RX/TX.</value></data>
-  <data name="ProtocolSelectHint" xml:space="preserve"><value>Select a packet to see its summary and values. Expand diagnostics for CRC details and raw HEX.</value></data>
+  <data name="ProtocolSelectHint" xml:space="preserve"><value>Select a packet to inspect it.</value></data>
   <data name="ProtocolSelectionExpired" xml:space="preserve"><value>The selected packet has expired from recent history.</value></data>
   <data name="ProtocolRunning" xml:space="preserve"><value>Analyzing</value></data>
   <data name="ProtocolStatusFormat" xml:space="preserve"><value>{0} · retained {1:N0}/{2:N0} · expired {3:N0} · analysis drops {4:N0} chunks ({5:N0} B)</value></data>
@@ -1114,7 +1020,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ProtocolEmptyTitle" xml:space="preserve"><value>Choose a protocol to start</value></data>
   <data name="ProtocolWaitingTitle" xml:space="preserve"><value>Waiting for packets</value></data>
   <data name="ProtocolEmpty" xml:space="preserve"><value>Select Modbus RTU above to start analyzing new RX/TX.</value></data>
-  <data name="ProtocolWaitingHint" xml:space="preserve"><value>New RX/TX packets appear here. Analysis continues across tabs.</value></data>
+  <data name="ProtocolWaitingHint" xml:space="preserve"><value>Analysis continues across tabs.</value></data>
   <data name="ProtocolError" xml:space="preserve"><value>Analysis error</value></data>
   <data name="ProtocolRetainedFormat" xml:space="preserve"><value>Retained {0:N0} / {1:N0}</value></data>
   <data name="ProtocolCrcValidFormat" xml:space="preserve"><value>CRC OK {0:N0}</value></data>
@@ -1196,9 +1102,6 @@ Review commands and Terminal/HEX mode before running.</value></data>
   </data>
   <data name="FormBridgeTitle.Text" xml:space="preserve">
     <value>Serial bridge</value>
-  </data>
-  <data name="FormBridgeDescription.Text" xml:space="preserve">
-    <value>Raw bytes · Device ↔ paired virtual COM port</value>
   </data>
   <data name="FormBridgeDetails.Header" xml:space="preserve">
     <value>How the bridge works</value>
@@ -1311,8 +1214,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ModbusBuilderCompactNumbers" xml:space="preserve"><value>Decimal or 0x HEX · addresses start at 0</value></data>
   <data name="LogMemoryBudgetLabel.Text" xml:space="preserve"><value>Log MiB</value></data>
   <data name="LogMemoryBudgetInput.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Retained log data budget: 64–2048 MiB, default 256. Applies immediately and is saved with the profile. Rendering and other app memory are additional. The separate 64 Mi character limit still applies.</value></data>
-  <data name="LogMemoryBudgetApply.Text" xml:space="preserve"><value>Now</value></data>
-  <data name="LogMemoryBudgetApply.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Lowering the budget removes the oldest screen logs. Increasing it keeps future history longer; removed logs are not reloaded.</value></data>
+  <data name="LogMemoryBudgetLabel.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Lowering the budget removes the oldest screen logs. Increasing it keeps future history longer; removed logs are not reloaded.</value></data>
 <data name="ModbusMonitorStart" xml:space="preserve"><value>Start automatic reading</value></data>
 <data name="ModbusMonitorStop" xml:space="preserve"><value>Stop reading</value></data>
 <data name="ModbusMonitorReadOnce" xml:space="preserve"><value>Read current values</value></data>
@@ -1335,7 +1237,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
 <data name="ModbusMonitorState" xml:space="preserve"><value>State</value></data>
 <data name="ModbusMonitorUpdated" xml:space="preserve"><value>Last response</value></data>
 <data name="ModbusMonitorTableAddress" xml:space="preserve"><value>Address (base 0)</value></data>
-<data name="ModbusMonitorEmpty" xml:space="preserve"><value>Choose which device values to read. Enter the ID, address and count in Read settings, then choose {0}.</value></data>
+<data name="ModbusMonitorEmpty" xml:space="preserve"><value>Set the device ID, address and count, then choose {0}.</value></data>
 <data name="ModbusMonitorGuide" xml:space="preserve"><value>Usage guide</value></data>
 <data name="ModbusMonitorGuideTitle" xml:space="preserve"><value>Device monitoring &amp; control guide</value></data>
 <data name="ModbusMonitorGuidePurpose" xml:space="preserve"><value>Read temperatures, status and settings from device addresses into the table. Turn on automatic reading to watch them change.</value></data>

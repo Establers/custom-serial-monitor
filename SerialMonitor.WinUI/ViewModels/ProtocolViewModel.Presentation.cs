@@ -31,10 +31,16 @@ public sealed partial class ProtocolViewModel
     public Microsoft.UI.Xaml.Visibility SensorVisibility => IsSensorSelected ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
     public string RoleHelp => SelectedViewIndex switch
     {
-        1 => "통신 모니터링 · 수동 TX·시퀀스 사용 가능 · TX는 PC 송신, RX는 수신한 요청·응답입니다",
-        2 => "장치 직접 시험 · PC가 요청을 보내요 · 같은 버스의 다른 마스터는 중지하세요",
-        4 => "장치 시뮬레이터 · PC가 슬레이브로 응답해요 · 같은 ID의 실제 장치는 분리하세요",
-        _ => "일반 통신 · 수동 TX와 시퀀스를 사용할 수 있어요"
+        1 => "TX는 PC 송신, RX는 수신한 요청·응답입니다. 수동 TX·시퀀스를 함께 쓸 수 있어요.",
+        2 => "PC가 마스터로 장치에 요청을 보냅니다.",
+        4 => "PC가 슬레이브로 요청에 응답합니다.",
+        _ => "수동 TX와 시퀀스를 사용할 수 있어요."
+    };
+    public string RoleWarning => SelectedViewIndex switch
+    {
+        2 => "직접 시험 전 같은 버스의 다른 마스터를 중지하세요.",
+        4 => "응답 시작 전 같은 ID의 실제 장치를 분리하세요.",
+        _ => string.Empty
     };
     // The five objects and labels stay stable after the first binding read.
     // Update availability on the objects without replacing the ItemsSource.
@@ -109,6 +115,7 @@ public sealed partial class ProtocolViewModel
         OnPropertyChanged(nameof(SensorVisibility));
         OnPropertyChanged(nameof(PacketAnalysisVisibility));
         OnPropertyChanged(nameof(RoleHelp));
+        OnPropertyChanged(nameof(RoleWarning));
         OnPropertyChanged(nameof(IsModbusViewSelectionEnabled));
         OnPropertyChanged(nameof(DeviceDefinitionsVisibility));
         EnsureMonitorProductsLoaded();

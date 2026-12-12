@@ -128,11 +128,21 @@ public static partial class StartupHook
                     if (N(contents[i]!, "ActualWidth") > N(panel, "ActualWidth") + 1)
                         Issue($"Tab {i} content exceeds the dock width without a viewport.");
                     CheckControls(contents[i]!, i, panelBounds);
+                    if (P(contents[i]!, "Name") is "SettingsFormScrollViewer" or "LogFormScrollViewer" or "BridgeFormScrollViewer")
+                    {
+                        var form = contents[i]!;
+                        if (N(form, "ViewportWidth") >= 344 && N(form, "ScrollableWidth") > 1)
+                            Issue($"{P(form, "Name")} requires horizontal scrolling above the compact minimum width.");
+                        if (ReferenceEquals(form, Field(window, "LogFormScrollViewer")) && N(form, "ViewportWidth") >= 344)
+                        {
+                            var browse = Field(window, "BrowseLogFolderButton");
+                            if (!Visible(browse) || Bounds(browse).Right > Bounds(form).Right + 1)
+                                Issue("Log folder picker is outside the form after resizing.");
+                        }
+                    }
                     if (ReferenceEquals(contents[i], Field(window, "SettingsFormScrollViewer")))
                     {
                         var settings = contents[i]!;
-                        if (N(settings, "ViewportWidth") >= 344 && N(settings, "ScrollableWidth") > 1)
-                            Issue("Settings requires horizontal scrolling above the compact minimum width.");
                         var labels = Tree(settings).Where(e => e.GetType().Name == "TextBlock" && Visible(e)).ToArray();
                         var baud = labels.First(e => P(e, "Text")?.ToString() == "Baud");
                         var selector = Tree(settings).First(e => e.GetType().Name == "ComboBox" && Visible(e));
@@ -144,11 +154,15 @@ public static partial class StartupHook
                     if (contents[i]!.GetType().Name == "ProtocolView")
                     {
                         var protocol = P(contents[i]!, "DataContext")!;
-                        foreach (var presentation in new[] { 2, 3, 4, 1 })
+                        var warning = Field(contents[i]!, "RoleWarningText");
+                        foreach (var presentation in new[] { 0, 2, 3, 4, 1 })
                         {
                             S(protocol, "SelectedPresentationIndex", presentation);
                             await Settle(panel);
                             CheckControls(contents[i]!, i, panelBounds);
+                            if (Visible(warning) != (presentation is 2 or 3) ||
+                                P(warning, "Text")?.ToString() != P(protocol, "RoleWarning")?.ToString())
+                                Issue($"Incorrect bus warning for protocol selection {presentation}.");
                         }
                     }
                 }

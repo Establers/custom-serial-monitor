@@ -1207,6 +1207,9 @@ public static partial class StartupHook
 
                 if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER")))
                 {
+                    // Detach the previous protocol view before replacing the same model's register rows.
+                    Call(P(Root, "Children")!, "Clear");
+                    await Settle(Root);
                     var mainModel = Field(mainWindow, "_viewModel");
                     var monitor = P(mainModel, "Modbus")!;
                     Call(monitor, "ApplySettings", MonitorSettings());

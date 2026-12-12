@@ -88,9 +88,6 @@
                         </Style>
                     </ListView.ItemContainerStyle>
                 </ListView>
-                <TextBlock Text="GUI를 켜 둔 상태에서&#xA;AI 도구를 연결하세요."
-                           FontSize="11" LineHeight="16" TextWrapping="Wrap" Margin="8,2,4,0"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
             <ComboBox x:Name="CompactNavigation" Grid.Column="1" Visibility="Collapsed" Margin="0,0,0,6"
                       ItemsSource="{Binding Pages}" SelectedIndex="{Binding SelectedPageIndex, Mode=TwoWay}"
@@ -101,17 +98,11 @@
                           HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
                           VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
                 <StackPanel HorizontalAlignment="Stretch">
-                    <TextBlock Text="{Binding PageTitle}" FontSize="13" FontWeight="SemiBold"
+                    <TextBlock Text="{Binding PageTitle}" Visibility="{Binding Visibility, ElementName=WideNavigation}" FontSize="13" FontWeight="SemiBold"
                                TextWrapping="Wrap" Margin="0,0,0,2"
                                AutomationProperties.HeadingLevel="Level1" />
                     <TextBlock Text="{Binding PageDescription}" Style="{StaticResource GuideBody}" Margin="0,0,0,6"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                    <Border Style="{StaticResource GuideCard}" Margin="0,0,0,6" Visibility="{Binding PluginIntroVisibility}">
-                        <HyperlinkButton x:Uid="AgentPluginRepositoryLink" Content="GitHub · Establers/custom-serial-monitor ↗"
-                                         NavigateUri="https://github.com/Establers/custom-serial-monitor"
-                                         FontSize="11" Padding="0,2" HorizontalAlignment="Left" />
-                    </Border>
 
                     <Border Style="{StaticResource GuideCard}" Margin="0,0,0,6" Visibility="{Binding SetupVisibility}">
                         <StackPanel Spacing="4">
@@ -148,6 +139,9 @@
                     <ItemsControl ItemsSource="{Binding Sections}" ItemTemplate="{StaticResource SectionTemplate}" />
 
                     <StackPanel Visibility="{Binding SetupVisibility}" Spacing="2" Margin="0,0,0,6">
+                        <HyperlinkButton x:Uid="AgentPluginRepositoryLink" Visibility="{Binding PluginIntroVisibility}" Content="GitHub · Establers/custom-serial-monitor ↗"
+                                         NavigateUri="https://github.com/Establers/custom-serial-monitor"
+                                         FontSize="11" Padding="0,2" HorizontalAlignment="Left" />
                         <HyperlinkButton Content="선택한 클라이언트의 공식 연결 문서 ↗" NavigateUri="{Binding SourceUri}"
                                          FontSize="11" Padding="0,2" HorizontalAlignment="Left" />
                     </StackPanel>

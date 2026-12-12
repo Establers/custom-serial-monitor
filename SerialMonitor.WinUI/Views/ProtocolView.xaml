@@ -45,18 +45,20 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Padding="6,4,6,6" RowSpacing="5" RowDefinitions="Auto,*,Auto" MinHeight="0" MinWidth="0">
-        <TextBlock Grid.Row="2" Text="{Binding RoleHelp}" FontSize="11" TextWrapping="Wrap" />
+    <Grid Padding="6,4,6,6" RowDefinitions="Auto,*,Auto" MinHeight="0" MinWidth="0">
+        <TextBlock x:Name="RoleWarningText" Grid.Row="2" Text="{Binding RoleWarning}" Margin="0,5,0,0" FontSize="11" TextWrapping="Wrap"
+                   Visibility="{Binding RoleWarning, Converter={StaticResource NonEmptyTextVisibility}}" />
         <Grid x:Name="SensorPanel" Grid.Row="1" Visibility="{Binding SensorVisibility}">
             <views:ModbusSensorView DataContext="{Binding Sensor}" />
         </Grid>
-        <Border Background="{ThemeResource InspectorHeaderBrush}" CornerRadius="4" Padding="6,4">
+        <Border Background="{ThemeResource InspectorHeaderBrush}" CornerRadius="4" Padding="6,4" Margin="0,0,0,5">
             <Grid RowDefinitions="Auto,Auto">
                 <Grid x:Name="ProtocolToolbar" ColumnDefinitions="270,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10">
                     <views:ProtocolViewSelector x:Name="PresentationSelector" ItemsSource="{Binding PresentationOptions}" DisplayMemberPath="Label"
                               SelectedIndex="{Binding SelectedPresentationIndex, Mode=TwoWay}"
                               HorizontalAlignment="Stretch" MinWidth="0" MinHeight="24" Height="24"
                               Padding="5,0,28,0" FontSize="12" AutomationProperties.Name="{Binding ViewSelectionLabel}"
+                              ToolTipService.ToolTip="{Binding RoleHelp}" AutomationProperties.HelpText="{Binding RoleHelp}"
                               Style="{StaticResource CompactComboBoxStyle}" />
                     <TextBlock x:Name="ProtocolWorkspaceHeader" Grid.Column="1" Text="{Binding WorkspaceHeader}" Style="{StaticResource CellText}"
                                ToolTipService.ToolTip="{Binding WorkspaceHeaderHelp}" />
@@ -222,7 +224,8 @@
                                       VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch">
                             <StackPanel Padding="12,8" Spacing="3" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420">
                                 <TextBlock Text="{Binding EmptyTitle}" FontSize="12" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding EmptyLabel}" FontSize="11" TextAlignment="Center" TextWrapping="Wrap"
+                                <TextBlock Text="{Binding EmptyLabel}" Visibility="{Binding EmptyLabel, Converter={StaticResource NonEmptyTextVisibility}}"
+                                           FontSize="11" TextAlignment="Center" TextWrapping="Wrap"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
                         </ScrollViewer>

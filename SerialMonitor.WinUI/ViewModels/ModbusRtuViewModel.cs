@@ -72,7 +72,7 @@ public sealed partial class ModbusRtuViewModel : ViewModelBase
     public string UpdatedLabel => T("Updated", "Last response");
     public string TableAddressLabel => T("TableAddress", "Address (base 0)");
     public string EmptyHelp => NeedsPollingGroup ? P("EmptyGroupsHelp", "Choose a read group above, or add a device ID and address range in Read groups.")
-        : UiText.Format("ModbusMonitorEmpty", "Choose which device values to read. Enter the ID, address and count in Read settings, then choose {0}.", ReadOnceLabel);
+        : UiText.Format("ModbusMonitorEmpty", "Set the device ID, address and count, then choose {0}.", ReadOnceLabel);
     public string WriteLabel => T("Write", "Write to device and verify");
     public string WriteEditorLabel => T("WriteEditor", "Write values…");
     public string WriteAddressLabel => T("WriteAddress", "Write address (base 0)");
