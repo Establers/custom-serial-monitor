@@ -53,3 +53,10 @@ jobs:
         if: matrix.configuration == 'Release'
         shell: powershell
         run: .\scripts\test_agent_plugin.ps1 -CliPath .\SerialMonitor.Cli\bin\Release\net8.0\serialctl.exe
+      - name: Install the local marketplace in Codex and call read-only MCP tools
+        if: matrix.configuration == 'Release'
+        run: |
+          # Pin the host because its app-server MCP API is experimental.
+          npm install --prefix artifacts/codex-host --no-save --ignore-scripts --no-audit --no-fund '@openai/codex@0.177.1'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/test_codex_plugin.mjs artifacts/codex-host/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe

@@ -18,6 +18,13 @@ running GUI.
 | CLI | MCP tool | Relevant arguments |
 | --- | --- | --- |
 | `describe --json` | `serial_get_capabilities` | none |
+| `doctor` | `serial_doctor` | optional `instanceId`, inspect warnings and missing features |
+| `modbus build` | `serial_modbus_build` | `unitId`, `function`, `address`, and `quantity`, `value` or `values` |
+| `modbus decode` | `serial_modbus_decode` | `requestHex`, `responseHex`, optional `localEcho` |
+| `modbus read` | `serial_modbus_read` | read fields above plus `port`, optional `instanceId`, `requestId`, `sessionGeneration`, `durationMs`, `localEcho` |
+| `modbus write` | `serial_modbus_write` | write fields, same targeting and `confirm:true`, FC5/6 require `localEcho` |
+| `live` | `serial_read_live` | `captureId` from activeCaptureId, optional `instanceId`, `offset`, `limit`, `format` (default hex) |
+| `export` | `serial_export_report` | optional `instanceId` and exactly one `captureId` or `runId` |
 | `instances` | `serial_list_instances` | none |
 | `status` | `serial_get_status` | `instanceId` |
 | `mode` | `serial_get_status` | `instanceId`; read status `mode` |
@@ -32,7 +39,7 @@ running GUI.
 | `capture` | `serial_capture_rx` | `instanceId`, `port`, `durationMs`, `previewBytes`, `format` |
 | `captures` | `serial_list_captures` | `instanceId`, optional exact `requestId`, `offset`, `limit` (1..100; default 10) |
 | `read` | `serial_read_capture` | `instanceId`, `captureId`, `offset`, `limit`, `format` |
-| `cancel` | `serial_cancel_capture` | `instanceId` |
+| `cancel` | `serial_cancel_capture` | `instanceId`, original `requestId` to cancel only that operation |
 | `sequence list` | `serial_sequence_list` | `instanceId`, `offset`, `limit` (1..100) |
 | `sequence get` | `serial_sequence_get` | `instanceId`, `name` |
 | `sequence save` | `serial_sequence_save` | `instanceId`, `sequence` definition object, `overwrite` (default false) |
@@ -97,6 +104,7 @@ fall back to their existing endpoint. Do not choose pipe names or send a rejecte
 operation through a different path. Idle stdin and slow peers do not reserve device
 execution, and the ordinary-call limit does not consume the explicit cancel slot.
 
+Use optional `sessionGeneration` from status for send, send_and_capture, capture_rx, sequence_start and live Modbus when supported.
 Recheck `serial_get_status` and `sessionGeneration` after a reconnect. Queued
 capture/sequence TX is bound internally to the original serial session and cannot
 move to a replacement session just because its COM name is the same. Do not add
@@ -130,14 +138,10 @@ startup/activity or reconnect. See the CLI reference's GUI mode section for deta
 For sequence definitions, limits, result fields and exact-match semantics, read the
 CLI reference's sequence section. MCP `serial_sequence_save` takes the actual JSON
 object in `sequence`, not a file path/string. Its schema describes each step and
-optional `{kind:"text"|"hex",value:...}` expectation. It uses the existing
-lowercase TX schema and does not accept GUI
-PascalCase `FormatVersion` import files, RX Check fields, or `??` in HEX expectations.
-Get/start rejects enabled GUI RX Check/legacy ResponseCheck with
-`unsupported_sequence_feature`; save also rejects overwriting definitions containing
-them. Do not remove conditions or transmit their patterns. To author GUI RX checks,
-create a separate v3 import file with RX `CommandText:""` and `RxPattern`, using the
-CLI reference's GUI authoring rules, and have the user import it in the GUI.
+optional `{kind:"text"|"hex",value:...}` expectation. When both endpoints advertise sequence-rx-check, use
+lowercase `kind:"rxCheck"` and `rxPattern` for receive-only steps as described in
+the CLI reference. Never transmit a pattern as a command. Keep PascalCase
+GUI v3 import files separate. Older endpoints can reject RX steps.
 Registration changes the GUI's shared profile/list without TX.
 `serial_sequence_start` accepts a background run
 promptly, so the ordinary 90-second MCP call limit does not cap the whole run.

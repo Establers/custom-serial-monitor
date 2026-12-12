@@ -121,13 +121,18 @@ public sealed partial class MainViewModel
             : _currentSerialSettings;
         var effectiveBaudRate = _serialService.IsConnected && _serialService.AppliedBaudRate > 0
             ? _serialService.AppliedBaudRate : settings.BaudRate;
+        var busyReason = IsModbusBusy ? "modbus" : IsSequenceRunning ? "sequence" :
+            IsBridgeStarting ? "bridge_starting" : IsBridgeActive ? "bridge" :
+            IsAutoReconnectRunning ? "reconnect" : IsAutomationBusy ? "automation" :
+            IsTerminalDirectInputEnabled ? "direct_input" : _activeGuiSends > 0 ? "manual_tx" :
+            _isProfileSaveActive ? "profile_save" : _serialConfigurationBusy ? "configuration" :
+            _serialControlLineBusy ? "control_line" : IsBusy ? "gui" : null;
         return new(_serialService.IsConnected, settings.PortName, effectiveBaudRate,
             _serialService.ReceiveSessionGeneration, _currentSerialSettings.Encoding.ToString(),
-            CaptureConnectionSnapshot.SerialErrorCount, IsBusy || IsModbusBusy || IsSequenceRunning || IsBridgeActive || IsBridgeStarting ||
-            IsAutoReconnectRunning || IsAutomationBusy || IsTerminalDirectInputEnabled ||
-            _activeGuiSends > 0 || _isProfileSaveActive, _serialService.LastError,
+            CaptureConnectionSnapshot.SerialErrorCount, busyReason is not null, _serialService.LastError,
             settings.DataBits, settings.Parity.ToString(), settings.StopBits.ToString(), settings.Handshake.ToString(),
-            SelectedRxDisplayMode == RxDisplayMode.Hex ? "hex" : "terminal", HexGroupTimeoutMs);
+            SelectedRxDisplayMode == RxDisplayMode.Hex ? "hex" : "terminal", HexGroupTimeoutMs, busyReason,
+            typeof(MainViewModel).Assembly.GetName().Version?.ToString(3), AutomationContract.Version, AutomationContract.Features);
     }
 
     private void SetAutomationStatus(string text)

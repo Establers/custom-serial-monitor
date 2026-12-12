@@ -149,7 +149,7 @@ TX 시각은 호스트 송신 시작, RX 시각은 원본 수신 조각을 받�
 
 실행당 RX 1GiB / 메타데이터 256MiB를 넘거나 저장이 실패하면 오류를 표시하고 다음 TX를 중단합니다. 보관 목표는 최근 100개 / 합계 4GiB이며 실행·조회 중인 이력은 보호합니다. 비정상 종료한 실행은 `interrupted`로 표시합니다.
 
-**CLI/MCP 호환:** 자동화는 기존대로 반복을 포함한 수집·대기 합계가 600,000ms 이하여야 합니다. GUI 단계별 2시간 제한은 GUI 실행에 적용됩니다. 현재 자동화 API로 표현할 수 없는 활성 RX Check 또는 이전 ResponseCheck의 조회·실행과 해당 정의 덮어쓰기는 `unsupported_sequence_feature`로 거부합니다. RX 패턴을 명령으로 전송하거나 조건을 지우지 않습니다. 새 단계는 GUI / 버전 3 JSON으로 관리하고 CLI/MCP 결과는 기존 capture API로 확인합니다. RX 룰에서 시퀀스를 시작하는 기능과는 별개이며 실행 중 새 트리거는 무시됩니다.
+CLI/MCP에서 `sequence-rx-check`를 지원하면 [자동화 RX Check](automation-rx-check.md)로 등록·조회·실행할 수 있습니다. 자동화는 반복을 포함한 수집·대기 합계가 600,000ms 이하여야 합니다. GUI의 단계별 2시간 제한은 GUI 실행에 적용됩니다. 비활성 단계·메모 등 자동화로 보존할 수 없는 정보가 있으면 다른 이름으로 저장하세요. RX 패턴을 TX 명령으로 바꾸지 마세요.
 
 ### GUI 편집과 단계 실행
 
@@ -263,10 +263,9 @@ TX만 있으면 FormatVersion:1, RX Check가 있으면 FormatVersion:3을 사용
 활성 TX 모드, 없으면 메인 모드를 따릅니다. 문자 패턴은 대소문자·공백이 유효한 리터럴,
 HEX의 ??는 한 바이트 와일드카드이며 적어도 한 고정 바이트가 필요합니다.
 새 파일에 이전 ResponseCheck나 TimeoutMs를 넣지 마세요.
-CLI/MCP 실행용은 TX만 있는 버전 1과 기존 CaptureMs/Expect를 사용하세요. 두 필드는
-GUI RX Check를 켜지 않습니다. 현재 CLI/MCP는 RX Check와 HEX 기대값의 ??를 지원하지
-않으므로 이를 등록·실행했다고 안내하지 마세요. 이 GUI PascalCase JSON을 소문자
-CLI/MCP 등록 API에 직접 넣지 마세요. 직접 등록이 목적이면 별도 자동화 규격을 확인하세요.
+CLI/MCP 등록에는 별도 소문자 스키마를 사용합니다. sequence-rx-check 지원 시 수신 단계는
+kind: "rxCheck"와 rxPattern으로 등록합니다. TX의 CaptureMs/Expect는 그대로 유지하고
+HEX Expect에 ??를 사용하지 마세요. GUI PascalCase 파일을 CLI/MCP에 직접 넣지 마세요.
 섞인 printf 때문에 불일치만으로 제품 실패를 판정하지 마세요. 분기 등 지원하지 않는
 요구는 임의 필드로 만들지 마세요.
 코드 블록이나 JSON 주석 없이, UTF-8로 저장 가능한 표준 JSON 하나를 출력해 주세요.

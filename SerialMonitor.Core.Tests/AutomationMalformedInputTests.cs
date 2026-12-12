@@ -65,7 +65,7 @@ public sealed class AutomationMalformedInputTests
                 case "serial_configure": Set("baudRate", 115200); break;
                 case "serial_set_mode": Set("mode", "terminal"); break;
                 case "serial_send": case "serial_send_and_capture": Set("command", "status"); break;
-                case "serial_read_capture": Set("captureId", new string('a', 32)); break;
+                case "serial_read_capture": case "serial_read_live": Set("captureId", new string('a', 32)); break;
                 case "serial_sequence_get": case "serial_sequence_delete": case "serial_sequence_start": Set("name", "test"); break;
                 case "serial_sequence_cancel": Set("runId", new string('a', 32)); break;
                 case "serial_sequence_save":
@@ -97,7 +97,9 @@ public sealed class AutomationMalformedInputTests
                 var invalid = type switch
                 {
                     "string" => new[] { "null", "0", "false", "[]", "{}" },
+                    "integer" when field.Name == "sessionGeneration" => ["null", "false", "\"1\"", "[]", "{}", "1.5", "0", "-1", "1e100"],
                     "integer" => ["null", "true", "\"1\"", "[]", "{}", "1.5", "2147483648", "1e100"],
+                    "array" => ["null", "0", "\"text\"", "{}", "true", "[null]"],
                     "boolean" => ["null", "0", "\"true\"", "[]", "{}"],
                     "object" => ["null", "0", "\"text\"", "[]", "true"],
                     _ => throw new InvalidOperationException("Unhandled advertised property type: " + type)

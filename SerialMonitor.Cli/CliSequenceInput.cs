@@ -19,7 +19,7 @@ public static class CliSequenceInput
             "list" => new[] { "instance", "offset", "limit" },
             "get" or "delete" => ["name", "instance"],
             "save" => ["file", "overwrite", "instance"],
-            "run" => ["name", "port", "instance"],
+            "run" => ["name", "port", "instance", "generation"],
             "status" => ["run", "instance"],
             "cancel" => ["run", "instance"],
             _ => throw new ArgumentException("Unknown sequence command: " + command)
@@ -52,6 +52,7 @@ public static class CliSequenceInput
         if (command == "cancel") arguments["runId"] = Required("run");
         if (command == "status" && flags.TryGetValue("run", out var run)) arguments["runId"] = run;
         if (flags.TryGetValue("port", out var port)) arguments["port"] = port;
+        if (flags.TryGetValue("generation", out var generation)) arguments["sessionGeneration"] = long.Parse(generation);
         if (command == "save")
         {
             if (flags.TryGetValue("overwrite", out var overwrite))

@@ -13,6 +13,65 @@ Named Pipe로 실행 중인 GUI에 요청하며 COM 포트를 별도로 열지 �
 `instanceId:null`은 유효하지 않으며 MCP 시작 시 지정한 대상을 해제하지 않습니다.
 `--`로 시작하는 명령 문자열은 `--text=VALUE` 또는 `--text-file`로 전달합니다.
 
+## 자동화 진단과 실행 결과
+
+새 기능은 CLI의 `describe`와 GUI의 `status.supportedFeatures`에서 확인합니다. 같은 버전의
+개발 빌드라도 지원 기능이 다를 수 있습니다. [Modbus RTU 요청 생성·검증과 장치 읽기·쓰기](automation-modbus.md),
+[RX Check 시퀀스](automation-rx-check.md)는 각각 `modbus-rtu`, `sequence-rx-check`가 필요합니다.
+
+```powershell
+$cli = '.\tools\serialctl.exe'
+& $cli doctor
+& $cli instances
+& $cli doctor --instance INSTANCE_ID
+& $cli status --instance INSTANCE_ID
+& $cli modbus build --unit 1 --function 3 --address 0 --quantity 2
+```
+
+`doctor`와 MCP `serial_doctor`는 장치로 전송하지 않습니다. `cliPath`와 `resolution`은 실행 파일과 선택 경로,
+`gui`는 선택한 GUI의 상태입니다. 플러그인 런처로 연결했다면 플러그인 버전과 함께 제공한 스킬 버전도
+표시합니다. GUI가 없거나 여러 개이고 대상을 생략한 경우에도 진단은 성공하므로 `warnings`,
+`missingFeatures`, `compatible`을 확인하세요. `busyReason`에는 사용 중일 때만 `modbus`, `automation`,
+`sequence`, `bridge`, `reconnect`, `direct_input` 등의 이유가 표시됩니다.
+
+연결 후 `status`에서 확인한 `sessionGeneration`을 `--generation`으로 지정하면 같은 포트에 재연결된
+경우에도 이전 세대의 요청은 `session_mismatch`로 중단됩니다. `send`, `request`, `capture`,
+`sequence run`, `modbus read`와 `modbus write`에서 사용할 수 있습니다. MCP 필드는 `sessionGeneration`입니다.
+재연결 후에는 상태와 장치 정보를 다시 확인하세요.
+
+### 실행 중인 캡처 읽기와 취소
+
+한 요청마다 고유한 `requestId`를 붙이세요. 다음 예는 송신 없이 새 RX를 수집합니다.
+인스턴스·포트·세대와 두 번째 창의 ID를 실제 값으로 바꾸세요.
+
+```powershell
+# 첫 번째 창
+$requestId = [guid]::NewGuid().ToString('N')
+$requestId
+.\tools\serialctl.exe capture --instance INSTANCE_ID --port COM7 --generation 3 --request-id $requestId --duration-ms 30000
+
+# 두 번째 창
+.\tools\serialctl.exe captures --instance INSTANCE_ID --request-id REQUEST_ID
+.\tools\serialctl.exe live --instance INSTANCE_ID --capture ACTIVE_CAPTURE_ID --format hex --offset 0 --limit 4096
+.\tools\serialctl.exe cancel --instance INSTANCE_ID --request-id REQUEST_ID
+.\tools\serialctl.exe export --instance INSTANCE_ID --capture CAPTURE_ID --out capture.json
+.\tools\serialctl.exe export --instance INSTANCE_ID --run RUN_ID --out sequence.json
+```
+
+- `captures`의 `captureInProgress`는 지정한 요청 ID에만 해당합니다. ID를 생략하면 전체에서
+  진행 중인 `activeRequestId`와 `activeCaptureId`를 확인할 수 있습니다. 준비 중에는 일부 ID가 없을 수 있습니다.
+- `live`는 기본 HEX, 선택적으로 `--format text`를 사용합니다. 같은 형식으로 `page.nextOffset`을 이어서 읽습니다.
+  실행 중에는 `hasMore=false`여도 이후에 데이터가 더 들어올 수 있습니다. `capture_pending`이면 같은 ID와
+  위치로 조회만 다시 하세요. 저장 후에도 같은 ID로 마지막 페이지까지 읽고 최종 `read`에서 누락 여부를 확인하세요.
+- `cancel --request-id`는 ID가 다르면 `canceled:false`를 반환합니다. ID 없는 기존 `cancel`은
+  다른 작업의 캡처까지 중지할 수 있습니다. 시퀀스 중지는 전용 `sequence cancel --run`을 사용하세요.
+- `export`는 완료·실패·취소된 캡처나 시퀀스의 요약, 단계별 결과와 원본 파일 경로를 JSON으로 제공합니다.
+  `--out`은 새 파일만 만듭니다. 생략하면 표준 출력으로 반환합니다. 원본 RX 파일은 포함되지 않으므로
+  별도로 보관하세요. 보고서에는 명령과 로컬 경로가 포함될 수 있습니다. MCP는 결과 객체만 반환합니다.
+- `serialctl mcp --read-only`는 상태·저장 결과·진행 중 RX 조회 및 오프라인 분석 도구만 노출합니다.
+  연결, 설정, 송신, 새 수집, 취소, 저장, 실제 Modbus 읽기·쓰기는 허용하지 않습니다.
+  이 제한은 해당 MCP 서버 세션에만 적용됩니다.
+
 ## 시작하기
 
 프로그램 v1.6.0 이상에서는 `serialctl describe --json` 또는 플러그인의
@@ -315,12 +374,11 @@ UTF-8 JSON 파일에 아래처럼 한 시퀀스를 작성합니다. `status`와 
 TX 전용 시퀀스도 이름으로 CLI/MCP에서 조회·실행할 수 있습니다. `sequence get`의 JSON 응답을
 다시 등록하려면 응답의 `data` 객체만 파일에 저장하고, `success` 등 응답 전체를 넣지 마세요.
 
-**새 GUI RX Check와 자동화의 구분:** 현재 CLI/MCP의 소문자 `steps`는 기존 TX와
-`captureMs`/`expect`만 표현합니다. `expect.hex`는 고정 바이트 리터럴이므로 `??`는
-허용하지 않습니다. 활성 RX Check 또는 이전 ResponseCheck가 있는 정의의 조회·실행과
-해당 단계가 있는 정의의 덮어쓰기는 `unsupported_sequence_feature`로 거부합니다.
-비활성 RX Check는 실행 정의에서 제외되지만 저장한 전체 정의에는 남습니다.
-조건을 없애거나 RX 패턴을 `command`로 바꿔 재등록하지 마세요.
+소문자 `steps`에는 TX와 [수신 전용 RX Check](automation-rx-check.md)를 함께 넣을 수 있습니다.
+RX는 `kind: "rxCheck"`와 `rxPattern`을 사용합니다. HEX의 `??`는 RX 패턴에만 사용할 수 있고
+TX의 `expect`에는 고정 바이트만 허용합니다. 비활성 단계는 실행에서 제외됩니다.
+기존 조건이나 GUI 전용 정보가 손실될 수 있는 덮어쓰기는 거부됩니다.
+검사 조건을 없애거나 RX 패턴을 `command`로 바꿔 재등록하지 마세요.
 
 AI로 GUI 응답 검사 시퀀스를 작성하려면 별도 불러오기 JSON을 만드세요. `FormatVersion:3`,
 `Kind:Tx` / `RxCheck`를 사용하고 RX 단계에는 빈 `CommandText`와 별도 `RxPattern`을
@@ -507,13 +565,19 @@ CLI/MCP의 디스크 캡처 메타데이터는 ID·경로·기본값을 복원�
 | `serial_send_and_capture` | 전송하고 지정 시간의 전체 RX 수집 |
 | `serial_capture_rx` | 전송 없이 추가 RX 수집 |
 | `serial_read_capture` | 저장된 RX 페이지 조회 |
-| `serial_cancel_capture` | 현재 수집 중지 |
+| `serial_cancel_capture` | `requestId`가 일치하는 수집 중지. 생략하면 현재 수집 중지 |
+| `serial_doctor` | CLI 경로·GUI 버전·플러그인 및 지원 기능 진단 |
+| `serial_get_control_lines`, `serial_set_control_line` | 제어선 조회·변경 |
+| `serial_list_captures`, `serial_read_live` | 수집 목록 및 진행 중인 RX 조회 |
+| `serial_export_report` | `captureId` 또는 `runId` 하나로 JSON 보고서 조회 |
+| `serial_modbus_build`, `serial_modbus_decode` | 장치 접속 없이 요청 생성·응답 검증 |
+| `serial_modbus_read`, `serial_modbus_write` | GUI 연결에서 RTU 읽기·쓰기 |
 | `serial_sequence_list`, `serial_sequence_get` | 공유 시퀀스 메타데이터 페이지·정의 조회 |
 | `serial_sequence_save`, `serial_sequence_delete` | 시퀀스 등록·교체·삭제 후 프로필 저장 |
 | `serial_sequence_start` | 시퀀스 백그라운드 실행 접수, `runId` 반환 |
 | `serial_sequence_status`, `serial_sequence_cancel` | 실행 상태 조회·지정한 `runId` 중지 |
 
-`serial_get_capabilities`와 `serial_list_instances` 이외에는 선택적으로 `instanceId`를 지정합니다. send/capture에는
+오프라인 도구와 `serial_get_capabilities`, `serial_list_instances` 이외에는 선택적으로 `instanceId`를 지정합니다. send/capture에는
 기대 연결을 검증하는 `port`도 지정할 수 있습니다. 그 외 인자는 도구의 JSON Schema에
 설명됩니다. 명령 목록은 GUI의 저장 명령에서 가져옵니다. 다른 명령은 제품 명령 문서를 AI에
 제공해야 합니다. 서버 자체가 제품 명령을 자동 발견하거나 자체 LLM을 실행하지는 않습니다.

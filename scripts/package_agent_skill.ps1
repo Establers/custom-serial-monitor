@@ -12,7 +12,8 @@ if (@($skillEntries | Where-Object { $_.Attributes -band [IO.FileAttributes]::Re
 }
 
 # Package source files only. Machine-specific settings are created by the receiver's installer.
-$files = @('LICENSE', 'docs\agent_skills.md', 'docs\ai_control.md', 'skills\Install-Skill.ps1',
+$files = @('LICENSE', 'docs\agent_skills.md', 'docs\ai_control.md', 'docs\automation-modbus.md',
+    'docs\automation-rx-check.md', 'skills\Install-Skill.ps1',
     'skills\SkillInstall.Common.ps1')
 $files += @($skillEntries | Where-Object {
     -not $_.PSIsContainer -and $_.Name -notin @('serial-monitor.local.json', '.serial-monitor-skill.json')

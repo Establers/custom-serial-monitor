@@ -235,6 +235,8 @@ $requiredAssets = @(
     "docs\sequence_authoring.md",
     "docs\sequence_examples.json",
     "docs\ai_control.md",
+    "docs\automation-modbus.md",
+    "docs\automation-rx-check.md",
     "docs\agent_skills.md",
     "docs\agent_plugins.md",
     "agent-plugin\.claude-plugin\marketplace.json",
@@ -302,8 +304,8 @@ AI sequence authoring
 - docs\sequence_examples.json is one importable sequence. Each JSON file contains one sequence.
 - Use Sequence options > Load JSON files to select multiple files; Export shares the selected sequence with its _manual.
 - Invalid formats or duplicate names cancel the entire import. Limit: 100 files, 10000 total steps, 16 MiB total (2 MiB/file).
-- GUI RX Check steps inspect literal text or HEX patterns for the whole configured window and save paged results with raw RX. TX OK does not verify device receipt or execution.
-- CLI/MCP keeps its existing TX-only CaptureMs/Expect contract and rejects GUI RX Check steps. Branching and response-driven retries are not supported.
+- GUI RX Check steps inspect text or HEX patterns and save paged results with raw RX. TX OK does not verify device receipt or execution.
+- CLI/MCP supports receive-only RX Check steps and fixed TX capture windows. See docs\automation-rx-check.md for the automation JSON format and limits.
 
 AI device control
 -----------------
@@ -313,7 +315,8 @@ AI device control
 - SerialMonitorPlugin.zip is the standalone plugin marketplace download; Git updates use Establers/custom-serial-monitor.
 - App setup never installs plugins into AI clients or changes their permissions/settings.
 - SerialMonitorSkills.zip remains available only for legacy standalone skill installation.
-- tools\serialctl.exe controls this running GUI and collects actual RX; the GUI owns the COM port.
+- Run tools\serialctl.exe doctor to check the selected GUI and supported features. The GUI owns the COM port.
+- See docs\automation-modbus.md for offline RTU frame checks and connected reads and writes. Review the device, address and values before confirming a write.
 - The plugin supplies the shared skill and local MCP launcher. Use the app Plugin tab for setup and updates.
 - CLI fallback and advanced manual MCP setup remain documented in docs\ai_control.md.
 

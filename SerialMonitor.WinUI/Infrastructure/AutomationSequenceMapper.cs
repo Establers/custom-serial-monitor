@@ -11,12 +11,47 @@ internal static class AutomationSequenceMapper
 {
     public static AutomationSequenceDefinition Snapshot(CommandSequence sequence, TxSendMode mode, TxLineEndingMode ending)
     {
-        if (sequence.Steps.Any(step => step.IsEnabled && (step.Kind == CommandSequenceStepKind.RxCheck || step.ResponseCheck is not null)))
-            throw new AutomationException("unsupported_sequence_feature", "This sequence contains GUI RX Check / ResponseCheck steps. Run it in the GUI; the legacy CLI/MCP contract cannot execute it safely.");
-        return new(sequence.Name, sequence.RepeatCount, sequence.Steps.Where(step => step.IsEnabled).Select(step => new AutomationSequenceStep(
-            step.Name, step.CommandText, (step.TxMode ?? mode) == TxSendMode.Hex ? "hex" : "text",
-            (step.LineEndingMode ?? ending).ToString().ToLowerInvariant(), step.CaptureMs, step.DelayAfterMs,
-            step.Expect)).ToArray());
+        var previous = mode;
+        var steps = new List<AutomationSequenceStep>();
+        foreach (var step in sequence.Steps.Where(step => step.IsEnabled))
+        {
+            EnsureSupported(step);
+            if (step.Kind == CommandSequenceStepKind.RxCheck)
+            {
+                steps.Add(AutomationSequenceStep.RxCheck(step.Name, step.CommandText,
+                    (step.TxMode ?? previous) == TxSendMode.Hex ? "hex" : "text", step.DelayAfterMs, step.DelayAfterMatchMs));
+                continue;
+            }
+            previous = step.TxMode ?? mode;
+            steps.Add(new(step.Name, step.CommandText, previous == TxSendMode.Hex ? "hex" : "text",
+                (step.LineEndingMode ?? ending).ToString().ToLowerInvariant(), step.CaptureMs, step.DelayAfterMs, step.Expect));
+        }
+        return new(sequence.Name, sequence.RepeatCount, steps.ToArray());
+    }
+
+    private static void EnsureSupported(CommandSequenceStep step)
+    {
+        if (!Enum.IsDefined(step.Kind) || step.ResponseCheck is not null ||
+            step.TxMode is { } mode && !Enum.IsDefined(mode) ||
+            step.LineEndingMode is { } ending && !Enum.IsDefined(ending) ||
+            step.Kind == CommandSequenceStepKind.Tx && step.DelayAfterMatchMs.HasValue ||
+            step.Kind == CommandSequenceStepKind.RxCheck && step.Expect is not null)
+            throw new AutomationException("unsupported_sequence_feature", "Unsupported step settings or attached ResponseCheck. Review the sequence in the GUI.");
+    }
+
+    public static void EnsureCanOverwrite(CommandSequence existing, AutomationSequenceDefinition replacement)
+    {
+        // A snapshot omits disabled rows and GUI annotations. An older client
+        // also cannot express RX checks. Never erase them on a round trip.
+        foreach (var step in existing.Steps)
+        {
+            EnsureSupported(step);
+            if (!step.IsEnabled || !string.IsNullOrEmpty(step.Comment) ||
+                step.Kind == CommandSequenceStepKind.RxCheck && step.CaptureMs != 2000)
+                throw new AutomationException("unsupported_sequence_feature", "The existing sequence contains GUI-only metadata. Edit it in the GUI or save under another name.");
+        }
+        if (existing.Steps.Count(step => step.Kind == CommandSequenceStepKind.RxCheck) > replacement.Steps.Count(step => step.IsRxCheck))
+            throw new AutomationException("unsupported_sequence_feature", "This replacement would remove RX Check steps. Edit it in the GUI or save under another name.");
     }
 
     public static CommandSequence Create(AutomationSequenceDefinition definition) => new()
@@ -26,11 +61,13 @@ internal static class AutomationSequenceMapper
         Steps = new ObservableCollection<CommandSequenceStep>(definition.Steps.Select((step, index) => new CommandSequenceStep
         {
             Name = step.Name,
-            CommandText = step.Command,
-            TxMode = step.TxMode == "hex" ? TxSendMode.Hex : TxSendMode.Terminal,
+            Kind = step.IsRxCheck ? CommandSequenceStepKind.RxCheck : CommandSequenceStepKind.Tx,
+            CommandText = step.IsRxCheck ? step.RxPattern! : step.Command!,
+            TxMode = step.TxMode switch { "hex" => TxSendMode.Hex, "text" => TxSendMode.Terminal, _ => null },
             LineEndingMode = Enum.Parse<TxLineEndingMode>(step.LineEnding, ignoreCase: true),
-            CaptureMs = step.CaptureMs,
+            CaptureMs = step.IsRxCheck ? 2000 : step.CaptureMs,
             DelayAfterMs = step.DelayAfterMs,
+            DelayAfterMatchMs = step.DelayAfterMatchMs,
             Expect = step.Expect,
             StepNumber = index + 1
         }))

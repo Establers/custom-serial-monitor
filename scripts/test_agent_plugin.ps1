@@ -21,6 +21,9 @@ function Run-Launcher([string]$Root, [string]$Executable, [string]$Mode, [string
     }
     $arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $launcher +
         '" -CliPath "' + $Executable + '" -Mode ' + $Mode
+    if (!$Executable) {
+        $arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $launcher + '" -Mode ' + $Mode
+    }
     $start = [Diagnostics.ProcessStartInfo]::new($powershell, $arguments)
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
@@ -29,6 +32,8 @@ function Run-Launcher([string]$Root, [string]$Executable, [string]$Mode, [string
     $start.RedirectStandardError = $true
     $start.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
     $start.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+    $start.EnvironmentVariables['LOCALAPPDATA'] = $scratch
+    $start.EnvironmentVariables.Remove('SERIAL_MONITOR_CLI')
     foreach ($name in $Environment.Keys) { $start.EnvironmentVariables[$name] = $Environment[$name] }
     # .NET Framework takes redirected stdin's encoding from Console.InputEncoding
     # during Start; ProcessStartInfo.StandardInputEncoding is unavailable on PS5.
@@ -85,7 +90,7 @@ Assert-True (Test-Path -LiteralPath $package.ChecksumPath -PathType Leaf) 'Plugi
 $archive = [IO.Compression.ZipFile]::OpenRead($package.ZipPath)
 try {
     $entries = @($archive.Entries | ForEach-Object FullName)
-    foreach ($required in @('.agents/plugins/marketplace.json', '.claude-plugin/marketplace.json', 'README.md', 'LICENSE', 'docs/agent_plugins.md', 'docs/ai_control.md',
+    foreach ($required in @('.agents/plugins/marketplace.json', '.claude-plugin/marketplace.json', 'README.md', 'LICENSE', 'docs/agent_plugins.md', 'docs/ai_control.md', 'docs/automation-modbus.md', 'docs/automation-rx-check.md',
         'plugins/serial-monitor/plugin.json', 'plugins/serial-monitor/mcp.json', 'plugins/serial-monitor/.mcp.json',
         'plugins/serial-monitor/.claude-plugin/plugin.json', 'plugins/serial-monitor/.codex-plugin/plugin.json',
         'plugins/serial-monitor/scripts/Start-SerialMonitorMcp.ps1',
@@ -334,6 +339,30 @@ $capabilityResponse = @($responses | Where-Object id -eq 4)[0].result
 Assert-True (-not $capabilityResponse.isError) 'Read-only capability discovery failed through MCP.'
 $passed++
 
+# Exercise the per-user pin and the read-only flag without touching the real profile.
+$localSettings = Join-Path $scratch 'test-home'
+$automationDir = Join-Path $localSettings 'SerialMonitor\automation'
+New-Item -ItemType Directory -Force -Path $automationDir | Out-Null
+$configFile = Join-Path $automationDir 'plugin-settings.json'
+[IO.File]::WriteAllText($configFile, (@{ cliPath = $CliPath; readOnly = $true } | ConvertTo-Json))
+$settingsEnv = @{ LOCALAPPDATA = $localSettings }
+$result = Run-Launcher $pluginRoot '' 'doctor' '' $settingsEnv
+Assert-True ($result.ExitCode -eq 0) ('Pinned CLI diagnosis failed: ' + $result.Error)
+$diagnosis = ($result.Output | ConvertFrom-Json).data
+Assert-True ($diagnosis.resolution -eq 'plugin-settings' -and $diagnosis.cliPath -eq $CliPath -and
+    $diagnosis.cliToolCount -eq $tools.Count -and $diagnosis.missingFeatures.Count -eq 0 -and
+    $diagnosis.skillVersion -eq $manifest.version -and $diagnosis.readOnly -and !$diagnosis.updateRecommended) 'Incorrect plugin diagnosis.'
+$passed++
+$result = Run-Launcher $pluginRoot '' 'mcp' $inputText $settingsEnv
+Assert-True ($result.ExitCode -eq 0 -and !$result.Error) ('Inspection launch failed: ' + $result.Error)
+$restricted = @($result.Output -split '\r?\n' | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object id -eq 3)[0].result.tools
+Assert-True ('serial_modbus_build' -in $restricted.name -and 'serial_modbus_read' -notin $restricted.name -and
+    'serial_send' -notin $restricted.name -and 'serial_capture_rx' -notin $restricted.name) 'Unexpected tools in inspection mode.'
+$passed++
+$result = Run-Launcher $pluginRoot $mockCli 'mcp' '' @{ LOCALAPPDATA = $localSettings; SERIAL_MONITOR_TEST_METADATA = $goodJson }
+Assert-True ($result.ExitCode -ne 0 -and !$result.Output -and $result.Error.Contains('read-only MCP')) 'An old CLI downgraded inspection mode.'
+$passed++
+
 # Real clients keep stdin open between requests. An EOF-only fixture cannot
 # detect a buffered stdin pipe that deadlocks the initialize handshake.
 $launcher = Join-Path $pluginRoot 'scripts\Start-SerialMonitorMcp.ps1'
@@ -392,7 +421,7 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'SerialMonitor.WinUI\Assets\FunBackg
     -Destination (Join-Path $payload 'Assets\FunBackgrounds\default_cute_bg.jpg')
 Copy-Item -LiteralPath $package.StageDirectory -Destination (Join-Path $payload 'agent-plugin') -Recurse
 New-Item -ItemType Directory -Force -Path (Join-Path $payload 'docs') | Out-Null
-foreach ($guide in @('agent_plugins.md', 'ai_control.md')) {
+foreach ($guide in @('agent_plugins.md', 'ai_control.md', 'automation-modbus.md', 'automation-rx-check.md')) {
     Copy-Item -LiteralPath (Join-Path $repoRoot ('docs\' + $guide)) -Destination (Join-Path $payload ('docs\' + $guide))
 }
 Copy-Item -LiteralPath (Split-Path -Parent $CliPath) -Destination (Join-Path $payload 'tools') -Recurse

@@ -34,8 +34,12 @@ public sealed class ResponseCheckCompatibilityTests
         Assert.Equal(CommandSequenceStepKind.RxCheck, copy.Steps[1].Kind);
         Assert.Equal("AA 55 ?? 00", copy.Steps[1].CommandText);
         Assert.Equal(1234, copy.Steps[1].DelayAfterMs);
-        var error = Assert.Throws<AutomationException>(() => AutomationSequenceMapper.Snapshot(copy, TxSendMode.Hex, TxLineEndingMode.Crlf));
+        var error = Assert.Throws<AutomationException>(() => AutomationSequenceMapper.Snapshot(sequence, TxSendMode.Hex, TxLineEndingMode.Crlf));
         Assert.Equal("unsupported_sequence_feature", error.Code);
+        var rx = AutomationSequenceMapper.Snapshot(copy, TxSendMode.Hex, TxLineEndingMode.Crlf).Steps[1];
+        Assert.True(rx.IsRxCheck);
+        Assert.Equal("AA 55 ?? 00", rx.RxPattern);
+        Assert.Equal(1234, rx.DelayAfterMs);
         copy.Steps[0].IsEnabled = false; copy.Steps[1].IsEnabled = false;
         Assert.Empty(AutomationSequenceMapper.Snapshot(copy, TxSendMode.Hex, TxLineEndingMode.None).Steps);
     }

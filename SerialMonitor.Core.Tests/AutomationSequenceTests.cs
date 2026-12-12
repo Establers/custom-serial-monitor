@@ -13,6 +13,140 @@ public sealed class AutomationSequenceTests : IDisposable
     private static AutomationSequenceDefinition Definition(params AutomationSequenceStep[] steps) => new("test", 1, steps);
 
     [Fact]
+    public void RxInputDoesNotSerializeTransmitFieldsOrChangeLegacyTxShape()
+    {
+        var definition = AutomationSequenceValidation.Parse(JsonSerializer.Deserialize<JsonElement>("""
+            {"name":"example","repeatCount":1,"steps":[{"command":"query"},
+             {"kind":"rxCheck","rxPattern":" STATUS ","delayAfterMatchMs":0}]}
+            """));
+        var wire = Args(definition).GetProperty("steps");
+        Assert.False(wire[0].TryGetProperty("kind", out _));
+        Assert.Equal(2000, wire[0].GetProperty("captureMs").GetInt32());
+        Assert.Equal("rxCheck", wire[1].String("kind"));
+        Assert.Equal(" STATUS ", wire[1].String("rxPattern"));
+        foreach (var field in new[] { "command", "captureMs", "expect", "lineEnding", "txMode" })
+            Assert.False(wire[1].TryGetProperty(field, out _));
+        Assert.Equal(definition.Steps, AutomationSequenceValidation.Parse(Args(definition)).Steps);
+    }
+
+    [Theory]
+    [InlineData("""{"kind":"RxCheck","rxPattern":"x"}""")]
+    [InlineData("""{"kind":"rxCheck","rxPattern":"x","command":"x"}""")]
+    [InlineData("""{"kind":"rxCheck","rxPattern":"x","captureMs":0}""")]
+    [InlineData("""{"kind":"rxCheck","rxPattern":"x","delayAfterMatchMs":-1}""")]
+    [InlineData("""{"kind":"rxCheck","rxPattern":"x","delayAfterMatchMs":null}""")]
+    [InlineData("""{"kind":"rxCheck","rxPattern":"x","delayAfterMatchMs":300000,"delayAfterMs":1}""")]
+    [InlineData("""{"kind":"rxCheck","rxPattern":"??","txMode":"hex"}""")]
+    [InlineData("""{"kind":"rxCheck","rxPattern":"AA ?A","txMode":"hex"}""")]
+    [InlineData("""{"kind":"rxCheck","rxPattern":"x","rxPattern":"y"}""")]
+    [InlineData("""{"kind":"tx","command":"x","rxPattern":"x"}""")]
+    [InlineData("""{"command":"x","delayAfterMatchMs":0}""")]
+    [InlineData("""{"command":"x","expect":{"kind":"hex","value":"AA ??"}}""")]
+    public void RejectAmbiguousUnsupportedAndUnboundedSteps(string row)
+    {
+        var input = JsonSerializer.Deserialize<JsonElement>("{\"name\":\"x\",\"repeatCount\":2,\"steps\":[" + row + "]}");
+        Assert.Equal("invalid_argument", Assert.Throws<AutomationException>(() => AutomationSequenceValidation.Parse(input)).Code);
+    }
+
+    [Fact]
+    public async Task ImmediateSplitRepliesAndWildcardsBelongToPrecedingTxOnlyWithinEachRepeat()
+    {
+        await using var captures = new RxCaptureService(_root);
+        var definition = Definition(Step("41", new("text", "A")) with { TxMode = "hex" },
+            AutomationSequenceStep.RxCheck("wildcard", "41 ?? 43", delayAfterMs: 0),
+            AutomationSequenceStep.RxCheck("same bytes", "ABC", "text", 0),
+            Step("tail"), AutomationSequenceStep.RxCheck("different TX", "ABC", delayAfterMs: 0)) with { RepeatCount = 2 };
+        var device = new Device(captures, definition);
+        device.OnSend = (_, _) =>
+        {
+            if (device.Sends == 1)
+            {
+                captures.Offer(1, [0x42], Stopwatch.GetTimestamp());
+                captures.Offer(1, [0x43], Stopwatch.GetTimestamp());
+            }
+            return Task.CompletedTask;
+        };
+        await using var controller = new AutomationController(device, captures);
+        var done = await Finish(controller, device, (await Start(controller)).RunId);
+        Assert.Equal("completed", done.State);
+        Assert.Equal(2, device.Validated);
+        Assert.Equal(4, device.Sends);
+        Assert.Equal(4, device.ProgressSentCount);
+        Assert.Equal(10, done.CompletedSteps);
+        var checks = done.Steps.Where(step => step.Kind == "rxCheck").ToArray();
+        Assert.All(checks, step => Assert.Equal("not_requested", step.SendStatus));
+        Assert.Equal(new[] { "matched", "matched", "not_matched", "not_matched", "not_matched", "not_matched" },
+            checks.Select(step => step.MatchStatus));
+        Assert.Equal("hex", checks[0].TxMode);
+        Assert.Equal(0L, checks[0].MatchOffset);
+        Assert.Equal(3, checks[0].MatchLength);
+        Assert.Equal((0L, 3L), (checks[0].RxStartOffset, checks[0].RxEndOffset));
+        Assert.Equal("ABCtailAtail", System.Text.Encoding.UTF8.GetString(await File.ReadAllBytesAsync(done.Capture!.RawFile)));
+    }
+
+    [Fact]
+    public async Task RxOnlyFullWindowAndEarlyMatchWithDelayNeverSend()
+    {
+        await using var captures = new RxCaptureService(_root);
+        var definition = Definition(AutomationSequenceStep.RxCheck(null, "READY", delayAfterMs: 60000, delayAfterMatchMs: 70),
+            AutomationSequenceStep.RxCheck(null, "READY", delayAfterMs: 70));
+        var device = new Device(captures, definition);
+        await using var controller = new AutomationController(device, captures);
+        var started = await Start(controller);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        while ((await Status(controller, started.RunId)).Steps.FirstOrDefault()?.RxStartOffset != 0)
+            await Task.Delay(1, deadline.Token);
+        var clock = Stopwatch.StartNew();
+        captures.Offer(1, "REA"u8.ToArray(), Stopwatch.GetTimestamp());
+        captures.Offer(1, "DY"u8.ToArray(), Stopwatch.GetTimestamp());
+        var done = await Finish(controller, device, started.RunId);
+        Assert.Equal("completed", done.State);
+        Assert.True(clock.ElapsedMilliseconds >= 120);
+        Assert.Equal("matched", done.Steps[0].MatchStatus);
+        Assert.Equal("not_matched", done.Steps[1].MatchStatus);
+        Assert.Equal(5L, done.Steps[1].RxStartOffset);
+        Assert.Equal(0, device.Sends);
+        Assert.Equal(0, device.Validated);
+        Assert.Equal("not_requested", done.Capture!.SendStatus);
+        Assert.Equal("not_requested", captures.GetResult(done.Capture.CaptureId).SendStatus);
+    }
+
+    [Fact]
+    public async Task CancelDuringRxStopsBeforeNextTxAndInvalidatesEvidence()
+    {
+        await using var captures = new RxCaptureService(_root);
+        var device = new Device(captures, Definition(Step("x"),
+            AutomationSequenceStep.RxCheck(null, "x", delayAfterMs: 60000), Step("never")));
+        await using var controller = new AutomationController(device, captures);
+        var run = await Start(controller);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        while ((await Status(controller, run.RunId)).Steps.ElementAtOrDefault(1)?.RxStartOffset != 0)
+            await Task.Delay(1, deadline.Token);
+        Assert.True((await controller.HandleAsync(new("sequence_cancel", Args(new { runId = run.RunId })), default)).Success);
+        var done = await Finish(controller, device, run.RunId);
+        Assert.Equal("canceled", done.State);
+        Assert.Equal(1, device.Sends);
+        Assert.Equal("inconclusive", done.Steps[1].MatchStatus);
+        Assert.Equal("not_requested", done.Steps[1].SendStatus);
+    }
+
+    [Theory]
+    [InlineData(1, "invalid_argument")]
+    [InlineData(2, "session_mismatch")]
+    public async Task SessionAndActualEncodingAreCheckedBeforeTx(int sessionGeneration, string reason)
+    {
+        await using var captures = new RxCaptureService(_root);
+        var device = new Device(captures, Definition(Step("never"), AutomationSequenceStep.RxCheck(null, "가")))
+            { RxEncoding = "Ascii" };
+        await using var controller = new AutomationController(device, captures);
+        var response = await controller.HandleAsync(new("sequence_start", Args(new { name = "test", sessionGeneration })), default);
+        Assert.Equal(reason, response.Error!.Code);
+        Assert.False(device.Reserved);
+        Assert.Equal(0, device.Sends);
+        Assert.False(Directory.Exists(_root));
+    }
+
+    [Fact]
     public async Task CompleteRunCapturesOneRawStreamAndMismatchDoesNotGateOrRetryFollowingSteps()
     {
         await using var captures = new RxCaptureService(_root);
@@ -309,6 +443,7 @@ public sealed class AutomationSequenceTests : IDisposable
         public bool Connected = true;
         public long Generation = 1;
         public long SerialErrors;
+        public string RxEncoding { get; init; } = "Utf8";
         public volatile bool Reserved;
         public int Reservations;
         public int Validated;
@@ -361,7 +496,9 @@ public sealed class AutomationSequenceTests : IDisposable
                 case "send":
                     Assert.True(Reserved);
                     Interlocked.Increment(ref Sends);
-                    captures.Offer(Generation, System.Text.Encoding.UTF8.GetBytes(arguments.String("command")!), Stopwatch.GetTimestamp());
+                    var command = arguments.String("command")!;
+                    captures.Offer(Generation, arguments.String("txMode") == "hex" ? Convert.FromHexString(command)
+                        : System.Text.Encoding.UTF8.GetBytes(command), Stopwatch.GetTimestamp());
                     Sent.TrySetResult();
                     if (OnSend is not null) await OnSend(arguments, cancellationToken);
                     break;
@@ -372,7 +509,7 @@ public sealed class AutomationSequenceTests : IDisposable
                 case "capture_result": break;
                 default: throw new InvalidOperationException("Unexpected sequence operation: " + operation);
             }
-            return new AutomationDeviceState(Connected, "COM7", 115200, Generation, "Utf8", SerialErrors, Reserved, null);
+            return new AutomationDeviceState(Connected, "COM7", 115200, Generation, RxEncoding, SerialErrors, Reserved, null);
         }
     }
 

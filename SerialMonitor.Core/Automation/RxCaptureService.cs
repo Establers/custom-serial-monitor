@@ -7,7 +7,12 @@ namespace SerialMonitor.Core.Automation;
 
 public sealed record CaptureConnection(bool Connected, long Generation, long SerialErrorCount);
 public sealed record CaptureOptions(int DurationMs = 2000, string? Command = null, string TxMode = "text", string LineEnding = "crlf",
-    string? PreviewFormat = null, string? RequestId = null);
+    string? PreviewFormat = null, string? RequestId = null)
+{
+    internal long? RequiredGeneration { get; init; }
+    internal bool RequireQuietStart { get; init; }
+    internal AutomationSequenceRxObserver? Sequence { get; init; }
+}
 public sealed record CaptureResult(
     string CaptureId, string CaptureStatus, string SendStatus, string? Command, string Port,
     long SessionGeneration, DateTimeOffset StartedAt, DateTimeOffset EndedAt,
@@ -16,6 +21,8 @@ public sealed record CaptureResult(
     string TxMode = "text", string LineEnding = "crlf", string? PreviewFormat = null, string? RequestId = null);
 public sealed record CapturePage(string CaptureId, string Format, long Offset, long NextOffset,
     long TotalBytes, bool HasMore, string Text);
+
+public sealed record LiveCapturePage(bool CaptureInProgress, CapturePage Page);
 
 // A capture has its own bounded non-blocking RX subscription. It never consumes
 // the parser's channel and never performs disk I/O in the receive callback.
@@ -26,6 +33,8 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
     private readonly SemaphoreSlim _operationGate = new(1, 1);
     private CaptureSession? _active;
     private CancellationTokenSource? _operationStop;
+    private string? _operationRequestId;
+    private string? _operationCaptureId;
     private bool _disposed;
     public string DirectoryPath { get; } = Path.GetFullPath(directory);
 
@@ -66,10 +75,11 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
             active.Interrupt("disconnected");
     }
 
-    public bool Cancel()
+    public bool Cancel(string? requestId = null)
     {
         lock (_gate)
         {
+            if (requestId is not null && _operationRequestId != requestId) return false;
             if (_active is not null) { _active.Interrupt("canceled"); return true; }
             if (_operationStop is null) return false;
             CancelPreparation(_operationStop);
@@ -90,6 +100,7 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
             if (!_operationGate.Wait(0, cancellationToken))
                 throw new AutomationException("busy", "Another capture is active.");
             _operationStop = operationStop;
+            _operationRequestId = options.RequestId;
         }
         try
         {
@@ -99,7 +110,9 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
         {
             lock (_gate)
             {
-                if (ReferenceEquals(_operationStop, operationStop)) _operationStop = null;
+                _operationStop = null;
+                _operationRequestId = null;
+                _operationCaptureId = null;
                 _operationGate.Release();
             }
         }
@@ -116,16 +129,19 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
         var initial = getConnection();
         cancellationToken.ThrowIfCancellationRequested();
         if (!initial.Connected) throw new AutomationException("disconnected", "Connect a device first.");
+        if (options.RequiredGeneration is long expected && initial.Generation != expected)
+            throw new AutomationException("disconnected", "The reserved serial session changed before capture.");
         Directory.CreateDirectory(DirectoryPath);
         await Task.Run(Prune, cancellationToken).ConfigureAwait(false);
         var id = Guid.NewGuid().ToString("N");
         var rawPath = Path.Combine(DirectoryPath, id + ".bin");
         var textPath = Path.Combine(DirectoryPath, id + ".txt");
-        await using var session = new CaptureSession(initial.Generation, rawPath, textPath, encoding);
+        await using var session = new CaptureSession(initial.Generation, rawPath, textPath, encoding, options.Sequence);
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_active is not null) throw new AutomationException("busy", "Another capture is active.");
+            _operationCaptureId = id;
             _active = session;
         }
         var sendStatus = send is null ? "not_requested" : "not_sent";
@@ -144,6 +160,8 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
                 throw new AutomationException("disconnected", "The receive session changed before TX.");
             if (send is not null)
             {
+                if (options.RequireQuietStart && SnapshotActiveAcceptedBytes() != 0)
+                    throw new AutomationException("bus_busy", "RX was already active before Modbus TX. No request sent.");
                 // After this point a failure may still have sent bytes. Never retry.
                 sendStatus = "unknown";
                 await send(operation.Token).ConfigureAwait(false);
@@ -171,7 +189,7 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
         if (session.DroppedBytes > 0 && status == "completed") status = "rx_gap";
         var serialErrors = Math.Max(0, final.SerialErrorCount - initial.SerialErrorCount);
         if (serialErrors > 0 && status == "completed") status = "rx_gap";
-        var result = new CaptureResult(id, status, sendStatus, options.Command, port,
+        var result = new CaptureResult(id, status, options.Sequence?.SendStatus ?? sendStatus, options.Command, port,
             initial.Generation, session.StartedAt, session.EndedAt, options.DurationMs,
             session.ReceivedBytes, session.StoredBytes, session.DroppedBytes, serialErrors,
             session.DroppedBytes > 0 || serialErrors > 0 || session.WriteError is not null, error, rawPath, textPath,
@@ -208,9 +226,16 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
         return Task.Run(() =>
         {
             bool inProgress;
-            lock (_gate) inProgress = _operationStop is not null;
+            string? activeRequestId, activeCaptureId;
+            lock (_gate)
+            {
+                inProgress = _operationStop is not null && (requestId is null || requestId == _operationRequestId);
+                activeRequestId = inProgress ? _operationRequestId : null;
+                activeCaptureId = inProgress ? _operationCaptureId : null;
+            }
             lock (_storageGate)
-                return CaptureCatalog.Read(DirectoryPath, offset, limit, requestId, inProgress, cancellationToken);
+                return CaptureCatalog.Read(DirectoryPath, offset, limit, requestId, inProgress, cancellationToken)
+                    with { ActiveRequestId = activeRequestId, ActiveCaptureId = activeCaptureId };
         }, cancellationToken);
     }
 
@@ -244,10 +269,42 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
             _ = GetResult(id);
             file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
         }
+        return await ReadPageAsync(file, id, offset, limit, format, cancellationToken).ConfigureAwait(false);
+    }
+
+    // A live page is pinned to a specific capture. A later operation can never
+    // inherit this cursor. Read the persisted file after the operation finishes.
+    public async Task<LiveCapturePage> ReadLiveAsync(string id, long offset, int limit, string format, CancellationToken token)
+    {
+        ValidateId(id);
+        if (offset < 0 || limit is < 4 or > 65536 || format is not ("text" or "hex"))
+            throw new AutomationException("invalid_argument", "Use a nonnegative offset, limit 4..65536, and format text or hex.");
+        Task? flushed;
+        lock (_gate)
+        {
+            if (_operationCaptureId != id) flushed = null;
+            else if (_active is null)
+                throw new AutomationException("capture_pending", "Saving the capture. Read again with the same captureId and offset.");
+            else flushed = _active.RequestFlush();
+        }
+        if (flushed is null)
+            return new(false, await ReadAsync(id, offset, limit, format, token).ConfigureAwait(false));
+        await flushed.WaitAsync(token).ConfigureAwait(false);
+        var path = Path.Combine(DirectoryPath, id + (format == "hex" ? ".bin" : ".txt"));
+        FileStream file;
+        lock (_storageGate)
+            file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 4096, FileOptions.Asynchronous);
+        return new(true, await ReadPageAsync(file, id, offset, limit, format, token).ConfigureAwait(false));
+    }
+
+    private static async Task<CapturePage> ReadPageAsync(FileStream file, string id, long offset, int limit,
+        string format, CancellationToken cancellationToken)
+    {
         await using var readLease = file;
-        if (offset > file.Length) throw new AutomationException("invalid_argument", "Offset is beyond the capture.");
+        var length = file.Length;
+        if (offset > length) throw new AutomationException("invalid_argument", "Offset is beyond the capture.");
         file.Position = offset;
-        var bytes = new byte[Math.Min(limit, file.Length - offset)];
+        var bytes = new byte[Math.Min(limit, length - offset)];
         var count = 0;
         while (count < bytes.Length)
         {
@@ -269,7 +326,7 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
             if (count == 0) throw new AutomationException("invalid_argument", "Increase limit to at least 4 bytes.");
         }
         var text = format == "hex" ? Convert.ToHexString(bytes.AsSpan(0, count)) : Encoding.UTF8.GetString(bytes, 0, count);
-        return new(id, format, offset, offset + count, file.Length, offset + count < file.Length, text);
+        return new(id, format, offset, offset + count, length, offset + count < length, text);
     }
 
     private string MetadataPath(string id) => Path.Combine(DirectoryPath, id + ".json");
@@ -377,16 +434,36 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
         public string? InterruptionReason { get; private set; }
         public CancellationTokenSource Interrupted { get; } = new();
 
-        public CaptureSession(long generation, string rawPath, string textPath, Encoding encoding)
+        private readonly AutomationSequenceRxObserver? _sequence;
+
+        public CaptureSession(long generation, string rawPath, string textPath, Encoding encoding,
+            AutomationSequenceRxObserver? sequence)
         {
             Generation = generation;
+            _sequence = sequence;
             _writer = Task.Run(() => WriteAsync(rawPath, textPath, encoding));
+        }
+
+        // A single outstanding marker coalesces simultaneous readers. The writer
+        // flushes only on demand. Never block the serial callback on file I/O.
+        private TaskCompletionSource? _flush;
+        public Task RequestFlush()
+        {
+            if (Volatile.Read(ref _flush) is { } pending) return pending.Task;
+            var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Volatile.Write(ref _flush, signal);
+            if (!_queue.Writer.TryWrite(Array.Empty<byte>()))
+            {
+                Interlocked.CompareExchange(ref _flush, null, signal);
+                throw new AutomationException("busy", "Capture writer busy. Retry the page read without resending.");
+            }
+            return signal.Task;
         }
 
         // Caller serializes offers, interruption and removal with the service lock.
         public void Offer(long generation, byte[] bytes, long timestamp)
         {
-            if (generation != Generation || timestamp < _startedTimestamp || Interrupted.IsCancellationRequested) return;
+            if (bytes.Length == 0 || generation != Generation || timestamp < _startedTimestamp || Interrupted.IsCancellationRequested) return;
             ReceivedBytes += bytes.Length;
             if (_acceptedBytes + bytes.Length > MaxCaptureBytes)
             {
@@ -401,7 +478,12 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
                 Interrupt("rx_gap");
                 return;
             }
-            if (_queue.Writer.TryWrite(bytes)) _acceptedBytes += bytes.Length;
+            if (_queue.Writer.TryWrite(bytes))
+            {
+                _acceptedBytes += bytes.Length;
+                if (_sequence is not null && bytes.Length != 0 && !_sequence.TryOffer(bytes, timestamp))
+                    Interrupt("rx_gap");
+            }
             else
             {
                 Interlocked.Add(ref _pendingBytes, -bytes.Length);
@@ -436,6 +518,13 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
                 _ready.TrySetResult();
                 await foreach (var bytes in _queue.Reader.ReadAllAsync(_writeStop.Token).ConfigureAwait(false))
                 {
+                    if (bytes.Length == 0)
+                    {
+                        await text.FlushAsync(_writeStop.Token).ConfigureAwait(false);
+                        await raw.FlushAsync(_writeStop.Token).ConfigureAwait(false);
+                        Interlocked.Exchange(ref _flush, null)?.TrySetResult();
+                        continue;
+                    }
                     await raw.WriteAsync(bytes, _writeStop.Token).ConfigureAwait(false);
                     StoredBytes += bytes.Length;
                     var chars = new char[encoding.GetMaxCharCount(bytes.Length)];
@@ -456,6 +545,11 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
                 _queue.Writer.TryComplete();
                 while (_queue.Reader.TryRead(out _)) { }
                 Interrupt("write_error");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _flush, null)?.TrySetException(
+                    new AutomationException("write_error", WriteError ?? "The live capture writer stopped."));
             }
         }
 

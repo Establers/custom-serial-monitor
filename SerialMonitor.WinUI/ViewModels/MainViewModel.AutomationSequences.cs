@@ -61,12 +61,13 @@ public sealed partial class MainViewModel
                     throw new AutomationException("invalid_argument", "sequence is required.");
                 var definition = AutomationSequenceValidation.Parse(input);
                 var replacement = AutomationSequenceMapper.Create(definition);
+                if (definition.Steps.Any(step => step.IsRxCheck && step.TxMode is null))
+                    AutomationSequenceValidation.Validate(AutomationSequenceMapper.Snapshot(replacement, SelectedTxSendMode, SelectedTxLineEnding));
                 var existing = CommandSequences.FirstOrDefault(sequence => string.Equals(sequence.Name, definition.Name, StringComparison.OrdinalIgnoreCase));
                 var overwrite = args.TryGetProperty("overwrite", out var flag) && flag.GetBoolean();
-                if (existing?.Steps.Any(step => (step.Kind == CommandSequenceStepKind.RxCheck || step.ResponseCheck is not null)) == true)
-                    throw new AutomationException("unsupported_sequence_feature", "The legacy CLI/MCP save contract cannot overwrite a sequence with RX Check / ResponseCheck steps. Edit/export it in the GUI.");
                 if (existing is not null && !overwrite)
                     throw new AutomationException("sequence_exists", "Sequence already exists. Review it and set overwrite=true to replace it.");
+                if (existing is not null) AutomationSequenceMapper.EnsureCanOverwrite(existing, definition);
                 if (existing is null && CommandSequences.Count >= MaxAutomationSequences)
                     throw new AutomationException("sequence_limit", "At most 1000 sequences can be registered through automation.");
                 var profile = CreateProfileFromCurrentState();

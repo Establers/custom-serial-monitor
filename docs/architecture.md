@@ -122,10 +122,13 @@ Closing the result window does not stop a run.
 recording. GUI running state is acquired before async preparation and held through
 result finalization, excluding CLI/MCP/bridge reservations and manual TX. Existing
 GUI reconnect retry semantics remain explicit, with a distinct result per attempt.
-The legacy automation API rejects active live conditions and overwrites of live
-definitions (`unsupported_sequence_feature`) instead of silently losing conditions.
-CLI/MCP retains its fixed-capture engine, limits, evidence and result API; GUI runs
-do not take or cancel automation capture ownership.
+The automation API preserves fixed TX captures and supports receive-only RX Check
+steps through a bounded observer queue. It rejects lossy profile replacements and
+legacy attached checks. GUI runs do not acquire or cancel automation captures.
+Live readers ask the background writer to flush, then page the selected capture by ID.
+Modbus RTU uses the same GUI reservation, connection generation and capture path as
+a single HEX send. Decoding runs off the dispatcher, after capture. It requires
+complete evidence and does not resend a failed transaction.
 
 ## Component responsibilities
 

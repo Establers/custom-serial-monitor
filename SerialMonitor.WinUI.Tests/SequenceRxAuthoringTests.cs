@@ -74,8 +74,11 @@ public sealed class SequenceRxAuthoringTests
         Assert.Equal(600000, copy.Steps[0].DelayAfterMs);
         Assert.Equal(step.CommandText, CommandSequenceExecutionPlan.Create(copy).Steps[0].CommandText);
         Assert.Equal(step.Kind, ProfileSequenceMerge.Clone([copy])[0].Steps[0].Kind);
-        var error = Assert.Throws<AutomationException>(() => AutomationSequenceMapper.Snapshot(copy, TxSendMode.Hex, TxLineEndingMode.None));
-        Assert.Equal("unsupported_sequence_feature", error.Code);
+        var snapshot = AutomationSequenceMapper.Snapshot(copy, TxSendMode.Hex, TxLineEndingMode.None);
+        var check = Assert.Single(AutomationSequenceValidation.Validate(snapshot).Steps);
+        Assert.Null(check.Command);
+        Assert.Equal("AA ?? 00", check.RxPattern);
+        Assert.Equal(600000, check.DelayAfterMs);
         copy.Steps[0].IsEnabled = false;
         Assert.Empty(AutomationSequenceMapper.Snapshot(copy, TxSendMode.Hex, TxLineEndingMode.None).Steps);
     }

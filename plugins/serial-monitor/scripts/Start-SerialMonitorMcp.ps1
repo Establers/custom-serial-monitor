@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$CliPath,
-    [ValidateSet('mcp', 'describe')][string]$Mode = 'mcp'
+    [switch]$ReadOnly,
+    [ValidateSet('mcp', 'describe', 'doctor')][string]$Mode = 'mcp'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -10,7 +11,32 @@ $child = $null
 try {
     $pluginRoot = Split-Path -Parent $PSScriptRoot
     $compatibility = [IO.File]::ReadAllText((Join-Path $pluginRoot 'compatibility.json')) | ConvertFrom-Json
-    $executable = & (Join-Path $PSScriptRoot 'Resolve-SerialMonitorCli.ps1') -CliPath $CliPath
+    # A per-user pin works even when the MCP host filters environment variables.
+    $pinned = $false
+    if ($env:LOCALAPPDATA) {
+        $settingsFile = Join-Path $env:LOCALAPPDATA 'SerialMonitor\automation\plugin-settings.json'
+        if (Test-Path -LiteralPath $settingsFile -PathType Leaf -ErrorAction Stop) {
+            if ((Get-Item -LiteralPath $settingsFile).Length -gt 8192) { throw 'Plugin settings are too large.' }
+            $settings = [IO.File]::ReadAllText($settingsFile, [Text.UTF8Encoding]::new($false, $true)) | ConvertFrom-Json
+            if ($settings -isnot [pscustomobject] -or @($settings.PSObject.Properties.Name | Where-Object { $_ -cnotin @('cliPath','readOnly') }).Count) {
+                throw 'Use a plugin-settings.json object with cliPath and/or readOnly.'
+            }
+            if ($settings.PSObject.Properties['readOnly']) {
+                if ($settings.readOnly -isnot [bool]) { throw 'readOnly must be a JSON boolean.' }
+                if ($settings.readOnly) { $ReadOnly = $true }
+            }
+            if (!$CliPath -and !$env:SERIAL_MONITOR_CLI -and $settings.PSObject.Properties['cliPath']) {
+                if ($settings.cliPath -isnot [string] -or [string]::IsNullOrWhiteSpace($settings.cliPath)) { throw 'Invalid cliPath.' }
+                $CliPath = $settings.cliPath
+                $pinned = $true
+            }
+        }
+    }
+    $choice = & (Join-Path $PSScriptRoot 'Resolve-SerialMonitorCli.ps1') -CliPath $CliPath -Details
+    $executable = $choice.Path
+    $resolution = if ($pinned) { 'plugin-settings' } else { $choice.Source }
+    $skill = [IO.File]::ReadAllText((Join-Path $pluginRoot 'skills\serial-monitor-control\SKILL.md'))
+    $skillVersion = [regex]::Match($skill, '(?m)^  version: "([0-9.]+)"').Groups[1].Value
 
     # Probe without a GUI, COM access or device operations. Bound both streams and
     # the child lifetime; a failed/old CLI must not leak a process or deadlock MCP.
@@ -118,11 +144,14 @@ namespace SerialMonitor.Plugin {
                 }
             }
         }
-        public static int RunMcp(string executable) {
-            var start = new ProcessStartInfo(executable, "mcp") {
+        public static int RunMcp(string executable, bool readOnly, string pluginVersion, string skillVersion, string source) {
+            var start = new ProcessStartInfo(executable, readOnly ? "mcp --read-only" : "mcp") {
                 UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
             };
+            start.EnvironmentVariables["SERIAL_MONITOR_PLUGIN_VERSION"] = pluginVersion;
+            start.EnvironmentVariables["SERIAL_MONITOR_SKILL_VERSION"] = skillVersion;
+            start.EnvironmentVariables["SERIAL_MONITOR_RESOLUTION"] = source;
             using (var process = Process.Start(start)) {
                 if (process == null) throw new InvalidOperationException("Could not start the Serial Monitor MCP process.");
                 try {
@@ -174,6 +203,19 @@ namespace SerialMonitor.Plugin {
     if (-not $data.minimumPluginVersion -or [version]$data.minimumPluginVersion -gt [version]$compatibility.pluginVersion) {
         throw 'The program requires a newer Serial Monitor plugin. Update the plugin before reconnecting.'
     }
+    if ($Mode -eq 'doctor') {
+        $features = @('terminal-and-hex','live-serial-configuration','bounded-rx-capture','saved-sequences',
+            'background-sequence-runs','serial-control-lines','live-serial-framing','capture-recovery',
+            'scoped-capture-cancel','session-guard','live-capture-pages','modbus-rtu','sequence-rx-check',
+            'automation-reports','busy-reason','doctor','read-only-mcp')
+        $missing = @($features | Where-Object { $_ -notin $data.features })
+        $result = @{ success = $true; data = @{ cliPath = $executable; resolution = $resolution; cliVersion = $data.cliVersion;
+            controlApiVersion = $data.controlApiVersion; pluginVersion = $compatibility.pluginVersion; skillVersion = $skillVersion;
+            readOnly = [bool]$ReadOnly; missingFeatures = $missing; cliToolCount = @($data.tools).Count;
+            updateRecommended = ($missing.Count -gt 0 -or $skillVersion -ne $compatibility.pluginVersion) } }
+        [Console]::Out.Write(($result | ConvertTo-Json -Compress -Depth 6))
+        exit 0
+    }
     if ($Mode -eq 'describe') {
         [Console]::Out.Write($description)
         exit 0
@@ -181,7 +223,10 @@ namespace SerialMonitor.Plugin {
 
     # No shell, concatenated command, PowerShell text pipeline or startup text.
     # Explicit raw byte forwarding also works when the host has no console.
-    exit [SerialMonitor.Plugin.CliProbe]::RunMcp($executable)
+    if ($ReadOnly -and 'read-only-mcp' -notin $data.features) {
+        throw 'The selected CLI lacks read-only MCP. Update Serial Monitor before connecting.'
+    }
+    exit [SerialMonitor.Plugin.CliProbe]::RunMcp($executable, [bool]$ReadOnly, $compatibility.pluginVersion, $skillVersion, $resolution)
 }
 catch {
     $message = 'Serial Monitor plugin: ' + $_.Exception.Message

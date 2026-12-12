@@ -78,7 +78,7 @@ $archive = [IO.Compression.ZipFile]::OpenRead($package.ZipPath)
 try {
     $entries = @($archive.Entries | Where-Object Length -gt 0 | ForEach-Object FullName)
     foreach ($required in @('README.md', 'LICENSE', 'skills/Install-Skill.ps1', 'skills/SkillInstall.Common.ps1', 'docs/agent_skills.md',
-        'docs/ai_control.md', 'skills/serial-monitor-control/SKILL.md',
+        'docs/ai_control.md', 'docs/automation-modbus.md', 'docs/automation-rx-check.md', 'skills/serial-monitor-control/SKILL.md',
         'skills/serial-monitor-control/references/mcp.md', 'skills/serial-monitor-control/scripts/Find-SerialCtl.ps1')) {
         Assert-True ($entries -contains ('SerialMonitorSkills/' + $required)) "Missing ZIP entry: $required"
     }

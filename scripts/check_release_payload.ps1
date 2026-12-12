@@ -58,7 +58,7 @@ foreach ($relative in @('SerialMonitor.WinUI.exe', 'tools\serialctl.exe')) {
 # or launch scripts. Compare the full managed plugin source before probing it.
 $null = & (Join-Path $PSScriptRoot 'package_agent_plugin.ps1') -Check
 foreach ($relative in @('.agents\plugins\marketplace.json', '.claude-plugin\marketplace.json',
-    'docs\agent_plugins.md', 'docs\ai_control.md')) { Assert-SameFile $relative }
+    'docs\agent_plugins.md', 'docs\ai_control.md', 'docs\automation-modbus.md', 'docs\automation-rx-check.md')) { Assert-SameFile $relative }
 foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'plugins\serial-monitor') -Recurse -Force -File)) {
     if ($file.Name -in @('serial-monitor.local.json', '.serial-monitor-skill.json')) { continue }
     Assert-SameFile $file.FullName.Substring($repoRoot.TrimEnd('\', '/').Length + 1)

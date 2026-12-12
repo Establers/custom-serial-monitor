@@ -8,7 +8,7 @@ namespace SerialMonitor.Cli;
 
 // A small stdio-only MCP surface. stdout is exclusively JSON-RPC, including
 // during cancellations/errors. It never opens COM ports or launches a GUI.
-public sealed class StdioMcpServer(string? defaultInstance = null, bool fullToolContent = true)
+public sealed class StdioMcpServer(string? defaultInstance = null, bool fullToolContent = true, bool readOnly = false)
 {
     // JSON-RPC requires id:null when a malformed request has no usable ID.
     // Keep this separate from payload serialization, which omits optional nulls.
@@ -34,7 +34,10 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
     private bool _textOnlyProtocol;
     private static readonly Dictionary<string, string> Operations = new()
     {
-        ["serial_get_capabilities"] = "capabilities",
+        ["serial_get_capabilities"] = "capabilities", ["serial_doctor"] = "doctor",
+        ["serial_read_live"] = "read_live", ["serial_export_report"] = "report",
+        ["serial_modbus_build"] = "modbus_build", ["serial_modbus_decode"] = "modbus_decode",
+        ["serial_modbus_read"] = "modbus_read", ["serial_modbus_write"] = "modbus_write",
         ["serial_list_instances"] = "list_instances", ["serial_get_status"] = "status", ["serial_list_ports"] = "ports",
         ["serial_list_commands"] = "list_commands", ["serial_connect"] = "connect", ["serial_disconnect"] = "disconnect",
         ["serial_set_mode"] = "set_mode", ["serial_configure"] = "configure",
@@ -123,7 +126,7 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
                 if (!_ready) { await WriteErrorAsync(output, id, -32002, "Initialize and send notifications/initialized first.", lifetime); continue; }
                 if (name == "tools/list")
                 {
-                    await WriteAsync(output, new { jsonrpc = "2.0", id, result = new { tools = DescribeTools() } }, lifetime);
+                    await WriteAsync(output, new { jsonrpc = "2.0", id, result = new { tools = DescribeTools(readOnly) } }, lifetime);
                     continue;
                 }
                 if (name != "tools/call") { await WriteErrorAsync(output, id, -32601, "Method not found.", lifetime); continue; }
@@ -222,7 +225,7 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
         catch (JsonException) { return false; } // Invalid notifications never get a response or cancel work.
     }
 
-    private static (string Operation, JsonElement Arguments) ParseToolCall(JsonElement args)
+    private (string Operation, JsonElement Arguments) ParseToolCall(JsonElement args)
     {
         if (args.ValueKind != JsonValueKind.Object) throw new ArgumentException("params must be an object.");
         AutomationJsonValidation.CheckProperties(args, "name", "arguments", "_meta");
@@ -230,6 +233,8 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
             throw new ArgumentException("_meta must be an object.");
         var name = args.String("name");
         if (name is null || !Operations.TryGetValue(name, out var operation)) throw new ArgumentException("Unknown tool.");
+        if (readOnly && !IsReadOnly(operation))
+            throw new AutomationException("read_only", "This MCP session only permits inspection and offline decoding.");
         var arguments = args.TryGetProperty("arguments", out var supplied) ? supplied : JsonSerializer.SerializeToElement(new { });
         if (arguments.ValueKind != JsonValueKind.Object) throw new ArgumentException("arguments must be an object.");
         AutomationArguments.Validate(operation, arguments);
@@ -242,7 +247,7 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
         try
         {
             AutomationResponse response;
-            try { response = await AutomationToolRouter.CallAsync(operation, arguments, defaultInstance, call.Token).ConfigureAwait(false); }
+            try { response = await AutomationToolRouter.CallAsync(operation, arguments, defaultInstance, call.Token, readOnly).ConfigureAwait(false); }
             catch (Exception ex) { response = AutomationResponse.Fail(ex is AutomationException a ? a.Code : ex is OperationCanceledException ? "canceled" : "connection_error", ex.Message); }
             await WriteToolResultAsync(output, id, response, outputCancellationToken, lifetime);
         }
@@ -318,8 +323,17 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
         CancellationToken? outputCancellationToken = null) =>
         WriteAsync(output, new { jsonrpc = "2.0", id, error = new { code, message } }, outputCancellationToken ?? lifetime.Token, lifetime);
 
-    internal static object[] DescribeTools() => Operations.Select(pair =>
+    // Explicit allowlist: new tools cannot accidentally transmit in inspection mode.
+    private static bool IsReadOnly(string operation) => operation is "capabilities" or "doctor" or
+        "list_instances" or "status" or "ports" or "list_commands" or "get_control_lines" or
+        "sequence_list" or "sequence_get" or "sequence_status" or "read_capture" or "read_live" or
+        "list_captures" or "report" or "modbus_build" or "modbus_decode";
+
+    internal static object[] DescribeTools(bool readOnly = false) =>
+        Operations.Where(pair => !readOnly || IsReadOnly(pair.Value)).Select(pair =>
     {
+        if (pair.Value.StartsWith("modbus_", StringComparison.Ordinal))
+            return CliModbusInput.Tool(pair.Key, pair.Value);
         var properties = new Dictionary<string, object>();
         var required = new List<string>();
         void Property(string name, string type, string description, bool mandatory = false, int? minimum = null, int? maximum = null)
@@ -331,6 +345,13 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
             if (mandatory) required.Add(name);
         }
         if (pair.Value is not ("list_instances" or "capabilities")) Property("instanceId", "string", "GUI instance ID; required when multiple GUIs are running.");
+        if (pair.Value == "report")
+        {
+            Property("runId", "string", "Completed, canceled or failed run ID. Omit when passing a captureId.");
+            Property("captureId", "string", "Saved capture ID. Omit when passing a runId.");
+        }
+        if (pair.Value is "send" or "send_and_capture" or "capture_rx" or "sequence_start")
+            Property("sessionGeneration", "integer", "Session from status. Reject a stale selection before capture or TX.", minimum: 1);
         if (pair.Value == "connect")
         { Property("port", "string", "Exact port name, e.g. COM7.", true); Property("baudRate", "integer", "Baud rate; defaults to 115200.", minimum: 1); }
         if (pair.Value == "configure")
@@ -399,23 +420,26 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
             Property("format", "string", "RX preview format: hex preserves original bytes; text uses the decoded capture. Default hex for HEX TX, otherwise text. Does not change TX or GUI mode.");
             ((Dictionary<string, object>)properties["format"])["enum"] = new[] { "text", "hex" };
         }
-        if (pair.Value is "send" or "send_and_capture" or "capture_rx" or "list_captures")
+        if (pair.Value is "send" or "send_and_capture" or "capture_rx" or "list_captures" or "cancel_capture")
         {
-            Property("requestId", "string", "Optional caller-generated unique correlation ID (1..128 characters). Set before TX, then filter serial_list_captures after losing a reply. Not an idempotency key; never resend an uncertain TX.");
+            Property("requestId", "string", pair.Value == "cancel_capture" ? "Only cancel a capture with this exact requestId. Use the unique ID assigned before the operation." : "Optional caller-generated unique correlation ID (1..128 characters). Set before TX, then filter serial_list_captures after losing a reply. Not an idempotency key; never resend an uncertain TX.");
             ((Dictionary<string, object>)properties["requestId"])["minLength"] = 1;
             ((Dictionary<string, object>)properties["requestId"])["maxLength"] = 128;
         }
         if (pair.Value is "capture_rx" or "send_and_capture") Property("durationMs", "integer", "Collect ALL new RX for this many milliseconds after TX; default 2000, maximum 60000.", minimum: 0, maximum: 60000);
-        if (pair.Value == "read_capture")
+        if (pair.Value is "read_capture" or "read_live")
         {
-            Property("captureId", "string", "Capture ID returned by capture/send.", true);
+            Property("captureId", "string", "Capture ID returned by capture/send or activeCaptureId from serial_list_captures.", true);
             Property("offset", "integer", "Byte offset from the previous page.nextOffset, default 0.", minimum: 0);
             Property("limit", "integer", "Page size in bytes; default 16384, maximum 65536.", minimum: 4, maximum: 65536);
-            Property("format", "string", "text (decoded UTF-8 file) or hex (byte-exact raw RX). Omit to retain the capture's initial preview format. When explicitly switching format, restart at offset 0 and retain that format on subsequent reads.");
+            Property("format", "string", "text (decoded UTF-8 file) or hex (byte-exact raw RX). Live pages default to hex. Saved reads default to the initial preview format. When explicitly switching format, restart at offset 0 and retain that format on subsequent reads.");
             ((Dictionary<string, object>)properties["format"])["enum"] = new[] { "text", "hex" };
         }
         var description = pair.Value switch
         {
+            "doctor" => "Diagnose the active CLI path, plugin and skill versions, selected GUI compatibility, missing features and warnings without serial TX. Use instanceId when several GUIs are running.",
+            "report" => "Return a JSON test report for exactly one completed runId or retained captureId. Includes counts, evidence and file references, without writing a file or transmitting.",
+            "read_live" => "Read a bounded incremental page from activeCaptureId. Defaults to hex. Continue at nextOffset in the same format while captureInProgress or page.hasMore. Check final capture metadata for gaps.",
             "capabilities" => "Read this CLI/MCP executable's version, supported control API, minimum plugin version, live tool schemas and CLI help. Read-only; no GUI is required, no COM port is opened and no device data is sent. Inspect the actual GUI status separately before control.",
             "list_instances" => "Find running Serial Monitor GUIs. No COM port is opened by the MCP process.",
             "status" => "Read the GUI connection, port, baud, byte timeout, Terminal/HEX mode (mode), sessionGeneration, busy and error state. Recheck the intended target after reconnect/session errors; the same COM name can belong to a new serial session.",
@@ -428,23 +452,25 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
             "set_control_line" => "Change DTR, RTS or RTS TX Toggle on the existing connection and return verified driver status. Direct terminal input stays enabled. Hardware handshaking owns AUTO outputs; TX Toggle owns RTS. Port/session mismatches fail without mutation. Physical voltage and RS-485 timing require hardware verification.",
             "set_mode" => "Set the GUI Terminal/HEX mode without connecting or sending. Changes clear visible logs and change GUI manual TX interpretation, while saved captures and per-call txMode stay independent. Returns busy during capture/sequence/bridge/other control. Read the current mode with serial_get_status.",
             "sequence_list" => "List GUI sequence metadata in bounded pages without sending. Follow nextOffset when hasMore is true.",
-            "sequence_get" => "Read a registered TX sequence as a lowercase automation definition without sending. Enabled GUI RX Check or legacy ResponseCheck steps return unsupported_sequence_feature; disabled steps are omitted. Oversized definitions are rejected, never truncated.",
-            "sequence_save" => "Validate and persist a lowercase TX automation definition in the GUI's shared profile/list without sending. GUI PascalCase FormatVersion import files and RX Check steps are not this input schema; create a separate GUI v3 import file for RX Check. Definition <=48 KiB UTF-8 JSON, <=128 total executions, total capture/delay waits <=600000 ms. Existing names require overwrite=true; definitions containing RX Check/ResponseCheck cannot be overwritten. Optional expectations are exact literals; HEX ?? wildcards are unsupported. Full RX remains available.",
+            "sequence_get" => "Read the saved lowercase TX and RX Check definition. Disabled steps are omitted. Oversized or unsupported legacy checks are rejected.",
+            "sequence_save" => "Validate and save a lowercase automation definition without sending. Use kind=rxCheck with rxPattern for a receive-only step. Never put RX patterns in command. Reject GUI PascalCase import files. Max 48 KiB, 128 executions and 600000 ms total wait. Existing names require overwrite=true.",
             "sequence_delete" => "Delete a registered GUI sequence and persist the profile. This does not send device commands.",
-            "sequence_start" => "Start a saved TX automation sequence once as a background job; returns runId promptly and continues after client disconnects. Enabled GUI RX Check or legacy ResponseCheck steps are rejected before any TX with unsupported_sequence_feature. All steps validate before TX. Poll serial_sequence_status; explicitly cancel by runId. Never blindly retry start after losing its result: inspect latest status first. Entire run RX is saved, max 64 MiB, and read with serial_read_capture. Optional exact matches do not shorten capture windows or gate later steps.",
+            "sequence_start" => "Start a saved TX/RX Check sequence once as a background job; returns runId promptly and continues after client disconnects. RX Check never transmits. Unsupported legacy checks are rejected before TX. All steps validate before TX. Poll serial_sequence_status; explicitly cancel by runId. Never blindly retry start after losing its result: inspect latest status first. Entire run RX is saved, max 64 MiB, and read with serial_read_capture. Optional exact matches do not shorten capture windows or gate later steps.",
             "sequence_status" => "Inspect a background sequence run's state, step TX outcomes, actual per-step txMode/lineEnding, raw RX offsets, optional exact match results and capture ID. Omit runId for latest run. Captures containing HEX steps default to hex preview. Step RX offsets always require format=hex. Read RX in bounded pages with serial_read_capture; completed/matched are not product success, and not_matched is not product failure when logs interleave.",
             "sequence_cancel" => "Request cancellation of exactly the specified background sequence run. The run retains control until execution and RX persistence finish; inspect status afterward. An updated GUI provides a separate bounded cancellation path during ordinary-call saturation. Already sent commands cannot be undone.",
             "send" => "Send once through the GUI TX path, bound internally to the original serial session. Reconnects do not redirect queued TX to a replacement connection. Does not wait for an ACK. Never automatically retry an uncertain TX.",
             "send_and_capture" => "Send once, then return ALL actual RX for a bounded time, including interleaved printf output. No pattern match. Inspect captureStatus, rxGapDetected and page.hasMore. Product success must be inferred from RX, not captureStatus.",
             "capture_rx" => "Collect ALL new RX without sending a command. Independent of GUI pause/filter/display mode.",
             "read_capture" => "Read the complete saved RX in bounded pages; follow nextOffset until hasMore=false. Hex preserves original bytes.",
-            "list_captures" => "List retained persisted capture summaries newest first, optionally filtered by exact requestId, without connecting or sending to the device. Works while disconnected or busy. Default limit 10; summaries contain commandPreview/commandTruncated, never RX payloads. Use captureId with serial_read_capture for complete evidence. captureInProgress means persistence may still be pending; skippedCount reports unreadable metadata. Empty results never prove TX was unsent: captures may be pending, pruned, or unavailable. Offset pages can shift as captures finish or expire. Never retry an uncertain TX.",
-            _ => "Stop the current capture and release GUI TX control. Already transmitted commands cannot be undone."
+            "list_captures" => "List retained persisted capture summaries newest first, optionally filtered by exact requestId, without connecting or sending to the device. Works while disconnected or busy. Default limit 10; summaries contain commandPreview/commandTruncated, never RX payloads. Use captureId with serial_read_capture for complete evidence. captureInProgress is scoped to the requestId filter. Use activeCaptureId for incremental RX; skippedCount reports unreadable metadata. Empty results never prove TX was unsent: captures may be pending, pruned, or unavailable. Offset pages can shift as captures finish or expire. Never retry an uncertain TX.",
+            _ => "Cancel only your capture. Supply its unique requestId to protect other clients. Omitting it stops the current capture regardless of owner. Cancellation cannot undo TX."
         };
         var inputSchema = new Dictionary<string, object>
         {
             ["type"] = "object", ["properties"] = properties, ["required"] = required, ["additionalProperties"] = false
         };
+        if (pair.Value == "report")
+            inputSchema["oneOf"] = new[] { new { required = new[] { "captureId" } }, new { required = new[] { "runId" } } };
         if (pair.Value == "configure")
             inputSchema["anyOf"] = new[] { "baudRate", "byteTimeoutMs", "dataBits", "parity", "stopBits", "handshake" }
                 .Select(name => new { required = new[] { name } }).ToArray();
@@ -454,7 +480,7 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
     private static object SequenceDefinitionSchema() => new
     {
         type = "object",
-        description = "One lowercase TX automation definition, not a PascalCase GUI FormatVersion import file. No GUI RX Check/ResponseCheck fields. <=48 KiB UTF-8 JSON; steps.Length * repeatCount <=128; sum(captureMs + delayAfterMs) * repeatCount <=600000 ms. Captures never stop early for a match.",
+        description = "Lowercase automation definition with TX and optional RX-only checks. GUI FormatVersion imports and attached ResponseCheck are unsupported. At most 48 KiB UTF-8 JSON and 128 executed steps. Total captureMs + delayAfterMs + delayAfterMatchMs across repeats <=600000 ms.",
         additionalProperties = false,
         required = new[] { "name", "repeatCount", "steps" },
         properties = new
@@ -466,22 +492,30 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
                 type = "array", minItems = 1, maxItems = 128,
                 items = new
                 {
-                    type = "object", additionalProperties = false, required = new[] { "command" },
+                    type = "object", additionalProperties = false,
+                    oneOf = new object[]
+                    {
+                        new { required = new[] { "command" }, properties = new { kind = new { @const = "tx" }, rxPattern = false, delayAfterMatchMs = false } },
+                        new { required = new[] { "kind", "rxPattern" }, properties = new { kind = new { @const = "rxCheck" }, command = false, captureMs = false, lineEnding = false, expect = false } }
+                    },
                     properties = new
                     {
                         name = new { type = new[] { "string", "null" }, maxLength = 128 },
+                        kind = new { type = "string", @enum = new[] { "tx", "rxCheck" }, @default = "tx" },
                         command = new { type = "string", minLength = 1, maxLength = 16384 },
-                        txMode = new { type = "string", @enum = new[] { "text", "hex" }, @default = "text", description = "Independent of GUI Terminal/HEX mode." },
+                        rxPattern = new { type = "string", minLength = 1, maxLength = 4096, description = "RX only. Case-sensitive literal text or HEX bytes. HEX ?? matches one byte and at least one fixed byte is required. Checks include replies since the preceding TX in this repeat, or begin at activation without a preceding TX." },
+                        txMode = new { type = "string", @enum = new[] { "text", "hex" }, description = "TX defaults to text. RX inherits the preceding enabled TX mode or GUI mode when first." },
                         lineEnding = new { type = "string", @enum = new[] { "none", "cr", "lf", "crlf" }, @default = "crlf", description = "Ignored for HEX TX." },
-                        captureMs = new { type = "integer", minimum = 0, maximum = 60000, @default = 2000 },
-                        delayAfterMs = new { type = "integer", minimum = 0, maximum = 600000, @default = 300 },
+                        captureMs = new { type = "integer", minimum = 0, maximum = 60000, @default = 2000, description = "TX-only fixed wait before delayAfterMs. Set 0 to proceed directly to the delay or RX check." },
+                        delayAfterMs = new { type = "integer", minimum = 0, maximum = 600000, @default = 300, description = "TX delay or RX check window." },
+                        delayAfterMatchMs = new { type = "integer", minimum = 0, maximum = 600000, description = "RX only. Omit to wait the full window. On a match stop checking and wait this long (0 advances immediately). A miss advances at timeout." },
                         expect = new
                         {
                             type = new[] { "object", "null" }, additionalProperties = false, required = new[] { "kind", "value" },
                             properties = new
                             {
                                 kind = new { type = "string", @enum = new[] { "text", "hex" } },
-                                value = new { type = "string", minLength = 1, maxLength = 4096, description = "Exact contiguous characters decoded with the GUI RX encoding, or fixed hex bytes. Text respects multibyte boundaries across split reads and range starts; a character begun before the step RX range cannot match. Never regex, fuzzy matching or subsequence reconstruction. HEX expectations do not accept ?? wildcards; those belong to GUI RX Check." }
+                                value = new { type = "string", minLength = 1, maxLength = 4096, description = "TX-only expectation over its fixed capture window. Exact contiguous characters in the GUI RX encoding or fixed HEX bytes. A character begun before the range cannot match. Use rxCheck for HEX ?? wildcards." }
                             }
                         }
                     }

@@ -10,7 +10,7 @@ Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
 try
 {
     var command = args.FirstOrDefault() ?? "help";
-    var flags = command == "sequence" ? new Dictionary<string, string>() : CliOptions.Parse(command, args.Skip(1).ToArray());
+    var flags = command is "sequence" or "modbus" ? new Dictionary<string, string>() : CliOptions.Parse(command, args.Skip(1).ToArray());
     if (flags.ContainsKey("set") && command != "mode")
         throw new ArgumentException("--set is only supported by serialctl mode.");
     if (flags.ContainsKey("byte-timeout-ms") && command != "configure")
@@ -45,7 +45,9 @@ try
                 "summary" => false, "json" => true,
                 _ => throw new ArgumentException("--tool-content must be summary or json.")
             };
-            var server = new StdioMcpServer(flags.GetValueOrDefault("instance"), fullToolContent);
+            if (flags.TryGetValue("read-only", out var mode) && mode != "true")
+                throw new ArgumentException("Use --read-only without a value to restrict this MCP session.");
+            var server = new StdioMcpServer(flags.GetValueOrDefault("instance"), fullToolContent, flags.ContainsKey("read-only"));
             await server.RunAsync(input, output, stop.Token);
             if (server.OutputFailed)
                 throw new IOException("MCP output failed or closed before all replies were delivered. Inspect GUI/capture state before retrying; TX is never replayed.");
@@ -54,7 +56,7 @@ try
         catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
     }
     if (command is "help" or "--help" or "-h" ||
-        (command == "sequence" && args.Length == 2 && args[1] is "help" or "--help" or "-h"))
+        (command is "sequence" or "modbus" && args.Length == 2 && args[1] is "help" or "--help" or "-h"))
     {
         await CliOutput.WriteLineAsync(CliUsage.Text, stop.Token);
         return 0;
@@ -62,6 +64,7 @@ try
     var operation = command switch
     {
         "instances" => "list_instances", "commands" => "list_commands", "request" or "send-and-capture" => "send_and_capture",
+        "live" => "read_live", "export" => "report",
         "capture" => "capture_rx", "captures" => "list_captures", "read" => "read_capture", "cancel" => "cancel_capture",
         "mode" => flags.ContainsKey("set") ? "set_mode" : "status", _ => command
     };
@@ -71,7 +74,8 @@ try
         if (flags.TryGetValue(flag, out var value)) arguments[name] = integer ? int.Parse(value) : value;
     }
     Add("instance", "instanceId"); Add("port", "port"); Add("baud", "baudRate", true);
-    Add("request-id", "requestId");
+    Add("request-id", "requestId"); Add("run", "runId");
+    if (flags.TryGetValue("generation", out var generation)) arguments["sessionGeneration"] = long.Parse(generation);
     Add("byte-timeout-ms", "byteTimeoutMs", true);
     Add("data-bits", "dataBits", true); Add("parity", "parity");
     Add("stop-bits", "stopBits"); Add("handshake", "handshake");
@@ -81,6 +85,7 @@ try
     Add("capture", "captureId"); Add("offset", "offset", true); Add("limit", "limit", true); Add("format", "format");
     CliCommandInput.AddArguments(flags, arguments);
     var request = command == "sequence" ? CliSequenceInput.Parse(args.Skip(1).ToArray()) :
+        command == "modbus" ? CliModbusInput.Parse(args.Skip(1).ToArray()) :
         command == "lines" ? CliControlLineInput.Parse(flags) :
         new AutomationRequest(operation, JsonSerializer.SerializeToElement(arguments, AutomationJson.Options));
     if (command == "configure")
@@ -90,8 +95,10 @@ try
     }
     stop.CancelAfter(TimeSpan.FromSeconds(90));
     var response = await AutomationToolRouter.CallAsync(request.Operation, request.Arguments, null, stop.Token);
+    if (response.Success && command == "export" && flags.TryGetValue("out", out var outputPath))
+        response = await CliReportWriter.SaveAsync(response.Data, outputPath, stop.Token);
     await CliOutput.WriteLineAsync(JsonSerializer.Serialize(response, AutomationJson.Options), stop.Token);
-    return !response.Success || (response.Data.ValueKind == JsonValueKind.Object && response.Data.TryGetProperty("capture", out var capture) &&
+    return !response.Success || (command != "export" && response.Data.ValueKind == JsonValueKind.Object && response.Data.TryGetProperty("capture", out var capture) &&
         capture.GetProperty("captureStatus").GetString() != "completed") ? 1 : 0;
 }
 catch (CliOutputException ex)

@@ -7,18 +7,20 @@ public static class CliOptions
         var fields = command switch
         {
             "help" or "--help" or "-h" or "describe" or "instances" => "",
-            "mcp" => "instance tool-content",
-            "status" or "ports" or "disconnect" or "cancel" => "instance",
+            "mcp" => "instance tool-content read-only",
+            "doctor" or "status" or "ports" or "disconnect" => "instance",
+            "export" => "instance capture run out",
+            "cancel" => "instance request-id",
             "commands" => "instance offset limit",
             "captures" => "instance offset limit request-id",
             "connect" => "instance port baud",
             "configure" => "instance port baud byte-timeout-ms data-bits parity stop-bits handshake",
             "lines" => "instance port dtr rts rts-toggle generation",
             "mode" => "instance set",
-            "send" => "instance port text text-file hex ending preview-bytes format request-id",
-            "request" or "send-and-capture" => "instance port text text-file hex ending preview-bytes format duration-ms request-id",
-            "capture" => "instance port duration-ms preview-bytes format request-id",
-            "read" => "instance capture offset limit format",
+            "send" => "instance generation port text text-file hex ending preview-bytes format request-id",
+            "request" or "send-and-capture" => "instance generation port text text-file hex ending preview-bytes format duration-ms request-id",
+            "capture" => "instance generation port duration-ms preview-bytes format request-id",
+            "read" or "live" => "instance capture offset limit format",
             _ => throw new ArgumentException("Unknown command: " + command)
         };
         var allowed = fields.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
@@ -32,7 +34,8 @@ public static class CliOptions
             if (!name.StartsWith("--") || !allowed.Contains(name[2..]))
                 throw new ArgumentException("Unsupported option for " + command + ": " + name);
             string value;
-            if (equal >= 0) value = option[(equal + 1)..];
+            if (name == "--read-only" && equal < 0) value = "true";
+            else if (equal >= 0) value = option[(equal + 1)..];
             else
             {
                 if (i + 1 >= flags.Length || flags[i + 1].StartsWith("--"))

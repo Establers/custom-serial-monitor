@@ -96,7 +96,7 @@ Windows 10/11 **x64**와 Microsoft Edge WebView2 Runtime이 필요합니다.
 - RX 기록이 끊겼다면 마지막으로 읽은 구간과 오류가 표시됩니다. 파일을 복구한 뒤 **새로고침**을 누르면 선택한 단계의 첫 구간부터 다시 읽습니다.
 - 로그 파일 열기와 경로 복사는 실행할 때 파일을 확인합니다. 파일 확인이 10초를 넘으면 오류가 표시되며, 기존 확인이 끝난 뒤 다시 시도할 수 있습니다.
 - 검색 버튼·Enter는 결과를 갱신하고 첫 일치 항목으로 이동합니다. Shift+Enter는 마지막 항목부터, F3·Shift+F3는 검색된 결과의 다음·이전 항목으로 이동합니다. Search 탭의 Refresh는 같은 조건일 때 보던 로그를 유지하며, 조건이 바뀌면 첫 결과부터 표시합니다. 결과는 수동으로 갱신합니다.
-- GUI의 RX Check 단계는 CLI/MCP 시퀀스에서 지원하지 않습니다.
+- [CLI·MCP](docs/ai_control.md)에서 [Modbus RTU 읽기·쓰기](docs/automation-modbus.md), [RX Check 시퀀스](docs/automation-rx-check.md), 캡처 조회와 결과 내보내기를 지원합니다. `serialctl doctor`로 실행 중인 GUI와 CLI의 호환성을 확인하세요.
 - 자동 재연결은 같은 COM 포트 이름을 대상으로 하며, 중단된 시퀀스와 브리지는 자동으로 재시작하지 않습니다.
 - HEX 파일 로그는 16진수 텍스트로 저장합니다. 원시 `.bin` 기록은 지원하지 않습니다.
 

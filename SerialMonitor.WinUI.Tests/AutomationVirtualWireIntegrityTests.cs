@@ -121,8 +121,55 @@ public sealed class AutomationVirtualWireIntegrityTests(ITestOutputHelper output
                     Assert.Equal(Convert.ToHexString(item.Rx), combined.ToString());
                     Assert.False(device.Reserved);
                 }
+
+                // Exercise the typed tools through the same real processes, driver
+                // and virtual peer. FC6 uses an adapter with no local echo.
+                foreach (var write in new[] { false, true })
+                {
+                    var generation = serial.ReceiveSessionGeneration;
+                    var requestId = Guid.NewGuid().ToString("N");
+                    byte[] frame = [1, 6, 0, 1, 0, 42, 0, 0];
+                    var crc = Crc16(frame.AsSpan(0, 6));
+                    frame[6] = (byte)crc;
+                    frame[7] = (byte)(crc >> 8);
+                    var expected = write ? frame : modbusRequest;
+                    var reply = write ? frame : modbusResponse;
+                    if (rpc is not null)
+                    {
+                        pendingCall = write
+                            ? rpc.CallAsync("serial_modbus_write", new { port = "CNCA0", sessionGeneration = generation, requestId,
+                                unitId = 1, function = 6, address = 1, value = 42, durationMs = 300, localEcho = false, confirm = true }, token)
+                            : rpc.CallAsync("serial_modbus_read", new { port = "CNCA0", sessionGeneration = generation, requestId,
+                                unitId = 1, function = 3, address = 0, quantity = 1, durationMs = 300 }, token);
+                    }
+                    else
+                    {
+                        string[] fields = write ? ["--function", "6", "--address", "1", "--value", "42", "--confirm", "true", "--local-echo", "false"]
+                            : ["--function", "3", "--address", "0", "--quantity", "1"];
+                        pendingCall = RunCliAsync(["modbus", write ? "write" : "read", "--instance", host.Instance.InstanceId,
+                            "--port", "CNCA0", "--unit", "1", "--duration-ms", "300", "--generation", generation.ToString(),
+                            "--request-id", requestId, .. fields], token);
+                    }
+                    using var frameDeadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    frameDeadline.CancelAfter(TimeSpan.FromSeconds(5));
+                    var read = ReadExactlyAsync(peer, expected.Length, frameDeadline.Token);
+                    if (await Task.WhenAny(read, pendingCall) == pendingCall) _ = await pendingCall;
+                    Assert.Equal(expected, await read);
+                    await peer.SendBytesAsync(reply[..2], "", token);
+                    await Task.Delay(10, token);
+                    await peer.SendBytesAsync(reply[2..], "", token);
+                    var envelope = await pendingCall;
+                    pendingCall = null;
+                    Assert.True(envelope.GetProperty("success").GetBoolean(), envelope.ToString());
+                    var data = envelope.GetProperty("data");
+                    Assert.Equal(requestId, data.GetProperty("capture").String("requestId"));
+                    var decoded = data.GetProperty("response");
+                    Assert.True(decoded.GetProperty("crcValid").GetBoolean());
+                    Assert.Equal("ok", decoded.String("status"));
+                    if (!write) Assert.Equal(42, decoded.GetProperty("values")[0].GetInt32());
+                }
             }
-            Assert.Equal(cases.Count * 2, device.SendCount);
+            Assert.Equal((cases.Count + 2) * 2, device.SendCount);
             Assert.Equal(0, serial.SerialFrameErrorCount + serial.SerialParityErrorCount + serial.SerialOverrunErrorCount + serial.SerialRxOverErrorCount);
         }
         finally

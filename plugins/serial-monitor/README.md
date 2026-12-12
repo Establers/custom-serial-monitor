@@ -4,7 +4,12 @@ This plugin contains the shared `serial-monitor-control` skill and a local Windo
 MCP launcher. Install the Serial Monitor application separately (1.6.0 or later).
 Keep the GUI running while using its serial tools.
 
-Plugin 1.0.3 adds shared Markdown product memory at
+Plugin 1.1.0 supports launcher diagnostics with `-Mode doctor`, a per-user CLI pin and
+`-ReadOnly`. Use `serial_doctor` in MCP to compare GUI and CLI capabilities. Newer builds
+provide Modbus RTU, scoped capture cancellation, live pages, RX checks and JSON reports.
+See [installation](skills/serial-monitor-control/references/installation.md).
+
+Plugin 1.0.3 added shared Markdown product memory at
 `%LOCALAPPDATA%\SerialMonitor\Notes`. The skill directs the agent to read relevant
 notes before device work and maintain protocol/test knowledge with ordinary file
 tools. The GUI Plugin tab's **Open memory** button creates missing starter files
@@ -13,8 +18,8 @@ Products are identified by model/code, aliases and distinguishing details;
 similar names alone never justify merging entries.
 
 Earlier updates include validation, cancellation under load, serial session binding,
-capture paging and multibyte sequence expectation guidance. Automation remains
-TX-only (`captureMs`/literal `expect`); GUI RX Check uses its separate import format.
+capture paging and multibyte sequence expectation guidance. Automation with `sequence-rx-check`
+accepts lowercase `kind: "rxCheck"` steps. GUI import uses its separate format.
 Application 1.6.2 or later is recommended for the corresponding runtime fixes.
 Update both the program and plugin, then reconnect MCP in a new host session.
 

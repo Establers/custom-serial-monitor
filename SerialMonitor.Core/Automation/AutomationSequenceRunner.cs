@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using RxCheck = SerialMonitor.Core.Automation.AutomationSequenceRxObserver.Check;
 
 namespace SerialMonitor.Core.Automation;
 
@@ -22,7 +23,7 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
         get { lock (_gate) return _preparing is not null || _jobs.Values.Any(job => job.State == "running"); }
     }
 
-    public bool CancelCaptureWhenIdle()
+    public bool CancelCaptureWhenIdle(string? requestId = null)
     {
         // StartAsync cannot acquire sequence ownership between this check and
         // the standalone capture cancellation.
@@ -30,7 +31,7 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
         {
             if (_preparing is not null || _jobs.Values.Any(job => job.State == "running"))
                 throw new AutomationException("busy", "A sequence run owns RX capture. Use sequence_cancel with its runId.");
-            return captures.Cancel();
+            return captures.Cancel(requestId);
         }
     }
 
@@ -58,23 +59,37 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
             reserved = true;
             cancellationToken.ThrowIfCancellationRequested();
             if (!state.Connected) throw new AutomationException("disconnected", "Connect a device first.");
+            AutomationArguments.CheckSession(arguments, state.SessionGeneration);
             if (arguments.String("port") is { } port && !string.Equals(port, state.Port, StringComparison.OrdinalIgnoreCase))
                 throw new AutomationException("port_mismatch", "GUI is connected to " + state.Port + ", not the requested port.");
             var supplied = await device.InvokeAsync("sequence_get", arguments, cancellationToken).ConfigureAwait(false);
-            var definition = AutomationSequenceValidation.Parse(JsonSerializer.SerializeToElement(supplied, AutomationJson.Options));
+            var definition = supplied is AutomationSequenceDefinition typed
+                ? AutomationSequenceValidation.Validate(typed)
+                : AutomationSequenceValidation.Parse(JsonSerializer.SerializeToElement(supplied, AutomationJson.Options));
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             var encoding = Encoding.GetEncoding(state.Encoding switch { "Ascii" => "us-ascii", "Cp949" => "ks_c_5601-1987", _ => "utf-8" },
                 EncoderFallback.ExceptionFallback, DecoderFallback.ReplacementFallback);
-            // Validate every command and expected literal before any device TX.
-            foreach (var step in definition.Steps)
+            // Freeze inheritance and validate every pattern in the connected
+            // device's actual encoding before any device TX.
+            var mode = state.Mode == "hex" ? "hex" : "text";
+            var steps = definition.Steps.ToArray();
+            for (var i = 0; i < steps.Length; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                var step = steps[i];
+                if (step.IsRxCheck)
+                {
+                    steps[i] = step with { TxMode = step.TxMode ?? mode };
+                    _ = AutomationSequenceValidation.CompileRx(step, steps[i].TxMode!, encoding);
+                    continue;
+                }
+                mode = step.TxMode!;
                 if (step.Expect is { } expect) _ = AutomationSequenceMatcher.PatternBytes(expect, encoding);
                 await device.InvokeAsync("validate_send", StepArguments(step), cancellationToken).ConfigureAwait(false);
             }
             EnsureConnection(state);
             cancellationToken.ThrowIfCancellationRequested();
-            var job = new Job(definition, state, encoding);
+            var job = new Job(definition with { Steps = steps }, state, encoding);
             lock (_gate)
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
@@ -167,14 +182,20 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
         {
             await ProgressAsync(job).ConfigureAwait(false);
             EnsureConnection(job.Connection);
-            var modes = job.Definition.Steps.Select(step => step.TxMode).Distinct().ToArray();
-            var endings = job.Definition.Steps.Select(step => step.TxMode == "hex" ? "none" : step.LineEnding).Distinct().ToArray();
-            var previewFormat = modes.Contains("hex") ? "hex" : "text";
+            var txSteps = job.Definition.Steps.Where(step => !step.IsRxCheck).ToArray();
+            var modes = txSteps.Select(step => step.TxMode!).Distinct().ToArray();
+            var endings = txSteps.Select(step => step.TxMode == "hex" ? "none" : step.LineEnding).Distinct().ToArray();
+            var previewFormat = job.Definition.Steps.Any(step => step.TxMode == "hex") ? "hex" : "text";
+            await using var observer = txSteps.Length == job.Definition.Steps.Count
+                ? null : new AutomationSequenceRxObserver(job.Encoding, txSteps.Length > 0);
             // Aggregate capture metadata must not label a HEX/mixed run as a
             // single UTF-8/CRLF command. Exact settings remain on each step.
-            var capture = await captures.CaptureAsync(new(0, TxMode: modes.Length == 1 ? modes[0] : "mixed",
-                LineEnding: endings.Length == 1 ? endings[0] : "mixed", PreviewFormat: previewFormat), job.Connection.Port, job.Encoding,
-                () => device.Connection, token => SendStepsAsync(job, token), job.Stop.Token).ConfigureAwait(false);
+            var capture = await captures.CaptureAsync(new(0,
+                TxMode: modes.Length switch { 0 => previewFormat, 1 => modes[0], _ => "mixed" },
+                LineEnding: endings.Length switch { 0 => "none", 1 => endings[0], _ => "mixed" },
+                PreviewFormat: previewFormat) { Sequence = observer, RequiredGeneration = job.Connection.SessionGeneration },
+                job.Connection.Port, job.Encoding,
+                () => device.Connection, token => RunStepsAsync(job, observer, token), job.Stop.Token).ConfigureAwait(false);
             lock (_gate) job.Capture = capture;
             finalState = capture.CaptureStatus switch { "completed" => "completed", "canceled" => "canceled", _ => "failed" };
             if (finalState != "completed") error = capture.Error ?? "RX capture ended with status '" + capture.CaptureStatus + "'. Inspect each sendStatus; do not retry TX automatically.";
@@ -184,6 +205,7 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
             {
                 AutomationSequenceStepResult step;
                 lock (_gate) step = job.Results[index];
+                if (step.Kind == "rxCheck") continue;
                 var expectation = job.Definition.Steps[step.DefinitionStepIndex].Expect;
                 var evidence = await AutomationSequenceMatcher.EvaluateAsync(capture.RawFile, step.RxStartOffset,
                     step.RxEndOffset, expectation, job.Encoding, inconclusive, job.Stop.Token, textContext).ConfigureAwait(false);
@@ -204,8 +226,8 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
                 job.Error = BoundedError(job.Error is null ? error : error is null ? job.Error : job.Error + ". " + error);
                 if (finalState != "completed")
                     for (var index = 0; index < job.Results.Count; index++)
-                        if (job.Definition.Steps[job.Results[index].DefinitionStepIndex].Expect is not null)
-                            job.Results[index] = job.Results[index] with { MatchStatus = "inconclusive" };
+                        if (job.Results[index].MatchStatus != "not_requested")
+                            job.Results[index] = job.Results[index] with { MatchStatus = "inconclusive", MatchOffset = null, MatchLength = null };
             }
             try { await ProgressAsync(job, finalState).ConfigureAwait(false); }
             catch (Exception ex) { lock (_gate) job.Error ??= BoundedError(ex.Message); }
@@ -225,10 +247,11 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
         }
     }
 
-    private async Task SendStepsAsync(Job job, CancellationToken token)
+    private async Task RunStepsAsync(Job job, AutomationSequenceRxObserver? observer, CancellationToken token)
     {
         for (var repeat = 0; repeat < job.Definition.RepeatCount; repeat++)
         {
+            var checks = new Queue<RxCheck>();
             for (var stepIndex = 0; stepIndex < job.Definition.Steps.Count; stepIndex++)
             {
                 token.ThrowIfCancellationRequested();
@@ -239,45 +262,91 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
                 {
                     index = job.Results.Count;
                     job.StepIndex = index;
-                    job.Results.Add(new(index, repeat, stepIndex, definition.Name, "not_sent", -1, -1,
-                        definition.Expect is null ? "not_requested" : "inconclusive", TxMode: definition.TxMode,
-                        LineEnding: definition.TxMode == "hex" ? "none" : definition.LineEnding));
+                    job.Results.Add(new(index, repeat, stepIndex, definition.Name, definition.IsRxCheck ? "not_requested" : "not_sent", -1, -1,
+                        !definition.IsRxCheck && definition.Expect is null ? "not_requested" : "inconclusive", TxMode: definition.TxMode,
+                        LineEnding: definition.TxMode == "hex" ? "none" : definition.LineEnding, Kind: definition.IsRxCheck ? "rxCheck" : null));
                 }
                 await ProgressAsync(job).ConfigureAwait(false);
-                var txProgress = Task.CompletedTask;
                 try
                 {
                     token.ThrowIfCancellationRequested();
                     EnsureConnection(job.Connection);
-                    var start = captures.SnapshotActiveAcceptedBytes();
-                    if (start < 0) throw new AutomationException("capture_unavailable", "The run RX subscription is unavailable.");
-                    lock (_gate) job.Results[index] = job.Results[index] with { SendStatus = "unknown", RxStartOffset = start, RxEndOffset = start };
-                    await device.InvokeAsync("send", AutomationSendContext.Bind(StepArguments(definition), job.Connection.SessionGeneration), token).ConfigureAwait(false);
-                    lock (_gate) job.Results[index] = job.Results[index] with { SendStatus = "sent" };
-                    // Publish actual TX counts immediately, while the fixed RX
-                    // observation timer proceeds independently of UI dispatch.
-                    txProgress = ProgressAsync(job);
-                    await ObserveAsync(definition.CaptureMs, job.Connection, token).ConfigureAwait(false);
+                    if (definition.IsRxCheck)
+                    {
+                        // Without an earlier TX this repeat, start afresh at this RX step.
+                        if (!checks.TryDequeue(out var check))
+                        {
+                            check = new(AutomationSequenceValidation.CompileRx(definition, definition.TxMode!, job.Encoding));
+                            observer!.Arm([check]);
+                        }
+                        await CheckRxAsync(job, observer!, check, definition, index, token).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        if (observer is not null)
+                            foreach (var rx in job.Definition.Steps.Skip(stepIndex + 1).TakeWhile(step => step.IsRxCheck))
+                                checks.Enqueue(new(AutomationSequenceValidation.CompileRx(rx, rx.TxMode!, job.Encoding)));
+                        await SendAsync(job, observer, checks, definition, index, token).ConfigureAwait(false);
+                    }
                 }
                 catch (Exception ex)
                 {
                     lock (_gate) job.Results[index] = job.Results[index] with { Error = BoundedError(ex.Message) };
                     throw;
                 }
-                finally
-                {
-                    var end = captures.SnapshotActiveAcceptedBytes();
-                    lock (_gate) job.Results[index] = job.Results[index] with { RxEndOffset = end };
-                    await txProgress.ConfigureAwait(false);
-                }
-                await ObserveAsync(definition.DelayAfterMs, job.Connection, token).ConfigureAwait(false);
                 lock (_gate) job.CompletedSteps++;
                 await ProgressAsync(job).ConfigureAwait(false);
             }
         }
     }
 
-    private async Task ObserveAsync(int milliseconds, AutomationDeviceState expected, CancellationToken token)
+    private async Task SendAsync(Job job, AutomationSequenceRxObserver? observer, Queue<RxCheck> checks,
+        AutomationSequenceStep step, int index, CancellationToken token)
+    {
+        var arguments = AutomationSendContext.Bind(StepArguments(step), job.Connection.SessionGeneration);
+        token.ThrowIfCancellationRequested();
+        EnsureConnection(job.Connection);
+        var start = observer?.Arm(checks.ToArray()) ?? captures.SnapshotActiveAcceptedBytes();
+        if (start < 0) throw new AutomationException("capture_unavailable", "The run RX subscription is unavailable.");
+        var txProgress = Task.CompletedTask;
+        try
+        {
+            if (observer is not null) observer.SendStatus = "unknown";
+            lock (_gate) job.Results[index] = job.Results[index] with { SendStatus = "unknown", RxStartOffset = start, RxEndOffset = start };
+            await device.InvokeAsync("send", arguments, token).ConfigureAwait(false);
+            if (observer is not null) observer.SendStatus = "sent";
+            lock (_gate) job.Results[index] = job.Results[index] with { SendStatus = "sent" };
+            txProgress = ProgressAsync(job);
+            await ObserveAsync(step.CaptureMs, job.Connection, token).ConfigureAwait(false);
+        }
+        finally
+        {
+            var end = captures.SnapshotActiveAcceptedBytes();
+            lock (_gate) job.Results[index] = job.Results[index] with { RxEndOffset = end };
+            await txProgress.ConfigureAwait(false);
+        }
+        await ObserveAsync(step.DelayAfterMs, job.Connection, token).ConfigureAwait(false);
+    }
+
+    private async Task CheckRxAsync(Job job, AutomationSequenceRxObserver observer, RxCheck check,
+        AutomationSequenceStep step, int index, CancellationToken token)
+    {
+        lock (_gate) job.Results[index] = job.Results[index] with { RxStartOffset = check.Start, RxEndOffset = check.Start };
+        await observer.DrainAsync(token).ConfigureAwait(false);
+        check.StartWindow(step.DelayAfterMs);
+        await ObserveAsync(step.DelayAfterMs, job.Connection, token, step.DelayAfterMatchMs.HasValue ? check.Matched : null).ConfigureAwait(false);
+        await observer.DrainAsync(token, check).ConfigureAwait(false);
+        var matched = check.MatchOffset.HasValue;
+        lock (_gate) job.Results[index] = job.Results[index] with
+        {
+            RxEndOffset = check.End, MatchStatus = matched ? "matched" : "not_matched",
+            MatchOffset = check.MatchOffset, MatchLength = check.MatchLength
+        };
+        if (matched && step.DelayAfterMatchMs is int delay)
+            await ObserveAsync(delay, job.Connection, token).ConfigureAwait(false);
+    }
+
+    private async Task ObserveAsync(int milliseconds, AutomationDeviceState expected, CancellationToken token, Task? stopOnMatch = null)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         while (true)
@@ -285,8 +354,10 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
             token.ThrowIfCancellationRequested();
             EnsureConnection(expected);
             var remaining = milliseconds - System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-            if (remaining <= 0) return;
-            await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(100, remaining)), token).ConfigureAwait(false);
+            if (remaining <= 0 || stopOnMatch?.IsCompleted == true) return;
+            var delay = Task.Delay(TimeSpan.FromMilliseconds(Math.Min(100, remaining)), token);
+            if (stopOnMatch is null) await delay.ConfigureAwait(false);
+            else await Task.WhenAny(stopOnMatch, delay).ConfigureAwait(false);
         }
     }
 

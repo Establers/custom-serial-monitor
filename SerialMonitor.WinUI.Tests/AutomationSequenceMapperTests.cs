@@ -1,11 +1,66 @@
 using SerialMonitor.Core.Automation;
+using System.Text.Json;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Models;
+using SerialMonitor.WinUI.Services;
 
 namespace SerialMonitor.WinUI.Tests;
 
 public sealed class AutomationSequenceMapperTests
 {
+    [Fact]
+    public async Task RxPatternRoundTripsThroughGuiProfileOutsideCommandAndInheritsOnlyEnabledTx()
+    {
+        var input = JsonSerializer.Deserialize<JsonElement>("""
+            {"name":"Observe","repeatCount":2,"steps":[
+             {"command":"AA","txMode":"hex","captureMs":0},
+             {"kind":"rxCheck","rxPattern":" Ready ","txMode":"text"},
+             {"kind":"rxCheck","rxPattern":"AA ?? FF","delayAfterMs":500,"delayAfterMatchMs":0}]}
+            """);
+        var definition = AutomationSequenceValidation.Parse(input);
+        var gui = AutomationSequenceMapper.Create(definition);
+        AutomationSequenceMapper.EnsureCanOverwrite(gui, definition);
+        Assert.Null(gui.Steps[2].TxMode);
+        gui.Steps.Insert(1, new() { CommandText = "disabled", TxMode = TxSendMode.Terminal, IsEnabled = false });
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(dir.FullName, "profile.json");
+            var service = new ProfileService();
+            var profile = service.CreateDefaultProfile();
+            profile.CommandSequences = [gui];
+            await service.SaveAsync(path, profile, default);
+            var copy = Assert.Single((await new ProfileService().LoadAsync(path, default)).CommandSequences);
+            Assert.Equal("", copy.Steps[3].StoredCommandText);
+            Assert.Equal("AA ?? FF", copy.Steps[3].RxPattern);
+            var snapshot = AutomationSequenceMapper.Snapshot(copy, TxSendMode.Terminal, TxLineEndingMode.Crlf);
+            Assert.Equal(" Ready ", snapshot.Steps[1].RxPattern);
+            var rx = snapshot.Steps[2];
+            Assert.Equal("hex", rx.TxMode);
+            Assert.Null(rx.Command);
+            Assert.Equal(500, rx.DelayAfterMs);
+            Assert.Equal(0, rx.DelayAfterMatchMs);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void OverwriteProtectsChecksAndGuiOnlyFieldsOmittedFromSnapshots()
+    {
+        var definition = new AutomationSequenceDefinition("Observe", 1,
+            [new(null, "x"), AutomationSequenceStep.RxCheck(null, "YES")]);
+        var gui = AutomationSequenceMapper.Create(definition);
+        var txOnly = definition with { Steps = [definition.Steps[0]] };
+        Assert.Throws<AutomationException>(() => AutomationSequenceMapper.EnsureCanOverwrite(gui, txOnly));
+        gui.Steps[1].IsEnabled = false;
+        Assert.Throws<AutomationException>(() => AutomationSequenceMapper.EnsureCanOverwrite(gui, definition));
+        gui.Steps[1].IsEnabled = true;
+        gui.Steps[0].Comment = "Review before editing";
+        Assert.Throws<AutomationException>(() => AutomationSequenceMapper.EnsureCanOverwrite(gui, definition));
+        gui.Steps[0].Kind = (CommandSequenceStepKind)42;
+        Assert.Throws<AutomationException>(() => AutomationSequenceMapper.Snapshot(gui, TxSendMode.Hex, TxLineEndingMode.Cr));
+    }
+
     [Fact]
     public void RegisteredDefinitionKeepsExplicitBytesAndEvidenceSettingsAcrossGuiModes()
     {

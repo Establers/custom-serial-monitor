@@ -116,7 +116,7 @@ VS Code Copilot은 `/plugin update serial-monitor@serial-monitor-tools` 또는
 | AI 작업 절차·skill 변경 | 플러그인 업데이트 후 재로드·새 세션 |
 | 버전 호환 오류 | 안내된 프로그램 또는 플러그인을 업데이트 |
 
-프로그램과 플러그인의 버전 번호는 같을 필요가 없습니다. 현재 플러그인은 **v1.0.3**이며
+프로그램과 플러그인의 버전 번호는 같을 필요가 없습니다. 현재 플러그인은 **v1.1.0**이며
 CLI v1.6.0 이상과 제어 API 1.x를 사용합니다. 최근 CLI·MCP 입력 검증, 취소·종료,
 포화 상태의 취소 경로, 원래 연결 세션에 묶인 TX, 캡처 페이지와 다중 바이트 문자
 경계를 지키는 시퀀스 기대값 검사는 **프로그램 v1.6.2**에 포함됩니다. 최소 호환 버전을
@@ -143,10 +143,35 @@ GUI까지 새 버전으로 바뀌지는 않습니다. 연결 점검에 TX는 필
 그 작업을 마친 뒤 적용합니다. GUI와 CLI를 모두 갱신해야 일반 연결 포화 시의
 취소 전용 경로와 세션 변경 보호를 함께 사용할 수 있습니다.
 
-자동화 시퀀스의 공개 입력은 기존 TX 전용 `captureMs`/리터럴 `expect` 계약을 유지합니다.
-새 GUI RX Check는 별도 v3 GUI JSON으로 불러오며, 활성 RX Check를 포함한 정의의
-CLI/MCP 조회·실행은 `unsupported_sequence_feature`로 거절합니다. 이를 우회하려고
-검사 조건을 지우거나 패턴을 장치 명령으로 보내지 마세요.
+새 플러그인에서 [RX Check](automation-rx-check.md)와 [Modbus RTU](automation-modbus.md)를 사용하려면
+GUI와 CLI도 해당 기능이 있는 빌드로 맞추세요. 자세한 [명령 예제와 진단](ai_control.md)을 확인하세요.
+
+## 버전 진단과 실행 경로 고정
+
+MCP에서 `serial_doctor`를 호출하세요. 해당 도구가 없는 구버전 CLI도 플러그인 1.1.0의
+런처에서 아래 명령으로 확인할 수 있습니다. 플러그인 폴더에서 실행하세요.
+
+```powershell
+powershell.exe -NoProfile -File .\scripts\Start-SerialMonitorMcp.ps1 -Mode doctor
+```
+
+`resolution`은 CLI를 선택한 방법이며 `cliPath`는 실제 경로입니다. 런처 진단은 GUI에 접속하지 않습니다.
+누락 기능과 `updateRecommended`를 확인하세요. `skillVersion`은 플러그인에 포함된 파일 기준입니다.
+런처의 `cliToolCount`는 CLI가 제공하는 전체 도구 수입니다. 읽기 전용 설정을 적용한 뒤
+실제로 쓸 수 있는 도구 수는 MCP `serial_doctor`의 `toolCount`에서 확인하세요.
+단독 스킬은 기존 설치 위치에서 별도로 업데이트하세요.
+
+환경변수가 전달되지 않는 호스트에서는 `%LOCALAPPDATA%\SerialMonitor\automation\plugin-settings.json`에
+사용할 옵션만 지정하고 호스트를 재시작합니다. 아래 예시는 읽기 전용입니다.
+
+```json
+{"cliPath":"D:\\Apps\\SerialMonitor\\tools\\serialctl.exe","readOnly":true}
+```
+
+두 항목은 선택 사항입니다. 런처의 `-CliPath`, 전달된 `SERIAL_MONITOR_CLI`, 이 파일의 `cliPath`,
+기본 탐색 순으로 적용됩니다. `readOnly: true`는 이 사용자의 새 플러그인 연결에 적용됩니다.
+읽기 전용을 지원하지 않는 CLI에서는 연결을 거부합니다. 별도 서버를 시작할 때는
+`serialctl mcp --read-only` 또는 런처의 `-ReadOnly`를 사용할 수 있습니다.
 
 ## 실행 파일을 찾지 못할 때
 

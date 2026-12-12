@@ -4,7 +4,15 @@ internal static class CliUsage
 {
     public const string Text = """
     serialctl describe [--json]
+    serialctl doctor [--instance INSTANCE_ID]
     serialctl instances
+    serialctl modbus build --unit 1 --function 3 --address 0 --quantity 2
+    serialctl modbus decode --request-hex "01 03 00 00 00 01 84 0A" --response-hex "01 03 02 00 2A 39 9B"
+    serialctl modbus read --port COM7 --unit 1 --function 3 --address 0 --quantity 2 [--generation N] [--instance INSTANCE_ID]
+    serialctl modbus write --port COM7 --unit ID --function FC --address N (--value N|--values N,N) --confirm true [--local-echo true|false] [--instance INSTANCE_ID]
+    Use build before sending. FC1..4 read, FC5/6 write one (explicit --local-echo required), FC15/16 write multiple.
+    Addresses are zero-based. Live Modbus accepts --duration-ms 1..60000, --request-id ID, --generation N and --local-echo true|false.
+    serialctl export (--capture CAPTURE_ID|--run RUN_ID) [--out report.json] [--instance INSTANCE_ID]
     serialctl status|ports [--instance INSTANCE_ID]
     serialctl commands [--offset 0] [--limit 100] [--instance INSTANCE_ID]
     serialctl mode [--set terminal|hex] [--instance INSTANCE_ID]
@@ -20,16 +28,22 @@ internal static class CliUsage
     serialctl capture [--duration-ms 2000] [--format text|hex] [--instance INSTANCE_ID]
     serialctl captures [--request-id ID] [--offset 0] [--limit 10] [--instance INSTANCE_ID]
     serialctl read --capture CAPTURE_ID [--offset 0] [--limit 16384] [--format text|hex] [--instance INSTANCE_ID]
-    serialctl cancel [--instance INSTANCE_ID]
+    serialctl live --capture ACTIVE_CAPTURE_ID [--offset 0] [--limit 16384] [--format hex|text] [--instance INSTANCE_ID]
+    serialctl cancel [--request-id ID] [--instance INSTANCE_ID]
     serialctl sequence list [--offset 0] [--limit 100] [--instance INSTANCE_ID]
     serialctl sequence get|delete --name NAME [--instance INSTANCE_ID]
     serialctl sequence save --file sequence.json [--overwrite true] [--instance INSTANCE_ID]
-    serialctl sequence run --name NAME [--port COM7] [--instance INSTANCE_ID]
+    serialctl sequence run --name NAME [--port COM7] [--generation N] [--instance INSTANCE_ID]
     serialctl sequence status [--run RUN_ID] [--instance INSTANCE_ID]
     serialctl sequence cancel --run RUN_ID [--instance INSTANCE_ID]
-    serialctl mcp [--instance INSTANCE_ID] [--tool-content summary|json]
+    serialctl mcp [--read-only] [--instance INSTANCE_ID] [--tool-content summary|json]
 
-    All data commands print JSON. describe needs no GUI; other control commands use the running GUI, which owns the COM port.
+    All data commands print JSON. describe, doctor and offline modbus build/decode work without a GUI.
+    mcp --read-only exposes inspection and offline tools only, including no live Modbus or RX capture start.
+    send/request/capture/sequence run and live Modbus support --generation N from status to reject stale sessions.
+    Scope cancellation with --request-id. Omitting it can stop another client's capture.
+    Get activeCaptureId via captures, poll live with nextOffset in one format (default hex), then inspect saved capture status.
+    export returns a JSON report with summaries and file references. --out creates a new file without overwriting.
     MCP preserves full JSON text and structuredContent by default. Structured clients can use --tool-content summary to avoid duplicating data.
     Read stdout while the CLI runs or redirect it to a file. Output has a 5-second deadline; failures never replay TX.
     Captures include ALL new RX, without matching, from before TX until duration-ms after TX.
@@ -55,7 +69,8 @@ internal static class CliUsage
     After reconnect/session errors, inspect status and sessionGeneration. Queued TX never moves to a replacement connection.
     sequence save registers a UTF-8 JSON definition (maximum 48 KiB) without sending; replacement requires --overwrite true.
     Use the lowercase automation schema (name/repeatCount/steps), not a GUI FormatVersion import file.
-    GUI RX Check/ResponseCheck steps are unsupported; use a separate GUI v3 JSON import for them. HEX expect values have no ?? wildcard.
+    RX Check: use kind=rxCheck, rxPattern, txMode, delayAfterMs and optional delayAfterMatchMs. No command is sent.
+    HEX rxPattern permits ?? wildcards. TX expect values remain literal. Legacy ResponseCheck is unsupported.
     Register frequently used HEX or Terminal commands as named sequences with explicit txMode, lineEnding and captureMs.
     sequence run starts a background job and returns runId promptly. It continues after this CLI/MCP call disconnects.
     Inspect sequence status and read its saved capture in pages. Stop with sequence cancel --run RUN_ID.

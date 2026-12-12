@@ -1,5 +1,37 @@
 # CLI contract
 
+## Newer endpoints
+
+Run `doctor [--instance ID]` to compare CLI and GUI features, versions and warnings.
+Use `status.busyReason` for active work. With session-guard, pass `--generation N`
+from status on send/request/capture, sequence run, modbus read/write.
+Use `captures --request-id ID` for activeCaptureId and matching saved records.
+Use `live --capture CAPTURE_ID --offset 0 --format hex`, following page.nextOffset
+in that format until both captureInProgress and page.hasMore are false. On
+capture_pending, poll again at the same offset. Inspect the final saved capture.
+Scope cancellation with `cancel --request-id ID`. Use `export --run RUN_ID` or
+`export --capture CAPTURE_ID` for a JSON summary with original file references.
+Optional `--out FILE` creates a new file. The report does not embed raw RX.
+Use `mcp --read-only` for inspection and offline operations.
+
+## Modbus RTU
+
+```powershell
+& $cli modbus build --unit 1 --function 3 --address 0 --quantity 1
+& $cli modbus decode --request-hex 010300000001840A --response-hex 010302002A399B
+```
+
+These offline examples generate the CRC and verify a reply containing 42.
+Use decimal unit 1..247 and zero-based address 0..65535. For authorized live
+requests replace build with read or write and include `--instance`, `--port`,
+`--generation`, a unique `--request-id` and a suitable `--duration-ms` (1..60000).
+FC1/2 read 1..2000 bits and FC3/4 read 1..125 words via `--quantity`.
+FC5/6 write one bit or word with `--value` and require `--local-echo true|false`.
+FC15/16 use comma-separated `--values` (up to 1968 bits or 123 words).
+All writes require `--confirm true`. Verify the intended values first using build.
+Reject ambiguous RX. A failed decode can still mean a write occurred.
+
+
 Examples below use PowerShell. Resolve the skill's actual directory and executable
 once; pass arguments as separate arguments, not a generated shell command string.
 
@@ -170,12 +202,15 @@ profile and do not send device commands. Save one UTF-8 JSON definition (not a G
 profile wrapper or PascalCase GUI import file) in a task-local file. Syntax example only; replace command and
 expectation from the actual device specification:
 
-The lowercase `name`/`repeatCount`/`steps` schema below remains TX automation with
-fixed `captureMs` and optional literal `expect`; HEX `expect` does not accept `??`.
-An enabled GUI RX Check or legacy ResponseCheck makes get/run return
-`unsupported_sequence_feature` before TX. Save cannot overwrite a definition with
-either feature, even if its checks are disabled. Disabled rows are omitted from
-get/run projections. Do not strip conditions or send their patterns as commands.
+The lowercase `name`/`repeatCount`/`steps` schema supports TX with fixed
+`captureMs` and literal `expect`. With `sequence-rx-check`, a receive-only step is
+`{"kind":"rxCheck","rxPattern":"AA ?? 55","txMode":"hex","delayAfterMs":1000,"delayAfterMatchMs":0}`.
+The optional mode inherits the preceding enabled TX or the initial GUI mode.
+Only RX Check accepts wildcards. Omit delayAfterMatchMs to wait the full window.
+It can match bytes from the preceding TX in the same repeat, including immediate RX.
+Total waits include post-match delays. Use captureMs=0 on TX to begin the next
+step without the default 2-second wait. Disabled steps are omitted from snapshots.
+Do not overwrite definitions containing GUI-only metadata or drop RX checks.
 
 For GUI RX Check authoring, produce a separate GUI import object with
 `FormatVersion:3`, `Name`, `RepeatCount`, `Steps`, and `Kind:Tx|RxCheck` on each row.
@@ -348,7 +383,7 @@ and read that file in bounded pieces. A lost/truncated result never justifies re
 | `busy` | Inspect/wait for current work within task scope. |
 | `gui_connect_timeout` | The selected GUI pipe could not be reached before the connection deadline; this call did not submit a request. Re-discover the intended GUI and inspect its state; do not replay a different uncertain TX. |
 | `profile_conflict` | Another window changed the same sequence, or a safe comparison baseline is unavailable. Preserve the file, review/reload the latest profile and resolve the conflict. Do not blindly overwrite, retry or disconnect an active device to reload. |
-| `unsupported_sequence_feature` | GUI RX Check/legacy ResponseCheck cannot be represented by this API. Use GUI JSON import/export; do not strip checks or turn patterns into TX. |
+| `unsupported_sequence_feature` | The endpoint cannot represent this definition or safely overwrite it. Use GUI JSON import/export; do not strip checks or turn patterns into TX. |
 | `canceled`, `disconnected`, `rx_gap`, `size_limit`, `write_error` | Inspect partial data/sendStatus. Product judgement may be uncertain. |
 | `capture_not_found` | Retained capture expired or belongs to another instance; use a returned file path if available. |
 

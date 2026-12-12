@@ -40,7 +40,7 @@ public sealed class SequenceAiExampleTests
     }
 
     [Fact]
-    public async Task BundledExamplesKeepLegacyAutomationAndRejectActiveGuiRxChecks()
+    public async Task BundledExamplesKeepLegacyAutomationAndResolveActiveGuiRxChecks()
     {
         var examples = await new CommandSequenceFileService().LoadAsync(
             [Path.Combine(AppContext.BaseDirectory, "docs", "sequence_examples.json"),
@@ -50,9 +50,12 @@ public sealed class SequenceAiExampleTests
         Assert.Equal(3, legacy.RepeatCount);
         Assert.Equal(new[] { "status", "version" }, legacy.Steps.Select(step => step.Command));
         Assert.Equal(new[] { 500, 1000 }, legacy.Steps.Select(step => step.CaptureMs));
-        var error = Assert.Throws<AutomationException>(() =>
-            AutomationSequenceMapper.Snapshot(examples[1], TxSendMode.Terminal, TxLineEndingMode.Crlf));
-        Assert.Equal("unsupported_sequence_feature", error.Code);
+        var snapshot = AutomationSequenceMapper.Snapshot(examples[1], TxSendMode.Terminal, TxLineEndingMode.Crlf);
+        Assert.Equal(new[] { "text", "text", "hex", "hex" }, snapshot.Steps.Select(step => step.TxMode));
+        Assert.Equal("STATE=READY", snapshot.Steps[1].RxPattern);
+        Assert.Equal("AA 55 ?? 00", snapshot.Steps[3].RxPattern);
+        Assert.Equal(100, snapshot.Steps[3].DelayAfterMatchMs);
+        Assert.All(snapshot.Steps.Where(step => step.IsRxCheck), step => Assert.Null(step.Command));
 
         foreach (var step in examples[1].Steps.Where(step => step.Kind == CommandSequenceStepKind.RxCheck))
             step.IsEnabled = false;

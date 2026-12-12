@@ -1,4 +1,5 @@
 using System.Reflection;
+using SerialMonitor.Core.Automation;
 
 namespace SerialMonitor.Cli;
 
@@ -7,25 +8,22 @@ namespace SerialMonitor.Cli;
 internal static class ControlCapabilities
 {
     public const int SchemaVersion = 1;
-    public const string ControlApiVersion = "1.0";
+    public const string ControlApiVersion = AutomationContract.Version;
     public const string MinimumPluginVersion = "1.0.0";
 
     public static string CliVersion { get; } = typeof(ControlCapabilities).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
         ?? typeof(ControlCapabilities).Assembly.GetName().Version?.ToString(3) ?? "unknown";
 
-    public static object Describe() => new
+    public static object Describe(bool readOnly = false) => new
     {
         schemaVersion = SchemaVersion,
         controlApiVersion = ControlApiVersion,
         cliVersion = CliVersion,
         minimumPluginVersion = MinimumPluginVersion,
-        features = new[]
-        {
-            "terminal-and-hex", "live-serial-configuration", "bounded-rx-capture",
-            "saved-sequences", "background-sequence-runs", "serial-control-lines", "live-serial-framing", "capture-recovery"
-        },
-        tools = StdioMcpServer.DescribeTools(),
+        features = AutomationContract.Features.Concat(new[] { "doctor", "read-only-mcp" }).ToArray(),
+        readOnly,
+        tools = StdioMcpServer.DescribeTools(readOnly),
         cliHelp = CliUsage.Text,
         guidance = "These capabilities describe this CLI/MCP executable. Inspect the selected running GUI's status before control. " +
             "Discover current tool names and schemas instead of assuming a feature from an older skill. " +

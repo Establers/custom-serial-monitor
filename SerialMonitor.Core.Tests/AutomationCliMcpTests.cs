@@ -475,11 +475,11 @@ public sealed partial class AutomationCliMcpTests
         private readonly Task _run;
         private int _requestId = 1;
 
-        private McpSession(string instanceId, bool fullToolContent) => _run = new StdioMcpServer(instanceId, fullToolContent).RunAsync(_input, _output, default);
+        private McpSession(string instanceId, bool fullToolContent, bool readOnly) => _run = new StdioMcpServer(instanceId, fullToolContent, readOnly).RunAsync(_input, _output, default);
 
-        public static async Task<McpSession> StartAsync(string instanceId, bool fullToolContent = true, string protocolVersion = "2025-06-18")
+        public static async Task<McpSession> StartAsync(string instanceId, bool fullToolContent = true, string protocolVersion = "2025-06-18", bool readOnly = false)
         {
-            var session = new McpSession(instanceId, fullToolContent);
+            var session = new McpSession(instanceId, fullToolContent, readOnly);
             session._input.Send(new { jsonrpc = "2.0", id = 1, method = "initialize", @params = new { protocolVersion } });
             await session._output.NextAsync();
             session._input.Send(new { jsonrpc = "2.0", method = "notifications/initialized" });

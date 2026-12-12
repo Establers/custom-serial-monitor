@@ -6,7 +6,8 @@ namespace SerialMonitor.Core.Automation;
 public sealed record AutomationDeviceState(bool Connected, string Port, int BaudRate, long SessionGeneration,
     string Encoding, long SerialErrors, bool Busy, string? LastError,
     int DataBits = 8, string Parity = "None", string StopBits = "One", string Handshake = "None",
-    string Mode = "terminal", int ByteTimeoutMs = 40);
+    string Mode = "terminal", int ByteTimeoutMs = 40, string? BusyReason = null, string? GuiVersion = null,
+    string? ControlApiVersion = null, IReadOnlyList<string>? SupportedFeatures = null);
 
 // The WinUI adapter performs only UI-owned operations on its dispatcher. Capture,
 // persistence, paging and transport remain in background services.
@@ -69,23 +70,22 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
                     data = _sequences.Cancel(request.Arguments.String("runId")
                         ?? throw new AutomationException("invalid_argument", "runId is required to cancel a sequence run."));
                     break;
+                case "modbus_read":
+                case "modbus_write":
+                {
+                    var arguments = AutomationModbus.CreateCapture(request.Operation, request.Arguments);
+                    var capture = await RunCaptureAsync(new("send_and_capture", arguments), cancellationToken, modbus: true).ConfigureAwait(false);
+                    return AutomationModbus.Complete(request.Operation, request.Arguments, capture);
+                }
                 case "send":
                 case "capture_rx":
                 case "send_and_capture":
-                {
-                    var result = await CaptureAsync(request, cancellationToken).ConfigureAwait(false);
-                    if (result.ControlError is { } controlError)
-                        return AutomationResponse.Fail(controlError.Code, controlError.Message, result);
-                    if (result.Capture.CaptureStatus != "completed")
-                    {
-                        var detail = result.Capture.Error is { } error ? $" {error}" : "";
-                        return AutomationResponse.Fail(result.Capture.CaptureStatus,
-                            $"RX capture ended with status '{result.Capture.CaptureStatus}'.{detail} Inspect capture/page and sendStatus; do not automatically retry TX.",
-                            result);
-                    }
-                    data = result;
+                    return await RunCaptureAsync(request, cancellationToken).ConfigureAwait(false);
+                case "read_live":
+                    data = await captures.ReadLiveAsync(request.Arguments.String("captureId")!,
+                        request.Arguments.Integer("offset", 0), request.Arguments.Integer("limit", 16384),
+                        request.Arguments.String("format", "hex")!, cancellationToken).ConfigureAwait(false);
                     break;
-                }
                 case "read_capture":
                 {
                     var id = request.Arguments.String("captureId") ?? throw new AutomationException("invalid_argument", "captureId is required.");
@@ -99,12 +99,33 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
                     };
                     break;
                 }
+                case "report":
+                {
+                    var run = request.Arguments.String("runId") is { } runId ? _sequences.Status(runId) : null;
+                    if (run?.State == "running")
+                        throw new AutomationException("busy", "The sequence is still running. Inspect sequence status first.");
+                    var capture = run is null ? captures.GetResult(request.Arguments.String("captureId")!) : run.Capture;
+                    data = new
+                    {
+                        schemaVersion = 1, exportedAt = DateTimeOffset.UtcNow,
+                        kind = run is null ? "capture" : "sequence", run, capture,
+                        summary = new
+                        {
+                            sent = run?.Steps.Count(step => step.SendStatus == "sent") ?? (capture?.SendStatus == "sent" ? 1 : 0),
+                            matched = run?.Steps.Count(step => step.MatchStatus == "matched") ?? 0,
+                            notMatched = run?.Steps.Count(step => step.MatchStatus == "not_matched") ?? 0,
+                            inconclusive = run?.Steps.Count(step => step.MatchStatus == "inconclusive") ?? 0,
+                            completeRx = capture is { CaptureStatus: "completed", RxGapDetected: false, DroppedBytes: 0 }
+                        }
+                    };
+                    break;
+                }
                 case "list_captures":
                     data = await captures.ListAsync(request.Arguments.Integer("offset", 0),
                         request.Arguments.Integer("limit", 10), request.Arguments.String("requestId"), cancellationToken).ConfigureAwait(false);
                     break;
                 case "cancel_capture":
-                    data = new { canceled = _sequences.CancelCaptureWhenIdle() };
+                    data = new { canceled = _sequences.CancelCaptureWhenIdle(request.Arguments.String("requestId")) };
                     break;
                 default: throw new AutomationException("unknown_operation", "Unknown operation: " + request.Operation);
             }
@@ -144,7 +165,19 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
         throw new InvalidOperationException("Control did not produce a result.");
     }
 
-    private async Task<CaptureResponse> CaptureAsync(AutomationRequest request, CancellationToken cancellationToken)
+    private async Task<AutomationResponse> RunCaptureAsync(AutomationRequest request, CancellationToken cancellationToken, bool modbus = false)
+    {
+        var result = await CaptureAsync(request, cancellationToken, modbus).ConfigureAwait(false);
+        if (result.ControlError is { } controlError)
+            return AutomationResponse.Fail(controlError.Code, controlError.Message, result);
+        if (result.Capture.CaptureStatus == "completed") return AutomationResponse.Ok(result);
+        var detail = result.Capture.Error is { } error ? $" {error}" : "";
+        return AutomationResponse.Fail(result.Capture.CaptureStatus,
+            $"RX capture ended with status '{result.Capture.CaptureStatus}'.{detail} Inspect capture/page and sendStatus; do not automatically retry TX.",
+            result);
+    }
+
+    private async Task<CaptureResponse> CaptureAsync(AutomationRequest request, CancellationToken cancellationToken, bool modbus)
     {
         var args = request.Arguments;
         var isSend = request.Operation != "capture_rx";
@@ -168,6 +201,8 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
         Exception? failure = null;
         try
         {
+            AutomationArguments.CheckSession(args, state.SessionGeneration);
+            options = options with { RequiredGeneration = state.SessionGeneration, RequireQuietStart = modbus };
             var expectedPort = args.String("port");
             if (expectedPort is not null && !string.Equals(expectedPort, state.Port, StringComparison.OrdinalIgnoreCase))
                 throw new AutomationException("port_mismatch", "GUI is connected to " + state.Port + ", not the requested port.");

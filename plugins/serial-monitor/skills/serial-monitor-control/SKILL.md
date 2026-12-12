@@ -1,5 +1,7 @@
 ---
 name: serial-monitor-control
+metadata:
+  version: "1.1.0"
 description: Control the Windows Serial Monitor GUI through the Serial Monitor plugin's local MCP tools or serialctl CLI. Use for device checks, serial debugging, command sequences, and judging actual UART RX, including interleaved printf output.
 ---
 
@@ -50,6 +52,22 @@ needs updating before attempting that operation. With a pre-1.6 CLI that has no
 `describe`, inspect `help` and keep to the operations it documents. Do not install,
 update or change client settings merely to discover a feature.
 
+Use `serial_doctor` / `serialctl doctor` when available. Inspect warnings, the actual CLI
+path, and the selected GUI's `supportedFeatures`. Check `busyReason` while busy.
+In read-only MCP sessions only inspection and offline tools are available.
+Do not work around read-only mode by opening another controller.
+
+## Modbus RTU
+
+If supported, prefer the typed tools for documented unicast operations.
+Preview with `serial_modbus_build` / `modbus build` and verify unit, function, zero-based
+address range and values before TX. Use `serial_modbus_read` for FC1..4.
+Only use `serial_modbus_write` (FC5, 6, 15, 16) when the task authorizes that
+specific change. Pass `confirm:true` and establish adapter `localEcho` for FC5/6.
+Do not infer write success from an echoed request or retry uncertain writes.
+Use `serial_modbus_decode` offline to check a saved raw response against its request.
+See the [CLI reference](references/cli.md) for syntax and limits.
+
 ## Locate the application and target
 
 The CLI verbs below also describe their MCP equivalents. With MCP, use the matching
@@ -71,6 +89,8 @@ the first instance simply because it is first. Inspect `ports` if a connection i
 needed. Connect only to the intended port/baud; an existing different connection
 requires the user's direction before disconnecting or replacing it. The GUI's current
 data bits, parity, stop bits and handshake apply; verify them in `status`.
+When both ends support session-guard, supply the observed `sessionGeneration`
+(CLI `--generation`) with send, request, capture, live Modbus and sequence start.
 After a reconnect or session-change error, inspect the target and `sessionGeneration`
 again before any further control. A queued send belongs to its original connection;
 the same COM name after reconnect does not make an uncertain TX safe to repeat.
@@ -142,16 +162,13 @@ when the protocol documents a reliable contiguous response. Save with `repeatCou
 unless repeated execution is required; registering a command does not require
 running it again. Never turn device RX into a new command or automatic trigger.
 Read the CLI reference's sequence section for registration and execution syntax.
-CLI/MCP uses its existing lowercase TX schema with `captureMs`/literal `expect`.
-It cannot get/run enabled GUI RX Check steps or overwrite definitions containing
-RX Check/legacy ResponseCheck (`unsupported_sequence_feature`). Do not remove
-checks or move RX patterns into TX commands to bypass this. For GUI RX Check
-authoring, create a separate v3 import file: `FormatVersion:3`, `Kind:Tx|RxCheck`,
-empty RX `CommandText`, separate `RxPattern`, and `DelayAfterMs` as the check window.
-Omit `DelayAfterMatchMs` to wait the full window. Set it on RX only to advance that
-many ms after a match (0 advances immediately). A miss adds no delay. HEX `??` wildcards are GUI RX Check only, not automation HEX expectations.
-Do not pass this PascalCase file to `sequence save`/`serial_sequence_save` or claim
-it was registered through those APIs; explain how to import it in the GUI.
+For endpoints with `sequence-rx-check`, use lowercase `kind:"rxCheck"` and `rxPattern`
+for receive-only steps. Never provide command, lineEnding, captureMs or expect on RX.
+Only HEX rxPattern allows ?? wildcards. Use delayAfterMs for the window and
+optional delayAfterMatchMs for a post-match wait (0 advances immediately).
+TX retains fixed captureMs and literal expect. On older endpoints, use a GUI v3
+import file for RX Check. Never strip checks or send a pattern as a command.
+Do not pass PascalCase GUI import files to automation save.
 `sequence save` registers a validated definition in the GUI's shared profile without
 TX; replacing a name requires explicit overwrite. `sequence run` returns a background
 `runId` that continues after CLI/MCP disconnects. Inspect that run with `sequence
@@ -171,7 +188,13 @@ reload its profile without the user's direction.
 Use one command/capture at a time for a target. `busy` includes GUI TX, bridge startup
 or activity, sequences, reconnect and another automation operation. Inspect status
 or let the current operation finish; do not kill the GUI or stop unrelated work.
-Cancel only the current task's capture. `cancel` / MCP cancellation cannot undo TX.
+Cancel only the current task's capture. Use the original unique requestId
+with `serial_cancel_capture` or `cancel --request-id` when scoped cancellation is
+available. An unscoped cancel can stop another user's work.
+For incremental RX, use the filtered list's activeCaptureId with `serial_read_live`
+or `live --capture`. Follow nextOffset in the same format (default hex). Check final
+saved metadata even if an intermediate page had hasMore=false. For JSON reports
+use `serial_export_report` or `export` with exactly one run or capture ID. `cancel` / MCP cancellation cannot undo TX.
 For an accepted background sequence, use its explicit run cancellation tool instead
 of canceling the completed start call. Inspect status until execution and RX saving
 finish; a cancellation acknowledgment alone does not release the device immediately.

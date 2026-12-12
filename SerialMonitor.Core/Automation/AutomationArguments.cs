@@ -8,10 +8,17 @@ public static class AutomationArguments
 {
     public static void Validate(string operation, JsonElement args)
     {
+        if (operation is "modbus_build" or "modbus_decode" or "modbus_read" or "modbus_write")
+        {
+            AutomationModbus.Validate(operation, args);
+            return;
+        }
         var fields = operation switch
         {
             "capabilities" or "list_instances" => "",
-            "status" or "ports" or "disconnect" or "cancel_capture" => "instanceId",
+            "doctor" or "status" or "ports" or "disconnect" => "instanceId",
+            "report" => "instanceId captureId runId",
+            "cancel_capture" => "instanceId requestId",
             "get_control_lines" => "instanceId port",
             "set_control_line" => "instanceId port line enabled sessionGeneration",
             "list_commands" or "sequence_list" => "instanceId offset limit",
@@ -21,12 +28,12 @@ public static class AutomationArguments
             "set_mode" => "instanceId mode",
             "sequence_get" or "sequence_delete" => "instanceId name",
             "sequence_save" => "instanceId sequence overwrite",
-            "sequence_start" => "instanceId name port",
+            "sequence_start" => "instanceId name port sessionGeneration",
             "sequence_status" or "sequence_cancel" => "instanceId runId",
-            "send" => "instanceId command txMode lineEnding port previewBytes format requestId",
-            "send_and_capture" => "instanceId command txMode lineEnding port previewBytes format durationMs requestId",
-            "capture_rx" => "instanceId port previewBytes format durationMs requestId",
-            "read_capture" => "instanceId captureId offset limit format",
+            "send" => "instanceId sessionGeneration command txMode lineEnding port previewBytes format requestId",
+            "send_and_capture" => "instanceId sessionGeneration command txMode lineEnding port previewBytes format durationMs requestId",
+            "capture_rx" => "instanceId sessionGeneration port previewBytes format durationMs requestId",
+            "read_capture" or "read_live" => "instanceId captureId offset limit format",
             _ => throw new AutomationException("unknown_operation", "Unknown operation: " + operation)
         };
         if (args.ValueKind != JsonValueKind.Object) Invalid("arguments must be an object.");
@@ -55,13 +62,15 @@ public static class AutomationArguments
                     Invalid(field.Name + " must contain 1.." + max + " characters.");
             }
         }
+        if (operation == "report" && seen.Contains("runId") == seen.Contains("captureId"))
+            Invalid("Choose exactly one runId or captureId.");
         string[] required = operation switch
         {
             "connect" => ["port"], "set_mode" => ["mode"],
             "set_control_line" => ["line", "enabled"],
             "sequence_get" or "sequence_delete" or "sequence_start" => ["name"],
             "sequence_save" => ["sequence"], "sequence_cancel" => ["runId"],
-            "send" or "send_and_capture" => ["command"], "read_capture" => ["captureId"], _ => []
+            "send" or "send_and_capture" => ["command"], "read_capture" or "read_live" => ["captureId"], _ => []
         };
         foreach (var field in required)
             if (!seen.Contains(field)) Invalid(field + " is required.");
@@ -81,6 +90,12 @@ public static class AutomationArguments
         CheckRange(args, "offset", 0, int.MaxValue);
         CheckRange(args, "limit", operation is "sequence_list" or "list_commands" or "list_captures" ? 1 : 4,
             operation is "sequence_list" or "list_commands" or "list_captures" ? 100 : 65536);
+    }
+
+    public static void CheckSession(JsonElement args, long generation)
+    {
+        if (args.TryGetProperty("sessionGeneration", out var expected) && expected.GetInt64() != generation)
+            throw new AutomationException("session_mismatch", "The serial session changed. Inspect status before sending.");
     }
 
     private static void CheckChoice(JsonElement args, string field, params string[] choices)

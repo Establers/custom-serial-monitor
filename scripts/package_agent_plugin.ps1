@@ -139,7 +139,7 @@ foreach ($file in $pluginFiles) {
     Copy-Item -LiteralPath $file.FullName -Destination $destination -Force
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $stageRoot 'docs') | Out-Null
-foreach ($relative in @('docs\agent_plugins.md', 'docs\ai_control.md', 'LICENSE')) {
+foreach ($relative in @('docs\agent_plugins.md', 'docs\ai_control.md', 'docs\automation-modbus.md', 'docs\automation-rx-check.md', 'LICENSE')) {
     $source = Join-Path $repoRoot $relative
     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Plugin documentation is missing: $relative" }
     if ([IO.Path]::GetExtension($relative) -eq '.md') {

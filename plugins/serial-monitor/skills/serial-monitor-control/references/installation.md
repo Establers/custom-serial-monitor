@@ -31,10 +31,16 @@ or `copilot plugin update serial-monitor@serial-monitor-tools`, as appropriate.
 Check the installed version and reload the host after updating. App setup updates
 the GUI/CLI; Git-installed plugins use their own update route.
 
-Plugin 1.0.2 carries the current CLI/MCP input, cancellation under load, session
-binding, capture paging and multibyte sequence expectation guidance. GUI RX Check
-authoring remains a separate GUI import workflow; automation retains TX-only
-`captureMs`/literal `expect` definitions.
+Plugin 1.1.0 supports launcher `-Mode doctor` for checking CLI selection,
+missing features and the bundled skill version, even when the CLI lacks doctor.
+Use `serial_doctor` for the running GUI. If the host filters environment variables,
+a user can pin the executable in `%LOCALAPPDATA%\SerialMonitor\automation\plugin-settings.json`
+with `{"cliPath":"D:\\Apps\\SerialMonitor\\tools\\serialctl.exe","readOnly":true}`.
+Both fields are optional. Explicit -CliPath and SERIAL_MONITOR_CLI take precedence.
+Restart the host after changes. Read-only mode refuses to start on unsupported CLIs.
+Never edit user settings without direction. Compare the actual GUI's supported
+features before using Modbus RTU, RX checks, live pages or request-scoped cancel.
+
 Install application 1.6.2 or later to receive the corresponding runtime fixes;
 the minimum compatible CLI remains 1.6.0 (control API 1.x). Compatibility alone does
 not establish that fixes are installed. Check `data.cliVersion` in

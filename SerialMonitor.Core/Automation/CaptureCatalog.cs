@@ -8,7 +8,7 @@ public sealed record CaptureSummary(string CaptureId, string? RequestId, string 
     string TxMode, string LineEnding, string? CommandPreview, bool CommandTruncated);
 
 public sealed record CaptureListPage(IReadOnlyList<CaptureSummary> Captures, int Offset, int NextOffset,
-    bool HasMore, int TotalCount, bool CaptureInProgress, int SkippedCount);
+    bool HasMore, int TotalCount, bool CaptureInProgress, int SkippedCount, string? ActiveRequestId = null, string? ActiveCaptureId = null);
 
 // Only persisted metadata is enumerated. RX files are never loaded by a catalog
 // query, and malformed/oversized records cannot grow a reply or hide good records.
