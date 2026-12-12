@@ -757,6 +757,18 @@ public static partial class StartupHook
         try
         {
             await Settle(dialog);
+            if (name.StartsWith("dialog-footer-sequence-", StringComparison.Ordinal))
+            {
+                var fields = Tree(dialog).Where(Visible).ToArray();
+                var selector = fields.First(e => e.GetType().Name == "ComboBox");
+                var inset = N(P(selector, "Padding")!, "Left");
+                foreach (var input in fields.Where(e => e.GetType().Name == "TextBox"))
+                {
+                    var textInset = N(P(input, "BorderThickness")!, "Left") + N(P(input, "Padding")!, "Left");
+                    if (Math.Abs(textInset - inset) > 0.01)
+                        Issue($"{P(input, "Header")} text inset {textInset} differs from selector inset {inset}");
+                }
+            }
             var dialogFooter = await CheckDialogFooter(dialog);
             await CaptureDialog(dialog,name);
             var surface = Tree(dialog).First(e => P(e, "Name")?.ToString() == "BackgroundElement");

@@ -495,6 +495,12 @@
     <Thickness x:Key="ComboBoxPadding">5,5,0,7</Thickness>
     <Thickness x:Key="ComboBoxItemThemePadding">5,5,11,7</Thickness>
 
+    <!-- Native TextBox adds its 1-DIP border to the content inset. Keep
+         headers and vertical spacing while matching the selector's 5 DIP. -->
+    <Style x:Key="DialogFieldTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
+        <Setter Property="Padding" Value="4,5,6,6" />
+    </Style>
+
     <Style x:Key="CompactComboBoxStyle"
            TargetType="ComboBox">
         <Setter Property="Height"

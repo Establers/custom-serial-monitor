@@ -15,6 +15,7 @@ internal sealed class SequenceStepDialog : ContentDialog
     public SequenceStepDialog(CommandSequenceStep source, TxSendMode inheritedMode, TxSendMode? defaultTxMode = null)
     {
         Style = (Style)Application.Current.Resources["CompactContentDialogStyle"];
+        var fieldStyle = (Style)Application.Current.Resources["DialogFieldTextBoxStyle"];
         var edit = new SequenceStepEditSession(source);
         source = edit.Draft;
         Title = "시퀀스 단계";
@@ -25,7 +26,7 @@ internal sealed class SequenceStepDialog : ContentDialog
         DefaultButton = ContentDialogButton.Primary;
         var kind = new ComboBox { Header = "유형", ItemsSource = new[] { "TX", "RX Check" },
             SelectedIndex = source.Kind == CommandSequenceStepKind.RxCheck ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var command = new TextBox { Header = "내용", FontFamily = new FontFamily("Consolas"),
+        var command = new TextBox { Style = fieldStyle, Header = "내용", FontFamily = new FontFamily("Consolas"),
             AcceptsReturn = false, TextWrapping = TextWrapping.NoWrap,
             Text = SingleLineCommandText.ForEditing(source.CommandText) };
         var lineBreakHint = new TextBlock { Text = "기존 내용의 줄바꿈을 공백으로 표시했습니다. 내용을 확인한 뒤 저장하세요.",
@@ -41,11 +42,11 @@ internal sealed class SequenceStepDialog : ContentDialog
         txSettings.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         txSettings.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         txSettings.Children.Add(mode); Grid.SetColumn(ending, 1); txSettings.Children.Add(ending);
-        var duration = new TextBox { Text = source.DelayAfterMs.ToString(CultureInfo.InvariantCulture),
+        var duration = new TextBox { Style = fieldStyle, Text = source.DelayAfterMs.ToString(CultureInfo.InvariantCulture),
             PlaceholderText = $"0 ~ {SequenceRunStep.MaxDelayMs}", HorizontalAlignment = HorizontalAlignment.Stretch };
         var waitMode = new ComboBox { Header = "대기 방식", ItemsSource = new[] { "확인 시간 끝까지 대기", "일치 후 지정 시간 대기" },
             SelectedIndex = source.DelayAfterMatchMs.HasValue ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var afterMatch = new TextBox { Header = "일치 후 대기 (ms)", PlaceholderText = duration.PlaceholderText,
+        var afterMatch = new TextBox { Style = fieldStyle, Header = "일치 후 대기 (ms)", PlaceholderText = duration.PlaceholderText,
             Text = (source.DelayAfterMatchMs ?? 0).ToString(CultureInfo.InvariantCulture) };
         var rxSettings = new Grid { ColumnSpacing = 12 };
         rxSettings.ColumnDefinitions.Add(new() { Width = new GridLength(3, GridUnitType.Star) });
@@ -54,8 +55,8 @@ internal sealed class SequenceStepDialog : ContentDialog
         var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = .75, FontSize = 12 };
         var format = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
         var followTxMode = new HyperlinkButton { Content = "TX 모드 따르기", Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left };
-        var name = new TextBox { Header = "이름 (선택)", Text = source.Name ?? "" };
-        var comment = new TextBox { Header = "메모 (선택)", Text = source.Comment ?? "" };
+        var name = new TextBox { Style = fieldStyle, Header = "이름 (선택)", Text = source.Name ?? "" };
+        var comment = new TextBox { Style = fieldStyle, Header = "메모 (선택)", Text = source.Comment ?? "" };
         var metadata = new StackPanel { Spacing = 10 }; metadata.Children.Add(name); metadata.Children.Add(comment);
         var error = new TextBlock { Foreground = new SolidColorBrush(Microsoft.UI.Colors.OrangeRed), TextWrapping = TextWrapping.Wrap };
         var panel = new StackPanel { Spacing = 14, MinWidth = 340 };
