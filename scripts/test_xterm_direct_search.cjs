@@ -4,6 +4,43 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
+async function checkRollingSearch(browser) {
+  const page = await browser.newPage();
+  try {
+    await page.goto(pathToFileURL(path.resolve(__dirname, '../SerialMonitor.WinUI/Assets/xterm/index.html')).href);
+    await page.waitForSelector('.xterm-screen');
+    await page.waitForTimeout(100);
+    const result = await page.evaluate(async () => {
+      window.chrome.webview = { postMessage() {} };
+      window.serialMonitorSetScrollback(50000);
+      window.serialMonitorSetDirectInput(true, 7);
+      const write = text => new Promise(done => terminal.write(text, done));
+      await write('same\r\n'.repeat(50200));
+      let markers = 0;
+      const register = terminal.registerMarker.bind(terminal);
+      terminal.registerMarker = offset => { markers++; return register(offset); };
+      const snapshot = window.serialMonitorCaptureDirectSearch(7);
+      const find = id => window.serialMonitorSearch({
+        text: 'same', terminalSessionId: 7, terminalSnapshotId: snapshot.snapshotId,
+        targetLineId: String(id), targetPayloadOffset: 0, matchLength: 4, expectedText: 'same'
+      }).found;
+      await write('same\r\n'.repeat(100));
+      const evicted = find(100);
+      const retained = find(101);
+      const row = terminal.getSelectionPosition()?.start.y;
+      window.serialMonitorSearch({ text: '' });
+      const afterClear = find(101);
+      return { count: snapshot.lines.length, markers, evicted, retained, row, afterClear };
+    });
+    assert.ok(result.count >= 50000);
+    assert.equal(result.markers, 0, 'capturing scrollback must not register a marker per row');
+    assert.equal(result.evicted, false, 'evicted duplicate must not match');
+    assert.equal(result.retained, true);
+    assert.equal(result.row, 0, 'first surviving line tracks scrollback trimming');
+    assert.equal(result.afterClear, false, 'clearing search must release the snapshot');
+  } finally { await page.close(); }
+}
+
 (async () => {
   const fixturePath = process.env.SERIALMONITOR_TERMINAL_SEARCH_FIXTURE;
   const replay = fixturePath && fs.existsSync(fixturePath + '.targets.json')
@@ -25,6 +62,7 @@ const { chromium } = require('playwright');
   const exported = [];
   let highlights = 0;
   try {
+    await checkRollingSearch(browser);
     for (const scenario of cases) {
       const page = await browser.newPage();
       const errors = [];
@@ -74,7 +112,7 @@ const { chromium } = require('playwright');
         });
         await page.waitForFunction(() => window.messages.some(m => m.requestId === 4 && m.success));
         const old = replay.find(item => item.name === scenario.name).targets[0];
-        assert.equal((await page.evaluate(request => window.serialMonitorSearch(request), old)).found, false, 'Evicted markers must not select another duplicate');
+        assert.equal((await page.evaluate(request => window.serialMonitorSearch(request), old)).found, false, 'Evicted rows must not select another duplicate');
       }
       if (scenario.name === 'case-sensitive' && replay.length) {
         const old = replay.find(item => item.name === scenario.name).targets[0];

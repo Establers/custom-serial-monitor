@@ -5509,7 +5509,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 return VisibleSearchApplyResult.Canceled;
             }
 
-            _terminalSearchContent = terminalContent;
+            // Navigation only needs the capture identity. The matched lines
+            // already own their text, so release the rest of the screen.
+            _terminalSearchContent = terminalContent is null ? null : terminalContent with { Lines = [] };
             CommitFreshSearchResults(
                 snapshot,
                 pending.Page,

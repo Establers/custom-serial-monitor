@@ -94,9 +94,13 @@ ON search captures the active xterm screen and scrollback after pending render
 writes. Wrapped rows form logical lines; ANSI redraw/erase, local echo, tab cells,
 wide/combining characters and alternate-screen contents are read from rendered
 cells. The existing host search engine supplies counts, result pages, case/word/
-regex semantics and offsets. Session/snapshot IDs and markers map the same match
-back to its cells for highlighting. Changed/evicted lines fail selection instead
-of selecting another duplicate. Results remain manual snapshots, marked stale
+regex semantics and offsets. Each snapshot tracks the number of trimmed rows
+with one scrollback listener. Selection checks the session, snapshot, surviving
+row and rendered text. Inserting or deleting rows, changing buffers or resizing
+invalidates the mapping. An empty or zero-hit search releases the mapping.
+The browser regression fills 50,000 rows with duplicate text and checks both
+sides of the eviction boundary without registering per-line markers.
+Results remain manual snapshots, marked stale
 when the screen changes; Search/Enter/Refresh captures again. ON/OFF resets the
 search snapshot so counts from different views are never mixed. Capture is bounded
 to 16 Mi characters; an oversize snapshot reports an error instead of truncating.

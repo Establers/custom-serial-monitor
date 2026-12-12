@@ -2215,6 +2215,7 @@
       try {
         const searchText = String(request?.text ?? '');
         if (!searchText) {
+          if (directInputSessionId) directSearch.clear();
           terminal.clearSelection();
           searchAddon.clearDecorations();
           return { ok: true, found: false };

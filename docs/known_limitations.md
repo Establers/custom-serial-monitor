@@ -214,7 +214,8 @@ This file tracks current intentional limits and validation gaps.
   They do not populate saved-command history.
 - ON search counts and selects rendered xterm screen/scrollback contents using the same
   case/word/regex matcher as OFF. Results are manual snapshots; refresh after screen
-  changes. Changed/evicted matches are not redirected to a duplicate. A screen capture
+  changes. Scrolling keeps surviving matches aligned. Refresh after inserting or
+  deleting rows, switching buffers or resizing to locate matches again. A screen capture
   over 16 Mi characters reports an error instead of returning partial counts.
 
 ## Profiles
