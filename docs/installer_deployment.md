@@ -179,8 +179,9 @@ If the app or installer does not run, check:
 - company security blocking installed `.exe` or `.dll` files
 - incomplete portable folder output before building the installer
 
-If company security blocks the installer executable, use the portable zip
-instead.
+If company security blocks the installer, stop and contact your security team.
+Both formats include the same app and runtime. Share the version and SHA-256
+from the [v1.7.5 security review](security-v1.7.5.md) when reviewing that build.
 
 ## Verification Checklist
 

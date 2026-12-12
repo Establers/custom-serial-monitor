@@ -1,7 +1,7 @@
 # Portable Deployment
 
-Serial Monitor supports a no-install folder deployment for Windows PCs where
-MSIX packages or installers are blocked by company policy.
+Serial Monitor supports folder deployment on Windows PCs where company policy
+allows portable applications.
 
 ## Build Type
 
@@ -18,8 +18,9 @@ MSIX is intentionally not used because target company PCs may block MSIX
 installation.
 
 An optional normal `.exe` installer can also be built from this portable output
-with Inno Setup. See `docs/installer_deployment.md`. The portable zip remains
-the safest fallback when company security blocks installers.
+with Inno Setup. See [Installer Deployment](installer_deployment.md). Both formats
+include the same app and runtime. If either is blocked, stop and contact your
+security team. See the [v1.7.5 security review](security-v1.7.5.md).
 
 ## Publish Command
 
