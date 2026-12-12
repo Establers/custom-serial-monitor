@@ -93,6 +93,7 @@ public sealed partial class ModbusSensorViewModel : ViewModelBase
     public void Refresh()
     {
         RefreshLiveValues();
+        RefreshResponseTest();
         if (IsBusy) Status = $"요청 대기 · 응답 {Interlocked.Read(ref _responses)}회";
         var hint = IsBusy || _available() ? "" : _unavailableReason();
         if (_availabilityHint != hint) { _availabilityHint = hint; OnPropertyChanged(nameof(AvailabilityHint)); }

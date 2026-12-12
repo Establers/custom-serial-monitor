@@ -99,10 +99,20 @@ public sealed class ModbusSensorService(ISerialService serial, Action<byte[], lo
                         chunk.ReceivedTimestamp >= lastWriteStarted &&
                         Stopwatch.GetElapsedTime(lastWriteCompleted, chunk.ReceivedTimestamp).TotalMilliseconds < 100)
                         throw new IOException("쓰기 응답의 로컬 에코 또는 너무 빠른 중복 요청을 감지했어요. 어댑터 에코를 끄고 요청 간격을 100ms 이상으로 설정하세요.");
-                    var response = engine.Respond(request);
+                    // The framer has verified the CRC. Broadcasts and other units
+                    // must never consume a pending one-shot test.
+                    var test = request[0] == definition.UnitId ? session.BeginResponseTest(chunk.ReceivedTimestamp) : null;
+                    var response = engine.Respond(request, test?.ExceptionCode);
                     session.Publish(engine.GetSnapshot());
                     if (response is null) continue;
-                    if (definition.ResponseDelayMs > 0) await Task.Delay(definition.ResponseDelayMs, token).ConfigureAwait(false);
+                    if (test?.Mode == ModbusResponseTestMode.Drop)
+                    {
+                        session.FinishResponseTest(test);
+                        continue;
+                    }
+                    if (test?.Mode == ModbusResponseTestMode.InvalidCrc) response[^1] ^= 1;
+                    var delayMs = definition.ResponseDelayMs + (test?.DelayMs ?? 0);
+                    if (delayMs > 0) await Task.Delay(delayMs, token).ConfigureAwait(false);
                     await WaitForResponseSlot().ConfigureAwait(false);
                     token.ThrowIfCancellationRequested();
                     if (Volatile.Read(ref overflow) != 0) throw new IOException("시뮬레이터 수신 대기열 초과로 응답을 중지했어요.");
@@ -111,6 +121,7 @@ public sealed class ModbusSensorService(ISerialService serial, Action<byte[], lo
                     await lease.SendAsync(response, token).ConfigureAwait(false);
                     lastWriteCompleted = Stopwatch.GetTimestamp();
                     previousResponse = response;
+                    if (test is not null) session.FinishResponseTest(test);
                     transmitted(response, lease.Generation); responded();
                 }
             }

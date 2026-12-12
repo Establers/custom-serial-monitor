@@ -9,6 +9,56 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class ModbusSensorVirtualDriverTests(ITestOutputHelper output)
 {
     [Com0comPair0Fact]
+    public async Task ResponseTestsAffectOnlyOneExchangeAcrossTheWindowsDriver()
+    {
+        VerifyEmulator("CNCA0"); VerifyEmulator("CNCB0");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = deadline.Token;
+        await using var serial = new SerialService();
+        await using var master = new SerialService();
+        serial.SetTransmitMode(SerialTransmitMode.Sensor);
+        master.SetTransmitMode(SerialTransmitMode.DirectTest);
+        await serial.ConnectAsync(Settings("CNCA0"), new(), token);
+        await master.ConnectAsync(Settings("CNCB0"), new(), token);
+        var live = new ModbusSensorSession();
+        var service = new ModbusSensorService(serial, (_, _) => {});
+        var run = service.RunAsync(new() { SchemaVersion = 1, Name = "Test", UnitId = 1,
+            Points = [new() { Name = "Value", Area = 3, Address = 0, InitialValue = "42" }] }, () => {}, token, live);
+        var read = Convert.FromHexString("010300000001840A");
+        try
+        {
+            foreach (var mode in Enum.GetValues<ModbusResponseTestMode>())
+            {
+                Assert.True(live.TryArmResponseTest(mode, mode == ModbusResponseTestMode.Delay ? 150 : 0));
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                await master.SendBytesAsync(read, "One-shot test", token);
+                if (mode == ModbusResponseTestMode.Drop) await AssertQuiet(master, token);
+                else
+                {
+                    var expected = mode switch
+                    {
+                        ModbusResponseTestMode.InvalidCrc => "010302002A399A",
+                        ModbusResponseTestMode.IllegalAddress => "018302C0F1",
+                        ModbusResponseTestMode.Busy => "018306C132",
+                        _ => "010302002A399B"
+                    };
+                    var bytes = await ReadExact(master, expected.Length / 2, token);
+                    Assert.Equal(expected, Convert.ToHexString(bytes));
+                    if (mode == ModbusResponseTestMode.Delay) Assert.True(clock.ElapsedMilliseconds >= 140);
+                }
+                await master.SendBytesAsync(read, "Normal reply", token);
+                Assert.Equal("010302002A399B", Convert.ToHexString(await ReadExact(master, 7, token)));
+                Assert.Equal(ModbusResponseTestPhase.Completed, live.ResponseTest?.Phase);
+            }
+        }
+        finally
+        {
+            deadline.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        }
+    }
+
+    [Com0comPair0Fact]
     public async Task Ee071ExampleRespondsAcrossWindowsSerialDriverAndStopsWithoutMoreTx()
     {
         // Only the registry-verified emulator pair is allowed. Never open a

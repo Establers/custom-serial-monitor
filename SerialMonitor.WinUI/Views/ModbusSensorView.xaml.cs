@@ -43,6 +43,13 @@ public sealed partial class ModbusSensorView : UserControl
         // Flyout items are outside the view's visual tree.
         if (sender is MenuFlyout flyout) foreach (var item in flyout.Items) item.DataContext = Model;
     }
+    private void ResponseTest_Opening(object sender, object args)
+    {
+        ResponseTestPanel.DataContext = Model;
+        Model?.Refresh();
+    }
+    private void ArmResponseTest_Click(object sender, RoutedEventArgs args) => Model?.ArmResponseTest();
+    private void CancelResponseTest_Click(object sender, RoutedEventArgs args) => Model?.CancelResponseTest();
     private async void Import_Click(object sender, RoutedEventArgs args)
     {
         if (Model is not { CanManage: true } model) return;

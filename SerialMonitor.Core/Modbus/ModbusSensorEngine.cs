@@ -19,13 +19,17 @@ public sealed partial class ModbusSensorEngine
         }
         InitializeLiveValues(definition);
     }
-    public byte[]? Respond(ReadOnlySpan<byte> request)
+    public byte[]? Respond(ReadOnlySpan<byte> request) => Respond(request, null);
+
+    public byte[]? Respond(ReadOnlySpan<byte> request, byte? forcedException)
     {
         if (request.Length is < 4 or > 256 || ModbusRtuCrc.Compute(request[..^2]) != BinaryPrimitives.ReadUInt16LittleEndian(request[^2..])) return null;
         var broadcast = request[0] == 0;
         if (!broadcast && request[0] != _unit) return null;
         var fc = request[1];
         byte[] Exception(byte code) => Finish([(byte)_unit, (byte)(fc | 128), code]);
+        // A simulated rejection must precede every write path, including FC22/23.
+        if (!broadcast && forcedException is byte error) return Exception(error);
         if (fc == 22) return MaskWrite(request, broadcast);
         if (fc == 23) return broadcast ? null : ReadWrite(request);
         if (fc is not (1 or 2 or 3 or 4 or 5 or 6 or 15 or 16)) return broadcast ? null : Exception(1);

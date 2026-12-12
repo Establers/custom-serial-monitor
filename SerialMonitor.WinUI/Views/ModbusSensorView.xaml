@@ -24,6 +24,35 @@
    <StackPanel x:Name="RunActions" Grid.Column="1" Orientation="Horizontal" Spacing="5">
    <Border ToolTipService.ToolTip="{Binding AvailabilityHint}"><Button Content="응답 시작" Command="{Binding StartCommand}" Style="{StaticResource ModbusAccentButtonStyle}" /></Border>
    <Button Content="중지" Command="{Binding StopCommand}" Style="{StaticResource ModbusActionButtonStyle}" />
+   <Button x:Name="ResponseTestButton" Content="응답 시험" Style="{StaticResource ModbusActionButtonStyle}"
+           ToolTipService.ToolTip="다음 요청 한 번에 지연·누락·CRC 오류·예외 응답을 시험해요.">
+    <Button.Flyout>
+     <Flyout x:Name="ResponseTestFlyout" Opening="ResponseTest_Opening" Placement="BottomEdgeAlignedLeft"
+             FlyoutPresenterStyle="{StaticResource CompactFlyoutPresenterStyle}">
+      <StackPanel x:Name="ResponseTestPanel" Width="296" Spacing="8">
+       <TextBlock Text="{Binding TestTarget}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+       <Grid ColumnDefinitions="128,*" RowDefinitions="Auto,Auto" Style="{StaticResource ModbusFormGridStyle}">
+        <TextBlock Text="시험 종류" Style="{StaticResource ModbusFieldLabelStyle}" />
+        <TextBlock Grid.Column="1" Text="추가 지연 (ms)" Style="{StaticResource ModbusFieldLabelStyle}" />
+        <ComboBox x:Name="ResponseTestSelector" Grid.Row="1" ItemsSource="{Binding TestModes}" IsEnabled="{Binding CanEditTest}"
+                  SelectedIndex="{Binding TestModeIndex, Mode=TwoWay}" Style="{StaticResource ModbusComboBoxStyle}" AutomationProperties.Name="시험 종류" />
+        <TextBox x:Name="ResponseTestDelay" Grid.Row="1" Grid.Column="1" IsEnabled="{Binding CanEditTestDelay}"
+                 Text="{Binding TestDelayText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 PlaceholderText="{Binding TestDelayPlaceholder}" InputScope="Number"
+                 Style="{StaticResource CompactFormTextBoxStyle}" AutomationProperties.Name="추가 지연 (ms)" />
+       </Grid>
+       <TextBlock Text="{Binding TestHint}" Style="{StaticResource ModbusHintStyle}" />
+       <TextBlock Text="{Binding TestStatus}" FontSize="12" TextWrapping="Wrap" />
+       <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right">
+        <Button x:Name="CancelResponseTestButton" Content="예약 취소" Click="CancelResponseTest_Click"
+                IsEnabled="{Binding CanCancelTest}" Style="{StaticResource ModbusActionButtonStyle}" />
+        <Button x:Name="ArmResponseTestButton" Content="다음 요청 1회 예약" Click="ArmResponseTest_Click"
+                IsEnabled="{Binding CanArmTest}" Style="{StaticResource ModbusAccentButtonStyle}" />
+       </StackPanel>
+      </StackPanel>
+     </Flyout>
+    </Button.Flyout>
+   </Button>
    </StackPanel>
   </Grid>
   <Grid Grid.Row="1" RowDefinitions="Auto,Auto" RowSpacing="6">

@@ -24,6 +24,132 @@ public sealed class ModbusSensorLiveValueTests
         { Device.Emit(ModbusRtuRequestBuilder.Read(1,area,0,1)); return await Replies.Reader.ReadAsync(Stop.Token); }
         public async ValueTask DisposeAsync() { Stop.Cancel(); await Record.ExceptionAsync(()=>Run); Stop.Dispose(); }
     }
+
+    [Theory]
+    [InlineData(ModbusResponseTestMode.Drop, 0)]
+    [InlineData(ModbusResponseTestMode.InvalidCrc, 0)]
+    [InlineData(ModbusResponseTestMode.IllegalAddress, 2)]
+    [InlineData(ModbusResponseTestMode.Busy, 6)]
+    public async Task OnlyTheNextAddressedRequestIsAffectedAndExceptionsRejectWrites(ModbusResponseTestMode mode, byte exception)
+    {
+        await using var rig = new Rig();
+        var read = ModbusRtuRequestBuilder.Read(1, 3, 0, 1);
+        var write = ModbusRtuRequestBuilder.WriteSingle(1, 6, 0, 42);
+        var badCrc = write.ToArray();
+        badCrc[^1] ^= 1;
+        Assert.True(rig.Session.TryArmResponseTest(mode));
+        Assert.False(rig.Session.TryArmResponseTest(ModbusResponseTestMode.Delay, 10));
+        Assert.Empty(rig.Device.Sent);
+        rig.Device.Emit(badCrc, endsAtIdleBoundary: true);
+        rig.Device.Emit(ModbusRtuRequestBuilder.Read(2, 3, 0, 1));
+        rig.Device.Emit(ModbusRtuRequestBuilder.WriteSingle(0, 6, 0, 20));
+        rig.Device.Emit([..write, ..read], endsAtIdleBoundary: true);
+        if (mode != ModbusResponseTestMode.Drop)
+        {
+            var reply = await rig.Replies.Reader.ReadAsync(rig.Stop.Token);
+            if (mode == ModbusResponseTestMode.InvalidCrc)
+                Assert.Equal(badCrc, reply);
+            else
+            {
+                Assert.Equal(new byte[] { 1, 0x86, exception }, reply[..^2]);
+                Assert.Equal(0, ModbusRtuCrc.Compute(reply));
+            }
+        }
+        var normal = await rig.Replies.Reader.ReadAsync(rig.Stop.Token);
+        Assert.Equal(new byte[] { 1, 3, 2, 0, (byte)(exception == 0 ? 42 : 20) }, normal[..^2]);
+        Assert.Equal(0, ModbusRtuCrc.Compute(normal));
+        Assert.Equal(mode == ModbusResponseTestMode.Drop ? 1 : 2, rig.Device.Sent.Count);
+        Assert.Equal(ModbusResponseTestPhase.Completed, rig.Session.ResponseTest?.Phase);
+    }
+
+    [Fact]
+    public async Task QueuedBytesCannotConsumeANewTestAndPendingTestsCanBeCancelled()
+    {
+        await using var rig = new Rig();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Device.OnSend = _ => { entered.TrySetResult(); return release.Task.WaitAsync(rig.Stop.Token); };
+        var request = ModbusRtuRequestBuilder.Read(1, 4, 0, 1);
+        rig.Device.Emit(request);
+        try
+        {
+            await entered.Task.WaitAsync(rig.Stop.Token);
+            rig.Device.Emit(request);
+            Assert.True(rig.Session.TryArmResponseTest(ModbusResponseTestMode.Drop));
+        }
+        finally { release.TrySetResult(); }
+        await rig.Replies.Reader.ReadAsync(rig.Stop.Token);
+        await rig.Replies.Reader.ReadAsync(rig.Stop.Token);
+        Assert.True(rig.Session.TryCancelResponseTest());
+        Assert.Null(rig.Session.ResponseTest);
+        Assert.Equal(0, ModbusRtuCrc.Compute(await rig.Read(4)));
+    }
+
+    [Fact]
+    public async Task ExtraDelayIsBoundedAndCancellationDuringDelayPreventsTransmission()
+    {
+        await using var rig = new Rig(30);
+        Assert.False(rig.Session.TryArmResponseTest(ModbusResponseTestMode.Delay, 0));
+        Assert.False(rig.Session.TryArmResponseTest(ModbusResponseTestMode.Delay, 5001));
+        Assert.True(rig.Session.TryArmResponseTest(ModbusResponseTestMode.Delay, 100));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(0, ModbusRtuCrc.Compute(await rig.Read(4)));
+        Assert.True(clock.ElapsedMilliseconds >= 115);
+        Assert.True(rig.Session.TryArmResponseTest(ModbusResponseTestMode.Delay, 5000));
+        rig.Device.Emit(ModbusRtuRequestBuilder.Read(1, 4, 0, 1));
+        while (rig.Session.ResponseTest?.Phase != ModbusResponseTestPhase.Applying) await Task.Delay(5, rig.Stop.Token);
+        Assert.False(rig.Session.TryCancelResponseTest());
+        rig.Stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.Run.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.Single(rig.Device.Sent);
+        Assert.Null(rig.Session.ResponseTest);
+        Assert.False(rig.Session.TryArmResponseTest(ModbusResponseTestMode.Drop));
+    }
+
+    [Fact]
+    public async Task ViewModelValidatesDelayAndDoesNotPersistTheTestAcrossRestarts()
+    {
+        var serial = DispatchProxy.Create<ISerialService, ModbusRtuMonitorServiceTests.TestSerial>();
+        var model = new ModbusSensorViewModel(new(serial, (_, _) => {}), () => true, () => {});
+        var json = JsonSerializer.Serialize(Definition(), ModbusSensorDefinition.JsonOptions);
+        model.Json = json;
+        model.Validate();
+        Assert.False(model.CanArmTest);
+        var run = model.StartAsync();
+        try
+        {
+            await Ready(model);
+            model.TestDelayText = "5001";
+            model.ArmResponseTest();
+            Assert.False(model.CanArmTest);
+            Assert.Null(model.LiveSession!.ResponseTest);
+            model.TestDelayText = "250";
+            model.ArmResponseTest();
+            Assert.Contains("시험 대기 · 추가 지연 250 ms", model.ProductSummary);
+            Assert.False(model.CanArmTest);
+            Assert.True(model.CanCancelTest);
+            model.CancelResponseTest();
+            Assert.True(model.CanArmTest);
+            model.TestModeIndex = 1;
+            Assert.Empty(model.TestDelayText);
+            model.TestModeIndex = 0;
+            Assert.Equal("250", model.TestDelayText);
+            model.TestModeIndex = 1;
+            model.ArmResponseTest();
+            Assert.Contains("시험 대기 · 응답 누락", model.ProductSummary);
+        }
+        finally { await model.StopAsync(); await run; }
+        Assert.Equal(json, model.Json);
+        var second = model.StartAsync();
+        try
+        {
+            await Ready(model);
+            Assert.Null(model.LiveSession!.ResponseTest);
+            Assert.True(model.CanArmTest);
+            Assert.False(model.CanCancelTest);
+        }
+        finally { await model.StopAsync(); await second; }
+    }
     [Fact] public async Task LocalChangesAndResetsDoNotTransmitAndNextReadUsesTheNewValue()
     {
         await using var rig = new Rig();

@@ -80,6 +80,26 @@ public static partial class StartupHook
                 horizontalRange = N(scroll,"ScrollableWidth"), verticalRange = N(vertical,"ScrollableHeight") });
             Save();
         }
+        S(view, "Width", Math.Min(740, N(Root, "ActualWidth")));
+        await Settle(view);
+        await Flyout(view, "ResponseTestFlyout", "ResponseTestButton", "sensor-response-test" + suffix, async content =>
+        {
+            var selector = Field(view, "ResponseTestSelector");
+            var delay = Field(view, "ResponseTestDelay");
+            if (P(Field(view, "ArmResponseTestButton"), "IsEnabled") is true ||
+                P(Field(view, "CancelResponseTestButton"), "IsEnabled") is true ||
+                N(P(selector, "Items")!, "Count") != 5 || P(delay, "IsEnabled") is not true)
+                Issue("response tests require a running simulator and five available modes");
+            await CaptureFlyoutSurface(content, "sensor-response-test" + suffix);
+            S(selector, "SelectedIndex", 2);
+            await Settle(content);
+            if (P(delay, "IsEnabled") is true || P(model, "TestModeIndex") is not 2 ||
+                P(delay, "Text") is not "" || P(delay, "PlaceholderText") is not "적용 안 함")
+                Issue("CRC test should disable the editor and hide the inactive delay");
+            S(selector, "SelectedIndex", 0);
+            await Settle(content);
+            if (P(delay, "Text") is not "200") Issue("switching back to delay lost the draft");
+        });
         Call(children, "Clear");
     }
 }
