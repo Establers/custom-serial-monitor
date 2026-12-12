@@ -22,6 +22,7 @@ internal sealed class SequenceStepDialog : ContentDialog
         // Use the same dialog width for both kinds, independent of hint length.
         Resources["ContentDialogMinWidth"] = 440d;
         Resources["ContentDialogMaxWidth"] = 440d;
+        Resources["TextBoxTopHeaderMargin"] = Resources["ComboBoxTopHeaderMargin"] = new Thickness(0, 0, 0, 4);
         PrimaryButtonText = "저장"; CloseButtonText = "취소";
         DefaultButton = ContentDialogButton.Primary;
         var kind = new ComboBox { Header = "유형", ItemsSource = new[] { "TX", "RX Check" },
@@ -38,7 +39,7 @@ internal sealed class SequenceStepDialog : ContentDialog
         var ending = new ComboBox { Header = "줄 끝", ItemsSource = new[] { "Global", "None", "CR", "LF", "CRLF" },
             SelectedIndex = source.LineEndingMode switch { TxLineEndingMode.None => 1, TxLineEndingMode.Cr => 2,
                 TxLineEndingMode.Lf => 3, TxLineEndingMode.Crlf => 4, _ => 0 }, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var txSettings = new Grid { ColumnSpacing = 12 };
+        var txSettings = new Grid { ColumnSpacing = 8 };
         txSettings.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         txSettings.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         txSettings.Children.Add(mode); Grid.SetColumn(ending, 1); txSettings.Children.Add(ending);
@@ -48,7 +49,7 @@ internal sealed class SequenceStepDialog : ContentDialog
             SelectedIndex = source.DelayAfterMatchMs.HasValue ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var afterMatch = new TextBox { Style = fieldStyle, Header = "일치 후 대기 (ms)", PlaceholderText = duration.PlaceholderText,
             Text = (source.DelayAfterMatchMs ?? 0).ToString(CultureInfo.InvariantCulture) };
-        var rxSettings = new Grid { ColumnSpacing = 12 };
+        var rxSettings = new Grid { ColumnSpacing = 8 };
         rxSettings.ColumnDefinitions.Add(new() { Width = new GridLength(3, GridUnitType.Star) });
         rxSettings.ColumnDefinitions.Add(new() { Width = new GridLength(2, GridUnitType.Star) });
         rxSettings.Children.Add(waitMode); Grid.SetColumn(afterMatch, 1); rxSettings.Children.Add(afterMatch);
@@ -57,10 +58,10 @@ internal sealed class SequenceStepDialog : ContentDialog
         var followTxMode = new HyperlinkButton { Content = "TX 모드 따르기", Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left };
         var name = new TextBox { Style = fieldStyle, Header = "이름 (선택)", Text = source.Name ?? "" };
         var comment = new TextBox { Style = fieldStyle, Header = "메모 (선택)", Text = source.Comment ?? "" };
-        var metadata = new StackPanel { Spacing = 10 }; metadata.Children.Add(name); metadata.Children.Add(comment);
-        var error = new TextBlock { Foreground = new SolidColorBrush(Microsoft.UI.Colors.OrangeRed), TextWrapping = TextWrapping.Wrap };
-        var panel = new StackPanel { Spacing = 14, MinWidth = 340 };
-        foreach (var item in new UIElement[] { kind, command, lineBreakHint, format, followTxMode, txSettings, duration, rxSettings, hint, metadata, error }) panel.Children.Add(item);
+        var error = new TextBlock { Foreground = new SolidColorBrush(Microsoft.UI.Colors.OrangeRed),
+            TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, FontSize = 12 };
+        var panel = new StackPanel { Spacing = 6, MinWidth = 340 };
+        foreach (var item in new UIElement[] { kind, command, lineBreakHint, format, followTxMode, txSettings, duration, rxSettings, hint, name, comment, error }) panel.Children.Add(item);
         Content = new ScrollViewer { Content = panel, MaxHeight = 590, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
         TxSendMode? SelectedMode() => mode.SelectedIndex switch { 1 => TxSendMode.Terminal, 2 => TxSendMode.Hex, _ => null };
@@ -91,11 +92,17 @@ internal sealed class SequenceStepDialog : ContentDialog
         kind.SelectionChanged += (_, _) => Update(); mode.SelectionChanged += (_, _) => Update();
         waitMode.SelectionChanged += (_, _) => Update(); Update();
         followTxMode.Click += (_, _) => { edit.FollowTxMode(); Update(); };
+        void ShowError(string message)
+        {
+            error.Text = message;
+            error.Visibility = Visibility.Visible;
+            error.StartBringIntoView();
+        }
         command.BeforeTextChanging += (sender, args) =>
         {
             if (!SingleLineCommandText.HasLineBreaks(args.NewText)) return;
             args.Cancel = true;
-            error.Text = "TX 내용과 RX 패턴은 한 줄만 입력할 수 있습니다.";
+            ShowError("TX 내용과 RX 패턴은 한 줄만 입력할 수 있습니다.");
         };
         PrimaryButtonClick += (dialog, args) =>
         {
@@ -121,7 +128,7 @@ internal sealed class SequenceStepDialog : ContentDialog
                 Result.LineEndingMode = rx ? TxLineEndingMode.None : ending.SelectedIndex switch
                 { 1 => TxLineEndingMode.None, 2 => TxLineEndingMode.Cr, 3 => TxLineEndingMode.Lf, 4 => TxLineEndingMode.Crlf, _ => null };
             }
-            catch (ArgumentException ex) { args.Cancel = true; error.Text = ex.Message; error.StartBringIntoView(); }
+            catch (ArgumentException ex) { args.Cancel = true; ShowError(ex.Message); }
         };
     }
 

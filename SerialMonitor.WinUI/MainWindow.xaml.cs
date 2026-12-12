@@ -5686,6 +5686,7 @@ public sealed partial class MainWindow : Window
     {
         return new TextBox
         {
+            Style = (Style)Application.Current.Resources["CompactFormTextBoxStyle"],
             Text = text,
             PlaceholderText = placeholder,
             MinWidth = 280
@@ -5739,6 +5740,8 @@ public sealed partial class MainWindow : Window
         var values = items.ToArray();
         return new ComboBox
         {
+            Style = (Style)Application.Current.Resources["CompactComboBoxStyle"],
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             ItemsSource = values,
             SelectedItem = values.FirstOrDefault(value => string.Equals(value, selected, StringComparison.OrdinalIgnoreCase)) ?? values.FirstOrDefault(),
             MinWidth = 180
@@ -5751,11 +5754,13 @@ public sealed partial class MainWindow : Window
         {
             Spacing = 2
         };
-        panel.Children.Add(new TextBlock
+        var caption = new TextBlock
         {
             Text = label,
             FontSize = 12
-        });
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetLabeledBy(input, caption);
+        panel.Children.Add(caption);
         panel.Children.Add(input);
         return panel;
     }

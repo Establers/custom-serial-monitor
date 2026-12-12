@@ -26,6 +26,7 @@ internal sealed class ShortcutRecorder : UserControl
     {
         _shortcut = shortcut;
         _validateShortcut = validateShortcut;
+        _recordButton.Style = _clearButton.Style = (Style)Application.Current.Resources["CompactDialogButtonStyle"];
         _recordButton.HorizontalContentAlignment = HorizontalAlignment.Left;
         _recordButton.Click += (_, _) =>
         {

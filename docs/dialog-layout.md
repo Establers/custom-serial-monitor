@@ -11,6 +11,25 @@
   보조 버튼을 유지한다. `DefaultButton`의 Enter 처리와 Escape/취소 동작은 WinUI가 맡는다.
 - 창마다 높이·버튼 스타일·템플릿을 복제하지 않는다. 최대 폭이나 내용 자체의 스크롤은 창별로 정한다.
   로그 위치 이동 창의 색상은 유지하되 버튼 크기·배치·여백은 같은 틀을 사용한다.
+- 빠른 명령의 이름·명령·줄 끝 선택칸은 높이 24 DIP로 양 끝을 맞춘다. 시퀀스 단계는
+  필드 제목 아래 4 DIP, 항목 사이 6 DIP를 두고 오류가 없으면 오류 영역을 접는다.
+- 로그 규칙은 알림 종류를 한 줄에 두고 긴 오류가 표시되면 본문만 스크롤한다.
+  로그 필터는 24 DIP 높이의 규칙을 최대 10개까지 한 번에 표시한다.
+- 설정·로그·브리지 탭은 바깥 여백 4 DIP, 구역 안쪽 여백 6 DIP를 사용한다.
+  라벨은 입력값의 세로 중앙에 맞추고 설정 탭의 적용 시점 표시 옆 선택칸은 남는 폭에 맞춰 줄인다.
+
+### 작은 창에서 확인하기
+
+Release 빌드 후 아래 검사로 800×600 창과 일반 창을 확인한다. `quick-command`는
+예제 필터를 표시하고 시험용 빠른 명령 편집을 취소한다. `inspector-docking`은 탭을
+아래·오른쪽·왼쪽에 붙여 검사한다. 스크린샷은 선택 사항이며 설정 탭 이미지는 현재 표시 설정을 포함한다.
+
+```powershell
+$app = './SerialMonitor.WinUI/bin/x64/Release/net8.0-windows10.0.19041.0/win10-x64/SerialMonitor.WinUI.exe'
+foreach ($case in 'dialog-footer', 'rules', 'quick-command', 'inspector-docking') {
+    ./scripts/test_modbus_layout_native.ps1 -AppPath $app -CaseFilter $case
+}
+```
 
 ## 점검 범위와 재현
 

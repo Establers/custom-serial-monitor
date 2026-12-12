@@ -330,14 +330,6 @@
             <Style x:Key="FilterFlyoutCheckBoxStyle"
                    TargetType="CheckBox"
                    BasedOn="{StaticResource CompactCheckBoxStyle}">
-                <Setter Property="Height"
-                        Value="28" />
-                <Setter Property="MinHeight"
-                        Value="28" />
-                <Setter Property="MinWidth"
-                        Value="0" />
-                <Setter Property="FontSize"
-                        Value="12" />
                 <Setter Property="Margin"
                         Value="4,0" />
                 <Setter Property="HorizontalAlignment"
@@ -350,20 +342,12 @@
                         Value="{StaticResource FilterFlyoutCheckBoxContentTemplate}" />
             </Style>
             <Style x:Key="FilterFlyoutCancelButtonStyle" TargetType="Button"
-                   BasedOn="{StaticResource DefaultButtonStyle}">
-                <Setter Property="MinHeight" Value="30" />
+                   BasedOn="{StaticResource CompactDialogButtonStyle}">
                 <Setter Property="MinWidth" Value="64" />
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="Padding" Value="12,4" />
-                <Setter Property="CornerRadius" Value="6" />
             </Style>
             <Style x:Key="FilterFlyoutApplyButtonStyle" TargetType="Button"
-                   BasedOn="{StaticResource AccentButtonStyle}">
-                <Setter Property="MinHeight" Value="30" />
+                   BasedOn="{StaticResource CompactDialogPrimaryButtonStyle}">
                 <Setter Property="MinWidth" Value="64" />
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="Padding" Value="12,4" />
-                <Setter Property="CornerRadius" Value="6" />
             </Style>
             <Style x:Key="CompactLabelTextStyle"
                    TargetType="TextBlock">
@@ -674,7 +658,7 @@
             </Style>
             <!-- Shared form presentation is scoped to Log, Settings, and Bridge. -->
             <Style x:Key="FormCardBorderStyle" TargetType="Border" BasedOn="{StaticResource InspectorSectionBorderStyle}">
-                <Setter Property="Padding" Value="8" />
+                <Setter Property="Padding" Value="6" />
                 <Setter Property="CornerRadius" Value="4" />
             </Style>
             <Style x:Key="FormCardTitleTextStyle" TargetType="TextBlock" BasedOn="{StaticResource InspectorSectionHeaderTextStyle}">
@@ -684,7 +668,7 @@
             </Style>
             <Style x:Key="FormLabelTextStyle" TargetType="TextBlock" BasedOn="{StaticResource SettingLabelTextStyle}">
                 <Setter Property="Width" Value="Auto" />
-                <Setter Property="MinHeight" Value="24" />
+                <Setter Property="MinHeight" Value="0" />
                 <Setter Property="FontSize" Value="12" />
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             </Style>
@@ -707,22 +691,15 @@
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             </Style>
             <Style x:Key="FormComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource SettingComboBoxStyle}">
-                <Setter Property="Width" Value="220" />
-                <Setter Property="MinWidth" Value="0" />
-                <Setter Property="Height" Value="24" />
-                <Setter Property="MinHeight" Value="24" />
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="HorizontalAlignment" Value="Left" />
-            </Style>
-            <Style x:Key="FormTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource CompactTextBoxStyle}">
                 <Setter Property="Width" Value="Auto" />
+                <Setter Property="MaxWidth" Value="220" />
                 <Setter Property="MinWidth" Value="0" />
                 <Setter Property="Height" Value="24" />
                 <Setter Property="MinHeight" Value="24" />
-                <Setter Property="Padding" Value="6,1" />
                 <Setter Property="FontSize" Value="12" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
             </Style>
+            <Style x:Key="FormTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource CompactFormTextBoxStyle}" />
             <Style x:Key="FormActionButtonStyle" TargetType="Button" BasedOn="{StaticResource RuleActionButtonStyle}">
                 <Setter Property="Height" Value="24" />
                 <Setter Property="MinHeight" Value="24" />
@@ -1174,9 +1151,8 @@
                                         Opening="VisibleLogFilterFlyout_Opening"
                                         Closed="VisibleLogFilterFlyout_Closed">
                                     <Flyout.FlyoutPresenterStyle>
-                                        <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
-                                            <Setter Property="Padding" Value="12" />
-                                            <Setter Property="CornerRadius" Value="8" />
+                                        <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource CompactFlyoutPresenterStyle}">
+                                            <Setter Property="Padding" Value="8" />
                                         </Style>
                                     </Flyout.FlyoutPresenterStyle>
                                     <Border Width="248" MaxWidth="280">
@@ -1185,7 +1161,7 @@
                                             <x:Double x:Key="CompactCheckBoxSize">16</x:Double>
                                             <x:Double x:Key="CompactCheckBoxSpacing">6</x:Double>
                                         </Border.Resources>
-                                        <StackPanel Spacing="8">
+                                        <StackPanel Spacing="6">
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="4,0,4,0">
                                                 <TextBlock x:Uid="VisibleFilterFlyoutTitle"
                                                            Text="Log filters" FontSize="14" FontWeight="SemiBold"
@@ -1211,7 +1187,7 @@
                                                 <TextBlock x:Uid="VisibleFilterMatchHint" Grid.Column="1" Text="Match any rule" FontSize="11"
                                                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                             </Grid>
-                                            <ScrollViewer MaxHeight="224"
+                                            <ScrollViewer MaxHeight="240"
                                                           IsTabStop="False"
                                                           HorizontalScrollMode="Disabled"
                                                           HorizontalScrollBarVisibility="Disabled"
@@ -2487,7 +2463,7 @@
                             <StackPanel Spacing="4"
                                         MinWidth="440"
                                         Width="{Binding ViewportWidth, ElementName=BridgeFormScrollViewer}"
-                                        Padding="6">
+                                        Padding="4">
                                 <Border Background="{ThemeResource InspectorHeaderBrush}" CornerRadius="4" Padding="8,4">
                                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                         <TextBlock Text="Serial bridge"
@@ -2706,7 +2682,7 @@
                             <StackPanel Spacing="4"
                                         MinWidth="440"
                                         Width="{Binding ViewportWidth, ElementName=LogFormScrollViewer}"
-                                        Padding="6">
+                                        Padding="4">
                                 <Border Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
                                         <TextBlock Text="Capture"
@@ -2934,9 +2910,9 @@
                                       HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollBarVisibility="Auto">
                             <StackPanel Spacing="4"
-                                        MinWidth="440"
+                                        MinWidth="344"
                                         Width="{Binding ViewportWidth, ElementName=SettingsFormScrollViewer}"
-                                        Padding="6">
+                                        Padding="4">
                                 <Border Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
                                         <Grid RowDefinitions="Auto,Auto" RowSpacing="3">
@@ -3085,7 +3061,12 @@
                                                       IsEnabled="{Binding CanEditConnectionSettings}"
                                                       Style="{StaticResource FormComboBoxStyle}" />
                                         </Grid>
-                                        <Grid ColumnDefinitions="96,220,Auto" ColumnSpacing="6" HorizontalAlignment="Left">
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
                                             <TextBlock Text="Mode" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox x:Uid="StaticUi139"
                                                       Grid.Column="1"
@@ -3102,7 +3083,8 @@
                                                        infra:AppToolTipService.ToolTip="Applies immediately to RX display and the next TX send." />
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
-                                            <TextBlock Text="HEX timeout" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock Text="HEX timeout" Style="{StaticResource FormLabelTextStyle}"
+                                                       VerticalAlignment="Top" Margin="0,4,0,0" />
                                             <Grid Grid.Column="1"
                                                   ColumnDefinitions="100,Auto,Auto,*"
                                                   RowDefinitions="Auto,Auto"
@@ -3192,7 +3174,12 @@
                                                        Style="{StaticResource FormHintTextStyle}"
                                                        Grid.Row="1" />
                                         </Grid>
-                                        <Grid ColumnDefinitions="96,220,Auto" ColumnSpacing="6" HorizontalAlignment="Left">
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
                                             <TextBlock Text="Theme" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox Grid.Column="1"
                                                       ItemsSource="{Binding AppThemeOptions}"
@@ -3203,7 +3190,12 @@
                                                        Text="Now"
                                                        Style="{StaticResource FormApplyBadgeTextStyle}" />
                                         </Grid>
-                                        <Grid ColumnDefinitions="96,220,Auto" ColumnSpacing="6" HorizontalAlignment="Left">
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
                                             <TextBlock Text="xterm" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox x:Uid="StaticUi152"
                                                       Grid.Column="1"
@@ -3217,7 +3209,12 @@
                                                        Style="{StaticResource FormApplyBadgeTextStyle}"
                                                        infra:AppToolTipService.ToolTip="Applies immediately and is saved with the profile." />
                                         </Grid>
-                                        <Grid ColumnDefinitions="96,220,Auto" ColumnSpacing="6" HorizontalAlignment="Left">
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
                                             <TextBlock Text="Size (px)" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox x:Uid="StaticUi155"
                                                       Grid.Column="1"
@@ -3241,7 +3238,12 @@
                                                        Style="{StaticResource FormHintTextStyle}"
                                                        Grid.Row="1" />
                                         </Grid>
-                                        <Grid ColumnDefinitions="96,220,Auto" ColumnSpacing="6" HorizontalAlignment="Left">
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
                                             <TextBlock Text="Line scrollback" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox x:Uid="StaticUi160"
                                                       Grid.Column="1"
@@ -3255,7 +3257,12 @@
                                                        Style="{StaticResource FormApplyBadgeTextStyle}"
                                                        infra:AppToolTipService.ToolTip="Applies immediately. Lower values trim the retained visible buffer; old lines are not reloaded from files." />
                                         </Grid>
-                                        <Grid ColumnDefinitions="96,220,Auto" ColumnSpacing="6" HorizontalAlignment="Left">
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
                                             <TextBlock x:Uid="LogMemoryBudgetLabel" Text="Log MiB" Style="{StaticResource FormLabelTextStyle}" />
                                             <TextBox x:Uid="LogMemoryBudgetInput" Grid.Column="1"
                                                      Text="{Binding LogMemoryBudgetMiBText, Mode=TwoWay}"
@@ -3317,7 +3324,12 @@
                                                        Style="{StaticResource FormApplyBadgeTextStyle}"
                                                        infra:AppToolTipService.ToolTip="Applies immediately and re-renders retained visible logs." />
                                         </Grid>
-                                        <Grid ColumnDefinitions="96,220,Auto" ColumnSpacing="6" HorizontalAlignment="Left">
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
                                             <TextBlock Text="Time format" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox x:Uid="StaticUi172"
                                                       Grid.Column="1"

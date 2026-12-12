@@ -36,6 +36,7 @@ $start.Environment['SERIAL_MODBUS_LAYOUT_COMMANDS'] = Join-Path $repo 'firmware/
 if ($CaseFilter) { $start.Environment['SERIAL_MODBUS_LAYOUT_FILTER'] = $CaseFilter }
 $process = $null
 try {
+    $launchUtc = [DateTime]::UtcNow
     $process = [Diagnostics.Process]::Start($start)
     # Includes every dialog footer's focus/default/press states at both window sizes.
     $timeout = if ($CaseFilter -like 'dialog-keyboard*') { 900000 } else { 300000 }
@@ -52,7 +53,9 @@ try {
     }
     if ($profileHash -and (Get-FileHash -LiteralPath $profile).Hash -ne $profileHash) { throw 'Shared profile changed during the test.' }
     if ($userLayoutHash -and (Get-FileHash -LiteralPath $userLayout).Hash -ne $userLayoutHash) { throw 'Shared inspector layout changed during the test.' }
-    $diagnostics = Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'SerialMonitor/diagnostics') -Directory -Filter "instance-$($process.Id)-*" | Select-Object -First 1
+    # Windows reuses process IDs. A previous launch's error must not fail this run.
+    $diagnostics = Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'SerialMonitor/diagnostics') -Directory -Filter "instance-$($process.Id)-*" |
+        Where-Object { $_.CreationTimeUtc -ge $launchUtc } | Sort-Object CreationTimeUtc -Descending | Select-Object -First 1
     if ($diagnostics -and (Test-Path -LiteralPath (Join-Path $diagnostics.FullName 'last_runtime_error.txt'))) {
         throw (Get-Content -LiteralPath (Join-Path $diagnostics.FullName 'last_runtime_error.txt') -Raw)
     }

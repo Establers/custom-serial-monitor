@@ -20,7 +20,8 @@
         <Style x:Key="FieldLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource ModbusFieldLabelStyle}" />
     </ContentDialog.Resources>
 
-    <StackPanel MinWidth="460" Spacing="8">
+    <ScrollViewer MaxHeight="446" Margin="0,0,-12,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel MinWidth="460" Spacing="6" Margin="0,0,12,0">
         <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" Style="{StaticResource ModbusFormGridStyle}">
             <TextBlock Text="Name" Style="{StaticResource FieldLabelStyle}" />
             <TextBlock Grid.Column="1" Text="Keyword" Style="{StaticResource FieldLabelStyle}" />
@@ -80,16 +81,15 @@
         </StackPanel>
 
         <Border BorderThickness="0,1,0,0"
-                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="0,8,0,0">
-            <StackPanel Spacing="4">
-                <TextBlock x:Uid="RuleNotificationsLabel" Text="Notifications" Style="{StaticResource FieldLabelStyle}" />
-                <Grid ColumnDefinitions="*,*,*" Style="{StaticResource ModbusFormGridStyle}">
-                    <CheckBox x:Name="TrayBox" Content="Tray" />
-                    <CheckBox x:Name="SoundBox" Grid.Column="1" Content="Sound" />
-                    <CheckBox x:Name="PopupBox" Grid.Column="2" Content="Popup" />
-                </Grid>
-            </StackPanel>
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="0,4,0,0">
+            <Grid ColumnDefinitions="Auto,*,*,*" Style="{StaticResource ModbusFormGridStyle}">
+                <TextBlock x:Uid="RuleNotificationsLabel" Text="Notifications" VerticalAlignment="Center" Style="{StaticResource FieldLabelStyle}" />
+                <CheckBox x:Name="TrayBox" Grid.Column="1" Content="Tray" />
+                <CheckBox x:Name="SoundBox" Grid.Column="2" Content="Sound" />
+                <CheckBox x:Name="PopupBox" Grid.Column="3" Content="Popup" />
+            </Grid>
         </Border>
 
     </StackPanel>
+    </ScrollViewer>
 </ContentDialog>

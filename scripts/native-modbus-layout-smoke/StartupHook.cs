@@ -759,6 +759,8 @@ public static partial class StartupHook
             await Settle(dialog);
             if (name.StartsWith("dialog-footer-sequence-", StringComparison.Ordinal))
             {
+                if (N(P(dialog, "Content")!, "ScrollableHeight") > 1)
+                    Issue("the standard sequence form should show the memo field without scrolling");
                 var fields = Tree(dialog).Where(Visible).ToArray();
                 var selector = fields.First(e => e.GetType().Name == "ComboBox");
                 var inset = N(P(selector, "Padding")!, "Left");
@@ -1101,6 +1103,7 @@ public static partial class StartupHook
                     continue;
                 }
                 if (filter == "rules") { await AuditRulesDialogs(suffix); continue; }
+                if (filter == "quick-command") { await CheckQuickCommand(mainWindow, size, suffix); continue; }
                 if (string.IsNullOrEmpty(filter) || filter == "sensor-narrow")
                     await CheckSensorNarrowLayout(startupModel, suffix);
                 if (filter == "sensor-narrow") continue;

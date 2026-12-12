@@ -210,7 +210,7 @@ public static partial class StartupHook
                 if (P(add, "IsEnabled") is not true || P(Field(dialog, "IncludeGroups"), "IsChecked") is not false ||
                     P(Field(dialog, "RangePreview"), "Text")?.ToString()?.StartsWith("ID 12 · FC") != true)
                     Issue("read group preview must show the chosen target without enabling polling");
-                await CaptureProductFlyout(content, "definitions-groups" + suffix);
+                await CaptureFlyoutSurface(content, "definitions-groups" + suffix);
                 InvokeDefinitionButton(add);
                 await Task.Delay(100);
             });
@@ -236,7 +236,7 @@ public static partial class StartupHook
             var expected = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_authoring.md"));
             if (copied != expected || !Visible(Field(dialog, "GuideFeedback")))
                 Issue("the AI guide must copy the bundled instructions and show feedback");
-            await CaptureProductFlyout(content, "definitions-guide" + suffix);
+            await CaptureFlyoutSurface(content, "definitions-guide" + suffix);
         });
 
     private static void CheckPreviewColumns(object header, object list, params string[] fields)
@@ -260,7 +260,7 @@ public static partial class StartupHook
         }
     }
 
-    private static async Task CaptureProductFlyout(object content, string name)
+    private static async Task CaptureFlyoutSurface(object content, string name)
     {
         if (Environment.GetEnvironmentVariable("SERIAL_DIALOG_SCREENSHOTS") != "1") return;
         await Settle(content);

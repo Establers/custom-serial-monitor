@@ -128,6 +128,19 @@ public static partial class StartupHook
                     if (N(contents[i]!, "ActualWidth") > N(panel, "ActualWidth") + 1)
                         Issue($"Tab {i} content exceeds the dock width without a viewport.");
                     CheckControls(contents[i]!, i, panelBounds);
+                    if (ReferenceEquals(contents[i], Field(window, "SettingsFormScrollViewer")))
+                    {
+                        var settings = contents[i]!;
+                        if (N(settings, "ViewportWidth") >= 344 && N(settings, "ScrollableWidth") > 1)
+                            Issue("Settings requires horizontal scrolling above the compact minimum width.");
+                        var labels = Tree(settings).Where(e => e.GetType().Name == "TextBlock" && Visible(e)).ToArray();
+                        var baud = labels.First(e => P(e, "Text")?.ToString() == "Baud");
+                        var selector = Tree(settings).First(e => e.GetType().Name == "ComboBox" && Visible(e));
+                        if (Math.Abs(Bounds(baud).Top + Bounds(baud).Height / 2 - Bounds(selector).Top - Bounds(selector).Height / 2) > 1)
+                            Issue("Serial field labels must be vertically centered on their selectors.");
+                        if (Environment.GetEnvironmentVariable("SERIAL_DIALOG_SCREENSHOTS") == "1" && position is "Right" or "Bottom")
+                            await CaptureElement(panel, Case + "-settings");
+                    }
                     if (contents[i]!.GetType().Name == "ProtocolView")
                     {
                         var protocol = P(contents[i]!, "DataContext")!;
