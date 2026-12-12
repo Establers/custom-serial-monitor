@@ -77,6 +77,9 @@ $requestId
 프로그램 v1.6.0 이상에서는 `serialctl describe --json` 또는 플러그인의
 `serial_get_capabilities`로 CLI/server 버전, 제어 API 버전, 최소 플러그인 버전,
 지원 기능과 도구 스키마를 조회합니다. 이 조회는 GUI나 COM 포트에 접근하지 않습니다.
+MCP 스키마에 `summary`가 있으면 `{"summary":true}`로 버전, 지원 기능, 읽기 전용 여부와
+도구 이름 목록(`toolNames`)만 빠르게 확인하세요. 기본 호출은 전체 스키마와 CLI 도움말을 포함합니다.
+서버 목록에 있는 도구가 에이전트에서 보이지 않으면 [플러그인 진단](https://github.com/Establers/custom-serial-monitor/blob/main/docs/agent_plugins.md#버전-진단과-실행-경로-고정)을 확인하세요.
 실행 중인 GUI 자체가 구버전인지는 별도로 확인해야 합니다. 이전 CLI가 `describe`를
 지원하지 않으면 `help`에 있는 기존 기능만 사용하세요.
 

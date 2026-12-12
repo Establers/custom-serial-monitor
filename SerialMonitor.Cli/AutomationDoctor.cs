@@ -55,7 +55,7 @@ internal static class AutomationDoctor
         return AutomationResponse.Ok(new
         {
             cliPath, resolution, ControlCapabilities.CliVersion, ControlCapabilities.ControlApiVersion,
-            pluginVersion, skillVersion, readOnly, toolCount = StdioMcpServer.DescribeTools(readOnly).Length,
+            pluginVersion, skillVersion, readOnly, toolCount = StdioMcpServer.ToolNames(readOnly).Length,
             instanceCount = instances.Count, instanceId = target?.InstanceId, gui, missingFeatures = missing,
             warnings, compatible = warnings.Count == 0,
             guidance = "Check CLI path, running GUI and per-feature support. Restart MCP after updating. No serial operation was sent."

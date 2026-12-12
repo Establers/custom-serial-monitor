@@ -10,11 +10,8 @@ public static class AutomationToolRouter
     {
         AutomationArguments.Validate(operation, args);
         if (operation == "capabilities")
-        {
-            if (args.ValueKind != JsonValueKind.Object || args.EnumerateObject().Any())
-                throw new AutomationException("invalid_argument", "Capabilities takes no arguments and does not select a GUI.");
-            return AutomationResponse.Ok(ControlCapabilities.Describe(readOnly));
-        }
+            return AutomationResponse.Ok(ControlCapabilities.Describe(readOnly,
+                summary: args.TryGetProperty("summary", out var summary) && summary.GetBoolean()));
         if (operation is "modbus_build" or "modbus_decode") return AutomationModbus.Offline(operation, args);
         var instances = AutomationDiscovery.List();
         if (operation == "list_instances") return AutomationResponse.Ok(new { instances });

@@ -74,7 +74,31 @@ public sealed partial class AutomationCliMcpTests
         var tools = metadata.GetProperty("tools").EnumerateArray().ToArray();
         Assert.Contains(tools, tool => tool.GetProperty("name").GetString() == "serial_sequence_start");
         var discovery = tools.Single(tool => tool.GetProperty("name").GetString() == "serial_get_capabilities");
-        Assert.Empty(discovery.GetProperty("inputSchema").GetProperty("properties").EnumerateObject());
+        var properties = discovery.GetProperty("inputSchema").GetProperty("properties");
+        Assert.Equal("boolean", properties.GetProperty("summary").GetProperty("type").GetString());
+        Assert.False(properties.TryGetProperty("instanceId", out _));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CapabilitySummaryListsOnlyAvailableToolsAndOmitsSchemasAndCliHelp(bool readOnly)
+    {
+        await using var mcp = await McpSession.StartAsync("not-a-running-gui", readOnly: readOnly);
+        var full = await mcp.CallAsync("serial_get_capabilities", new { summary = false });
+        var expected = full.GetProperty("structuredContent").GetProperty("data");
+        var reply = await mcp.CallAsync("serial_get_capabilities", new { summary = true });
+        var structured = reply.GetProperty("structuredContent");
+        Assert.True(structured.GetProperty("success").GetBoolean());
+        Assert.Equal(structured.GetRawText(), reply.GetProperty("content")[0].GetProperty("text").GetString());
+        var actual = structured.GetProperty("data");
+        Assert.Equal(readOnly, actual.GetProperty("readOnly").GetBoolean());
+        Assert.False(actual.TryGetProperty("tools", out _));
+        Assert.False(actual.TryGetProperty("cliHelp", out _));
+        Assert.Equal(expected.GetProperty("features").GetRawText(), actual.GetProperty("features").GetRawText());
+        Assert.Equal(expected.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()),
+            actual.GetProperty("toolNames").EnumerateArray().Select(n => n.GetString()));
+        Assert.True(reply.GetRawText().Length < full.GetRawText().Length / 5);
     }
 
     [Fact]

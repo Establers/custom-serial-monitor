@@ -1,7 +1,9 @@
 // Windows: build SerialMonitor.Cli in Release, then run
 // node scripts/test_codex_plugin.mjs [path-to-codex.exe]
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { promisify } from 'node:util';
 import {
   copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync,
 } from 'node:fs';
@@ -43,7 +45,7 @@ function prepareFixture() {
   // Keep project configuration discovery inside this test directory.
   mkdirSync(join(cwd, '.git'), { recursive: true });
   for (const directory of [home, env.LOCALAPPDATA, env.CODEX_SQLITE_HOME, tools]) mkdirSync(directory);
-  // Avoid the default provider's WebSocket warmup. We never submit a turn.
+  // Only the local prompt test overrides this unreachable URL.
   writeFileSync(join(home, 'config.toml'), [
     'cli_auth_credentials_store = "file"',
     'model_provider = "offline"',
@@ -70,6 +72,72 @@ function prepareFixture() {
 
 function run(executable, ...args) {
   return execFileSync(executable, args, { ...options, encoding: 'utf8' }).trim();
+}
+
+// The app server can list a tool even when Codex omits it from the model's
+// request. Inspect that request on loopback. No real model or device is used.
+async function checkAgentPrompt(expected) {
+  let observed;
+  const receiver = createServer(async (req, res) => {
+    if (req.method !== 'POST' || req.url !== '/v1/responses') {
+      res.writeHead(404).end();
+      return;
+    }
+    try {
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        if ((size += chunk.length) > 4 * 1024 * 1024) throw Error('Unexpectedly large test request');
+        chunks.push(chunk);
+      }
+      observed = JSON.parse(Buffer.concat(chunks));
+      // A single final answer ends the test without asking Codex to run a tool.
+      const response = { id: 'resp_local', object: 'response', model: observed.model, output: [] };
+      const item = { id: 'msg_local', type: 'message', role: 'assistant', status: 'completed',
+        content: [{ type: 'output_text', text: 'Done.', annotations: [] }] };
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      let seq = 0;
+      function emit(type, payload) {
+        res.write('event: ' + type + '\ndata: ' + JSON.stringify({ type, sequence_number: ++seq, ...payload }) + '\n\n');
+      }
+      emit('response.created', { response: { ...response, status: 'in_progress' } });
+      emit('response.output_item.added', { output_index: 0, item: { ...item, status: 'in_progress', content: [] } });
+      emit('response.output_text.delta', { item_id: item.id, output_index: 0, content_index: 0, delta: 'Done.' });
+      emit('response.output_item.done', { output_index: 0, item });
+      emit('response.completed', { response: { ...response, status: 'completed', output: [item] } });
+      res.end();
+    } catch {
+      res.writeHead(400).end();
+    }
+  });
+  await new Promise((resolve, reject) => receiver.once('error', reject).listen(0, '127.0.0.1', resolve));
+  try {
+    // The offline provider's fallback model exposes ordinary function schemas.
+    const url = 'http://127.0.0.1:' + receiver.address().port + '/v1';
+    const runClient = promisify(execFile)(codex, [
+      'exec', '--skip-git-repo-check', '--ephemeral', '--sandbox', 'read-only', '--json',
+      '-c', 'model_providers.offline.base_url="' + url + '"', '-m', 'serial-monitor-fixture',
+      'Use $serial-monitor:serial-monitor-control. List supported features without device access.',
+    ], { ...options, env: { ...env, NO_PROXY: '127.0.0.1,localhost' } });
+    runClient.child.stdin.end();
+    const { stdout, stderr } = await runClient;
+    assert.ok(observed, 'No request reached the local fixture');
+    const namespace = observed.tools.find(t => t.name === 'mcp__serial_monitor');
+    const actual = namespace?.tools.map(t => t.name) ?? [];
+    const missing = expected.tools.map(t => t.name).filter(name => !actual.includes(name));
+    const skill = readFileSync(join(marketplace, 'plugins/serial-monitor/skills/serial-monitor-control/SKILL.md'), 'utf8');
+    const normalize = text => text.replace(/\r\n/g, '\n').trim();
+    const body = normalize(skill).replace(/^---\n[\s\S]*?\n---\n/, '').trim();
+    assert.ok(body.length, 'Empty skill body');
+    const complete = observed.input.some(message => Array.isArray(message.content) &&
+      message.content.some(part => part.text && normalize(part.text).includes(body)));
+    const truncated = /Skill .* was truncated/i.test(stdout + stderr);
+    assert.deepEqual({ missing, complete, truncated }, { missing: [], complete: true, truncated: false });
+    console.log('Codex exposed all %d tools and the complete skill to the model.', actual.length);
+  } finally {
+    receiver.close();
+    receiver.closeAllConnections();
+  }
 }
 
 async function checkHost(expected) {
@@ -121,14 +189,23 @@ async function checkHost(expected) {
     assert.equal(server.serverInfo.version, expected.cliVersion);
     assert.deepEqual(Object.keys(server.tools).sort(), expected.tools.map(t => t.name).sort());
 
-    async function call(tool) {
-      const result = await request('mcpServer/tool/call', { threadId, server: server.name, tool, arguments: {} });
+    async function call(tool, args = {}) {
+      const result = await request('mcpServer/tool/call', { threadId, server: server.name, tool, arguments: args });
       assert.equal(result.isError, false, tool);
       assert.equal(result.structuredContent?.success, true, tool);
       return result.structuredContent.data;
     }
     assert.deepEqual(await call('serial_get_capabilities'), expected);
-    const doctor = await call('serial_doctor');
+    const summary = await call('serial_get_capabilities', { summary: true });
+    assert.deepEqual(summary.toolNames, expected.tools.map(t => t.name));
+    const built = await call('serial_modbus_build', { unitId: 1, function: 3, address: 0, quantity: 1 });
+    assert.equal(built.request.hex, '010300000001840A');
+    const decoded = await call('serial_modbus_decode', { requestHex: built.request.hex, responseHex: '010302002A399B' });
+    assert.deepEqual(decoded.response.values, [42]);
+    // A lone GUI may belong to the developer or a concurrent pipe test.
+    // Target a missing instance so this probe cannot add a status request there.
+    const doctor = await call('serial_doctor', { instanceId: 'instance-' + basename(scratch) });
+    assert.ok(doctor.warnings.includes('instance_not_found'));
     assert.equal(doctor.pluginVersion, doctor.skillVersion);
     assert.equal(doctor.resolution, 'adjacent');
     assert.equal(doctor.cliPath.toLowerCase(), join(tools, 'serialctl.exe').toLowerCase());
@@ -156,6 +233,7 @@ try {
   assert.ok(plugin?.enabled && plugin.installed, 'Codex did not enable the local plugin');
   assert.equal(plugin.version, pluginVersion);
   await checkHost(description.data);
+  await checkAgentPrompt(description.data);
   console.log('Codex loaded plugin %s and skill, CLI %s, %d tools. Capabilities and instance listing passed.',
     pluginVersion, description.data.cliVersion, description.data.tools.length);
 } finally {

@@ -15,9 +15,14 @@ the server/CLI's API version, minimum plugin version and supported tool schemas
 without accessing a GUI or device. It does not establish the version of an already
 running GUI.
 
+When the schema exposes `summary`, pass `{"summary":true}` to get versions, features,
+`readOnly` and the available `toolNames` without the full schemas and CLI help.
+Compare the host tool list with `toolNames` to spot missing tools. Omit `summary`
+on older versions and whenever you need full schemas.
+
 | CLI | MCP tool | Relevant arguments |
 | --- | --- | --- |
-| `describe --json` | `serial_get_capabilities` | none |
+| `describe --json` | `serial_get_capabilities` | optional `summary` (default false) |
 | `doctor` | `serial_doctor` | optional `instanceId`, inspect warnings and missing features |
 | `modbus build` | `serial_modbus_build` | `unitId`, `function`, `address`, and `quantity`, `value` or `values` |
 | `modbus decode` | `serial_modbus_decode` | `requestHex`, `responseHex`, optional `localEcho` |
@@ -47,6 +52,10 @@ running GUI.
 | `sequence run` | `serial_sequence_start` | `instanceId`, `name`, optional expected `port` |
 | `sequence status` | `serial_sequence_status` | `instanceId`, optional `runId` (latest if omitted) |
 | `sequence cancel` | `serial_sequence_cancel` | `instanceId`, required `runId` |
+
+When supported, pass the `sessionGeneration` from status with sends, captures,
+Modbus transactions, control line changes and sequence starts. After reconnecting,
+check the target and the new generation before any further control.
 
 Defaults and result meanings match the CLI reference. There is no MCP `text-file`
 argument: pass the actual text in `command`. Keep each capture below the client's

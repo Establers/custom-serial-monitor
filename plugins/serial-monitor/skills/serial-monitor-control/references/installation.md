@@ -31,7 +31,7 @@ or `copilot plugin update serial-monitor@serial-monitor-tools`, as appropriate.
 Check the installed version and reload the host after updating. App setup updates
 the GUI/CLI; Git-installed plugins use their own update route.
 
-Plugin 1.1.0 supports launcher `-Mode doctor` for checking CLI selection,
+Plugin 1.1.1 supports launcher `-Mode doctor` for checking CLI selection,
 missing features and the bundled skill version, even when the CLI lacks doctor.
 Use `serial_doctor` for the running GUI. If the host filters environment variables,
 a user can pin the executable in `%LOCALAPPDATA%\SerialMonitor\automation\plugin-settings.json`

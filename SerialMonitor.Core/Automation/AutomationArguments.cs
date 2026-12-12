@@ -15,7 +15,8 @@ public static class AutomationArguments
         }
         var fields = operation switch
         {
-            "capabilities" or "list_instances" => "",
+            "capabilities" => "summary",
+            "list_instances" => "",
             "doctor" or "status" or "ports" or "disconnect" => "instanceId",
             "report" => "instanceId captureId runId",
             "cancel_capture" => "instanceId requestId",
@@ -46,7 +47,7 @@ public static class AutomationArguments
             var valid = field.Name switch
             {
                 "sequence" => field.Value.ValueKind == JsonValueKind.Object,
-                "overwrite" or "enabled" => field.Value.ValueKind is JsonValueKind.True or JsonValueKind.False,
+                "overwrite" or "enabled" or "summary" => field.Value.ValueKind is JsonValueKind.True or JsonValueKind.False,
                 "sessionGeneration" => field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetInt64(out var generation) && generation > 0,
                 "baudRate" or "byteTimeoutMs" or "dataBits" or "offset" or "limit" or "previewBytes" or "durationMs" =>
                     field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetInt32(out _),
