@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using SerialMonitor.Core.Modbus;
 using SerialMonitor.Core.Protocols;
 using SerialMonitor.WinUI.Services;
@@ -135,13 +136,22 @@ public sealed class ModbusDeviceLibraryTests : IDisposable
         Assert.True(model.StartCommand.CanExecute(null));
     }
 
-    [Fact] public async Task BundledTemplateImportsWithoutStartingAndPreservesFieldsOnDuplicateAndLiveUpdate()
+    [Fact] public async Task JsonImportsWithoutStartingAndPreservesFieldsOnDuplicateAndLiveUpdate()
     {
         var model = Model();
         await model.InitializeLibraryAsync();
-        await model.ImportProductAsync(Path.Combine(AppContext.BaseDirectory, "docs", "modbus_register_template.tsv"));
+        var folder = Directory.CreateDirectory(Path.Combine(_directory, "imports"));
+        var jsonPath = Path.Combine(folder.FullName, "sensor.json");
+        await File.WriteAllTextAsync(jsonPath, """
+            {"schemaVersion":1,"name":"제어기","unitId":1,"points":[
+              {"area":3,"address":16,"name":"온도","valueType":"Int16","scale":0.1,"unit":"°C","initialValue":"-2.5"},
+              {"area":3,"address":17,"name":"상태","initialValue":"49",
+               "bitFields":[{"name":"운전","offset":0},{"name":"고장","offset":1},{"name":"모드","offset":4,"width":3}]}
+            ]}
+            """);
+        await model.ImportProductAsync(jsonPath);
         Assert.False(model.IsBusy);
-        Assert.Equal(4, model.Points.Count);
+        Assert.Equal(2, model.Points.Count);
         Assert.Equal(("FC03 · 16", "온도", "-2.5 °C"), (model.Points[0].Address, model.Points[0].Name, model.Points[0].CurrentValue));
         Assert.Contains("b0 운전=1 · b1 고장=0 · b4–6 모드=3", model.Points[1].ValueDetails);
         await model.DuplicateProductAsync();
@@ -152,10 +162,10 @@ public sealed class ModbusDeviceLibraryTests : IDisposable
         model.Points[1].Update(engine.GetSnapshot().Points[1]);
         Assert.Contains("b0 운전=0 · b1 고장=1 · b4–6 모드=0", model.Points[1].ValueDetails);
         var selection = model.SelectedProduct;
-        var path = Path.Combine(_directory, "invalid.tsv");
-        await File.WriteAllTextAsync(path, "영역\t주소\t이름\n3\t0\t정상\n3\t0\t중복");
-        await Assert.ThrowsAsync<InvalidDataException>(() => model.ImportProductAsync(path));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => model.ImportProductAsync(path, new(true)));
+        var path = Path.Combine(folder.FullName, "registers.tsv");
+        await File.WriteAllTextAsync(path, "영역\t전송주소\t이름\n3\t0\t온도");
+        await Assert.ThrowsAnyAsync<JsonException>(() => model.ImportProductAsync(path));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => model.ImportProductAsync(jsonPath, new(true)));
         Assert.Same(selection, model.SelectedProduct);
         Assert.True(model.CanManage);
         Assert.Equal(3, (await Library.LoadAsync(default)).Items.Count);
@@ -163,9 +173,13 @@ public sealed class ModbusDeviceLibraryTests : IDisposable
 
     [Fact] public async Task MaximumPointCountCanBeSavedAndReloadedWithinLibraryByteLimit()
     {
-        Directory.CreateDirectory(_directory);
-        var path = Path.Combine(_directory, "map.csv");
-        await File.WriteAllTextAsync(path, "area,address,name\n" + string.Join('\n', Enumerable.Range(0, 1024).Select(i => $"3,{i},값{i}")));
+        var folder = Directory.CreateDirectory(Path.Combine(_directory, "imports"));
+        var path = Path.Combine(folder.FullName, "sensor.json");
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1, name = "Sensor", unitId = 1,
+            points = Enumerable.Range(0, 1024).Select(i => new { area = 3, address = i, name = $"값{i}", initialValue = "0" })
+        }));
         var model = Model();
         await model.ImportProductAsync(path);
         var saved = (await Library.LoadAsync(default)).Items.Single(item => !item.IsBuiltIn);

@@ -46,10 +46,6 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
     private void Guide_Opening(object sender, object args) => SetGuideFeedback(string.Empty);
     private void Guide_Closed(object sender, object args) => _copySession.Cancel();
 
-    private async void CopyTable_Click(object sender, RoutedEventArgs args) =>
-        await CopyAuthoringFileAsync("modbus_register_template.tsv",
-            UiText.Get("ModbusObservedTableCopied", "Template copied. Paste into cell A1 in Excel."));
-
     private async void CopyExample_Click(object sender, RoutedEventArgs args) =>
         await CopyAuthoringFileAsync("modbus_sensor_example.json",
             UiText.Get("ModbusObservedExampleCopied", "Example copied. Edit it and save it as a .json file."));

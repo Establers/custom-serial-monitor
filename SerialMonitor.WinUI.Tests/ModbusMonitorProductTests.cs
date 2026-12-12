@@ -121,21 +121,24 @@ public sealed class ModbusMonitorProductTests : IDisposable
     }
 
     [Fact]
-    public async Task SpreadsheetRoundTripKeepsBitLabelsAndOnlyDecodesCompleteLogicalWords()
+    public async Task SavedProductKeepsItsLinkAndBitFieldsWithoutTheOriginalSourceFile()
     {
-        Directory.CreateDirectory(_directory);
-        var path = Path.Combine(_directory, "map.csv");
-        await File.WriteAllTextAsync(path, """
-            area,address,name,type,scale,unit,swapBytes,swapWords,bits
-            3,0xFFFE,상태,Int32,0.5,V,true,true,0=운전;14-17=모드;31=경보
-            """);
+        var id = Guid.NewGuid().ToString("N");
+        var folder = Directory.CreateDirectory(Path.Combine(_directory, "products"));
+        var path = Path.Combine(folder.FullName, id + ".json");
+        const string json = """
+            {"schemaVersion":1,"name":"제품","unitId":1,"source":"map.csv","points":[
+              {"area":3,"address":65534,"name":"상태","valueType":"Int32","scale":0.5,"unit":"V","initialValue":"0",
+               "swapBytes":true,"swapWords":true,"bitFields":[
+                 {"name":"운전","offset":0},{"name":"모드","offset":14,"width":4},{"name":"경보","offset":31}]}
+            ]}
+            """;
+        await File.WriteAllTextAsync(path, json);
         await using var analyzer = new ModbusRtuAnalyzer();
         var model = new ProtocolViewModel(analyzer, Library) { SelectedViewIndex = 1 };
-        var imported = await model.ImportMonitorProductAsync(path);
-        Assert.Null(model.GetMonitorProducts());
-        var saved = (await model.LoadMonitorCatalogAsync()).Items.Single(item => item.Id == imported.Id);
-        Assert.Contains("bitFields", saved.Json);
-        model.AssignMonitorProduct(1, saved);
+        var saved = (await model.LoadMonitorCatalogAsync()).Items.Single(item => item.Id == id);
+        Assert.Equal("map.csv", saved.Definition.Source);
+        model.RestoreMonitorProducts(new Dictionary<int, string> { [1] = id });
         // Logical Int32 0xFFFD0001, with the middle field crossing the word boundary.
         Select(model, 3, 65534, 2, [1, 0, 0xFD, 0xFF]);
         var row = Assert.Single(model.DeviceValues);
@@ -151,10 +154,11 @@ public sealed class ModbusMonitorProductTests : IDisposable
             ResponseHex = Convert.ToHexString(Response([1, 3, 4, 1, 0, 0xFD, 0xFF]))
         }));
 
-        await File.AppendAllTextAsync(path, "\n3,65535,충돌");
-        await Assert.ThrowsAsync<InvalidDataException>(() => model.ImportMonitorProductAsync(path));
+        var csv = Path.Combine(_directory, "map.csv");
+        await File.WriteAllTextAsync(csv, "area,address,name\n3,0,온도");
+        await Assert.ThrowsAnyAsync<JsonException>(() => model.ImportMonitorProductAsync(csv));
         Assert.Equal(saved.Id, model.GetMonitorProducts()![1]);
-        Assert.Equal(saved.Json, Assert.Single((await Library.LoadAsync(default)).Items.Where(item => !item.IsBuiltIn)).Json);
+        Assert.Equal(json, Assert.Single((await Library.LoadAsync(default)).Items.Where(item => !item.IsBuiltIn)).Json);
     }
 
     [Fact]

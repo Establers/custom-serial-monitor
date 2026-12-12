@@ -63,7 +63,7 @@ public sealed partial class ModbusSensorViewModel : ViewModelBase
         if (IsBusy) return;
         try
         {
-            var json = await ModbusDeviceLibrary.ReadImportFileAsync(path, CancellationToken.None);
+            var json = await ModbusDeviceLibrary.ReadJsonFileAsync(path, CancellationToken.None);
             if (IsBusy) return;
             Json = json; Validate();
         }

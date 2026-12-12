@@ -116,8 +116,7 @@ dotnet test SerialMonitor.WinUI\SerialMonitor.WinUI.sln -c Release --no-build -m
 | [시리얼 제어선](docs/serial-control-lines.md) | CTS·DSR·DCD·RI 상태, 연결 중 DTR/RTS 조작과 RTS 송신 자동 제어 |
 | [아키텍처](docs/architecture.md) | 수신 파이프라인과 백그라운드 처리 구조 |
 | [Modbus RTU 분석](docs/modbus-rtu-analysis.md) | 수신값 해석, 설명서 예시 비교와 비트 변경 이력 |
-| [PDF로 Modbus 제품 만들기](docs/modbus_sensor_authoring.md) | 에이전트에 전달할 지침, 제품 JSON 붙여넣기와 읽기 예시 |
-| [엑셀로 Modbus 제품 만들기](docs/modbus-register-import.md) | XLSX·CSV·TSV 가져오기, 비트 필드와 [레지스터 표 양식](docs/modbus_register_template.tsv) |
+| [PDF로 Modbus 제품 만들기](docs/modbus_sensor_authoring.md) | 에이전트에 전달할 지침, [제품 JSON 붙여넣기와 ID 연결](docs/modbus-rtu-analysis.md#장치-정의로-해석), 비트 필드와 읽기 예시 |
 | [Modbus RTU 레지스터 모니터](docs/modbus-rtu-monitor.md) | 제품에서 읽기 그룹 만들기, 자동 폴링·직접 쓰기·프로필 저장과 송신 소유권 |
 | [테스트 체크리스트](docs/manual_test_checklist.md) | 기능별 수동 회귀 검사 |
 | [장치 테스트](docs/device-test-development-guide.md) | STM32 테스트 펌웨어와 실제 RX 기반 검증 |

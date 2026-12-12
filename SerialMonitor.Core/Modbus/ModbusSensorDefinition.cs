@@ -58,7 +58,7 @@ public sealed class ModbusSensorDefinition
         foreach (var point in Points) ValidatePoint(point, occupied);
     }
 
-    internal void ValidateHeader()
+    private void ValidateHeader()
     {
         if (SchemaVersion != 1) throw new ArgumentException("schemaVersion must be 1.");
         if (string.IsNullOrWhiteSpace(Name) || Name.Length > 128 || Source is null || Source.Length > 1024)
@@ -77,7 +77,7 @@ public sealed class ModbusSensorDefinition
         }
     }
 
-    internal static void ValidatePoint(ModbusSensorPoint point, HashSet<(int, int)> occupied)
+    private static void ValidatePoint(ModbusSensorPoint point, HashSet<(int, int)> occupied)
     {
         if (point is null || point.Area is < 1 or > 4) throw new ArgumentException("area must be a read function: 1, 2, 3 or 4.");
         var item = point.Item();

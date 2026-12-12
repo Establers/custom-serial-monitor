@@ -41,14 +41,14 @@ public static partial class StartupHook
                     Issue("Apply did not assign the built-in definition to device 247");
                 await CaptureDialog(dialog, "definitions-dialog" + suffix);
 
-                Func<nint, Task<string?>> pick = _ => Task.FromResult<string?>(Path.Combine(AppContext.BaseDirectory, "docs", "modbus_register_template.tsv"));
+                Func<nint, Task<string?>> pick = _ => Task.FromResult<string?>(Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_example.json"));
                 dialog.GetType().GetProperty("PickFileAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(dialog, pick);
                 InvokeDefinitionButton(Field(dialog, "ImportButton"));
                 for (var i = 0; i < 150 && P(Field(dialog, "Preview"), "IsExpanded") is not true; i++) await Task.Delay(20);
-                if (P(Field(dialog, "ProductSource"), "Text")?.ToString() != "modbus_register_template.tsv" ||
+                if (P(Field(dialog, "ProductSource"), "Text")?.ToString() != "가상 예제. 실제 제품 주소로 사용하지 마세요." ||
                     N(P(Field(dialog, "PointList"), "Items")!, "Count") != 4 ||
                     ((IEnumerable)Call(model, "GetMonitorProductRows")!).Cast<object>().Count() != 1)
-                    Issue("import must preview four points without linking the template");
+                    Issue("JSON import must preview four points without linking the example");
                 S(Field(dialog, "UnitIdBox"), "Text", "1");
                 await Probe(dialog, "definitions-import" + suffix);
                 InvokeDefinitionButton(apply);
@@ -102,17 +102,18 @@ public static partial class StartupHook
             if (Environment.GetEnvironmentVariable("SERIAL_DIALOG_SCREENSHOTS") == "1")
                 await CaptureElement(view, "definitions-response" + suffix);
 
-            Call(analyzer, "TryEnqueue", new ReadOnlyMemory<byte>(Convert.FromHexString("010300100002C5CE")), direction, 1L, time.AddMilliseconds(20), timing);
-            Call(analyzer, "TryEnqueue", new ReadOnlyMemory<byte>(Convert.FromHexString("010304FFE70031BBC4")), direction, 1L, time.AddMilliseconds(25), timing);
+            Call(analyzer, "TryEnqueue", new ReadOnlyMemory<byte>(Convert.FromHexString("010300000002C40B")), direction, 1L, time.AddMilliseconds(20), timing);
+            Call(analyzer, "TryEnqueue", new ReadOnlyMemory<byte>(Convert.FromHexString("010304FFE701F47A07")), direction, 1L, time.AddMilliseconds(25), timing);
             for (var i = 0; i < 100 && N(P(list, "Items")!, "Count") < 4; i++)
             {
                 Call(model, "Refresh", false);
                 await Task.Delay(20);
             }
             S(list, "SelectedIndex", 3);
-            await Probe(view, "definitions-bits" + suffix);
-            if (!Tree(values).Any(element => P(element, "Text")?.ToString() == "b0 운전=1 · b1 고장=0 · b4–6 모드=3" && Visible(element)))
-                Issue("imported bit field values are missing from the selected response");
+            await Probe(view, "definitions-json" + suffix);
+            if (!Tree(values).Any(element => P(element, "Text")?.ToString() == "-2.5 °C" && Visible(element)) ||
+                !Tree(values).Any(element => P(element, "Text")?.ToString() == "50 %" && Visible(element)))
+                Issue("the JSON example must decode both received measurements");
 
             var samples = new[] { "020300000002C438", "02030400FA003128D6", "020300000002C438", "020304FFE70032C8C5" };
             for (var i = 0; i < samples.Length; i++)
@@ -123,7 +124,9 @@ public static partial class StartupHook
                 await Task.Delay(20);
             }
             S(list, "SelectedIndex", 7);
-            await Settle(view);
+            await Probe(view, "definitions-bits" + suffix);
+            if (!Tree(values).Any(element => P(element, "Text")?.ToString() == "b0 운전=0 · b4–6 모드=3" && Visible(element)))
+                Issue("pasted bit field values are missing from the selected response");
             if (!Visible(Field(view, "ReviewButton"))) Issue("the comparison action is missing for a matched read");
             await CheckReadReview(model, suffix);
             await CheckProductGroups(library, suffix);
@@ -203,7 +206,6 @@ public static partial class StartupHook
             dialog.GetType().GetProperty("CopyTextAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(dialog, capture);
             foreach (var (button, file) in new[]
             {
-                ("CopyTableButton", "modbus_register_template.tsv"),
                 ("CopyExampleButton", "modbus_sensor_example.json"), ("CopyGuideButton", "modbus_sensor_authoring.md")
             })
             {

@@ -10,6 +10,59 @@ public sealed class ModbusSensorTests
         Points = [new() { Name = "Temperature", Area = 3, Address = 0, ValueType = ModbusValueType.Int16, Scale = .1, InitialValue = "-12.3", Writable = true },
         new() { Name = "Humidity", Area = 3, Address = 1, InitialValue = "50" },
         new() { Name = "Enable", Area = 1, Address = 0, InitialValue = "1", Writable = true }] };
+    [Fact]
+    public void JsonRoundTripPreservesLegacyPointsAndFullWidthBitFields()
+    {
+        var legacy = JsonSerializer.Serialize(Definition(), ModbusSensorDefinition.JsonOptions);
+        Assert.DoesNotContain("bitFields", legacy);
+        Assert.Null(ModbusSensorDefinition.Parse(legacy).Points[0].BitFields);
+        var product = ModbusSensorDefinition.Parse("""
+            {"schemaVersion":1,"unitId":7,"name":"Sensor","points":[
+              {"area":3,"address":40001,"name":"Status","valueType":"UInt32","initialValue":"2147483697",
+               "swapBytes":true,"swapWords":true,"bitFields":[{"name":"전체","offset":0,"width":32}]}
+            ]}
+            """);
+        var saved = ModbusSensorDefinition.Parse(JsonSerializer.Serialize(product, ModbusSensorDefinition.JsonOptions));
+        Assert.Equal(uint.MaxValue, Assert.Single(saved.Points[0].BitFields!).Extract(uint.MaxValue));
+        var engine = new ModbusSensorEngine(saved);
+        Assert.Equal("07030431000080", Convert.ToHexString(engine.Respond(ModbusRtuRequestBuilder.Read(7, 3, 40001, 2))![..^2]));
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("""[{"name":"missing offset"}]""")]
+    [InlineData("""[{"name":"a","offset":1,"width":0}]""")]
+    [InlineData("""[{"name":"a","offset":1,"width":2147483647}]""")]
+    [InlineData("""[{"name":"a","offset":15,"width":2}]""")]
+    [InlineData("""[{"name":"a","offset":1,"width":2},{"name":"b","offset":2}]""")]
+    [InlineData("""[{"name":"a","offset":0,"script":"run"}]""")]
+    public void JsonRejectsInvalidBitFields(string fields)
+    {
+        var json = $$"""
+            {"schemaVersion":1,"unitId":1,"name":"Sensor","points":[
+              {"area":3,"address":0,"name":"Status","initialValue":"0","bitFields":{{fields}}}
+            ]}
+            """;
+        var error = Record.Exception(() => ModbusSensorDefinition.Parse(json));
+        Assert.True(error is ArgumentException or JsonException);
+    }
+
+    [Theory]
+    [InlineData(1, "UInt16")]
+    [InlineData(2, "UInt16")]
+    [InlineData(4, "Float32")]
+    public void JsonRejectsBitFieldsOutsideIntegerRegisters(int area, string type)
+    {
+        var json = $$"""
+            {"schemaVersion":1,"unitId":1,"name":"Sensor","points":[
+              {"area":{{area}},"address":0,"name":"Status","valueType":"{{type}}","initialValue":"0",
+               "bitFields":[{"name":"alarm","offset":0}]}
+            ]}
+            """;
+        Assert.Throws<ArgumentException>(() => ModbusSensorDefinition.Parse(json));
+    }
+
     [Fact] public void ReadEncodesScaledSignedValueAndValidCrc()
     {
         var response = new ModbusSensorEngine(Definition()).Respond(ModbusRtuRequestBuilder.Read(1, 3, 0, 2))!;

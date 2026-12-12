@@ -112,7 +112,7 @@ public sealed class ModbusDeviceLibrary(string directory, string examplePath) : 
     {
         var json = JsonSerializer.Serialize(definition, JsonOptions);
         if (Encoding.UTF8.GetByteCount(json) <= MaximumBytes) return json;
-        // A valid 1024-point table can exceed the library limit just from indentation.
+        // A valid 1024-point definition can exceed the library limit just from indentation.
         json = JsonSerializer.Serialize(definition, CompactOptions);
         if (Encoding.UTF8.GetByteCount(json) > MaximumBytes) throw new IOException("제품 JSON은 256 KiB 이하로 저장하세요.");
         return json;
@@ -126,23 +126,8 @@ public sealed class ModbusDeviceLibrary(string directory, string examplePath) : 
         return candidate;
     }
 
-    internal static Task<string> ReadImportFileAsync(string path, CancellationToken token, IReadOnlySet<string>? existing = null) =>
-        Task.Run(async () =>
-        {
-            ModbusSensorDefinition definition;
-            if (Path.GetExtension(path).ToLowerInvariant() is ".xlsx" or ".csv" or ".tsv")
-            {
-                using var stream = File.OpenRead(path);
-                definition = ModbusRegisterTable.Read(stream, path, token);
-            }
-            else
-            {
-                var json = await ReadJsonFileAsync(path, token);
-                return PrepareJson(json, existing);
-            }
-            if (existing is not null) definition.Name = UniqueName(definition.Name, existing);
-            return Serialize(definition);
-        }, token);
+    internal static Task<string> ReadImportFileAsync(string path, CancellationToken token, IReadOnlySet<string> existing) =>
+        Task.Run(async () => PrepareJson(await ReadJsonFileAsync(path, token), existing), token);
 
     internal static Task<string> ReadPastedJsonAsync(string text, IReadOnlySet<string> existing, CancellationToken token) =>
         Task.Run(() =>
@@ -159,9 +144,8 @@ public sealed class ModbusDeviceLibrary(string directory, string examplePath) : 
             return PrepareJson(json, existing);
         }, token);
 
-    private static string PrepareJson(string json, IReadOnlySet<string>? existing)
+    private static string PrepareJson(string json, IReadOnlySet<string> existing)
     {
-        if (existing is null) return json;
         var definition = ModbusSensorDefinition.Parse(json);
         if (!existing.Contains(definition.Name)) return json;
         definition.Name = UniqueName(definition.Name, existing);

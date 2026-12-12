@@ -7,7 +7,7 @@ internal static class ModbusProductFilePicker
     public static async Task<string?> PickAsync(nint windowHandle)
     {
         var picker = new FileOpenPicker();
-        foreach (var extension in new[] { ".json", ".xlsx", ".csv", ".tsv" }) picker.FileTypeFilter.Add(extension);
+        picker.FileTypeFilter.Add(".json");
         WinRT.Interop.InitializeWithWindow.Initialize(picker, windowHandle);
         return (await picker.PickSingleFileAsync())?.Path;
     }

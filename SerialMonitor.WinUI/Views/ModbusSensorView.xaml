@@ -8,16 +8,16 @@
     HorizontalAlignment="Stretch" PlaceholderText="제품 선택" IsEnabled="{Binding CanManage}" Style="{StaticResource ModbusProductComboBoxStyle}" ToolTipService.ToolTip="{Binding SelectedProduct.Label}" AutomationProperties.Name="시뮬레이션할 제품" />
    <Button x:Name="ManagementButton" Grid.Column="2" Content="제품 관리" Style="{StaticResource ModbusActionButtonStyle}">
     <Button.Flyout><MenuFlyout x:Name="ManagementFlyout" Opening="Management_Opening">
-     <MenuFlyoutItem Text="새 제품…" Click="New_Click" IsEnabled="{Binding CanManage}" />
-     <MenuFlyoutItem Text="표·JSON 불러오기…" Click="Import_Click" IsEnabled="{Binding CanManage}" />
+     <MenuFlyoutItem Text="AI로 제품 정의 만들기…" Click="ShowAiGuide_Click" />
+     <MenuFlyoutItem Text="JSON 불러오기…" Click="Import_Click" IsEnabled="{Binding CanManage}" />
      <MenuFlyoutItem Text="JSON 내보내기…" Click="Export_Click" IsEnabled="{Binding CanManageSelected}" />
      <MenuFlyoutSeparator />
+     <MenuFlyoutItem Text="새 제품…" Click="New_Click" IsEnabled="{Binding CanManage}" />
      <MenuFlyoutItem Text="제품 편집…" Click="Edit_Click" IsEnabled="{Binding CanManageSelected}" />
      <MenuFlyoutItem Text="제품 복제" Click="Duplicate_Click" IsEnabled="{Binding CanManageSelected}" />
      <MenuFlyoutItem Text="제품 삭제…" Click="Delete_Click" IsEnabled="{Binding CanDeleteSelected}" />
      <MenuFlyoutSeparator />
      <MenuFlyoutItem Text="목록 새로 고침" Click="Reload_Click" IsEnabled="{Binding CanManage}" />
-     <MenuFlyoutItem Text="AI로 제품 정의 만들기…" Click="ShowAiGuide_Click" />
     </MenuFlyout></Button.Flyout>
    </Button>
    </Grid>
