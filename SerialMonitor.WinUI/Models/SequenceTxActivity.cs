@@ -1,3 +1,5 @@
+using SerialMonitor.Core.Sequences;
+
 namespace SerialMonitor.WinUI.Models;
 
 // Fixed-size run telemetry. Mutated by the sequence callbacks on the UI context;
@@ -19,9 +21,11 @@ internal sealed class SequenceTxActivity(TimeProvider? clock = null)
     private long _lastSentTimestamp;
     private long _delayStartedTimestamp;
     private int _delayMs;
+    private SequenceExecutionControl? _control;
 
-    public void Begin(string name, int total)
+    public void Begin(string name, int total, SequenceExecutionControl? control = null)
     {
+        _control = control;
         _name = Preview(name, MaxNamePreviewLength);
         _total = total;
         _sent = 0;
@@ -100,9 +104,14 @@ internal sealed class SequenceTxActivity(TimeProvider? clock = null)
             if (_name.Length == 0) return "TX: no sequence run yet";
             var age = _lastSent.HasValue ? _clock.GetElapsedTime(_lastSentTimestamp).TotalSeconds : 0;
             var last = _lastSent.HasValue ? $"{_lastSent:MM-dd HH:mm:ss} ({Math.Floor(age):N0}s ago)" : "none";
-            var phase = _phase == "Delay"
+            var phase = _control is null && _phase == "Delay"
                 ? $"Delay {Math.Max(0, Math.Ceiling(_delayMs / 1000d - _clock.GetElapsedTime(_delayStartedTimestamp).TotalSeconds)):N0}s remaining"
                 : _phase;
+            if (_control?.Remaining is { } remaining)
+            {
+                var wait = _phase.StartsWith("RX matched", StringComparison.Ordinal) ? "RX matched · Delay" : _phase;
+                return $"{wait} {Math.Ceiling(remaining.TotalSeconds):N0}s remaining | {_position} | {_name} | TX OK {_sent:N0}/{_total:N0} · Failed {_failedAttempts:N0} | Last TX {last}";
+            }
             return $"{_name} | TX OK {_sent:N0}/{_total:N0} · Failed {_failedAttempts:N0} | Last TX {last} | {_position} · {phase}";
         }
     }

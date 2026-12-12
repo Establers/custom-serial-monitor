@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.UI.Dispatching;
 using SerialMonitor.Core.Automation;
+using SerialMonitor.Core.Sequences;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
@@ -14,6 +15,37 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class PortInputHistorySendRaceTests
 {
+    [Fact]
+    public async Task OnlyConfirmedGuiPauseAllowsManualTxAndResumeWaitsForItsCompletion()
+    {
+        var fixture = new SendFixture(false);
+        var model = fixture.Model;
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var control = new SequenceExecutionControl();
+        Set(model, "_isSequenceRunning", true);
+        Set(model, "_sequenceCancellation", stop);
+        Set(model, "_sequenceExecutionControl", control);
+        Invoke(model, "InitializeSequenceDebugCommands");
+        control.Pause();
+        Assert.False(model.CanSendManualTx);
+        Assert.False(await fixture.StartSend());
+        Assert.Null(fixture.WrittenBytes);
+        var paused = control.WaitWhilePausedAsync(stop.Token);
+        Assert.True(model.CanSendManualTx);
+        Assert.False(model.CanEditCommandSequences);
+        var sending = fixture.StartSend();
+        Assert.False(model.ToggleCommandSequenceCommand.CanExecute(null));
+        await fixture.CompleteWriteAndWaitForUiContinuation();
+        Assert.False(model.ToggleCommandSequenceCommand.CanExecute(null));
+        fixture.Context.Drain();
+        Assert.True(await sending.WaitAsync(stop.Token));
+        Assert.Equal(Encoding.UTF8.GetBytes(SendFixture.Payload), fixture.WrittenBytes);
+        Assert.True(model.ToggleCommandSequenceCommand.CanExecute(null));
+        control.Resume();
+        await paused;
+        Assert.False(model.CanSendManualTx);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

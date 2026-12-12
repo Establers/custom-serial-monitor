@@ -1,3 +1,4 @@
+using SerialMonitor.Core.Sequences;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
@@ -19,11 +20,15 @@ public sealed partial class MainViewModel
     }
 
     private SequenceExecutionControl? _sequenceExecutionControl;
+    private bool _resumingSequence;
 
     public AsyncRelayCommand ToggleCommandSequenceCommand { get; private set; } = null!;
 
     private bool CanControlGuiSequence => IsSequenceRunning && _sequenceExecutionControl is not null &&
         _sequenceCancellation?.IsCancellationRequested == false;
+
+    private bool SequenceLocksInput => IsSequenceRunning &&
+        (!CanControlGuiSequence || !_sequenceExecutionControl!.IsPaused || _resumingSequence);
 
     public string SequenceRunButtonGlyph => IsSequenceRunning && _sequenceExecutionControl?.IsPauseRequested != true
         ? "\uE769" : "\uE768";
@@ -34,13 +39,13 @@ public sealed partial class MainViewModel
             ? _sequenceExecutionControl.IsPaused
                 ? UiText.Get("SequenceResumeAction", "Resume sequence")
                 : UiText.Get("SequencePausePendingAction", "Cancel pause and continue sequence")
-            : UiText.Get("SequencePauseAction", "Pause after the current send and delay finish");
+            : UiText.Get("SequencePauseAction", "Pause the current wait and enable manual TX after any active send finishes");
 
     public int SelectedCommandSequenceEnabledStepCount => SelectedCommandSequence?.Steps.Count(step => step.IsEnabled) ?? 0;
 
     private void InitializeSequenceDebugCommands()
     {
-        ToggleCommandSequenceCommand = new AsyncRelayCommand(() =>
+        ToggleCommandSequenceCommand = new AsyncRelayCommand(async () =>
         {
             if (!IsSequenceRunning)
             {
@@ -50,22 +55,61 @@ public sealed partial class MainViewModel
             }
             else if (CanControlGuiSequence)
             {
-                if (_sequenceExecutionControl!.IsPauseRequested)
+                var control = _sequenceExecutionControl!;
+                if (control.IsPaused)
                 {
-                    _sequenceExecutionControl.Resume();
-                    RecordSequenceStatus("Sequence resumed.");
+                    await ResumeSequenceAsync(control, _sequenceCancellation!.Token);
+                }
+                else if (control.IsPauseRequested)
+                {
+                    control.Resume();
+                    RecordSequenceStatus("Sequence pause canceled.");
                 }
                 else
                 {
-                    _sequenceExecutionControl.Pause();
-                    RecordSequenceStatus("Sequence pause requested; the current send and delay will finish first.");
+                    control.Pause();
+                    RecordSequenceStatus(control.IsPaused ? "Sequence paused. Manual TX is available." : "Sequence pause requested.");
                 }
             }
-            return Task.CompletedTask;
-        }, () => IsSequenceRunning ? CanControlGuiSequence : RunCommandSequenceCommand.CanExecute(null));
+        }, () => IsSequenceRunning
+            ? CanControlGuiSequence && (!_sequenceExecutionControl!.IsPaused || _activeGuiSends == 0)
+            : RunCommandSequenceCommand.CanExecute(null));
         // The run command finishes after IsSequenceRunning is cleared. Propagate
         // its final CanExecute change so the start button becomes available again.
         RunCommandSequenceCommand.CanExecuteChanged += (_, _) => ToggleCommandSequenceCommand.NotifyCanExecuteChanged();
+    }
+
+    private async Task ResumeSequenceAsync(SequenceExecutionControl control, CancellationToken token)
+    {
+        // Close both input paths before draining accepted terminal keys. The
+        // sequence clock and RX observation stay frozen throughout the drain.
+        _resumingSequence = true;
+        try
+        {
+            NotifySequenceInputChanged();
+            await _terminalInputCleanup.WaitAsync(token);
+            await PrepareTerminalInputForSequenceAsync(token);
+            if (token.IsCancellationRequested || control != _sequenceExecutionControl || !control.IsPaused) return;
+            control.Resume();
+            RecordSequenceStatus("Sequence resumed.");
+        }
+        catch (Exception ex)
+        {
+            if (!token.IsCancellationRequested && control == _sequenceExecutionControl)
+                RecordSequenceStatus($"Sequence remains paused. {ex.Message}");
+        }
+        finally
+        {
+            _resumingSequence = false;
+            NotifySequenceInputChanged();
+        }
+    }
+
+    private void NotifySequenceInputChanged()
+    {
+        OnPropertyChanged(nameof(CanSendManualTx));
+        SendCommand.NotifyCanExecuteChanged();
+        SendSavedCommandCommand.NotifyCanExecuteChanged();
     }
 
     private void OnSequenceExecutionControlChanged()
@@ -73,10 +117,9 @@ public sealed partial class MainViewModel
         RunOnUiThread(() =>
         {
             if (!CanControlGuiSequence) return;
-            _sequenceTxActivity.SetPhase(_sequenceExecutionControl!.IsPaused ? "Paused" :
-                _sequenceExecutionControl.IsPauseRequested ? "Pause requested" : "Running");
-            _sequenceRunSession?.SetPhase(_sequenceExecutionControl.IsPaused ? "paused" :
+            _sequenceRunSession?.SetPhase(_sequenceExecutionControl!.IsPaused ? "paused" :
                 _sequenceExecutionControl.IsPauseRequested ? "pausing" : "running");
+            NotifySequenceInputChanged();
             RefreshSequenceTxActivity();
             NotifySequenceDebugCommandStates();
         });

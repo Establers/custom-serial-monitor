@@ -1,3 +1,4 @@
+using SerialMonitor.Core.Sequences;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
 
@@ -186,7 +187,7 @@ public sealed class CommandSequenceRunnerTests
     }
 
     [Fact]
-    public async Task PauseDuringSend_FinishesCurrentTxAndDelayBeforePausing()
+    public async Task PauseDuringSend_FinishesCurrentTxThenFreezesTheEntireDelay()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var control = new SequenceExecutionControl();
@@ -197,7 +198,6 @@ public sealed class CommandSequenceRunnerTests
         sequence.Steps[0].DelayAfterMs = 50;
         var sent = new List<string>();
         var completed = new List<int>();
-        var delayClock = new System.Diagnostics.Stopwatch();
         var run = new CommandSequenceRunner().RunAsync(sequence,
             _ => Task.FromResult(true),
             async (step, token) =>
@@ -207,7 +207,6 @@ public sealed class CommandSequenceRunnerTests
                 {
                     sending.SetResult();
                     await finishSend.Task.WaitAsync(token);
-                    delayClock.Start();
                 }
                 return true;
             }, () => true, _ => { }, completed.Add, timeout.Token, control);
@@ -218,15 +217,74 @@ public sealed class CommandSequenceRunnerTests
         Assert.False(control.IsPaused);
         finishSend.SetResult();
         await paused.Task.WaitAsync(timeout.Token);
-        Assert.True(delayClock.Elapsed >= TimeSpan.FromMilliseconds(40));
+        await Task.Delay(100, timeout.Token);
         Assert.Equal(new[] { "A" }, sent);
         Assert.Equal(new[] { 1 }, completed);
         Assert.False(run.IsCompleted);
 
+        var delayClock = System.Diagnostics.Stopwatch.StartNew();
         control.Resume();
         await run.WaitAsync(timeout.Token);
+        Assert.True(delayClock.Elapsed >= TimeSpan.FromMilliseconds(40));
         Assert.Equal(new[] { "A", "B" }, sent);
         Assert.False(control.IsPaused);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PauseInsideDelay_PreservesRemainingTimeEvenOnLastStep(bool last)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var sequence = Sequence();
+        sequence.Steps[0].DelayAfterMs = 400;
+        sequence.Steps[1].IsEnabled = !last;
+        var sent = new List<string>();
+        var control = new SequenceExecutionControl();
+        var run = new CommandSequenceRunner().RunAsync(sequence, _ => Task.FromResult(true),
+            (step, _) => { sent.Add(step.CommandText); return Task.FromResult(true); },
+            () => false, _ => { }, _ => { }, timeout.Token, control);
+        await Task.Delay(120, timeout.Token);
+        control.Pause();
+        Assert.True(control.IsPaused);
+        var remaining = Assert.IsType<TimeSpan>(control.Remaining);
+        Assert.InRange(remaining.TotalMilliseconds, 1, 310);
+        await Task.Delay(450, timeout.Token);
+        Assert.Equal(remaining, control.Remaining);
+        Assert.False(run.IsCompleted);
+        Assert.Equal(new[] { "A" }, sent);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        control.Resume();
+        Assert.True(control.Remaining <= remaining);
+        await run.WaitAsync(timeout.Token);
+        Assert.True(clock.Elapsed >= remaining - TimeSpan.FromMilliseconds(10));
+        Assert.Equal(last ? new[] { "A" } : new[] { "A", "B" }, sent);
+    }
+
+    [Fact]
+    public async Task RepeatedPausesAndStopDuringTwoHourWaitNeverResendOrAdvance()
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var sequence = Sequence();
+        sequence.Steps[0].DelayAfterMs = 7_200_000;
+        var control = new SequenceExecutionControl();
+        var sent = new List<string>();
+        var run = new CommandSequenceRunner().RunAsync(sequence, _ => Task.FromResult(true),
+            (step, _) => { sent.Add(step.CommandText); return Task.FromResult(true); },
+            () => false, _ => { }, _ => { }, stop.Token, control);
+        for (var i = 0; i < 20; i++)
+        {
+            control.Pause();
+            Assert.True(control.IsPaused);
+            Assert.True(control.Remaining > TimeSpan.FromMinutes(119));
+            control.Resume();
+        }
+        control.Pause();
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.False(control.IsPaused);
+        Assert.Null(control.Remaining);
+        Assert.Equal(new[] { "A" }, sent);
     }
 
     [Fact]

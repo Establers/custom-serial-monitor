@@ -1027,7 +1027,7 @@
   <data name="SequenceDuplicateStep.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>선택한 시퀀스 단계 복제</value></data>
   <data name="SequenceDuplicateStep.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>선택한 단계를 바로 아래에 복제합니다</value></data>
   <data name="SequenceStartAction" xml:space="preserve"><value>시퀀스 실행</value></data>
-  <data name="SequencePauseAction" xml:space="preserve"><value>현재 전송과 전송 후 대기가 끝나면 일시정지합니다</value></data>
+  <data name="SequencePauseAction" xml:space="preserve"><value>남은 대기 시간을 멈추고 수동 TX를 허용합니다. 전송 중이면 전송을 먼저 마칩니다.</value></data>
   <data name="SequenceResumeAction" xml:space="preserve"><value>일시정지한 시퀀스를 계속 실행합니다</value></data>
   <data name="SequencePausePendingAction" xml:space="preserve"><value>계속 실행 (일시정지 요청 취소)</value></data>
   <data name="SequenceEnabledHeader.Text" xml:space="preserve"><value>사용</value></data>

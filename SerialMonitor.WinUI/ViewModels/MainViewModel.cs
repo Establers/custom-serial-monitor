@@ -6,6 +6,7 @@ using System.Threading.Channels;
 using Microsoft.UI.Dispatching;
 using SerialMonitor.Core;
 using SerialMonitor.Core.Automation;
+using SerialMonitor.Core.Sequences;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
@@ -1294,9 +1295,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 OnPropertyChanged(nameof(CanEditSelectedCommandSequenceStep));
                 RunCommandSequenceCommand.NotifyCanExecuteChanged();
                 StopCommandSequenceCommand.NotifyCanExecuteChanged();
-                OnPropertyChanged(nameof(CanSendManualTx));
-                SendCommand.NotifyCanExecuteChanged();
-                SendSavedCommandCommand.NotifyCanExecuteChanged();
+                NotifySequenceInputChanged();
                 NotifySequenceDebugCommandStates();
                 StartBridgeCommand.NotifyCanExecuteChanged();
                 RefreshModbusAvailability();
@@ -1365,6 +1364,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public int CommandSequenceCount => CommandSequences.Count;
 
     public string SequenceRuntimeStateText => !IsSequenceRunning ? "Stopped" :
+        _sequenceCancellation?.IsCancellationRequested == true ? "Stopping" :
         _sequenceExecutionControl?.IsPaused == true ? "Paused" :
         _sequenceExecutionControl?.IsPauseRequested == true ? "Pausing" : "Running";
 
@@ -1556,7 +1556,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private bool IsShuttingDown => Volatile.Read(ref _shutdownStarted) != 0;
 
-    public bool CanSendManualTx => Protocol?.SelectedViewIndex is not 4 && !IsShuttingDown && IsConnected && !IsBusy && !IsModbusBusy && !IsManualTxBusy && !IsAutomationBusy && !IsSequenceRunning && !_serialControlLineBusy && !_serialConfigurationBusy;
+    public bool CanSendManualTx => Protocol?.SelectedViewIndex is not 4 && !IsShuttingDown && IsConnected && !IsBusy && !IsModbusBusy && !IsManualTxBusy && !IsAutomationBusy && !SequenceLocksInput && !_serialControlLineBusy && !_serialConfigurationBusy;
 
     public string ManualTxStateText => ManualTxState switch
     {
@@ -8013,7 +8013,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         CurrentSequenceStepText = "(starting)";
         CompletedSequenceSteps = 0;
         _runningSequenceTotalSteps = sequence.Steps.Count * sequence.RepeatCount;
-        _sequenceTxActivity.Begin(sequence.Name, sequence.Steps.Count(step => step.Kind == CommandSequenceStepKind.Tx) * sequence.RepeatCount);
+        _sequenceTxActivity.Begin(sequence.Name, sequence.Steps.Count(step => step.Kind == CommandSequenceStepKind.Tx) * sequence.RepeatCount, executionControl);
         RefreshSequenceTxActivity();
         _lastSequenceError = string.Empty;
         _lastSequenceActionStatus = $"Running sequence: {sequence.Name} ({sequence.RepeatCount:N0}x, {runSource})";
@@ -8111,8 +8111,12 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
         finally
         {
+            executionControl.StateChanged -= OnSequenceExecutionControlChanged;
+            _sequenceExecutionControl = null;
             if (recording is not null)
             {
+                NotifySequenceInputChanged();
+                NotifySequenceDebugCommandStates();
                 DetachSequenceRecording();
                 try { await recording.FinishAsync(resultState, resultError); }
                 catch (Exception ex) { RecordSequenceError("Saving sequence results failed: " + ex.Message); }
@@ -8123,8 +8127,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 }
             }
             recordingCancellation?.Dispose();
-            executionControl.StateChanged -= OnSequenceExecutionControlChanged;
-            _sequenceExecutionControl = null;
             IsSequenceRunning = false;
             RunningSequenceName = "(none)";
             CurrentSequenceStepText = "(none)";
@@ -8148,6 +8150,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         OnPropertyChanged(nameof(SequenceStopCount));
         if (IsAutomationBusy) _automationController?.CancelActiveSequence();
         _sequenceCancellation?.Cancel();
+        NotifySequenceInputChanged();
         NotifySequenceDebugCommandStates();
         _sequenceTxActivity.SetPhase("Stopping");
         RefreshSequenceTxActivity();
@@ -8214,7 +8217,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             RecordTxError("TX busy: Modbus owns the serial request and response window.");
             return false;
         }
-        if (IsSequenceRunning && !isSequence && !isAutomation)
+        if (SequenceLocksInput && !isSequence && !isAutomation)
         {
             RecordTxError("TX busy: a sequence owns the response observation window.");
             return false;
@@ -8247,10 +8250,12 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             OptionalShortcut = sourceCommand.OptionalShortcut
         };
 
+        var manualDuringPause = IsSequenceRunning && !isSequence && !isAutomation;
         _activeGuiSends++;
-        OnPropertyChanged(nameof(CanChangeTerminalMode));
         try
         {
+            if (manualDuringPause) ToggleCommandSequenceCommand.NotifyCanExecuteChanged();
+            OnPropertyChanged(nameof(CanChangeTerminalMode));
             byte[] txRawBytes;
             var hexParseError = string.Empty;
             try
@@ -8322,6 +8327,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         finally
         {
             _activeGuiSends--;
+            if (manualDuringPause) ToggleCommandSequenceCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(CanChangeTerminalMode));
         }
     }

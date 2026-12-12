@@ -1029,7 +1029,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="SequenceDuplicateStep.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Duplicate selected sequence step</value></data>
   <data name="SequenceDuplicateStep.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Duplicate the selected step directly below it</value></data>
   <data name="SequenceStartAction" xml:space="preserve"><value>Run sequence</value></data>
-  <data name="SequencePauseAction" xml:space="preserve"><value>Pause after the current send and delay finish</value></data>
+  <data name="SequencePauseAction" xml:space="preserve"><value>Pause the current wait and enable manual TX after any active send finishes</value></data>
   <data name="SequenceResumeAction" xml:space="preserve"><value>Resume paused sequence</value></data>
   <data name="SequencePausePendingAction" xml:space="preserve"><value>Continue sequence (cancel pending pause)</value></data>
   <data name="SequenceEnabledHeader.Text" xml:space="preserve"><value>On</value></data>

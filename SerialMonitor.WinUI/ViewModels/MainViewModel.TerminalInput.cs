@@ -19,7 +19,7 @@ public sealed partial class MainViewModel
         (!IsAutomationBusy || _automationSerialControl) && !IsHexRxViewSelected &&
         IsXtermReady && !IsBridgeActive && !IsBridgeStarting && !IsLogRenderingPaused;
 
-    public bool IsTerminalDirectInputLocked => IsTerminalDirectInputEnabled && IsSequenceRunning;
+    public bool IsTerminalDirectInputLocked => IsTerminalDirectInputEnabled && SequenceLocksInput;
 
     public string TerminalDirectInputVisibility => IsHexRxViewSelected ? "Collapsed" : "Visible";
 
@@ -77,7 +77,7 @@ public sealed partial class MainViewModel
                         IsTerminalDirectInputEnabled = false;
                         RecordTxError(message);
                     }));
-                _terminalInputSession.SetInputLocked(IsSequenceRunning);
+                _terminalInputSession.SetInputLocked(SequenceLocksInput);
             }
             else
             {
@@ -140,7 +140,7 @@ public sealed partial class MainViewModel
             nameof(IsXtermReady) or nameof(IsBridgeActive) or nameof(IsBridgeStarting) or
             nameof(IsLogRenderingPaused) or nameof(SelectedRxEncoding))) return;
 
-        _terminalInputSession?.SetInputLocked(IsSequenceRunning);
+        _terminalInputSession?.SetInputLocked(SequenceLocksInput);
         OnPropertyChanged(nameof(IsTerminalDirectInputLocked));
         OnPropertyChanged(nameof(TerminalDirectInputMenuToolTip));
         if (!CanEnableTerminalDirectInput || args.PropertyName == nameof(SelectedRxEncoding))
@@ -164,7 +164,7 @@ public sealed partial class MainViewModel
         var session = _terminalInputSession;
         var history = _terminalTransmitHistory;
         if (session is null || history is null) return;
-        // IsSequenceRunning locks both the native receiver and JS immediately.
+        // Starting or resuming locks both the native receiver and JS immediately.
         // Drain accepted keys before a sequence can acquire the serial write gate.
         await session.RunOrderedAsync(_ =>
         {

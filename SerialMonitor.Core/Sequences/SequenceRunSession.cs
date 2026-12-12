@@ -15,6 +15,11 @@ public sealed class SequenceRunSession : IAsyncDisposable
     private readonly Channel<Work> _queue = Channel.CreateBounded<Work>(new BoundedChannelOptions(2048)
     { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
     private readonly object _ingress = new();
+    private SequenceExecutionControl? _control;
+    private bool _paused;
+    private long _resumeTimestamp = long.MinValue;
+    // Worker-owned offsets in the current TX's replay range. No RX payload is retained here.
+    private readonly List<long> _pauseOffsets = [];
     private readonly CancellationTokenSource _failure = new();
     private readonly CancellationTokenSource _ioStop = new();
     private readonly FileStream _lease;
@@ -128,12 +133,55 @@ public sealed class SequenceRunSession : IAsyncDisposable
     private FileStream Create(string name) => new(Path.Combine(DirectoryPath, name), FileMode.CreateNew,
         FileAccess.Write, FileShare.Read, 65536, FileOptions.Asynchronous);
 
+    public void SetExecutionControl(SequenceExecutionControl? control)
+    {
+        if (_control is not null) _control.RecordingPauseChanged -= SetPaused;
+        _control = control;
+        if (control is not null) control.RecordingPauseChanged += SetPaused;
+    }
+
+    public Task DelayAsync(int milliseconds, CancellationToken token) =>
+        _control?.DelayAsync(milliseconds, token) ?? Task.Delay(milliseconds, token);
+
+    private void SetPaused(bool paused)
+    {
+        lock (_ingress)
+        {
+            if (_closed || Fault is not null || paused == _paused) return;
+            _paused = paused;
+            if (paused) return;
+            _resumeTimestamp = Stopwatch.GetTimestamp();
+            // A partial response must not match across the manual traffic gap.
+            // Queue this between the last accepted chunk and the first new one.
+            if (!_queue.Writer.TryWrite(new(null, 0, 0, () =>
+            {
+                if (_lastTx is not null && (_pauseOffsets.Count == 0 || _pauseOffsets[^1] != _bytes))
+                {
+                    if (_pauseOffsets.Count >= 65_536)
+                        throw new IOException("Sequence RX pause index limit reached for this TX.");
+                    _pauseOffsets.Add(_bytes);
+                }
+                _textContext = new(_encoding);
+                _textContextOffset = _bytes;
+                ResetPartialMatch();
+                return Task.CompletedTask;
+            }))) Fail("Sequence event queue is full; RX pause boundary could not be recorded.");
+        }
+    }
+
+    private void ResetPartialMatch()
+    {
+        if (_checkClosed || _active?.MatchStart is not null || _check is null) return;
+        _pattern = ResponsePattern.Compile(_check, _encoding);
+        _matchBase = -1;
+    }
+
     public void Offer(long generation, byte[] bytes, long timestamp)
     {
         if (bytes.Length == 0) return;
         lock (_ingress)
         {
-            if (_closed || Fault is not null) return;
+            if (_closed || Fault is not null || _paused || timestamp < _resumeTimestamp) return;
             if (Interlocked.Add(ref _pendingBytes, bytes.Length) > 8L * 1024 * 1024)
             { Interlocked.Add(ref _pendingBytes, -bytes.Length); Fail("Sequence RX queue exceeded 8 MiB; evidence is incomplete."); return; }
             if (!_queue.Writer.TryWrite(new(bytes, generation, timestamp, null)))
@@ -253,12 +301,14 @@ public sealed class SequenceRunSession : IAsyncDisposable
             foreach (var row in rows)
             {
                 token.ThrowIfCancellationRequested();
+                if (_pauseOffsets.BinarySearch(row.Offset) >= 0) ResetPartialMatch();
                 if (row.Generation == _generation && row.Timestamp >= _startedTimestamp)
                     Feed(row.Bytes, row.Offset, row.Timestamp);
                 start = row.Offset + row.Bytes.Length;
                 if (_active?.MatchStart is not null) break;
             }
         }
+        if (_pauseOffsets.BinarySearch(end) >= 0) ResetPartialMatch();
     }
 
     public Task CheckFullWindowAsync(CancellationToken token) => WaitForRxAsync(false, token);
@@ -272,7 +322,7 @@ public sealed class SequenceRunSession : IAsyncDisposable
         // configured wait. A replayed match is already signaled at this point.
         Volatile.Write(ref _deadline, Stopwatch.GetTimestamp() + (long)(item.TimeoutMs * (double)Stopwatch.Frequency / 1000));
         using var timerStop = CancellationTokenSource.CreateLinkedTokenSource(linked.Token);
-        var timer = Task.Delay(item.TimeoutMs, timerStop.Token);
+        var timer = StartResponseTimer(item.TimeoutMs, timerStop.Token);
         if (stopOnMatch)
             await Task.WhenAny(_matched!.Task, timer).ConfigureAwait(false);
         else
@@ -289,9 +339,24 @@ public sealed class SequenceRunSession : IAsyncDisposable
             matched = _active.CheckStatus == "matched";
             await SaveSummaryAsync().ConfigureAwait(false);
         }, linked.Token).ConfigureAwait(false);
-        if (matched) timerStop.Cancel();
+        if (matched) await StopResponseTimerAsync(timer, timerStop, linked.Token).ConfigureAwait(false);
         else await timer.ConfigureAwait(false);
         return matched;
+    }
+
+    private Task StartResponseTimer(int milliseconds, CancellationToken token) =>
+        _control?.WaitUntilAsync(Volatile.Read(ref _deadline), token, end => Volatile.Write(ref _deadline, end))
+        ?? Task.Delay(milliseconds, token);
+
+    private async Task StopResponseTimerAsync(Task timer, CancellationTokenSource stop, CancellationToken token)
+    {
+        stop.Cancel();
+        try { await timer.ConfigureAwait(false); }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        token.ThrowIfCancellationRequested();
+        // A queued reply can complete while paused. Do not start the next wait
+        // until this timer has relinquished the control and the user resumes.
+        if (_control is not null) await _control.WaitWhilePausedAsync(token).ConfigureAwait(false);
     }
 
     // Ordered marker immediately before invoking TX, without an asynchronous
@@ -311,6 +376,7 @@ public sealed class SequenceRunSession : IAsyncDisposable
                 _startedTimestamp = started; _observationStarted = true;
                 _matchBase = -1; _checkEnd = _bytes;
                 _lastTx = _pendingTx; _lastTxOffset = _bytes; _lastTxTimestamp = started; _lastTxGeneration = _generation;
+                _pauseOffsets.Clear();
                 _lastTxConnectionEnd = -1; _lastTxSerialErrorTimestamp = 0;
                 _lastTxTextPrefix = prefix;
                 if (_active is not null) _active = _active with { RxStart = _bytes, CheckRxEnd = _bytes, StartedAt = WallTime(started),
@@ -341,9 +407,9 @@ public sealed class SequenceRunSession : IAsyncDisposable
         if (!sent || matched is null) return;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, FailureToken);
         using var timerStop = CancellationTokenSource.CreateLinkedTokenSource(linked.Token);
-        var timer = Task.Delay(waitMs, timerStop.Token);
+        var timer = StartResponseTimer(waitMs, timerStop.Token);
         await Task.WhenAny(matched, timer).WaitAsync(linked.Token).ConfigureAwait(false);
-        timerStop.Cancel();
+        await StopResponseTimerAsync(timer, timerStop, linked.Token).ConfigureAwait(false);
         await EnqueueAsync(async () =>
         {
             if (_active is not null)

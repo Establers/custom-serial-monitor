@@ -1,3 +1,4 @@
+using SerialMonitor.Core.Sequences;
 using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI.Services;

@@ -9,6 +9,8 @@ internal sealed class SequenceRunObserver(SequenceRunSession session, SequenceRu
 {
     private int _lastPosition = -1, _attempt;
     private bool _checks;
+    public void SetExecutionControl(SequenceExecutionControl? control) => session.SetExecutionControl(control);
+
     public async Task CheckReceiveAsync(int position, CommandSequenceStep step, CancellationToken token)
     {
         _lastPosition = position; _attempt = 1;
@@ -21,7 +23,7 @@ internal sealed class SequenceRunObserver(SequenceRunSession session, SequenceRu
             phase?.Invoke($"RX matched · Delay {delay} ms");
             session.SetPhase("delay");
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, session.FailureToken);
-            await Task.Delay(delay, linked.Token);
+            await session.DelayAsync(delay, linked.Token);
         }
     }
     public async Task BeforeSendAsync(int position, CommandSequenceStep step, CancellationToken token)

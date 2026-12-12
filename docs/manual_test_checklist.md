@@ -197,8 +197,8 @@ LAB 부하 생성은 RTU 시험을 끝낸 다음 별도 구간에서 실행한�
   verify the next TX follows a match at 200 ms around 300 ms and a miss around 1000 ms.
   Try 0 ms for immediate progress and Stop during a long post-match delay.
 - [ ] Run mixed checked/unchecked/disabled steps for several repeats. A timeout
-  must continue in order without retrying. Pause waits for response observation
-  plus the normal delay; Stop cancels immediately without erasing an already
+  must continue in order without retrying. Pause freezes the remaining RX window
+  and post-match delay. Stop cancels immediately without erasing an already
   completed match. Disconnect must not match bytes from a new connection generation.
 - [ ] Verify an immediate RX during the preceding TX delay can satisfy the next RX Check.
   The RX step must never send its pattern or repeat the post-match delay; earlier repeats and post-reconnect RX must not supply a match for the preceding TX.
@@ -215,8 +215,8 @@ LAB 부하 생성은 RTU 시험을 끝낸 다음 별도 구간에서 실행한�
   reorder, profile merge and restart. Legacy CLI/MCP must explicitly reject live
   conditions and attempts to overwrite them, with no device TX/profile mutation.
 - [ ] While a GUI sequence is starting, checking, paused, reconnecting or flushing
-  results, CLI/MCP mutations and bridge startup must return busy; manual TX must
-  be blocked. While CLI/MCP owns capture, GUI sequence start must be disabled.
+  results, CLI/MCP mutations and bridge startup must return busy. Only a confirmed
+  GUI pause allows manual TX. While CLI/MCP owns capture, GUI sequence start must be disabled.
 
 - [ ] In Terminal mode, split UTF-8 Korean bytes after the first/second byte of
   a character at a partial flush boundary (128 bytes or 250 ms idle). Repeat
@@ -252,11 +252,18 @@ LAB 부하 생성은 RTU 시험을 끝낸 다음 별도 구간에서 실행한�
   text on one line, including when a step has a name or multiline payload.
   In the step dialog, change Global/Terminal/Hex; invalid explicit HEX cannot be saved.
 - [ ] Use the single sequence play/pause button: Play starts, the icon changes
-  to Pause, and clicking it waits for the current send/delay before pausing.
-  The icon changes back to Play; clicking it continues the same run. Cancel a
+  to Pause, and clicking it finishes an in-flight write and freezes the remaining
+  wait, even on the last step. Wait longer than the remaining time, send a manual
+  command, a saved command and terminal input. Resume must wait for pending writes
+  and reject unfinished terminal input. After Enter, Play continues the same
+  countdown with input locked and no TX replay. Cancel a
   pending pause by clicking Play again; Stop cancels while paused. Pause during automatic
   reconnect must still hold after reconnect. Successful TX must not replay.
   Check editing is locked during the run and CLI/MCP exposes Stop only.
+- [ ] Pause during a TX delay and during RX Check. Receive the expected reply
+  while paused. Verify the ordinary log includes it and neither live matching nor
+  a subsequent check of the same TX accepts it. A partial reply spanning the pause
+  must not match. A complete response inside the resumed window must match.
 - [ ] Compare optional expected `abcd` with actual `abcd` and `ab12c3d4`.
   Verify `matched` and `not_matched` respectively, without treating a miss as
   product failure or retrying. Follow captureId/nextOffset to inspect complete

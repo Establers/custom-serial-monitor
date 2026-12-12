@@ -8,6 +8,60 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class SequenceObservedRunnerTests
 {
+    [Fact]
+    public async Task PausedTxDelayExcludesManualReplyAndPostMatchDelayCanPauseOnLastStep()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        var store = new SequenceRunStore(root.FullName);
+        var sequence = new CommandSequence { Name = "Pause", Steps = [
+            new() { CommandText = "query", DelayAfterMs = 250 },
+            new() { Kind = CommandSequenceStepKind.RxCheck, CommandText = "OK", DelayAfterMs = 7_200_000, DelayAfterMatchMs = 250 }] };
+        var definition = new SequenceRunDefinition(sequence.Name, 1, "MOCK", "Utf8", [
+            new(1, "query", "Terminal", "None", 250, null, ""),
+            new(2, "OK", "Terminal", "None", 7_200_000, new("text", "OK"), "", "RxCheck", 250)]);
+        try
+        {
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+            await using var session = await SequenceRunSession.StartAsync(store, definition, Encoding.UTF8, stop.Token);
+            var control = new SequenceExecutionControl();
+            var sent = new List<string>();
+            var matched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var run = new CommandSequenceRunner().RunAsync(sequence, _ => Task.FromResult(true), (step, _) =>
+            {
+                sent.Add(step.CommandText);
+                session.Offer(1, "O"u8.ToArray(), Stopwatch.GetTimestamp());
+                return Task.FromResult(true);
+            }, () => false, _ => { }, _ => { }, stop.Token, control,
+                new SequenceRunObserver(session, definition, () => 1, phase =>
+                {
+                    if (phase.StartsWith("RX matched")) matched.TrySetResult();
+                }));
+            while (!control.Remaining.HasValue) await Task.Delay(1, stop.Token);
+            control.Pause();
+            session.Offer(1, "OK"u8.ToArray(), Stopwatch.GetTimestamp());
+            control.Resume();
+            session.Offer(1, "K"u8.ToArray(), Stopwatch.GetTimestamp());
+            while (!(control.Remaining > TimeSpan.FromHours(1))) await Task.Delay(1, stop.Token);
+            Assert.False(matched.Task.IsCompleted);
+            session.Offer(1, "OK"u8.ToArray(), Stopwatch.GetTimestamp());
+            await matched.Task.WaitAsync(stop.Token);
+            while (!control.Remaining.HasValue) await Task.Delay(1, stop.Token);
+            control.Pause();
+            await Task.Delay(300, stop.Token);
+            Assert.True(control.IsPaused);
+            Assert.False(run.IsCompleted);
+            control.Resume();
+            await run.WaitAsync(stop.Token);
+            await session.FinishAsync("completed");
+            Assert.Equal(new[] { "query" }, sent);
+            var row = (await store.ReadPageAsync(session.RunId)).Rows[1];
+            Assert.Equal("matched", row.CheckStatus);
+            Assert.Equal(2, row.MatchStart);
+            Assert.Equal(4, session.Summary.RxBytes);
+        }
+        finally { root.Delete(true); }
+    }
+
     [Theory]
     [InlineData(true, 0)]
     [InlineData(true, 100)]

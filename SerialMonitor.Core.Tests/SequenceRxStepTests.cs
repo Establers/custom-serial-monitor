@@ -7,6 +7,75 @@ namespace SerialMonitor.Core.Tests;
 public sealed class SequenceRxStepTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PauseFreezesRxWindowAndExcludesManualTrafficFromLiveAndReplayedMatches(bool stopOnMatch)
+    {
+        await Run(async (session, store) =>
+        {
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var control = new SequenceExecutionControl();
+            session.SetExecutionControl(control);
+            await Tx(session);
+            await session.EndStepAsync(stop.Token);
+            await session.BeginAsync(Rx("text", "READY", 180), 1, 1, 1, stop.Token);
+            var waiting = session.WaitForRxAsync(stopOnMatch, stop.Token);
+            session.Offer(1, "REA"u8.ToArray(), Stopwatch.GetTimestamp());
+            control.Pause();
+            var remaining = control.Remaining;
+            Assert.True(control.IsPaused);
+            var manualTime = Stopwatch.GetTimestamp();
+            session.Offer(1, "READY"u8.ToArray(), manualTime);
+            await Task.Delay(230, stop.Token);
+            Assert.False(waiting.IsCompleted);
+            Assert.Equal(remaining, control.Remaining);
+            control.Resume();
+            session.Offer(1, "READY"u8.ToArray(), manualTime); // late callback
+            session.Offer(1, "DY"u8.ToArray(), Stopwatch.GetTimestamp());
+            Assert.False(await waiting);
+            await session.EndStepAsync(stop.Token);
+            await session.BeginAsync(Rx("text", "READY", 0), 1, 1, 1, stop.Token);
+            Assert.False(await session.WaitForRxAsync(false, stop.Token));
+            await session.EndStepAsync(stop.Token);
+            var rows = (await store.ReadPageAsync(session.RunId)).Rows;
+            Assert.All(rows.Skip(1), row => Assert.Equal("not_matched", row.CheckStatus));
+            Assert.Equal(5, session.Summary.RxBytes);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ResponseAfterTheOriginalDeadlineCanStillMatchAfterResume(bool legacy)
+    {
+        await Run(async (session, store) =>
+        {
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var control = new SequenceExecutionControl();
+            session.SetExecutionControl(control);
+            var step = legacy ? new SequenceRunStep(1, "A", "Terminal", "None", 0,
+                new("text", "OK", 200), "41") : Rx("text", "OK", 200);
+            await session.BeginAsync(step, 1, 1, 1, stop.Token);
+            if (legacy) session.ArmForSend();
+            var waiting = legacy ? session.SentAsync(true, Stopwatch.GetTimestamp(), stop.Token)
+                : session.WaitForRxAsync(true, stop.Token);
+            while (control.Remaining is null) await Task.Delay(1, stop.Token);
+            control.Pause();
+            session.Offer(1, "OK"u8.ToArray(), Stopwatch.GetTimestamp());
+            await Task.Delay(250, stop.Token);
+            Assert.False(waiting.IsCompleted);
+            control.Resume();
+            session.Offer(1, "okOK"u8.ToArray(), Stopwatch.GetTimestamp());
+            await waiting;
+            await session.EndStepAsync(stop.Token);
+            var row = Assert.Single((await store.ReadPageAsync(session.RunId)).Rows);
+            Assert.Equal("matched", row.CheckStatus);
+            Assert.Equal(2, row.MatchStart);
+            Assert.Equal(4, session.Summary.RxBytes);
+        });
+    }
+
+    [Theory]
     [InlineData("hex", "AA 55 ?? 00", "AA553700")]
     [InlineData("text", "준비 완료", "ECA480EBB98420EC9984EBA38C")]
     public async Task FastReplyDuringTxDelayIsCheckedAndTheFullRxDurationStillElapses(string kind, string pattern, string hex)

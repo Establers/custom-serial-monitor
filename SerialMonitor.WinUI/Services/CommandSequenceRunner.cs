@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using SerialMonitor.Core.Sequences;
 using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI.Services;
@@ -27,6 +28,7 @@ public sealed class CommandSequenceRunner : ICommandSequenceRunner
         var total = checked(steps.Length * sequence.RepeatCount);
         var attemptsInSlice = 0;
         var sliceStarted = Stopwatch.GetTimestamp();
+        observer?.SetExecutionControl(control);
         try
         {
             for (var position = 0; position < total; position++)
@@ -46,12 +48,12 @@ public sealed class CommandSequenceRunner : ICommandSequenceRunner
                         sliceStarted = Stopwatch.GetTimestamp();
                     }
                     attemptsInSlice++;
-                    if (control is not null) await control.WaitAtStepBoundaryAsync(cancellationToken);
+                    if (control is not null) await control.WaitWhilePausedAsync(cancellationToken);
                     if (!await waitUntilReady(cancellationToken))
                         throw new InvalidOperationException("Sequence stopped: serial connection is unavailable and automatic reconnect is not active.");
 
                     // Pause may have been requested while reconnecting.
-                    if (control is not null && await control.WaitBeforeSendAsync(cancellationToken))
+                    if (control is not null && await control.WaitWhilePausedAsync(cancellationToken))
                         continue; // Readiness may have changed while paused.
                     cancellationToken.ThrowIfCancellationRequested();
                     startingStep(position);
@@ -77,10 +79,18 @@ public sealed class CommandSequenceRunner : ICommandSequenceRunner
                 // not replay the command; the next iteration waits for reconnection.
                 completedSteps(position + 1);
                 if (step.Kind == CommandSequenceStepKind.Tx && step.DelayAfterMs > 0)
-                    await Task.Delay(step.DelayAfterMs, cancellationToken);
+                {
+                    if (control is null) await Task.Delay(step.DelayAfterMs, cancellationToken);
+                    else await control.DelayAsync(step.DelayAfterMs, cancellationToken);
+                }
+                if (control is not null) await control.WaitWhilePausedAsync(cancellationToken);
                 if (observer is not null) await observer.AfterStepAsync(cancellationToken);
             }
         }
-        finally { control?.EndRun(); }
+        finally
+        {
+            observer?.SetExecutionControl(null);
+            control?.EndRun();
+        }
     }
 }
