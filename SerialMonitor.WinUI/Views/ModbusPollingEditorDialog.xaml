@@ -41,7 +41,40 @@
                       HorizontalContentAlignment="Stretch" MinHeight="0">
             <StackPanel x:Name="EditorPanel" Spacing="4" Margin="0,0,20,0">
                 <TextBlock Text="{Binding Help}" TextWrapping="Wrap" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock Text="{Binding ListLabel}" FontWeight="SemiBold" />
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding ListLabel}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <Button x:Name="ProductGroupsButton" x:Uid="ModbusProductGroups" Grid.Column="1" Style="{StaticResource GroupAction}">
+                        <Button.Flyout>
+                            <Flyout x:Name="ProductFlyout" Opening="ProductFlyout_Opening" Closed="ProductFlyout_Closed"
+                                    FlyoutPresenterStyle="{StaticResource CompactFlyoutPresenterStyle}">
+                                <StackPanel x:Name="ProductPanel" Width="324" Spacing="6">
+                                    <TextBlock x:Uid="ModbusProductGroupsHelp" FontSize="11" TextWrapping="Wrap" />
+                                    <Grid ColumnDefinitions="128,*" RowDefinitions="Auto,Auto" Style="{StaticResource ModbusFormGridStyle}">
+                                        <TextBlock Text="{Binding UnitLabel}" Style="{StaticResource ModbusFieldLabelStyle}" />
+                                        <TextBlock x:Name="ProductLabel" x:Uid="ModbusMonitorDefinitionsProduct" Grid.Column="1" Style="{StaticResource ModbusFieldLabelStyle}" />
+                                        <TextBox x:Name="ProductUnit" Grid.Row="1" Style="{StaticResource GroupNumberInput}"
+                                                 AutomationProperties.Name="{Binding UnitLabel}" TextChanged="ProductUnit_Changed" />
+                                        <ComboBox x:Name="ProductPicker" Grid.Row="1" Grid.Column="1" SelectionChanged="Product_Changed"
+                                                  Style="{StaticResource ModbusComboBoxStyle}" HorizontalAlignment="Stretch"
+                                                  AutomationProperties.Name="{Binding Text, ElementName=ProductLabel}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Label}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </Grid>
+                                    <ScrollViewer MaxHeight="130" VerticalScrollBarVisibility="Auto">
+                                        <TextBlock x:Name="RangePreview" Margin="0,0,14,0" FontSize="12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                    </ScrollViewer>
+                                    <CheckBox x:Name="IncludeGroups" Content="{Binding EnabledLabel}" Style="{StaticResource CompactCheckBoxStyle}" />
+                                    <Button x:Name="AddProductGroupsButton" x:Uid="ModbusAddProductGroups" Click="AddProductGroups_Click"
+                                            Style="{StaticResource ModbusAccentButtonStyle}" HorizontalAlignment="Right" />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
                 <ListView x:Name="GroupList" ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup, Mode=TwoWay}"
                           SelectionChanged="GroupSelection_Changed"
                           SelectionMode="Single" MinHeight="24" MaxHeight="96" Padding="0"

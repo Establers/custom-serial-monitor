@@ -68,6 +68,27 @@ public sealed class ModbusReadCorrelationTests
     }
 
     [Fact]
+    public async Task DroppedInputSeparatesHistoryEvenWhenTheNextReadIsValid()
+    {
+        await using var analyzer = new ModbusRtuAnalyzer(queueByteLimit: 32);
+        analyzer.SetEnabled(true);
+        var time = DateTimeOffset.UtcNow;
+        for (var i = 1; i <= 2; i++)
+        {
+            Assert.True(analyzer.TryEnqueue(ModbusRtuRequestBuilder.Read(1, 3, 9, 1), ProtocolDirection.Tx, 1, time));
+            Assert.True(analyzer.TryEnqueue(Packet([1, 3, 2, 0, (byte)i]), ProtocolDirection.Rx, 1, time.AddMilliseconds(5)));
+            await ModbusRtuAnalyzerTests.Wait(analyzer, value => value.TotalFrames == i * 2);
+            if (i == 1) Assert.False(analyzer.TryEnqueue(new byte[33], ProtocolDirection.Rx, 1, time.AddMilliseconds(10)));
+            time = time.AddMilliseconds(20);
+        }
+        var frames = analyzer.Snapshot().Results!.Cast<ModbusRtuFrame>().ToArray();
+        Assert.NotNull(frames[1].ReadMatch);
+        Assert.NotNull(frames[3].ReadMatch);
+        Assert.Equal(frames[0].CaptureSegment, frames[1].CaptureSegment);
+        Assert.NotEqual(frames[1].CaptureSegment, frames[3].CaptureSegment);
+    }
+
+    [Fact]
     public async Task TxEchoIsIgnoredAndEachRequestMatchesOnlyOneResponse()
     {
         await using var analyzer = new ModbusRtuAnalyzer();

@@ -1346,7 +1346,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
 <data name="ModbusMonitorGuideSetupStep" xml:space="preserve"><value>2. Enter the ID, data area, start address and count in Read settings. Example: ID 1 / 03 Holding registers / address 0 / count 10 → addresses 0–9.</value></data>
 <data name="ModbusMonitorGuideReadStep" xml:space="preserve"><value>3. Read current values to check the device. Start automatic reading to keep updating. Stopping leaves the last values in the table.</value></data>
 <data name="ModbusMonitorGuideGroupsTitle" xml:space="preserve"><value>Read separate areas or multiple devices</value></data>
-<data name="ModbusMonitorGuideGroupsHelp" xml:space="preserve"><value>A read group is a named device ID and address range. Add groups under Read groups and include the ones you want to read automatically. Automatic reading visits all included groups; Read selected group reads only the displayed group once.</value></data>
+<data name="ModbusMonitorGuideGroupsHelp" xml:space="preserve"><value>In Read groups, enter a device ID and range or create groups from a product. Generated groups start read-only and excluded from automatic reading. Read selected group reads one group once. Automatic reading visits every included group.</value></data>
 <data name="ModbusMonitorGuideDisplayTitle" xml:space="preserve"><value>Display type and multiplier</value></data>
 <data name="ModbusMonitorGuideDisplayHelp" xml:space="preserve"><value>The display type interprets the device's raw data as numbers. UInt is an unsigned integer, Int also allows negative integers, and Float32 is a floating-point number. A 16-bit value uses one register; a 32-bit value uses two. A multiplier of 0.1 displays raw 253 as 25.3. Match the type, multiplier and byte/word order to the register map. Defined items use their own display settings.</value></data>
 <data name="ModbusMonitorGuideWriteTitle" xml:space="preserve"><value>Change a device value</value></data>
@@ -1818,10 +1818,32 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ModbusObservedTableCopied" xml:space="preserve"><value>Template copied. Paste into cell A1 in Excel.</value></data>
   <data name="ModbusMonitorDefinitionsGuideExample.Text" xml:space="preserve"><value>To write JSON yourself, edit the example and save it as a .json file.</value></data>
   <data name="ModbusMonitorDefinitionsCopyExample.Content" xml:space="preserve"><value>Copy example JSON</value></data>
-  <data name="ModbusMonitorDefinitionsGuideAi.Text" xml:space="preserve"><value>Attach the PDF manual or register map to your AI chat and paste the instructions below. Import the resulting product JSON here.</value></data>
+  <data name="ModbusMonitorDefinitionsGuideAi.Text" xml:space="preserve"><value>Send the PDF and these instructions to your AI chat. Copy the product JSON and choose Paste JSON here. Read examples from the manual can be compared with received values.</value></data>
   <data name="ModbusMonitorDefinitionsCopyGuide.Content" xml:space="preserve"><value>Copy AI instructions</value></data>
   <data name="ModbusObservedCopying" xml:space="preserve"><value>Copying…</value></data>
   <data name="ModbusObservedExampleCopied" xml:space="preserve"><value>Example copied. Edit it and save it as a .json file.</value></data>
   <data name="ModbusObservedGuideCopied" xml:space="preserve"><value>Instructions copied. Paste them in your AI chat and attach the manual.</value></data>
   <data name="ModbusObservedCopyError" xml:space="preserve"><value>Couldn't copy. Try again. {0}</value></data>
+  <data name="ModbusMonitorDefinitionsPaste.Content" xml:space="preserve"><value>Paste JSON</value></data>
+  <data name="ModbusObservedPasteEmpty" xml:space="preserve"><value>Copy the product JSON first.</value></data>
+  <data name="ModbusProductGroups.Content" xml:space="preserve"><value>Create groups from product…</value></data>
+  <data name="ModbusProductGroupsHelp.Text" xml:space="preserve"><value>Add read-only groups for contiguous addresses. Existing groups are kept. Check the device ID and ranges.</value></data>
+  <data name="ModbusAddProductGroups.Content" xml:space="preserve"><value>Add read groups</value></data>
+  <data name="ModbusNoProducts" xml:space="preserve"><value>Import a product in Device definitions first.</value></data>
+  <data name="ModbusReviewButton.Content" xml:space="preserve"><value>Compare and view bit history…</value></data>
+  <data name="ModbusReadReviewDialog.Title" xml:space="preserve"><value>Response comparison and bit history</value></data>
+  <data name="ModbusReadReviewDialog.CloseButtonText" xml:space="preserve"><value>Close</value></data>
+  <data name="ModbusReviewHelp.Text" xml:space="preserve"><value>Only complete items at the same addresses are compared. Measured values can differ from the manual.</value></data>
+  <data name="ModbusExampleEditor.Header" xml:space="preserve"><value>Enter a read example from the manual</value></data>
+  <data name="ModbusReviewRequest.Text" xml:space="preserve"><value>Example request HEX (FC01–04, with CRC)</value></data>
+  <data name="ModbusReviewResponse.Text" xml:space="preserve"><value>Example response HEX (with CRC)</value></data>
+  <data name="ModbusReviewCompare.Content" xml:space="preserve"><value>Compare with selected response</value></data>
+  <data name="ModbusReviewExample.Text" xml:space="preserve"><value>Manual example</value></data>
+  <data name="ModbusReviewReceived.Text" xml:space="preserve"><value>Selected response</value></data>
+  <data name="ModbusReviewChanges.Text" xml:space="preserve"><value>Bit changes in the selected range</value></data>
+  <data name="ModbusReviewNoExample" xml:space="preserve"><value>No matching example. Enter an example above to compare.</value></data>
+  <data name="ModbusReviewCompared" xml:space="preserve"><value>Example ID {0} · FC{1:00} · {2} · {3} shared items</value></data>
+  <data name="ModbusReviewLoading" xml:space="preserve"><value>Checking retained responses…</value></data>
+  <data name="ModbusReviewNoChanges" xml:space="preserve"><value>No observed changes. Two complete samples of a defined bit are required.</value></data>
+  <data name="ModbusReviewChangeHelp" xml:space="preserve"><value>Latest 100 observations through the selected response, newest first.</value></data>
 </root>

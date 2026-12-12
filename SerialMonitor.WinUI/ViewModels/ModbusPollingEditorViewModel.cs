@@ -298,6 +298,35 @@ public sealed class ModbusPollingEditorViewModel : ViewModelBase
         catch (ArgumentException ex) { Error = ex.Message; return false; }
     }
 
+    internal bool AddProductGroups(IReadOnlyList<ModbusPollingGroup> ranges, bool includeInPolling)
+    {
+        if (ranges.Count == 0 || _loading || _navigating || !CommitNavigationDraft()) return false;
+        var additions = ranges.Select(range => range.Clone()).ToArray();
+        foreach (var group in additions) group.Enabled = includeInPolling;
+        var candidate = BuildResult();
+        candidate.Groups.AddRange(additions);
+        candidate.SelectedGroupId = additions[0].Id;
+        try
+        {
+            if (candidate.Groups.Count > ModbusPollingSettings.MaximumGroups)
+                throw new ArgumentException(T("TooManyGroups", "At most 32 polling groups are allowed."));
+            candidate.Validate();
+        }
+        catch (ArgumentException ex) { Error = ex.Message; return false; }
+
+        _loading = true;
+        try
+        {
+            var first = Groups.Count;
+            foreach (var group in additions) Groups.Add(new(group));
+            SetSelectedGroup(Groups[first]);
+            _selectedGroupId = additions[0].Id;
+        }
+        finally { _loading = false; }
+        Load(additions[0]);
+        return true;
+    }
+
     public void RemoveGroup()
     {
         if (SelectedGroup is not { } selected) return;
@@ -347,6 +376,6 @@ public sealed class ModbusPollingEditorEntry(ModbusPollingGroup? group)
     public ModbusPollingGroup? Group { get; } = group;
     public string DisplayName => Group is not { Settings: { } settings } item
         ? UiText.Get("ModbusPollingInvalidGroupShort", "Invalid saved group")
-        : $"{(string.IsNullOrWhiteSpace(item.Name) ? "—" : item.Name)} · ID {settings.UnitId} · FC {settings.Function:00} · {settings.Address} + {settings.Quantity}" +
+        : $"{(string.IsNullOrWhiteSpace(item.Name) ? "—" : item.Name)} · ID {settings.UnitId} · FC {settings.Function:00} · {ModbusObservedValues.RangeText(settings.Address, settings.Quantity)} ({settings.Quantity})" +
             (item.HasInvalidMetadata ? " · " + UiText.Get("ModbusPollingInvalidGroupShort", "Invalid saved group") : "");
 }

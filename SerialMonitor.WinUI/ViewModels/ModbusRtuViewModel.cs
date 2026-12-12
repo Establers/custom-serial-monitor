@@ -538,6 +538,7 @@ public sealed class ModbusRegisterRow(int address, int offset, int count, int wi
             var label = item.ValueNames.FirstOrDefault(entry => entry.Value == interpreted.RawValue)?.Name;
             if (!string.IsNullOrWhiteSpace(label)) text = $"{label} ({text})";
             if (!string.IsNullOrWhiteSpace(item.Unit)) text += " " + item.Unit;
+            if (item.BitFields is { } fields) text += " · " + ModbusObservedValues.FormatBits(fields, ModbusItemCodec.DecodeBits(raw, item));
             ValueText = text;
             return;
         }

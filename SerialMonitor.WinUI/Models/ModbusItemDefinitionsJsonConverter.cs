@@ -52,6 +52,14 @@ public sealed class ModbusItemDefinitionsJsonConverter : JsonConverter<List<Modb
                     else invalid = true;
                     break;
                 case "VALUENAMES": item.ValueNames = ReadValueNames(value, ref invalid); break;
+                case "BITFIELDS":
+                    if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() is < 1 or > 32) invalid = true;
+                    else
+                    {
+                        try { item.BitFields = value.Deserialize<ModbusBitField[]>(ModbusSensorDefinition.JsonOptions); }
+                        catch (JsonException) { invalid = true; }
+                    }
+                    break;
             }
         }
         if (invalid) item.ValueType = (ModbusValueType)(-1);
@@ -134,6 +142,11 @@ public sealed class ModbusItemDefinitionsJsonConverter : JsonConverter<List<Modb
             writer.WriteBoolean(nameof(item.SwapBytes), item.SwapBytes);
             writer.WriteBoolean(nameof(item.SwapWords), item.SwapWords);
             WriteEnum(writer, nameof(item.Access), item.Access);
+            if (item.BitFields is not null)
+            {
+                writer.WritePropertyName(nameof(item.BitFields));
+                JsonSerializer.Serialize(writer, item.BitFields, ModbusSensorDefinition.JsonOptions);
+            }
             writer.WritePropertyName(nameof(item.ValueNames));
             if (item.ValueNames is null) writer.WriteNullValue();
             else

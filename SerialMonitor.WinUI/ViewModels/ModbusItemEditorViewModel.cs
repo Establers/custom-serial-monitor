@@ -243,7 +243,7 @@ public sealed class ModbusItemEditorViewModel : ViewModelBase
         {
             Address = address, Name = NameText.Trim(), ValueType = (ModbusValueType)FormatIndex, Scale = scale,
             Unit = UnitText.Trim(), Access = (ModbusItemAccess)AccessIndex, SwapBytes = SwapBytes, SwapWords = SwapWords,
-            ValueNames = names
+            ValueNames = names, BitFields = SelectedItem?.Definition?.BitFields?.ToArray()
         };
     }
 

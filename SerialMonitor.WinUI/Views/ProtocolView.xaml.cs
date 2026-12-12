@@ -165,6 +165,19 @@ public sealed partial class ProtocolView : UserControl
         finally { button.IsEnabled = true; }
     }
 
+    private async void Review_Click(object sender, RoutedEventArgs args)
+    {
+        if (Model is not { DeviceValues.Count: > 0 } model) return;
+        ReviewButton.IsEnabled = false;
+        try { await new ModbusReadReviewDialog(model) { XamlRoot = XamlRoot, RequestedTheme = ActualTheme }.ShowAsync(); }
+        catch (Exception ex)
+        {
+            RuntimeDiagnostics.RecordError("Protocol.ReadReview", ex);
+            model.ReportDeviceDefinitionsError();
+        }
+        finally { ReviewButton.IsEnabled = true; }
+    }
+
     private void Model_LatestRequested(object? sender, EventArgs args)
     {
         if (_latestScrollQueued) return;

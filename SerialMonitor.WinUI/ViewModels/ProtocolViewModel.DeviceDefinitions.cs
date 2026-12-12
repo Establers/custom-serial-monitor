@@ -29,6 +29,13 @@ public sealed partial class ProtocolViewModel
     public Visibility DeviceValuesVisibility => DeviceValuesHeading.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     public Visibility DeviceValueRowsVisibility => DeviceValues.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
 
+    internal ModbusReadReview? CreateReadReview()
+    {
+        if (DeviceValues.Count == 0 || _deviceDetailFrame is not { UnitId: byte id, ReadMatch: { } match } frame ||
+            !_monitorProducts.TryGetValue(id, out var key) || !_deviceCatalog.TryGetValue(key, out var product)) return null;
+        return new(frame, match, product.Definition, _displaySource);
+    }
+
     public void ReportDeviceDefinitionsError() =>
         Status = UiText.Get("ModbusObservedOpenError", "Could not open device definitions. See Health diagnostics.");
 
@@ -70,11 +77,17 @@ public sealed partial class ProtocolViewModel
         return new(_deviceCatalog.Values.ToArray(), _deviceCatalogWarning);
     }
 
-    public async Task<ModbusDevicePreset> ImportMonitorProductAsync(string path, CancellationToken token = default)
+    private HashSet<string> MonitorNames() => _deviceCatalog.Values.Select(item => item.Definition.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    public Task<ModbusDevicePreset> ImportMonitorProductAsync(string path, CancellationToken token = default) =>
+        AddMonitorProductAsync(ModbusDeviceLibrary.ReadImportFileAsync(path, token, MonitorNames()), token);
+
+    public Task<ModbusDevicePreset> PasteMonitorProductAsync(string text, CancellationToken token = default) =>
+        AddMonitorProductAsync(ModbusDeviceLibrary.ReadPastedJsonAsync(text, MonitorNames(), token), token);
+
+    private async Task<ModbusDevicePreset> AddMonitorProductAsync(Task<string> prepared, CancellationToken token)
     {
-        var names = _deviceCatalog.Values.Select(item => item.Definition.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var json = await ModbusDeviceLibrary.ReadImportFileAsync(path, token, names);
-        var saved = await _deviceLibrary.SaveAsync(json, null, token);
+        var saved = await _deviceLibrary.SaveAsync(await prepared, null, token);
         var catalog = new Dictionary<string, ModbusDevicePreset>(_deviceCatalog) { [saved.Id] = saved };
         _deviceCatalog = catalog;
         MonitorProductsChanged();

@@ -28,6 +28,8 @@ public sealed class ModbusItemDefinition
     public bool SwapWords { get; set; }
     public ModbusItemAccess Access { get; set; } = ModbusItemAccess.ReadOnly;
     public List<ModbusValueName> ValueNames { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ModbusBitField[]? BitFields { get; set; }
 
     [JsonIgnore]
     public int RegisterCount => ValueType is ModbusValueType.UInt16 or ModbusValueType.Int16 ? 1 : 2;
@@ -36,6 +38,7 @@ public sealed class ModbusItemDefinition
     {
         Address = Address, Name = Name, ValueType = ValueType, Scale = Scale, Unit = Unit,
         SwapBytes = SwapBytes, SwapWords = SwapWords, Access = Access,
+        BitFields = BitFields?.ToArray(),
         ValueNames = ValueNames?.Select(value => value?.Clone()!).ToList()!
     };
 
@@ -50,8 +53,23 @@ public sealed class ModbusItemDefinition
         ValidateText(Unit, MaximumUnitLength, nameof(Unit));
         if (isCoil && (ValueType != ModbusValueType.UInt16 || Scale != 1 || SwapBytes || SwapWords))
             throw new ArgumentException("Coil items use UInt16, multiplier 1 and the original byte order.");
+        if (BitFields is { } fields)
+        {
+            if (isCoil || ValueType == ModbusValueType.Float32 || fields.Length is < 1 or > 32)
+                throw new ArgumentException("bitFields는 정수 레지스터에 1–32개만 지정하세요.");
+            uint used = 0;
+            foreach (var field in fields)
+            {
+                if (field is null || string.IsNullOrWhiteSpace(field.Name) || field.Name.Length > MaximumNameLength ||
+                    field.Name.Any(char.IsControl) || field.Offset < 0 || field.Width < 1 || (long)field.Offset + field.Width > 16 * RegisterCount)
+                    throw new ArgumentException("비트 이름과 범위를 확인하세요. 비트 번호는 0부터 시작해요.");
+                if ((used & field.Mask) != 0) throw new ArgumentException("비트 범위가 겹쳐요.");
+                used |= field.Mask;
+            }
+        }
         if (ValueNames is null || ValueNames.Count > MaximumValueNames)
             throw new ArgumentException($"At most {MaximumValueNames} value names are allowed.", nameof(ValueNames));
+        if (ValueNames.Count == 0) return;
         var keys = new HashSet<long>();
         var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var value in ValueNames)

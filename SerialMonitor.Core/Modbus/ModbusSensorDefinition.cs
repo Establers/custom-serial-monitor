@@ -12,6 +12,13 @@ public sealed class ModbusSensorDefinition
     public string Source { get; set; } = "";
     [JsonRequired] public int UnitId { get; set; }
     public int ResponseDelayMs { get; set; }
+    private ModbusReadExample[]? _readExamples;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ModbusReadExample[]? ReadExamples
+    {
+        get => _readExamples;
+        set => _readExamples = value ?? throw new ArgumentException("readExamples 배열을 지정하거나 필드를 생략하세요.");
+    }
     [JsonRequired] public List<ModbusSensorPoint> Points { get; set; } = [];
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -59,6 +66,15 @@ public sealed class ModbusSensorDefinition
         if (UnitId is < 1 or > 247 || ResponseDelayMs is < 0 or > 1000)
             throw new ArgumentException("unitId: 1–247; responseDelayMs: 0–1000.");
         if (Points is null || Points.Count is < 1 or > 1024) throw new ArgumentException("Define 1–1024 points.");
+        if (ReadExamples is { } examples)
+        {
+            if (examples.Length is < 1 or > 32) throw new ArgumentException("읽기 예시는 1–32개만 지정하세요.");
+            for (var i = 0; i < examples.Length; i++)
+            {
+                try { (examples[i] ?? throw new ArgumentException("읽기 예시가 비어 있어요.")).Decode(); }
+                catch (ArgumentException ex) { throw new ArgumentException($"readExamples[{i}] · {ex.Message}", ex); }
+            }
+        }
     }
 
     internal static void ValidatePoint(ModbusSensorPoint point, HashSet<(int, int)> occupied)
@@ -68,20 +84,6 @@ public sealed class ModbusSensorDefinition
         if (string.IsNullOrWhiteSpace(item.Name)) throw new ArgumentException("항목 이름을 입력하세요.");
         if (point.Area is 2 or 4 && point.Writable) throw new ArgumentException("영역 2·4는 쓰기 허용을 끄세요.");
         _ = ModbusItemCodec.Encode(point.InitialValue, item, point.Area <= 2);
-        if (point.BitFields is { } fields)
-        {
-            if (point.Area <= 2 || point.ValueType == ModbusValueType.Float32 || fields.Length is < 1 or > 32)
-                throw new ArgumentException("bitFields는 정수 레지스터에 1–32개만 지정하세요.");
-            uint used = 0;
-            foreach (var field in fields)
-            {
-                if (field is null || string.IsNullOrWhiteSpace(field.Name) || field.Name.Length > ModbusItemDefinition.MaximumNameLength ||
-                    field.Name.Any(char.IsControl) || field.Offset < 0 || field.Width < 1 || (long)field.Offset + field.Width > 16 * item.RegisterCount)
-                    throw new ArgumentException("비트 이름과 범위를 확인하세요. 비트 번호는 0부터 시작해요.");
-                if ((used & field.Mask) != 0) throw new ArgumentException("비트 범위가 겹쳐요.");
-                used |= field.Mask;
-            }
-        }
         for (var n = 0; n < item.RegisterCount; n++)
             if (!occupied.Add((point.Area, point.Address + n))) throw new ArgumentException($"FC{point.Area:00} 주소 {point.Address + n}가 겹쳐요.");
     }
@@ -89,9 +91,9 @@ public sealed class ModbusSensorDefinition
 
 public sealed class ModbusBitField
 {
-    [JsonRequired] public string Name { get; set; } = "";
-    [JsonRequired] public int Offset { get; set; }
-    public int Width { get; set; } = 1;
+    [JsonRequired] public string Name { get; init; } = "";
+    [JsonRequired] public int Offset { get; init; }
+    public int Width { get; init; } = 1;
     internal uint Mask => (uint)((1UL << Width) - 1) << Offset;
     public uint Extract(uint raw) => (raw & Mask) >> Offset;
 }
@@ -117,7 +119,7 @@ public sealed class ModbusSensorPoint
     }
     public ModbusItemDefinition Item() => new()
     {
-        Name = Name, Address = Address, ValueType = ValueType, Scale = Scale, Unit = Unit,
+        Name = Name, Address = Address, ValueType = ValueType, Scale = Scale, Unit = Unit, BitFields = BitFields?.ToArray(),
         SwapBytes = SwapBytes, SwapWords = SwapWords, Access = Writable ? ModbusItemAccess.ReadWrite : ModbusItemAccess.ReadOnly
     };
 }

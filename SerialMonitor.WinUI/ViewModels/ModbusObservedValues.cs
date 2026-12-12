@@ -14,27 +14,31 @@ public sealed record ModbusObservedValueRow(string Address, string Name, string 
 
 internal static class ModbusObservedValues
 {
-    public static ModbusObservedValueRow[] Decode(ModbusRtuFrame frame, ModbusReadMatch match, ModbusSensorDefinition definition)
+    public static ModbusObservedValueRow[] Decode(ModbusRtuFrame frame, ModbusReadMatch match, ModbusSensorDefinition definition) =>
+        DecodeData(frame.Bytes.Span[3..^2], match, definition);
+
+    internal static ModbusObservedValueRow[] DecodeData(ReadOnlySpan<byte> data, ModbusReadMatch match, ModbusSensorDefinition definition,
+        bool completeOnly = false)
     {
-        var items = new Dictionary<int, (ModbusItemDefinition Item, ModbusBitField[]? Fields)>();
+        var items = new Dictionary<int, ModbusItemDefinition>();
         var end = match.Address + match.Quantity;
         foreach (var point in definition.Points)
         {
             if (point.Area != match.Area || point.Address >= end || point.Address + 2 <= match.Address) continue;
             var item = point.Item();
             for (var address = Math.Max(match.Address, item.Address); address < Math.Min(end, item.Address + item.RegisterCount); address++)
-                items.Add(address, (item, point.BitFields));
+                items.Add(address, item);
         }
 
-        var data = frame.Bytes.Span[3..^2];
         var rows = new List<ModbusObservedValueRow>();
         Span<ushort> words = stackalloc ushort[2];
         for (var address = match.Address; address < end;)
         {
             var offset = address - match.Address;
             words[0] = ReadWord(data, match.Area, offset);
-            if (!items.TryGetValue(address, out var entry))
+            if (!items.TryGetValue(address, out var item))
             {
+                if (completeOnly) { address++; continue; }
                 var raw = RawText(words[..1], match.Area);
                 rows.Add(new(address.ToString(), UiText.Get("ModbusObservedUndefined", "Undefined address"),
                     match.Area <= 2 ? raw : $"0x{raw}", raw));
@@ -42,8 +46,8 @@ internal static class ModbusObservedValues
                 continue;
             }
 
-            var (item, fields) = entry;
             var count = Math.Min(end, item.Address + item.RegisterCount) - address;
+            if (completeOnly && count != item.RegisterCount) { address += count; continue; }
             if (count == 2) words[1] = ReadWord(data, match.Area, offset + 1);
             var value = UiText.Get("ModbusObservedPartial", "Partial value");
             var bits = "";
@@ -53,7 +57,7 @@ internal static class ModbusObservedValues
                     value = UiText.Get("ModbusObservedNonFinite", "Non-finite value");
                 else
                     value = $"{ModbusItemCodec.FormatEngineeringValue(words, item)} {item.Unit}".TrimEnd();
-                if (fields is not null) bits = FormatBits(fields, ModbusItemCodec.DecodeBits(words, item));
+                if (item.BitFields is { } fields) bits = FormatBits(fields, ModbusItemCodec.DecodeBits(words, item));
             }
             rows.Add(new(RangeText(address, count), item.Name, value, RawText(words[..count], match.Area), bits));
             address += count;
@@ -67,7 +71,7 @@ internal static class ModbusObservedValues
         string.Join(" · ", fields.Select(field => $"b{RangeText(field.Offset, field.Width)} {field.Name}" +
             (raw is uint value ? $"={field.Extract(value)}" : "")));
 
-    private static ushort ReadWord(ReadOnlySpan<byte> data, byte area, int offset) => area <= 2
+    internal static ushort ReadWord(ReadOnlySpan<byte> data, byte area, int offset) => area <= 2
         ? (ushort)((data[offset / 8] >> (offset % 8)) & 1)
         : BinaryPrimitives.ReadUInt16BigEndian(data[(offset * 2)..]);
 

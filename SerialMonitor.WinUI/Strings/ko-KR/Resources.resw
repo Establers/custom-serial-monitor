@@ -1344,7 +1344,7 @@
 <data name="ModbusMonitorGuideSetupStep" xml:space="preserve"><value>2. 읽기 설정에서 장치 ID·읽을 데이터·시작 주소·개수를 입력하세요. 예: ID 1 / 03 Holding registers / 주소 0 / 10개 → 주소 0–9.</value></data>
 <data name="ModbusMonitorGuideReadStep" xml:space="preserve"><value>3. 현재 값 읽기로 값을 확인하세요. 계속 갱신하려면 자동 읽기 시작을 누르세요. 중지해도 마지막 값은 표에 남아요.</value></data>
 <data name="ModbusMonitorGuideGroupsTitle" xml:space="preserve"><value>떨어진 주소나 여러 장치 읽기</value></data>
-<data name="ModbusMonitorGuideGroupsHelp" xml:space="preserve"><value>읽기 그룹은 장치 ID와 주소 범위를 이름으로 묶은 목록이에요. 읽기 그룹…에서 추가하고 자동 읽기에 포함할 그룹을 고르세요. 자동 읽기는 포함한 그룹 전체를 순서대로 읽고, 선택 그룹 읽기는 화면에서 고른 그룹만 한 번 읽어요.</value></data>
+<data name="ModbusMonitorGuideGroupsHelp" xml:space="preserve"><value>읽기 그룹…에서 장치 ID와 주소 범위를 직접 넣거나 제품에서 그룹 만들기를 누르세요. 제품으로 만든 그룹은 읽기 전용이며 자동 읽기에서 빠져 있어요. 선택 그룹 읽기는 한 그룹만 한 번 읽어요. 자동 읽기는 포함한 모든 그룹을 순서대로 읽어요.</value></data>
 <data name="ModbusMonitorGuideDisplayTitle" xml:space="preserve"><value>표시 형식과 배율</value></data>
 <data name="ModbusMonitorGuideDisplayHelp" xml:space="preserve"><value>표시 형식은 장치가 보낸 원시 데이터를 숫자로 해석하는 방법입니다. UInt는 부호 없는 정수, Int는 음수도 되는 정수, Float32는 실수입니다. 16비트는 레지스터 1개, 32비트는 2개를 사용합니다. 배율 0.1이면 원시 값 253을 25.3으로 표시합니다. 형식·배율·바이트/워드 순서는 장치 설명서에 맞추세요. 항목 정의가 있으면 그 항목의 표시 설정을 사용합니다.</value></data>
 <data name="ModbusMonitorGuideWriteTitle" xml:space="preserve"><value>장치 값 바꾸기</value></data>
@@ -1816,10 +1816,32 @@
   <data name="ModbusObservedTableCopied" xml:space="preserve"><value>양식을 복사했어요. 엑셀 A1 셀에 붙여 넣으세요.</value></data>
   <data name="ModbusMonitorDefinitionsGuideExample.Text" xml:space="preserve"><value>JSON을 직접 작성하려면 예제를 수정하고 .json 파일로 저장하세요.</value></data>
   <data name="ModbusMonitorDefinitionsCopyExample.Content" xml:space="preserve"><value>예제 JSON 복사</value></data>
-  <data name="ModbusMonitorDefinitionsGuideAi.Text" xml:space="preserve"><value>PDF 설명서나 레지스터 맵을 AI 채팅에 첨부하고 아래 지침을 붙여 넣으세요. 받은 제품 JSON을 이 창에서 불러오세요.</value></data>
+  <data name="ModbusMonitorDefinitionsGuideAi.Text" xml:space="preserve"><value>AI 채팅에 PDF와 아래 지침을 보내세요. 받은 제품 JSON을 복사한 뒤 이 창에서 JSON 붙여넣기를 누르세요. 설명서에 읽기 예시가 있으면 수신값과 비교할 수 있어요.</value></data>
   <data name="ModbusMonitorDefinitionsCopyGuide.Content" xml:space="preserve"><value>AI 작성 지침 복사</value></data>
   <data name="ModbusObservedCopying" xml:space="preserve"><value>복사 중…</value></data>
   <data name="ModbusObservedExampleCopied" xml:space="preserve"><value>예제를 복사했어요. 수정한 뒤 .json 파일로 저장하세요.</value></data>
   <data name="ModbusObservedGuideCopied" xml:space="preserve"><value>지침을 복사했어요. AI 채팅에 붙여 넣고 설명서를 첨부하세요.</value></data>
   <data name="ModbusObservedCopyError" xml:space="preserve"><value>복사하지 못했어요. 다시 눌러 주세요. {0}</value></data>
+  <data name="ModbusMonitorDefinitionsPaste.Content" xml:space="preserve"><value>JSON 붙여넣기</value></data>
+  <data name="ModbusObservedPasteEmpty" xml:space="preserve"><value>제품 JSON을 먼저 복사하세요.</value></data>
+  <data name="ModbusProductGroups.Content" xml:space="preserve"><value>제품에서 그룹 만들기…</value></data>
+  <data name="ModbusProductGroupsHelp.Text" xml:space="preserve"><value>제품의 연속 주소를 읽기 전용 그룹으로 추가해요. 기존 그룹은 유지돼요. 장치 ID와 범위를 확인하세요.</value></data>
+  <data name="ModbusAddProductGroups.Content" xml:space="preserve"><value>읽기 그룹 추가</value></data>
+  <data name="ModbusNoProducts" xml:space="preserve"><value>장치 정의에서 제품을 먼저 불러오세요.</value></data>
+  <data name="ModbusReviewButton.Content" xml:space="preserve"><value>예시 비교·비트 이력…</value></data>
+  <data name="ModbusReadReviewDialog.Title" xml:space="preserve"><value>수신값 비교와 비트 변경 이력</value></data>
+  <data name="ModbusReadReviewDialog.CloseButtonText" xml:space="preserve"><value>닫기</value></data>
+  <data name="ModbusReviewHelp.Text" xml:space="preserve"><value>같은 주소의 전체 항목만 비교해요. 실제 측정값은 설명서 예시와 다를 수 있어요.</value></data>
+  <data name="ModbusExampleEditor.Header" xml:space="preserve"><value>설명서의 읽기 예시 입력</value></data>
+  <data name="ModbusReviewRequest.Text" xml:space="preserve"><value>예시 요청 HEX (FC01–04, CRC 포함)</value></data>
+  <data name="ModbusReviewResponse.Text" xml:space="preserve"><value>예시 응답 HEX (CRC 포함)</value></data>
+  <data name="ModbusReviewCompare.Content" xml:space="preserve"><value>선택한 응답과 비교</value></data>
+  <data name="ModbusReviewExample.Text" xml:space="preserve"><value>설명서 예시</value></data>
+  <data name="ModbusReviewReceived.Text" xml:space="preserve"><value>선택한 응답</value></data>
+  <data name="ModbusReviewChanges.Text" xml:space="preserve"><value>선택 범위의 비트 변경 이력</value></data>
+  <data name="ModbusReviewNoExample" xml:space="preserve"><value>일치하는 예시가 없어요. 위에서 예시를 입력하면 비교할 수 있어요.</value></data>
+  <data name="ModbusReviewCompared" xml:space="preserve"><value>예시 ID {0} · FC{1:00} · 주소 {2} · 공통 항목 {3}개</value></data>
+  <data name="ModbusReviewLoading" xml:space="preserve"><value>이전 응답 확인 중…</value></data>
+  <data name="ModbusReviewNoChanges" xml:space="preserve"><value>확인된 변경이 없어요. 정의된 비트를 두 번 이상 읽은 응답이 필요해요.</value></data>
+  <data name="ModbusReviewChangeHelp" xml:space="preserve"><value>선택한 응답까지 버퍼에서 확인한 변경을 최신순으로 최대 100개 표시해요.</value></data>
 </root>

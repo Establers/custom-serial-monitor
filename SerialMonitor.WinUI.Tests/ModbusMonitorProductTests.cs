@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
+using System.Text.Json;
 using Microsoft.UI.Xaml;
+using SerialMonitor.Core.Modbus;
 using SerialMonitor.Core.Protocols;
 using SerialMonitor.WinUI.Services;
 using SerialMonitor.WinUI.ViewModels;
@@ -45,6 +47,7 @@ public sealed class ModbusMonitorProductTests : IDisposable
         Assert.Contains("08 CA", model.Details);
         model.SelectedFrame = model.Frames[2];
         Assert.Empty(model.DeviceValues);
+        Assert.Null(model.CreateReadReview());
         Assert.Contains("Matching request unavailable", model.DeviceValuesHint);
         Assert.True(model.ValueInterpreter.IsExpanded);
         Assert.Contains("+0: 2250", model.ValueInterpreter.ValuesText);
@@ -70,6 +73,51 @@ public sealed class ModbusMonitorProductTests : IDisposable
         Assert.Equal(product.Id, model.GetMonitorProducts()![1]);
         Select(model, 3, 1, 1, [0, 49]);
         Assert.Equal("b0 운전=1 · b4–6 모드=3", Assert.Single(model.DeviceValues).BitFields);
+        var review = Assert.IsType<ModbusReadReview>(model.CreateReadReview());
+        var example = Assert.Single(product.Definition.ReadExamples!);
+        Assert.Same(example, review.BestExample());
+        Assert.Equal("0031", Assert.Single(review.Compare(example).Rows).Received.Raw);
+    }
+
+    [Fact]
+    public async Task PastedGuidePreviewRequiresExplicitLinkAndComparesTheSameAddressesAcrossIds()
+    {
+        var guide = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_authoring.md"));
+        var json = guide.Split("```json")[1].Split("```")[0];
+        await using var analyzer = new ModbusRtuAnalyzer();
+        var model = new ProtocolViewModel(analyzer, Library) { IsVisible = true, SelectedViewIndex = 1 };
+        await model.LoadMonitorCatalogAsync();
+        var product = await model.PasteMonitorProductAsync($" ```json\r\n{json}\n``` ");
+        Assert.Null(model.GetMonitorProducts());
+        model.AssignMonitorProduct(9, product);
+        var copy = await model.PasteMonitorProductAsync(json);
+        Assert.Equal(product.Definition.Name + " (2)", copy.Definition.Name);
+        Assert.Single(copy.Definition.ReadExamples!);
+        await Assert.ThrowsAnyAsync<JsonException>(() => model.PasteMonitorProductAsync("설명 " + json));
+        await Assert.ThrowsAsync<IOException>(() => model.PasteMonitorProductAsync(new string('가', 90000)));
+        await Assert.ThrowsAsync<ArgumentException>(() => model.PasteMonitorProductAsync(json.Replace("1BD6", "1BD7")));
+        Assert.Equal(2, (await Library.LoadAsync(default)).Items.Count(p => !p.IsBuiltIn));
+        Assert.Equal(product.Id, model.GetMonitorProducts()![9]);
+
+        var time = DateTimeOffset.UtcNow;
+        Offer(analyzer, ModbusRtuRequestBuilder.Read(9, 3, 1, 1), time);
+        Offer(analyzer, Response([9, 3, 2, 0, 49]), time.AddMilliseconds(5));
+        Offer(analyzer, ModbusRtuRequestBuilder.Read(9, 3, 0, 3), time.AddMilliseconds(10));
+        Offer(analyzer, Response([9, 3, 6, 255, 231, 0, 32, 0, 9]), time.AddMilliseconds(15));
+        await WaitForFrames(analyzer, 4);
+        model.Refresh();
+        model.SelectedFrame = model.Frames[3];
+        var review = Assert.IsType<ModbusReadReview>(model.CreateReadReview());
+        var (request, rows) = review.Compare(review.BestExample()!);
+        Assert.Equal(1, request.UnitId);
+        Assert.Equal(2, rows.Length);
+        Assert.Equal(("25 °C", "-2.5 °C"), (rows[0].Example.Value, rows[0].Received.Value));
+        Assert.Contains("b4–6 모드=3", rows[1].ExampleValue);
+        Assert.Contains("b4–6 모드=2", rows[1].ReceivedValue);
+        Assert.Equal(2, (await review.ChangesAsync(default)).Count);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => review.ChangesAsync(cancelled.Token));
     }
 
     [Fact]
@@ -95,6 +143,13 @@ public sealed class ModbusMonitorProductTests : IDisposable
         Assert.Equal("b0 운전=1 · b14–17 모드=4 · b31 경보=1", row.BitFields);
         Select(model, 3, 65535, 1, [0xFD, 0xFF]);
         Assert.Empty(Assert.Single(model.DeviceValues).BitFields);
+        var review = Assert.IsType<ModbusReadReview>(model.CreateReadReview());
+        Assert.Null(review.BestExample());
+        Assert.Throws<ArgumentException>(() => review.Compare(new ModbusReadExample
+        {
+            RequestHex = Convert.ToHexString(ModbusRtuRequestBuilder.Read(1, 3, 65534, 2)),
+            ResponseHex = Convert.ToHexString(Response([1, 3, 4, 1, 0, 0xFD, 0xFF]))
+        }));
 
         await File.AppendAllTextAsync(path, "\n3,65535,충돌");
         await Assert.ThrowsAsync<InvalidDataException>(() => model.ImportMonitorProductAsync(path));
@@ -138,6 +193,74 @@ public sealed class ModbusMonitorProductTests : IDisposable
         Assert.Equal(("Contact", "0"), (model.DeviceValues[0].Name, model.DeviceValues[0].Value));
         Select(model, 4, 0, 1, [0, 12]);
         Assert.Equal(("Input", "12"), (model.DeviceValues[0].Name, model.DeviceValues[0].Value));
+    }
+
+    [Fact]
+    public void ReadWriteResponseChoosesTheHoldingExampleWithMostCompleteCommonItems()
+    {
+        var product = ModbusSensorDefinition.Parse("""
+            {"schemaVersion":1,"name":"meter","unitId":1,"points":[
+                {"name":"counter","valueType":"UInt32","area":3,"address":0,"initialValue":"0"},
+                {"name":"status","area":3,"address":2,"initialValue":"0"}]}
+            """);
+        ModbusReadExample Pair(byte area, int address, byte[] data) => new()
+        {
+            RequestHex = Convert.ToHexString(ModbusRtuRequestBuilder.Read(1, area, address, data.Length / 2)),
+            ResponseHex = Convert.ToHexString(Response([1, area, (byte)data.Length, .. data]))
+        };
+        var input = Pair(4, 0, [0, 1, 0, 2, 0, 3]);
+        var partial = Pair(3, 1, [0, 2, 0, 3]);
+        var full = Pair(3, 0, [0, 1, 0, 2, 0, 3]);
+        product.ReadExamples = [input, partial, full];
+        var range = new ModbusReadMatch(1, 3, 0, 3);
+        var frame = new ModbusRtuFrame(2, 1, DateTimeOffset.UtcNow, ProtocolDirection.Rx,
+            Response([1, 23, 6, 0, 1, 0, 2, 0, 4]), ModbusFrameKind.Response, ModbusCrcStatus.Valid) { ReadMatch = range };
+        var review = new ModbusReadReview(frame, range, product, [frame]);
+        Assert.Same(full, review.BestExample());
+        Assert.Throws<ArgumentException>(() => review.Compare(input));
+        Assert.Equal("status", Assert.Single(review.Compare(partial).Rows).Received.Name);
+        Assert.Equal(2, review.Compare(full).Rows.Length);
+    }
+
+    [Fact]
+    public void HistoryUsesOnlyMatchedCompletePointsInTheSelectedSegmentAndDatesTheFirstNewSample()
+    {
+        var product = ModbusSensorDefinition.Parse("""
+            {"schemaVersion":1,"name":"test","unitId":1,"points":[
+              {"name":"상태","area":3,"address":9,"initialValue":"0","valueType":"UInt32","swapBytes":true,"swapWords":true,
+               "bitFields":[{"name":"모드","offset":16,"width":3}]}]}
+            """);
+        ModbusRtuFrame Frame(int id, byte mode, byte unit = 1, byte function = 3) =>
+            new(id, 10, DateTimeOffset.UnixEpoch.AddSeconds(id), ProtocolDirection.Rx,
+                Response([unit, function, 4, 0, 0, mode, 0]), ModbusFrameKind.Response, ModbusCrcStatus.Valid)
+            { ReadMatch = new(id - 1, 3, 9, 2) };
+        var changed = Frame(8, 3, function: 23);
+        var selected = Frame(9, 3);
+        IProtocolFrame[] frames =
+        [
+            Frame(1, 7) with { Session = 9 }, Frame(2, 6) with { CaptureSegment = 3 }, Frame(3, 1), Frame(4, 2, 2),
+            Frame(5, 4) with { ReadMatch = null }, Frame(6, 5) with { ReadMatch = new(5, 3, 8, 2) },
+            Frame(7, 6) with { CrcStatus = ModbusCrcStatus.Invalid }, changed, selected, Frame(10, 7)
+        ];
+        var history = ModbusBitHistory.Find(frames, selected, selected.ReadMatch!.Value, product, default);
+        var change = Assert.Single(history);
+        Assert.Equal((changed.Timestamp, 9, 1u, 3u), (change.Timestamp, change.Address, change.Before, change.After));
+        Assert.Contains("b16–18 모드", change.Label);
+    }
+
+    [Fact]
+    public void CoilHistoryIsBoundedAndNewestFirst()
+    {
+        var product = ModbusSensorDefinition.Parse("""
+            {"schemaVersion":1,"name":"test","unitId":1,"points":[{"name":"펌프","area":1,"address":9,"initialValue":"0"}]}
+            """);
+        var frames = Enumerable.Range(1, 110).Select(i => new ModbusRtuFrame(i, 1, DateTimeOffset.UnixEpoch.AddSeconds(i),
+            ProtocolDirection.Rx, Response([1, 1, 2, 0, (byte)((i % 2) << 1)]), ModbusFrameKind.Response, ModbusCrcStatus.Valid)
+            { ReadMatch = new(i - 1, 1, 0, 10) }).ToArray();
+        var history = ModbusBitHistory.Find(frames, frames[^1], frames[^1].ReadMatch!.Value, product, default);
+        Assert.Equal(100, history.Count);
+        Assert.Equal((frames[^1].Timestamp, "펌프", 0u), (history[0].Timestamp, history[0].Name, history[0].After));
+        Assert.Equal(frames[10].Timestamp, history[^1].Timestamp);
     }
 
     private static void Select(ProtocolViewModel model, byte area, int address, int quantity, byte[] bytes)

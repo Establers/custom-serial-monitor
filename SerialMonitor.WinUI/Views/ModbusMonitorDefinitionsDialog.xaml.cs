@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Services;
 using SerialMonitor.WinUI.ViewModels;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace SerialMonitor.WinUI.Views;
 
@@ -83,20 +84,36 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
         GuideFeedback.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private async void Import_Click(object sender, RoutedEventArgs args)
+    internal Func<Task<string>> ReadClipboardAsync { get; set; } = async () =>
     {
+        var content = Clipboard.GetContent();
+        return content.Contains(StandardDataFormats.Text) ? await content.GetTextAsync() : "";
+    };
+
+    private async void Paste_Click(object sender, RoutedEventArgs args) => await ImportAsync(paste: true);
+    private async void Import_Click(object sender, RoutedEventArgs args) => await ImportAsync(paste: false);
+
+    private async Task ImportAsync(bool paste)
+    {
+        if (_busy) return;
         var previousFeedback = Feedback.Text;
         SetBusy(true);
         try
         {
-            var handle = Microsoft.UI.Win32Interop.GetWindowFromWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId);
-            var path = await PickFileAsync(handle);
-            if (path is null)
+            ModbusDevicePreset product;
+            if (paste)
             {
-                ShowFeedback(previousFeedback);
-                return;
+                var text = await ReadClipboardAsync();
+                if (string.IsNullOrWhiteSpace(text)) { ShowFeedback(UiText.Get("ModbusObservedPasteEmpty", "Copy the product JSON first.")); return; }
+                product = await _model.PasteMonitorProductAsync(text);
             }
-            var product = await _model.ImportMonitorProductAsync(path);
+            else
+            {
+                var handle = Microsoft.UI.Win32Interop.GetWindowFromWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId);
+                var path = await PickFileAsync(handle);
+                if (path is null) { ShowFeedback(previousFeedback); return; }
+                product = await _model.ImportMonitorProductAsync(path);
+            }
             UpdateProducts([.. _products, product], product);
             Preview.IsExpanded = true;
             ShowFeedback(UiText.Get("ModbusObservedImported", "Check the packet's ID, then link the product."));
@@ -194,7 +211,7 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
     private void RefreshActions()
     {
         if (AssignmentList is null) return;
-        UnitIdBox.IsEnabled = ProductPicker.IsEnabled = ImportButton.IsEnabled = GuideButton.IsEnabled = AssignmentList.IsEnabled = !_busy;
+        UnitIdBox.IsEnabled = ProductPicker.IsEnabled = ImportButton.IsEnabled = PasteButton.IsEnabled = GuideButton.IsEnabled = AssignmentList.IsEnabled = !_busy;
         AssignButton.IsEnabled = !_busy && TryGetUnit(out _) && ProductPicker.SelectedItem is ModbusDevicePreset;
         RemoveButton.IsEnabled = !_busy && AssignmentList.SelectedItem is ModbusMonitorProductRow;
     }

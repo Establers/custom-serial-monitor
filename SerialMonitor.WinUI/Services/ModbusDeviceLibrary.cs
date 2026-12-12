@@ -138,13 +138,35 @@ public sealed class ModbusDeviceLibrary(string directory, string examplePath) : 
             else
             {
                 var json = await ReadJsonFileAsync(path, token);
-                if (existing is null || existing.Count == 0) return json;
-                definition = ModbusSensorDefinition.Parse(json);
-                if (!existing.Contains(definition.Name)) return json;
+                return PrepareJson(json, existing);
             }
             if (existing is not null) definition.Name = UniqueName(definition.Name, existing);
             return Serialize(definition);
         }, token);
+
+    internal static Task<string> ReadPastedJsonAsync(string text, IReadOnlySet<string> existing, CancellationToken token) =>
+        Task.Run(() =>
+        {
+            if (text.Length > MaximumBytes + 32) throw new IOException("제품 JSON은 256 KiB 이하로 붙여 넣으세요.");
+            var json = text.Trim().TrimStart('\uFEFF');
+            // Accept one fenced answer. Never extract a guessed object from surrounding prose.
+            var newline = json.IndexOf('\n');
+            if (json.StartsWith("```", StringComparison.Ordinal) && json.EndsWith("```", StringComparison.Ordinal)
+                && newline >= 3 && newline < json.Length - 3
+                && json[..newline].TrimEnd().ToLowerInvariant() is "```json" or "```")
+                json = json[(newline + 1)..^3].Trim();
+            if (Encoding.UTF8.GetByteCount(json) > MaximumBytes) throw new IOException("제품 JSON은 256 KiB 이하로 붙여 넣으세요.");
+            return PrepareJson(json, existing);
+        }, token);
+
+    private static string PrepareJson(string json, IReadOnlySet<string>? existing)
+    {
+        if (existing is null) return json;
+        var definition = ModbusSensorDefinition.Parse(json);
+        if (!existing.Contains(definition.Name)) return json;
+        definition.Name = UniqueName(definition.Name, existing);
+        return Serialize(definition);
+    }
 
     public static async Task<string> ReadJsonFileAsync(string path, CancellationToken token)
     {

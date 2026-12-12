@@ -52,6 +52,20 @@ public static partial class StartupHook
                 S(Field(dialog, "UnitIdBox"), "Text", "1");
                 await Probe(dialog, "definitions-import" + suffix);
                 InvokeDefinitionButton(apply);
+                await Settle(dialog);
+
+                var guide = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_authoring.md"));
+                Func<Task<string>> paste = () => Task.FromResult(guide.Split("```json")[1].Split("```")[0]);
+                dialog.GetType().GetProperty("ReadClipboardAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(dialog, paste);
+                InvokeDefinitionButton(Field(dialog, "PasteButton"));
+                for (var i = 0; i < 150 && N(P(Field(dialog, "PointList"), "Items")!, "Count") != 2; i++) await Task.Delay(20);
+                if (N(P(Field(dialog, "PointList"), "Items")!, "Count") != 2 ||
+                    ((IEnumerable)Call(model, "GetMonitorProductRows")!).Cast<object>().Count() != 2)
+                    Issue("pasting the AI guide example must preview two points and keep existing links");
+                S(Field(dialog, "UnitIdBox"), "Text", "2");
+                await Probe(dialog, "definitions-paste" + suffix);
+                InvokeDefinitionButton(apply);
+                await Settle(dialog);
             }
             finally
             {
@@ -99,8 +113,86 @@ public static partial class StartupHook
             await Probe(view, "definitions-bits" + suffix);
             if (!Tree(values).Any(element => P(element, "Text")?.ToString() == "b0 운전=1 · b1 고장=0 · b4–6 모드=3" && Visible(element)))
                 Issue("imported bit field values are missing from the selected response");
+
+            var samples = new[] { "020300000002C438", "02030400FA003128D6", "020300000002C438", "020304FFE70032C8C5" };
+            for (var i = 0; i < samples.Length; i++)
+                Call(analyzer, "TryEnqueue", new ReadOnlyMemory<byte>(Convert.FromHexString(samples[i])), direction, 1L, time.AddMilliseconds(40 + i * 5), timing);
+            for (var i = 0; i < 100 && N(P(list, "Items")!, "Count") < 8; i++)
+            {
+                Call(model, "Refresh", false);
+                await Task.Delay(20);
+            }
+            S(list, "SelectedIndex", 7);
+            await Settle(view);
+            if (!Visible(Field(view, "ReviewButton"))) Issue("the comparison action is missing for a matched read");
+            await CheckReadReview(model, suffix);
+            await CheckProductGroups(library, suffix);
         }
         finally { await (ValueTask)Call(analyzer, "DisposeAsync")!; }
+    }
+
+    private static async Task CheckReadReview(object model, string suffix)
+    {
+        var dialog = New("SerialMonitor.WinUI.Views.ModbusReadReviewDialog", model);
+        S(dialog, "XamlRoot", P(Root, "XamlRoot"));
+        var operation = (IAsyncInfo)Call(dialog, "ShowAsync")!;
+        try
+        {
+            var changes = Field(dialog, "ChangesList");
+            for (var i = 0; i < 100 && N(P(changes, "Items")!, "Count") == 0; i++) await Task.Delay(20);
+            await Probe(dialog, "definitions-review" + suffix);
+            var comparison = Field(dialog, "ComparisonList");
+            if (!Visible(comparison) || N(P(comparison, "Items")!, "Count") != 2 ||
+                !Tree(comparison).Any(e => P(e, "Text")?.ToString()?.Contains("-2.5 °C") == true) ||
+                N(P(changes, "Items")!, "Count") != 1 ||
+                !Tree(changes).Any(e => P(e, "Text")?.ToString()?.Contains("운전 · 1 → 0") == true))
+                Issue("the matching example and changed bit must render automatically");
+            S(Field(dialog, "ExampleEditor"), "IsExpanded", true);
+            await Task.Delay(350);
+            await Probe(dialog, "definitions-review-input" + suffix);
+            S(Field(dialog, "ResponseBox"), "Text", "0103");
+            InvokeDefinitionButton(Field(dialog, "CompareButton"));
+            await Settle(dialog);
+            if (Visible(comparison) || string.IsNullOrWhiteSpace(P(Field(dialog, "Feedback"), "Text")?.ToString()))
+                Issue("editing an example to an invalid response must remove the old comparison and explain the error");
+        }
+        finally
+        {
+            Call(dialog, "Hide");
+            for (var i = 0; i < 50 && operation.Status == AsyncStatus.Started; i++) await Task.Delay(20);
+        }
+    }
+
+    private static async Task CheckProductGroups(object library, string suffix)
+    {
+        var dialog = New("SerialMonitor.WinUI.Views.ModbusPollingEditorDialog", New("SerialMonitor.WinUI.Models.ModbusPollingSettings"));
+        dialog.GetType().GetProperty("ProductLibrary", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(dialog, library);
+        S(dialog, "XamlRoot", P(Root, "XamlRoot"));
+        var operation = (IAsyncInfo)Call(dialog, "ShowAsync")!;
+        try
+        {
+            await Settle(dialog);
+            await Flyout(dialog, "ProductFlyout", "ProductGroupsButton", "definitions-groups" + suffix, async content =>
+            {
+                var add = Field(dialog, "AddProductGroupsButton");
+                for (var i = 0; i < 100 && P(add, "IsEnabled") is not true; i++) await Task.Delay(20);
+                S(Field(dialog, "ProductUnit"), "Text", "12");
+                await Settle(content);
+                if (P(add, "IsEnabled") is not true || P(Field(dialog, "IncludeGroups"), "IsChecked") is not false ||
+                    P(Field(dialog, "RangePreview"), "Text")?.ToString()?.StartsWith("ID 12 · FC") != true)
+                    Issue("read group preview must show the chosen target without enabling polling");
+                InvokeDefinitionButton(add);
+                await Task.Delay(100);
+            });
+            await Probe(dialog, "definitions-groups-added" + suffix);
+            if (N(P(Field(dialog, "GroupList"), "Items")!, "Count") == 0 || P(P(dialog, "Model")!, "Enabled") is not false)
+                Issue("the generated groups were not added as excluded drafts");
+        }
+        finally
+        {
+            Call(dialog, "Hide");
+            for (var i = 0; i < 50 && operation.Status == AsyncStatus.Started; i++) await Task.Delay(20);
+        }
     }
 
     private static Task CheckDefinitionAuthoringGuide(object dialog, string suffix) =>
