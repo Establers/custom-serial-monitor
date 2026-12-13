@@ -19,11 +19,12 @@ public sealed partial class ProtocolViewModel
             _sensor = value;
             if (_sensor is not null) _sensor.PropertyChanged += SensorChanged;
             OnPropertyChanged();
+            NotifyRoleAvailability();
         }
     }
     private void SensorChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(ModbusSensorViewModel.IsBusy)) { OnPropertyChanged(nameof(IsProtocolSelectionEnabled)); NotifyViewSelection(); }
+        if (args.PropertyName == nameof(ModbusSensorViewModel.IsBusy)) { NotifyRoleAvailability(); NotifyWorkspaceHeader(); }
         else if (args.PropertyName is nameof(ModbusSensorViewModel.Status) or nameof(ModbusSensorViewModel.ProductSummary)
             or nameof(ModbusSensorViewModel.Feedback) or nameof(ModbusSensorViewModel.AvailabilityHint)) NotifyWorkspaceHeader();
     }
@@ -99,9 +100,12 @@ public sealed partial class ProtocolViewModel
         ? $"{model.Status} · {model.RequestSummary}" : $"{Activity} · {RetainedSummary}";
     public string WorkspaceHeaderHelp => IsSensorSelected || ShowModbusHeader ? WorkspaceHeader : Status;
 
-    private void NotifyViewSelection()
+    // RefreshAvailability also runs on every settings edit. Busy state only
+    // affects enablement, not the selected role or its WinUI tooltip.
+    private void NotifyRoleAvailability()
     {
-        if (_changingViewSelection) return;
+        OnPropertyChanged(nameof(IsProtocolSelectionEnabled));
+        OnPropertyChanged(nameof(IsModbusViewSelectionEnabled));
         if (_presentationOptions is { } options)
         {
             options[0].IsEnabled = IsProtocolSelectionEnabled;
@@ -110,13 +114,17 @@ public sealed partial class ProtocolViewModel
             options[3].IsEnabled = IsProtocolSelectionEnabled;
             options[4].IsEnabled = IsProtocolSelectionEnabled;
         }
+    }
+
+    private void NotifyViewSelection()
+    {
+        if (_changingViewSelection) return;
         OnPropertyChanged(nameof(SelectedViewIndex));
         OnPropertyChanged(nameof(SelectedPresentationIndex));
         OnPropertyChanged(nameof(SensorVisibility));
         OnPropertyChanged(nameof(PacketAnalysisVisibility));
         OnPropertyChanged(nameof(RoleHelp));
         OnPropertyChanged(nameof(RoleWarning));
-        OnPropertyChanged(nameof(IsModbusViewSelectionEnabled));
         OnPropertyChanged(nameof(DeviceDefinitionsVisibility));
         EnsureMonitorProductsLoaded();
         UpdateMonitorValues();

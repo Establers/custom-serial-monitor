@@ -276,6 +276,18 @@ public sealed class SerialServiceVirtualDriverTests(ITestOutputHelper output)
                 Assert.True(error is OperationCanceledException or InvalidOperationException, error?.ToString());
             }
         }
+        // Closing the receiver mid-write leaves bytes queued on the other end
+        // of the emulator. Retire that backlog before releasing the shared pair.
+        await peer.DisconnectAsync(deadline.Token);
+        await using (var drain = new SerialService())
+        {
+            await drain.ConnectAsync(new() { PortName = "CNCA0" }, new(), deadline.Token);
+            await DrainUntilQuietAsync(drain, deadline.Token);
+            output.WriteLine($"Drained {drain.ReceivedByteCount} trailing bytes from com0com.");
+        }
+        await using var next = new SerialService();
+        await next.ConnectAsync(new() { PortName = "CNCA0" }, new(), deadline.Token);
+        await AssertNoRxAsync(next, deadline.Token);
         output.WriteLine($"20 native RX fault/reopen cycles; maximum disconnect {maxDisconnectMs:F2} ms.");
     }
 
@@ -345,6 +357,20 @@ public sealed class SerialServiceVirtualDriverTests(ITestOutputHelper output)
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
             await service.ReceivedBytes.ReadAsync(quietWindow.Token));
         cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    private static async Task DrainUntilQuietAsync(SerialService service, CancellationToken cancellationToken)
+    {
+        using var quiet = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        try
+        {
+            while (true)
+            {
+                quiet.CancelAfter(200);
+                await service.ReceivedBytes.ReadAsync(quiet.Token);
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
     }
 
     private static BoundaryPreservingSerialPortStream GetOpenPort(SerialService service)

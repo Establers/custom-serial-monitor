@@ -11,6 +11,7 @@ internal static class WindowsPortOwnerProbe
 {
     private const int MaximumProcesses = 1024;
     private const int MaximumExaminedHandles = 100_000;
+    private const int MaximumStalledQueries = 8;
 
     public static PortOwnerProbeReport Find(string port, int requester)
     {
@@ -38,6 +39,7 @@ internal static class WindowsPortOwnerProbe
         if (fileType == 0) return PortOwnerProbeReport.Empty(port, PortOwnerProbeStatus.Unavailable, "Handle snapshot layout is unsupported.");
         var skipped = 0;
         var examined = 0;
+        var stalled = 0;
         var limited = false;
         // Check the requesting app before enumerating other processes. Querying
         // one process at a time avoids allocating the system-wide handle table.
@@ -53,7 +55,8 @@ internal static class WindowsPortOwnerProbe
         {
             var pid = pids[i];
             if (pid <= 0 || pid == requester || pid == Environment.ProcessId) continue;
-            if (timer.ElapsedMilliseconds >= 1400 || examined >= MaximumExaminedHandles || visited >= MaximumProcesses) { limited = true; break; }
+            if (timer.ElapsedMilliseconds >= 1400 || examined >= MaximumExaminedHandles ||
+                visited >= MaximumProcesses || stalled >= MaximumStalledQueries) { limited = true; break; }
             visited++;
             if (Inspect(pid) is { } owner) return Found(owner);
         }
@@ -80,17 +83,30 @@ internal static class WindowsPortOwnerProbe
                     // SAME_ACCESS only; never CLOSE_SOURCE. Only copied handles
                     // are closed, without reading/writing or changing COM settings.
                     var duplicated = DuplicateHandle(process, entry.Handle, GetCurrentProcess(), out var copy, 0, false, 2);
-                    using (copy)
+                    if (!duplicated || GetFileType(copy) != 2)
                     {
-                        if (!duplicated || GetFileType(copy) != 2) continue;
-                        var name = ReadObjectName(copy);
-                        if (!string.Equals(name, target, StringComparison.OrdinalIgnoreCase)) continue;
-                        var executable = new StringBuilder(32768);
-                        var length = executable.Capacity;
-                        var processName = QueryFullProcessImageName(process, 0, executable, ref length)
-                            ? Path.GetFileName(executable.ToString()) : "";
-                        return new(pid, processName);
+                        copy.Dispose();
+                        continue;
                     }
+                    // A console with a pending read can block NtQueryObject. The
+                    // query owns its duplicate until the native call returns or
+                    // this isolated worker exits. Never close the original.
+                    var query = Task.Run(() =>
+                    {
+                        using (copy) return ReadObjectName(copy);
+                    });
+                    if (!query.Wait(25))
+                    {
+                        limited = true;
+                        if (++stalled >= MaximumStalledQueries) return null;
+                        continue;
+                    }
+                    if (!string.Equals(query.Result, target, StringComparison.OrdinalIgnoreCase)) continue;
+                    var executable = new StringBuilder(32768);
+                    var length = executable.Capacity;
+                    var processName = QueryFullProcessImageName(process, 0, executable, ref length)
+                        ? Path.GetFileName(executable.ToString()) : "";
+                    return new(pid, processName);
                 }
             }
             catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException)

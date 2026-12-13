@@ -790,10 +790,7 @@ public static partial class StartupHook
         S(mode, "SelectedIndex", early ? 0 : 1);
         await Settle(dialog);
         if (Visible(delay) == early) Issue("changing RX wait mode did not toggle the post-match field");
-        var primary = Tree(dialog).First(e => P(e, "Name")?.ToString() == "PrimaryButton");
-        var peer = New("Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer", primary);
-        var invoke = Call(peer, "GetPattern", Enum.Parse(FindType("Microsoft.UI.Xaml.Automation.Peers.PatternInterface"), "Invoke"))!;
-        void SaveStep() => FindType("Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider").GetMethod("Invoke")!.Invoke(invoke, null);
+        void SaveStep() => InvokePrimary(dialog);
         S(delay, "Text", "7200001");
         if (!early)
         {
@@ -873,6 +870,17 @@ public static partial class StartupHook
         Results.Add(new { name, width = N(surface, "ActualWidth"), height = N(surface, "ActualHeight"), rasterizationScale = N(xamlRoot, "RasterizationScale"), dialogFooter, closedViewCaption, viewOptionAvailability, groupNavigation, formGrids, scrolls, issues = Issues.Count - before });
         Save();
     }
+    private static void InvokePrimary(object dialog)
+    {
+        // Validation can rebuild the footer. Resolve the current button and
+        // keep its peer alive through this invocation only.
+        var primary = Tree(dialog).First(e => e.GetType().Name == "Button" && P(e, "Name")?.ToString() == "PrimaryButton");
+        var peer = New("Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer", primary);
+        var invoke = Call(peer, "GetPattern", Enum.Parse(FindType("Microsoft.UI.Xaml.Automation.Peers.PatternInterface"), "Invoke"))!;
+        FindType("Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider").GetMethod("Invoke")!.Invoke(invoke, null);
+        GC.KeepAlive(peer);
+    }
+
     private static async Task Dialog(object dialog, string name, Action<object>? configure = null)
     {
         var filter = Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER");
@@ -894,10 +902,7 @@ public static partial class StartupHook
             {
                 var editor = Field(dialog,"ValueEditor");
                 S(editor,"Text","not a number");
-                var primary = Tree(dialog).First(e => e.GetType().Name == "Button" && P(e,"Name")?.ToString() == "PrimaryButton");
-                var peer = New("Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer",primary);
-                var invoke = Call(peer,"GetPattern",Enum.Parse(FindType("Microsoft.UI.Xaml.Automation.Peers.PatternInterface"),"Invoke"))!;
-                void Apply() => FindType("Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider").GetMethod("Invoke")!.Invoke(invoke,null);
+                void Apply() => InvokePrimary(dialog);
                 Apply();
                 for (var attempt=0;attempt<80 && P(Field(dialog,"ErrorText"),"Visibility")?.ToString() != "Visible";attempt++) await Task.Delay(25);
                 if (P(Field(dialog,"ErrorText"),"Visibility")?.ToString() != "Visible" || ((IAsyncInfo)operation).Status != AsyncStatus.Started)
@@ -916,10 +921,7 @@ public static partial class StartupHook
                 string? copied = null;
                 var copy = dialog.GetType().GetProperty("CopyTextAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
                 copy.SetValue(dialog, (Func<string,CancellationToken,Task>)((text, _) => { copied = text; return Task.CompletedTask; }));
-                var primary = Tree(dialog).First(e => e.GetType().Name == "Button" && P(e, "Name")?.ToString() == "PrimaryButton");
-                var peer = New("Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer", primary);
-                var invoke = Call(peer, "GetPattern", Enum.Parse(FindType("Microsoft.UI.Xaml.Automation.Peers.PatternInterface"), "Invoke"))!;
-                void ClickCopy() => FindType("Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider").GetMethod("Invoke")!.Invoke(invoke, null);
+                void ClickCopy() => InvokePrimary(dialog);
                 ClickCopy();
                 for (var attempt=0; attempt<80 && P(Field(dialog,"CopyStatus"),"Text")?.ToString()?.StartsWith("복사했어요") != true; attempt++) await Task.Delay(25);
                 if (copied?.Contains("schemaVersion") != true || !copied.Contains("통신 프로토콜 자료")) Issue("AI guide copy is missing the protocol instructions or JSON example");
@@ -948,17 +950,14 @@ public static partial class StartupHook
                 // Exercise the real ContentDialog save handler with its validation-only
                 // default callback. This fixture never writes a user's product catalog.
                 S(editor, "Text", "{");
-                var primary = Tree(dialog).First(e => e.GetType().Name == "Button" && P(e, "Name")?.ToString() == "PrimaryButton");
-                var peer = New("Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer", primary);
-                var invoke = Call(peer, "GetPattern", Enum.Parse(FindType("Microsoft.UI.Xaml.Automation.Peers.PatternInterface"), "Invoke"))!;
-                FindType("Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider").GetMethod("Invoke")!.Invoke(invoke, null);
+                InvokePrimary(dialog);
                 for (var attempt = 0; attempt < 80 && P(Field(dialog, "ErrorText"), "Visibility")?.ToString() != "Visible"; attempt++) await Task.Delay(25);
                 if (P(Field(dialog, "ErrorText"), "Visibility")?.ToString() != "Visible" || ((IAsyncInfo)operation).Status != AsyncStatus.Started)
                     Issue("invalid JSON did not keep the editor open with an error");
                 if (P(editor, "Text")?.ToString() != "{") Issue("failed JSON save discarded the draft");
                 await Probe(dialog, name + "-save-error");
                 S(editor, "Text", json);
-                FindType("Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider").GetMethod("Invoke")!.Invoke(invoke, null);
+                InvokePrimary(dialog);
                 for (var attempt = 0; attempt < 80 && ((IAsyncInfo)operation).Status == AsyncStatus.Started; attempt++) await Task.Delay(25);
                 if (((IAsyncInfo)operation).Status != AsyncStatus.Completed) Issue("valid JSON save did not close the editor");
                 Save();
@@ -1086,6 +1085,37 @@ public static partial class StartupHook
                 var suffix = $"-{size.Width}x{size.Height}";
                 var defaultViewName = "default-view" + suffix;
                 var filter = Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER");
+                if (filter == "protocol-reload")
+                {
+                    var protocolModel = P(startupModel, "Protocol")!;
+                    var monitor = P(startupModel, "Modbus")!;
+                    for (var cycle = 0; cycle < 6; cycle++)
+                    {
+                        S(protocolModel, "SelectedViewIndex", 2);
+                        var view = New("SerialMonitor.WinUI.Views.ProtocolView");
+                        await View(view, $"protocol-reload-{cycle}{suffix}", protocolModel);
+                        if (!HasTooltip(Field(view, "PresentationSelector"), (string)P(protocolModel, "RoleHelp")!))
+                            Issue("The selector lost its role help on reload.");
+                        Call(P(Root, "Children")!, "Clear");
+                        await Settle(Root);
+                        var helpUpdates = 0;
+                        var changes = (System.ComponentModel.INotifyPropertyChanged)protocolModel;
+                        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                        {
+                            if (args.PropertyName == "RoleHelp") helpUpdates++;
+                        }
+                        changes.PropertyChanged += Changed;
+                        try
+                        {
+                            S(monitor, "UnitText", (cycle + 1).ToString());
+                            Call(monitor, "ApplySettings", MonitorSettings());
+                        }
+                        finally { changes.PropertyChanged -= Changed; }
+                        if (helpUpdates != 0) Issue("Settings edits refreshed the detached view's role help.");
+                        S(protocolModel, "SelectedViewIndex", 1);
+                    }
+                    continue;
+                }
                 if (string.IsNullOrEmpty(filter) || filter == "definitions") await CheckModbusDefinitions(suffix, startupModel);
                 if (filter == "definitions") continue;
                 if (filter == "monitor-flyouts")

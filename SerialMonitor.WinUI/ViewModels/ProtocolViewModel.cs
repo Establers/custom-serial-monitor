@@ -44,7 +44,7 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
             _modbus = value;
             if (_modbus is not null) _modbus.PropertyChanged += Modbus_PropertyChanged;
             OnPropertyChanged();
-            OnPropertyChanged(nameof(IsProtocolSelectionEnabled));
+            NotifyRoleAvailability();
             NotifyViewSelection();
         }
     }
@@ -52,8 +52,8 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
     {
         if (args.PropertyName == nameof(ModbusRtuViewModel.IsBusy))
         {
-            OnPropertyChanged(nameof(IsProtocolSelectionEnabled));
-            NotifyViewSelection();
+            NotifyRoleAvailability();
+            NotifyWorkspaceHeader();
         }
         else if (args.PropertyName is nameof(ModbusRtuViewModel.Status) or nameof(ModbusRtuViewModel.RequestSummary))
             NotifyWorkspaceHeader();

@@ -236,6 +236,25 @@ public sealed class ModbusRtuViewModelTests
     }
 
     [Fact]
+    public async Task EditingMonitorSettingsDoesNotRebindTheRoleTooltip()
+    {
+        await using var analyzer = new ProtocolAnalyzer();
+        var monitor = Model(new FakeMonitor());
+        var protocol = new ProtocolViewModel(analyzer) { Modbus = monitor, SelectedViewIndex = 2 };
+        var help = new List<string>();
+        protocol.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(protocol.RoleHelp)) help.Add(protocol.RoleHelp);
+        };
+
+        monitor.UnitText = "37";
+        monitor.RefreshAvailability();
+        Assert.Empty(help);
+        protocol.SelectedViewIndex = 1;
+        Assert.Equal(protocol.RoleHelp, Assert.Single(help));
+    }
+
+    [Fact]
     public async Task PresentationOptionsHaveStableLabelsBeforeSelectingAView()
     {
         var service = new FakeMonitor();
