@@ -131,6 +131,54 @@ public sealed class ProtocolInsightsTests
         Assert.Null(Assert.Single(data.Reports()).LastSuccess);
     }
 
+    [Theory]
+    [InlineData(0.1, 0.3)]
+    [InlineData(-0.1, -0.3)]
+    public void IntegerEngineeringLimitsIncludeTheDisplayedDecimalBoundary(double scale, double limit)
+    {
+        var settings = new ModbusMonitorSettings { Quantity = 1, Items = [new() { Address = 0, Scale = scale }] };
+        var channel = RegisterChannel.Create(settings, 0)!;
+        var data = new ModbusTelemetry();
+        Assert.True(data.SetRange(channel, new(limit, limit)));
+        data.Record(1, 1, 10, settings, [3]);
+        Assert.Empty(data.Alerts());
+        Assert.Equal(limit, Assert.Single(data.History(channel)).Value);
+        data.Record(1, 1, 10, settings, [4]);
+        Assert.Single(data.Alerts());
+    }
+
+    [Fact]
+    public void LimitsIgnoreTheSecondWordOfANewMultiRegisterItem()
+    {
+        var settings = new ModbusMonitorSettings { Quantity = 4 };
+        var channel = RegisterChannel.Create(settings, 1)!;
+        var data = new ModbusTelemetry();
+        Assert.True(data.SetRange(channel, new(0, 10)));
+        settings.Items.Add(new() { Address = 0, ValueType = ModbusValueType.Int32 });
+        settings.Validate();
+        data.Record(1, 1, 10, settings, [0, 20, 0, 0]);
+        Assert.Empty(data.Alerts());
+        Assert.Null(RegisterChannel.Create(settings, 1));
+        settings.Items.Clear();
+        data.Record(1, 1, 10, settings, [0, 20, 0, 0]);
+        Assert.Single(data.Alerts());
+    }
+
+    [Fact]
+    public void SparseItemsRestartPairingForUnnamed32BitRows()
+    {
+        var settings = new ModbusMonitorSettings
+        {
+            Quantity = 6, ValueType = ModbusValueType.UInt32, Items = [new() { Address = 2 }]
+        };
+        settings.Validate();
+        Assert.NotNull(RegisterChannel.Create(settings, 0));
+        Assert.NotNull(RegisterChannel.Create(settings, 2));
+        Assert.NotNull(RegisterChannel.Create(settings, 3));
+        Assert.Null(RegisterChannel.Create(settings, 4));
+        Assert.Null(RegisterChannel.Create(settings, 5));
+    }
+
     [Fact]
     public void LongReadsAndNewRequestsCannotGrowHistoryUnbounded()
     {

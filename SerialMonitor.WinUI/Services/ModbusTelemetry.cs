@@ -23,14 +23,25 @@ internal sealed record RegisterChannel(ModbusReadRequest Request, int Address, M
 {
     public static RegisterChannel? Create(ModbusMonitorSettings settings, int address)
     {
-        var item = settings.Items.FirstOrDefault(i => i.Address == address);
+        var start = settings.Address;
+        var end = start + settings.Quantity;
+        if (address < start || address >= end) return null;
+
+        // Mirror the register table. Each gap between named items starts its own
+        // sequence of unnamed rows. A saved limit must still point at a row start.
+        foreach (var item in settings.Items)
+        {
+            if (item.Address == address)
+                return new(settings.Request, address, item.ValueType, item.Scale, item.SwapBytes, item.SwapWords, item.Unit);
+            if (item.Address < address) start = Math.Max(start, item.Address + item.RegisterCount);
+            else end = Math.Min(end, item.Address);
+        }
         var bit = settings.Function <= 2;
-        var type = item?.ValueType ?? (bit ? ModbusValueType.UInt16 : settings.ValueType);
+        var type = bit ? ModbusValueType.UInt16 : settings.ValueType;
         var width = type is ModbusValueType.UInt16 or ModbusValueType.Int16 ? 1 : 2;
-        if (address < settings.Address || address + width > settings.Address + settings.Quantity ||
-            (width == 2 && item is null && settings.Items.Any(i => i.Address == address + 1))) return null;
-        return new(settings.Request, address, type, item?.Scale ?? (bit ? 1 : settings.Scale),
-            item?.SwapBytes ?? (!bit && settings.SwapBytes), item?.SwapWords ?? (!bit && settings.SwapWords), item?.Unit ?? "");
+        if (address < start || address + width > end || (address - start) % width != 0) return null;
+        return new(settings.Request, address, type, bit ? 1 : settings.Scale,
+            !bit && settings.SwapBytes, !bit && settings.SwapWords, "");
     }
 
     public ModbusItemDefinition Definition => new()
@@ -120,8 +131,16 @@ internal sealed class ModbusTelemetry
     }
 
     private static RegisterSample Decode(RegisterChannel channel, ModbusItemDefinition definition,
-        DateTimeOffset time, ushort[] values) =>
-        new(time, ModbusItemCodec.Decode(values.AsSpan(channel.Address - channel.Request.Address), definition).Value);
+        DateTimeOffset time, ushort[] values)
+    {
+        var words = values.AsSpan(channel.Address - channel.Request.Address);
+        // The item editor and register table use exact decimal scaling for integers.
+        // Round only once to the same double as a typed limit (e.g. 3 × 0.1 = 0.3).
+        if (channel.Type != ModbusValueType.Float32 && !double.IsInteger(channel.Scale) &&
+            double.TryParse(ModbusItemCodec.FormatEngineeringValue(words, definition), out var scaled))
+            return new(time, scaled);
+        return new(time, ModbusItemCodec.Decode(words, definition).Value);
+    }
 
     public RegisterSample[] History(RegisterChannel channel)
     {
