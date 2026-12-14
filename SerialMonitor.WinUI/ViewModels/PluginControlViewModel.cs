@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using SerialMonitor.Core.Automation;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Services;
@@ -10,6 +11,7 @@ public sealed class PluginControlViewModel : ViewModelBase
     private readonly Action _cancel;
     private string _notice = "권한을 불러오는 중…";
     private bool _ready;
+    private bool _needsSave;
     private string _activity = "";
     private string _history = "";
     private AutomationActivity? _latest;
@@ -21,7 +23,26 @@ public sealed class PluginControlViewModel : ViewModelBase
     public string Notice { get => _notice; private set => SetProperty(ref _notice, value); }
     public string Activity { get => _activity; private set => SetProperty(ref _activity, value); }
     public string History { get => _history; private set => SetProperty(ref _history, value); }
-    public bool Ready { get => _ready; private set => SetProperty(ref _ready, value); }
+    public AsyncRelayCommand RetrySaveCommand { get; }
+    public Visibility RetryVisibility => _needsSave ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool Ready
+    {
+        get => _ready;
+        private set
+        {
+            if (SetProperty(ref _ready, value)) RetrySaveCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    private void SetNeedsSave(bool value)
+    {
+        if (_needsSave == value) return;
+        _needsSave = value;
+        OnPropertyChanged(nameof(RetryVisibility));
+        RetrySaveCommand.NotifyCanExecuteChanged();
+    }
+
     public IReadOnlyList<string> Scopes { get; } = new[]
     {
         "모두 차단", "읽기 전용", "조회 및 수신 캡처", "전체 제어"
@@ -32,13 +53,19 @@ public sealed class PluginControlViewModel : ViewModelBase
         get => (int)Access.Scope;
         set
         {
-            if (!Ready || value == ScopeIndex || !Enum.IsDefined((AutomationScope)value)) return;
+            if (!Ready || !Enum.IsDefined((AutomationScope)value)) return;
+            if (value == ScopeIndex)
+            {
+                if (_needsSave) SaveCurrentScope();
+                return;
+            }
+
             var previous = Access.Scope;
             Access.Scope = (AutomationScope)value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(Description));
             if (Access.Scope < previous) _cancel();
-            PendingSave = SaveAsync(Access.Scope);
+            SaveCurrentScope();
         }
     }
 
@@ -54,6 +81,7 @@ public sealed class PluginControlViewModel : ViewModelBase
     {
         _store = store;
         _cancel = cancel;
+        RetrySaveCommand = new AsyncRelayCommand(SaveCurrentScope, () => Ready && _needsSave);
         Loaded = LoadAsync();
     }
 
@@ -62,31 +90,38 @@ public sealed class PluginControlViewModel : ViewModelBase
         try
         {
             Access.Scope = await Task.Run(_store.Load);
-            Notice = "현재 창과 이후에 여는 창에 적용됩니다.";
+            Notice = $"현재 창 · {Scopes[ScopeIndex]}  /  새 창 · 같은 권한 적용";
         }
         catch (Exception ex)
         {
             RuntimeDiagnostics.RecordError("Automation.Scope.Load", ex);
-            Notice = "권한을 읽지 못해 차단했습니다. 허용 범위를 다시 선택하세요.";
+            Notice = "현재 창 · 모두 차단  /  설정 읽기 실패 · 차단 권한을 다시 저장하세요.";
+            SetNeedsSave(true);
         }
         OnPropertyChanged(nameof(ScopeIndex));
         OnPropertyChanged(nameof(Description));
         Ready = true;
     }
 
+    // A retry only persists the active scope. It must never reapply or relax access.
+    private Task SaveCurrentScope() => PendingSave = SaveAsync(Access.Scope);
+
     private async Task SaveAsync(AutomationScope scope)
     {
         Ready = false;
-        Notice = "현재 창에 적용했습니다. 저장 중…";
+        var current = $"현재 창 · {Scopes[(int)scope]}";
+        Notice = $"{current}  /  저장 중…";
         try
         {
             await Task.Run(() => _store.Save(scope));
-            Notice = "현재 창과 이후에 여는 창에 적용됩니다.";
+            SetNeedsSave(false);
+            Notice = $"{current}  /  저장 완료 · 새 창에도 적용됩니다.";
         }
         catch (Exception ex)
         {
             RuntimeDiagnostics.RecordError("Automation.Scope.Save", ex);
-            Notice = "저장 실패 · 현재 창에만 적용됩니다. 다시 열기 전에 권한을 확인하세요.";
+            SetNeedsSave(true);
+            Notice = $"{current}  /  저장 실패 · 새 창은 이전 설정을 사용합니다.";
         }
         finally { Ready = true; }
     }

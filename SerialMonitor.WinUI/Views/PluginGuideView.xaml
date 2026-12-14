@@ -144,7 +144,10 @@
                                                   AutomationProperties.Name="외부 제어 허용 범위" />
                                     </Grid>
                                     <TextBlock Text="{Binding Description}" Style="{StaticResource GuideBody}" />
-                                    <TextBlock Text="{Binding Notice}" Style="{StaticResource GuideBody}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="{Binding Notice}" Style="{StaticResource GuideBody}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               AutomationProperties.LiveSetting="Polite" />
+                                    <Button Content="현재 권한 다시 저장" Style="{StaticResource CompactActionButtonStyle}"
+                                            Command="{Binding RetrySaveCommand}" Visibility="{Binding RetryVisibility}" />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource GuideCard}">
