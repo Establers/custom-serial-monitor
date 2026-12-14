@@ -734,7 +734,7 @@
     <comment>English essential help text.</comment>
   </data>
   <data name="HelpShortcutsBody" xml:space="preserve">
-    <value>Ctrl+F  Search&#x0A;F3 / Shift+F3  Next / previous search result&#x0A;Ctrl+G  Go to time, line or percentage</value>
+    <value>Ctrl+F  Search&#x0A;F3 / Shift+F3  Next / previous search result&#x0A;Ctrl+G  Go to time, line or percentage&#x0A;Ctrl+Tab / Ctrl+Shift+Tab  Next / previous tab</value>
     <comment>English essential help text.</comment>
   </data>
   <data name="FooterCopyStatusMenuItem.Text" xml:space="preserve">

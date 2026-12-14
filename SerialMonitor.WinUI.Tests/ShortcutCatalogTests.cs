@@ -8,6 +8,24 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class ShortcutCatalogTests
 {
+    [Theory]
+    [InlineData(0, 11, true, 10)]
+    [InlineData(10, 11, false, 0)]
+    [InlineData(10, 12, false, 11)]
+    [InlineData(1, 12, true, 0)]
+    [InlineData(-1, 12, true, 11)]
+    [InlineData(-1, 12, false, 0)]
+    [InlineData(0, 0, true, -1)]
+    public void TabNavigationUsesTheActualTabCount(int current, int count, bool previous, int expected)
+    {
+        var action = previous ? AppShortcutAction.PreviousTab : AppShortcutAction.NextTab;
+        var modifiers = VirtualKeyModifiers.Control | (previous ? VirtualKeyModifiers.Shift : VirtualKeyModifiers.None);
+        Assert.True(AppShortcuts.Catalog.Matches(action, VirtualKey.Tab, modifiers));
+        Assert.False(AppShortcuts.Catalog.Matches(action, VirtualKey.Tab, modifiers ^ VirtualKeyModifiers.Shift));
+        Assert.False(AppShortcuts.Catalog.Matches(action, VirtualKey.Tab, VirtualKeyModifiers.None));
+        Assert.Equal(expected, InspectorTabNavigation.Move(current, count, previous));
+    }
+
     [Fact]
     public void EveryActualAppBindingAndModifierVariantIsReserved()
     {

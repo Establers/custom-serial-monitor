@@ -21,6 +21,26 @@ for (const imeState of [{ isComposing: true }, { keyCode: 229 }]) {
   assert.equal(catalog.userShortcut({ key: 'a', ...imeState }), null);
 }
 
+// Exercise the xterm handler without opening a browser or the application.
+const html = fs.readFileSync(path.join(root, 'SerialMonitor.WinUI/Assets/xterm/index.html'), 'utf8');
+const messages = [];
+context.window = { serialMonitorShortcuts: catalog, chrome: { webview: { postMessage: m => messages.push(m) } } };
+vm.runInContext(html.match(/function postInspectorTabShortcut\(event\) \{[\s\S]*?\n    \}/)[0], context);
+for (const previous of [false, true]) {
+  const event = eventFor(previous ? 'Ctrl+Shift+Tab' : 'Ctrl+Tab');
+  let prevented = 0, stopped = 0;
+  event.preventDefault = () => ++prevented;
+  event.stopImmediatePropagation = () => ++stopped;
+  assert.equal(context.postInspectorTabShortcut(event), true);
+  assert.equal(context.postInspectorTabShortcut({ ...event, repeat: true }), true);
+  assert.equal(prevented, 2);
+  assert.equal(stopped, 2);
+  assert.equal(messages.length, 1);
+  assert.deepEqual({ ...messages.pop() }, { type: 'inspectorTab', previous });
+}
+for (const text of ['Tab', 'Shift+Tab', 'Alt+Tab', 'Ctrl+Alt+Tab'])
+  assert.equal(context.postInspectorTabShortcut(eventFor(text)), false);
+
 // WinUI records number-row keys as VirtualKey.NumberN even when the layout
 // produces punctuation or accented letters. Leave modified keys unchanged.
 const numberRows = {

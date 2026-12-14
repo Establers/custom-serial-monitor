@@ -7,6 +7,7 @@ namespace SerialMonitor.WinUI.Infrastructure;
 internal sealed class DialogGate(Action<Exception> report)
 {
     private bool _active;
+    internal bool IsActive => _active;
 
     internal async Task<ContentDialogResult> ShowAsync(Func<Task<ContentDialogResult>> show)
     {

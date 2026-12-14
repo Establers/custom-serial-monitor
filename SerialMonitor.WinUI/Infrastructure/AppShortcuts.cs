@@ -10,7 +10,7 @@ internal enum AppShortcutAction
     CommandSubmit, ListActivate, HistoryPrevious, HistoryNext, SearchFocus,
     SearchNext, SearchPrevious, SearchCase, SearchWord, SearchRegex, GoTo, Marker,
     Copy, AutoScroll, FocusNavigation, FocusNext, TextNavigation, TextEditing, BrowserControls, WindowControls,
-    ConsoleEnter, ConsoleBackspace
+    NextTab, PreviousTab, ConsoleEnter, ConsoleBackspace
 }
 
 internal static class AppShortcuts

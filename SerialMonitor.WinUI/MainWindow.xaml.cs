@@ -2834,6 +2834,14 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
+            if (string.Equals(messageType, "inspectorTab", StringComparison.Ordinal))
+            {
+                if (root.TryGetProperty("previous", out var previous) &&
+                    previous.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    MoveInspectorTab(previous.GetBoolean());
+                return;
+            }
+
             if (string.Equals(messageType, "searchShortcut", StringComparison.Ordinal))
             {
                 var action = root.TryGetProperty("action", out var actionElement)

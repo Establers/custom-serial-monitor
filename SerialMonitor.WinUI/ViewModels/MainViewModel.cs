@@ -4092,6 +4092,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     Ctrl+F  Search
                     F3 / Shift+F3  Next / previous search result
                     Ctrl+G  Go to time, line or percentage
+                    Ctrl+Tab / Ctrl+Shift+Tab  Next / previous tab
                     """)),
             new HelpSection(
                 UiText.Get("HelpQuickStartTitle", "Quick Start"),

@@ -733,7 +733,7 @@
     <comment>Korean essential help text.</comment>
   </data>
   <data name="HelpShortcutsBody" xml:space="preserve">
-    <value>Ctrl+F  검색&#x0A;F3 / Shift+F3  다음 / 이전 검색 결과&#x0A;Ctrl+G  시간·줄 번호·비율로 이동</value>
+    <value>Ctrl+F  검색&#x0A;F3 / Shift+F3  다음 / 이전 검색 결과&#x0A;Ctrl+G  시간·줄 번호·비율로 이동&#x0A;Ctrl+Tab / Ctrl+Shift+Tab  다음 / 이전 탭</value>
     <comment>Korean essential help text.</comment>
   </data>
   <data name="FooterCopyStatusMenuItem.Text" xml:space="preserve">
