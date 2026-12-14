@@ -82,6 +82,8 @@ public sealed class AutomationPipeHost : IAsyncDisposable
     }
 
     public AutomationInstance Instance { get; }
+    private volatile bool _listening;
+    public bool IsListening => _listening && !Volatile.Read(ref _stopping);
 
     public void Start()
     {
@@ -106,12 +108,14 @@ public sealed class AutomationPipeHost : IAsyncDisposable
                 ListenEndpointAsync(control, _controlConnections, MaximumControlConnections, true)];
             ordinary = control = null; // Listener tasks own both initial pipes.
             await PublishDiscoveryAsync().ConfigureAwait(false);
+            _listening = true;
             await Task.WhenAll(listeners).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
         catch (Exception ex) { ReportError(ex); }
         finally
         {
+            _listening = false;
             ordinary?.Dispose();
             control?.Dispose();
             if (WithdrawDiscovery() is { } withdrawalError) ReportError(withdrawalError);

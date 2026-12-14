@@ -13,11 +13,44 @@ public sealed partial class PluginGuideView : UserControl
     private readonly PluginGuideViewModel _model = new();
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _feedbackTimer;
 
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _activityTimer;
+
     public PluginGuideView()
     {
         InitializeComponent();
         GuideRoot.DataContext = _model;
-        Unloaded += (_, _) => _feedbackTimer?.Stop();
+        _activityTimer = DispatcherQueue.CreateTimer();
+        _activityTimer.Interval = TimeSpan.FromMilliseconds(500);
+        _activityTimer.Tick += (_, _) => RefreshControl();
+        Loaded += (_, _) =>
+        {
+            if (DataContext is MainViewModel main)
+            {
+                ControlPanel.DataContext = main.PluginControl;
+                RefreshControl();
+                _activityTimer.Start();
+            }
+            _model.RefreshInspection();
+        };
+        Unloaded += (_, _) =>
+        {
+            _feedbackTimer?.Stop();
+            _activityTimer.Stop();
+            _model.StopInspection();
+        };
+    }
+
+    private void RefreshControl()
+    {
+        if (_model.SelectedPageIndex == 4 && DataContext is MainViewModel main)
+            main.RefreshPluginControl();
+    }
+
+    private void ShowControl_Click(object sender, RoutedEventArgs args) => _model.SelectedPageIndex = 4;
+
+    private void Describe_Click(object sender, RoutedEventArgs args)
+    {
+        _model.CheckCompatibility();
     }
 
     private void CopySnippet_Click(object sender, RoutedEventArgs args)
@@ -28,7 +61,8 @@ public sealed partial class PluginGuideView : UserControl
             var package = new DataPackage();
             package.SetText(text);
             Clipboard.SetContent(package);
-            _model.ActionStatus = "복사했습니다. AI 도구나 설정 파일에 붙여넣으세요.";
+            _model.ActionStatus = sender is Button { DataContext: PluginControlViewModel }
+                ? "인스턴스 ID를 복사했습니다." : "복사했습니다. AI 도구나 설정 파일에 붙여넣으세요.";
         }
         catch (Exception ex)
         {

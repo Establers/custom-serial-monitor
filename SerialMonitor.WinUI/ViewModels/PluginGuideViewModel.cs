@@ -14,14 +14,14 @@ public sealed class PluginGuideViewModel : ViewModelBase
     private string _toolPath = Path.Combine(AppContext.BaseDirectory, "tools", "serialctl.exe");
     private string _actionStatus = "";
 
-    public IReadOnlyList<string> Pages { get; } = ["빠른 시작", "업데이트", "사용 예시", "문제 해결"];
+    public IReadOnlyList<string> Pages { get; } = ["빠른 시작", "업데이트", "사용 예시", "문제 해결", "연결 상태와 외부 제어"];
     public IReadOnlyList<string> Clients { get; } =
         ["Claude Code CLI", "Codex 데스크톱 · CLI", "GitHub Copilot CLI", "VS Code · Claude Code", "VS Code · Codex (MCP 대안)", "VS Code · GitHub Copilot"];
 
     public int SelectedPageIndex
     {
         get => _selectedPageIndex;
-        set { if (value is >= 0 and < 4 && SetProperty(ref _selectedPageIndex, value)) Rebuild(); }
+        set { if (value is >= 0 and < 5 && SetProperty(ref _selectedPageIndex, value)) Rebuild(); }
     }
 
     public int SelectedClientIndex
@@ -43,13 +43,15 @@ public sealed class PluginGuideViewModel : ViewModelBase
 
     public string ActionStatus { get => _actionStatus; set => SetProperty(ref _actionStatus, value); }
     public string MemoryPath => AgentMemoryStore.DefaultDirectory;
-    public Visibility SetupVisibility => SelectedPageIndex != 2 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ControlVisibility => SelectedPageIndex == 4 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SetupVisibility => SelectedPageIndex is not (2 or 4) ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ToolPathVisibility => SelectedPageIndex == 3 || SelectedClientIndex == (int)PluginClient.CodexVsCode
         ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PluginIntroVisibility => SelectedPageIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
     public string PageTitle => Pages[SelectedPageIndex];
     public string PageDescription => SelectedPageIndex switch
     {
+        4 => "CLI, MCP, AI 플러그인이 이 창에 보내는 요청을 관리합니다.",
         1 => "플러그인은 아래 명령으로, GUI 프로그램은 인스톨러로 업데이트하세요.",
         2 => "예시의 COM7과 status는 실제 포트와 제품 명령으로 바꾸세요.",
         3 => "전송 완료와 제품의 실행 성공을 구분하고, 실제 수신 내용을 확인하세요.",
@@ -91,43 +93,81 @@ public sealed class PluginGuideViewModel : ViewModelBase
         finally { if (ReferenceEquals(_discovery, request)) _discovery = null; }
     }
 
-    private async Task CheckPathAsync(string path)
+    private bool _canDescribe;
+    public bool CanDescribe { get => _canDescribe; private set => SetProperty(ref _canDescribe, value); }
+
+    public void CheckCompatibility()
+    {
+        if (!CanDescribe || !McpClientConfiguration.TryNormalizePath(ToolPath, out var path)) return;
+        _validation?.Cancel();
+        PathStatus = "CLI 기능 확인 중…";
+        OnPropertyChanged(nameof(PathStatus));
+        _ = CheckPathAsync(path, describe: true);
+    }
+
+    public void StopInspection()
+    {
+        _validation?.Cancel();
+        _discovery?.Cancel();
+    }
+    public void RefreshInspection() => Rebuild();
+
+    private async Task CheckPathAsync(string path, bool describe = false)
     {
         using var request = _validation = new CancellationTokenSource();
+        CanDescribe = false;
+        var valid = false;
         try
         {
             await Task.Delay(180, request.Token);
-            var exists = await _checks.RunAsync(() => File.Exists(path), request.Token);
-            if (request.IsCancellationRequested) return;
-            PathStatus = exists ? "실행 파일 확인됨 · 플러그인은 설치 위치를 자동으로 찾습니다. 경로를 입력해도 AI 설정은 변경하지 않습니다."
-                : "이 경로에 파일이 없습니다. 배포 폴더의 tools\\serialctl.exe 위치를 확인하세요.";
-            OnPropertyChanged(nameof(PathStatus));
+            var version = await _checks.RunAsync(() => SerialCtlInspection.Inspect(path), request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            valid = true;
+            var result = describe
+                ? await Task.Run(() => SerialCtlInspection.DescribeAsync(path, request.Token), request.Token)
+                : $"serialctl {version} · 실행 파일 확인됨 · 기능 호환성 미확인";
+            if (!request.IsCancellationRequested) PathStatus = result;
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex)
         {
             if (request.IsCancellationRequested) return;
-            RuntimeDiagnostics.RecordError("PluginGuide.CheckPath", ex);
-            PathStatus = "실행 파일 위치를 확인할 수 없습니다. 경로를 다시 확인하세요.";
-            OnPropertyChanged(nameof(PathStatus));
+            PathStatus = ex switch
+            {
+                FileNotFoundException => "파일이 없습니다. 설치 폴더의 tools\\serialctl.exe를 확인하세요.",
+                BadImageFormatException => "올바른 Windows 실행 파일이 아닙니다.",
+                TimeoutException or OperationCanceledException => "확인 시간이 초과되었습니다.",
+                InvalidDataException when !valid => ex.Message,
+                _ => "확인 실패 · 실행 권한과 describe 지원 여부를 확인하세요."
+            };
         }
-        finally { if (ReferenceEquals(_validation, request)) _validation = null; }
+        finally
+        {
+            if (ReferenceEquals(_validation, request))
+            {
+                _validation = null;
+                CanDescribe = valid;
+                OnPropertyChanged(nameof(PathStatus));
+            }
+        }
     }
 
     private void Rebuild()
     {
         _validation?.Cancel();
+        CanDescribe = false;
         var valid = McpClientConfiguration.TryNormalizePath(ToolPath, out var path);
         PathStatus = !valid ? "따옴표 없이 Windows .exe 절대 경로를 입력하세요. 플러그인 설치 안내는 계속 볼 수 있습니다."
             : "실행 파일 위치 확인 중…";
         if (valid) _ = CheckPathAsync(path);
         Sections = SelectedPageIndex switch
         {
+            4 => [],
             1 => Updates((PluginClient)SelectedClientIndex, valid ? path : null),
             2 => Examples(), 3 => Troubleshooting(valid ? path : null), _ => QuickStart((PluginClient)SelectedClientIndex, valid ? path : null)
         };
         ActionStatus = "";
-        foreach (var property in new[] { nameof(Sections), nameof(PageTitle), nameof(PageDescription), nameof(SetupVisibility), nameof(ToolPathVisibility), nameof(PluginIntroVisibility), nameof(PathStatus), nameof(SourceUri) })
+        foreach (var property in new[] { nameof(Sections), nameof(ControlVisibility), nameof(PageTitle), nameof(PageDescription), nameof(SetupVisibility), nameof(ToolPathVisibility), nameof(PluginIntroVisibility), nameof(PathStatus), nameof(SourceUri) })
             OnPropertyChanged(property);
     }
 

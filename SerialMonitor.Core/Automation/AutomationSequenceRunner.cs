@@ -7,7 +7,7 @@ namespace SerialMonitor.Core.Automation;
 // Sequence ownership spans preflight, every TX, RX persistence and offline
 // evidence evaluation. Only the explicit run cancellation (or GUI shutdown)
 // stops an accepted background run; a polling/starting client may disconnect.
-public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCaptureService captures) : IAsyncDisposable
+public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCaptureService captures, AutomationAccess? access = null) : IAsyncDisposable
 {
     private static readonly TimeSpan NotificationTimeout = TimeSpan.FromSeconds(2);
     private readonly object _gate = new();
@@ -94,6 +94,7 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
                 cancellationToken.ThrowIfCancellationRequested();
+                access?.Demand("sequence_start");
                 _jobs.Add(job.RunId, job);
                 _order.Enqueue(job.RunId);
                 _latest = job.RunId;
@@ -244,6 +245,7 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
                 lock (_gate) job.Error = BoundedError("Control release: " + ex.Message);
             }
             lock (_gate) { job.State = finalState; job.EndedAt = DateTimeOffset.UtcNow; }
+            access?.SequenceEnded(finalState);
         }
     }
 
@@ -306,6 +308,7 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
         var arguments = AutomationSendContext.Bind(StepArguments(step), job.Connection.SessionGeneration);
         token.ThrowIfCancellationRequested();
         EnsureConnection(job.Connection);
+        access?.Demand("sequence_start");
         var start = observer?.Arm(checks.ToArray()) ?? captures.SnapshotActiveAcceptedBytes();
         if (start < 0) throw new AutomationException("capture_unavailable", "The run RX subscription is unavailable.");
         var txProgress = Task.CompletedTask;

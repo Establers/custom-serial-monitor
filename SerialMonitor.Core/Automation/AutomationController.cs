@@ -17,17 +17,26 @@ public interface IAutomationDevice
     Task<object> InvokeAsync(string operation, JsonElement arguments, CancellationToken cancellationToken);
 }
 
-public sealed class AutomationController(IAutomationDevice device, RxCaptureService captures) : IAsyncDisposable
+public sealed class AutomationController(IAutomationDevice device, RxCaptureService captures, AutomationAccess? access = null) : IAsyncDisposable
 {
-    private readonly AutomationSequenceRunner _sequences = new(device, captures);
+    private readonly AutomationSequenceRunner _sequences = new(device, captures, access);
 
     public bool CancelActiveSequence() => _sequences.CancelActive();
     public ValueTask DisposeAsync() => _sequences.DisposeAsync();
 
     public async Task<AutomationResponse> HandleAsync(AutomationRequest request, CancellationToken cancellationToken)
     {
+        access?.Begin();
+        var response = await DispatchAsync(request, cancellationToken).ConfigureAwait(false);
+        access?.Complete(request.Operation, response);
+        return response;
+    }
+
+    private async Task<AutomationResponse> DispatchAsync(AutomationRequest request, CancellationToken cancellationToken)
+    {
         try
         {
+            access?.Demand(request.Operation);
             AutomationArguments.Validate(request.Operation, request.Arguments);
             object data;
             switch (request.Operation)
@@ -149,6 +158,7 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
         try
         {
             token.ThrowIfCancellationRequested();
+            access?.Demand(request.Operation);
             committed = await device.InvokeAsync(request.Operation, request.Arguments, token).ConfigureAwait(false);
         }
         catch (Exception ex) { failure = ex; }
@@ -213,8 +223,13 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
                 "Cp949" => Encoding.GetEncoding(949),
                 _ => Encoding.UTF8
             };
+            access?.Demand(request.Operation);
             var result = await captures.CaptureAsync(options, state.Port, encoding, () => device.Connection,
-                isSend ? async token => { await device.InvokeAsync("send", AutomationSendContext.Bind(args, state.SessionGeneration), token).ConfigureAwait(false); } : null,
+                isSend ? async token =>
+                {
+                    access?.Demand("send");
+                    await device.InvokeAsync("send", AutomationSendContext.Bind(args, state.SessionGeneration), token).ConfigureAwait(false);
+                } : null,
                 cancellationToken).ConfigureAwait(false);
             response = new CaptureResponse(result, null);
             CapturePage? page = null;

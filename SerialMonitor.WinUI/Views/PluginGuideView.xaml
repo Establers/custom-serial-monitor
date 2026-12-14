@@ -104,6 +104,57 @@
                     <TextBlock Text="{Binding PageDescription}" Style="{StaticResource GuideBody}" Margin="0,0,0,6"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
+                    <Button Visibility="{Binding PluginIntroVisibility}" Content="연결 상태와 외부 제어  →" Click="ShowControl_Click"
+                            FontSize="11" Margin="0,0,0,6" Padding="8,2" />
+                    <StackPanel Visibility="{Binding ControlVisibility}" Spacing="6">
+                        <Border Style="{StaticResource GuideCard}">
+                            <StackPanel Spacing="5">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                    <TextBlock Text="serialctl.exe 설치 경로" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Content="다시 찾기" Click="FindTool_Click" FontSize="11" Padding="8,2" />
+                                </Grid>
+                                <TextBox Text="{Binding ToolPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Padding="6,3"
+                                         AutomationProperties.Name="확인할 serialctl.exe 절대 경로" />
+                                <TextBlock Text="{Binding PathStatus}" Style="{StaticResource GuideBody}" AutomationProperties.LiveSetting="Polite" />
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                    <Button Content="기능 확인" Click="Describe_Click" IsEnabled="{Binding CanDescribe}" FontSize="11" Padding="8,2" />
+                                    <TextBlock Grid.Column="1" Text="위 파일을 describe --json으로 실행합니다. 신뢰하는 경로인지 확인하세요."
+                                               Style="{StaticResource GuideBody}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel x:Name="ControlPanel" Spacing="6">
+                            <Border Style="{StaticResource GuideCard}">
+                                <StackPanel Spacing="5">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                        <TextBlock Text="현재 GUI 인스턴스" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Content="ID 복사" Tag="{Binding InstanceId}" Click="CopySnippet_Click" FontSize="11" Padding="8,2" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding InstanceId}" Style="{StaticResource GuideBody}" FontFamily="Consolas" />
+                                    <TextBlock Text="{Binding Activity}" Style="{StaticResource GuideBody}" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource GuideCard}">
+                                <StackPanel Spacing="5">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                        <TextBlock Text="외부 제어 허용 범위" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <ComboBox Grid.Column="1" ItemsSource="{Binding Scopes}" SelectedIndex="{Binding ScopeIndex, Mode=TwoWay}"
+                                                  HorizontalAlignment="Stretch" IsEnabled="{Binding Ready}" FontSize="11"
+                                                  AutomationProperties.Name="외부 제어 허용 범위" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding Description}" Style="{StaticResource GuideBody}" />
+                                    <TextBlock Text="{Binding Notice}" Style="{StaticResource GuideBody}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource GuideCard}">
+                                <StackPanel Spacing="5">
+                                    <TextBlock Text="최근 자동화 요청 · 최대 30건" FontSize="11" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding History}" Style="{StaticResource GuideBody}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
                     <Border Style="{StaticResource GuideCard}" Margin="0,0,0,6" Visibility="{Binding SetupVisibility}">
                         <StackPanel Spacing="4">
                             <Grid RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">

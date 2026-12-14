@@ -22,12 +22,24 @@ public sealed partial class MainViewModel
     public string AutomationStatusText => _automationStatus;
     public Infrastructure.AsyncRelayCommand CancelAutomationCommand { get; private set; } = null!;
 
+    public PluginControlViewModel PluginControl { get; private set; } = null!;
+
+    internal void RefreshPluginControl() => PluginControl.Refresh(
+        _automationHost?.IsListening == true, IsAutomationBusy,
+        _automationSequenceRunId is null ? null : $"시퀀스 진행 중 · {CompletedSequenceSteps}/{_runningSequenceTotalSteps} 단계 완료");
+
     private void StartAutomation()
     {
-        CancelAutomationCommand = new Infrastructure.AsyncRelayCommand(() =>
+        void CancelActive()
         {
             _automationController?.CancelActiveSequence();
             _captures?.Cancel();
+        }
+
+        PluginControl = new(Services.AutomationScopeStore.Default, CancelActive);
+        CancelAutomationCommand = new Infrastructure.AsyncRelayCommand(() =>
+        {
+            CancelActive();
             return Task.CompletedTask;
         }, () => IsAutomationBusy);
         try
@@ -37,8 +49,12 @@ public sealed partial class MainViewModel
                 "SerialMonitor", "automation", "captures", instanceId));
             _serialService.CaptureBytesReceived += OnCaptureBytes;
             _serialService.StatusChanged += OnCaptureConnectionChanged;
-            _automationController = new AutomationController(new AutomationDeviceAdapter(this), _captures);
-            _automationHost = new AutomationPipeHost(instanceId, _automationController.HandleAsync, ex =>
+            var controller = _automationController = new AutomationController(new AutomationDeviceAdapter(this), _captures, PluginControl.Access);
+            _automationHost = new AutomationPipeHost(instanceId, async (request, token) =>
+            {
+                await PluginControl.Loaded.WaitAsync(token).ConfigureAwait(false);
+                return await controller.HandleAsync(request, token).ConfigureAwait(false);
+            }, ex =>
             {
                 RuntimeDiagnostics.RecordError("AutomationPipeHost", ex);
                 RunOnUiThread(() => SetAutomationStatus("AI/CLI error: " + ex.Message));
@@ -89,6 +105,7 @@ public sealed partial class MainViewModel
             _captures = null;
             await captures.DisposeAsync().ConfigureAwait(false);
         }
+        if (PluginControl is { } control) await control.PendingSave.ConfigureAwait(false);
     }
 
     private void OnCaptureBytes(long generation, ReceivedByteChunk chunk) =>
@@ -173,6 +190,9 @@ public sealed partial class MainViewModel
         cancellationToken.ThrowIfCancellationRequested();
         if (Volatile.Read(ref _shutdownStarted) != 0 && !cleanup)
             throw new AutomationException("shutting_down", "The GUI is shutting down.");
+        // Recheck after dispatcher waits, including each background sequence TX.
+        if (!cleanup && operation is not ("reserve" or "validate_send"))
+            PluginControl?.Access.Demand(operation);
         switch (operation)
         {
             case "status": return AutomationState();
