@@ -138,6 +138,8 @@ public sealed partial class ModbusRtuViewModel : ViewModelBase
         get => _selectedRow;
         set
         {
+            // A delayed selection may refer to the previous group, even at the same address.
+            if (value is not null && !Rows.Contains(value)) return;
             if (!SetProperty(ref _selectedRow, value)) return;
             if (_writeAdmitted) { _selectionChangedDuringWrite = true; NotifyWritePresentation(); return; }
             ClearWriteFeedback();
@@ -178,8 +180,8 @@ public sealed partial class ModbusRtuViewModel : ViewModelBase
         {
             // An explicit target edit must not carry a prior device's write
             // value into the new area. Timing/display edits keep the draft.
-            WriteAddressText = AddressText;
             WriteValuesText = "";
+            WriteAddressText = AddressText;
         }
         Status = T("Ready", "Ready to read");
         Statistics = "";
@@ -263,9 +265,7 @@ public sealed partial class ModbusRtuViewModel : ViewModelBase
         ScaleText = copy.Scale.ToString("G17", CultureInfo.CurrentCulture);
         SwapBytes = copy.SwapBytes;
         SwapWords = copy.SwapWords;
-        WriteAddressText = AddressText;
-        WriteValuesText = "";
-        SettingsChanged();
+        SettingsChanged(resetWriteDraft: true);
         Status = T("Ready", "Ready to read");
         try { copy.Validate(); }
         catch (ArgumentException) { Error = T("InvalidSettings", "Check ID 1–247, address 0–65535, quantity 1–125 registers / 1–2000 bits, address range, interval 100–60000 ms, timeout 100–10000 ms and a finite multiplier."); }
@@ -444,6 +444,7 @@ public sealed partial class ModbusRtuViewModel : ViewModelBase
 
     private void RebuildRows(ModbusMonitorSettings settings)
     {
+        // A repeat read rebuilds the table, but must not retarget a pending write.
         var width = settings.Function <= 2 || settings.ValueType is ModbusValueType.UInt16 or ModbusValueType.Int16 ? 1 : 2;
         Rows.Clear();
         SelectedRow = null;
@@ -467,7 +468,6 @@ public sealed partial class ModbusRtuViewModel : ViewModelBase
                 offset += count;
             }
         }
-        WriteAddressText = settings.Address.ToString(CultureInfo.InvariantCulture);
         OnPropertyChanged(nameof(EmptyVisibility));
     }
     private void PublishAvailability() { RefreshAvailability(); _stateChanged(); }

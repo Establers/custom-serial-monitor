@@ -200,6 +200,42 @@ public sealed class ProtocolInsightsTests
 
 public sealed partial class ModbusRtuMonitorServiceTests
 {
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task HighAddressesMatchTheRequestTableAndHistory(byte function)
+    {
+        var (serial, device) = Device();
+        device.OnSend = packet =>
+        {
+            device.Emit(ReadReply(packet, [232, 1, 2, 65535]));
+            return Task.CompletedTask;
+        };
+        await using var service = new ModbusRtuMonitorService(serial);
+        var model = new ModbusRtuViewModel(service, () => true, () => Task.CompletedTask, () => { });
+        model.ApplySettings(new()
+        {
+            UnitId = 247, Function = function, Address = 65532, Quantity = 4,
+            Items = [new() { Address = 65533, ValueType = ModbusValueType.UInt32 }]
+        });
+        await model.RunAsync(false);
+        Assert.Equal(new byte[] { 247, function, 0xFF, 0xFC, 0, 4 }, Assert.Single(device.Sent)[..6]);
+        Assert.Equal(new[] { "65532", "65533–65534", "65535" }, model.Rows.Select(row => row.AddressText));
+        Assert.Equal(new[] { "00E8", "0001 0002", "FFFF" }, model.Rows.Select(row => row.RawText));
+        Assert.Equal(new[] { "232", "65538", "65535" }, model.Rows.Select(row => row.ValueText));
+        foreach (var row in model.Rows)
+        {
+            model.SelectedRow = row;
+            var channel = model.SelectedChannel!;
+            Assert.Equal(247, channel.Request.UnitId);
+            Assert.Equal(function, channel.Request.Function);
+            Assert.Equal(row.Address, channel.Address);
+            Assert.Equal(row.Address.ToString(System.Globalization.CultureInfo.InvariantCulture), model.WriteAddressText);
+            Assert.Equal(double.Parse(row.ValueText, System.Globalization.CultureInfo.InvariantCulture),
+                Assert.Single(service.Telemetry.History(channel)).Value);
+        }
+    }
+
     [Fact]
     public async Task CompareOnlyWrittenAddressesAndKeepActualReadBackOnMismatch()
     {

@@ -1055,18 +1055,42 @@ public static partial class StartupHook
             Enum.Parse(FindType("SerialMonitor.Core.Protocols.ModbusFrameKind"), "Response"),
             Enum.Parse(FindType("SerialMonitor.Core.Protocols.ModbusCrcStatus"), "Valid"));
     }
+
+    private static void CheckRegisterColumns(object view, string name)
+    {
+        Case = name;
+        var column = FindType("Microsoft.UI.Xaml.Controls.Grid").GetMethod("GetColumn")!;
+        var grids = Tree(Field(view, "TableScroll")).Where(e => e.GetType().Name == "Grid" &&
+            ((IEnumerable)P(e, "ColumnDefinitions")!).Cast<object>().Count() == 6 && Visible(e)).ToArray();
+        double Left(object element) => ((Rect)Call(Call(element, "TransformToVisual", view)!,
+            "TransformBounds", new Rect(0, 0, N(element, "ActualWidth"), N(element, "ActualHeight")))!).Left;
+        double[] Starts(object grid, bool header)
+        {
+            var cells = ((IEnumerable)P(grid, "Children")!).Cast<object>()
+                .OrderBy(e => (int)column.Invoke(null, [e])!).ToArray();
+            var value = Tree(cells[2]).Where(e => e.GetType().Name == "TextBlock").ToArray();
+            cells[2] = header ? value.First() : value.Last();
+            return cells.Select(Left).ToArray();
+        }
+        if (grids.Length < 3) { Issue("Expected the register header and two rows."); return; }
+        var heading = Starts(grids[0], true);
+        var rows = grids.Skip(1).Take(2).Select(grid => Starts(grid, false)).ToArray();
+        foreach (var row in rows)
+            for (var i = 0; i < heading.Length; i++)
+                if (Math.Abs(row[i] - heading[i]) > 1)
+                    Issue($"Column {i}: header at {heading[i]:F1}, row at {row[i]:F1}.");
+        Results.Add(new { name, width = N(view, "ActualWidth"), height = N(view, "ActualHeight"), heading, rows });
+        Save();
+    }
+
     private static void PopulateRegisters(object monitor)
     {
         var settings = MonitorSettings();
-        var definitions = (IList)P(settings, "Items")!;
-        var values = Enumerable.Repeat(ushort.MaxValue, 80).ToArray();
-        var rows = P(monitor, "Rows")!;
-        for (var i = 0; i < values.Length; i++)
-        {
-            var row = New("SerialMonitor.WinUI.ViewModels.ModbusRegisterRow", 65400 + i, i, 1, 1, i < definitions.Count ? definitions[i] : null);
-            row.GetType().GetMethod("Update", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(row, [values, settings, true, DateTimeOffset.Now]);
-            Call(rows, "Add", row);
-        }
+        monitor.GetType().GetMethod("RebuildRows", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(monitor, [settings]);
+        var values = Enumerable.Repeat(ushort.MaxValue, (int)P(settings, "Quantity")!).ToArray();
+        var now = DateTimeOffset.Now;
+        foreach (var row in (IEnumerable)P(monitor, "Rows")!)
+            row.GetType().GetMethod("Update", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(row, [values, settings, true, now]);
         monitor.GetType().GetMethod("OnPropertyChanged", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(monitor, ["EmptyVisibility"]);
         monitor.GetType().GetMethod("OnPropertyChanged", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(monitor, ["RowsVisibility"]);
     }
@@ -1194,20 +1218,22 @@ public static partial class StartupHook
                     var settings = MonitorSettings();
                     monitor.GetType().GetField("_displaySettings", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(monitor, settings);
                     var source = monitor.GetType().GetProperty("Telemetry", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(monitor)!;
+                    var latest = Enumerable.Repeat(ushort.MaxValue, (int)P(settings, "Quantity")!).ToArray();
                     foreach (var value in new ushort[] { 213, 218, 216, 221, 222, 220, 226, 223, 228, 230, 229, 232 })
                     {
-                        var values = new ushort[80];
-                        values[0] = value;
-                        Call(source, "Record", 1L, 247, 10d + value % 5, settings, values);
+                        latest[0] = value;
+                        Call(source, "Record", 1L, P(settings, "UnitId")!, 10d + value % 5, settings, latest.ToArray());
                         await Task.Delay(20);
                     }
                     var selectedRow = P(monitor, "SelectedRow")!;
-                    var latest = Enumerable.Repeat(ushort.MaxValue, 80).ToArray();
-                    latest[0] = 232;
                     selectedRow.GetType().GetMethod("Update", BindingFlags.NonPublic | BindingFlags.Instance)!
                         .Invoke(selectedRow, [latest, settings, true, DateTimeOffset.Now]);
                     await Settle(monitorView);
                     await CaptureElement(P(monitorView, "Parent")!, "monitor" + suffix);
+                    CheckRegisterColumns(monitorView, "register-columns" + suffix);
+                    S(monitorView, "Width", 480d);
+                    await Settle(monitorView);
+                    CheckRegisterColumns(monitorView, "register-columns-narrow" + suffix);
                     await Dialog(New("SerialMonitor.WinUI.Views.ModbusHistoryDialog", monitor), "protocol-insights-trend" + suffix);
                     monitor.GetType().GetField("_displaySettings", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(monitor, null);
                     continue;

@@ -54,6 +54,41 @@ public sealed class ModbusItemViewModelTests
     }
 
     [Fact]
+    public async Task ReadingAgainKeepsTheDraftAtTheSelectedRegister()
+    {
+        var monitor = new Monitor { Values = [232, 65535] };
+        var model = Model(monitor);
+        model.ApplySettings(new() { Address = 65534, Quantity = 2 });
+        await model.RunAsync(false);
+        model.SelectedRow = model.Rows[1];
+        model.WriteValuesText = "7";
+        await model.RunAsync(false);
+        Assert.Equal("65535", model.WriteAddressText);
+        Assert.Equal("7", model.WriteValuesText);
+        Assert.Contains("01 06 FF FF 00 07", model.WritePreview);
+        Assert.Empty(monitor.Writes);
+    }
+
+    [Fact]
+    public async Task ChangingItemScaleCannotReinterpretAPendingWrite()
+    {
+        var monitor = new Monitor { Values = [3] };
+        var model = Model(monitor);
+        var item = new ModbusItemDefinition { Address = 10, Scale = .1, Access = ModbusItemAccess.ReadWrite };
+        model.ApplySettings(new() { Address = 10, Quantity = 1, Items = [item] });
+        await model.RunAsync(false);
+        model.SelectedRow = model.Rows[0];
+        model.WriteModeIndex = 1;
+        Assert.Contains("0x0003", model.WritePreview);
+        item.Scale = .01;
+        model.ApplyItemDefinitions([item]);
+        Assert.Null(model.SelectedRow);
+        Assert.Empty(model.WriteValuesText);
+        Assert.Empty(model.WritePreview);
+        Assert.Empty(monitor.Writes);
+    }
+
+    [Fact]
     public async Task ValueNamesEncodeDecodedKeysAndFloatWritesPreserveConfiguredWordOrder()
     {
         var monitor = new Monitor();

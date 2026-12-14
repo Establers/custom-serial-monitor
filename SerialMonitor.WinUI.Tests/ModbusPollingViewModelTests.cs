@@ -43,6 +43,36 @@ public sealed class ModbusPollingViewModelTests
     }
 
     [Fact]
+    public async Task LateSelectionFromAnotherDeviceCannotReplaceTheCurrentRegister()
+    {
+        var service = new GroupMonitor();
+        var model = Model(service);
+        var workspace = Workspace();
+        workspace.Groups[1].Settings.Address = 0;
+        model.ApplySavedPollingSettings(workspace);
+        var run = model.RunAsync(true);
+        try
+        {
+            model.Refresh();
+            var old = model.Rows[0];
+            model.SelectedRow = old;
+            Assert.Equal("101", model.WriteValuesText);
+            model.SelectedPollingGroup = model.PollingGroups[1];
+            var current = Assert.Single(model.Rows);
+            model.SelectedRow = current;
+            model.SelectedRow = old;
+            Assert.Same(current, model.SelectedRow);
+            Assert.Equal(2, model.SelectedChannel!.Request.UnitId);
+            Assert.Equal("202", model.WriteValuesText);
+        }
+        finally
+        {
+            await model.StopAsync();
+            await run;
+        }
+    }
+
+    [Fact]
     public async Task SameIdentityFromOldWorkspaceCannotPopulateANewTarget()
     {
         var service = new GroupMonitor();

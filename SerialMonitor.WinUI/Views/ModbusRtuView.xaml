@@ -305,16 +305,16 @@
             <Grid MinHeight="0" RowDefinitions="Auto,*">
                 <TextBlock Text="{Binding FirstReadHelp}" Visibility="{Binding FirstReadVisibility}" Margin="8,5"
                            Style="{StaticResource GuideBody}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <ScrollViewer Grid.Row="1" x:Name="TableScroll" Visibility="{Binding RowsVisibility}" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
-                    <Grid MinWidth="660" RowDefinitions="Auto,*" MinHeight="0">
+                <ScrollViewer Grid.Row="1" x:Name="TableScroll" SizeChanged="TableScroll_SizeChanged" Visibility="{Binding RowsVisibility}" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+                    <Grid x:Name="RegisterTable" MinWidth="660" RowDefinitions="Auto,*" MinHeight="0">
                         <Border Background="{ThemeResource InspectorHeaderBrush}" Padding="8,5,24,5">
                             <Grid ColumnDefinitions="90,*,1.4*,100,90,88" ColumnSpacing="8">
                                 <TextBlock Text="{Binding TableAddressLabel}" Style="{StaticResource Cell}" FontSize="11" />
                                 <TextBlock Grid.Column="3" Text="{Binding RawLabel}" Style="{StaticResource Cell}" FontSize="11" />
                                 <TextBlock Grid.Column="1" Text="{Binding TableNameLabel}" Style="{StaticResource Cell}" FontSize="11" />
-                                <Grid Grid.Column="2" ColumnDefinitions="*,Auto">
-                                    <TextBlock Text="{Binding ValueLabel}" Style="{StaticResource Cell}" FontSize="11" />
-                                    <Button Grid.Column="1" x:Uid="HistoryButton" Click="History_Click" Style="{StaticResource Action}" />
+                                <Grid Grid.Column="2" ColumnDefinitions="14,*,Auto" ColumnSpacing="4">
+                                    <TextBlock Grid.Column="1" Text="{Binding ValueLabel}" Style="{StaticResource Cell}" FontSize="11" />
+                                    <Button Grid.Column="2" x:Uid="HistoryButton" Click="History_Click" Style="{StaticResource Action}" />
                                 </Grid>
                                 <TextBlock Grid.Column="4" Text="{Binding StateLabel}" Style="{StaticResource Cell}" FontSize="11" />
                                 <TextBlock Grid.Column="5" Text="{Binding UpdatedLabel}" Style="{StaticResource Cell}" FontSize="11" />
@@ -327,7 +327,7 @@
                             <ListView.ItemContainerStyle>
                                 <Style TargetType="ListViewItem">
                                     <Setter Property="MinHeight" Value="28" />
-                                    <Setter Property="Padding" Value="8,3" />
+                                    <Setter Property="Padding" Value="8,3,24,3" />
                                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                                     <Setter Property="ContentTransitions"><Setter.Value><TransitionCollection /></Setter.Value></Setter>
                                 </Style>
@@ -338,7 +338,7 @@
                                         <TextBlock Text="{Binding AddressText}" Style="{StaticResource Cell}" FontFamily="Consolas" />
                                         <TextBlock Grid.Column="3" Text="{Binding RawText}" Style="{StaticResource Cell}" FontFamily="Consolas" ToolTipService.ToolTip="{Binding RawText}" />
                                         <TextBlock Grid.Column="1" Text="{Binding NameText}" Style="{StaticResource Cell}" ToolTipService.ToolTip="{Binding NameText}" />
-                                        <Grid Grid.Column="2" ColumnDefinitions="Auto,*" ColumnSpacing="4">
+                                        <Grid Grid.Column="2" ColumnDefinitions="14,*" ColumnSpacing="4">
                                             <TextBlock Text="{Binding ChangeText}" Style="{StaticResource Cell}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                             <TextBlock Grid.Column="1" Text="{Binding ValueText}" Style="{StaticResource Cell}" FontFamily="Consolas" ToolTipService.ToolTip="{Binding ValueText}" />
                                         </Grid>

@@ -18,6 +18,13 @@ public sealed partial class ModbusRtuView : UserControl
         Model?.Refresh();
     }
     private void View_SizeChanged(object sender, SizeChangedEventArgs args) => FitToolbar(args.NewSize.Width);
+    // The horizontal scroller measures its child with unbounded width. Give
+    // header and virtualized rows the same finite width even for long names.
+    private void TableScroll_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        RegisterTable.Width = Math.Max(RegisterTable.MinWidth, args.NewSize.Width);
+    }
+
     private void FitToolbar(double width)
     {
         if (width <= 0) return;

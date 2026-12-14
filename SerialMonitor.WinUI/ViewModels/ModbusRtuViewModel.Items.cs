@@ -75,7 +75,8 @@ public sealed partial class ModbusRtuViewModel
         settings.Validate();
         _itemDefinitions = CloneItemDefinitions(settings.Items);
         _lastPersistableSettings = settings.Clone();
-        SettingsChanged();
+        // A definition can change the scale or word order of the pending value.
+        SettingsChanged(resetWriteDraft: true);
     }
 
     public void ReportItemEditorError(string message) => Error = message;
