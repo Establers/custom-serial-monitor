@@ -390,9 +390,9 @@
             <Style x:Key="RuleHeaderTextStyle"
                    TargetType="TextBlock">
                 <Setter Property="FontSize"
-                        Value="10" />
+                        Value="11" />
                 <Setter Property="Opacity"
-                        Value="0.75" />
+                        Value="0.9" />
                 <Setter Property="VerticalAlignment"
                         Value="Center" />
                 <Setter Property="TextTrimming"
@@ -755,8 +755,8 @@
                  viewport width clips the trailing RX BUSY metrics in small windows. -->
             <Grid MinWidth="{Binding ViewportWidth, ElementName=ConnectionToolbarScrollViewer}"
                   ColumnSpacing="4"
-                  ColumnDefinitions="Auto,130,Auto,98,82,Auto,Auto">
-                <TextBlock Grid.Column="0"
+                  ColumnDefinitions="Auto,130,Auto,98,Auto,Auto,Auto">
+                <TextBlock x:Uid="LabelPort" Grid.Column="0"
                            Text="Port"
                            Style="{StaticResource CompactLabelTextStyle}" />
                 <ComboBox Grid.Column="1"
@@ -778,7 +778,7 @@
                           HorizontalAlignment="Stretch" />
 
                 <Button Grid.Column="4"
-                        Width="82"
+                        MinWidth="82"
                         Content="{Binding ConnectionButtonText}"
                         Click="ConnectionButton_Click"
                         IsEnabled="{Binding CanToggleConnection}" />
@@ -1399,7 +1399,7 @@
                           ColumnDefinitions="Auto,*,Auto,82,Auto,Auto">
                         <TextBlock Text="TX"
                                    Style="{StaticResource CompactSectionTitleTextStyle}" />
-                        <TextBox x:Name="CommandTextBox"
+                        <TextBox x:Uid="LabelCommand" x:Name="CommandTextBox"
                                  Grid.Column="1"
                                  Text="{Binding Commands.CurrentCommandText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                  PlaceholderText="Command"
@@ -1408,7 +1408,7 @@
                                  MinWidth="100"
                                  VerticalAlignment="Center"
                                  KeyDown="CommandTextBox_KeyDown" />
-                        <TextBlock Grid.Column="2"
+                        <TextBlock x:Uid="LabelEnding" Grid.Column="2"
                                    Text="Ending"
                                    Style="{StaticResource CompactLabelTextStyle}" />
                         <ComboBox Grid.Column="3"
@@ -1524,7 +1524,7 @@
                         Style="{StaticResource CompactSurfaceBorderStyle}">
                     <Grid ColumnSpacing="4"
                           ColumnDefinitions="Auto,Auto,Auto,*">
-                        <TextBlock Text="Quick CMD"
+                        <TextBlock x:Uid="LabelQuickCmd" Text="Quick CMD"
                                    FontWeight="Normal"
                                    Style="{StaticResource CompactSectionTitleTextStyle}" />
 
@@ -1747,8 +1747,8 @@
                                 <Grid>
                                     <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
                                                   VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-                                        <Grid MinWidth="840" RowDefinitions="Auto,*">
-                                            <Grid ColumnDefinitions="64,*,82,96,96,96,132,132" Padding="6,3">
+                                        <Grid MinWidth="750" RowDefinitions="Auto,*">
+                                            <Grid ColumnDefinitions="64,*,76,86,86,86,124,124" Padding="6,3">
                                                 <TextBlock x:Uid="EventStatsPort" Text="Port" Style="{StaticResource InspectorTableHeaderTextStyle}" />
                                                 <TextBlock Grid.Column="1" x:Uid="EventStatsRule" Text="Rule" Style="{StaticResource InspectorTableHeaderTextStyle}" />
                                                 <TextBlock Grid.Column="2" x:Uid="EventStatsCount" Text="Count" Style="{StaticResource InspectorTableHeaderTextStyle}" />
@@ -1762,7 +1762,7 @@
                                                       ItemContainerStyle="{StaticResource CompactListViewItemStyle}">
                                                 <ListView.ItemTemplate>
                                                     <DataTemplate>
-                                                        <Grid ColumnDefinitions="64,*,82,96,96,96,132,132" Padding="4,0">
+                                                        <Grid ColumnDefinitions="64,*,76,86,86,86,124,124" Padding="4,0">
                                                             <TextBlock Text="{Binding Port}" Margin="0,0,6,0" Style="{StaticResource CompactCellTextStyle}"
                                                                        infra:AppToolTipService.ToolTip="{Binding Port}" />
                                                             <TextBlock Grid.Column="1" Text="{Binding RuleName}" Margin="0,0,6,0" Style="{StaticResource CompactCellTextStyle}"
@@ -1888,163 +1888,170 @@
                               RowDefinitions="Auto,Auto,*">
                             <Border Grid.Row="0"
                                     Style="{StaticResource InspectorTabHeaderBorderStyle}">
-                                <ScrollViewer Style="{StaticResource CompactHorizontalToolbarScrollViewerStyle}">
-                                <Grid ColumnSpacing="4"
-                                      ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto">
-                                    <TextBlock Text="Sequence"
-                                               Style="{StaticResource InspectorSectionHeaderTextStyle}" />
-                                    <ComboBox Grid.Column="1"
-                                              MinWidth="118"
-                                              MaxWidth="170"
-                                              ItemsSource="{Binding CommandSequences}"
-                                              SelectedItem="{Binding SelectedCommandSequence, Mode=TwoWay}"
-                                              DisplayMemberPath="Name"
-                                              Style="{StaticResource CompactComboBoxStyle}"
-                                              infra:AppToolTipService.ToolTip="{Binding SequenceStatusText}" />
-                                    <TextBox x:Uid="StaticUi034" x:Name="SequenceRepeatCountTextBox"
-                                             Grid.Column="4"
-                                             Width="48"
-                                             MaxLength="4"
-                                             InputScope="Number"
-                                             Text="{Binding SelectedCommandSequence.RepeatCount, Mode=OneWay}"
-                                             Style="{StaticResource CompactTextBoxStyle}"
-                                             IsEnabled="{Binding CanEditSelectedCommandSequence}"
-                                             BeforeTextChanging="SequenceRepeatCountTextBox_BeforeTextChanging"
-                                             TextChanged="SequenceRepeatCountTextBox_TextChanged"
-                                             LostFocus="SequenceRepeatCountTextBox_LostFocus"
-                                             infra:AppToolTipService.ToolTip="Repeat the selected sequence 1 to 9,999 times" />
-                                    <TextBlock Grid.Column="5"
-                                               Text="times"
-                                               VerticalAlignment="Center"
-                                               Style="{StaticResource CompactCellTextStyle}" />
-                                    <Button x:Uid="SequenceManage" Grid.Column="2" Content="Sequence options"
-                                            Style="{StaticResource RuleActionButtonStyle}">
-                                        <Button.Flyout>
-                                            <MenuFlyout>
-                                                <MenuFlyoutItem x:Uid="SequenceAddMenu" Text="Add sequence…"
-                                                                Click="AddCommandSequence_Click"
-                                                                IsEnabled="{Binding CanEditCommandSequences}">
-                                                    <MenuFlyoutItem.Icon><SymbolIcon Symbol="Add" /></MenuFlyoutItem.Icon>
-                                                </MenuFlyoutItem>
-                                                <MenuFlyoutItem x:Uid="SequenceLoad" Text="Load JSON files…"
-                                                                Click="LoadCommandSequences_Click"
-                                                                IsEnabled="{Binding CanEditCommandSequences}"
-                                                                infra:AppToolTipService.ToolTip="Load one or more sequence JSON files (all must be valid)">
-                                                    <MenuFlyoutItem.Icon><SymbolIcon Symbol="OpenFile" /></MenuFlyoutItem.Icon>
-                                                </MenuFlyoutItem>
-                                                <MenuFlyoutSeparator />
-                                                <MenuFlyoutItem x:Uid="SequenceExport" Text="Export selected sequence…"
-                                                                Click="ExportCommandSequence_Click"
-                                                                IsEnabled="{Binding CanEditSelectedCommandSequence}"
-                                                                infra:AppToolTipService.ToolTip="Export selected sequence with an embedded authoring manual">
-                                                    <MenuFlyoutItem.Icon><SymbolIcon Symbol="Save" /></MenuFlyoutItem.Icon>
-                                                </MenuFlyoutItem>
-                                                <MenuFlyoutItem x:Uid="SequenceEditMenu" Text="Edit selected sequence…"
-                                                                IsEnabled="{Binding CanEditSelectedCommandSequence}"
-                                                                Click="EditCommandSequence_Click">
-                                                    <MenuFlyoutItem.Icon><SymbolIcon Symbol="Edit" /></MenuFlyoutItem.Icon>
-                                                </MenuFlyoutItem>
-                                                <MenuFlyoutItem x:Uid="SequenceDuplicateMenu" Text="Duplicate selected sequence"
-                                                                IsEnabled="{Binding CanEditSelectedCommandSequence}"
-                                                                Click="DuplicateCommandSequence_Click">
-                                                    <MenuFlyoutItem.Icon><SymbolIcon Symbol="Copy" /></MenuFlyoutItem.Icon>
-                                                </MenuFlyoutItem>
-                                                <MenuFlyoutSeparator />
-                                                <MenuFlyoutItem x:Uid="SequenceDeleteMenu" Text="Delete selected sequence…"
-                                                                IsEnabled="{Binding CanEditSelectedCommandSequence}"
-                                                                Click="DeleteCommandSequence_Click">
-                                                    <MenuFlyoutItem.Icon><SymbolIcon Symbol="Delete" /></MenuFlyoutItem.Icon>
-                                                </MenuFlyoutItem>
-                                                <MenuFlyoutSeparator />
-                                                <MenuFlyoutItem x:Uid="SequenceAiGuideMenu" Text="Create sequences with AI…"
-                                                                Click="ShowSequenceAiGuide_Click">
-                                                    <MenuFlyoutItem.Icon><SymbolIcon Symbol="Help" /></MenuFlyoutItem.Icon>
-                                                </MenuFlyoutItem>
-                                            </MenuFlyout>
-                                        </Button.Flyout>
-                                    </Button>
-                                    <Button Grid.Column="6"
-                                            Command="{Binding ToggleCommandSequenceCommand}"
-                                            Style="{StaticResource ToolbarIconButtonStyle}"
-                                            AutomationProperties.Name="{Binding SequenceRunButtonToolTip}"
-                                            infra:AppToolTipService.ToolTip="{Binding SequenceRunButtonToolTip}">
-                                        <FontIcon Glyph="{Binding SequenceRunButtonGlyph}" FontSize="14" />
-                                    </Button>
-                                    <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="4">
-                                    <Button x:Uid="SequenceStop"
-                                            Command="{Binding StopCommandSequenceCommand}"
-                                            Style="{StaticResource ToolbarIconButtonStyle}"
-                                            AutomationProperties.Name="Stop running sequence"
-                                            infra:AppToolTipService.ToolTip="Stop the running sequence, regardless of dropdown selection">
-                                        <FontIcon Glyph="&#xE71A;" FontSize="14" />
-                                    </Button>
-                                    <Button Content="실행 결과" Style="{StaticResource RuleActionButtonStyle}"
-                                            AutomationProperties.Name="시퀀스 실행 결과 열기" Click="OpenSequenceResults_Click" />
-                                    </StackPanel>
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="4"
+                                      SizeChanged="InspectorToolbar_SizeChanged">
+                                    <Grid ColumnSpacing="4"
+                                          ColumnDefinitions="Auto,Auto,Auto" HorizontalAlignment="Left">
+                                        <TextBlock x:Uid="LabelSequence" Text="Sequence"
+                                                   Style="{StaticResource InspectorSectionHeaderTextStyle}" />
+                                        <ComboBox Grid.Column="1"
+                                                  MinWidth="118"
+                                                  MaxWidth="152"
+                                                  HorizontalAlignment="Stretch"
+                                                  ItemsSource="{Binding CommandSequences}"
+                                                  SelectedItem="{Binding SelectedCommandSequence, Mode=TwoWay}"
+                                                  DisplayMemberPath="Name"
+                                                  Style="{StaticResource CompactComboBoxStyle}"
+                                                  infra:AppToolTipService.ToolTip="{Binding SequenceStatusText}" />
+                                        <Button x:Uid="SequenceManage" Grid.Column="2" Content="Sequence options"
+                                                Style="{StaticResource RuleActionButtonStyle}">
+                                            <Button.Flyout>
+                                                <MenuFlyout>
+                                                    <MenuFlyoutItem x:Uid="SequenceAddMenu" Text="Add sequence…"
+                                                                    Click="AddCommandSequence_Click"
+                                                                    IsEnabled="{Binding CanEditCommandSequences}">
+                                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="Add" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem x:Uid="SequenceLoad" Text="Load JSON files…"
+                                                                    Click="LoadCommandSequences_Click"
+                                                                    IsEnabled="{Binding CanEditCommandSequences}"
+                                                                    infra:AppToolTipService.ToolTip="Load one or more sequence JSON files (all must be valid)">
+                                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="OpenFile" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutSeparator />
+                                                    <MenuFlyoutItem x:Uid="SequenceExport" Text="Export selected sequence…"
+                                                                    Click="ExportCommandSequence_Click"
+                                                                    IsEnabled="{Binding CanEditSelectedCommandSequence}"
+                                                                    infra:AppToolTipService.ToolTip="Export selected sequence with an embedded authoring manual">
+                                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="Save" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem x:Uid="SequenceEditMenu" Text="Edit selected sequence…"
+                                                                    IsEnabled="{Binding CanEditSelectedCommandSequence}"
+                                                                    Click="EditCommandSequence_Click">
+                                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="Edit" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem x:Uid="SequenceDuplicateMenu" Text="Duplicate selected sequence"
+                                                                    IsEnabled="{Binding CanEditSelectedCommandSequence}"
+                                                                    Click="DuplicateCommandSequence_Click">
+                                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="Copy" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutSeparator />
+                                                    <MenuFlyoutItem x:Uid="SequenceDeleteMenu" Text="Delete selected sequence…"
+                                                                    IsEnabled="{Binding CanEditSelectedCommandSequence}"
+                                                                    Click="DeleteCommandSequence_Click">
+                                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="Delete" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutSeparator />
+                                                    <MenuFlyoutItem x:Uid="SequenceAiGuideMenu" Text="Create sequences with AI…"
+                                                                    Click="ShowSequenceAiGuide_Click">
+                                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="Help" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                </MenuFlyout>
+                                            </Button.Flyout>
+                                        </Button>
+                                    </Grid>
+                                    <Grid Grid.Column="1" ColumnSpacing="4" ColumnDefinitions="Auto,Auto,Auto,Auto" HorizontalAlignment="Right">
+                                        <TextBox x:Uid="StaticUi034" x:Name="SequenceRepeatCountTextBox"
+                                                 Grid.Column="0"
+                                                 Width="48"
+                                                 MaxLength="4"
+                                                 InputScope="Number"
+                                                 Text="{Binding SelectedCommandSequence.RepeatCount, Mode=OneWay}"
+                                                 Style="{StaticResource CompactTextBoxStyle}"
+                                                 IsEnabled="{Binding CanEditSelectedCommandSequence}"
+                                                 BeforeTextChanging="SequenceRepeatCountTextBox_BeforeTextChanging"
+                                                 TextChanged="SequenceRepeatCountTextBox_TextChanged"
+                                                 LostFocus="SequenceRepeatCountTextBox_LostFocus"
+                                                 infra:AppToolTipService.ToolTip="Repeat the selected sequence 1 to 9,999 times" />
+                                        <TextBlock x:Uid="LabelTimes" Grid.Column="1"
+                                                   Text="times"
+                                                   VerticalAlignment="Center"
+                                                   Style="{StaticResource CompactCellTextStyle}" />
+                                        <Button Grid.Column="2"
+                                                Command="{Binding ToggleCommandSequenceCommand}"
+                                                Style="{StaticResource ToolbarIconButtonStyle}"
+                                                AutomationProperties.Name="{Binding SequenceRunButtonToolTip}"
+                                                infra:AppToolTipService.ToolTip="{Binding SequenceRunButtonToolTip}">
+                                            <FontIcon Glyph="{Binding SequenceRunButtonGlyph}" FontSize="14" />
+                                        </Button>
+                                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4">
+                                        <Button x:Uid="SequenceStop"
+                                                Command="{Binding StopCommandSequenceCommand}"
+                                                Style="{StaticResource ToolbarIconButtonStyle}"
+                                                AutomationProperties.Name="Stop running sequence"
+                                                infra:AppToolTipService.ToolTip="Stop the running sequence, regardless of dropdown selection">
+                                            <FontIcon Glyph="&#xE71A;" FontSize="14" />
+                                        </Button>
+                                        <Button x:Uid="SequenceOpenResults" Content="Results" Style="{StaticResource RuleActionButtonStyle}"
+                                                AutomationProperties.Name="Open sequence results" Click="OpenSequenceResults_Click" />
+                                        </StackPanel>
+                                    </Grid>
                                 </Grid>
-                                </ScrollViewer>
                             </Border>
 
                             <Border Grid.Row="1"
                                     Style="{StaticResource InspectorTabHeaderBorderStyle}">
-                                <ScrollViewer Style="{StaticResource CompactHorizontalToolbarScrollViewerStyle}">
-                                <Grid ColumnSpacing="4"
-                                      ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
-                                    <TextBlock MinWidth="0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                                               Style="{StaticResource CompactCellTextStyle}">
-                                        <Run x:Name="SequenceStateText" Text="{Binding SequenceRuntimeStateText}"
-                                             FontWeight="SemiBold" Foreground="{ThemeResource FileLoggingDisabledTextBrush}" />
-                                        <Run Text=" | " />
-                                        <Run Text="{Binding SequenceTxActivityText}" />
-                                        <infra:AppToolTipService.ToolTip>
-                                            <ToolTip>
-                                                <TextBlock Text="{Binding SequenceTxActivityToolTip}"
-                                                           MaxWidth="520" TextWrapping="Wrap" />
-                                            </ToolTip>
-                                        </infra:AppToolTipService.ToolTip>
-                                    </TextBlock>
-                                    <TextBlock x:Uid="StaticUi041" Grid.Column="2"
-                                               Text="{Binding SelectedCommandSequenceStepCountText}"
-                                               FontFamily="Consolas"
-                                               Style="{StaticResource CompactCellTextStyle}"
-                                               infra:AppToolTipService.ToolTip="Selected sequence step count" />
-                                    <Button x:Uid="SequenceAddStep" Grid.Column="3"
-                                            Content="+ Step"
-                                            IsEnabled="{Binding CanEditSelectedCommandSequence}"
-                                            Style="{StaticResource RuleActionButtonStyle}"
-                                            infra:AppToolTipService.ToolTip="Add TX or RX Check step">
-                                        <Button.Flyout>
-                                            <MenuFlyout>
-                                                <MenuFlyoutItem Text="TX" Click="AddCommandSequenceStep_Click" />
-                                                <MenuFlyoutItem Text="RX Check" Click="AddCommandSequenceRxStep_Click" />
-                                            </MenuFlyout>
-                                        </Button.Flyout>
-                                    </Button>
-                                    <Button x:Uid="SequenceDuplicateStep" Grid.Column="4"
-                                            Content="Copy step"
-                                            IsEnabled="{Binding CanEditSelectedCommandSequenceStep}"
-                                            Style="{StaticResource RuleActionButtonStyle}"
-                                            Click="DuplicateCommandSequenceStep_Click"
-                                            AutomationProperties.Name="Duplicate selected sequence step"
-                                            infra:AppToolTipService.ToolTip="Duplicate the selected step directly below it" />
-                                    <Button x:Uid="StaticUi045" Grid.Column="6"
-                                            IsEnabled="{Binding CanEditSelectedCommandSequenceStep}"
-                                            Style="{StaticResource RuleActionButtonStyle}"
-                                            Click="MoveCommandSequenceStepUp_Click"
-                                            AutomationProperties.Name="Move step up"
-                                            infra:AppToolTipService.ToolTip="Move step up">
-                                        <FontIcon Glyph="&#xE74A;" FontSize="12" />
-                                    </Button>
-                                    <Button x:Uid="StaticUi046" Grid.Column="7"
-                                            IsEnabled="{Binding CanEditSelectedCommandSequenceStep}"
-                                            Style="{StaticResource RuleActionButtonStyle}"
-                                            Click="MoveCommandSequenceStepDown_Click"
-                                            AutomationProperties.Name="Move step down"
-                                            infra:AppToolTipService.ToolTip="Move step down">
-                                        <FontIcon Glyph="&#xE74B;" FontSize="12" />
-                                    </Button>
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="4"
+                                      SizeChanged="InspectorToolbar_SizeChanged">
+                                    <Grid ColumnSpacing="4"
+                                          ColumnDefinitions="*,Auto">
+                                        <TextBlock MinWidth="0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                   Style="{StaticResource CompactCellTextStyle}">
+                                            <Run x:Name="SequenceStateText" Text="{Binding SequenceRuntimeStateText}"
+                                                 FontWeight="SemiBold" Foreground="{ThemeResource FileLoggingDisabledTextBrush}" />
+                                            <Run Text=" | " />
+                                            <Run Text="{Binding SequenceTxActivityText}" />
+                                            <infra:AppToolTipService.ToolTip>
+                                                <ToolTip>
+                                                    <TextBlock Text="{Binding SequenceTxActivityToolTip}"
+                                                               MaxWidth="520" TextWrapping="Wrap" />
+                                                </ToolTip>
+                                            </infra:AppToolTipService.ToolTip>
+                                        </TextBlock>
+                                        <TextBlock x:Uid="StaticUi041" Grid.Column="1"
+                                                   Text="{Binding SelectedCommandSequenceStepCountText}"
+                                                   FontFamily="Consolas"
+                                                   Style="{StaticResource CompactCellTextStyle}"
+                                                   infra:AppToolTipService.ToolTip="Selected sequence step count" />
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                                        <Button x:Uid="SequenceAddStep"
+                                                Content="+ Step"
+                                                IsEnabled="{Binding CanEditSelectedCommandSequence}"
+                                                Style="{StaticResource RuleActionButtonStyle}"
+                                                infra:AppToolTipService.ToolTip="Add TX or RX Check step">
+                                            <Button.Flyout>
+                                                <MenuFlyout>
+                                                    <MenuFlyoutItem Text="TX" Click="AddCommandSequenceStep_Click" />
+                                                    <MenuFlyoutItem x:Uid="LabelRxCheck" Text="RX Check" Click="AddCommandSequenceRxStep_Click" />
+                                                </MenuFlyout>
+                                            </Button.Flyout>
+                                        </Button>
+                                        <Button x:Uid="SequenceDuplicateStep"
+                                                Content="Copy step"
+                                                IsEnabled="{Binding CanEditSelectedCommandSequenceStep}"
+                                                Style="{StaticResource RuleActionButtonStyle}"
+                                                Click="DuplicateCommandSequenceStep_Click"
+                                                AutomationProperties.Name="Duplicate selected sequence step"
+                                                infra:AppToolTipService.ToolTip="Duplicate the selected step directly below it" />
+                                        <Button x:Uid="StaticUi045"
+                                                IsEnabled="{Binding CanEditSelectedCommandSequenceStep}"
+                                                Style="{StaticResource RuleActionButtonStyle}"
+                                                Click="MoveCommandSequenceStepUp_Click"
+                                                AutomationProperties.Name="Move step up"
+                                                infra:AppToolTipService.ToolTip="Move step up">
+                                            <FontIcon Glyph="&#xE74A;" FontSize="12" />
+                                        </Button>
+                                        <Button x:Uid="StaticUi046"
+                                                IsEnabled="{Binding CanEditSelectedCommandSequenceStep}"
+                                                Style="{StaticResource RuleActionButtonStyle}"
+                                                Click="MoveCommandSequenceStepDown_Click"
+                                                AutomationProperties.Name="Move step down"
+                                                infra:AppToolTipService.ToolTip="Move step down">
+                                            <FontIcon Glyph="&#xE74B;" FontSize="12" />
+                                        </Button>
+                                    </StackPanel>
                                 </Grid>
-                                </ScrollViewer>
                             </Border>
 
                             <Border Grid.Row="2"
@@ -2062,7 +2069,7 @@
                                                    infra:AppToolTipService.ToolTip="Unchecked steps are skipped during execution" />
                                         <TextBlock Grid.Column="1" Text="#"
                                                    Style="{StaticResource InspectorTableHeaderTextStyle}" />
-                                        <TextBlock Grid.Column="2" Text="유형" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                        <TextBlock x:Uid="SequenceKind" Grid.Column="2" Text="Type" Style="{StaticResource InspectorTableHeaderTextStyle}" />
                                         <TextBlock x:Uid="SequenceCommandHeader" Grid.Column="3"
                                                    Text="Command"
                                                    Style="{StaticResource InspectorTableHeaderTextStyle}" />
@@ -2077,7 +2084,7 @@
                                                    Text="ms"
                                                    HorizontalAlignment="Right"
                                                    Style="{StaticResource InspectorTableHeaderTextStyle}" />
-                                        <TextBlock Grid.Column="7"
+                                        <TextBlock x:Uid="LabelActions" Grid.Column="7" HorizontalAlignment="Center"
                                                    Text="Actions"
                                                    Style="{StaticResource InspectorTableHeaderTextStyle}" />
                                     </Grid>
@@ -2182,7 +2189,7 @@
                                     Style="{StaticResource InspectorTabHeaderBorderStyle}">
                                 <Grid ColumnSpacing="8"
                                       ColumnDefinitions="Auto,Auto,Auto,Auto,*">
-                                    <TextBlock Text="Log Rules"
+                                    <TextBlock x:Uid="LabelLogRules" Text="Log Rules"
                                                Style="{StaticResource InspectorSectionHeaderTextStyle}" />
                                     <Button x:Uid="StaticUi056" x:Name="AddLogRuleButton" Grid.Column="1"
                                             Content="Add rule"
@@ -2217,7 +2224,7 @@
                                               HorizontalContentAlignment="Stretch"
                                               VerticalContentAlignment="Stretch"
                                               VerticalAlignment="Stretch">
-                                    <Grid MinWidth="806"
+                                    <Grid MinWidth="750"
                                           RowDefinitions="Auto,*"
                                           MinHeight="0">
                                         <Border Grid.Row="0"
@@ -2226,45 +2233,45 @@
                                                 Padding="2,0,0,1"
                                                 MinHeight="22">
                                             <Grid ColumnSpacing="2"
-                                                  MinWidth="786"
+                                                  MinWidth="730"
                                                   MinHeight="22"
-                                                  ColumnDefinitions="28,44,58,42,90,130,48,64,42,78,78,76">
-                                                <TextBlock Text="En"
+                                                  ColumnDefinitions="32,44,52,38,*,1.5*,52,56,54,68,74,80">
+                                                <TextBlock x:Uid="LabelEn" Text="En"
                                                            Style="{StaticResource RuleHeaderTextStyle}"
                                                            HorizontalAlignment="Center" />
-                                                <TextBlock Grid.Column="1"
+                                                <TextBlock x:Uid="LabelEvent" Grid.Column="1"
                                                            Text="Event"
                                                            Style="{StaticResource RuleHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="2"
+                                                <TextBlock x:Uid="LabelHighlight" Grid.Column="2"
                                                            Text="Highlight"
                                                            Style="{StaticResource RuleHeaderTextStyle}"
                                                            HorizontalAlignment="Center" />
-                                                <TextBlock Grid.Column="3"
+                                                <TextBlock x:Uid="LabelFilter" Grid.Column="3"
                                                            Text="Filter"
                                                            Style="{StaticResource RuleHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="4"
+                                                <TextBlock x:Uid="LabelName" Grid.Column="4"
                                                            Text="Name"
                                                            Style="{StaticResource RuleHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="5"
+                                                <TextBlock x:Uid="LabelKeyword" Grid.Column="5"
                                                            Text="Keyword"
                                                            Style="{StaticResource RuleHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="6"
+                                                <TextBlock x:Uid="LabelMode" Grid.Column="6"
                                                            Text="Mode"
                                                            Style="{StaticResource RuleHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="7"
+                                                <TextBlock x:Uid="LabelDirection" Grid.Column="7"
                                                            Text="Direction"
                                                            Style="{StaticResource RuleHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="8"
+                                                <TextBlock x:Uid="LabelCase" Grid.Column="8"
                                                            Text="Case"
                                                            Style="{StaticResource RuleHeaderTextStyle}"
                                                            HorizontalAlignment="Center" />
-                                                <TextBlock Grid.Column="9"
+                                                <TextBlock x:Uid="LabelColor" Grid.Column="9"
                                                            Text="Color"
                                                            Style="{StaticResource RuleHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="10"
+                                                <TextBlock x:Uid="LabelBackground" Grid.Column="10"
                                                            Text="Background"
                                                            Style="{StaticResource RuleHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="11"
+                                                <TextBlock x:Uid="LabelActions" Grid.Column="11"
                                                            Text="Actions"
                                                            Style="{StaticResource RuleHeaderTextStyle}" />
                                             </Grid>
@@ -2292,9 +2299,9 @@
                                                 <DataTemplate>
                                                     <Grid ColumnSpacing="2"
                                                           HorizontalAlignment="Stretch"
-                                                          MinWidth="786"
+                                                          MinWidth="730"
                                                           MinHeight="22"
-                                                          ColumnDefinitions="28,44,58,42,90,130,48,64,42,78,78,76">
+                                                          ColumnDefinitions="32,44,52,38,*,1.5*,52,56,54,68,74,80">
                                                         <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}"
                                                                   Style="{StaticResource RuleCheckBoxStyle}"
                                                                   Tag="Enabled"
@@ -2318,10 +2325,12 @@
                                                                   Click="LogRuleInlineClicked"
                                                                   infra:AppToolTipService.ToolTip="Filter: make this rule available in the Filter dropdown" />
                                                         <TextBlock Grid.Column="4"
-                                                                   Text="{Binding Name}"
+                                                                   infra:AppToolTipService.ToolTip="{Binding Name}"
+                                                               Text="{Binding Name}"
                                                                    Style="{StaticResource RuleCellTextStyle}" />
                                                         <TextBlock Grid.Column="5"
-                                                                   Text="{Binding Keyword}"
+                                                                   infra:AppToolTipService.ToolTip="{Binding Keyword}"
+                                                               Text="{Binding Keyword}"
                                                                    FontFamily="Consolas"
                                                                    Style="{StaticResource RuleCellTextStyle}" />
                                                         <TextBlock x:Uid="StaticUi071" Grid.Column="6"
@@ -2379,7 +2388,7 @@
                                                                         VerticalAlignment="Center" />
                                                                 <TextBlock Grid.Column="1"
                                                                            Text="{Binding BackgroundColor, TargetNullValue='(none)'}"
-                                                                           FontSize="10" TextTrimming="CharacterEllipsis"
+                                                                           FontSize="11" TextTrimming="CharacterEllipsis"
                                                                            VerticalAlignment="Center" />
                                                             </Grid>
                                                         </Button>
@@ -2415,10 +2424,8 @@
                                       HorizontalScrollMode="Enabled"
                                       HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollBarVisibility="Auto">
-                            <StackPanel Spacing="4"
-                                        MinWidth="344"
-                                        Width="{Binding ViewportWidth, ElementName=BridgeFormScrollViewer}"
-                                        Padding="4">
+                            <StackPanel Style="{StaticResource CompactInspectorFormStyle}"
+                                        Width="{Binding ViewportWidth, ElementName=BridgeFormScrollViewer}">
                                 <Border Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
@@ -2469,14 +2476,14 @@
                                                         Grid.ColumnSpan="2"
                                                         Orientation="Horizontal"
                                                         Spacing="4">
-                                                <Button Content="Start bridge"
+                                                <Button x:Uid="LabelStartBridge" Content="Start bridge"
                                                         Command="{Binding StartBridgeCommand}"
                                                         Style="{StaticResource AccentButtonStyle}"
                                                         MinHeight="24"
                                                         FontSize="12"
                                                         Height="24"
                                                         Padding="8,0" />
-                                                <Button Content="Stop bridge"
+                                                <Button x:Uid="LabelStopBridge" Content="Stop bridge"
                                                         Command="{Binding StopBridgeCommand}"
                                                         Style="{StaticResource FormActionButtonStyle}" />
                                             </StackPanel>
@@ -2591,17 +2598,15 @@
                                       HorizontalScrollMode="Enabled"
                                       HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollBarVisibility="Auto">
-                            <StackPanel Spacing="4"
-                                        MinWidth="344"
-                                        Width="{Binding ViewportWidth, ElementName=LogFormScrollViewer}"
-                                        Padding="4">
+                            <StackPanel Style="{StaticResource CompactInspectorFormStyle}"
+                                        Width="{Binding ViewportWidth, ElementName=LogFormScrollViewer}">
                                 <Border Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
                                         <TextBlock Text="Capture"
                                                    Style="{StaticResource FormCardTitleTextStyle}"
                                                    x:Uid="FormLogCapture" />
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
-                                            <TextBlock Text="Log save" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelLogSave" Text="Log save" Style="{StaticResource FormLabelTextStyle}" />
                                             <Button Grid.Column="1"
                                                     Command="{Binding ToggleFileLoggingCommand}"
                                                     AutomationProperties.Name="{Binding FileLoggingToggleText}"
@@ -2613,7 +2618,7 @@
                                             </Button>
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
-                                            <TextBlock Text="View pause" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelViewPause" Text="View pause" Style="{StaticResource FormLabelTextStyle}" />
                                             <CheckBox x:Uid="StaticUi106"
                                                       Grid.Column="1"
                                                       Content="Keep saving file log"
@@ -2625,7 +2630,8 @@
                                                       ContentTemplate="{StaticResource FormCheckBoxContentTemplate}"
                                                       Style="{StaticResource FormCheckBoxStyle}" />
                                         </Grid>
-                                        <ScrollViewer Style="{StaticResource CompactHorizontalToolbarScrollViewerStyle}">
+                                        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="4"
+                                          SizeChanged="InspectorToolbar_SizeChanged">
                                             <StackPanel Orientation="Horizontal" Spacing="4">
                                                 <Button x:Uid="SaveLogHistoryButton"
                                                         Content="Export logs..."
@@ -2638,7 +2644,9 @@
                                                         Command="{Binding OpenCurrentSerialLogCommand}"
                                                         Style="{StaticResource FormActionButtonStyle}"
                                                         infra:AppToolTipService.ToolTip="Open the active or most recently completed log file" />
-                                                <Button x:Uid="StaticUi100"
+                                                </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                            <Button x:Uid="StaticUi100"
                                                         Content="Open folder"
                                                         Command="{Binding OpenLogFolderCommand}"
                                                         Style="{StaticResource FormActionButtonStyle}"
@@ -2649,10 +2657,10 @@
                                                         Style="{StaticResource FormActionButtonStyle}"
                                                         infra:AppToolTipService.ToolTip="Copy the active or most recently completed log file path" />
                                             </StackPanel>
-                                        </ScrollViewer>
+                                        </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6"
                                               Visibility="{Binding LastLogFileActionStatus, Converter={StaticResource NonEmptyTextVisibility}}">
-                                            <TextBlock Text="Last action" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelLastAction" Text="Last action" Style="{StaticResource FormLabelTextStyle}" />
                                             <TextBlock Grid.Column="1"
                                                        Text="{Binding LastLogFileActionStatus}"
                                                        Style="{StaticResource FormValueTextStyle}"
@@ -2673,7 +2681,7 @@
                                                 <ColumnDefinition Width="96" />
                                                 <ColumnDefinition Width="*" MaxWidth="600" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Save dir" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelSaveDir" Text="Save dir" Style="{StaticResource FormLabelTextStyle}" />
                                             <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
                                                 <TextBox Text="{Binding LogSaveDirectory, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                                          Style="{StaticResource FormTextBoxStyle}"
@@ -2693,7 +2701,7 @@
                                                 <ColumnDefinition Width="96" />
                                                 <ColumnDefinition Width="*" MaxWidth="400" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Log file name" Style="{StaticResource FormLabelTextStyle}"
+                                            <TextBlock x:Uid="LabelLogFileName" Text="Log file name" Style="{StaticResource FormLabelTextStyle}"
                                                        infra:AppToolTipService.ToolTip="{Binding ConfiguredLogFileNameDisplayText}" />
                                             <TextBox x:Uid="StaticUi112" Grid.Column="1"
                                                      Text="{Binding LogFileName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -2713,7 +2721,7 @@
                                                        infra:AppToolTipService.ToolTip="An empty name creates yyyy-MM-dd_HHmmss_serial.log. The same file remains active until saving stops unless optional size rotation is enabled." />
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
-                                            <TextBlock Text="Size"
+                                            <TextBlock x:Uid="LabelSize" Text="Size"
                                                        Style="{StaticResource FormLabelTextStyle}"
                                                        VerticalAlignment="Top" />
                                             <Grid Grid.Column="1"
@@ -2730,7 +2738,7 @@
                                                            Text="MB"
                                                            VerticalAlignment="Center"
                                                            Style="{StaticResource FormValueTextStyle}" />
-                                                <CheckBox Grid.Row="1"
+                                                <CheckBox x:Uid="LabelSizeRotation" Grid.Row="1"
                                                           Grid.ColumnSpan="3"
                                                           Content="Size rotation"
                                                           IsChecked="{Binding SizeRotationEnabled, Mode=TwoWay}"
@@ -2755,21 +2763,23 @@
                                       HorizontalScrollMode="Enabled"
                                       HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollBarVisibility="Auto">
-                            <StackPanel Spacing="4"
-                                        MinWidth="344"
-                                        Width="{Binding ViewportWidth, ElementName=SettingsFormScrollViewer}"
-                                        Padding="4">
+                            <StackPanel Style="{StaticResource CompactInspectorFormStyle}"
+                                        Width="{Binding ViewportWidth, ElementName=SettingsFormScrollViewer}">
                                 <Border Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                            <TextBlock Text="Serial" Style="{StaticResource FormCardTitleTextStyle}" />
+                                            <TextBlock x:Uid="LabelSerial" Text="Serial" Style="{StaticResource FormCardTitleTextStyle}" />
                                             <TextBlock x:Uid="StaticUi126"
                                                        Text="Changes apply live"
                                                        Style="{StaticResource FormHintTextStyle}"
                                                        infra:AppToolTipService.ToolTip="Baud, data bits, parity, stop bits, handshake, manual DTR/RTS and RTS TX Toggle apply to the current connection when enabled. RX ending and encoding apply on the next connection. Terminal / HEX mode, HEX timeout, TX ending, automatic reconnect, and disconnect confirmation apply immediately."
                                                        Grid.Column="1" Visibility="{x:Bind _viewModel.IsConnected, Mode=OneWay}" />
                                         </Grid>
-                                        <Grid ColumnDefinitions="96,220" ColumnSpacing="6" HorizontalAlignment="Left">
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                            </Grid.ColumnDefinitions>
                                             <TextBlock Text="Baud" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox Grid.Column="1"
                                                       ItemsSource="{Binding BaudRates}"
@@ -2777,32 +2787,48 @@
                                                       IsEnabled="{Binding CanEditSerialParameters}"
                                                       Style="{StaticResource FormComboBoxStyle}" />
                                         </Grid>
-                                        <Grid ColumnDefinitions="96,220" ColumnSpacing="6" HorizontalAlignment="Left">
-                                            <TextBlock Text="Data bits" Style="{StaticResource FormLabelTextStyle}" />
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Uid="LabelDataBits" Text="Data bits" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox Grid.Column="1"
                                                       ItemsSource="{Binding DataBitOptions}"
                                                       SelectedItem="{Binding SelectedDataBits, Mode=TwoWay}"
                                                       IsEnabled="{Binding CanEditSerialParameters}"
                                                       Style="{StaticResource FormComboBoxStyle}" />
                                         </Grid>
-                                        <Grid ColumnDefinitions="96,220" ColumnSpacing="6" HorizontalAlignment="Left">
-                                            <TextBlock Text="Parity" Style="{StaticResource FormLabelTextStyle}" />
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Uid="LabelParity" Text="Parity" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox Grid.Column="1"
                                                       ItemsSource="{Binding ParityModes}"
                                                       SelectedItem="{Binding SelectedParity, Mode=TwoWay}"
                                                       IsEnabled="{Binding CanEditSerialParameters}"
                                                       Style="{StaticResource FormComboBoxStyle}" />
                                         </Grid>
-                                        <Grid ColumnDefinitions="96,220" ColumnSpacing="6" HorizontalAlignment="Left">
-                                            <TextBlock Text="Stop bits" Style="{StaticResource FormLabelTextStyle}" />
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Uid="LabelStopBits" Text="Stop bits" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox Grid.Column="1"
                                                       ItemsSource="{Binding StopBitsModes}"
                                                       SelectedItem="{Binding SelectedStopBits, Mode=TwoWay}"
                                                       IsEnabled="{Binding CanEditSerialParameters}"
                                                       Style="{StaticResource FormComboBoxStyle}" />
                                         </Grid>
-                                        <Grid ColumnDefinitions="96,220" ColumnSpacing="6" HorizontalAlignment="Left">
-                                            <TextBlock Text="Handshake" Style="{StaticResource FormLabelTextStyle}" />
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Uid="LabelHandshake" Text="Handshake" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox Grid.Column="1"
                                                       ItemsSource="{Binding HandshakeModes}"
                                                       SelectedItem="{Binding SelectedHandshake, Mode=TwoWay}"
@@ -2810,7 +2836,7 @@
                                                       Style="{StaticResource FormComboBoxStyle}" />
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
-                                            <TextBlock Text="Lines" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelLines" Text="Lines" Style="{StaticResource FormLabelTextStyle}" />
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
                                                 <CheckBox Content="{Binding DtrControlText}"
                                                           IsChecked="{Binding DtrControlChecked, Mode=TwoWay}"
@@ -2882,16 +2908,24 @@
                                         <TextBlock Text="Data and connection behavior"
                                                    Style="{StaticResource FormCardTitleTextStyle}"
                                                    x:Uid="FormSerialBehavior" />
-                                        <Grid ColumnDefinitions="96,220" ColumnSpacing="6" HorizontalAlignment="Left">
-                                            <TextBlock Text="RX ending" Style="{StaticResource FormLabelTextStyle}" />
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Uid="LabelRxEnding" Text="RX ending" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox Grid.Column="1"
                                                       ItemsSource="{Binding RxLineEndingModes}"
                                                       SelectedItem="{Binding SelectedRxLineEnding, Mode=TwoWay}"
                                                       IsEnabled="{Binding CanEditConnectionSettings}"
                                                       Style="{StaticResource FormComboBoxStyle}" />
                                         </Grid>
-                                        <Grid ColumnDefinitions="96,220" ColumnSpacing="6" HorizontalAlignment="Left">
-                                            <TextBlock Text="TX ending" Style="{StaticResource FormLabelTextStyle}" />
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Uid="LabelTxEnding" Text="TX ending" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox Grid.Column="1"
                                                       ItemsSource="{Binding TxLineEndingModes}"
                                                       SelectedItem="{Binding SelectedTxLineEnding, Mode=TwoWay}"
@@ -2899,8 +2933,12 @@
                                                       infra:AppToolTipService.ToolTip="{Binding TxLineEndingToolTip}"
                                                       Style="{StaticResource FormComboBoxStyle}" />
                                         </Grid>
-                                        <Grid ColumnDefinitions="96,220" ColumnSpacing="6" HorizontalAlignment="Left">
-                                            <TextBlock Text="Encoding" Style="{StaticResource FormLabelTextStyle}" />
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Uid="LabelEncoding" Text="Encoding" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox Grid.Column="1"
                                                       ItemsSource="{Binding RxEncodingModes}"
                                                       SelectedItem="{Binding SelectedRxEncoding, Mode=TwoWay}"
@@ -2912,7 +2950,7 @@
                                                 <ColumnDefinition Width="96" />
                                                 <ColumnDefinition Width="*" MaxWidth="220" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Mode" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelMode" Text="Mode" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox x:Uid="StaticUi139"
                                                       Grid.Column="1"
                                                       ItemsSource="{Binding RxDisplayModes}"
@@ -2923,11 +2961,11 @@
                                                       infra:AppToolTipService.ToolTip="Changes RX display and TX input together and clears visible logs and search results. Saved file logs are preserved; file logging continues. Terminal uses text; HEX displays and sends exact bytes." />
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
-                                            <TextBlock Text="HEX timeout" Style="{StaticResource FormLabelTextStyle}"
+                                            <TextBlock x:Uid="LabelHexTimeout" Text="HEX timeout" Style="{StaticResource FormLabelTextStyle}"
                                                        infra:AppToolTipService.ToolTip="{Binding HexFtdiHelpNoticeText}"
                                                        VerticalAlignment="Top" Margin="0,4,0,0" />
                                             <Grid Grid.Column="1"
-                                                  ColumnDefinitions="100,Auto,Auto,*"
+                                                  ColumnDefinitions="72,Auto,Auto,*"
                                                   RowDefinitions="Auto,Auto"
                                                   ColumnSpacing="6"
                                                   HorizontalAlignment="Stretch"
@@ -2940,7 +2978,7 @@
                                                          VerticalAlignment="Center"
                                                          KeyDown="HexGroupTimeoutTextBox_KeyDown"
                                                          infra:AppToolTipService.ToolTip="Automatic: 3.5 character times + 2 ms, minimum 4 ms. Choose a value above the longest observed gap inside one packet and below the shortest gap between packets. Apply with Enter or Set."
-                                                         Width="100" />
+                                                         Width="72" />
                                                 <TextBlock x:Uid="StaticUi143"
                                                            Grid.Column="1"
                                                            Text="ms"
@@ -2971,7 +3009,7 @@
                                             </Grid>
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
-                                            <TextBlock Text="Reconnect" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelReconnect" Text="Reconnect" Style="{StaticResource FormLabelTextStyle}" />
                                             <StackPanel Grid.Column="1" Spacing="3">
                                                 <CheckBox x:Uid="ReconnectOnLoss" Content="Retry on connection loss"
                                                           IsChecked="{Binding AutoReconnectEnabled, Mode=TwoWay}"
@@ -2987,7 +3025,7 @@
                                             </StackPanel>
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
-                                            <TextBlock Text="Disconnect" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelDisconnect" Text="Disconnect" Style="{StaticResource FormLabelTextStyle}" />
                                             <CheckBox x:Uid="StaticUi148"
                                                       Grid.Column="1"
                                                       Content="Confirm before disconnect"
@@ -3002,13 +3040,13 @@
                                 </Border>
                                 <Border Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
-                                        <TextBlock Text="Appearance" Style="{StaticResource FormCardTitleTextStyle}" />
+                                        <TextBlock x:Uid="LabelAppearance" Text="Appearance" Style="{StaticResource FormCardTitleTextStyle}" />
                                         <Grid ColumnSpacing="6">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="96" />
                                                 <ColumnDefinition Width="*" MaxWidth="220" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Theme" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelTheme" Text="Theme" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox Grid.Column="1"
                                                       ItemsSource="{Binding AppThemeOptions}"
                                                       SelectedItem="{Binding SelectedAppTheme, Mode=TwoWay}"
@@ -3020,7 +3058,7 @@
                                                 <ColumnDefinition Width="96" />
                                                 <ColumnDefinition Width="*" MaxWidth="220" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="xterm" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelXterm" Text="xterm" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox x:Uid="StaticUi152"
                                                       Grid.Column="1"
                                                       ItemsSource="{Binding XtermFontOptions}"
@@ -3033,7 +3071,7 @@
                                                 <ColumnDefinition Width="96" />
                                                 <ColumnDefinition Width="*" MaxWidth="220" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Size (px)" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelSizePx" Text="Size (px)" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox x:Uid="StaticUi155"
                                                       Grid.Column="1"
                                                       ItemsSource="{Binding XtermFontSizeOptions}"
@@ -3045,7 +3083,7 @@
                                 </Border>
                                 <Border Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
-                                        <TextBlock Text="UI / xterm" Style="{StaticResource FormCardTitleTextStyle}" />
+                                        <TextBlock x:Uid="LabelUiXterm" Text="UI / xterm" Style="{StaticResource FormCardTitleTextStyle}" />
                                         <Grid ColumnSpacing="6">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="96" />
@@ -3112,7 +3150,7 @@
                                                 <ColumnDefinition Width="96" />
                                                 <ColumnDefinition Width="*" MaxWidth="220" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Time format" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelTimeFormat" Text="Time format" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox x:Uid="StaticUi172"
                                                       Grid.Column="1"
                                                       ItemsSource="{Binding TimestampDisplayFormatOptions}"
@@ -3121,7 +3159,7 @@
                                                       infra:AppToolTipService.ToolTip="Timestamp format for the main xterm display. Saved log files keep the full yyyy-MM-dd HH:mm:ss.fff format." />
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
-                                            <TextBlock Text="Fun" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelFun" Text="Fun" Style="{StaticResource FormLabelTextStyle}" />
                                             <CheckBox x:Uid="StaticUi175"
                                                       Grid.Column="1"
                                                       Content="Cute background mode"
@@ -3154,7 +3192,7 @@
                                             </StackPanel>
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*,Auto,Auto" ColumnSpacing="6">
-                                            <TextBlock Text="Custom bg" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelCustomBg" Text="Custom bg" Style="{StaticResource FormLabelTextStyle}" />
                                             <TextBox x:Uid="StaticUi178"
                                                      Grid.Column="1"
                                                      Text="{Binding CuteBackgroundImagePath, Mode=OneWay}"
@@ -3243,31 +3281,31 @@
                                 <Border Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                            <TextBlock Text="Profile" Style="{StaticResource FormCardTitleTextStyle}" />
+                                            <TextBlock x:Uid="LabelProfile" Text="Profile" Style="{StaticResource FormCardTitleTextStyle}" />
                                             <TextBlock x:Uid="StaticUi186"
                                                        Text="Load/reset disabled while connected"
                                                        Style="{StaticResource FormHintTextStyle}"
                                                        Grid.Column="1" Visibility="{x:Bind _viewModel.IsConnected, Mode=OneWay}" />
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
-                                            <TextBlock Text="Actions" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelActions" Text="Actions" Style="{StaticResource FormLabelTextStyle}" />
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                                                <Button Content="Save"
+                                                <Button x:Uid="LabelSave" Content="Save"
                                                         Command="{Binding SaveProfileCommand}"
                                                         Style="{StaticResource FormActionButtonStyle}" />
-                                                <Button Content="Load"
+                                                <Button x:Uid="LabelLoad" Content="Load"
                                                         Command="{Binding LoadProfileCommand}"
                                                         Style="{StaticResource FormActionButtonStyle}" />
-                                                <Button Content="Reset"
+                                                <Button x:Uid="LabelReset" Content="Reset"
                                                         Command="{Binding ResetProfileCommand}"
                                                         Style="{StaticResource FormActionButtonStyle}" />
                                             </StackPanel>
                                         </Grid>
-                                        <TextBlock Text="{Binding ProfileResetNotice}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                        <TextBlock Text="{Binding ProfileResetNotice}" TextWrapping="Wrap" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" IsTextSelectionEnabled="True"
                                                    Visibility="{Binding ProfileResetNotice, Converter={StaticResource NonEmptyTextVisibility}}"
                                                    Style="{StaticResource FormHintTextStyle}" />
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
-                                            <TextBlock Text="Status" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelStatus" Text="Status" Style="{StaticResource FormLabelTextStyle}" />
                                             <TextBlock Grid.Column="1"
                                                        Text="{Binding ProfileStatusText}"
                                                        infra:AppToolTipService.ToolTip="{Binding CurrentProfilePath}"
@@ -3276,7 +3314,7 @@
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6"
                                               Visibility="{Binding LastSettingsChange, Converter={StaticResource NonEmptyTextVisibility}}">
-                                            <TextBlock Text="Last change" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelLastChange" Text="Last change" Style="{StaticResource FormLabelTextStyle}" />
                                             <TextBlock Grid.Column="1"
                                                        Text="{Binding LastSettingsChange}"
                                                        Style="{StaticResource FormValueTextStyle}"
@@ -3284,7 +3322,7 @@
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6"
                                               Visibility="{Binding LastSettingsApplyStatus, Converter={StaticResource NonEmptyTextVisibility}}">
-                                            <TextBlock Text="Apply" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelApply" Text="Apply" Style="{StaticResource FormLabelTextStyle}" />
                                             <TextBlock Grid.Column="1"
                                                        Text="{Binding LastSettingsApplyStatus}"
                                                        Style="{StaticResource FormValueTextStyle}"
@@ -3292,14 +3330,14 @@
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6"
                                               Visibility="{Binding SettingsPendingSummaryText, Converter={StaticResource NonEmptyTextVisibility}}">
-                                            <TextBlock Text="Pending" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelPending" Text="Pending" Style="{StaticResource FormLabelTextStyle}" />
                                             <TextBlock Grid.Column="1"
                                                        Text="{Binding SettingsPendingSummaryText}"
                                                        Style="{StaticResource FormHintTextStyle}" />
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6"
                                               Visibility="{Binding LastSettingsApplyError, Converter={StaticResource NonEmptyTextVisibility}}">
-                                            <TextBlock Text="Error" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock x:Uid="LabelError" Text="Error" Style="{StaticResource FormLabelTextStyle}" />
                                             <TextBlock Grid.Column="1"
                                                        Text="{Binding LastSettingsApplyError}" Foreground="{ThemeResource ErrorTextBrush}"
                                                        Style="{StaticResource FormValueTextStyle}" />
@@ -3317,7 +3355,7 @@
                         <ScrollViewer x:Name="TestFormScrollViewer" Padding="4" HorizontalScrollMode="Enabled"
                                       HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollBarVisibility="Auto">
-                            <StackPanel Spacing="4" MinWidth="440" Width="{Binding ViewportWidth, ElementName=TestFormScrollViewer}">
+                            <StackPanel Spacing="4" MinWidth="288" Width="{Binding ViewportWidth, ElementName=TestFormScrollViewer}">
                                 <Border Style="{StaticResource InspectorSectionBorderStyle}"
                                         Padding="4">
                                     <StackPanel Spacing="4">
@@ -3325,7 +3363,7 @@
                                                    infra:AppToolTipService.ToolTip="Mock stress settings apply to the mock generator without touching real serial settings." />
                                         <Grid ColumnDefinitions="112,*"
                                               ColumnSpacing="4">
-                                            <TextBlock Text="Test port"
+                                            <TextBlock x:Uid="LabelTestPort" Text="Test port"
                                                        Style="{StaticResource SettingLabelTextStyle}" />
                                             <CheckBox x:Uid="StaticUi208" Grid.Column="1"
                                                       Content="Show MOCK test port"
@@ -3334,7 +3372,7 @@
                                         </Grid>
                                         <Grid ColumnDefinitions="112,*"
                                               ColumnSpacing="4">
-                                            <TextBlock Text="Pattern"
+                                            <TextBlock x:Uid="LabelPattern" Text="Pattern"
                                                        Style="{StaticResource SettingLabelTextStyle}" />
                                             <ComboBox x:Uid="StaticUi211" Grid.Column="1"
                                                       ItemsSource="{Binding MockGeneratorPatternOptions}"
@@ -3344,7 +3382,7 @@
                                         </Grid>
                                         <Grid ColumnDefinitions="112,*"
                                               ColumnSpacing="4">
-                                            <TextBlock Text="Lines/sec"
+                                            <TextBlock x:Uid="LabelLinesSec" Text="Lines/sec"
                                                        Style="{StaticResource SettingLabelTextStyle}" />
                                             <ComboBox Grid.Column="1"
                                                       ItemsSource="{Binding MockStressLineRatePresets}"
@@ -3353,7 +3391,7 @@
                                         </Grid>
                                         <Grid ColumnDefinitions="112,*"
                                               ColumnSpacing="4">
-                                            <TextBlock Text="Burst"
+                                            <TextBlock x:Uid="LabelBurst" Text="Burst"
                                                        Style="{StaticResource SettingLabelTextStyle}" />
                                             <ComboBox Grid.Column="1"
                                                       ItemsSource="{Binding MockStressBurstSizePresets}"
@@ -3362,31 +3400,31 @@
                                         </Grid>
                                         <Grid ColumnDefinitions="112,*"
                                               ColumnSpacing="4">
-                                            <TextBlock Text="Inject"
+                                            <TextBlock x:Uid="LabelInject" Text="Inject"
                                                        Style="{StaticResource SettingLabelTextStyle}" />
                                             <StackPanel Grid.Column="1"
                                                         Orientation="Horizontal"
                                                         Spacing="4">
-                                                <CheckBox Content="Events"
+                                                <CheckBox x:Uid="LabelEvents" Content="Events"
                                                           IsChecked="{Binding IsMockStressEventInjectionEnabled, Mode=TwoWay}" />
-                                                <CheckBox Content="Bad bytes"
+                                                <CheckBox x:Uid="LabelBadBytes" Content="Bad bytes"
                                                           IsChecked="{Binding IsMockStressInvalidByteInjectionEnabled, Mode=TwoWay}" />
                                             </StackPanel>
                                         </Grid>
                                         <Grid ColumnDefinitions="112,*"
                                               ColumnSpacing="4">
-                                            <TextBlock Text="Stress"
+                                            <TextBlock x:Uid="LabelStress" Text="Stress"
                                                        Style="{StaticResource SettingLabelTextStyle}" />
                                             <StackPanel Grid.Column="1"
                                                         Orientation="Horizontal"
                                                         Spacing="4">
-                                                <Button Content="Start"
+                                                <Button x:Uid="LabelStart" Content="Start"
                                                         Command="{Binding StartMockStressCommand}"
                                                         Style="{StaticResource RuleActionButtonStyle}" />
-                                                <Button Content="Stop"
+                                                <Button x:Uid="LabelStop" Content="Stop"
                                                         Command="{Binding StopMockStressCommand}"
                                                         Style="{StaticResource RuleActionButtonStyle}" />
-                                                <Button Content="Reset"
+                                                <Button x:Uid="LabelReset" Content="Reset"
                                                         Command="{Binding ResetMockStressCountersCommand}"
                                                         Style="{StaticResource RuleActionButtonStyle}" />
                                                 <Button x:Uid="StaticUi225" Content="CRLF"
@@ -3397,7 +3435,7 @@
                                         </Grid>
                                         <Grid ColumnDefinitions="112,*"
                                               ColumnSpacing="4">
-                                            <TextBlock Text="Status"
+                                            <TextBlock x:Uid="LabelStatus" Text="Status"
                                                        Style="{StaticResource SettingLabelTextStyle}" />
                                             <TextBlock Grid.Column="1"
                                                        Text="{Binding MockStressStatusText}"

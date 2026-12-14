@@ -278,7 +278,7 @@ public sealed partial class ModbusRtuViewModel : ViewModelBase
         if (!CanRun()) { Error = T("Busy", "Connect the device and stop sequences, automation and the bridge before starting Modbus."); return; }
         ModbusMonitorSettings settings;
         try { settings = CreateSettingsSnapshot(); }
-        catch (ArgumentException ex) { Error = ex.Message; return; }
+        catch (ArgumentException ex) { Error = ModbusInputMessages.Describe(ex); return; }
         CaptureSelectedGroupDraft(strict: false);
         var singleGroupId = SelectedPollingGroup?.Id;
         PrepareSingleGroupOperation(singleGroupId);
@@ -348,7 +348,12 @@ public sealed partial class ModbusRtuViewModel : ViewModelBase
             settings = CreateSettingsSnapshot();
             (address, values) = BuildWriteValues(settings);
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { Error = ex.Message; RejectWriteFeedback(ex.Message); return; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            Error = ModbusInputMessages.Describe(ex);
+            RejectWriteFeedback(Error);
+            return;
+        }
         CaptureSelectedGroupDraft(strict: false);
         var groupId = SelectedPollingGroup?.Id;
         var groupWrite = _groupRunAdmitted;

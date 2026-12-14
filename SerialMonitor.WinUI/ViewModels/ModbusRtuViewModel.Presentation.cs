@@ -39,7 +39,7 @@ public sealed partial class ModbusRtuViewModel
     internal static string DescribeSnapshotError(SerialMonitor.WinUI.Services.ModbusMonitorSnapshot snapshot) =>
         snapshot.ReadRetryDelayMs > 0
             ? UiText.Format("ModbusMonitorReadRetry", "Read failed · Retry interval {0} ms (after receive recovery). {1}",
-                snapshot.ReadRetryDelayMs, snapshot.Error)
+                snapshot.ReadRetryDelayMs, DescribeCommunicationError(snapshot.Error ?? ""))
             : DescribeCommunicationError(snapshot.Error ?? "");
     internal static string DescribeCommunicationError(string error) => error switch
     {
@@ -49,7 +49,9 @@ public sealed partial class ModbusRtuViewModel
         "Modbus exception 0x04." => T("ExceptionDevice", "Modbus 04 · The device could not process the request. Check the device status."),
         "Modbus exception 0x06." => T("ExceptionBusy", "Modbus 06 · The device is busy processing another request."),
         "Modbus response timed out; reconnect before continuing." => T("ResponseTimeoutHelp", "No response within the timeout. Check the device ID and serial settings, then reconnect the port."),
-        "Modbus response CRC error; reconnect before continuing." => T("ResponseCrcHelp", "Response CRC check failed. Check the connection and serial settings, then reconnect the port."),
+        "Unexpected trailing Modbus data." or "Unexpected additional Modbus data." or "Multiple Modbus responses." =>
+            UiText.Get("ModbusExtraData", "Extra data followed the response. Check the protocol and other senders, then reconnect."),
+        "Modbus response CRC error." or "Modbus response CRC error; reconnect before continuing." => T("ResponseCrcHelp", "Response CRC check failed. Check the connection and serial settings, then reconnect the port."),
         "Unexpected Modbus response; reconnect before continuing." => T("ResponseMismatchHelp", "The response does not match the request. Check the device ID and other senders, then reconnect the port."),
         _ => error
     };

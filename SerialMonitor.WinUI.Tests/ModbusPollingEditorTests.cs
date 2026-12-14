@@ -86,6 +86,8 @@ public sealed class ModbusPollingEditorTests
         var editor = new ModbusPollingEditorViewModel(original) { UnitText = unit, AddressText = address, QuantityText = quantity };
         Assert.False(editor.TryApply(out _));
         Assert.NotEmpty(editor.Error);
+        Assert.DoesNotContain("Parameter", editor.Error);
+        Assert.Contains(unit == "1" ? "65535" : "247", editor.Error);
         Assert.Equal(address, editor.AddressText);
         Assert.Equal(10, editor.Groups[0].Group!.Settings.Address);
         Assert.Equal(10, original.Groups[0].Settings.Address);

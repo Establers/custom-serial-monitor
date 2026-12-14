@@ -1282,9 +1282,11 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public int SelectedCommandSequenceStepCount => SelectedCommandSequence?.Steps.Count ?? 0;
 
-    public string SelectedCommandSequenceStepCountText => SelectedCommandSequenceStepCount == 0
-        ? "No steps."
-        : $"{SelectedCommandSequenceEnabledStepCount:N0}/{SelectedCommandSequenceStepCount:N0} enabled";
+    public string SelectedCommandSequenceStepCountText => SelectedCommandSequence is null
+        ? UiText.Get("SequenceChoose", "Choose or add a sequence")
+        : SelectedCommandSequenceStepCount == 0
+            ? UiText.Get("StepsEmpty", "No steps.")
+            : UiText.Format("StepsEnabled", "{0:N0}/{1:N0} enabled", SelectedCommandSequenceEnabledStepCount, SelectedCommandSequenceStepCount);
 
     public string SelectedCommandSequenceName => SelectedCommandSequence?.Name ?? "(none)";
 
@@ -1373,10 +1375,10 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public int CommandSequenceCount => CommandSequences.Count;
 
-    public string SequenceRuntimeStateText => !IsSequenceRunning ? "Stopped" :
-        _sequenceCancellation?.IsCancellationRequested == true ? "Stopping" :
-        _sequenceExecutionControl?.IsPaused == true ? "Paused" :
-        _sequenceExecutionControl?.IsPauseRequested == true ? "Pausing" : "Running";
+    public string SequenceRuntimeStateText => !IsSequenceRunning ? UiText.Get("SequenceStopped", "Stopped") :
+        _sequenceCancellation?.IsCancellationRequested == true ? UiText.Get("SequenceStopping", "Stopping") :
+        _sequenceExecutionControl?.IsPaused == true ? UiText.Get("SequencePaused", "Paused") :
+        _sequenceExecutionControl?.IsPauseRequested == true ? UiText.Get("SequencePausing", "Pausing") : UiText.Get("SequenceRunning", "Running");
 
     public string SequenceCurrentStepDisplayText => IsSequenceRunning ? CurrentSequenceStepText : "(none)";
 
@@ -1536,8 +1538,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public string BridgeRouteText => $"{BridgeDevicePort} ↔ {BridgeVirtualPort}";
 
     public string BridgeStatusText => IsBridgeActive
-        ? $"Bidirectional raw-byte bridge active: {BridgeRouteText}"
-        : "Bridge is off. It starts only when you press Start bridge.";
+        ? UiText.Format("BridgeActive", "Bidirectional raw-byte bridge active: {0}", BridgeRouteText)
+        : UiText.Get("BridgeInactive", "Connect the device, select a different virtual port and start the bridge.");
 
     public long BridgeDeviceToVirtualByteCount => _bridgeService.DeviceToVirtualByteCount;
 
@@ -1653,12 +1655,11 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public long BridgeVisualLogDroppedCount => Interlocked.Read(ref _bridgeVisualLogDroppedCount);
 
-    public string BridgeVisualLogStatusText =>
-        $"Log input pending {_bridgeLogProcessor.PendingInputChunkCount:N0} / " +
-        $"input drops {_bridgeLogProcessor.DroppedInputChunkCount:N0} / " +
-        $"output drops {_bridgeLogProcessor.DroppedOutputLineCount:N0} / " +
-        $"decode errors {_bridgeLogProcessor.DecodeErrorCount:N0} / " +
-        $"UI pending {BridgeVisualLogPendingCount:N0} / UI drops {BridgeVisualLogDroppedCount:N0}";
+    public string BridgeVisualLogStatusText => UiText.Format("BridgeLogCounts",
+        "Log input pending {0:N0} / input drops {1:N0} / output drops {2:N0} / decode errors {3:N0} / UI pending {4:N0} / UI drops {5:N0}",
+        _bridgeLogProcessor.PendingInputChunkCount, _bridgeLogProcessor.DroppedInputChunkCount,
+        _bridgeLogProcessor.DroppedOutputLineCount, _bridgeLogProcessor.DecodeErrorCount,
+        BridgeVisualLogPendingCount, BridgeVisualLogDroppedCount);
 
     public bool IsRawBridgePriorityEnabled => _serialService.IsRawBridgePriorityEnabled;
 
@@ -1667,8 +1668,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public long BridgePriorityDroppedPipelineChunkCount => _serialService.BridgePriorityDroppedPipelineChunkCount;
 
     public string BridgePriorityPipelineStatusText => IsRawBridgePriorityEnabled
-        ? $"Raw bridge priority ON · parser/log drops {BridgePriorityDroppedPipelineChunkCount:N0} chunks / {BridgePriorityDroppedPipelineByteCount:N0} bytes"
-        : "Raw bridge priority OFF · normal lossless RX pipeline";
+        ? UiText.Format("BridgePriorityOn", "Raw bridge priority ON · parser/log drops {0:N0} chunks / {1:N0} bytes", BridgePriorityDroppedPipelineChunkCount, BridgePriorityDroppedPipelineByteCount)
+        : UiText.Get("BridgePriorityOff", "Raw bridge priority OFF · normal lossless RX pipeline");
 
     public string BridgeLastError => _bridgeLogProcessor.LastError ?? _bridgeService.LastError ?? string.Empty;
 
@@ -1954,18 +1955,18 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             if (!IsConnected)
             {
-                return $"Next: {HexGroupTimeoutMs:N0} ms";
+                return UiText.Format("HexTimeoutNext", "Next: {0:N0} ms", HexGroupTimeoutMs);
             }
 
             if (!IsHexRxViewSelected)
             {
-                return $"Saved: {HexGroupTimeoutMs:N0} ms";
+                return UiText.Format("HexTimeoutSaved", "Saved: {0:N0} ms", HexGroupTimeoutMs);
             }
 
             var fullyApplied = _logPipeline.HexGroupTimeoutMs == HexGroupTimeoutMs;
             return fullyApplied
-                ? $"Applied: {HexGroupTimeoutMs:N0} ms"
-                : $"Active: {_logPipeline.HexGroupTimeoutMs:N0} ms";
+                ? UiText.Format("HexTimeoutApplied", "Applied: {0:N0} ms", HexGroupTimeoutMs)
+                : UiText.Format("HexTimeoutActive", "Active: {0:N0} ms", _logPipeline.HexGroupTimeoutMs);
         }
     }
 
@@ -2670,6 +2671,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 OnPropertyChanged(nameof(CanConnect));
                 OnPropertyChanged(nameof(CanToggleConnection));
                 OnPropertyChanged(nameof(AutoReconnectStatusText));
+                OnPropertyChanged(nameof(ConnectionStateText));
                 OnPropertyChanged(nameof(CanChangeTerminalMode));
                 NotifyCommandStates();
             }
@@ -2725,7 +2727,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public string LastAutoReconnectError => _lastAutoReconnectError;
 
     public string AutoReconnectStatusText => IsAutoReconnectRunning
-        ? $"Attempt {AutoReconnectAttemptCount:N0} · next {_autoReconnectNextDelayText}"
+        ? UiText.Format("ReconnectWait", "Attempt {0:N0} · next {1}", AutoReconnectAttemptCount, _autoReconnectNextDelayText)
         : AutoReconnectEnabled
             ? "Ready after an unexpected disconnect"
             : "Off";
@@ -3122,16 +3124,16 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     }
 
     public string ConnectionButtonText => IsAutoReconnectRunning
-        ? "Cancel Reconnect"
+        ? UiText.Get("ActionCancelRetry", "Cancel Reconnect")
         : IsConnected
-            ? "Disconnect"
-            : "Connect";
+            ? UiText.Get("ActionDisconnect", "Disconnect")
+            : UiText.Get("ActionConnect", "Connect");
 
     public string PauseRenderingButtonText => IsViewPauseTransitioning
-        ? "Pausing View"
+        ? UiText.Get("ActionPausing", "Pausing View")
         : IsViewFullyPaused
-            ? "Resume Live"
-            : "Pause View";
+            ? UiText.Get("ActionResume", "Resume Live")
+            : UiText.Get("ActionPause", "Pause View");
 
     public string CompactPauseRenderingButtonText => IsLogRenderingPaused ? ">" : "||";
 
@@ -3142,12 +3144,12 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public string ResumeRenderingIconVisibility => IsLogRenderingPaused ? "Visible" : "Collapsed";
 
     public string PauseRenderingToolTip => IsViewPauseTransitioning
-        ? "Finishing display work accepted before the pause boundary. RX, file logging, and events continue."
+        ? UiText.Get("PausePendingHint", "Finishing display work accepted before the pause boundary. RX, file logging, and events continue.")
         : IsViewFullyPaused
-        ? "Resume live display. Data received while paused is not replayed in the view."
+        ? UiText.Get("ResumeViewHint", "Resume live display. Data received while paused is not replayed in the view.")
         : FileLoggingWhileViewPaused
-            ? "Freeze the current view. RX, parsing, events, and file logging continue; paused data is not replayed."
-            : "Freeze the current view. RX, parsing, and events continue; paused data is omitted from both the view and file log.";
+            ? UiText.Get("PauseKeepLogHint", "Freeze the current view. RX, parsing, events, and file logging continue; paused data is not replayed.")
+            : UiText.Get("PauseSkipLogHint", "Freeze the current view. RX, parsing, and events continue; paused data is omitted from both the view and file log.");
 
     public string RenderingPauseReason => IsViewPauseTransitioning
         ? "view pause drain"
@@ -3157,8 +3159,24 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             ? "xterm append backlog"
             : "none";
 
-    public string ConnectionStateText =>
-        $"{_serialService.ConnectionState}: {SelectedPort ?? "(no port selected)"} @ {SelectedBaudRate:N0} bps";
+    public string ConnectionStateText
+    {
+        get
+        {
+            if (IsAutoReconnectRunning) return $"{SelectedPort} · {AutoReconnectStatusText}";
+            if (string.IsNullOrWhiteSpace(SelectedPort)) return UiText.Get("PortSelectionHint", "Select a port to connect");
+            var state = _serialService.ConnectionState switch
+            {
+                SerialConnectionState.Connecting => UiText.Get("PortStateConnecting", "Connecting"),
+                SerialConnectionState.Connected => UiText.Get("PortStateConnected", "Connected"),
+                SerialConnectionState.Disconnecting => UiText.Get("PortStateDisconnecting", "Disconnecting"),
+                SerialConnectionState.Disconnected => UiText.Get("PortStateDisconnected", "Disconnected"),
+                SerialConnectionState.Faulted => UiText.Get("PortStateFaulted", "Faulted"),
+                var other => other.ToString()
+            };
+            return $"{state} · {SelectedPort} · {SelectedBaudRate:N0} bps";
+        }
+    }
 
     public bool IsSerialConnectionFaulted => Volatile.Read(ref _serialConnectionFaulted) != 0;
 
@@ -3610,7 +3628,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public string LastSearchError => _lastSearchError;
 
     public string SearchSummaryText => SearchMatchCount == 0
-        ? "0 matches"
+        ? UiText.Get("SearchZero", "0 matches")
         : $"{CurrentSearchMatchIndex:N0} / {SearchMatchCount:N0}";
 
     public string AppliedSearchCriteriaText => _activeSearchSnapshot is null
@@ -4000,9 +4018,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         get
         {
             var pending = new List<string>(3);
-            if (PendingReconnectRequiredSettingsCount > 0) pending.Add($"Reconnect {PendingReconnectRequiredSettingsCount:N0}");
-            if (PendingLogStartSettingsCount > 0) pending.Add($"Log start {PendingLogStartSettingsCount:N0}");
-            if (PendingRestartRequiredSettingsCount > 0) pending.Add($"Restart {PendingRestartRequiredSettingsCount:N0}");
+            if (PendingReconnectRequiredSettingsCount > 0) pending.Add(UiText.Format("PendingReconnect", "Reconnect {0:N0}", PendingReconnectRequiredSettingsCount));
+            if (PendingLogStartSettingsCount > 0) pending.Add(UiText.Format("PendingLogStart", "Log start {0:N0}", PendingLogStartSettingsCount));
+            if (PendingRestartRequiredSettingsCount > 0) pending.Add(UiText.Format("PendingRestart", "Restart {0:N0}", PendingRestartRequiredSettingsCount));
             return string.Join(" · ", pending);
         }
     }
@@ -4963,8 +4981,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             await _profileReset.LoadAsync(_profileService, CurrentProfilePath, ApplyProfile, CancellationToken.None);
             OnPropertyChanged(nameof(ProfileResetNotice));
             RecordSettingsApplyStatus(
-                "Profile load",
-                "Profile loaded. Immediate settings applied; reconnect-only settings apply on next connect.");
+                UiText.Get("LoadSettingsTitle", "Profile load"),
+                UiText.Get("LoadSettingsHint", "Profile loaded. Immediate settings applied; reconnect-only settings apply on next connect."));
             RefreshProfileProperties();
             SetStatus(ProfileStatusText);
             SetFooter(CreateFooterStatus());
@@ -4996,7 +5014,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             if (IsShuttingDown) return;
             OnPropertyChanged(nameof(ProfileResetNotice));
             ApplyProfile(_profileService.CreateDefaultProfile());
-            RecordSettingsApplyStatus("Reset to defaults", ProfileResetNotice);
+            RecordSettingsApplyStatus(UiText.Get("ResetPreview", "Preview defaults"),
+                UiText.Get("ResetUnsaved", "Pending save"));
             RefreshProfileProperties();
             SetStatus(ProfileResetNotice);
             SetFooter(CreateFooterStatus());
@@ -7273,6 +7292,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         OnPropertyChanged(nameof(AutoReconnectFailureCount));
         OnPropertyChanged(nameof(LastAutoReconnectError));
         OnPropertyChanged(nameof(AutoReconnectStatusText));
+        OnPropertyChanged(nameof(ConnectionStateText));
         OnPropertyChanged(nameof(ConnectionButtonText));
         OnPropertyChanged(nameof(CanEditConnectionSettings));
         OnPropertyChanged(nameof(CanConnect));
@@ -11794,30 +11814,30 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 _pendingReconnectSettings.Remove(safeName);
                 _pendingRestartSettings.Remove(safeName);
                 _pendingLogStartSettings.Remove(safeName);
-                _lastSettingsApplyStatus = $"{safeName}: applied immediately.";
+                _lastSettingsApplyStatus = UiText.Format("ApplySettingNow", "{0}: applied immediately.", safeName);
                 break;
             case SettingsApplyBehavior.ReconnectRequired:
                 _pendingReconnectSettings.Add(safeName);
                 _pendingRestartSettings.Remove(safeName);
                 _pendingLogStartSettings.Remove(safeName);
-                _lastSettingsApplyStatus = $"{safeName}: saved. Reconnect required.";
+                _lastSettingsApplyStatus = UiText.Format("ApplySettingReconnect", "{0}: saved. Reconnect required.", safeName);
                 break;
             case SettingsApplyBehavior.NextLogStart:
                 _pendingReconnectSettings.Remove(safeName);
                 _pendingRestartSettings.Remove(safeName);
                 _pendingLogStartSettings.Add(safeName);
-                _lastSettingsApplyStatus = $"{safeName}: saved. Applies when logging next starts.";
+                _lastSettingsApplyStatus = UiText.Format("ApplySettingLog", "{0}: saved. Applies when logging next starts.", safeName);
                 break;
             case SettingsApplyBehavior.NextSession:
                 _pendingRestartSettings.Add(safeName);
-                _lastSettingsApplyStatus = $"{safeName}: saved. Applies on next start.";
+                _lastSettingsApplyStatus = UiText.Format("ApplySettingStart", "{0}: saved. Applies on next start.", safeName);
                 break;
             case SettingsApplyBehavior.ProfileOnly:
                 _pendingRestartSettings.Add(safeName);
-                _lastSettingsApplyStatus = $"{safeName}: profile value changed. Not live-applied.";
+                _lastSettingsApplyStatus = UiText.Format("ApplySettingProfile", "{0}: profile value changed. Not live-applied.", safeName);
                 break;
             default:
-                _lastSettingsApplyStatus = $"{safeName}: saved.";
+                _lastSettingsApplyStatus = UiText.Format("ApplySettingSaved", "{0}: saved.", safeName);
                 break;
         }
 

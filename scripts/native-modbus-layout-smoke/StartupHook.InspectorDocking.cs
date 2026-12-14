@@ -95,6 +95,11 @@ public static partial class StartupHook
                 var selected = P(tabs, "SelectedItem");
                 dock.Invoke(window, [Enum.Parse(dock.GetParameters()[0].ParameterType, position)]);
                 await Settle(workspace);
+                if (position != "Bottom")
+                {
+                    resize.Invoke(window, [position == "Right" ? 320d : 400d]);
+                    await Settle(workspace);
+                }
                 if (!ReferenceEquals(P(tabs, "SelectedItem"), selected)) Issue("Docking changed the selected tab.");
                 if (!ReferenceEquals(webView, Field(window, "XtermLogWebView")) || !ReferenceEquals(model, Field(window, "_viewModel")))
                     Issue("Docking recreated the terminal or model.");
@@ -131,14 +136,22 @@ public static partial class StartupHook
                     if (P(contents[i]!, "Name") is "SettingsFormScrollViewer" or "LogFormScrollViewer" or "BridgeFormScrollViewer")
                     {
                         var form = contents[i]!;
-                        if (N(form, "ViewportWidth") >= 344 && N(form, "ScrollableWidth") > 1)
+                        if (N(form, "ScrollableWidth") > 1)
                             Issue($"{P(form, "Name")} requires horizontal scrolling above the compact minimum width.");
-                        if (ReferenceEquals(form, Field(window, "LogFormScrollViewer")) && N(form, "ViewportWidth") >= 344)
+                        if (ReferenceEquals(form, Field(window, "LogFormScrollViewer")))
                         {
                             var browse = Field(window, "BrowseLogFolderButton");
                             if (!Visible(browse) || Bounds(browse).Right > Bounds(form).Right + 1)
                                 Issue("Log folder picker is outside the form after resizing.");
                         }
+                    }
+                    if (Tree(contents[i]!).Contains(Field(window, "SequenceRepeatCountTextBox")))
+                    {
+                        var actions = Tree(contents[i]!).Where(e => Visible(e) &&
+                            (ReferenceEquals(P(e, "Command"), P(model, "ToggleCommandSequenceCommand")) ||
+                             ReferenceEquals(P(e, "Command"), P(model, "StopCommandSequenceCommand")))).ToArray();
+                        if (actions.Length != 2 || actions.Any(e => Bounds(e).Right > panelBounds.Right + 1))
+                            Issue("Sequence run and stop must be visible without horizontal scrolling.");
                     }
                     if (ReferenceEquals(contents[i], Field(window, "SettingsFormScrollViewer")))
                     {

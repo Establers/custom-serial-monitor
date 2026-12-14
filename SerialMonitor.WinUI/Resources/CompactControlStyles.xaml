@@ -8,6 +8,13 @@
 
     <x:Double x:Key="CompactCheckBoxSpacing">4</x:Double>
 
+    <!-- Preserve a horizontal fallback below the smallest supported side dock. -->
+    <Style x:Key="CompactInspectorFormStyle" TargetType="StackPanel">
+        <Setter Property="MinWidth" Value="288" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="Spacing" Value="4" />
+    </Style>
+
     <Style x:Key="CompactHorizontalToolbarScrollViewerStyle" TargetType="ScrollViewer">
         <Setter Property="infra:HorizontalScrollInset.Enabled" Value="True" />
         <Setter Property="HorizontalScrollMode" Value="Enabled" />

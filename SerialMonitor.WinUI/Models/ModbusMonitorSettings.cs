@@ -1,5 +1,6 @@
 using SerialMonitor.Core.Modbus;
 using SerialMonitor.Core.Protocols;
+using SerialMonitor.WinUI.Infrastructure;
 
 namespace SerialMonitor.WinUI.Models;
 
@@ -55,9 +56,9 @@ public sealed class ModbusMonitorSettings
     public void ValidateWrite(int address, int count)
     {
         Validate();
-        if (Function is not (1 or 3)) throw new InvalidOperationException("This area is read-only.");
+        if (Function is not (1 or 3)) throw new InvalidOperationException(UiText.Get("ModbusWriteErrorArea", "This area is read-only."));
         if (count <= 0 || address < Address || (long)address + count > (long)Address + Quantity)
-            throw new ArgumentOutOfRangeException(nameof(address), "The write must stay inside the monitored area.");
+            throw new ArgumentOutOfRangeException(nameof(address), UiText.Get("ModbusWriteErrorBounds", "The write must stay inside the monitored area."));
 
         var end = (long)address + count;
         foreach (var item in Items)
@@ -65,9 +66,9 @@ public sealed class ModbusMonitorSettings
             var itemEnd = (long)item.Address + item.RegisterCount;
             if (end <= item.Address || address >= itemEnd) continue;
             if (item.Access != ModbusItemAccess.ReadWrite)
-                throw new InvalidOperationException("The write overlaps a read-only item.");
+                throw new InvalidOperationException(UiText.Get("ModbusWriteErrorOverlap", "The write overlaps a read-only item."));
             if (address > item.Address || end < itemEnd)
-                throw new ArgumentException("A write must include every register of a multi-register item.", nameof(count));
+                throw new ArgumentException(UiText.Get("ModbusWriteErrorIncomplete", "A write must include every register of a multi-register item."), nameof(count));
         }
     }
 

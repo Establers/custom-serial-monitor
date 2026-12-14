@@ -11,6 +11,10 @@ public sealed class ModbusReadWorkflowTests
     [InlineData("Modbus exception 0x02.", "address")]
     [InlineData("Modbus response timed out; reconnect before continuing.", "reconnect")]
     [InlineData("Modbus response CRC error; reconnect before continuing.", "CRC")]
+    [InlineData("Modbus response CRC error.", "CRC")]
+    [InlineData("Unexpected trailing Modbus data.", "reconnect")]
+    [InlineData("Unexpected additional Modbus data.", "reconnect")]
+    [InlineData("Multiple Modbus responses.", "reconnect")]
     public void KnownCommunicationFailuresExplainTheNextCheck(string raw, string expected)
     {
         var help = ModbusRtuViewModel.DescribeCommunicationError(raw);

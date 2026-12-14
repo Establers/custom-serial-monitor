@@ -323,7 +323,7 @@ public sealed class ProfileService : IProfileService
             {
                 await SaveCoreAsync(path, defaultProfile, cancellationToken, fileLeaseHeld: true);
                 LastError = null;
-                LastStatus = $"Default profile created: {path}";
+                LastStatus = UiText.Format("ProfileStatusCreated", "Default profile created: {0}", Path.GetFileName(path));
                 RecordLoadSuccess(defaultProfile);
                 return defaultProfile;
             }
@@ -403,7 +403,7 @@ public sealed class ProfileService : IProfileService
             }
 
             LastError = null;
-            LastStatus = $"Profile loaded: {path}";
+            LastStatus = UiText.Format("ProfileStatusLoaded", "Profile loaded: {0}", Path.GetFileName(path));
             RecordLoadSuccess(normalized);
             return normalized;
         }
@@ -545,7 +545,7 @@ public sealed class ProfileService : IProfileService
             _historyBaselines[path] = localHistories;
             _failedLoadDiskHashes.Remove(path);
             LastError = null;
-            LastStatus = $"Profile saved: {path}";
+            LastStatus = UiText.Format("ProfileStatusSaved", "Profile saved: {0}", Path.GetFileName(path));
             Interlocked.Increment(ref _saveCount);
             _lastSaveTime = DateTimeOffset.Now;
             _lastSchemaVersion = normalized.ProfileSchemaVersion;

@@ -60,7 +60,7 @@ public sealed partial class ModbusRtuViewModel
                 var preview = UiText.Format("ModbusMonitorWritePreview", "Wire words: {0}", words);
                 return preview + "\nHEX: " + string.Join(" ", packet.Select(value => value.ToString("X2", CultureInfo.InvariantCulture)));
             }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return ex.Message; }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return ModbusInputMessages.Describe(ex); }
         }
     }
 
@@ -93,16 +93,28 @@ public sealed partial class ModbusRtuViewModel
     private (int Address, ushort[] Values) BuildWriteValues(ModbusMonitorSettings settings)
     {
         if (!TryNumber(WriteAddressText, out var address)) throw new ArgumentException(T("InvalidWriteAddress", "Enter a complete write address (base 0)."));
-        if (WriteValuesText.Length > 16000) throw new ArgumentException(T("InvalidWriteValues", "Enter raw values separated by spaces or commas. Check the quantity and numeric range."));
         ushort[] values;
         if (WriteModeIndex == 1)
         {
             var item = settings.Items.FirstOrDefault(item => item.Address == address)
                 ?? throw new ArgumentException(T("WriteItemSelect", "Select a defined item for interpreted writes."));
-            values = ModbusItemCodec.Encode(WriteValuesText, item, settings.Function <= 2);
+            try
+            {
+                values = ModbusItemCodec.Encode(WriteValuesText, item, settings.Function <= 2);
+            }
+            catch (ArgumentException ex)
+            {
+                var message = item.Scale == 0
+                    ? UiText.Get("ModbusZeroWriteScale", "Set a nonzero scale before writing this item.")
+                    : string.IsNullOrWhiteSpace(WriteValuesText) || WriteValuesText.Length > 256
+                        ? UiText.Get("ModbusTypedValueLength", "Enter a number or a defined value name, up to 256 characters.")
+                        : UiText.Get("ModbusSensorInputError", "Check the data type, scale and range. Enter a number or a defined value name.");
+                throw new ArgumentException(message, ex);
+            }
         }
         else
         {
+            if (WriteValuesText.Length > 16000) throw new ArgumentException(T("InvalidWriteValues", "Enter raw values separated by spaces or commas. Check the quantity and numeric range."));
             var parts = WriteValuesText.Split([' ', '\t', '\r', '\n', ',', ';'], StringSplitOptions.RemoveEmptyEntries);
             var maximum = settings.Function == 1 ? 1968 : 123;
             if (parts.Length == 0 || parts.Length > maximum) throw new ArgumentException(T("InvalidWriteValues", "Enter raw values separated by spaces or commas. Check the quantity and numeric range."));

@@ -814,7 +814,7 @@ public sealed partial class MainWindow : Window
 
         var dontAskAgainBox = new CheckBox
         {
-            Content = "Don't ask again",
+            Content = UiText.Get("DisconnectSkip", "Don't ask again"),
             IsChecked = false
         };
         AppToolTipService.SetToolTip(
@@ -838,8 +838,8 @@ public sealed partial class MainWindow : Window
             XamlRoot = Root.XamlRoot,
             Title = UiText.Get("DisconnectConfirmationTitle", "Disconnect serial port?"),
             Content = panel,
-            PrimaryButtonText = "Disconnect",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = UiText.Get("ActionDisconnect", "Disconnect"),
+            CloseButtonText = UiText.Get("DialogCancel", "Cancel"),
             DefaultButton = ContentDialogButton.Close
         };
 
@@ -4512,7 +4512,7 @@ public sealed partial class MainWindow : Window
     private async void AddLogRule_Click(object sender, RoutedEventArgs args)
     {
         var rule = await ShowLogRuleDialogAsync(
-            "Add log rule",
+            UiText.Get("RuleAddTitle", "Add log rule"),
             new LogRule
             {
                 UseForEvent = false,
@@ -4535,7 +4535,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var rule = await ShowLogRuleDialogAsync("Edit log rule", CloneLogRule(_viewModel.SelectedLogRule));
+        var rule = await ShowLogRuleDialogAsync(UiText.Get("RuleEditTitle", "Edit log rule"), CloneLogRule(_viewModel.SelectedLogRule));
         if (rule is not null)
         {
             _viewModel.ReplaceSelectedLogRule(rule);
@@ -4550,7 +4550,7 @@ public sealed partial class MainWindow : Window
         }
 
         if (await ConfirmDeleteAsync(
-                "Delete log rule",
+                UiText.Get("RuleDeleteTitle", "Delete log rule"),
                 UiText.Format(
                     "DeleteLogRuleConfirmation",
                     "Delete log rule '{0}'?",
@@ -4881,7 +4881,7 @@ public sealed partial class MainWindow : Window
 
     private async void AddCommandSequence_Click(object sender, RoutedEventArgs args)
     {
-        var sequence = await ShowCommandSequenceDialogAsync("Add sequence", new CommandSequence());
+        var sequence = await ShowCommandSequenceDialogAsync(UiText.Get("SequenceAddTitle", "Add sequence"), new CommandSequence());
         if (sequence is not null)
         {
             _viewModel.AddCommandSequence(sequence);
@@ -4934,7 +4934,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var sequence = await ShowCommandSequenceDialogAsync("Edit sequence", CloneCommandSequence(target));
+        var sequence = await ShowCommandSequenceDialogAsync(UiText.Get("SequenceEditTitle", "Edit sequence"), CloneCommandSequence(target));
         if (sequence is not null)
         {
             _viewModel.ReplaceSelectedCommandSequence(target, sequence);
@@ -4967,7 +4967,7 @@ public sealed partial class MainWindow : Window
         }
 
         if (await ConfirmDeleteAsync(
-                "Delete sequence",
+                UiText.Get("SequenceDeleteTitle", "Delete sequence"),
                 UiText.Format(
                     "DeleteSequenceConfirmation",
                     "Delete sequence '{0}'?",
@@ -5088,7 +5088,7 @@ public sealed partial class MainWindow : Window
         }
 
         if (await ConfirmDeleteAsync(
-                "Delete sequence step",
+                UiText.Get("StepDeleteTitle", "Delete sequence step"),
                 UiText.Format(
                     "DeleteSequenceStepConfirmation",
                     "Delete sequence step '{0}'?",
@@ -5154,7 +5154,7 @@ public sealed partial class MainWindow : Window
             "Seconds between notifications for this rule (5-86400). Default: 30 seconds."));
 
         var panel = CreateDialogPanel();
-        panel.Children.Add(CreateDialogField("Name", nameBox));
+        panel.Children.Add(CreateDialogField(UiText.Get("DialogName", "Name"), nameBox));
         panel.Children.Add(CreateDialogField("Keyword", keywordBox));
         panel.Children.Add(CreateDialogField("Mode", modeBox));
         panel.Children.Add(CreateDialogField("Direction", directionBox));
@@ -5229,7 +5229,7 @@ public sealed partial class MainWindow : Window
         var directionBox = CreateEnumComboBox(source.MatchDirection);
         var errorText = CreateDialogErrorText();
         var panel = CreateDialogPanel();
-        panel.Children.Add(CreateDialogField("Name", nameBox));
+        panel.Children.Add(CreateDialogField(UiText.Get("DialogName", "Name"), nameBox));
         panel.Children.Add(CreateDialogField("Keyword", keywordBox));
         panel.Children.Add(CreateInlineDialogRow(enabledBox, caseBox, filterBox));
         panel.Children.Add(CreateDialogField("Mode", modeBox));
@@ -5275,7 +5275,7 @@ public sealed partial class MainWindow : Window
 
     private async Task<TxCommand?> ShowSavedCommandDialogAsync(string title, TxCommand source)
     {
-        var nameBox = CreateDialogTextBox(source.Name, "e.g. reboot");
+        var nameBox = CreateDialogTextBox(source.Name, UiText.Get("QuickNameExample", "e.g. reboot"));
         var commandBox = CreateDialogTextBox(source.CommandText, "ls / settings get / 41 09 42");
         var endingOptions = new[] { "Global", "None", "CR", "LF", "CRLF" };
         var endingBox = CreateStringComboBox(endingOptions, source.LineEndingMode?.ToString() ?? "Global");
@@ -5295,9 +5295,9 @@ public sealed partial class MainWindow : Window
         };
 
         var panel = CreateDialogPanel();
-        panel.Children.Add(CreateDialogField("Name", nameBox));
-        panel.Children.Add(CreateDialogField("Command", commandBox));
-        panel.Children.Add(CreateDialogField("Line ending", endingBox));
+        panel.Children.Add(CreateDialogField(UiText.Get("DialogName", "Name"), nameBox));
+        panel.Children.Add(CreateDialogField(UiText.Get("DialogCommand", "Command"), commandBox));
+        panel.Children.Add(CreateDialogField(UiText.Get("DialogLineEnding", "Line ending"), endingBox));
         panel.Children.Add(CreateDialogHint(LineEndingHelpText));
         panel.Children.Add(CreateDialogField(UiText.Get("QuickCommandShortcutLabel", "Shortcut"), shortcutRecorder));
         panel.Children.Add(errorText);
@@ -5307,8 +5307,8 @@ public sealed partial class MainWindow : Window
             XamlRoot = Root.XamlRoot,
             Title = title,
             Content = panel,
-            PrimaryButtonText = "Save",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = UiText.Get("DialogSave", "Save"),
+            CloseButtonText = UiText.Get("DialogCancel", "Cancel"),
             DefaultButton = ContentDialogButton.Primary
         };
         dialog.PrimaryButtonClick += (dialogSender, clickArgs) =>
@@ -5374,7 +5374,7 @@ public sealed partial class MainWindow : Window
 
     private async Task<CommandSequence?> ShowCommandSequenceDialogAsync(string title, CommandSequence source)
     {
-        var nameBox = CreateDialogTextBox(source.Name, "e.g. Boot Check");
+        var nameBox = CreateDialogTextBox(source.Name, UiText.Get("SequenceNameExample", "e.g. Boot Check"));
         var errorText = new TextBlock
         {
             FontSize = 12,
@@ -5383,7 +5383,7 @@ public sealed partial class MainWindow : Window
         };
 
         var panel = CreateDialogPanel();
-        panel.Children.Add(CreateDialogField("Name", nameBox));
+        panel.Children.Add(CreateDialogField(UiText.Get("DialogName", "Name"), nameBox));
         panel.Children.Add(errorText);
 
         var dialog = new ContentDialog
@@ -5391,8 +5391,8 @@ public sealed partial class MainWindow : Window
             XamlRoot = Root.XamlRoot,
             Title = title,
             Content = panel,
-            PrimaryButtonText = "Save",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = UiText.Get("DialogSave", "Save"),
+            CloseButtonText = UiText.Get("DialogCancel", "Cancel"),
             DefaultButton = ContentDialogButton.Primary
         };
         dialog.PrimaryButtonClick += (_, clickArgs) =>
@@ -5431,8 +5431,8 @@ public sealed partial class MainWindow : Window
             XamlRoot = Root.XamlRoot,
             Title = title,
             Content = content,
-            PrimaryButtonText = "Save",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = UiText.Get("DialogSave", "Save"),
+            CloseButtonText = UiText.Get("DialogCancel", "Cancel"),
             DefaultButton = ContentDialogButton.Primary
         };
 
@@ -5449,8 +5449,8 @@ public sealed partial class MainWindow : Window
             XamlRoot = Root.XamlRoot,
             Title = title,
             Content = content,
-            PrimaryButtonText = "Save",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = UiText.Get("DialogSave", "Save"),
+            CloseButtonText = UiText.Get("DialogCancel", "Cancel"),
             DefaultButton = ContentDialogButton.Primary
         };
         dialog.PrimaryButtonClick += (_, clickArgs) => validatePrimaryClick(clickArgs);
@@ -5469,8 +5469,8 @@ public sealed partial class MainWindow : Window
                 Text = message,
                 TextWrapping = TextWrapping.WrapWholeWords
             },
-            PrimaryButtonText = "Delete",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = UiText.Get("DialogDelete", "Delete"),
+            CloseButtonText = UiText.Get("DialogCancel", "Cancel"),
             DefaultButton = ContentDialogButton.Close
         };
 

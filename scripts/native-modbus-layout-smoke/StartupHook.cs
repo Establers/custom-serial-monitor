@@ -783,8 +783,8 @@ public static partial class StartupHook
     }
     private static async Task CheckRxWaitMode(object dialog, bool early)
     {
-        var mode = Tree(dialog).Single(e => e.GetType().Name == "ComboBox" && P(e, "Header")?.ToString() == "대기 방식");
-        var delay = Tree(dialog).Single(e => e.GetType().Name == "TextBox" && P(e, "Header")?.ToString() == "일치 후 대기 (ms)");
+        var mode = Tree(dialog).Single(e => e.GetType().Name == "ComboBox" && P(e, "Header")?.ToString() is "대기 방식" or "Wait mode");
+        var delay = Tree(dialog).Single(e => e.GetType().Name == "TextBox" && P(e, "Header")?.ToString() is "일치 후 대기 (ms)" or "After match (ms)");
         if (N(mode, "SelectedIndex") != (early ? 1 : 0) || Visible(delay) != early)
             Issue("RX wait mode or post-match field visibility did not reflect the saved step");
         S(mode, "SelectedIndex", early ? 0 : 1);

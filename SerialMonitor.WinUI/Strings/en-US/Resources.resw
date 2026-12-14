@@ -1835,4 +1835,264 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="BridgeOverflow.Text" xml:space="preserve"><value>Queue overflows</value></data>
   <data name="BridgeErrors.Text" xml:space="preserve"><value>Errors</value></data>
   <data name="BridgeDiagnostics.Text" xml:space="preserve"><value>Log diagnostics · app lifetime</value></data>
+  <data name="LabelPort.Text" xml:space="preserve"><value>Port</value></data>
+  <data name="StaticUi007.PlaceholderText" xml:space="preserve"><value>Search visible log</value></data>
+  <data name="LabelCommand.PlaceholderText" xml:space="preserve"><value>Command</value></data>
+  <data name="LabelEnding.Text" xml:space="preserve"><value>Ending</value></data>
+  <data name="LabelQuickCmd.Text" xml:space="preserve"><value>Quick CMD</value></data>
+  <data name="StaticUi029.Content" xml:space="preserve"><value>Refresh</value></data>
+  <data name="StaticUi030.Content" xml:space="preserve"><value>Prev</value></data>
+  <data name="StaticUi031.Content" xml:space="preserve"><value>Next</value></data>
+  <data name="LabelSequence.Text" xml:space="preserve"><value>Sequence</value></data>
+  <data name="LabelTimes.Text" xml:space="preserve"><value>times</value></data>
+  <data name="LabelRxCheck.Text" xml:space="preserve"><value>RX Check</value></data>
+  <data name="StaticUi048.Text" xml:space="preserve"><value>Ending</value></data>
+  <data name="LabelActions.Text" xml:space="preserve"><value>Actions</value></data>
+  <data name="LabelLogRules.Text" xml:space="preserve"><value>Log Rules</value></data>
+  <data name="LabelEn.Text" xml:space="preserve"><value>En</value></data>
+  <data name="LabelEvent.Text" xml:space="preserve"><value>Event</value></data>
+  <data name="LabelHighlight.Text" xml:space="preserve"><value>Highlight</value></data>
+  <data name="LabelFilter.Text" xml:space="preserve"><value>Filter</value></data>
+  <data name="LabelName.Text" xml:space="preserve"><value>Name</value></data>
+  <data name="LabelKeyword.Text" xml:space="preserve"><value>Keyword</value></data>
+  <data name="LabelMode.Text" xml:space="preserve"><value>Mode</value></data>
+  <data name="LabelDirection.Text" xml:space="preserve"><value>Direction</value></data>
+  <data name="LabelCase.Text" xml:space="preserve"><value>Case</value></data>
+  <data name="LabelColor.Text" xml:space="preserve"><value>Color</value></data>
+  <data name="LabelBackground.Text" xml:space="preserve"><value>Background</value></data>
+  <data name="StaticUi074.Content" xml:space="preserve"><value>Edit</value></data>
+  <data name="StaticUi075.Content" xml:space="preserve"><value>Del</value></data>
+  <data name="StaticUi080.Content" xml:space="preserve"><value>Refresh</value></data>
+  <data name="LabelStartBridge.Content" xml:space="preserve"><value>Start bridge</value></data>
+  <data name="LabelStopBridge.Content" xml:space="preserve"><value>Stop bridge</value></data>
+  <data name="LabelLogSave.Text" xml:space="preserve"><value>Log save</value></data>
+  <data name="LabelViewPause.Text" xml:space="preserve"><value>View pause</value></data>
+  <data name="StaticUi106.Content" xml:space="preserve"><value>Keep saving file log</value></data>
+  <data name="LabelLastAction.Text" xml:space="preserve"><value>Last action</value></data>
+  <data name="LabelSaveDir.Text" xml:space="preserve"><value>Save dir</value></data>
+  <data name="StaticUi109.Content" xml:space="preserve"><value>Browse</value></data>
+  <data name="LabelLogFileName.Text" xml:space="preserve"><value>Log file name</value></data>
+  <data name="LabelSize.Text" xml:space="preserve"><value>Size</value></data>
+  <data name="LabelSizeRotation.Content" xml:space="preserve"><value>Size rotation</value></data>
+  <data name="LabelSerial.Text" xml:space="preserve"><value>Serial</value></data>
+  <data name="LabelDataBits.Text" xml:space="preserve"><value>Data bits</value></data>
+  <data name="LabelParity.Text" xml:space="preserve"><value>Parity</value></data>
+  <data name="LabelStopBits.Text" xml:space="preserve"><value>Stop bits</value></data>
+  <data name="LabelHandshake.Text" xml:space="preserve"><value>Handshake</value></data>
+  <data name="LabelLines.Text" xml:space="preserve"><value>Lines</value></data>
+  <data name="LabelRxEnding.Text" xml:space="preserve"><value>RX ending</value></data>
+  <data name="LabelTxEnding.Text" xml:space="preserve"><value>TX ending</value></data>
+  <data name="LabelEncoding.Text" xml:space="preserve"><value>Encoding</value></data>
+  <data name="LabelHexTimeout.Text" xml:space="preserve"><value>HEX timeout</value></data>
+  <data name="StaticUi144.Content" xml:space="preserve"><value>Set</value></data>
+  <data name="LabelReconnect.Text" xml:space="preserve"><value>Reconnect</value></data>
+  <data name="LabelDisconnect.Text" xml:space="preserve"><value>Disconnect</value></data>
+  <data name="StaticUi148.Content" xml:space="preserve"><value>Confirm before disconnect</value></data>
+  <data name="LabelAppearance.Text" xml:space="preserve"><value>Appearance</value></data>
+  <data name="LabelTheme.Text" xml:space="preserve"><value>Theme</value></data>
+  <data name="LabelXterm.Text" xml:space="preserve"><value>xterm</value></data>
+  <data name="LabelSizePx.Text" xml:space="preserve"><value>Size (px)</value></data>
+  <data name="LabelUiXterm.Text" xml:space="preserve"><value>UI / xterm</value></data>
+  <data name="StaticUi161.Text" xml:space="preserve"><value>Line scrollback</value></data>
+  <data name="LabelTimeFormat.Text" xml:space="preserve"><value>Time format</value></data>
+  <data name="LabelFun.Text" xml:space="preserve"><value>Fun</value></data>
+  <data name="StaticUi175.Content" xml:space="preserve"><value>Cute background mode</value></data>
+  <data name="LabelCustomBg.Text" xml:space="preserve"><value>Custom bg</value></data>
+  <data name="LabelProfile.Text" xml:space="preserve"><value>Profile</value></data>
+  <data name="LabelSave.Content" xml:space="preserve"><value>Save</value></data>
+  <data name="LabelLoad.Content" xml:space="preserve"><value>Load</value></data>
+  <data name="LabelReset.Content" xml:space="preserve"><value>Reset</value></data>
+  <data name="LabelStatus.Text" xml:space="preserve"><value>Status</value></data>
+  <data name="LabelLastChange.Text" xml:space="preserve"><value>Last change</value></data>
+  <data name="LabelApply.Text" xml:space="preserve"><value>Apply</value></data>
+  <data name="LabelPending.Text" xml:space="preserve"><value>Pending</value></data>
+  <data name="LabelError.Text" xml:space="preserve"><value>Error</value></data>
+  <data name="StaticUi206.Text" xml:space="preserve"><value>Mock/Test</value></data>
+  <data name="LabelTestPort.Text" xml:space="preserve"><value>Test port</value></data>
+  <data name="StaticUi208.Content" xml:space="preserve"><value>Show MOCK test port</value></data>
+  <data name="LabelPattern.Text" xml:space="preserve"><value>Pattern</value></data>
+  <data name="LabelLinesSec.Text" xml:space="preserve"><value>Lines/sec</value></data>
+  <data name="LabelBurst.Text" xml:space="preserve"><value>Burst</value></data>
+  <data name="LabelInject.Text" xml:space="preserve"><value>Inject</value></data>
+  <data name="LabelEvents.Content" xml:space="preserve"><value>Events</value></data>
+  <data name="LabelBadBytes.Content" xml:space="preserve"><value>Bad bytes</value></data>
+  <data name="LabelStress.Text" xml:space="preserve"><value>Stress</value></data>
+  <data name="LabelStart.Content" xml:space="preserve"><value>Start</value></data>
+  <data name="LabelStop.Content" xml:space="preserve"><value>Stop</value></data>
+  <data name="StaticUi234.Content" xml:space="preserve"><value>Copy</value></data>
+  <data name="RuleEditor.PrimaryButtonText" xml:space="preserve"><value>Save</value></data>
+  <data name="RuleEditor.CloseButtonText" xml:space="preserve"><value>Cancel</value></data>
+  <data name="RuleNameInput.PlaceholderText" xml:space="preserve"><value>e.g. RESET</value></data>
+  <data name="RuleNameInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Name</value></data>
+  <data name="RuleKeywordInput.PlaceholderText" xml:space="preserve"><value>ERROR or 49 4E</value></data>
+  <data name="RuleKeywordInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Keyword</value></data>
+  <data name="LabelEnabled.Content" xml:space="preserve"><value>Enabled</value></data>
+  <data name="LabelCaseSensitive.Content" xml:space="preserve"><value>Case sensitive</value></data>
+  <data name="RuleModeInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Mode</value></data>
+  <data name="RuleDirectionInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Direction</value></data>
+  <data name="RuleEventInput.Content" xml:space="preserve"><value>Event</value></data>
+  <data name="RuleHighlightInput.Content" xml:space="preserve"><value>Highlight</value></data>
+  <data name="RuleFilterInput.Content" xml:space="preserve"><value>Filter</value></data>
+  <data name="RuleColorInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Color</value></data>
+  <data name="RuleBackgroundInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Background</value></data>
+  <data name="LabelPriority.Text" xml:space="preserve"><value>Priority</value></data>
+  <data name="LabelNotifyCooldownSec.Text" xml:space="preserve"><value>Notify cooldown (sec)</value></data>
+  <data name="RulePriorityInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Priority</value></data>
+  <data name="RuleNotifyCooldownSecInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Notify cooldown (sec)</value></data>
+  <data name="LabelRxTriggerSequence.Text" xml:space="preserve"><value>RX trigger sequence</value></data>
+  <data name="RuleRxTriggerSequenceInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>RX trigger sequence</value></data>
+  <data name="LabelTray.Content" xml:space="preserve"><value>Tray</value></data>
+  <data name="LabelSound.Content" xml:space="preserve"><value>Sound</value></data>
+  <data name="LabelPopup.Content" xml:space="preserve"><value>Popup</value></data>
+  <data name="SequenceOpenResults.Content" xml:space="preserve"><value>Results</value></data>
+  <data name="SequenceOpenResults.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Open sequence results</value></data>
+  <data name="SequenceKind.Text" xml:space="preserve"><value>Type</value></data>
+  <data name="DialogSave" xml:space="preserve"><value>Save</value></data>
+  <data name="DialogDelete" xml:space="preserve"><value>Delete</value></data>
+  <data name="DialogCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="DisconnectSkip" xml:space="preserve"><value>Don't ask again</value></data>
+  <data name="ActionDisconnect" xml:space="preserve"><value>Disconnect</value></data>
+  <data name="RuleAddTitle" xml:space="preserve"><value>Add log rule</value></data>
+  <data name="RuleEditTitle" xml:space="preserve"><value>Edit log rule</value></data>
+  <data name="RuleDeleteTitle" xml:space="preserve"><value>Delete log rule</value></data>
+  <data name="SequenceDeleteTitle" xml:space="preserve"><value>Delete sequence</value></data>
+  <data name="StepDeleteTitle" xml:space="preserve"><value>Delete sequence step</value></data>
+  <data name="SequenceAddTitle" xml:space="preserve"><value>Add sequence</value></data>
+  <data name="SequenceEditTitle" xml:space="preserve"><value>Edit sequence</value></data>
+  <data name="SequenceNameExample" xml:space="preserve"><value>e.g. Boot Check</value></data>
+  <data name="QuickNameExample" xml:space="preserve"><value>e.g. reboot</value></data>
+  <data name="DialogName" xml:space="preserve"><value>Name</value></data>
+  <data name="DialogCommand" xml:space="preserve"><value>Command</value></data>
+  <data name="DialogLineEnding" xml:space="preserve"><value>Line ending</value></data>
+  <data name="ActionCancelRetry" xml:space="preserve"><value>Cancel Reconnect</value></data>
+  <data name="ActionConnect" xml:space="preserve"><value>Connect</value></data>
+  <data name="ActionPausing" xml:space="preserve"><value>Pausing View</value></data>
+  <data name="ActionResume" xml:space="preserve"><value>Resume Live</value></data>
+  <data name="ActionPause" xml:space="preserve"><value>Pause View</value></data>
+  <data name="PausePendingHint" xml:space="preserve"><value>Finishing display work accepted before the pause boundary. RX, file logging, and events continue.</value></data>
+  <data name="ResumeViewHint" xml:space="preserve"><value>Resume live display. Data received while paused is not replayed in the view.</value></data>
+  <data name="PauseKeepLogHint" xml:space="preserve"><value>Freeze the current view. RX, parsing, events, and file logging continue; paused data is not replayed.</value></data>
+  <data name="PauseSkipLogHint" xml:space="preserve"><value>Freeze the current view. RX, parsing, and events continue; paused data is omitted from both the view and file log.</value></data>
+  <data name="SequenceStopped" xml:space="preserve"><value>Stopped</value></data>
+  <data name="SequenceStopping" xml:space="preserve"><value>Stopping</value></data>
+  <data name="SequencePaused" xml:space="preserve"><value>Paused</value></data>
+  <data name="SequencePausing" xml:space="preserve"><value>Pausing</value></data>
+  <data name="SequenceRunning" xml:space="preserve"><value>Running</value></data>
+  <data name="StepsEmpty" xml:space="preserve"><value>No steps.</value></data>
+  <data name="StepsEnabled" xml:space="preserve"><value>{0:N0}/{1:N0} enabled</value></data>
+  <data name="PortSelectionHint" xml:space="preserve"><value>Select a port to connect</value></data>
+  <data name="PortStateConnecting" xml:space="preserve"><value>Connecting</value></data>
+  <data name="PortStateConnected" xml:space="preserve"><value>Connected</value></data>
+  <data name="PortStateDisconnecting" xml:space="preserve"><value>Disconnecting</value></data>
+  <data name="PortStateDisconnected" xml:space="preserve"><value>Disconnected</value></data>
+  <data name="PortStateFaulted" xml:space="preserve"><value>Faulted</value></data>
+  <data name="ReconnectWait" xml:space="preserve"><value>Attempt {0:N0} · next {1}</value></data>
+  <data name="SearchZero" xml:space="preserve"><value>0 matches</value></data>
+  <data name="HexTimeoutNext" xml:space="preserve"><value>Next: {0:N0} ms</value></data>
+  <data name="HexTimeoutSaved" xml:space="preserve"><value>Saved: {0:N0} ms</value></data>
+  <data name="HexTimeoutApplied" xml:space="preserve"><value>Applied: {0:N0} ms</value></data>
+  <data name="HexTimeoutActive" xml:space="preserve"><value>Active: {0:N0} ms</value></data>
+  <data name="ResetPreview" xml:space="preserve"><value>Preview defaults</value></data>
+  <data name="ResetUnsaved" xml:space="preserve"><value>Pending save</value></data>
+  <data name="PendingReconnect" xml:space="preserve"><value>Reconnect {0:N0}</value></data>
+  <data name="PendingLogStart" xml:space="preserve"><value>Log start {0:N0}</value></data>
+  <data name="PendingRestart" xml:space="preserve"><value>Restart {0:N0}</value></data>
+  <data name="ApplySettingNow" xml:space="preserve"><value>{0}: applied immediately.</value></data>
+  <data name="ApplySettingReconnect" xml:space="preserve"><value>{0}: saved. Reconnect required.</value></data>
+  <data name="ApplySettingLog" xml:space="preserve"><value>{0}: saved. Applies when logging next starts.</value></data>
+  <data name="ApplySettingStart" xml:space="preserve"><value>{0}: saved. Applies on next start.</value></data>
+  <data name="ApplySettingProfile" xml:space="preserve"><value>{0}: profile value changed. Not live-applied.</value></data>
+  <data name="ApplySettingSaved" xml:space="preserve"><value>{0}: saved.</value></data>
+  <data name="LoadSettingsTitle" xml:space="preserve"><value>Profile load</value></data>
+  <data name="LoadSettingsHint" xml:space="preserve"><value>Profile loaded. Immediate settings applied; reconnect-only settings apply on next connect.</value></data>
+  <data name="BridgeInactive" xml:space="preserve"><value>Connect the device, select a different virtual port and start the bridge.</value></data>
+  <data name="BridgeActive" xml:space="preserve"><value>Bidirectional raw-byte bridge active: {0}</value></data>
+  <data name="BridgeLogCounts" xml:space="preserve"><value>Log input pending {0:N0} / input drops {1:N0} / output drops {2:N0} / decode errors {3:N0} / UI pending {4:N0} / UI drops {5:N0}</value></data>
+  <data name="BridgePriorityOff" xml:space="preserve"><value>Raw bridge priority OFF · normal lossless RX pipeline</value></data>
+  <data name="BridgePriorityOn" xml:space="preserve"><value>Raw bridge priority ON · parser/log drops {0:N0} chunks / {1:N0} bytes</value></data>
+  <data name="SequenceIdle" xml:space="preserve"><value>No sequence run yet</value></data>
+  <data name="ProfileStatusCreated" xml:space="preserve"><value>Default profile created: {0}</value></data>
+  <data name="ProfileStatusLoaded" xml:space="preserve"><value>Profile loaded: {0}</value></data>
+  <data name="ProfileStatusSaved" xml:space="preserve"><value>Profile saved: {0}</value></data>
+  <data name="ModbusInputUnitId" xml:space="preserve"><value>Enter a device ID from 1 to 247.</value></data>
+  <data name="ModbusInputAddress" xml:space="preserve"><value>Use addresses 0–65535. Include all registers of the item.</value></data>
+  <data name="ModbusInputQuantity" xml:space="preserve"><value>Check the count for this function and keep the end address at or below 65535.</value></data>
+  <data name="ModbusInputIntervalMs" xml:space="preserve"><value>Enter a polling interval from 100 to 60000 ms.</value></data>
+  <data name="ModbusInputScale" xml:space="preserve"><value>Enter a finite scale, for example 1 or 0.1.</value></data>
+  <data name="ModbusExtraData" xml:space="preserve"><value>Extra data followed the response. Check the protocol and other senders, then reconnect.</value></data>
+  <data name="ModbusWriteErrorArea" xml:space="preserve"><value>This area is read-only.</value></data>
+  <data name="ModbusWriteErrorBounds" xml:space="preserve"><value>The write must stay inside the monitored area.</value></data>
+  <data name="ModbusWriteErrorOverlap" xml:space="preserve"><value>The write overlaps a read-only item.</value></data>
+  <data name="ModbusWriteErrorIncomplete" xml:space="preserve"><value>A write must include every register of a multi-register item.</value></data>
+  <data name="RuleRegexExample" xml:space="preserve"><value>ERROR|WARN or temp=\d+</value></data>
+  <data name="RuleKeywordExample" xml:space="preserve"><value>ERROR or 49 4E</value></data>
+  <data name="RuleRegexLength" xml:space="preserve"><value>Use up to {0:N0} characters for a regular expression.</value></data>
+  <data name="RuleRegexInvalid" xml:space="preserve"><value>Check brackets and escapes. Lookarounds and backreferences are not supported.</value></data>
+  <data name="ModbusDeviceEditorDialog.Title" xml:space="preserve"><value>Edit product JSON</value></data>
+  <data name="ModbusDeviceEditorDialog.PrimaryButtonText" xml:space="preserve"><value>Save to list</value></data>
+  <data name="ModbusDeviceGuidance.Text" xml:space="preserve"><value>Edit the product and save it to the list. Saving checks the format, addresses and initial values.</value></data>
+  <data name="ModbusDeviceJson.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Product definition JSON</value></data>
+  <data name="ModbusDeviceEditorDialog.CloseButtonText" xml:space="preserve"><value>Cancel</value></data>
+  <data name="ModbusJsonLine" xml:space="preserve"><value>Check the JSON syntax on line {0:N0}.</value></data>
+  <data name="ModbusJsonSaveError" xml:space="preserve"><value>Could not save the product. {0}</value></data>
+  <data name="ModbusSensorValueDialog.Title" xml:space="preserve"><value>Change simulator value</value></data>
+  <data name="ModbusSensorValueDialog.PrimaryButtonText" xml:space="preserve"><value>Apply value</value></data>
+  <data name="ModbusSensorCurrent.Text" xml:space="preserve"><value>Current value</value></data>
+  <data name="ModbusSensorInitial.Text" xml:space="preserve"><value>Initial value</value></data>
+  <data name="ModbusSensorLabel.Text" xml:space="preserve"><value>New value (display units)</value></data>
+  <data name="ModbusSensorNote.Text" xml:space="preserve"><value>The next read uses this value. The initial value in the product JSON stays unchanged.</value></data>
+  <data name="ModbusSensorValueDialog.CloseButtonText" xml:space="preserve"><value>Cancel</value></data>
+  <data name="ModbusReselectItem" xml:space="preserve"><value>Select the item again.</value></data>
+  <data name="ModbusApplyingValue" xml:space="preserve"><value>Applying…</value></data>
+  <data name="ModbusApplyValue" xml:space="preserve"><value>Apply value</value></data>
+  <data name="ModbusSensorInputError" xml:space="preserve"><value>Check the data type, scale and range. Enter a number or a defined value name.</value></data>
+  <data name="SequenceChoose" xml:space="preserve"><value>Choose or add a sequence</value></data>
+  <data name="StepFieldTitle" xml:space="preserve"><value>Sequence step</value></data>
+  <data name="StepFieldKind" xml:space="preserve"><value>Step type</value></data>
+  <data name="StepFieldContent" xml:space="preserve"><value>Content</value></data>
+  <data name="StepFieldLineBreaks" xml:space="preserve"><value>Line breaks are shown as spaces. Review the command before saving.</value></data>
+  <data name="StepFieldMode" xml:space="preserve"><value>TX mode</value></data>
+  <data name="StepFieldEnding" xml:space="preserve"><value>Line ending</value></data>
+  <data name="StepFieldWait" xml:space="preserve"><value>Wait mode</value></data>
+  <data name="StepFieldFullWindow" xml:space="preserve"><value>Wait for full duration</value></data>
+  <data name="StepFieldUntilMatch" xml:space="preserve"><value>Wait after a match</value></data>
+  <data name="StepFieldAfterMatch" xml:space="preserve"><value>After match (ms)</value></data>
+  <data name="StepFieldFollow" xml:space="preserve"><value>Use sequence TX mode</value></data>
+  <data name="StepFieldName" xml:space="preserve"><value>Name (optional)</value></data>
+  <data name="StepFieldNote" xml:space="preserve"><value>Notes (optional)</value></data>
+  <data name="StepFieldExpected" xml:space="preserve"><value>Expected RX pattern</value></data>
+  <data name="StepFieldPayload" xml:space="preserve"><value>Command to send</value></data>
+  <data name="StepFieldGlobalHint" xml:space="preserve"><value>Global uses the main TX settings when the sequence starts.</value></data>
+  <data name="StepFieldDuration" xml:space="preserve"><value>RX check (ms, up to 2 hours)</value></data>
+  <data name="StepFieldDelay" xml:space="preserve"><value>Wait after TX (ms, up to 2 hours)</value></data>
+  <data name="StepFieldMatchHint" xml:space="preserve"><value>After a match, wait the specified time. Zero continues immediately. Otherwise continue when the check expires.</value></data>
+  <data name="StepFieldWindowHint" xml:space="preserve"><value>Wait for the entire check even if a match arrives early.</value></data>
+  <data name="StepFieldTxHint" xml:space="preserve"><value>Wait for the specified time after sending, then continue.</value></data>
+  <data name="StepFieldNoBreaks" xml:space="preserve"><value>Enter a single line for the TX command or RX pattern.</value></data>
+  <data name="StepFieldNeedRx" xml:space="preserve"><value>Enter the expected RX pattern.</value></data>
+  <data name="StepFieldNeedTx" xml:space="preserve"><value>Enter a command to send.</value></data>
+  <data name="StepCheckKind" xml:space="preserve"><value>RX Check</value></data>
+  <data name="StepStoredMode" xml:space="preserve"><value>{0} · saved for this step</value></data>
+  <data name="StepInheritedMode" xml:space="preserve"><value>{0} · using sequence TX mode</value></data>
+  <data name="StepTimeRange" xml:space="preserve"><value>{0} · Enter a whole number from 0 to {1:N0}.</value></data>
+  <data name="StepHexHint" xml:space="preserve"><value>Includes RX since the last TX. Use ?? to skip one byte.</value></data>
+  <data name="StepTextHint" xml:space="preserve"><value>Includes RX since the last TX. Matching is case-sensitive.</value></data>
+  <data name="ModbusZeroWriteScale" xml:space="preserve"><value>Set a nonzero scale before writing this item.</value></data>
+  <data name="ModbusTypedValueLength" xml:space="preserve"><value>Enter a number or a defined value name, up to 256 characters.</value></data>
+  <data name="SequenceActivityPosition" xml:space="preserve"><value>Repeat {0:N0} · Step {1:N0}/{2:N0}</value></data>
+  <data name="SequenceActivityLast" xml:space="preserve"><value>{0:MM-dd HH:mm:ss} ({1:N0}s ago)</value></data>
+  <data name="SequenceActivityNone" xml:space="preserve"><value>none</value></data>
+  <data name="SequenceActivityRemaining" xml:space="preserve"><value>{0} {1:N0}s remaining</value></data>
+  <data name="SequenceActivitySummary" xml:space="preserve"><value>TX OK {0:N0}/{1:N0} · Failed {2:N0} | Last TX {3}</value></data>
+  <data name="SequenceActivityDetails" xml:space="preserve"><value>Last successful command: {0}
+Long names, commands and errors are shown as short previews (…). TX OK means the app completed the send. Device receipt and execution are unconfirmed. Failed counts send attempts including retries. Counts reset at the next run.</value></data>
+  <data name="SequenceActivityAutomation" xml:space="preserve"><value>AI/CLI (see sequence run status)</value></data>
+  <data name="SequenceActivityStart" xml:space="preserve"><value>Starting</value></data>
+  <data name="SequenceActivitySend" xml:space="preserve"><value>Sending</value></data>
+  <data name="SequenceActivityDelay" xml:space="preserve"><value>Delay</value></data>
+  <data name="SequenceActivityMatch" xml:space="preserve"><value>RX matched · Delay</value></data>
+  <data name="SequenceActivityFail" xml:space="preserve"><value>TX failed</value></data>
+  <data name="SequenceActivityReconnect" xml:space="preserve"><value>Waiting for reconnect</value></data>
+  <data name="SequenceActivityDone" xml:space="preserve"><value>Completed</value></data>
+  <data name="SequenceActivityResultError" xml:space="preserve"><value>Result recording failed</value></data>
 </root>

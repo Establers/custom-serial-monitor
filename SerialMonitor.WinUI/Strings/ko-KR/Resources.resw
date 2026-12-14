@@ -161,7 +161,7 @@
   <data name="EventStatsMin.Text" xml:space="preserve"><value>최소 간격</value></data>
   <data name="EventStatsMean.Text" xml:space="preserve"><value>평균 간격</value></data>
   <data name="EventStatsMax.Text" xml:space="preserve"><value>최대 간격</value></data>
-  <data name="EventStatsEmpty.Text" xml:space="preserve"><value>아직 일치한 이벤트가 없습니다. Rules에서 Event를 켠 룰만 집계합니다.</value></data>
+  <data name="EventStatsEmpty.Text" xml:space="preserve"><value>일치한 이벤트가 없습니다. Rules에서 룰의 사용과 이벤트를 켜세요.</value></data>
   <data name="StaticUi022.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>이벤트 자동 스크롤</value>
     <comment>English: Auto-scroll events</comment>
@@ -637,7 +637,7 @@
     <comment>English: Highlight: color matching lines in the log view.</comment>
   </data>
   <data name="RuleFilterToolTip" xml:space="preserve">
-    <value>이 규칙을 Filter 드롭다운에서 사용할 수 있게 합니다.</value>
+    <value>필터 메뉴에 이 룰을 표시합니다.</value>
     <comment>English: Filter: make this rule available in the Filter dropdown.</comment>
   </data>
   <data name="RuleModeToolTip" xml:space="preserve">
@@ -645,7 +645,7 @@
     <comment>English: The rule runs only in the selected app mode. Terminal matches decoded text; HEX matches raw bytes.</comment>
   </data>
   <data name="RuleCaseToolTip" xml:space="preserve">
-    <value>Terminal 비교 시 대소문자를 구분합니다. Mode가 HEX이면 무시됩니다.</value>
+    <value>Terminal 모드에서 대소문자를 구분합니다. HEX에서는 무시됩니다.</value>
     <comment>English: Case-sensitive Terminal matching. Ignored when Mode is HEX.</comment>
   </data>
   <data name="RuleTrayNotificationToolTip" xml:space="preserve">
@@ -673,7 +673,7 @@
     <comment>English: Make this rule available in the xterm visible filter selector.</comment>
   </data>
   <data name="ValidationKeywordRequired" xml:space="preserve">
-    <value>Keyword를 입력해야 합니다.</value>
+    <value>키워드를 입력하세요.</value>
     <comment>English: Keyword is required.</comment>
   </data>
   <data name="ValidationNotificationCooldownRange" xml:space="preserve">
@@ -681,15 +681,15 @@
     <comment>English: Notify cooldown must be between 5 and 86400 seconds (24 hours).</comment>
   </data>
   <data name="ValidationNameRequired" xml:space="preserve">
-    <value>Name을 입력해야 합니다.</value>
+    <value>이름을 입력하세요.</value>
     <comment>English: Name is required.</comment>
   </data>
   <data name="ValidationCommandRequired" xml:space="preserve">
-    <value>Command를 입력해야 합니다.</value>
+    <value>전송할 명령을 입력하세요.</value>
     <comment>English: Command text is required.</comment>
   </data>
   <data name="ValidationDelayRange" xml:space="preserve">
-    <value>Delay는 0~7,200,000ms 사이여야 합니다.</value>
+    <value>대기 시간은 0~7,200,000ms로 입력하세요.</value>
     <comment>English: Delay must be between 0 and 7,200,000 ms.</comment>
   </data>
   <data name="DeleteLogRuleConfirmation" xml:space="preserve">
@@ -733,7 +733,7 @@
     <comment>Korean essential help text.</comment>
   </data>
   <data name="HelpQuickStartBody" xml:space="preserve">
-    <value>Port·Baud 선택 → Connect.&#x0A;문자 명령은 Terminal, 바이트 명령은 HEX(A0 A6 E5).&#x0A;파일 저장은 Log ON, 설정 저장은 Save Profile.</value>
+    <value>포트와 Baud를 선택하고 연결을 누르세요.&#x0A;문자는 Terminal, 바이트는 HEX 모드에서 전송합니다.&#x0A;파일은 로그 저장 시작으로, 설정은 Settings의 저장으로 보관하세요.</value>
     <comment>Korean essential help text.</comment>
   </data>
   <data name="HelpCreateEventsTitle" xml:space="preserve">
@@ -741,7 +741,7 @@
     <comment>Korean essential help text.</comment>
   </data>
   <data name="HelpCreateEventsBody" xml:space="preserve">
-    <value>Rules에서 + → 이름·키워드·Mode 지정 → Enabled·Event 켜기 → Save.&#x0A;Events에서 룰별 횟수와 간격을 확인하세요. 원문은 Search에서 찾으세요.</value>
+    <value>Rules에서 룰 추가를 누르고 이름과 키워드를 입력하세요.&#x0A;사용과 이벤트를 켜고 저장하면 새 로그부터 집계합니다.&#x0A;Events에서 발생 횟수와 간격을, Search에서 원문을 확인하세요.</value>
     <comment>Korean essential help text.</comment>
   </data>
   <data name="HelpCommandSequencesTitle" xml:space="preserve">
@@ -749,7 +749,7 @@
     <comment>Korean essential help text.</comment>
   </data>
   <data name="HelpCommandSequencesBody" xml:space="preserve">
-    <value>Sequences에서 시퀀스·Step 추가 → 명령·줄 끝·지연 설정.&#x0A;Run으로 실행하고 Stop으로 중지합니다.</value>
+    <value>Sequences에서 시퀀스 관리 → 시퀀스 추가를 선택하세요.&#x0A;+ 단계에서 TX 또는 RX 확인을 추가하고 실행을 누르세요.</value>
     <comment>Korean essential help text.</comment>
   </data>
   <data name="HelpShortcutsTitle" xml:space="preserve">
@@ -804,11 +804,11 @@
   <data name="SequenceManage.Content" xml:space="preserve"><value>시퀀스 관리</value></data>
   <data name="SequenceEditMenu.Text" xml:space="preserve"><value>선택한 시퀀스 편집…</value></data>
   <data name="SequenceDeleteMenu.Text" xml:space="preserve"><value>선택한 시퀀스 삭제…</value></data>
-  <data name="SequenceAddStep.Content" xml:space="preserve"><value>+ Step</value></data>
+  <data name="SequenceAddStep.Content" xml:space="preserve"><value>+ 단계</value></data>
   <data name="SequenceStop.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>드롭다운 선택과 관계없이 현재 실행 중인 시퀀스 정지</value></data>
   <data name="SequenceStop.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>현재 실행 중인 시퀀스 정지</value></data>
-  <data name="SequenceAddStep.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>선택한 시퀀스에 명령 추가</value></data>
-  <data name="SequenceAddStep.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>선택한 시퀀스에 명령 추가</value></data>
+  <data name="SequenceAddStep.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>TX 또는 RX 확인 단계를 추가합니다.</value></data>
+  <data name="SequenceAddStep.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>시퀀스 단계 추가</value></data>
   <data name="StaticUi051.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>이 명령 편집</value></data>
   <data name="StaticUi052.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>이 명령 삭제</value></data>
   <data name="SequenceAddMenu.Text" xml:space="preserve"><value>시퀀스 추가…</value></data>
@@ -830,9 +830,9 @@
   <data name="SequenceAiPrompt" xml:space="preserve"><value>아래 _manual에 맞춰 Serial Monitor의 GUI 불러오기용 시퀀스 JSON 하나를 작성해 주세요. 실제 장비 명령 규격, 실행 순서, 메인 모드 또는 단계별 TxMode(null/Terminal/Hex), 줄 끝(None/Cr/Lf/Crlf 또는 null), TX 후 대기(ms), 반복 횟수와 기존 시퀀스 이름을 확인해 주세요. GUI 응답 검사가 필요하면 기대 패턴과 RX 확인 시간과 대기 방식, 일치 후 대기 시간(ms)도 확인하세요. 제공된 정보는 다시 묻지 말고 모르는 명령·패턴·체크섬은 추측하지 마세요. TX만 있으면 FormatVersion:1, RX Check가 하나라도 있으면 FormatVersion:3으로 작성하세요. 빈 양식의 버전 1을 그대로 유지할 필요는 없습니다. 버전 3은 각 단계에 Kind:Tx 또는 RxCheck를 쓰고, TX는 CommandText에 실제 명령, RX Check는 CommandText를 빈 문자열로 두고 RxPattern에 기대 패턴을 씁니다. DelayAfterMs는 TX의 전송 후 대기, RX Check의 확인 시간(0..7200000)입니다. RX Check는 기본적으로 끝까지 기다립니다. 일치 후 지정 시간만 대기하려면 RX Check에만 DelayAfterMatchMs(0..7200000, 0이면 즉시 진행)를 넣으세요. 미일치 시 추가 대기는 없습니다. 같은 회차 직전 TX부터 받은 RX도 검사합니다. RX의 TxMode:null은 직전 활성 TX 모드, 없으면 메인 모드를 따릅니다. Terminal 패턴은 대소문자·공백을 구분하는 리터럴이고 HEX 패턴의 ??는 한 바이트를 무시합니다. 부분 니블·전체 와일드카드·정규식·부분수열 매칭·분기·응답 미일치 재전송·변수는 지원하지 않습니다. 새 파일에 이전 ResponseCheck나 TimeoutMs를 넣지 마세요. 응답 검사가 없는 시퀀스는 결과용 RX 수집·저장을 하지 않습니다. CLI/MCP에서 실행할 정의는 TX만 있는 버전 1로 작성하고 필요한 CaptureMs와 선택적 Expect {Kind:text|hex,Value:리터럴}를 확인하세요. 이 필드는 기존 CLI/MCP 전용이며 GUI RX Check를 대신하지 않습니다. CLI/MCP는 새 RX Check와 HEX 기대값의 ??를 지원하지 않으며, GUI의 PascalCase JSON을 소문자 CLI/MCP 등록 API에 그대로 넣으면 안 됩니다. 명시적 TxMode는 명령 앞뒤 공백을 보존합니다. 섞인 printf에서 미일치만으로 제품 실패를 단정하지 마세요. 최상위 Name은 고유하게, 선택적 단계 Name과 Comment는 메타데이터로 작성하고 모든 필수 필드를 포함하세요. _manual을 유지하고 아래 빈 Steps를 요청한 실제 단계로 채워, 주석·코드 블록 없이 UTF-8로 저장할 표준 JSON 객체 하나만 최종 출력해 주세요.</value></data>
   <data name="SequenceAiGuideMenu.Text" xml:space="preserve"><value>AI로 시퀀스 만들기…</value></data>
   <data name="SequenceTipsClose" xml:space="preserve"><value>닫기</value></data>
-  <data name="CommandHistorySearch.PlaceholderText" xml:space="preserve"><value>명령 히스토리 검색...</value></data>
+  <data name="CommandHistorySearch.PlaceholderText" xml:space="preserve"><value>명령 기록 검색</value></data>
   <data name="CommandHistorySearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>명령 히스토리 검색</value></data>
-  <data name="CommandHistoryNoResults.Text" xml:space="preserve"><value>일치하는 명령 히스토리가 없습니다.</value></data>
+  <data name="CommandHistoryNoResults.Text" xml:space="preserve"><value>표시할 명령 기록이 없습니다.</value></data>
   <data name="StaticUi247.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>명령 기록</value></data>
   <data name="CommandSendButton.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>명령 전송</value></data>
   <data name="CommandSendButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>명령 전송</value></data>
@@ -840,8 +840,8 @@
   <data name="FollowLatestLogOn" xml:space="preserve"><value>최신 로그 따라가기: 켜짐. 클릭하면 따라가기를 멈춥니다. 로그에서 Enter로도 전환할 수 있습니다.</value></data>
   <data name="FollowLatestLogOff" xml:space="preserve"><value>최신 로그 따라가기: 꺼짐. 클릭하면 새 로그를 따라갑니다. 로그에서 Enter로도 전환할 수 있습니다.</value></data>
   <data name="StaticUi012.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>수신·송신 모드</value></data>
-  <data name="StartLogSaving" xml:space="preserve"><value>Start Logging</value></data>
-  <data name="StopLogSaving" xml:space="preserve"><value>Stop Logging</value></data>
+  <data name="StartLogSaving" xml:space="preserve"><value>로그 저장 시작</value></data>
+  <data name="StopLogSaving" xml:space="preserve"><value>로그 저장 중지</value></data>
   <data name="StartLogSavingHelp" xml:space="preserve"><value>현재 파일에 저장하지 않습니다. 클릭하면 새 로그부터 파일에 저장합니다. 수신과 화면 표시는 별도로 계속됩니다.</value></data>
   <data name="StopLogSavingHelp" xml:space="preserve"><value>현재 파일 저장 상태: {0}. 클릭하면 저장을 중지합니다. 기존 파일은 유지됩니다.</value></data>
   <data name="UpdateBadge" xml:space="preserve"><value>업데이트 {0}</value></data>
@@ -873,7 +873,7 @@
   <data name="PortAliasInvalidName" xml:space="preserve"><value>이름은 64자 이내로 입력하세요. 줄바꿈과 제어 문자는 사용할 수 없습니다.</value></data>
   <data name="PortAliasInput.PlaceholderText" xml:space="preserve"><value>예: 메인 보드</value></data>
   <data name="PortAliasInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>장치 이름</value></data>
-  <data name="PortAliasHint.Text" xml:space="preserve"><value>포트별로 기억합니다. 비우면 이름이 삭제됩니다.</value></data>
+  <data name="PortAliasHint.Text" xml:space="preserve"><value>이 포트에 저장합니다. 이름을 지우려면 비워 두세요.</value></data>
   <data name="PortAliasApply.Content" xml:space="preserve"><value>적용</value></data>
   <data name="OpenCurrentLogLocationMenuItem.Text" xml:space="preserve"><value>로그 파일 위치 열기</value></data>
   <data name="OpenCurrentLogLocationHint" xml:space="preserve"><value>우클릭하면 로그 파일이 있는 폴더를 열 수 있습니다.</value></data>
@@ -1811,10 +1811,10 @@
   <data name="ModbusReviewChangeHelp" xml:space="preserve"><value>선택한 응답까지 버퍼에서 확인한 변경을 최신순으로 최대 100개 표시해요.</value></data>
   <data name="SequenceTargetChanged" xml:space="preserve"><value>시퀀스나 단계가 변경되어 적용하지 않았습니다. 대상을 다시 선택하세요.</value></data>
   <data name="ProfileResetTitle" xml:space="preserve"><value>프로필을 초기화할까요?</value></data>
-  <data name="ProfileResetBody" xml:space="preserve"><value>현재 설정, 룰, 저장 명령, 시퀀스를 백업한 뒤 기본값을 적용합니다. Save를 눌러야 초기화가 저장됩니다. Load를 누르거나 저장 없이 종료하면 기존 저장본이 유지됩니다.</value></data>
+  <data name="ProfileResetBody" xml:space="preserve"><value>현재 설정, 룰, 빠른 명령, 시퀀스를 백업한 뒤 기본값을 미리 봅니다. 저장을 누르면 초기화가 확정됩니다. 불러오기를 누르거나 저장 없이 종료하면 기존 저장본이 유지됩니다.</value></data>
   <data name="ProfileResetAction" xml:space="preserve"><value>백업 후 초기화</value></data>
   <data name="ProfileResetCancel" xml:space="preserve"><value>취소</value></data>
-  <data name="ProfileResetNotice" xml:space="preserve"><value>자동 저장 중지됨 · Save로 변경 사항을 저장하거나 Load로 기존 저장본을 불러오세요. 백업 위치 {0}</value></data>
+  <data name="ProfileResetNotice" xml:space="preserve"><value>초기화 미리보기 · 자동 저장 중지됨. 저장하면 초기화가 확정되고 불러오기를 누르면 기존 설정으로 돌아갑니다.&#x0A;백업 위치  {0}</value></data>
   <data name="ProfileResetFailed" xml:space="preserve"><value>프로필 초기화 실패 · {0}</value></data>
   <data name="BridgeRate.Text" xml:space="preserve"><value>현재 전송량</value></data>
   <data name="BridgeTotal.Text" xml:space="preserve"><value>누적 전송량</value></data>
@@ -1834,4 +1834,264 @@
   <data name="BridgeOverflow.Text" xml:space="preserve"><value>큐 초과</value></data>
   <data name="BridgeErrors.Text" xml:space="preserve"><value>오류</value></data>
   <data name="BridgeDiagnostics.Text" xml:space="preserve"><value>로그 진단 · 앱 실행 이후</value></data>
+  <data name="LabelPort.Text" xml:space="preserve"><value>포트</value></data>
+  <data name="StaticUi007.PlaceholderText" xml:space="preserve"><value>화면 로그 검색</value></data>
+  <data name="LabelCommand.PlaceholderText" xml:space="preserve"><value>전송할 명령</value></data>
+  <data name="LabelEnding.Text" xml:space="preserve"><value>줄 끝</value></data>
+  <data name="LabelQuickCmd.Text" xml:space="preserve"><value>빠른 명령</value></data>
+  <data name="StaticUi029.Content" xml:space="preserve"><value>새로고침</value></data>
+  <data name="StaticUi030.Content" xml:space="preserve"><value>이전</value></data>
+  <data name="StaticUi031.Content" xml:space="preserve"><value>다음</value></data>
+  <data name="LabelSequence.Text" xml:space="preserve"><value>시퀀스</value></data>
+  <data name="LabelTimes.Text" xml:space="preserve"><value>회</value></data>
+  <data name="LabelRxCheck.Text" xml:space="preserve"><value>RX 확인</value></data>
+  <data name="StaticUi048.Text" xml:space="preserve"><value>줄 끝</value></data>
+  <data name="LabelActions.Text" xml:space="preserve"><value>작업</value></data>
+  <data name="LabelLogRules.Text" xml:space="preserve"><value>로그 룰</value></data>
+  <data name="LabelEn.Text" xml:space="preserve"><value>사용</value></data>
+  <data name="LabelEvent.Text" xml:space="preserve"><value>이벤트</value></data>
+  <data name="LabelHighlight.Text" xml:space="preserve"><value>강조</value></data>
+  <data name="LabelFilter.Text" xml:space="preserve"><value>필터</value></data>
+  <data name="LabelName.Text" xml:space="preserve"><value>이름</value></data>
+  <data name="LabelKeyword.Text" xml:space="preserve"><value>키워드</value></data>
+  <data name="LabelMode.Text" xml:space="preserve"><value>모드</value></data>
+  <data name="LabelDirection.Text" xml:space="preserve"><value>방향</value></data>
+  <data name="LabelCase.Text" xml:space="preserve"><value>대소문자</value></data>
+  <data name="LabelColor.Text" xml:space="preserve"><value>글자색</value></data>
+  <data name="LabelBackground.Text" xml:space="preserve"><value>배경색</value></data>
+  <data name="StaticUi074.Content" xml:space="preserve"><value>편집</value></data>
+  <data name="StaticUi075.Content" xml:space="preserve"><value>삭제</value></data>
+  <data name="StaticUi080.Content" xml:space="preserve"><value>새로고침</value></data>
+  <data name="LabelStartBridge.Content" xml:space="preserve"><value>브리지 시작</value></data>
+  <data name="LabelStopBridge.Content" xml:space="preserve"><value>중지</value></data>
+  <data name="LabelLogSave.Text" xml:space="preserve"><value>파일 저장</value></data>
+  <data name="LabelViewPause.Text" xml:space="preserve"><value>화면 일시정지</value></data>
+  <data name="StaticUi106.Content" xml:space="preserve"><value>일시정지 중에도 파일 저장</value></data>
+  <data name="LabelLastAction.Text" xml:space="preserve"><value>최근 작업</value></data>
+  <data name="LabelSaveDir.Text" xml:space="preserve"><value>저장 폴더</value></data>
+  <data name="StaticUi109.Content" xml:space="preserve"><value>찾아보기</value></data>
+  <data name="LabelLogFileName.Text" xml:space="preserve"><value>파일 이름</value></data>
+  <data name="LabelSize.Text" xml:space="preserve"><value>파일 크기</value></data>
+  <data name="LabelSizeRotation.Content" xml:space="preserve"><value>크기에 따라 파일 분할</value></data>
+  <data name="LabelSerial.Text" xml:space="preserve"><value>시리얼 통신</value></data>
+  <data name="LabelDataBits.Text" xml:space="preserve"><value>데이터 비트</value></data>
+  <data name="LabelParity.Text" xml:space="preserve"><value>패리티</value></data>
+  <data name="LabelStopBits.Text" xml:space="preserve"><value>정지 비트</value></data>
+  <data name="LabelHandshake.Text" xml:space="preserve"><value>흐름 제어</value></data>
+  <data name="LabelLines.Text" xml:space="preserve"><value>출력 제어선</value></data>
+  <data name="LabelRxEnding.Text" xml:space="preserve"><value>RX 줄 끝</value></data>
+  <data name="LabelTxEnding.Text" xml:space="preserve"><value>TX 줄 끝</value></data>
+  <data name="LabelEncoding.Text" xml:space="preserve"><value>인코딩</value></data>
+  <data name="LabelHexTimeout.Text" xml:space="preserve"><value>HEX 타임아웃</value></data>
+  <data name="StaticUi144.Content" xml:space="preserve"><value>적용</value></data>
+  <data name="LabelReconnect.Text" xml:space="preserve"><value>재연결</value></data>
+  <data name="LabelDisconnect.Text" xml:space="preserve"><value>연결 해제</value></data>
+  <data name="StaticUi148.Content" xml:space="preserve"><value>연결 해제 전 확인</value></data>
+  <data name="LabelAppearance.Text" xml:space="preserve"><value>화면 설정</value></data>
+  <data name="LabelTheme.Text" xml:space="preserve"><value>테마</value></data>
+  <data name="LabelXterm.Text" xml:space="preserve"><value>터미널 글꼴</value></data>
+  <data name="LabelSizePx.Text" xml:space="preserve"><value>글자 크기 (px)</value></data>
+  <data name="LabelUiXterm.Text" xml:space="preserve"><value>터미널 표시</value></data>
+  <data name="StaticUi161.Text" xml:space="preserve"><value>보관할 줄 수</value></data>
+  <data name="LabelTimeFormat.Text" xml:space="preserve"><value>시간 형식</value></data>
+  <data name="LabelFun.Text" xml:space="preserve"><value>배경</value></data>
+  <data name="StaticUi175.Content" xml:space="preserve"><value>배경 이미지 사용</value></data>
+  <data name="LabelCustomBg.Text" xml:space="preserve"><value>배경 이미지</value></data>
+  <data name="LabelProfile.Text" xml:space="preserve"><value>프로필</value></data>
+  <data name="LabelSave.Content" xml:space="preserve"><value>저장</value></data>
+  <data name="LabelLoad.Content" xml:space="preserve"><value>불러오기</value></data>
+  <data name="LabelReset.Content" xml:space="preserve"><value>초기화</value></data>
+  <data name="LabelStatus.Text" xml:space="preserve"><value>상태</value></data>
+  <data name="LabelLastChange.Text" xml:space="preserve"><value>최근 변경</value></data>
+  <data name="LabelApply.Text" xml:space="preserve"><value>적용 결과</value></data>
+  <data name="LabelPending.Text" xml:space="preserve"><value>적용 대기</value></data>
+  <data name="LabelError.Text" xml:space="preserve"><value>오류</value></data>
+  <data name="StaticUi206.Text" xml:space="preserve"><value>MOCK 테스트</value></data>
+  <data name="LabelTestPort.Text" xml:space="preserve"><value>테스트 포트</value></data>
+  <data name="StaticUi208.Content" xml:space="preserve"><value>MOCK 포트 표시</value></data>
+  <data name="LabelPattern.Text" xml:space="preserve"><value>데이터 유형</value></data>
+  <data name="LabelLinesSec.Text" xml:space="preserve"><value>초당 줄 수</value></data>
+  <data name="LabelBurst.Text" xml:space="preserve"><value>한 번에 보낼 줄 수</value></data>
+  <data name="LabelInject.Text" xml:space="preserve"><value>데이터 삽입</value></data>
+  <data name="LabelEvents.Content" xml:space="preserve"><value>이벤트</value></data>
+  <data name="LabelBadBytes.Content" xml:space="preserve"><value>잘못된 바이트</value></data>
+  <data name="LabelStress.Text" xml:space="preserve"><value>부하 테스트</value></data>
+  <data name="LabelStart.Content" xml:space="preserve"><value>시작</value></data>
+  <data name="LabelStop.Content" xml:space="preserve"><value>중지</value></data>
+  <data name="StaticUi234.Content" xml:space="preserve"><value>복사</value></data>
+  <data name="RuleEditor.PrimaryButtonText" xml:space="preserve"><value>저장</value></data>
+  <data name="RuleEditor.CloseButtonText" xml:space="preserve"><value>취소</value></data>
+  <data name="RuleNameInput.PlaceholderText" xml:space="preserve"><value>예시 RESET</value></data>
+  <data name="RuleNameInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>이름</value></data>
+  <data name="RuleKeywordInput.PlaceholderText" xml:space="preserve"><value>ERROR 또는 49 4E</value></data>
+  <data name="RuleKeywordInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>키워드</value></data>
+  <data name="LabelEnabled.Content" xml:space="preserve"><value>사용</value></data>
+  <data name="LabelCaseSensitive.Content" xml:space="preserve"><value>대소문자 구분</value></data>
+  <data name="RuleModeInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>모드</value></data>
+  <data name="RuleDirectionInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>방향</value></data>
+  <data name="RuleEventInput.Content" xml:space="preserve"><value>이벤트</value></data>
+  <data name="RuleHighlightInput.Content" xml:space="preserve"><value>강조</value></data>
+  <data name="RuleFilterInput.Content" xml:space="preserve"><value>필터</value></data>
+  <data name="RuleColorInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>글자색</value></data>
+  <data name="RuleBackgroundInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>배경색</value></data>
+  <data name="LabelPriority.Text" xml:space="preserve"><value>우선순위</value></data>
+  <data name="LabelNotifyCooldownSec.Text" xml:space="preserve"><value>알림 간격 (초)</value></data>
+  <data name="RulePriorityInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>우선순위</value></data>
+  <data name="RuleNotifyCooldownSecInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>알림 간격 (초)</value></data>
+  <data name="LabelRxTriggerSequence.Text" xml:space="preserve"><value>RX 일치 시 실행할 시퀀스</value></data>
+  <data name="RuleRxTriggerSequenceInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>RX 일치 시 실행할 시퀀스</value></data>
+  <data name="LabelTray.Content" xml:space="preserve"><value>트레이</value></data>
+  <data name="LabelSound.Content" xml:space="preserve"><value>소리</value></data>
+  <data name="LabelPopup.Content" xml:space="preserve"><value>팝업</value></data>
+  <data name="SequenceOpenResults.Content" xml:space="preserve"><value>실행 결과</value></data>
+  <data name="SequenceOpenResults.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>시퀀스 실행 결과 열기</value></data>
+  <data name="SequenceKind.Text" xml:space="preserve"><value>유형</value></data>
+  <data name="DialogSave" xml:space="preserve"><value>저장</value></data>
+  <data name="DialogDelete" xml:space="preserve"><value>삭제</value></data>
+  <data name="DialogCancel" xml:space="preserve"><value>취소</value></data>
+  <data name="DisconnectSkip" xml:space="preserve"><value>다시 묻지 않기</value></data>
+  <data name="ActionDisconnect" xml:space="preserve"><value>연결 해제</value></data>
+  <data name="RuleAddTitle" xml:space="preserve"><value>룰 추가</value></data>
+  <data name="RuleEditTitle" xml:space="preserve"><value>룰 편집</value></data>
+  <data name="RuleDeleteTitle" xml:space="preserve"><value>룰 삭제</value></data>
+  <data name="SequenceDeleteTitle" xml:space="preserve"><value>시퀀스 삭제</value></data>
+  <data name="StepDeleteTitle" xml:space="preserve"><value>시퀀스 단계 삭제</value></data>
+  <data name="SequenceAddTitle" xml:space="preserve"><value>시퀀스 추가</value></data>
+  <data name="SequenceEditTitle" xml:space="preserve"><value>시퀀스 편집</value></data>
+  <data name="SequenceNameExample" xml:space="preserve"><value>예시  부팅 확인</value></data>
+  <data name="QuickNameExample" xml:space="preserve"><value>예시  재시작</value></data>
+  <data name="DialogName" xml:space="preserve"><value>이름</value></data>
+  <data name="DialogCommand" xml:space="preserve"><value>전송할 명령</value></data>
+  <data name="DialogLineEnding" xml:space="preserve"><value>줄 끝</value></data>
+  <data name="ActionCancelRetry" xml:space="preserve"><value>재연결 취소</value></data>
+  <data name="ActionConnect" xml:space="preserve"><value>연결</value></data>
+  <data name="ActionPausing" xml:space="preserve"><value>일시정지 중</value></data>
+  <data name="ActionResume" xml:space="preserve"><value>화면 재개</value></data>
+  <data name="ActionPause" xml:space="preserve"><value>화면 일시정지</value></data>
+  <data name="PausePendingHint" xml:space="preserve"><value>화면 일시정지 중입니다. 수신과 이벤트 집계는 계속됩니다.</value></data>
+  <data name="ResumeViewHint" xml:space="preserve"><value>화면을 재개합니다. 일시정지 중 받은 데이터는 화면에 다시 표시되지 않습니다.</value></data>
+  <data name="PauseKeepLogHint" xml:space="preserve"><value>화면만 멈춥니다. 수신과 이벤트 집계, 실행 중인 파일 저장은 계속됩니다.</value></data>
+  <data name="PauseSkipLogHint" xml:space="preserve"><value>화면과 파일 저장을 멈춥니다. 수신과 이벤트 집계는 계속됩니다. 일시정지 중 받은 데이터는 화면과 파일에서 제외됩니다.</value></data>
+  <data name="SequenceStopped" xml:space="preserve"><value>정지</value></data>
+  <data name="SequenceStopping" xml:space="preserve"><value>정지 중</value></data>
+  <data name="SequencePaused" xml:space="preserve"><value>일시정지</value></data>
+  <data name="SequencePausing" xml:space="preserve"><value>일시정지 중</value></data>
+  <data name="SequenceRunning" xml:space="preserve"><value>실행 중</value></data>
+  <data name="StepsEmpty" xml:space="preserve"><value>단계 없음</value></data>
+  <data name="StepsEnabled" xml:space="preserve"><value>사용 {0:N0}/{1:N0}</value></data>
+  <data name="PortSelectionHint" xml:space="preserve"><value>연결할 포트를 선택하세요.</value></data>
+  <data name="PortStateConnecting" xml:space="preserve"><value>연결 중</value></data>
+  <data name="PortStateConnected" xml:space="preserve"><value>연결됨</value></data>
+  <data name="PortStateDisconnecting" xml:space="preserve"><value>연결 해제 중</value></data>
+  <data name="PortStateDisconnected" xml:space="preserve"><value>연결 해제</value></data>
+  <data name="PortStateFaulted" xml:space="preserve"><value>연결 오류</value></data>
+  <data name="ReconnectWait" xml:space="preserve"><value>자동 재연결 {0:N0}회 시도 · 다음 시도까지 {1}</value></data>
+  <data name="SearchZero" xml:space="preserve"><value>0건</value></data>
+  <data name="HexTimeoutNext" xml:space="preserve"><value>다음 {0:N0} ms</value></data>
+  <data name="HexTimeoutSaved" xml:space="preserve"><value>저장 {0:N0} ms</value></data>
+  <data name="HexTimeoutApplied" xml:space="preserve"><value>적용 {0:N0} ms</value></data>
+  <data name="HexTimeoutActive" xml:space="preserve"><value>현재 {0:N0} ms</value></data>
+  <data name="ResetPreview" xml:space="preserve"><value>기본값 미리보기</value></data>
+  <data name="ResetUnsaved" xml:space="preserve"><value>아직 저장하지 않음</value></data>
+  <data name="PendingReconnect" xml:space="preserve"><value>재연결 시 {0:N0}건</value></data>
+  <data name="PendingLogStart" xml:space="preserve"><value>파일 저장 시작 시 {0:N0}건</value></data>
+  <data name="PendingRestart" xml:space="preserve"><value>앱 재시작 시 {0:N0}건</value></data>
+  <data name="ApplySettingNow" xml:space="preserve"><value>{0} · 즉시 적용됨</value></data>
+  <data name="ApplySettingReconnect" xml:space="preserve"><value>{0} · 다음 연결 시 적용</value></data>
+  <data name="ApplySettingLog" xml:space="preserve"><value>{0} · 다음 파일 저장 시작 시 적용</value></data>
+  <data name="ApplySettingStart" xml:space="preserve"><value>{0} · 앱 재시작 시 적용</value></data>
+  <data name="ApplySettingProfile" xml:space="preserve"><value>{0} · 프로필 값 변경됨 · 현재 연결에 미적용</value></data>
+  <data name="ApplySettingSaved" xml:space="preserve"><value>{0} · 저장됨</value></data>
+  <data name="LoadSettingsTitle" xml:space="preserve"><value>프로필 불러오기</value></data>
+  <data name="LoadSettingsHint" xml:space="preserve"><value>프로필을 불러왔습니다. 재연결이 필요한 항목은 다음 연결에 적용됩니다.</value></data>
+  <data name="BridgeInactive" xml:space="preserve"><value>장치에 연결한 뒤 다른 가상 포트를 선택하고 브리지 시작을 누르세요.</value></data>
+  <data name="BridgeActive" xml:space="preserve"><value>양방향 브리지 동작 중 · {0}</value></data>
+  <data name="BridgeLogCounts" xml:space="preserve"><value>입력 대기 {0:N0} · 입력 손실 {1:N0} · 출력 손실 {2:N0} · 디코딩 오류 {3:N0} · 화면 대기 {4:N0} · 화면 손실 {5:N0}</value></data>
+  <data name="BridgePriorityOff" xml:space="preserve"><value>브리지 우선 처리 꺼짐 · 일반 RX 처리</value></data>
+  <data name="BridgePriorityOn" xml:space="preserve"><value>브리지 우선 처리 켜짐 · 분석 및 로그 손실 {0:N0}청크 / {1:N0}바이트</value></data>
+  <data name="SequenceIdle" xml:space="preserve"><value>실행 전</value></data>
+  <data name="ProfileStatusCreated" xml:space="preserve"><value>기본 프로필 생성됨 · {0}</value></data>
+  <data name="ProfileStatusLoaded" xml:space="preserve"><value>불러옴 · {0}</value></data>
+  <data name="ProfileStatusSaved" xml:space="preserve"><value>저장됨 · {0}</value></data>
+  <data name="ModbusInputUnitId" xml:space="preserve"><value>장치 ID를 1~247로 입력하세요.</value></data>
+  <data name="ModbusInputAddress" xml:space="preserve"><value>주소는 0~65535입니다. 여러 레지스터를 쓰는 항목은 끝 주소도 확인하세요.</value></data>
+  <data name="ModbusInputQuantity" xml:space="preserve"><value>기능별 허용 개수와 끝 주소를 확인하세요. 마지막 주소는 65535입니다.</value></data>
+  <data name="ModbusInputIntervalMs" xml:space="preserve"><value>읽기 간격을 100~60,000ms로 입력하세요.</value></data>
+  <data name="ModbusInputScale" xml:space="preserve"><value>배율에 1이나 0.1처럼 유효한 숫자를 입력하세요.</value></data>
+  <data name="ModbusExtraData" xml:space="preserve"><value>응답 뒤에 추가 데이터가 있습니다. 프로토콜과 다른 송신 장치를 확인한 뒤 다시 연결하세요.</value></data>
+  <data name="ModbusWriteErrorArea" xml:space="preserve"><value>읽기 전용 영역입니다. 코일 또는 보유 레지스터를 선택하세요.</value></data>
+  <data name="ModbusWriteErrorBounds" xml:space="preserve"><value>쓰기 주소와 개수를 감시 범위 안으로 지정하세요.</value></data>
+  <data name="ModbusWriteErrorOverlap" xml:space="preserve"><value>읽기 전용 항목이 포함되어 있습니다. 쓰기 주소와 개수를 확인하세요.</value></data>
+  <data name="ModbusWriteErrorIncomplete" xml:space="preserve"><value>여러 레지스터로 구성된 항목은 전체를 함께 쓰세요.</value></data>
+  <data name="RuleRegexExample" xml:space="preserve"><value>ERROR|WARN 또는 temp=\d+</value></data>
+  <data name="RuleKeywordExample" xml:space="preserve"><value>ERROR 또는 49 4E</value></data>
+  <data name="RuleRegexLength" xml:space="preserve"><value>정규식은 {0:N0}자 이내로 입력하세요.</value></data>
+  <data name="RuleRegexInvalid" xml:space="preserve"><value>정규식의 괄호와 이스케이프 문자를 확인하세요. 전후방 탐색과 역참조는 지원하지 않습니다.</value></data>
+  <data name="ModbusDeviceEditorDialog.Title" xml:space="preserve"><value>제품 JSON 편집</value></data>
+  <data name="ModbusDeviceEditorDialog.PrimaryButtonText" xml:space="preserve"><value>목록에 저장</value></data>
+  <data name="ModbusDeviceGuidance.Text" xml:space="preserve"><value>제품 정보를 수정하고 목록에 저장하세요. 저장할 때 형식·주소·초기값을 검사해요.</value></data>
+  <data name="ModbusDeviceJson.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>제품 정의 JSON</value></data>
+  <data name="ModbusDeviceEditorDialog.CloseButtonText" xml:space="preserve"><value>취소</value></data>
+  <data name="ModbusJsonLine" xml:space="preserve"><value>JSON {0:N0}행의 괄호, 쉼표, 따옴표를 확인하세요.</value></data>
+  <data name="ModbusJsonSaveError" xml:space="preserve"><value>제품을 저장하지 못했습니다. {0}</value></data>
+  <data name="ModbusSensorValueDialog.Title" xml:space="preserve"><value>시뮬레이터 값 변경</value></data>
+  <data name="ModbusSensorValueDialog.PrimaryButtonText" xml:space="preserve"><value>값 적용</value></data>
+  <data name="ModbusSensorCurrent.Text" xml:space="preserve"><value>현재 값</value></data>
+  <data name="ModbusSensorInitial.Text" xml:space="preserve"><value>초기값</value></data>
+  <data name="ModbusSensorLabel.Text" xml:space="preserve"><value>바꿀 값 (표시된 단위 기준)</value></data>
+  <data name="ModbusSensorNote.Text" xml:space="preserve"><value>다음에 처리하는 읽기 요청부터 이 값으로 응답해요. 제품 JSON의 초기값은 유지돼요.</value></data>
+  <data name="ModbusSensorValueDialog.CloseButtonText" xml:space="preserve"><value>취소</value></data>
+  <data name="ModbusReselectItem" xml:space="preserve"><value>항목을 다시 선택하세요.</value></data>
+  <data name="ModbusApplyingValue" xml:space="preserve"><value>적용 중…</value></data>
+  <data name="ModbusApplyValue" xml:space="preserve"><value>값 적용</value></data>
+  <data name="ModbusSensorInputError" xml:space="preserve"><value>자료형과 배율, 범위를 확인하고 숫자나 정의된 값 이름을 입력하세요.</value></data>
+  <data name="SequenceChoose" xml:space="preserve"><value>시퀀스 선택 또는 추가</value></data>
+  <data name="StepFieldTitle" xml:space="preserve"><value>시퀀스 단계</value></data>
+  <data name="StepFieldKind" xml:space="preserve"><value>유형</value></data>
+  <data name="StepFieldContent" xml:space="preserve"><value>내용</value></data>
+  <data name="StepFieldLineBreaks" xml:space="preserve"><value>기존 내용의 줄바꿈을 공백으로 표시했습니다. 내용을 확인한 뒤 저장하세요.</value></data>
+  <data name="StepFieldMode" xml:space="preserve"><value>TX 모드</value></data>
+  <data name="StepFieldEnding" xml:space="preserve"><value>줄 끝</value></data>
+  <data name="StepFieldWait" xml:space="preserve"><value>대기 방식</value></data>
+  <data name="StepFieldFullWindow" xml:space="preserve"><value>확인 시간 끝까지 대기</value></data>
+  <data name="StepFieldUntilMatch" xml:space="preserve"><value>일치 후 지정 시간 대기</value></data>
+  <data name="StepFieldAfterMatch" xml:space="preserve"><value>일치 후 대기 (ms)</value></data>
+  <data name="StepFieldFollow" xml:space="preserve"><value>TX 모드 따르기</value></data>
+  <data name="StepFieldName" xml:space="preserve"><value>이름 (선택)</value></data>
+  <data name="StepFieldNote" xml:space="preserve"><value>메모 (선택)</value></data>
+  <data name="StepFieldExpected" xml:space="preserve"><value>기대 RX 패턴</value></data>
+  <data name="StepFieldPayload" xml:space="preserve"><value>전송할 내용</value></data>
+  <data name="StepFieldGlobalHint" xml:space="preserve"><value>Global은 실행 시작 시 메인 TX 설정을 사용합니다.</value></data>
+  <data name="StepFieldDuration" xml:space="preserve"><value>RX 확인 시간 (ms, 최대 2시간)</value></data>
+  <data name="StepFieldDelay" xml:space="preserve"><value>전송 후 대기 (ms, 최대 2시간)</value></data>
+  <data name="StepFieldMatchHint" xml:space="preserve"><value>일치하면 지정한 시간만 더 기다립니다. 0이면 즉시 진행합니다. 미일치 시 확인 시간이 끝나면 진행합니다.</value></data>
+  <data name="StepFieldWindowHint" xml:space="preserve"><value>일찍 일치해도 확인 시간이 끝날 때까지 기다립니다.</value></data>
+  <data name="StepFieldTxHint" xml:space="preserve"><value>전송한 뒤 설정한 시간만큼 기다리고 다음 단계로 진행합니다.</value></data>
+  <data name="StepFieldNoBreaks" xml:space="preserve"><value>TX 내용과 RX 패턴은 한 줄만 입력할 수 있습니다.</value></data>
+  <data name="StepFieldNeedRx" xml:space="preserve"><value>기대 RX 패턴을 입력하세요.</value></data>
+  <data name="StepFieldNeedTx" xml:space="preserve"><value>전송할 내용을 입력하세요.</value></data>
+  <data name="StepCheckKind" xml:space="preserve"><value>RX 확인</value></data>
+  <data name="StepStoredMode" xml:space="preserve"><value>{0} · 이 단계에 저장된 모드입니다.</value></data>
+  <data name="StepInheritedMode" xml:space="preserve"><value>{0} · 시퀀스의 TX 모드를 따릅니다.</value></data>
+  <data name="StepTimeRange" xml:space="preserve"><value>{0}에 0~{1:N0} 사이의 정수를 입력하세요.</value></data>
+  <data name="StepHexHint" xml:space="preserve"><value>직전 TX 이후 받은 데이터도 확인합니다. ??는 한 바이트를 무시합니다.</value></data>
+  <data name="StepTextHint" xml:space="preserve"><value>직전 TX 이후 받은 데이터도 확인합니다. 대소문자를 구분합니다.</value></data>
+  <data name="ModbusZeroWriteScale" xml:space="preserve"><value>배율이 0인 항목은 쓸 수 없습니다. 배율을 변경하세요.</value></data>
+  <data name="ModbusTypedValueLength" xml:space="preserve"><value>숫자 또는 등록한 값 이름을 256자 이내로 입력하세요.</value></data>
+  <data name="SequenceActivityPosition" xml:space="preserve"><value>{0:N0}회차 · {1:N0}/{2:N0}단계</value></data>
+  <data name="SequenceActivityLast" xml:space="preserve"><value>{0:MM-dd HH:mm:ss} ({1:N0}초 전)</value></data>
+  <data name="SequenceActivityNone" xml:space="preserve"><value>없음</value></data>
+  <data name="SequenceActivityRemaining" xml:space="preserve"><value>{0} {1:N0}초 남음</value></data>
+  <data name="SequenceActivitySummary" xml:space="preserve"><value>TX 성공 {0:N0}/{1:N0} · 실패 {2:N0} | 마지막 TX {3}</value></data>
+  <data name="SequenceActivityDetails" xml:space="preserve"><value>마지막 전송 명령  {0}
+긴 이름과 명령, 오류는 줄여 표시합니다. TX 성공은 앱에서 전송을 마쳤다는 뜻입니다. 장치 수신과 실행은 확인하지 않습니다. 실패 횟수에는 재시도 실패도 포함됩니다. 다음 실행을 시작하면 집계를 초기화합니다.</value></data>
+  <data name="SequenceActivityAutomation" xml:space="preserve"><value>AI/CLI (실행 상태 참고)</value></data>
+  <data name="SequenceActivityStart" xml:space="preserve"><value>시작 중</value></data>
+  <data name="SequenceActivitySend" xml:space="preserve"><value>전송 중</value></data>
+  <data name="SequenceActivityDelay" xml:space="preserve"><value>대기</value></data>
+  <data name="SequenceActivityMatch" xml:space="preserve"><value>RX 일치 후 대기</value></data>
+  <data name="SequenceActivityFail" xml:space="preserve"><value>TX 실패</value></data>
+  <data name="SequenceActivityReconnect" xml:space="preserve"><value>재연결 대기</value></data>
+  <data name="SequenceActivityDone" xml:space="preserve"><value>완료</value></data>
+  <data name="SequenceActivityResultError" xml:space="preserve"><value>결과 기록 실패</value></data>
 </root>

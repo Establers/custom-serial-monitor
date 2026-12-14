@@ -94,7 +94,9 @@ public sealed partial class LogRuleDialog : ContentDialog
         RegexBox.IsEnabled = CaseBox.IsEnabled;
         RegexHint.Visibility = RegexBox.IsEnabled && RegexBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         RegexHint.Text = UiText.Get("RuleRegexHint", "Regex checks completed Terminal lines (up to 16,384 characters). Example: ERROR|WARN or temp=\\d+. Lookarounds/backreferences are unsupported; empty matches are ignored.");
-        KeywordBox.PlaceholderText = RegexBox.IsEnabled && RegexBox.IsChecked == true ? @"ERROR|WARN or temp=\d+" : "ERROR or 49 4E";
+        KeywordBox.PlaceholderText = RegexBox.IsEnabled && RegexBox.IsChecked == true
+            ? UiText.Get("RuleRegexExample", "ERROR|WARN or temp=\\d+")
+            : UiText.Get("RuleKeywordExample", "ERROR or 49 4E");
     }
 
     private void Save_Click(ContentDialog sender, ContentDialogButtonClickEventArgs args)
@@ -127,6 +129,12 @@ public sealed partial class LogRuleDialog : ContentDialog
         };
         if (!LogRuleValidation.TryValidatePattern(pattern, out var patternError))
         {
+            if (pattern.UseRegex)
+            {
+                patternError = pattern.Keyword.Length > RuleRegex.MaxPatternLength
+                    ? UiText.Format("RuleRegexLength", "Use up to {0:N0} characters for a regular expression.", RuleRegex.MaxPatternLength)
+                    : UiText.Get("RuleRegexInvalid", "Check brackets and escapes. Lookarounds and backreferences are not supported.");
+            }
             ShowError(args, KeywordBox, patternError);
             return;
         }

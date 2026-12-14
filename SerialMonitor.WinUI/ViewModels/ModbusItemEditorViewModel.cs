@@ -214,7 +214,7 @@ public sealed class ModbusItemEditorViewModel : ViewModelBase
             Load(definition);
             return true;
         }
-        catch (ArgumentException ex) { Error = ex.Message; return false; }
+        catch (ArgumentException ex) { Error = ModbusInputMessages.Describe(ex); return false; }
     }
 
     private ModbusItemDefinition ReadDraft()
@@ -277,7 +277,7 @@ public sealed class ModbusItemEditorViewModel : ViewModelBase
             Error = "";
             return true;
         }
-        catch (ArgumentException ex) { Error = ex.Message; return false; }
+        catch (ArgumentException ex) { Error = ModbusInputMessages.Describe(ex); return false; }
     }
 }
 

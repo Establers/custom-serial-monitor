@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using SerialMonitor.WinUI.Infrastructure;
 
@@ -7,6 +8,20 @@ namespace SerialMonitor.WinUI;
 
 public sealed partial class MainWindow
 {
+    // The inspector can be narrow even when the window is maximized.
+    private void InspectorToolbar_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (sender is not Grid { Children.Count: 2 } toolbar || args.NewSize.Width <= 0) return;
+        var actions = (FrameworkElement)toolbar.Children[1];
+        var stacked = args.NewSize.Width < 520;
+        if (stacked == (Grid.GetRow(actions) == 1)) return;
+
+        Grid.SetRow(actions, stacked ? 1 : 0);
+        Grid.SetColumn(actions, stacked ? 0 : 1);
+        Grid.SetColumnSpan(actions, stacked ? 2 : 1);
+        toolbar.RowSpacing = stacked ? 4 : 0;
+    }
+
     private bool _isInspectorCollapsed;
     private bool _isInspectorResizeDragging;
     private bool _inspectorResizeMoved;

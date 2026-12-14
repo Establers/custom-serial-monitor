@@ -213,7 +213,7 @@ public sealed class ModbusCommandEditorViewModel : ViewModelBase
                 var packet = string.Join(" ", step.BuildPacket().Select(value => value.ToString("X2", CultureInfo.InvariantCulture)));
                 return UiText.Format("ModbusCommandPreview", "Wire words: {0}", words) + "\nHEX: " + packet;
             }
-            catch (ArgumentException ex) { return ex.Message; }
+            catch (ArgumentException ex) { return ModbusInputMessages.Describe(ex); }
         }
     }
 
@@ -415,7 +415,7 @@ public sealed class ModbusCommandEditorViewModel : ViewModelBase
             NotifyStepPresentation();
             return true;
         }
-        catch (ArgumentException ex) { Error = ex.Message; return false; }
+        catch (ArgumentException ex) { Error = ModbusInputMessages.Describe(ex); return false; }
     }
     public bool SaveCommand()
     {
@@ -444,7 +444,7 @@ public sealed class ModbusCommandEditorViewModel : ViewModelBase
             LoadCommand(command, stepIndex);
             return true;
         }
-        catch (ArgumentException ex) { Error = ex.Message; return false; }
+        catch (ArgumentException ex) { Error = ModbusInputMessages.Describe(ex); return false; }
     }
     public bool DuplicateCommand()
     {
@@ -468,7 +468,7 @@ public sealed class ModbusCommandEditorViewModel : ViewModelBase
             LoadCommand(copy);
             return true;
         }
-        catch (ArgumentException ex) { Error = ex.Message; return false; }
+        catch (ArgumentException ex) { Error = ModbusInputMessages.Describe(ex); return false; }
     }
     public bool DuplicateStep()
     {
@@ -486,7 +486,7 @@ public sealed class ModbusCommandEditorViewModel : ViewModelBase
             _stepDirty = false; _commandDirty = true; Error = ""; NotifyStepPresentation();
             return true;
         }
-        catch (ArgumentException ex) { Error = ex.Message; return false; }
+        catch (ArgumentException ex) { Error = ModbusInputMessages.Describe(ex); return false; }
     }
     public void RemoveCommand()
     {
@@ -559,7 +559,7 @@ public sealed class ModbusCommandEditorViewModel : ViewModelBase
     {
         settings = new();
         try { settings = CreateSettings(); Error = ""; return true; }
-        catch (ArgumentException ex) { Error = ex.Message; return false; }
+        catch (ArgumentException ex) { Error = ModbusInputMessages.Describe(ex); return false; }
     }
 }
 

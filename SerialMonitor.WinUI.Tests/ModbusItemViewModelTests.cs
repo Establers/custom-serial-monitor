@@ -54,6 +54,22 @@ public sealed class ModbusItemViewModelTests
     }
 
     [Fact]
+    public async Task LongItemInputShowsTheLengthLimitInPreviewAndDoesNotWrite()
+    {
+        var monitor = new Monitor();
+        var model = Model(monitor);
+        model.ApplySettings(new() { Quantity = 1, Items = [new() { Address = 0, Access = ModbusItemAccess.ReadWrite }] });
+        model.WriteModeIndex = 1;
+        model.WriteValuesText = new string('9', 257);
+        var preview = model.WritePreview;
+        Assert.Contains("256", preview);
+        Assert.DoesNotContain("Parameter", preview);
+        await model.WriteAsync();
+        Assert.Equal(preview, model.Error);
+        Assert.Empty(monitor.Writes);
+    }
+
+    [Fact]
     public async Task ReadingAgainKeepsTheDraftAtTheSelectedRegister()
     {
         var monitor = new Monitor { Values = [232, 65535] };

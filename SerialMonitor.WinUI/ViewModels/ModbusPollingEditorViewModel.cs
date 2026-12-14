@@ -220,7 +220,7 @@ public sealed class ModbusPollingEditorViewModel : ViewModelBase
     public ModbusMonitorSettings? CreateItemEditorSettings()
     {
         try { var settings = ReadDraft(validateItems: false); Error = ""; return settings; }
-        catch (ArgumentException ex) { Error = ex.Message; return null; }
+        catch (ArgumentException ex) { Error = ModbusInputMessages.Describe(ex); return null; }
     }
 
     public void ApplyItemDefinitions(IReadOnlyList<ModbusItemDefinition> definitions)
@@ -265,7 +265,7 @@ public sealed class ModbusPollingEditorViewModel : ViewModelBase
             Load(group);
             return true;
         }
-        catch (ArgumentException ex) { Error = ex.Message; return false; }
+        catch (ArgumentException ex) { Error = ModbusInputMessages.Describe(ex); return false; }
     }
 
     public bool DuplicateGroup()
@@ -295,7 +295,7 @@ public sealed class ModbusPollingEditorViewModel : ViewModelBase
             Load(copy);
             return true;
         }
-        catch (ArgumentException ex) { Error = ex.Message; return false; }
+        catch (ArgumentException ex) { Error = ModbusInputMessages.Describe(ex); return false; }
     }
 
     internal bool AddProductGroups(IReadOnlyList<ModbusPollingGroup> ranges, bool includeInPolling)
@@ -312,7 +312,7 @@ public sealed class ModbusPollingEditorViewModel : ViewModelBase
                 throw new ArgumentException(T("TooManyGroups", "At most 32 polling groups are allowed."));
             candidate.Validate();
         }
-        catch (ArgumentException ex) { Error = ex.Message; return false; }
+        catch (ArgumentException ex) { Error = ModbusInputMessages.Describe(ex); return false; }
 
         _loading = true;
         try
@@ -367,7 +367,7 @@ public sealed class ModbusPollingEditorViewModel : ViewModelBase
             Error = "";
             return true;
         }
-        catch (ArgumentException ex) { Error = ex.Message; return false; }
+        catch (ArgumentException ex) { Error = ModbusInputMessages.Describe(ex); return false; }
     }
 }
 
