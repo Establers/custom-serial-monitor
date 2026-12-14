@@ -53,6 +53,8 @@ public sealed class SerialBridgeService : ISerialBridgeService
     private ManualTxState _manualTxState;
     private ManualRequest? _pendingManual;
     private bool _isRunning;
+    private long _startedAt;
+    private TimeSpan _lastDuration;
     private bool _disposed;
 
     public SerialBridgeService()
@@ -78,6 +80,21 @@ public sealed class SerialBridgeService : ISerialBridgeService
     public event EventHandler<ManualTxStateChangedEventArgs>? ManualTxStateChanged;
 
     public bool IsRunning { get { lock (_stateGate) return _isRunning; } }
+
+    public TimeSpan ConnectionDuration
+    {
+        get
+        {
+            lock (_stateGate)
+                return _isRunning ? ElapsedSinceStart() : _lastDuration;
+        }
+    }
+
+    private TimeSpan ElapsedSinceStart() =>
+        TimeSpan.FromMilliseconds(TicksToMilliseconds(Math.Max(0, _clock.GetTimestamp() - _startedAt)));
+
+    public (BridgeQueueSnapshot ToVirtual, BridgeQueueSnapshot ToDevice) ReadQueues(bool resetPeaks = false) =>
+        (_deviceToVirtualQueue.Snapshot(resetPeaks), _virtualToDeviceQueue.Snapshot(resetPeaks));
 
     public string VirtualPortName { get { lock (_stateGate) return _virtualPortName; } }
 
@@ -198,6 +215,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
                 _virtualToDeviceWriteActive = false;
                 _lastBridgeActivityTimestamp = _clock.GetTimestamp() - MillisecondsToTicks(idleGuardMs);
                 _lastBridgeActivityAt = null;
+                _startedAt = _clock.GetTimestamp();
                 _isRunning = true;
                 // Publish every worker before any worker can fault and begin shutdown.
                 _readerTask = Task.Run(() => RunVirtualReaderAsync(virtualPort, bridgeCancellation.Token));
@@ -776,6 +794,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
         stateChange = null;
         if (_shutdownTask is not null) return _shutdownTask;
 
+        if (_isRunning) _lastDuration = ElapsedSinceStart();
         _isRunning = false;
         var manual = _pendingManual;
         _pendingManual = null;

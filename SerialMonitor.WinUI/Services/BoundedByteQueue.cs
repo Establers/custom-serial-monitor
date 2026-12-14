@@ -10,6 +10,18 @@ internal sealed class BoundedByteQueue<T>
     private readonly Queue<(int ByteCount, long EnqueuedTimestamp)> _metadata = new();
     private readonly int _maxBytes;
     private int _byteCount;
+    private int _peakBytes;
+
+    public BridgeQueueSnapshot Snapshot(bool resetPeak)
+    {
+        lock (_gate)
+        {
+            if (resetPeak) _peakBytes = _byteCount;
+            var age = _metadata.TryPeek(out var head)
+                ? Stopwatch.GetElapsedTime(head.EnqueuedTimestamp).TotalMilliseconds : 0;
+            return new(_byteCount, _metadata.Count, age, _peakBytes, _maxBytes);
+        }
+    }
 
     public BoundedByteQueue(int maxChunks, int maxBytes)
     {
@@ -74,6 +86,7 @@ internal sealed class BoundedByteQueue<T>
             }
 
             _byteCount += byteCount;
+            _peakBytes = Math.Max(_peakBytes, _byteCount);
             _metadata.Enqueue((byteCount, Stopwatch.GetTimestamp()));
             return true;
         }

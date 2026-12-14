@@ -2,6 +2,8 @@ using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI.Services;
 
+public readonly record struct BridgeQueueSnapshot(int Bytes, int Chunks, double OldestMs, int PeakBytes, int Capacity);
+
 public interface ISerialBridgeService : IAsyncDisposable
 {
     event EventHandler<string>? Error;
@@ -11,6 +13,10 @@ public interface ISerialBridgeService : IAsyncDisposable
     event EventHandler<ManualTxStateChangedEventArgs>? ManualTxStateChanged;
 
     bool IsRunning { get; }
+
+    TimeSpan ConnectionDuration { get; }
+
+    (BridgeQueueSnapshot ToVirtual, BridgeQueueSnapshot ToDevice) ReadQueues(bool resetPeaks = false);
 
     string VirtualPortName { get; }
 

@@ -2452,14 +2452,23 @@
                                     <StackPanel Spacing="4">
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                             <TextBlock x:Uid="FormBridgeTitle" Text="Serial bridge" Style="{StaticResource FormCardTitleTextStyle}" />
-                                            <TextBlock Grid.Column="1" Text="{Binding BridgeRouteText}"
-                                                       Visibility="{x:Bind _viewModel.IsBridgeActive, Mode=OneWay}"
-                                                       Style="{StaticResource FormValueTextStyle}"
-                                                       infra:AppToolTipService.ToolTip="{Binding BridgeStatusText}" />
                                             <TextBlock Grid.Column="2" Text="{Binding BridgeStateText}"
                                                        Foreground="{ThemeResource WarningTextBrush}" FontWeight="SemiBold"
                                                        Style="{StaticResource FormHintTextStyle}"
                                                        infra:AppToolTipService.ToolTip="{Binding BridgeStatusText}" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,Auto,*,Auto,*" ColumnSpacing="6">
+                                            <StackPanel HorizontalAlignment="Center">
+                                                <TextBlock x:Uid="BridgeDevice" Text="Device" Style="{StaticResource FormHintTextStyle}" HorizontalAlignment="Center" />
+                                                <TextBlock Text="{Binding BridgeDevicePort}" Style="{StaticResource FormValueTextStyle}" HorizontalAlignment="Center" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="↔" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="Serial Monitor" Style="{StaticResource FormCardTitleTextStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="3" Text="↔" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="4" HorizontalAlignment="Center">
+                                                <TextBlock x:Uid="BridgeVirtual" Text="Virtual port" Style="{StaticResource FormHintTextStyle}" HorizontalAlignment="Center" />
+                                                <TextBlock Text="{Binding BridgeVirtualPort}" Style="{StaticResource FormValueTextStyle}" HorizontalAlignment="Center" />
+                                            </StackPanel>
                                         </Grid>
                                         <Grid RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="4">
                                             <Grid.ColumnDefinitions>
@@ -2513,92 +2522,68 @@
                                 </Border>
                                 <Border Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
-                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                                            <TextBlock Text="Transfer" Style="{StaticResource FormCardTitleTextStyle}" />
-                                            <TextBlock Grid.Column="1" Text="{Binding BridgePendingText}"
-                                                       HorizontalAlignment="Right" Style="{StaticResource FormHintTextStyle}" />
-                                            <TextBlock Grid.Column="2" Text="{Binding BridgeErrorsText}"
-                                                       Style="{StaticResource FormHintTextStyle}" />
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <TextBlock x:Uid="BridgeDuration" Text="Uptime" Style="{StaticResource FormCardTitleTextStyle}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{Binding BridgeStats.Duration}" Style="{StaticResource FormValueTextStyle}" VerticalAlignment="Center" />
+                                            <Button Grid.Column="2" x:Uid="BridgeReset" Content="Reset statistics" Style="{StaticResource FormActionButtonStyle}"
+                                                    Command="{Binding ResetBridgeStatisticsCommand}" />
                                         </Grid>
-                                        <Grid ColumnDefinitions="112,*,*"
-                                              RowDefinitions="Auto,Auto,Auto,Auto"
-                                              ColumnSpacing="6"
-                                              RowSpacing="4">
-                                            <TextBlock Text="Direction" Style="{StaticResource InspectorTableHeaderTextStyle}" />
-                                            <TextBlock Grid.Column="1"
-                                                       Text="Bytes"
-                                                       Style="{StaticResource InspectorTableHeaderTextStyle}"
-                                                       HorizontalAlignment="Right" />
-                                            <TextBlock Grid.Column="2"
-                                                       Text="Chunks"
-                                                       Style="{StaticResource InspectorTableHeaderTextStyle}"
-                                                       HorizontalAlignment="Right" />
-                                            <TextBlock Grid.Row="1"
-                                                       Text="Device → Virtual"
-                                                       Style="{StaticResource CompactCellTextStyle}"
-                                                       FontWeight="SemiBold" />
-                                            <TextBlock Grid.Row="1"
-                                                       Grid.Column="1"
-                                                       Text="{Binding BridgeDeviceToVirtualByteCount}"
-                                                       FontFamily="Consolas"
-                                                       Style="{StaticResource CompactCellTextStyle}"
-                                                       HorizontalAlignment="Right"
-                                                       FontSize="13"
-                                                       FontWeight="SemiBold" />
-                                            <TextBlock Grid.Row="1"
-                                                       Grid.Column="2"
-                                                       Text="{Binding BridgeDeviceToVirtualChunkCount}"
-                                                       FontFamily="Consolas"
-                                                       Style="{StaticResource CompactCellTextStyle}"
-                                                       HorizontalAlignment="Right"
-                                                       FontSize="13"
-                                                       FontWeight="SemiBold" />
-                                            <TextBlock Grid.Row="2"
-                                                       Text="Virtual → Device"
-                                                       Style="{StaticResource CompactCellTextStyle}"
-                                                       FontWeight="SemiBold" />
-                                            <TextBlock Grid.Row="2"
-                                                       Grid.Column="1"
-                                                       Text="{Binding BridgeVirtualToDeviceByteCount}"
-                                                       FontFamily="Consolas"
-                                                       Style="{StaticResource CompactCellTextStyle}"
-                                                       HorizontalAlignment="Right"
-                                                       FontSize="13"
-                                                       FontWeight="SemiBold" />
-                                            <TextBlock Grid.Row="2"
-                                                       Grid.Column="2"
-                                                       Text="{Binding BridgeVirtualToDeviceChunkCount}"
-                                                       FontFamily="Consolas"
-                                                       Style="{StaticResource CompactCellTextStyle}"
-                                                       HorizontalAlignment="Right"
-                                                       FontSize="13"
-                                                       FontWeight="SemiBold" />
-                                            <TextBlock Grid.Row="3"
-                                                       Text="Dropped"
-                                                       Style="{StaticResource CompactCellTextStyle}" />
-                                            <TextBlock Grid.Row="3"
-                                                       Grid.Column="1"
-                                                       Text="{Binding BridgeDroppedByteCount}"
-                                                       infra:AppToolTipService.ToolTip="{Binding BridgeDroppedBytesText}"
-                                                       FontFamily="Consolas"
-                                                       Style="{StaticResource CompactCellTextStyle}"
-                                                       HorizontalAlignment="Right"
-                                                       FontSize="12" />
-                                            <TextBlock Grid.Row="3"
-                                                       Grid.Column="2"
-                                                       Text="{Binding BridgeDroppedChunkCount}"
-                                                       infra:AppToolTipService.ToolTip="{Binding BridgeDroppedChunksText}"
-                                                       FontFamily="Consolas"
-                                                       Style="{StaticResource CompactCellTextStyle}"
-                                                       HorizontalAlignment="Right"
-                                                       FontSize="12" />
+                                        <Grid ColumnDefinitions="Auto,*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="6" RowSpacing="5">
+                                            <TextBlock x:Uid="BridgeTransfer" Text="Transfer" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                            <TextBlock Grid.Column="1" x:Uid="BridgeForward" Text="Device → Virtual" Style="{StaticResource InspectorTableHeaderTextStyle}" HorizontalAlignment="Right" />
+                                            <TextBlock Grid.Column="2" x:Uid="BridgeReverse" Text="Virtual → Device" Style="{StaticResource InspectorTableHeaderTextStyle}" HorizontalAlignment="Right" />
+                                            <TextBlock Grid.Row="1" x:Uid="BridgeRate" Text="Throughput" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding BridgeStats.ToVirtual.Rate}"
+                                                       Style="{StaticResource FormValueTextStyle}" TextAlignment="Right" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding BridgeStats.ToDevice.Rate}"
+                                                       Style="{StaticResource FormValueTextStyle}" TextAlignment="Right" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Row="2" x:Uid="BridgeTotal" Text="Transferred" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding BridgeStats.ToVirtual.Total}"
+                                                       Style="{StaticResource FormValueTextStyle}" TextAlignment="Right" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding BridgeStats.ToDevice.Total}"
+                                                       Style="{StaticResource FormValueTextStyle}" TextAlignment="Right" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Row="3" x:Uid="BridgePending" Text="Queued" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding BridgeStats.ToVirtual.Pending}"
+                                                       Style="{StaticResource FormValueTextStyle}" TextAlignment="Right" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding BridgeStats.ToDevice.Pending}"
+                                                       Style="{StaticResource FormValueTextStyle}" TextAlignment="Right" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Row="4" x:Uid="BridgeLost" Text="Dropped" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding BridgeStats.ToVirtual.Lost}"
+                                                       Style="{StaticResource FormValueTextStyle}" TextAlignment="Right" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Row="4" Grid.Column="2" Text="{Binding BridgeStats.ToDevice.Lost}"
+                                                       Style="{StaticResource FormValueTextStyle}" TextAlignment="Right" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Row="5" x:Uid="BridgeWaitTime" Text="Oldest queued" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding BridgeStats.ToVirtual.WaitTime}"
+                                                       Style="{StaticResource FormValueTextStyle}" TextAlignment="Right" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Row="5" Grid.Column="2" Text="{Binding BridgeStats.ToDevice.WaitTime}"
+                                                       Style="{StaticResource FormValueTextStyle}" TextAlignment="Right" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Row="6" x:Uid="BridgePeak" Text="Peak / limit" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding BridgeStats.ToVirtual.Peak}"
+                                                       Style="{StaticResource FormValueTextStyle}" TextAlignment="Right" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Row="6" Grid.Column="2" Text="{Binding BridgeStats.ToDevice.Peak}"
+                                                       Style="{StaticResource FormValueTextStyle}" TextAlignment="Right" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Row="7" x:Uid="BridgeChunks" Text="Chunks¹" Style="{StaticResource FormLabelTextStyle}" />
+                                            <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding BridgeStats.ToVirtual.Chunks}"
+                                                       Style="{StaticResource FormValueTextStyle}" TextAlignment="Right" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Row="7" Grid.Column="2" Text="{Binding BridgeStats.ToDevice.Chunks}"
+                                                       Style="{StaticResource FormValueTextStyle}" TextAlignment="Right" TextWrapping="Wrap" />
                                         </Grid>
-                                        <TextBlock Text="{Binding BridgeLastError}"
-                                                   Visibility="{Binding BridgeLastError, Converter={StaticResource NonEmptyTextVisibility}}"
-                                                   Foreground="{ThemeResource ErrorTextBrush}"
-                                                   TextWrapping="Wrap"
-                                                   infra:AppToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                                        <TextBlock x:Uid="BridgeChunkNote" Text="¹ Transferred / queued / dropped" Style="{StaticResource FormHintTextStyle}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock x:Uid="BridgeOverflow" Text="Queue overflows" Style="{StaticResource FormHintTextStyle}" />
+                                            <TextBlock Text="{Binding BridgeStats.Overflows}" Style="{StaticResource FormValueTextStyle}" />
+                                            <TextBlock x:Uid="BridgeErrors" Text="Errors" Style="{StaticResource FormHintTextStyle}" />
+                                            <TextBlock Text="{Binding BridgeStats.Errors}" Style="{StaticResource FormValueTextStyle}" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding BridgeStats.RecentErrors}"
+                                                   Visibility="{Binding BridgeStats.RecentErrors, Converter={StaticResource NonEmptyTextVisibility}}"
+                                                   Foreground="{ThemeResource ErrorTextBrush}" TextWrapping="Wrap"
                                                    Style="{StaticResource FormHintTextStyle}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource FormCardBorderStyle}">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock x:Uid="BridgeDiagnostics" Text="Log diagnostics · app lifetime" Style="{StaticResource FormCardTitleTextStyle}" />
                                         <TextBlock x:Uid="StaticUi092"
                                                    Text="{Binding BridgeVisualLogStatusText}"
                                                    infra:AppToolTipService.ToolTip="UI-only drops do not affect device ↔ virtual COM transport."

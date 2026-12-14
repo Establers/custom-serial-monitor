@@ -880,6 +880,12 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         InitializeSequenceDebugCommands();
         SetSessionCommand = new AsyncRelayCommand(SetSessionAsync, () => !IsBusy && !FileLoggingEnabled);
         EndSessionCommand = new AsyncRelayCommand(EndSessionAsync, () => !IsBusy && !FileLoggingEnabled && !string.IsNullOrWhiteSpace(CurrentSessionName));
+        BridgeStats = _bridgeMeter.Sample(_bridgeService, _bridgeLogProcessor.ErrorCount);
+        ResetBridgeStatisticsCommand = new AsyncRelayCommand(() =>
+        {
+            RefreshBridgeStatistics(reset: true);
+            return Task.CompletedTask;
+        });
         RefreshBridgePortsCommand = new AsyncRelayCommand(RefreshBridgePortsAsync);
         StartBridgeCommand = new AsyncRelayCommand(StartBridgeAsync, () => CanStartBridge);
         StopBridgeCommand = new AsyncRelayCommand(StopBridgeAsync, () => CanStopBridge);
@@ -1459,6 +1465,18 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public AsyncRelayCommand EndSessionCommand { get; }
 
+    private readonly BridgeStatisticsMeter _bridgeMeter = new();
+    public BridgeStatistics BridgeStats { get; private set; }
+    public AsyncRelayCommand ResetBridgeStatisticsCommand { get; }
+
+    private void RefreshBridgeStatistics(bool reset = false)
+    {
+        var sample = _bridgeMeter.Sample(_bridgeService, _bridgeLogProcessor.ErrorCount, reset);
+        if (sample == BridgeStats) return;
+        BridgeStats = sample;
+        OnPropertyChanged(nameof(BridgeStats));
+    }
+
     public AsyncRelayCommand RefreshBridgePortsCommand { get; }
 
     public AsyncRelayCommand StartBridgeCommand { get; }
@@ -1510,8 +1528,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         ? $"BRIDGE ON {GetActualPortName(SelectedPort) ?? "?"} ↔ {_bridgeService.VirtualPortName}"
         : string.Empty;
 
-    public string BridgeRouteText =>
-        $"{GetActualPortName(SelectedPort) ?? "(device not selected)"} ↔ {SelectedBridgePort ?? "(virtual port not selected)"}";
+    public string BridgeDevicePort => GetActualPortName(SelectedPort) ?? "—";
+    public string BridgeVirtualPort => SelectedBridgePort ?? "—";
+    public string BridgeRouteText => $"{BridgeDevicePort} ↔ {BridgeVirtualPort}";
 
     public string BridgeStatusText => IsBridgeActive
         ? $"Bidirectional raw-byte bridge active: {BridgeRouteText}"
@@ -6332,6 +6351,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         OnPropertyChanged(nameof(CanStopBridge));
         OnPropertyChanged(nameof(BridgeStateText));
         OnPropertyChanged(nameof(BridgeIndicatorText));
+        OnPropertyChanged(nameof(BridgeDevicePort));
+        OnPropertyChanged(nameof(BridgeVirtualPort));
         OnPropertyChanged(nameof(BridgeRouteText));
         OnPropertyChanged(nameof(BridgeStatusText));
         OnPropertyChanged(nameof(BridgeDeviceToVirtualByteCount));
@@ -12755,6 +12776,11 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private void OnBackgroundError(object? sender, string message)
     {
+        if (ReferenceEquals(sender, _bridgeService) || ReferenceEquals(sender, _bridgeLogProcessor))
+        {
+            _bridgeMeter.RecordError(message);
+            Volatile.Write(ref _backgroundStatusSnapshotDirty, 1);
+        }
         if (ReferenceEquals(sender, _serialService))
             CaptureSerialConnectionFaultState();
         SetActiveBackgroundHealthError(sender, message);
@@ -13083,6 +13109,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             RefreshFileLogRuntimeProperties();
         }
+        RefreshBridgeStatistics();
         if (backgroundStatusChanged)
         {
             IsConnected = _serialService.IsConnected;

@@ -1,6 +1,7 @@
 using System.Reflection;
 using RJCP.IO.Ports;
 using SerialMonitor.WinUI.Models;
+using SerialMonitor.WinUI.ViewModels;
 using SerialMonitor.WinUI.Services;
 
 namespace SerialMonitor.WinUI.Tests;
@@ -8,6 +9,55 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class SerialBridgeLifecycleTests
 {
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
+
+    [Fact]
+    public async Task StatisticsResetKeepsLiveQueueDurationAndHealthCounters()
+    {
+        await using var bridge = new SerialBridgeService();
+        Set(bridge, "_isRunning", true);
+        Set(bridge, "_startedAt", System.Diagnostics.Stopwatch.GetTimestamp() - 60 * System.Diagnostics.Stopwatch.Frequency);
+        Set(bridge, "_deviceToVirtualByteCount", 2048L);
+        Set(bridge, "_droppedVirtualToDeviceByteCount", 33L);
+        var queue = (BoundedByteQueue<byte[]>)Get(bridge, "_virtualToDeviceQueue")!;
+        Assert.True(queue.TryEnqueue([1, 2], 2));
+        Assert.True(queue.TryEnqueue([3], 1));
+        Assert.True(queue.TryDequeue(out _));
+        var meter = new BridgeStatisticsMeter();
+        for (int i = 0; i < 7; i++) meter.RecordError($"error {i}");
+        var before = meter.Sample(bridge, 7);
+        Assert.StartsWith("3 B /", before.ToDevice.Peak);
+        Assert.Equal("33 B", before.ToDevice.Lost);
+        Assert.Equal(5, before.RecentErrors.Split(Environment.NewLine).Length);
+        Assert.DoesNotContain("error 1", before.RecentErrors);
+
+        var reset = meter.Sample(bridge, 7, reset: true);
+        Assert.True(bridge.IsRunning);
+        Assert.True(bridge.ConnectionDuration >= TimeSpan.FromMinutes(1));
+        Assert.Equal("0 B/s", reset.ToVirtual.Rate);
+        Assert.Equal("0 B", reset.ToVirtual.Total);
+        Assert.Equal("0 B", reset.ToDevice.Lost);
+        Assert.Equal(33, bridge.DroppedVirtualToDeviceByteCount);
+        Assert.Equal("1 B", reset.ToDevice.Pending);
+        Assert.StartsWith("1 B /", reset.ToDevice.Peak);
+        Assert.Empty(reset.RecentErrors);
+        Assert.Equal("0", reset.Errors);
+        Assert.True(queue.TryDequeue(out var remaining));
+        Assert.Equal(new byte[] { 3 }, remaining);
+        Set(bridge, "_deviceToVirtualByteCount", 2057L);
+        Assert.Equal("9 B", meter.Sample(bridge, 7).ToVirtual.Total);
+        await bridge.StopAsync(TestContext.Current.CancellationToken);
+        var stopped = bridge.ConnectionDuration;
+        Assert.Equal(stopped, bridge.ConnectionDuration);
+        Assert.Equal("0 B/s", meter.Sample(bridge, 7).ToVirtual.Rate);
+    }
+
+    [Fact]
+    public void RateUsesActualSampleIntervalAndIdleRateReturnsToZero()
+    {
+        var totals = new BridgeTotals(1500, 1, 0, 0);
+        Assert.Equal("500 B/s", BridgeDirectionStatistics.Create(totals, default, 500, 2, default).Rate);
+        Assert.Equal("0 B/s", BridgeDirectionStatistics.Create(totals, default, 1500, 1, default).Rate);
+    }
 
     [Theory]
     [InlineData(false)]

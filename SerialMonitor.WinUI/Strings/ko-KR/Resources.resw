@@ -1754,4 +1754,22 @@
   <data name="ProfileResetCancel" xml:space="preserve"><value>취소</value></data>
   <data name="ProfileResetNotice" xml:space="preserve"><value>자동 저장 중지됨 · Save로 변경 사항을 저장하거나 Load로 기존 저장본을 불러오세요. 백업 위치 {0}</value></data>
   <data name="ProfileResetFailed" xml:space="preserve"><value>프로필 초기화 실패 · {0}</value></data>
+  <data name="BridgeRate.Text" xml:space="preserve"><value>현재 전송량</value></data>
+  <data name="BridgeTotal.Text" xml:space="preserve"><value>누적 전송량</value></data>
+  <data name="BridgePending.Text" xml:space="preserve"><value>대기 데이터</value></data>
+  <data name="BridgeLost.Text" xml:space="preserve"><value>손실 데이터</value></data>
+  <data name="BridgeWaitTime.Text" xml:space="preserve"><value>최장 대기 시간</value></data>
+  <data name="BridgePeak.Text" xml:space="preserve"><value>최대 큐 / 한도</value></data>
+  <data name="BridgeChunks.Text" xml:space="preserve"><value>청크 수¹</value></data>
+  <data name="BridgeDevice.Text" xml:space="preserve"><value>장치 포트</value></data>
+  <data name="BridgeVirtual.Text" xml:space="preserve"><value>가상 포트</value></data>
+  <data name="BridgeDuration.Text" xml:space="preserve"><value>연결 유지 시간</value></data>
+  <data name="BridgeReset.Content" xml:space="preserve"><value>통계 초기화</value></data>
+  <data name="BridgeTransfer.Text" xml:space="preserve"><value>전송 통계</value></data>
+  <data name="BridgeForward.Text" xml:space="preserve"><value>장치 → 가상 포트</value></data>
+  <data name="BridgeReverse.Text" xml:space="preserve"><value>가상 포트 → 장치</value></data>
+  <data name="BridgeChunkNote.Text" xml:space="preserve"><value>¹ 전송 / 대기 / 손실 순서</value></data>
+  <data name="BridgeOverflow.Text" xml:space="preserve"><value>큐 초과</value></data>
+  <data name="BridgeErrors.Text" xml:space="preserve"><value>오류</value></data>
+  <data name="BridgeDiagnostics.Text" xml:space="preserve"><value>로그 진단 · 앱 실행 이후</value></data>
 </root>

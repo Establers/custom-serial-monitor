@@ -1755,4 +1755,22 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ProfileResetCancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="ProfileResetNotice" xml:space="preserve"><value>Automatic saving paused. Save to keep changes or Load to discard. Backup: {0}</value></data>
   <data name="ProfileResetFailed" xml:space="preserve"><value>Profile reset failed: {0}</value></data>
+  <data name="BridgeRate.Text" xml:space="preserve"><value>Throughput</value></data>
+  <data name="BridgeTotal.Text" xml:space="preserve"><value>Transferred</value></data>
+  <data name="BridgePending.Text" xml:space="preserve"><value>Queued</value></data>
+  <data name="BridgeLost.Text" xml:space="preserve"><value>Dropped</value></data>
+  <data name="BridgeWaitTime.Text" xml:space="preserve"><value>Oldest queued</value></data>
+  <data name="BridgePeak.Text" xml:space="preserve"><value>Peak / limit</value></data>
+  <data name="BridgeChunks.Text" xml:space="preserve"><value>Chunks¹</value></data>
+  <data name="BridgeDevice.Text" xml:space="preserve"><value>Device</value></data>
+  <data name="BridgeVirtual.Text" xml:space="preserve"><value>Virtual port</value></data>
+  <data name="BridgeDuration.Text" xml:space="preserve"><value>Uptime</value></data>
+  <data name="BridgeReset.Content" xml:space="preserve"><value>Reset statistics</value></data>
+  <data name="BridgeTransfer.Text" xml:space="preserve"><value>Transfer</value></data>
+  <data name="BridgeForward.Text" xml:space="preserve"><value>Device → Virtual</value></data>
+  <data name="BridgeReverse.Text" xml:space="preserve"><value>Virtual → Device</value></data>
+  <data name="BridgeChunkNote.Text" xml:space="preserve"><value>¹ Transferred / queued / dropped</value></data>
+  <data name="BridgeOverflow.Text" xml:space="preserve"><value>Queue overflows</value></data>
+  <data name="BridgeErrors.Text" xml:space="preserve"><value>Errors</value></data>
+  <data name="BridgeDiagnostics.Text" xml:space="preserve"><value>Log diagnostics · app lifetime</value></data>
 </root>
