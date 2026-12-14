@@ -1,6 +1,7 @@
 name: Publish update manifest
 
 on:
+  workflow_call:
   release:
     types: [published, edited, released, unpublished, deleted]
   workflow_dispatch:

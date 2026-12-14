@@ -1,0 +1,152 @@
+name: Windows release
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'installer/**'
+      - 'scripts/build_installer.ps1'
+      - 'scripts/publish_portable.ps1'
+      - 'scripts/package_agent_*.ps1'
+      - 'scripts/check_release_payload.ps1'
+      - 'scripts/test_release_background_payload.ps1'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'New version tag (vX.Y.Z). Leave empty to build artifacts only.'
+        type: string
+        required: false
+        default: ''
+      publish:
+        description: 'Publish as Latest instead of saving a draft (requires a new tag)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-${{ github.event.pull_request.number || 'manual' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    # Pull requests already run CI independently.
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    needs: test
+    if: "!cancelled() && (github.event_name == 'pull_request' || needs.test.result == 'success')"
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      - name: Check requested release against the project
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          TAG: ${{ inputs.release_tag }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$TAG" && "$PUBLISH" == false ]]; then exit 0; fi
+          version=$(dotnet msbuild SerialMonitor.WinUI/SerialMonitor.WinUI.csproj -getProperty:Version -p:Configuration=Release | tr -d '\r')
+          if [[ "$GITHUB_REF" != refs/heads/main || ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$TAG" != "v$version" ]]; then
+            echo "::error::Releases require main and the exact project tag v$version."
+            exit 1
+          fi
+          test -s "docs/release_notes_$TAG.md" || { echo "::error::Missing release notes for $TAG"; exit 1; }
+      - name: Ensure Inno Setup is available
+        shell: pwsh
+        run: |
+          if (!(Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and
+              !(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") -and
+              !(Test-Path "$env:ProgramFiles\Inno Setup 7\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+      - name: Build installer, portable application, plugin and skills
+        shell: powershell
+        run: .\scripts\build_installer.ps1 -Configuration Release
+      - name: Test packaged application resources
+        shell: powershell
+        run: .\scripts\test_release_background_payload.ps1
+      - name: Verify and stage fixed download names
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          mkdir downloads
+          for file in SerialMonitorSetup.exe SerialMonitor{Portable,Plugin,Skills}.zip; do
+            test -s "$file"
+            sha256sum --binary "$file" | diff -i - <(tr -d '\r' < "$file.sha256")
+            cp "$file" "$file.sha256" downloads/
+          done
+      - uses: actions/upload-artifact@v6
+        id: upload
+        with:
+          name: SerialMonitor-win-x64-${{ github.run_attempt }}
+          path: release/downloads/
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: package
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: docs
+      - uses: actions/download-artifact@v7
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          merge-multiple: true
+          path: downloads
+      - name: Create a new release for the tested commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq '.[].ref')
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "refs/tags/$TAG" <<< "$refs" || grep -Fxq "$TAG" <<< "$releases"; then
+            echo "::error::A tag, release or draft already exists for $TAG."
+            exit 1
+          fi
+          mode=--draft
+          if [[ "$PUBLISH" == true ]]; then
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            if ! dpkg --compare-versions "${TAG#v}" gt "${latest#v}"; then
+              echo "::error::$TAG must be newer than $latest."
+              exit 1
+            fi
+            mode=--latest
+          fi
+          gh release create "$TAG" "$mode" --target "$GITHUB_SHA" \
+            --title "Serial Monitor $TAG" --notes-file "docs/release_notes_$TAG.md" \
+            downloads/SerialMonitorSetup.exe{,.sha256} downloads/SerialMonitor{Portable,Plugin,Skills}.zip{,.sha256}
+
+  # Releases published with GITHUB_TOKEN do not trigger the release event.
+  manifest:
+    needs: release
+    if: inputs.publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/update-manifest.yml
