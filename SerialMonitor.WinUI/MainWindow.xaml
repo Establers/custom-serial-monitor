@@ -20,7 +20,6 @@
           KeyDown="Root_KeyDown">
         <Grid.Resources>
             <infra:HighlightColorBrushConverter x:Key="HighlightColorBrushConverter" />
-            <infra:EventTextSegmentBrushConverter x:Key="EventTextSegmentBrushConverter" />
             <infra:DisplayModeNameConverter x:Key="DisplayModeNameConverter" />
             <infra:DisplayModeToolTipConverter x:Key="DisplayModeToolTipConverter" />
             <Style x:Key="BackgroundPresetButtonStyle" TargetType="RadioButton">
@@ -1722,98 +1721,61 @@
                             <Thickness x:Key="TabViewHeaderPadding">0,2,0,2</Thickness>
                         </ResourceDictionary>
                     </TabView.Resources>
-                    <TabViewItem x:Uid="StaticUi020" Header="Events"
-                                 IsClosable="False"
-                                 infra:AppToolTipService.ToolTip="Review log events detected by enabled rules. Double-click an event to jump to its original log.">
-                        <Grid Style="{StaticResource InspectorTabGridStyle}"
-                              RowDefinitions="Auto,*">
+                    <TabViewItem x:Name="EventsTabViewItem" x:Uid="StaticUi020" Header="Events" IsClosable="False"
+                                 infra:AppToolTipService.ToolTip="Review rule counts and intervals. Use Search for original logs.">
+                        <Grid Style="{StaticResource InspectorTabGridStyle}" RowDefinitions="Auto,*"
+                              DataContext="{Binding EventStatistics}">
                             <Border Style="{StaticResource InspectorTabHeaderBorderStyle}">
-                                <Grid ColumnSpacing="4"
-                                      ColumnDefinitions="*,Auto,Auto,Auto">
-                                    <StackPanel Orientation="Horizontal"
-                                                Spacing="4"
-                                                VerticalAlignment="Center">
-                                        <TextBlock Text="Events"
-                                                   Style="{StaticResource InspectorSectionHeaderTextStyle}" />
-                                        <TextBlock Text="{Binding DetectedEventUiCountText}"
-                                                   Style="{StaticResource CompactCellTextStyle}" />
-                                    </StackPanel>
-                                    <CheckBox x:Uid="StaticUi022" Grid.Column="1"
-                                              Content="Auto"
-                                              IsChecked="{Binding IsEventAutoScrollEnabled, Mode=TwoWay}"
-                                              infra:AppToolTipService.ToolTip="Auto-scroll events"
-                                              VerticalAlignment="Center" />
-                                    <Button x:Uid="StaticUi023" Grid.Column="2"
-                                            Content="Latest"
-                                            Style="{StaticResource RuleActionButtonStyle}"
-                                            infra:AppToolTipService.ToolTip="Select latest event"
-                                            Click="SelectLatestEvent_Click" />
-                                    <Button x:Uid="EventContextButton" Grid.Column="3" Content="Context"
-                                            IsEnabled="{Binding SelectedEventContextAvailable}"
-                                            Style="{StaticResource RuleActionButtonStyle}"
-                                            Click="ShowEventContext_Click" />
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                                    <TextBlock Text="{Binding Summary}" Style="{StaticResource InspectorSectionHeaderTextStyle}"
+                                               infra:AppToolTipService.ToolTip="{Binding Summary}" />
+                                    <ComboBox Grid.Column="1" SelectedIndex="{Binding SortIndex, Mode=TwoWay}"
+                                              Style="{StaticResource CompactComboBoxStyle}">
+                                        <ComboBoxItem x:Uid="EventStatsByCount" Content="Most frequent" />
+                                        <ComboBoxItem x:Uid="EventStatsByLatest" Content="Most recent" />
+                                    </ComboBox>
+                                    <Button Grid.Column="2" x:Uid="EventStatsReset" Content="Reset statistics"
+                                            Command="{Binding ResetCommand}" Style="{StaticResource RuleActionButtonStyle}" />
                                 </Grid>
                             </Border>
-
-                            <Border Grid.Row="1"
-                                    Style="{StaticResource InspectorTabBodyBorderStyle}">
-                                <ListView x:Name="EventListView"
-                                      ItemsSource="{Binding Events.Events}"
-                                      SelectedItem="{Binding SelectedEvent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                      SelectionMode="Single"
-                                      IsItemClickEnabled="True"
-                                      PointerEntered="EventListView_PointerEntered"
-                                      PointerExited="EventListView_PointerExited"
-                                      ItemClick="EventListView_ItemClick"
-                                      SelectionChanged="EventListView_SelectionChanged"
-                                      DoubleTapped="EventListView_DoubleTapped">
-                                <ListView.ItemContainerStyle>
-                                    <Style TargetType="ListViewItem"
-                                           BasedOn="{StaticResource CompactListViewItemStyle}" />
-                                </ListView.ItemContainerStyle>
-                                <ListView.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid ColumnSpacing="4"
-                                              MinHeight="24"
-                                              ColumnDefinitions="76,58,28,*">
-                                            <TextBlock Text="{Binding TimeText}"
-                                                       FontFamily="Consolas"
-                                                       Style="{StaticResource CompactCellTextStyle}" />
-                                            <TextBlock Grid.Column="1"
-                                                       Text="{Binding RuleName}"
-                                                       Style="{StaticResource CompactCellTextStyle}" />
-                                            <TextBlock Grid.Column="2"
-                                                       Text="{Binding CompactDirectionText}"
-                                                       FontFamily="Consolas"
-                                                       Style="{StaticResource CompactCellTextStyle}" />
-                                            <ItemsControl Grid.Column="3"
-                                                          ItemsSource="{Binding MessageSegments}"
-                                                          HorizontalAlignment="Left"
-                                                          VerticalAlignment="Center"
-                                                          IsHitTestVisible="False"
-                                                          infra:AppToolTipService.ToolTip="{Binding MessagePreview}"
-                                                          AutomationProperties.Name="{Binding MessagePreview}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <StackPanel Orientation="Horizontal" />
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
+                            <Border Grid.Row="1" Style="{StaticResource InspectorTabBodyBorderStyle}">
+                                <Grid>
+                                    <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+                                                  VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                                        <Grid MinWidth="760" RowDefinitions="Auto,*">
+                                            <Grid ColumnDefinitions="*,82,132,132,96,96,96" Padding="6,3">
+                                                <TextBlock x:Uid="EventStatsRule" Text="Rule" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                                <TextBlock Grid.Column="1" x:Uid="EventStatsCount" Text="Count" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                                <TextBlock Grid.Column="2" x:Uid="EventStatsFirst" Text="First" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                                <TextBlock Grid.Column="3" x:Uid="EventStatsLatest" Text="Latest" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                                <TextBlock Grid.Column="4" x:Uid="EventStatsMin" Text="Min interval" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                                <TextBlock Grid.Column="5" x:Uid="EventStatsMean" Text="Avg interval" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                                <TextBlock Grid.Column="6" x:Uid="EventStatsMax" Text="Max interval" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                            </Grid>
+                                            <ListView Grid.Row="1" ItemsSource="{Binding Rows}" SelectionMode="None"
+                                                      ItemContainerStyle="{StaticResource CompactListViewItemStyle}">
+                                                <ListView.ItemTemplate>
                                                     <DataTemplate>
-                                                        <Border Background="{Binding Converter={StaticResource EventTextSegmentBrushConverter}, ConverterParameter=Background}"
-                                                                CornerRadius="1">
-                                                            <TextBlock Text="{Binding Text}"
-                                                                       Foreground="{Binding Converter={StaticResource EventTextSegmentBrushConverter}, ConverterParameter=Foreground}"
-                                                                       FontFamily="Consolas"
-                                                                       Style="{StaticResource CompactCellTextStyle}" />
-                                                        </Border>
+                                                        <Grid ColumnDefinitions="*,82,132,132,96,96,96" Padding="4,0">
+                                                            <TextBlock Text="{Binding RuleName}" Margin="0,0,6,0" Style="{StaticResource CompactCellTextStyle}"
+                                                                       infra:AppToolTipService.ToolTip="{Binding RuleDetail}" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Count}" FontWeight="SemiBold" Style="{StaticResource CompactCellTextStyle}" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding First}" FontFamily="Consolas" Style="{StaticResource CompactCellTextStyle}" />
+                                                            <TextBlock Grid.Column="3" Text="{Binding Latest}" FontFamily="Consolas" Style="{StaticResource CompactCellTextStyle}" />
+                                                            <TextBlock Grid.Column="4" Text="{Binding Minimum}" FontFamily="Consolas" Style="{StaticResource CompactCellTextStyle}" />
+                                                            <TextBlock Grid.Column="5" Text="{Binding Average}" FontFamily="Consolas" Style="{StaticResource CompactCellTextStyle}" />
+                                                            <TextBlock Grid.Column="6" Text="{Binding Maximum}" FontFamily="Consolas" Style="{StaticResource CompactCellTextStyle}" />
+                                                        </Grid>
                                                     </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
+                                                </ListView.ItemTemplate>
+                                            </ListView>
                                         </Grid>
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
-                                </ListView>
+                                    </ScrollViewer>
+                                    <TextBlock x:Uid="EventStatsEmpty" Text="Waiting for matches. Enable Event in Rules."
+                                               Visibility="{x:Bind _viewModel.EventStatistics.IsEmpty, Mode=OneWay}"
+                                               Margin="8,24,8,0" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               TextWrapping="Wrap" IsHitTestVisible="False" Style="{StaticResource FormHintTextStyle}" />
+                                </Grid>
                             </Border>
                         </Grid>
                     </TabViewItem>
@@ -2333,7 +2295,7 @@
                                                                   Style="{StaticResource RuleCheckBoxStyle}"
                                                                   Tag="Event"
                                                                   Click="LogRuleInlineClicked"
-                                                                  infra:AppToolTipService.ToolTip="Event: add matching lines to Events" />
+                                                                  infra:AppToolTipService.ToolTip="Event: count matches in Events" />
                                                         <CheckBox x:Uid="StaticUi069" Grid.Column="2"
                                                                   IsChecked="{Binding UseForHighlight, Mode=TwoWay}"
                                                                   Style="{StaticResource RuleCheckBoxStyle}"

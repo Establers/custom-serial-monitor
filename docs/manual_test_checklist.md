@@ -593,31 +593,15 @@ LAB 부하 생성은 RTU 시험을 끝낸 다음 별도 구간에서 실행한�
 - [ ] Confirm `LOG ON` is light green and `LOG OFF` is red-orange in both the
   header and Settings.
 
-## Event Detection And Original Logs
+## Event Statistics
 
-- [ ] Connect to `MOCK`.
-- [ ] Wait for WARN/ERROR/FAULT events.
-- [ ] Open Events tab and confirm events append incrementally.
-- [ ] Select an event.
-- [ ] Confirm the Context tab is absent; Events and rule notification controls remain.
-- [ ] Double-click a retained event and confirm its original log is selected in
-  the main terminal, with surrounding lines available for reading.
-- [ ] Continue receiving logs and confirm the jumped position stays visible until
-  Auto Scroll is explicitly enabled again.
-- [ ] Double-click a filtered or expired event and confirm a clear status message
-  appears without jumping to a different log with the same message.
-- [ ] Confirm event detection and original-log navigation work with Log Save OFF.
-- [ ] Confirm no `*_events.log` file is created.
-
-## Event Auto And Latest
-
-- [ ] Open Events tab.
-- [ ] Confirm Auto is enabled by default if expected.
-- [ ] Confirm new events keep the newest row visible.
-- [ ] Turn Auto off and select an older event.
-- [ ] Confirm selection is stable as new events arrive.
-- [ ] Click Latest.
-- [ ] Confirm the newest event is selected and scrolled into view.
+- [ ] Connect to MOCK. Enable Event for two rules and send repeated matches.
+- [ ] Check the first and latest log times per rule. A single match shows dashes for intervals.
+- [ ] Compare minimum, mean and maximum intervals against the source timestamps in Search.
+- [ ] Sort by most frequent and most recent. Check horizontal scrolling in a side dock.
+- [ ] Let logs expire and reconnect. Verify counts stay cumulative until reset.
+- [ ] Reset statistics while receiving. Check that the next match starts at one.
+- [ ] Confirm logging, notifications and rule-triggered sequences are unaffected by reset.
 
 ## Event Notifications
 
@@ -977,18 +961,10 @@ The report includes list/source selection checks, buffer eviction, and narrow/wi
 
 ## Health And Footer Status
 
-- [ ] During sustained mock event bursts, confirm the event list updates without
-  entry/exit fades, retains the configured visible limit, and follows the latest
-  event only when auto-scroll is enabled and the pointer is outside the list.
-- [ ] Select a retained event during a burst and verify its selection stays on
-  that event; verify safe selection clearing when it leaves the buffer.
-- [ ] Copy footer status during a burst and confirm `Event UI` reports pending
-  items, batch count, maximum batch size, queue drops, and last/maximum synchronous
-  batch time. These times exclude deferred XAML layout, paint, and scrolling.
-- [ ] Overload the event UI queue in mock mode and verify a nonzero queue-drop
-  count appears in the footer UI-drop total and `UI event list updates dropped`
-  appears in health details. Normal visible-history eviction must not produce
-  this warning. Check event detection and file logging separately for loss.
+- [ ] During a sustained burst, check that the footer and Events show the same
+  match count after the next refresh, even after changing tabs or collapsing the panel.
+- [ ] Copy status before and after resetting statistics. The detector's lifetime
+  count and dropped input counter must not be reset with the tab.
 
 - [ ] Confirm bottom status shows `HEALTH OK` during a clean mock session.
 - [ ] Confirm hovering over the footer shows the current health reasons.

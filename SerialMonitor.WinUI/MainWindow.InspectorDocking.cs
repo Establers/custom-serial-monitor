@@ -58,6 +58,7 @@ public sealed partial class MainWindow
         // WebView, tabs, view-models or the Protocol view's refresh subscription.
         InspectorPanel.Visibility = _isInspectorCollapsed ? Visibility.Collapsed : Visibility.Visible;
         InspectorTabView.Visibility = InspectorPanel.Visibility;
+        UpdateEventStatisticsVisibility();
         InspectorPanel.MinHeight = 0;
         ContentLogRow.Height = new GridLength(1, GridUnitType.Star);
         ContentResizeHandleRow.Height = new GridLength(bottom ? InspectorDockLayout.SplitterSize : 0);

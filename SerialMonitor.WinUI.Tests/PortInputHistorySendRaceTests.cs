@@ -170,7 +170,9 @@ public sealed class PortInputHistorySendRaceTests
                 "QueueManualTransmitAsync" => Queue((Func<CancellationToken, Task>)args![0]!, (CancellationToken)args[1]!),
                 _ => Default(method.ReturnType)
             }));
-            Set(Model, "_eventDetector", Proxy<IEventDetector>());
+            var statistics = new EventStatistics();
+            Set(Model, "_eventDetector", Proxy<IEventDetector>((method, _) =>
+                method.Name == "get_Statistics" ? statistics : Default(method.ReturnType)));
             Set(Model, "_logPipeline", Proxy<ILogPipeline>());
             Set(Model, "_fileLogWriter", Proxy<IFileLogWriter>());
             Set(Model, "_bridgeLogProcessor", Proxy<IBridgeLogProcessor>());

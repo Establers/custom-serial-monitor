@@ -80,10 +80,7 @@ public sealed partial class MainWindow : Window
     private long _nextXtermAppendRequestId;
     private int _pendingLiveXtermLines;
     private bool _isXtermReady;
-    private bool _eventAutoScrollQueued;
     private bool _searchResultScrollQueued;
-    private bool _eventAutoScrollPendingAfterBackpressure;
-    private bool _isPointerOverEventList;
     private bool _xtermFitDispatchQueued;
     private LatestRequestAsyncOperation<bool>? _xtermFitOperation;
     private bool _closeAllowed;
@@ -176,7 +173,7 @@ public sealed partial class MainWindow : Window
             new SerialService(),
             new LogPipeline(new EncodingDecoder(), new LineParser()),
             new FileLogWriter(),
-            new EventDetector(),
+            new EventDetector { CaptureEventDetails = false },
             new SerialBridgeService(),
             new BridgeLogProcessor(),
             new ProfileService(),
@@ -187,7 +184,6 @@ public sealed partial class MainWindow : Window
         InitializePortAliasUi();
         InitializeLogNavigationUi();
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        _viewModel.Events.BatchApplied += OnDetectedEventsBatchApplied;
         _viewModel.Log.TextBatchAppended += OnLogTextBatchAppended;
         _viewModel.Log.TextCleared += OnLogTextCleared;
         _viewModel.Log.TextRebuilt += OnLogTextRebuilt;
@@ -390,7 +386,6 @@ public sealed partial class MainWindow : Window
         _viewModel.TxSent -= OnTxSent;
         _viewModel.ViewPauseDrainRequested -= DrainXtermForViewPauseAsync;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-        _viewModel.Events.BatchApplied -= OnDetectedEventsBatchApplied;
         XtermLogWebView.NavigationCompleted -= OnXtermNavigationCompleted;
         if (XtermLogWebView.CoreWebView2 is not null)
         {
@@ -2363,7 +2358,6 @@ public sealed partial class MainWindow : Window
         {
             var hadDeferredRerender = _xtermFullRerenderDeferredForBackpressure;
             QueueDeferredFullXtermRerenderAfterBackpressure();
-            ResumePendingEventAutoScrollAfterBackpressure();
             if (!hadDeferredRerender &&
                 _viewModel.IsEffectiveXtermAutoScrollEnabled &&
                 !_isVisualAppendSuspendedForMinimize)
@@ -2371,18 +2365,6 @@ public sealed partial class MainWindow : Window
                 _ = ScrollXtermToBottomAsync(
                     "Auto Scroll resumed after xterm backlog",
                     onlyIfFollowing: true);
-            }
-        }
-
-        if (args.PropertyName == nameof(MainViewModel.IsEventAutoScrollEnabled))
-        {
-            if (!_viewModel.IsEventAutoScrollEnabled)
-            {
-                _eventAutoScrollPendingAfterBackpressure = false;
-            }
-            else
-            {
-                ResumePendingEventAutoScrollAfterBackpressure();
             }
         }
 
@@ -2705,26 +2687,6 @@ public sealed partial class MainWindow : Window
                 // Only publish the path resolved for the current preset.
                 await SyncXtermBackgroundAsync();
             }
-        }
-    }
-
-    private void OnDetectedEventsBatchApplied(object? sender, EventArgs args)
-    {
-        if (_viewModel.IsEventAutoScrollSuppressedByXtermBackpressure)
-        {
-            _eventAutoScrollPendingAfterBackpressure = true;
-            _viewModel.RecordXtermBackpressureEventAutoScrollSuppressed();
-            return;
-        }
-
-        if (_isPointerOverEventList)
-        {
-            return;
-        }
-
-        if (_viewModel.IsEventAutoScrollEnabled)
-        {
-            QueueEventAutoScrollToLatest(selectLatest: false);
         }
     }
 
@@ -4146,8 +4108,18 @@ public sealed partial class MainWindow : Window
         QueueXtermFit();
     }
 
+    private void UpdateEventStatisticsVisibility()
+    {
+        if (_viewModel is null || IsClosingOrClosed) return;
+        var visible = !_isInspectorCollapsed && ReferenceEquals(InspectorTabView.SelectedItem, EventsTabViewItem);
+        if (_viewModel.EventStatistics.IsVisible == visible) return;
+        _viewModel.EventStatistics.IsVisible = visible;
+        if (visible) _viewModel.RefreshEventStatistics();
+    }
+
     private void InspectorTabView_Loaded(object sender, RoutedEventArgs args)
     {
+        UpdateEventStatisticsVisibility();
         var contentPresenter = FindVisualDescendant<ContentPresenter>(
             InspectorTabView,
             "TabContentPresenter");
@@ -4174,78 +4146,6 @@ public sealed partial class MainWindow : Window
 
         args.Handled = true;
         _viewModel.ApplyHexGroupTimeoutDraft();
-    }
-
-    private void SelectLatestEvent_Click(object sender, RoutedEventArgs args)
-    {
-        try
-        {
-            if (_viewModel.SelectLatestEventFromUi())
-            {
-                ScrollSelectedEventIntoView();
-            }
-        }
-        catch (Exception ex)
-        {
-            _viewModel.RecordEventSelectionError($"Select latest event click failed: {ex.Message}");
-        }
-    }
-
-    private void EventListView_SelectionChanged(object sender, SelectionChangedEventArgs args)
-    {
-        try
-        {
-            if (sender is ListView listView)
-            {
-                _viewModel.SelectEventFromUi(listView.SelectedItem);
-            }
-        }
-        catch (Exception ex)
-        {
-            _viewModel.RecordEventSelectionError($"Event selection failed: {ex.Message}");
-        }
-    }
-
-    private void EventListView_ItemClick(object sender, ItemClickEventArgs args)
-    {
-        try
-        {
-            if (args.ClickedItem is DetectedEvent)
-            {
-                _viewModel.SelectEventFromUi(args.ClickedItem);
-            }
-        }
-        catch (Exception ex)
-        {
-            _viewModel.RecordEventSelectionError($"Event item click failed: {ex.Message}");
-        }
-    }
-
-    private void EventListView_DoubleTapped(object sender, DoubleTappedRoutedEventArgs args)
-    {
-        try
-        {
-            var detectedEvent = EventListView.SelectedItem as DetectedEvent;
-            if (args.OriginalSource is FrameworkElement element &&
-                element.DataContext is DetectedEvent sourceEvent)
-            {
-                detectedEvent = sourceEvent;
-            }
-
-            if (detectedEvent is null)
-            {
-                return;
-            }
-
-            EventListView.SelectedItem = detectedEvent;
-            _viewModel.SelectEventFromUi(detectedEvent);
-            _viewModel.JumpToEventSource(detectedEvent);
-            args.Handled = true;
-        }
-        catch (Exception ex)
-        {
-            _viewModel.RecordEventSelectionError($"Event double-click failed: {ex.Message}");
-        }
     }
 
     private async void SearchResultsListView_DoubleTapped(object sender, DoubleTappedRoutedEventArgs args)
@@ -4278,6 +4178,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
+            UpdateEventStatisticsVisibility();
             if (ReferenceEquals(InspectorTabView.SelectedItem, RulesTabViewItem))
             {
                 InspectorTabView.UpdateLayout();
@@ -4319,117 +4220,6 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             _viewModel.RecordXtermSearchError($"Search result jump failed: {ex.Message}");
-        }
-    }
-
-    private void QueueEventAutoScrollToLatest(bool selectLatest)
-    {
-        if (_eventAutoScrollQueued || IsClosingOrClosed)
-        {
-            return;
-        }
-
-        _eventAutoScrollQueued = true;
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            _eventAutoScrollQueued = false;
-            if (IsClosingOrClosed)
-            {
-                return;
-            }
-
-            if (_isPointerOverEventList)
-            {
-                return;
-            }
-
-            if (_viewModel.IsEventAutoScrollSuppressedByXtermBackpressure)
-            {
-                _eventAutoScrollPendingAfterBackpressure = true;
-                _viewModel.RecordXtermBackpressureEventAutoScrollSuppressed();
-                return;
-            }
-
-            if (!_viewModel.IsEventAutoScrollEnabled)
-            {
-                _eventAutoScrollPendingAfterBackpressure = false;
-                return;
-            }
-
-            try
-            {
-                var latestEvent = _viewModel.Events.Events.LastOrDefault();
-                if (latestEvent is null)
-                {
-                    _eventAutoScrollPendingAfterBackpressure = false;
-                    return;
-                }
-
-                if (selectLatest)
-                {
-                    EventListView.SelectedItem = latestEvent;
-                    _viewModel.SelectEventFromUi(latestEvent);
-                }
-
-                EventListView.ScrollIntoView(latestEvent);
-                _eventAutoScrollPendingAfterBackpressure = false;
-            }
-            catch (Exception ex)
-            {
-                _viewModel.RecordEventListScrollError($"Event auto-scroll failed: {ex.Message}");
-            }
-        });
-    }
-
-    private void ResumePendingEventAutoScrollAfterBackpressure()
-    {
-        if (!_eventAutoScrollPendingAfterBackpressure ||
-            IsClosingOrClosed ||
-            _viewModel.IsXtermAppendBackpressureActive)
-        {
-            return;
-        }
-
-        if (!_viewModel.IsEventAutoScrollEnabled)
-        {
-            _eventAutoScrollPendingAfterBackpressure = false;
-            return;
-        }
-
-        if (_isPointerOverEventList)
-        {
-            return;
-        }
-
-        QueueEventAutoScrollToLatest(selectLatest: false);
-    }
-
-    private void EventListView_PointerEntered(object sender, PointerRoutedEventArgs args)
-    {
-        _isPointerOverEventList = true;
-    }
-
-    private void EventListView_PointerExited(object sender, PointerRoutedEventArgs args)
-    {
-        _isPointerOverEventList = false;
-        ResumePendingEventAutoScrollAfterBackpressure();
-    }
-
-    private void ScrollSelectedEventIntoView()
-    {
-        try
-        {
-            if (_viewModel.SelectedEvent is null)
-            {
-                return;
-            }
-
-            EventListView.SelectedItem = _viewModel.SelectedEvent;
-            EventListView.ScrollIntoView(_viewModel.SelectedEvent);
-        }
-        catch (Exception ex)
-        {
-            _viewModel.RecordEventListScrollError($"Event latest scroll failed: {ex.Message}");
         }
     }
 

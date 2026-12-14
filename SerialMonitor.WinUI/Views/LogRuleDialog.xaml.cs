@@ -42,7 +42,7 @@ public sealed partial class LogRuleDialog : ContentDialog
         ModeBox.SelectionChanged += (_, _) => UpdateCaseAvailability();
         UpdateTriggerAvailability();
         UpdateCaseAvailability();
-        SetToolTip(EventBox, "RuleEventToolTip", "Event: add matching lines to Events.");
+        SetToolTip(EventBox, "RuleEventToolTip", "Event: count matches in Events.");
         SetToolTip(HighlightBox, "RuleHighlightToolTip", "Highlight: color matching lines in the log view.");
         SetToolTip(FilterBox, "RuleFilterToolTip", "Filter: make this rule available in the Filter dropdown.");
         SetToolTip(ModeBox, "RuleModeToolTip",

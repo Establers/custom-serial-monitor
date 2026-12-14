@@ -27,6 +27,8 @@ public interface IEventDetector : IAsyncDisposable
 
     int InvalidCompiledRuleCount { get; }
 
+    EventStatistics Statistics { get; }
+
     long DetectedEventCount { get; }
 
     long ErrorCount { get; }

@@ -773,6 +773,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         _logPipeline = logPipeline;
         _fileLogWriter = fileLogWriter;
         _eventDetector = eventDetector;
+        EventStatistics = new EventStatisticsViewModel(eventDetector.Statistics);
         _eventEvidenceStore = eventEvidenceStore ?? new EventEvidenceStore();
         _eventEvidenceStore.Error += OnBackgroundError;
         _bridgeService = bridgeService;
@@ -1094,6 +1095,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     };
 
     public LogViewModel Log { get; } = new(DefaultVisibleLogLines);
+
+    public EventStatisticsViewModel EventStatistics { get; }
 
     public EventViewModel Events { get; } = new(DefaultVisibleEventCount);
 
@@ -4109,7 +4112,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     "HelpCreateEventsBody",
                     """
                     Rules: + → name, keyword and Mode → enable Enabled and Event → Save.
-                    Double-click an event in Events to jump to its retained log.
+                    Events shows counts and intervals by rule. Use Search for retained logs.
                     """)),
             new HelpSection(
                 UiText.Get("HelpCommandSequencesTitle", "Command Sequences"),
@@ -6921,7 +6924,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             await foreach (var detectedEvent in _eventDetector.DetectedEvents.ReadAllAsync(cancellationToken))
             {
-                var displayEvent = await _eventEvidenceStore.StoreEventAsync(detectedEvent, _eventPresentationStop.Token);
+                var displayEvent = detectedEvent.ShowInEventList
+                    ? await _eventEvidenceStore.StoreEventAsync(detectedEvent, _eventPresentationStop.Token)
+                    : detectedEvent;
                 var routing = DetectedEventRoutingPolicy.Decide(displayEvent);
                 if (routing.ShowInEventList)
                 {
@@ -11037,11 +11042,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 $"{FooterStatusText}{Environment.NewLine}" +
                 $"{UiText.Get("HealthReasonLabel", "Health reason")}:" +
                 $"{Environment.NewLine}{HealthReasonDetails}" +
-                $"{Environment.NewLine}Event UI: interval {EventRenderIntervalMs} ms; " +
-                $"pending {PendingEventUiCount:N0}; batches {EventUiFlushCount:N0}; " +
-                $"max batch {MaxEventUiBatchSize:N0}; queue drops {EventUiDroppedCount:N0}; " +
-                $"apply last/max {_lastEventUiBatchDurationMs:0.###}/{_maxEventUiBatchDurationMs:0.###} ms " +
-                "(synchronous batch work only; excludes deferred layout/paint)");
+                $"{Environment.NewLine}Event statistics: {_eventDetector.Statistics.Total:N0} matches since reset. " +
+                $"Detector lifetime (including notification and trigger rules): {_eventDetector.DetectedEventCount:N0} matches, " +
+                $"{_eventDetector.DroppedInputLineCount:N0} input lines dropped.");
             Clipboard.SetContent(package);
             Clipboard.Flush();
             SetStatus(UiText.Get("FooterStatusCopied", "Footer status copied to clipboard."));
@@ -12037,6 +12040,13 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         Log.AddRange(batch);
         MarkSearchResultsStale();
 
+    }
+
+    internal void RefreshEventStatistics()
+    {
+        if (IsWindowMinimized || !EventStatistics.IsVisible) return;
+        try { EventStatistics.Refresh(); }
+        catch (Exception ex) { RecordListUpdateError($"Event statistics update failed: {ex.Message}"); }
     }
 
     private void ApplyEventRenderBatch(IReadOnlyList<DetectedEvent> events)
@@ -13118,6 +13128,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             NotifyBridgePropertiesChanged();
         }
 
+        RefreshEventStatistics();
         RefreshSerialBusUtilizationMeasurement();
         if (IsMockStressRunning)
         {
@@ -13233,7 +13244,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             CreateResourceStatusText() + " | " +
             $"RX {_logPipeline.ParsedLineCount:N0} l / {_serialService.ReceivedByteCount:N0} B | " +
             $"DRV F/P/O/RX {_serialService.SerialFrameErrorCount:N0}/{_serialService.SerialParityErrorCount:N0}/{_serialService.SerialOverrunErrorCount:N0}/{_serialService.SerialRxOverErrorCount:N0} | " +
-            $"Events {_eventDetector.DetectedEventCount:N0} | " +
+            $"Events {_eventDetector.Statistics.Total:N0} | " +
             CreateLogFileStatusText();
     }
 

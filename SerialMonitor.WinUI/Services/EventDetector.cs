@@ -101,6 +101,12 @@ public sealed class EventDetector : IEventDetector
 
     public int InvalidCompiledRuleCount => Volatile.Read(ref _invalidCompiledRuleCount);
 
+    public EventStatistics Statistics { get; } = new();
+
+    // Detailed consumers can still request line evidence. The statistics tab
+    // needs only the counters and independent notification / trigger channels.
+    public bool CaptureEventDetails { get; init; } = true;
+
     public long DetectedEventCount => Interlocked.Read(ref _detectedEventCount);
 
     public long ErrorCount => Interlocked.Read(ref _errorCount);
@@ -226,7 +232,7 @@ public sealed class EventDetector : IEventDetector
             _streamingMatcher.Reset();
             _pendingContextCaptures.Clear();
             if (_contextArchive is not null) await _contextArchive.DisposeAsync();
-            _contextArchive = new ContextLineArchive();
+            _contextArchive = CaptureEventDetails ? new ContextLineArchive() : null;
             _contextArchiveFailure = null;
             _inputMemory = NewInputMemory();
             _inputGapPending = false;
@@ -412,9 +418,13 @@ public sealed class EventDetector : IEventDetector
                     _streamingMatcher.BeginLine(line, Volatile.Read(ref _rules), ActiveRuleMode);
                     continue;
                 }
-                var contextLine = line.IsPartialRxTerminator ? null : await ArchiveContextLineAsync(line, cancellationToken);
-                if (contextLine is not null) CaptureAfterContext(contextLine);
-                else if (!line.IsPartialRxTerminator) CompletePendingContextCaptures();
+                IArchivedLogLine? contextLine = null;
+                if (CaptureEventDetails && !line.IsPartialRxTerminator)
+                {
+                    contextLine = await ArchiveContextLineAsync(line, cancellationToken);
+                    if (contextLine is not null) CaptureAfterContext(contextLine);
+                    else CompletePendingContextCaptures();
+                }
 
                 var captureContextForNewEvents = !IsContextCaptureOverloadActive;
                 foreach (var detectedEvent in Detect(line, captureContextForNewEvents))
@@ -543,7 +553,11 @@ public sealed class EventDetector : IEventDetector
             {
                 var sourceRule = rule.Rule;
                 IReadOnlyList<LogLine> eventBeforeContext = Array.Empty<LogLine>();
-                if (sourceRule.ShowInEventList)
+                // Count before bounded delivery queues, using the log timestamp
+                // so detector backlog does not distort inter-arrival times.
+                Statistics.Record(sourceRule, line.Timestamp);
+                var includeDetails = CaptureEventDetails && sourceRule.ShowInEventList;
+                if (includeDetails)
                 {
                     beforeContext ??= captureContextForNewEvents
                         ? new ArchivedLogLines(_beforeContextBuffer.ToArray())
@@ -556,7 +570,7 @@ public sealed class EventDetector : IEventDetector
                     RecordHexRuleMatch(sourceRule, matchedLine);
                 }
 
-                var buildMessageSegments = sourceRule.ShowInEventList;
+                var buildMessageSegments = includeDetails;
                 var matchRanges = buildMessageSegments
                     ? EventMatchRangeResolver.Resolve(matchedLine, sourceRule)
                     : Array.Empty<TextMatchRange>();
@@ -573,7 +587,7 @@ public sealed class EventDetector : IEventDetector
                     soundNotificationEnabled: sourceRule.SoundNotificationEnabled,
                     popupNotificationEnabled: sourceRule.PopupNotificationEnabled,
                     notificationCooldownSeconds: sourceRule.NotificationCooldownSeconds,
-                    showInEventList: sourceRule.ShowInEventList,
+                    showInEventList: includeDetails,
                     triggerSequenceName: sourceRule.TriggerSequenceName,
                     matchRanges: matchRanges,
                     matchForegroundColor: sourceRule.HighlightColor,

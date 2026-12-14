@@ -135,9 +135,22 @@
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi020.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Review log events detected by enabled rules. Double-click an event to jump to its original log.</value>
+    <value>Review rule counts and intervals. Use Search for original logs.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
+  <data name="EventStatsTotal" xml:space="preserve"><value>{0:N0} matches</value></data>
+  <data name="EventStatsOverflow" xml:space="preserve"><value>{0:N0} matches · {1:N0} ungrouped (rule limit)</value></data>
+  <data name="EventStatsByCount.Content" xml:space="preserve"><value>Most frequent</value></data>
+  <data name="EventStatsByLatest.Content" xml:space="preserve"><value>Most recent</value></data>
+  <data name="EventStatsReset.Content" xml:space="preserve"><value>Reset statistics</value></data>
+  <data name="EventStatsRule.Text" xml:space="preserve"><value>Rule</value></data>
+  <data name="EventStatsCount.Text" xml:space="preserve"><value>Count</value></data>
+  <data name="EventStatsFirst.Text" xml:space="preserve"><value>First</value></data>
+  <data name="EventStatsLatest.Text" xml:space="preserve"><value>Latest</value></data>
+  <data name="EventStatsMin.Text" xml:space="preserve"><value>Min interval</value></data>
+  <data name="EventStatsMean.Text" xml:space="preserve"><value>Avg interval</value></data>
+  <data name="EventStatsMax.Text" xml:space="preserve"><value>Max interval</value></data>
+  <data name="EventStatsEmpty.Text" xml:space="preserve"><value>Waiting for matches. Enable Event in Rules.</value></data>
   <data name="StaticUi022.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Auto-scroll events</value>
     <comment>Static MainWindow UI text.</comment>
@@ -253,7 +266,7 @@
   </data>
   <data name="StaticUi056.Content" xml:space="preserve"><value>Add rule</value></data>
   <data name="StaticUi068.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Event: add matching lines to Events</value>
+    <value>Event: count matches in Events</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi069.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -606,7 +619,7 @@
     <comment>Connection failure dialog title.</comment>
   </data>
   <data name="RuleEventToolTip" xml:space="preserve">
-    <value>Event: add matching lines to Events.</value>
+    <value>Event: count matches in Events.</value>
     <comment>Rule editor tooltip.</comment>
   </data>
   <data name="RuleHighlightToolTip" xml:space="preserve">
@@ -718,7 +731,7 @@
     <comment>English essential help text.</comment>
   </data>
   <data name="HelpCreateEventsBody" xml:space="preserve">
-    <value>Rules: + → name, keyword and Mode → enable Enabled and Event → Save.&#x0A;Double-click an event in Events to jump to its retained log.</value>
+    <value>Rules: + → name, keyword and Mode → enable Enabled and Event → Save.&#x0A;Events shows counts and intervals by rule. Use Search for retained logs.</value>
     <comment>English essential help text.</comment>
   </data>
   <data name="HelpCommandSequencesTitle" xml:space="preserve">
