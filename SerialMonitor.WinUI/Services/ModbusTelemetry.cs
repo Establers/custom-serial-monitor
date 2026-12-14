@@ -53,7 +53,7 @@ internal sealed record RegisterChannel(ModbusReadRequest Request, int Address, M
 internal sealed record RegisterAlert(RegisterChannel Channel, RegisterSample Sample, RegisterRange Range);
 
 // Single background exchange producer. No UI subscription or timer is needed to retain samples.
-internal sealed class ModbusTelemetry
+internal sealed class ModbusTelemetry(Func<long>? receiveGeneration = null)
 {
     private sealed class Device
     {
@@ -73,20 +73,32 @@ internal sealed class ModbusTelemetry
     private readonly Dictionary<ModbusReadRequest, Series> _history = new();
     private readonly Dictionary<RegisterChannel, RegisterRange> _ranges = new();
     private readonly Dictionary<RegisterChannel, RegisterAlert> _alerts = new();
-    private long? _generation;
+    private long _generation;
     private long _sequence;
+
+    public long ConnectionGeneration
+    {
+        get { lock (_gate) return SynchronizeConnection(); }
+    }
 
     public void BindConnection(long generation)
     {
-        lock (_gate)
-        {
-            if (_generation == generation) return;
-            if (_generation.HasValue) _ranges.Clear();
-            _generation = generation;
-            _devices.Clear();
-            _history.Clear();
-            _alerts.Clear();
-        }
+        lock (_gate) SynchronizeConnection(generation);
+    }
+
+    // Called under _gate. The serial session counter increases on each open.
+    // Check it even before the first new read or UI refresh, and never let
+    // a late exchange from an older session switch telemetry back.
+    private long SynchronizeConnection(long generation = 0)
+    {
+        generation = Math.Max(generation, receiveGeneration?.Invoke() ?? 0);
+        if (generation <= _generation) return _generation;
+        _generation = generation;
+        _ranges.Clear();
+        _devices.Clear();
+        _history.Clear();
+        _alerts.Clear();
+        return _generation;
     }
 
     public void Record(long generation, int unit, double? elapsed, ModbusMonitorSettings? settings, ushort[]? values)
@@ -94,7 +106,7 @@ internal sealed class ModbusTelemetry
         var now = DateTimeOffset.Now;
         lock (_gate)
         {
-            BindConnection(generation);
+            if (generation != SynchronizeConnection(generation)) return;
             if (!_devices.TryGetValue(unit, out var device)) _devices[unit] = device = new();
             if (elapsed is null)
             {
@@ -145,20 +157,29 @@ internal sealed class ModbusTelemetry
     public RegisterSample[] History(RegisterChannel channel)
     {
         (DateTimeOffset Time, ushort[] Values)[] reads;
-        lock (_gate) reads = _history.TryGetValue(channel.Request, out var series) ? series.Reads.ToArray() : [];
+        lock (_gate)
+        {
+            SynchronizeConnection();
+            reads = _history.TryGetValue(channel.Request, out var series) ? series.Reads.ToArray() : [];
+        }
         var definition = channel.Definition;
         return reads.Select(r => Decode(channel, definition, r.Time, r.Values)).ToArray();
     }
 
     public RegisterRange Range(RegisterChannel channel)
     {
-        lock (_gate) return _ranges.GetValueOrDefault(channel);
+        lock (_gate)
+        {
+            SynchronizeConnection();
+            return _ranges.GetValueOrDefault(channel);
+        }
     }
 
-    public bool SetRange(RegisterChannel channel, RegisterRange range)
+    public bool SetRange(long generation, RegisterChannel channel, RegisterRange range)
     {
         lock (_gate)
         {
+            if (generation != SynchronizeConnection()) return false;
             if (range == default) _ranges.Remove(channel);
             else
             {
@@ -174,20 +195,29 @@ internal sealed class ModbusTelemetry
 
     public RegisterAlert[] Alerts()
     {
-        lock (_gate) return _alerts.Values.ToArray();
+        lock (_gate)
+        {
+            SynchronizeConnection();
+            return _alerts.Values.ToArray();
+        }
     }
 
-    public void Acknowledge(RegisterAlert alert)
+    public void Acknowledge(long generation, RegisterAlert alert)
     {
         lock (_gate)
-            if (_alerts.GetValueOrDefault(alert.Channel) == alert) _alerts.Remove(alert.Channel);
+            if (generation == SynchronizeConnection() && ReferenceEquals(_alerts.GetValueOrDefault(alert.Channel), alert))
+                _alerts.Remove(alert.Channel);
     }
 
     public DeviceReport[] Reports()
     {
         (int Unit, long Success, long Failures, long Consecutive, DateTimeOffset? Last, double[] Times)[] data;
-        lock (_gate) data = _devices.Select(p => (p.Key, p.Value.Success, p.Value.Failures,
-            p.Value.Consecutive, p.Value.LastSuccess, p.Value.Times.ToArray())).ToArray();
+        lock (_gate)
+        {
+            SynchronizeConnection();
+            data = _devices.Select(p => (p.Key, p.Value.Success, p.Value.Failures,
+                p.Value.Consecutive, p.Value.LastSuccess, p.Value.Times.ToArray())).ToArray();
+        }
         return data.OrderBy(d => d.Unit).Select(d => new DeviceReport(d.Unit, d.Success, d.Failures,
             d.Consecutive, d.Last, ResponseTimes.Summarize(d.Times))).ToArray();
     }

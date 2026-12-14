@@ -881,7 +881,8 @@ public static partial class StartupHook
         GC.KeepAlive(peer);
     }
 
-    private static async Task Dialog(object dialog, string name, Action<object>? configure = null)
+    private static async Task Dialog(object dialog, string name, Action<object>? configure = null,
+        Func<object, Task>? afterCapture = null)
     {
         var filter = Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER");
         if (!string.IsNullOrEmpty(filter) && !name.Contains(filter, StringComparison.OrdinalIgnoreCase)) return;
@@ -907,6 +908,7 @@ public static partial class StartupHook
             }
             if (name.StartsWith("sensor-value",StringComparison.Ordinal) || name.StartsWith("protocol-insights",StringComparison.Ordinal))
                 await CaptureDialog(dialog,name);
+            if (afterCapture is not null) await afterCapture(dialog);
             if (name.StartsWith("sensor-value", StringComparison.Ordinal))
             {
                 var editor = Field(dialog,"ValueEditor");
@@ -1054,6 +1056,37 @@ public static partial class StartupHook
             Enum.Parse(FindType("SerialMonitor.Core.Protocols.ProtocolDirection"), "Rx"), new ReadOnlyMemory<byte>(bytes),
             Enum.Parse(FindType("SerialMonitor.Core.Protocols.ModbusFrameKind"), "Response"),
             Enum.Parse(FindType("SerialMonitor.Core.Protocols.ModbusCrcStatus"), "Valid"));
+    }
+
+    private static async Task CheckHistoryReconnect(object dialog, object monitor, string name)
+    {
+        var source = Field(dialog, "_source");
+        var channel = Field(dialog, "_channel");
+        void Click(string handler) => dialog.GetType().GetMethod(handler, BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(dialog, [dialog, null]);
+        object? Maximum() => P(Call(source, "Range", channel)!, "Maximum");
+        S(Field(dialog, "High"), "Text", "230");
+        Click("Apply_Click");
+        if (Maximum() is not 230d) Issue("Could not set a limit on the original connection.");
+        var next = (long)P(source, "ConnectionGeneration")! + 1;
+        Call(source, "BindConnection", next);
+        // Exercise both a delayed click before the next refresh and automatic expiry on refresh.
+        if (name.EndsWith("800x600", StringComparison.Ordinal))
+        {
+            Call(monitor, "Refresh");
+            if (P(Field(dialog, "Trend"), "Visibility")?.ToString() != "Collapsed")
+                Issue("Monitor refresh did not expire the open history dialog.");
+        }
+        Click("Apply_Click");
+        if (Maximum() is not null) Issue("An old dialog set a limit on the new connection.");
+        Click("Acknowledge_Click");
+        await Settle(dialog);
+        await CaptureDialog(dialog, name + "-reconnected");
+        if (P(Field(dialog, "Trend"), "Visibility")?.ToString() != "Collapsed" ||
+            P(Field(dialog, "Acknowledge"), "Visibility")?.ToString() != "Collapsed" ||
+            P(Field(dialog, "Channel"), "Text")?.ToString() is not { Length: > 0 } notice ||
+            !(notice.Contains("다시") || notice.Contains("reopen")))
+            Issue("The old dialog should ask to reopen history and hide stale controls.");
     }
 
     private static void CheckRegisterColumns(object view, string name)
@@ -1218,11 +1251,12 @@ public static partial class StartupHook
                     var settings = MonitorSettings();
                     monitor.GetType().GetField("_displaySettings", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(monitor, settings);
                     var source = monitor.GetType().GetProperty("Telemetry", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(monitor)!;
+                    var generation = (long)P(source, "ConnectionGeneration")! + 1;
                     var latest = Enumerable.Repeat(ushort.MaxValue, (int)P(settings, "Quantity")!).ToArray();
                     foreach (var value in new ushort[] { 213, 218, 216, 221, 222, 220, 226, 223, 228, 230, 229, 232 })
                     {
                         latest[0] = value;
-                        Call(source, "Record", 1L, P(settings, "UnitId")!, 10d + value % 5, settings, latest.ToArray());
+                        Call(source, "Record", generation, P(settings, "UnitId")!, 10d + value % 5, settings, latest.ToArray());
                         await Task.Delay(20);
                     }
                     var selectedRow = P(monitor, "SelectedRow")!;
@@ -1234,7 +1268,9 @@ public static partial class StartupHook
                     S(monitorView, "Width", 480d);
                     await Settle(monitorView);
                     CheckRegisterColumns(monitorView, "register-columns-narrow" + suffix);
-                    await Dialog(New("SerialMonitor.WinUI.Views.ModbusHistoryDialog", monitor), "protocol-insights-trend" + suffix);
+                    var trendName = "protocol-insights-trend" + suffix;
+                    await Dialog(New("SerialMonitor.WinUI.Views.ModbusHistoryDialog", monitor), trendName,
+                        afterCapture: dialog => CheckHistoryReconnect(dialog, monitor, trendName));
                     monitor.GetType().GetField("_displaySettings", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(monitor, null);
                     continue;
                 }

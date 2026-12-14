@@ -107,7 +107,7 @@ public sealed class ProtocolInsightsTests
         Assert.False(ModbusRtuViewModel.TryRange("2", "1", out _));
         Assert.False(ModbusRtuViewModel.TryRange("NaN", "", out _));
         Assert.True(ModbusRtuViewModel.TryRange("0", "5", out var range));
-        Assert.True(data.SetRange(channel, range));
+        Assert.True(data.SetRange(1, channel, range));
         Read(10);
         Assert.Empty(data.Alerts());
         Read(65535);
@@ -115,8 +115,8 @@ public sealed class ProtocolInsightsTests
         var alert = Assert.Single(data.Alerts());
         Assert.Equal(-0.5, alert.Sample.Value);
         Read(12);
-        data.Acknowledge(alert);
-        data.Acknowledge(Assert.Single(data.Alerts()));
+        data.Acknowledge(1, alert);
+        data.Acknowledge(1, Assert.Single(data.Alerts()));
         Assert.Empty(data.Alerts());
         data.Record(1, 2, null, null, null);
         data.Record(1, 2, null, null, null);
@@ -139,7 +139,8 @@ public sealed class ProtocolInsightsTests
         var settings = new ModbusMonitorSettings { Quantity = 1, Items = [new() { Address = 0, Scale = scale }] };
         var channel = RegisterChannel.Create(settings, 0)!;
         var data = new ModbusTelemetry();
-        Assert.True(data.SetRange(channel, new(limit, limit)));
+        data.BindConnection(1);
+        Assert.True(data.SetRange(1, channel, new(limit, limit)));
         data.Record(1, 1, 10, settings, [3]);
         Assert.Empty(data.Alerts());
         Assert.Equal(limit, Assert.Single(data.History(channel)).Value);
@@ -153,7 +154,8 @@ public sealed class ProtocolInsightsTests
         var settings = new ModbusMonitorSettings { Quantity = 4 };
         var channel = RegisterChannel.Create(settings, 1)!;
         var data = new ModbusTelemetry();
-        Assert.True(data.SetRange(channel, new(0, 10)));
+        data.BindConnection(1);
+        Assert.True(data.SetRange(1, channel, new(0, 10)));
         settings.Items.Add(new() { Address = 0, ValueType = ModbusValueType.Int32 });
         settings.Validate();
         data.Record(1, 1, 10, settings, [0, 20, 0, 0]);
@@ -200,6 +202,54 @@ public sealed class ProtocolInsightsTests
 
 public sealed partial class ModbusRtuMonitorServiceTests
 {
+    [Fact]
+    public async Task ReconnectRejectsDelayedHistoryActionsBeforeTheNextRefreshOrExchange()
+    {
+        var (serial, device) = Device();
+        await using var service = new ModbusRtuMonitorService(serial);
+        var model = new ModbusRtuViewModel(service, () => true, () => Task.CompletedTask, () => { });
+        var source = model.Telemetry!;
+        var settings = new ModbusMonitorSettings { Quantity = 1 };
+        var channel = RegisterChannel.Create(settings, 0)!;
+        var original = source.ConnectionGeneration;
+        Assert.True(source.SetRange(original, channel, new(0, 5)));
+        source.Record(original, 1, 5, settings, [6]);
+        var oldAlert = Assert.Single(source.Alerts());
+
+        device.Disconnect();
+        device.Reconnect();
+        Assert.False(source.SetRange(original, channel, new(0, 5)));
+        Assert.Empty(source.Alerts());
+        Assert.Empty(source.History(channel));
+        var current = source.ConnectionGeneration;
+        Assert.Equal(device.Generation, current);
+        source.Record(current, 1, 7, settings, [6]);
+        Assert.Empty(source.Alerts());
+
+        Assert.True(source.SetRange(current, channel, new(0, 8)));
+        source.Record(current, 1, 8, settings, [9]);
+        var alert = Assert.Single(source.Alerts());
+        Assert.False(source.SetRange(original, channel, default));
+        Assert.False(source.SetRange(original, channel, new(0, 5)));
+        source.Acknowledge(original, alert);
+        source.Acknowledge(current, oldAlert);
+        source.Record(original, 1, 10, settings, [100]);
+        source.Record(original, 1, null, null, null);
+        source.BindConnection(original);
+        Assert.Equal(current, source.ConnectionGeneration);
+        Assert.Equal(new RegisterRange(0, 8), source.Range(channel));
+        Assert.Same(alert, Assert.Single(source.Alerts()));
+        Assert.Equal(new double[] { 6, 9 }, source.History(channel).Select(sample => sample.Value));
+        var report = Assert.Single(source.Reports());
+        Assert.Equal(2, report.Success);
+        Assert.Equal(0, report.Failures);
+        source.Acknowledge(current, alert);
+        Assert.Empty(source.Alerts());
+        Assert.True(source.SetRange(current, channel, default));
+        Assert.Equal(default, source.Range(channel));
+        Assert.Empty(device.Sent);
+    }
+
     [Theory]
     [InlineData(3)]
     [InlineData(4)]

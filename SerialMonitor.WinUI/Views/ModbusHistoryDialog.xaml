@@ -32,7 +32,7 @@
             </StackPanel>
             <TextBlock x:Name="Alerts" TextWrapping="Wrap" Foreground="{ThemeResource ErrorTextBrush}" IsTextSelectionEnabled="True" />
             <Button x:Name="Acknowledge" x:Uid="RangeAcknowledge" Click="Acknowledge_Click" Style="{StaticResource ModbusActionButtonStyle}" />
-            <TextBlock x:Uid="DeviceTiming" Style="{StaticResource ModbusHintStyle}" />
+            <TextBlock x:Name="DeviceHint" x:Uid="DeviceTiming" Style="{StaticResource ModbusHintStyle}" />
             <TextBlock x:Name="Devices" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
             <TextBlock x:Name="LineColor" Visibility="Collapsed" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
         </StackPanel>

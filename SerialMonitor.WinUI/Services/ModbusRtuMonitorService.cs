@@ -8,15 +8,8 @@ namespace SerialMonitor.WinUI.Services;
 // One owner, one outstanding RTU exchange. RX callbacks only offer bounded chunks.
 public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorService, IModbusRtuCommandService, IModbusTelemetrySource
 {
-    internal ModbusTelemetry Telemetry { get; } = new();
-    ModbusTelemetry IModbusTelemetrySource.Telemetry
-    {
-        get
-        {
-            if (_serial.IsConnected && !IsBusy) Telemetry.BindConnection(_serial.ReceiveSessionGeneration);
-            return Telemetry;
-        }
-    }
+    internal ModbusTelemetry Telemetry { get; }
+    ModbusTelemetry IModbusTelemetrySource.Telemetry => Telemetry;
     private readonly ISerialService _serial;
     private readonly Action<byte[], long>? _transmitted;
     private readonly object _gate = new();
@@ -32,6 +25,7 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
     public ModbusRtuMonitorService(ISerialService serial, Action<byte[], long>? transmitted = null)
     {
         _serial = serial;
+        Telemetry = new(() => serial.ReceiveSessionGeneration);
         _transmitted = transmitted;
     }
 

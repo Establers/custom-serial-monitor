@@ -1053,6 +1053,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="RangeAcknowledge.Content" xml:space="preserve"><value>Acknowledge shown alerts</value></data>
   <data name="DeviceTiming.Text" xml:space="preserve"><value>Requests by device for this connection · up to 256 recent successful timings</value></data>
   <data name="HistoryAddress" xml:space="preserve"><value>ID {0} · FC{1:00} · address {2} · {3} {4}</value></data>
+  <data name="HistoryConnectionChanged" xml:space="preserve"><value>The connection changed. Close this window and reopen history for the current connection.</value></data>
   <data name="HistorySelect" xml:space="preserve"><value>Select a complete value in the register table to view history.</value></data>
   <data name="HistoryPeriod" xml:space="preserve"><value>{0:HH:mm:ss.fff} → {1:HH:mm:ss.fff} · {2} successful reads in order</value></data>
   <data name="RangeInvalid" xml:space="preserve"><value>Enter finite numbers with minimum ≤ maximum.</value></data>
