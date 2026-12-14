@@ -355,14 +355,17 @@ public sealed class LogPipelineHexFramingTests
         });
         var pipeline = new LogPipeline(new EncodingDecoder(), new LineParser());
         pipeline.ConfigureRxDisplay(RxDisplayMode.Hex, timeoutMs);
-        await pipeline.StartAsync(input.Reader, new SerialSettings { Encoding = RxEncodingMode.Hex }, cancellation.Token);
-
+        // These timestamps start near zero. If the reader catches up with a live
+        // writer, the real idle clock can expire between two synthetic chunks.
+        // Queue the entire trace before replay so only recorded gaps split it.
         foreach (var chunk in chunks)
         {
             await input.Writer.WriteAsync(chunk, cancellation.Token);
         }
 
         input.Writer.TryComplete();
+        await pipeline.StartAsync(input.Reader, new SerialSettings { Encoding = RxEncodingMode.Hex }, cancellation.Token);
+
         var groups = new List<byte[]>();
         var currentGroup = new List<byte>();
         await foreach (var line in pipeline.Logs.ReadAllAsync(cancellation.Token))

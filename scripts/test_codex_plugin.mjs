@@ -9,7 +9,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { setTimeout as delay } from 'node:timers/promises';
+import { waitForPluginServer } from './codex_plugin_status.mjs';
 
 const repo = realpathSync(new URL('../', import.meta.url));
 const artifacts = join(repo, 'artifacts');
@@ -177,15 +177,8 @@ async function checkHost(expected) {
     assert.ok(data[0].skills.some(s => s.enabled && s.pluginId === pluginId &&
       s.name === 'serial-monitor:serial-monitor-control'), 'Codex did not load the plugin skill');
     const threadId = thread.id;
-    // Startup can still be in progress when thread/start returns.
-    const deadline = Date.now() + 30_000;
-    let server;
-    do {
-      if (server) await delay(250);
-      const status = await request('mcpServerStatus/list', { threadId, detail: 'toolsAndAuthOnly' });
-      server = status.data.find(s => s.name === 'serial-monitor' && s.pluginId === pluginId);
-    } while (server?.runtimeStatus === 'starting' && Date.now() < deadline);
-    assert.equal(server?.runtimeStatus, 'connected', 'Codex did not connect to the plugin MCP server');
+    const server = await waitForPluginServer(
+      () => request('mcpServerStatus/list', { threadId, detail: 'toolsAndAuthOnly' }), pluginId);
     assert.equal(server.serverInfo.version, expected.cliVersion);
     assert.deepEqual(Object.keys(server.tools).sort(), expected.tools.map(t => t.name).sort());
 
@@ -212,6 +205,8 @@ async function checkHost(expected) {
     assert.ok(Array.isArray((await call('serial_list_instances')).instances));
   } catch (error) {
     console.error(diagnostics);
+    // A stalled RPC may not shut down on stdin EOF. Stop only this fixture's host.
+    host.kill();
     throw error;
   } finally {
     host.stdin.end();
