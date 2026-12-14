@@ -1,3 +1,5 @@
+using SerialMonitor.WinUI.Infrastructure;
+
 namespace SerialMonitor.WinUI.Services;
 
 // Runtime evidence is session-local, like the event list. An exclusive owner
@@ -12,8 +14,7 @@ internal sealed class EventArchiveRuntime
     internal Task<string> GetDirectoryAsync(CancellationToken token) => _directory.Value.WaitAsync(token);
     private string Initialize()
     {
-        var root = Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "SerialMonitor", "event-context"));
+        var root = RuntimeInstanceStorage.Current.EventContextRoot;
         Directory.CreateDirectory(root);
         var path = Path.Combine(root, $"instance-{Environment.ProcessId}-{Guid.NewGuid():N}");
         Directory.CreateDirectory(path);

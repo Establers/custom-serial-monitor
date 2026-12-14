@@ -4,8 +4,10 @@ namespace SerialMonitor.WinUI.Infrastructure;
 // belong to a single launch, including when Windows later reuses a process ID.
 internal sealed class RuntimeInstanceStorage
 {
-    public static RuntimeInstanceStorage Current { get; } = new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SerialMonitor"));
+    public static RuntimeInstanceStorage Current { get; } = new(
+        AppContext.TryGetSwitch("SerialMonitor.UseTemporaryRuntimeStorage", out var temporary) && temporary
+            ? Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SerialMonitor"));
 
     private readonly string _webViewRoot;
     private FileStream? _webViewLease;
@@ -17,11 +19,13 @@ internal sealed class RuntimeInstanceStorage
         _webViewRoot = Path.Combine(root, "WebView2");
         WebViewUserDataFolder = Path.Combine(_webViewRoot, InstanceId);
         DiagnosticsDirectory = Path.Combine(root, "diagnostics", InstanceId);
+        EventContextRoot = Path.Combine(root, "event-context");
     }
 
     public string InstanceId { get; }
     public string WebViewUserDataFolder { get; }
     public string DiagnosticsDirectory { get; }
+    public string EventContextRoot { get; }
 
     public Task PrepareWebViewDirectoryAsync(CancellationToken cancellationToken) => Task.Run(() =>
     {

@@ -1,11 +1,29 @@
 using SerialMonitor.WinUI.Infrastructure;
 using Microsoft.Win32.SafeHandles;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using SerialMonitor.WinUI.Services;
 
 namespace SerialMonitor.WinUI.Tests;
 
 public sealed class RuntimeInstanceStorageTests
 {
+    // Run before any view model can start archiving or reclaim an older session's cache.
+    [ModuleInitializer]
+    internal static void IsolateTestRuntimeStorage() =>
+        AppContext.SetSwitch("SerialMonitor.UseTemporaryRuntimeStorage", true);
+
+    [Fact]
+    public async Task TestRuntimeKeepsEventCacheCleanupAndDiagnosticsOutsideUserStorage()
+    {
+        var root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests"));
+        var events = Path.Combine(root, "event-context");
+        Assert.Equal(events, RuntimeInstanceStorage.Current.EventContextRoot);
+        Assert.Equal(events, Path.GetDirectoryName(await EventArchiveRuntime.Current.GetDirectoryAsync(TestContext.Current.CancellationToken)));
+        Assert.Equal(Path.Combine(root, "diagnostics"), Path.GetDirectoryName(RuntimeDiagnostics.DirectoryPath));
+        Assert.Equal(Path.Combine(root, "WebView2"), Path.GetDirectoryName(RuntimeInstanceStorage.Current.WebViewUserDataFolder));
+    }
+
     [Fact]
     public void LaunchesHaveDistinctBrowserAndDiagnosticPathsEvenInOneProcess()
     {
