@@ -198,6 +198,23 @@ public sealed class EventStatisticsTests
     }
 
     [Fact]
+    public void ResetClearsAutomaticReconnectsEvenWhenNoEventsMatched()
+    {
+        var stats = new EventStatistics();
+        var view = new EventStatisticsViewModel(stats);
+        stats.ConnectionOpened("COM7");
+        view.Refresh(EventCollectionState.Collecting);
+        Assert.False(view.ResetCommand.CanExecute(null));
+        stats.ConnectionOpened("COM7", autoReconnect: true);
+        view.Refresh(EventCollectionState.Disconnected);
+        Assert.True(view.IsEmpty);
+        Assert.True(view.ResetCommand.CanExecute(null));
+        view.ResetCommand.Execute(null);
+        Assert.Equal(0, stats.Read(-1)!.AutoReconnects);
+        Assert.False(view.ResetCommand.CanExecute(null));
+    }
+
+    [Fact]
     public async Task ResetDuringBurstDoesNotDropNotificationsOrCountOldMatches()
     {
         var token = TestContext.Current.CancellationToken;

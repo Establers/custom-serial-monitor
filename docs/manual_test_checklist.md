@@ -607,7 +607,9 @@ LAB 부하 생성은 RTU 시험을 끝낸 다음 별도 구간에서 실행한�
   on automatic recovery, and the first match after either gap adds no interval.
 - [ ] Switch ports and match the same rule. Confirm separate rows and a combined total.
 - [ ] Reset statistics while disconnected, while waiting to reconnect and during a burst.
-  Check that all rows clear, the next match starts at one, and reset is disabled at zero.
+  Check that all rows clear and the next match starts at one.
+- [ ] Reconnect automatically without matching any event. Reset must clear the
+  reconnect count and become disabled when both counts are zero.
 - [ ] Confirm logging, notifications and rule-triggered sequences are unaffected by reset.
 
 ## Event Notifications

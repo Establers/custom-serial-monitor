@@ -27,7 +27,7 @@ public sealed class EventStatisticsViewModel : ViewModelBase
             _statistics.Reset();
             Refresh();
             return Task.CompletedTask;
-        }, () => _total > 0);
+        }, () => _total > 0 || _autoReconnects > 0);
     }
 
     internal bool IsVisible { get; set; }
