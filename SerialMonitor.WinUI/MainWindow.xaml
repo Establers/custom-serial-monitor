@@ -999,7 +999,7 @@
                                 Style="{StaticResource NavigationIconButtonStyle}"
                                 Command="{Binding ClearScreenCommand}"
                                 AutomationProperties.Name="Clear screen"
-                                infra:AppToolTipService.ToolTip="Clear screen: clear visible logs. In HEX mode, this also restarts the RX BUSY/IDLE measurement window.">
+                                infra:AppToolTipService.ToolTip="Clear logs and search results from the view. Event statistics and files are kept. In HEX mode, RX BUSY/IDLE measurement restarts.">
                             <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                       FontSize="14"
                                       UseLayoutRounding="False"
@@ -1722,56 +1722,65 @@
                         </ResourceDictionary>
                     </TabView.Resources>
                     <TabViewItem x:Name="EventsTabViewItem" x:Uid="StaticUi020" Header="Events" IsClosable="False"
-                                 infra:AppToolTipService.ToolTip="Review rule counts and intervals. Use Search for original logs.">
+                                 infra:AppToolTipService.ToolTip="Review event counts and intervals by port and rule. Use Search for retained logs.">
                         <Grid Style="{StaticResource InspectorTabGridStyle}" RowDefinitions="Auto,*"
                               DataContext="{Binding EventStatistics}">
                             <Border Style="{StaticResource InspectorTabHeaderBorderStyle}">
-                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" RowDefinitions="Auto,Auto" RowSpacing="3">
                                     <TextBlock Text="{Binding Summary}" Style="{StaticResource InspectorSectionHeaderTextStyle}"
                                                infra:AppToolTipService.ToolTip="{Binding Summary}" />
-                                    <ComboBox Grid.Column="1" SelectedIndex="{Binding SortIndex, Mode=TwoWay}"
+                                    <ComboBox Grid.Column="1" x:Uid="EventStatsSort" AutomationProperties.Name="Sort event statistics"
+                                              SelectedIndex="{Binding SortIndex, Mode=TwoWay}"
                                               Style="{StaticResource CompactComboBoxStyle}">
                                         <ComboBoxItem x:Uid="EventStatsByCount" Content="Most frequent" />
                                         <ComboBoxItem x:Uid="EventStatsByLatest" Content="Most recent" />
                                     </ComboBox>
                                     <Button Grid.Column="2" x:Uid="EventStatsReset" Content="Reset statistics"
+                                            infra:AppToolTipService.ToolTip="Clear event statistics for all ports. Keep the connection, logs and rules."
                                             Command="{Binding ResetCommand}" Style="{StaticResource RuleActionButtonStyle}" />
+                                    <TextBlock Grid.Row="1" Grid.ColumnSpan="3" x:Uid="EventStatsStatus"
+                                               Text="{Binding Status}" Style="{StaticResource FormHintTextStyle}"
+                                               infra:AppToolTipService.ToolTip="Disconnecting keeps your counts. Intervals exclude reconnect and input gaps. Pausing or clearing the view keeps collection running." />
                                 </Grid>
                             </Border>
                             <Border Grid.Row="1" Style="{StaticResource InspectorTabBodyBorderStyle}">
                                 <Grid>
                                     <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
                                                   VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-                                        <Grid MinWidth="760" RowDefinitions="Auto,*">
-                                            <Grid ColumnDefinitions="*,82,132,132,96,96,96" Padding="6,3">
-                                                <TextBlock x:Uid="EventStatsRule" Text="Rule" Style="{StaticResource InspectorTableHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="1" x:Uid="EventStatsCount" Text="Count" Style="{StaticResource InspectorTableHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="2" x:Uid="EventStatsFirst" Text="First" Style="{StaticResource InspectorTableHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="3" x:Uid="EventStatsLatest" Text="Latest" Style="{StaticResource InspectorTableHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="4" x:Uid="EventStatsMin" Text="Min interval" Style="{StaticResource InspectorTableHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="5" x:Uid="EventStatsMean" Text="Avg interval" Style="{StaticResource InspectorTableHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="6" x:Uid="EventStatsMax" Text="Max interval" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                        <Grid MinWidth="840" RowDefinitions="Auto,*">
+                                            <Grid ColumnDefinitions="64,*,82,96,96,96,132,132" Padding="6,3">
+                                                <TextBlock x:Uid="EventStatsPort" Text="Port" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                                <TextBlock Grid.Column="1" x:Uid="EventStatsRule" Text="Rule" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                                <TextBlock Grid.Column="2" x:Uid="EventStatsCount" Text="Count" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                                <TextBlock Grid.Column="3" x:Uid="EventStatsMin" Text="Min interval" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                                <TextBlock Grid.Column="4" x:Uid="EventStatsMean" Text="Avg interval" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                                <TextBlock Grid.Column="5" x:Uid="EventStatsMax" Text="Max interval" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                                <TextBlock Grid.Column="6" x:Uid="EventStatsFirst" Text="First" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                                <TextBlock Grid.Column="7" x:Uid="EventStatsLatest" Text="Latest" Style="{StaticResource InspectorTableHeaderTextStyle}" />
                                             </Grid>
                                             <ListView Grid.Row="1" ItemsSource="{Binding Rows}" SelectionMode="None"
                                                       ItemContainerStyle="{StaticResource CompactListViewItemStyle}">
                                                 <ListView.ItemTemplate>
                                                     <DataTemplate>
-                                                        <Grid ColumnDefinitions="*,82,132,132,96,96,96" Padding="4,0">
-                                                            <TextBlock Text="{Binding RuleName}" Margin="0,0,6,0" Style="{StaticResource CompactCellTextStyle}"
+                                                        <Grid ColumnDefinitions="64,*,82,96,96,96,132,132" Padding="4,0">
+                                                            <TextBlock Text="{Binding Port}" Margin="0,0,6,0" Style="{StaticResource CompactCellTextStyle}"
+                                                                       infra:AppToolTipService.ToolTip="{Binding Port}" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding RuleName}" Margin="0,0,6,0" Style="{StaticResource CompactCellTextStyle}"
                                                                        infra:AppToolTipService.ToolTip="{Binding RuleDetail}" />
-                                                            <TextBlock Grid.Column="1" Text="{Binding Count}" FontWeight="SemiBold" Style="{StaticResource CompactCellTextStyle}" />
-                                                            <TextBlock Grid.Column="2" Text="{Binding First}" FontFamily="Consolas" Style="{StaticResource CompactCellTextStyle}" />
-                                                            <TextBlock Grid.Column="3" Text="{Binding Latest}" FontFamily="Consolas" Style="{StaticResource CompactCellTextStyle}" />
-                                                            <TextBlock Grid.Column="4" Text="{Binding Minimum}" FontFamily="Consolas" Style="{StaticResource CompactCellTextStyle}" />
-                                                            <TextBlock Grid.Column="5" Text="{Binding Average}" FontFamily="Consolas" Style="{StaticResource CompactCellTextStyle}" />
-                                                            <TextBlock Grid.Column="6" Text="{Binding Maximum}" FontFamily="Consolas" Style="{StaticResource CompactCellTextStyle}" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding Count}" FontWeight="SemiBold" Style="{StaticResource CompactCellTextStyle}"
+                                                                       infra:AppToolTipService.ToolTip="{Binding Count}" />
+                                                            <TextBlock Grid.Column="3" Text="{Binding Minimum}" FontFamily="Consolas" Style="{StaticResource CompactCellTextStyle}" />
+                                                            <TextBlock Grid.Column="4" Text="{Binding Average}" FontFamily="Consolas" Style="{StaticResource CompactCellTextStyle}" />
+                                                            <TextBlock Grid.Column="5" Text="{Binding Maximum}" FontFamily="Consolas" Style="{StaticResource CompactCellTextStyle}" />
+                                                            <TextBlock Grid.Column="6" Text="{Binding First}" FontFamily="Consolas" Style="{StaticResource CompactCellTextStyle}" />
+                                                            <TextBlock Grid.Column="7" Text="{Binding Latest}" FontFamily="Consolas" Style="{StaticResource CompactCellTextStyle}" />
                                                         </Grid>
                                                     </DataTemplate>
                                                 </ListView.ItemTemplate>
                                             </ListView>
                                         </Grid>
                                     </ScrollViewer>
-                                    <TextBlock x:Uid="EventStatsEmpty" Text="Waiting for matches. Enable Event in Rules."
+                                    <TextBlock x:Uid="EventStatsEmpty" Text="No matches yet. Enable Event in Rules to count matching logs."
                                                Visibility="{x:Bind _viewModel.EventStatistics.IsEmpty, Mode=OneWay}"
                                                Margin="8,24,8,0" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                TextWrapping="Wrap" IsHitTestVisible="False" Style="{StaticResource FormHintTextStyle}" />

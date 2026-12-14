@@ -5,6 +5,8 @@ using SerialMonitor.WinUI.Services;
 
 namespace SerialMonitor.WinUI.ViewModels;
 
+internal enum EventCollectionState { Disconnected, Reconnecting, DetectorStopped, NoRules, Collecting, ViewPaused }
+
 public sealed class EventStatisticsViewModel : ViewModelBase
 {
     private readonly EventStatistics _statistics;
@@ -12,6 +14,10 @@ public sealed class EventStatisticsViewModel : ViewModelBase
     private int _sortIndex;
     private long _total;
     private long _ungrouped;
+    private EventCollectionState _state;
+    private string _port = string.Empty;
+    private DateTimeOffset? _startedAt;
+    private long _autoReconnects;
 
     public EventStatisticsViewModel(EventStatistics statistics)
     {
@@ -29,9 +35,30 @@ public sealed class EventStatisticsViewModel : ViewModelBase
     public AsyncRelayCommand ResetCommand { get; }
     public BulkObservableCollection<EventStatisticsRow> Rows { get; } = new();
     public bool IsEmpty => _total == 0;
+    public string Status
+    {
+        get
+        {
+            var state = _state switch
+            {
+                EventCollectionState.Reconnecting => UiText.Get("EventStatsReconnecting", "Waiting to reconnect"),
+                EventCollectionState.DetectorStopped => UiText.Get("EventStatsStopped", "Event detector stopped"),
+                EventCollectionState.NoRules => UiText.Get("EventStatsNoRules", "No event rules enabled for this mode"),
+                EventCollectionState.Collecting => UiText.Get("EventStatsCollecting", "Collecting"),
+                EventCollectionState.ViewPaused => UiText.Get("EventStatsPaused", "Collecting · View paused"),
+                _ => UiText.Get("EventStatsDisconnected", "Disconnected")
+            };
+            if (_port.Length > 0 && _state != EventCollectionState.Disconnected)
+                state = $"{_port} · {state}";
+            if (_startedAt is not { } start) return state;
+            return state + " · " + UiText.Format("EventStatsPeriod",
+                "Since {0:MM-dd HH:mm:ss} · Auto reconnects {1:N0}", start, _autoReconnects);
+        }
+    }
+
     public string Summary => _ungrouped == 0
-        ? UiText.Format("EventStatsTotal", "{0:N0} matches", _total)
-        : UiText.Format("EventStatsOverflow", "{0:N0} matches · {1:N0} ungrouped (rule limit)", _total, _ungrouped);
+        ? UiText.Format("EventStatsTotal", "{0:N0} total", _total)
+        : UiText.Format("EventStatsOverflow", "{0:N0} total · {1:N0} ungrouped (row limit)", _total, _ungrouped);
 
     public int SortIndex
     {
@@ -44,13 +71,26 @@ public sealed class EventStatisticsViewModel : ViewModelBase
         }
     }
 
-    internal void Refresh()
+    internal void Refresh(EventCollectionState? state = null)
     {
+        if (state is { } next && next != _state)
+        {
+            _state = next;
+            OnPropertyChanged(nameof(Status));
+        }
         if (_statistics.Read(_revision) is not { } snapshot) return;
+        if (_port != snapshot.Port || _startedAt != snapshot.StartedAt || _autoReconnects != snapshot.AutoReconnects)
+        {
+            _port = snapshot.Port;
+            _startedAt = snapshot.StartedAt;
+            _autoReconnects = snapshot.AutoReconnects;
+            OnPropertyChanged(nameof(Status));
+        }
         var sorted = SortIndex == 0
             ? snapshot.Rows.OrderByDescending(row => row.Count).ThenByDescending(row => row.Latest)
             : snapshot.Rows.OrderByDescending(row => row.Latest).ThenByDescending(row => row.Count);
-        Rows.ReplaceAll(sorted.ThenBy(row => row.Rule.Name, StringComparer.Ordinal)
+        Rows.ReplaceAll(sorted.ThenBy(row => row.Rule.Port, StringComparer.Ordinal)
+            .ThenBy(row => row.Rule.Name, StringComparer.Ordinal)
             .Select(row => new EventStatisticsRow(row)));
         _revision = snapshot.Revision;
         _total = snapshot.Total;
@@ -65,6 +105,7 @@ public sealed class EventStatisticsRow
 {
     internal EventStatisticsRow(EventStatistics.Row row)
     {
+        Port = row.Rule.Port;
         RuleName = row.Rule.Name;
         var mode = row.Rule.Mode == LogRuleMatchMode.Hex ? "HEX" : row.Rule.Regex ? "Regex" : "Terminal";
         var direction = row.Rule.Direction switch
@@ -74,7 +115,7 @@ public sealed class EventStatisticsRow
             _ => "RX/TX"
         };
         var matchCase = row.Rule.CaseSensitive ? " · Aa" : string.Empty;
-        RuleDetail = $"{RuleName} · {mode} · {direction}{matchCase} · {row.Rule.Keyword}";
+        RuleDetail = $"{Port} · {RuleName} · {mode} · {direction}{matchCase} · {row.Rule.Keyword}";
         Count = row.Count.ToString("N0");
         First = FormatTime(row.First);
         Latest = FormatTime(row.Latest);
@@ -83,6 +124,7 @@ public sealed class EventStatisticsRow
         Maximum = FormatInterval(row.Maximum);
     }
 
+    public string Port { get; }
     public string RuleName { get; }
     public string RuleDetail { get; }
     public string Count { get; }

@@ -152,10 +152,12 @@ This file tracks current intentional limits and validation gaps.
 - Rule `Mode` is exclusive: an enabled Terminal rule is inactive in HEX mode,
   and an enabled HEX rule is inactive in Terminal mode. Terminal rules match
   decoded text; HEX rules match raw bytes.
-- Events counts detected matches per rule condition. It does not keep original
-  messages. Use Search for retained lines and file logging for longer runs.
-- The first 1,024 distinct conditions get individual rows. Further conditions
-  contribute to the total and overflow count until reset.
+- Events groups matches by COM port name and rule condition. Different devices
+  using the same port name share counts until reset. Reconnecting or losing
+  detector input breaks interval measurement without deleting previous samples.
+  Use Search for retained lines and file logging for longer runs.
+- The first 1,024 distinct port and rule combinations get individual rows.
+  Further combinations contribute to the total and overflow count until reset.
 - MARK/session lines are not RX data and should not create events.
 
 ## Direct Terminal Input

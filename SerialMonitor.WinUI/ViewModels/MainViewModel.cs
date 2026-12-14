@@ -6565,6 +6565,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 "serial connection mode applied");
             await _logPipeline.StartAsync(_serialService.ReceivedBytes, settings, CancellationToken.None);
             cancellationToken.ThrowIfCancellationRequested();
+            _eventDetector.Statistics.ConnectionOpened(settings.PortName);
             ClearActiveBackgroundHealthError(_logPipeline);
             ClearActiveBackgroundHealthError(LogObserverHealthKey);
             _observeLogsTask = Task.Run(() => ObserveLogsAsync(CancellationToken.None), CancellationToken.None);
@@ -7247,6 +7248,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             _serialService.ReceivedBytes,
             settings,
             CancellationToken.None);
+        _eventDetector.Statistics.ConnectionOpened(settings.PortName, autoReconnect: true);
         ClearActiveBackgroundHealthError(_logPipeline);
         ClearActiveBackgroundHealthError(LogObserverHealthKey);
         _observeLogsTask = Task.Run(
@@ -12045,7 +12047,17 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     internal void RefreshEventStatistics()
     {
         if (IsWindowMinimized || !EventStatistics.IsVisible) return;
-        try { EventStatistics.Refresh(); }
+        try
+        {
+            var state = IsAutoReconnectRunning ? EventCollectionState.Reconnecting
+                : !IsConnected ? EventCollectionState.Disconnected
+                : !_eventDetector.IsRunning ? EventCollectionState.DetectorStopped
+                : !EventRules.Any(r => r.Enabled && r.ShowInEventList && r.Mode == _eventDetector.ActiveRuleMode)
+                    ? EventCollectionState.NoRules
+                : IsLogRenderingPaused ? EventCollectionState.ViewPaused
+                : EventCollectionState.Collecting;
+            EventStatistics.Refresh(state);
+        }
         catch (Exception ex) { RecordListUpdateError($"Event statistics update failed: {ex.Message}"); }
     }
 

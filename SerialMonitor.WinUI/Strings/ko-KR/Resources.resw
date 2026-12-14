@@ -120,8 +120,8 @@
     <comment>English: Auto Scroll: follow newest log lines. Click the xterm log and press Enter to toggle. Enter in the TX box still sends.</comment>
   </data>
   <data name="StaticUi016.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>화면 지우기: 표시 로그를 지웁니다. HEX 모드에서는 RX BUSY/IDLE 측정 구간도 다시 시작합니다.</value>
-    <comment>English: Clear screen: clear visible logs. In HEX mode, this also restarts the RX BUSY/IDLE measurement window.</comment>
+    <value>화면 로그와 검색 결과를 지웁니다. 이벤트 통계와 파일은 유지됩니다. HEX 모드에서는 RX BUSY/IDLE 측정을 다시 시작합니다.</value>
+    <comment>English: Clear logs and search results from the view. Event statistics and files are kept. In HEX mode, RX BUSY/IDLE measurement restarts.</comment>
   </data>
   <data name="StaticUi016.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>화면 지우기</value>
@@ -135,11 +135,22 @@
     <comment>English: Preparing log view</comment>
   </data>
   <data name="StaticUi020.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>룰별 발생 횟수와 간격을 확인합니다. 원문은 Search에서 찾으세요.</value>
-    <comment>English: Review rule counts and intervals.</comment>
+    <value>포트와 룰별로 발생 횟수와 간격을 확인합니다. 화면에 남은 원문은 Search에서 찾으세요.</value>
+    <comment>English: Review event counts and intervals by port and rule. Use Search for retained logs.</comment>
   </data>
   <data name="EventStatsTotal" xml:space="preserve"><value>총 {0:N0}회</value></data>
-  <data name="EventStatsOverflow" xml:space="preserve"><value>총 {0:N0}회 · 룰 한도 초과 {1:N0}회</value></data>
+  <data name="EventStatsOverflow" xml:space="preserve"><value>총 {0:N0}회 · 행 한도 초과 {1:N0}회</value></data>
+  <data name="EventStatsCollecting" xml:space="preserve"><value>수집 중</value></data>
+  <data name="EventStatsPaused" xml:space="preserve"><value>수집 중 · 화면 일시정지</value></data>
+  <data name="EventStatsReconnecting" xml:space="preserve"><value>재연결 대기 중</value></data>
+  <data name="EventStatsStopped" xml:space="preserve"><value>이벤트 감지 중지됨</value></data>
+  <data name="EventStatsDisconnected" xml:space="preserve"><value>연결 해제</value></data>
+  <data name="EventStatsNoRules" xml:space="preserve"><value>현재 모드에 활성 이벤트 룰 없음</value></data>
+  <data name="EventStatsPeriod" xml:space="preserve"><value>집계 시작 {0:MM-dd HH:mm:ss} · 자동 재연결 {1:N0}회</value></data>
+  <data name="EventStatsSort.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>이벤트 통계 정렬</value></data>
+  <data name="EventStatsStatus.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>연결이 끊겨도 누적값은 유지됩니다. 재연결이나 입력 누락 전후의 간격은 제외합니다. 화면을 멈추거나 지워도 수집은 계속됩니다.</value></data>
+  <data name="EventStatsReset.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>모든 포트의 이벤트 통계를 초기화합니다. 연결, 로그, 룰은 유지됩니다.</value></data>
+  <data name="EventStatsPort.Text" xml:space="preserve"><value>포트</value></data>
   <data name="EventStatsByCount.Content" xml:space="preserve"><value>발생 횟수순</value></data>
   <data name="EventStatsByLatest.Content" xml:space="preserve"><value>최근 발생순</value></data>
   <data name="EventStatsReset.Content" xml:space="preserve"><value>통계 초기화</value></data>
@@ -150,7 +161,7 @@
   <data name="EventStatsMin.Text" xml:space="preserve"><value>최소 간격</value></data>
   <data name="EventStatsMean.Text" xml:space="preserve"><value>평균 간격</value></data>
   <data name="EventStatsMax.Text" xml:space="preserve"><value>최대 간격</value></data>
-  <data name="EventStatsEmpty.Text" xml:space="preserve"><value>일치한 이벤트가 없습니다. Rules에서 Event를 켜세요.</value></data>
+  <data name="EventStatsEmpty.Text" xml:space="preserve"><value>아직 일치한 이벤트가 없습니다. Rules에서 Event를 켠 룰만 집계합니다.</value></data>
   <data name="StaticUi022.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>이벤트 자동 스크롤</value>
     <comment>English: Auto-scroll events</comment>

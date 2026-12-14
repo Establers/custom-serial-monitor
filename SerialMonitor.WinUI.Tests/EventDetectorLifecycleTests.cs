@@ -17,7 +17,7 @@ public sealed class EventDetectorLifecycleTests
 
         // Fault the input transport without adding a production fault-injection API.
         var inputField = typeof(EventDetector).GetField("_input", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var input = (Channel<LogLine>)inputField.GetValue(detector)!;
+        var input = (Channel<EventDetector.DetectorInput>)inputField.GetValue(detector)!;
         Assert.True(input.Writer.TryComplete(new IOException("Injected input failure")));
 
         await WaitForOutputsToCompleteAsync(detector);

@@ -12,24 +12,51 @@ public sealed class EventStatistics
     private long _revision;
     private long _total;
     private long _ungrouped;
+    private long _resetGeneration;
+    private long _segment;
+    private string _port = string.Empty;
+    private DateTimeOffset? _startedAt;
+    private long _autoReconnects;
 
     internal long Total => Interlocked.Read(ref _total);
+    internal long ResetGeneration => Volatile.Read(ref _resetGeneration);
 
-    internal readonly record struct RuleKey(string Name, string Keyword, LogRuleMatchMode Mode,
+    internal readonly record struct RuleKey(string Port, string Name, string Keyword, LogRuleMatchMode Mode,
         EventMatchDirection Direction, bool CaseSensitive, bool Regex);
 
     internal readonly record struct Row(RuleKey Rule, long Count, DateTimeOffset First, DateTimeOffset Latest,
         TimeSpan? Minimum, TimeSpan? Average, TimeSpan? Maximum);
 
-    internal sealed record Snapshot(long Revision, long Total, long Ungrouped, Row[] Rows);
+    internal sealed record Snapshot(long Revision, long Total, long Ungrouped, Row[] Rows,
+        string Port, DateTimeOffset? StartedAt, long AutoReconnects);
 
-    internal void Record(EventRule rule, DateTimeOffset timestamp)
+    // Called before the log observer starts. A manual port switch drains the previous
+    // detector first. Automatic reconnect keeps the same port and queues its boundary.
+    internal void ConnectionOpened(string portName, bool autoReconnect = false)
     {
-        if (!rule.ShowInEventList) return;
-        var key = new RuleKey(string.IsNullOrWhiteSpace(rule.Name) ? rule.Keyword : rule.Name,
-            rule.Keyword, rule.Mode, rule.MatchDirection, rule.CaseSensitive, rule.UseRegex);
         lock (_gate)
         {
+            _port = portName.Trim().ToUpperInvariant();
+            _startedAt ??= DateTimeOffset.Now;
+            if (autoReconnect) _autoReconnects++;
+            _revision++;
+        }
+    }
+
+    internal void BreakIntervals()
+    {
+        lock (_gate) _segment++;
+    }
+
+    internal void Record(EventRule rule, DateTimeOffset timestamp, long generation)
+    {
+        if (!rule.ShowInEventList) return;
+        lock (_gate)
+        {
+            // Do not repopulate a cleared table with lines waiting in the detector.
+            if (generation != _resetGeneration) return;
+            var key = new RuleKey(_port, string.IsNullOrWhiteSpace(rule.Name) ? rule.Keyword : rule.Name,
+                rule.Keyword, rule.Mode, rule.MatchDirection, rule.CaseSensitive, rule.UseRegex);
             _revision++;
             _total++;
             if (!_groups.TryGetValue(key, out var group))
@@ -40,10 +67,10 @@ public sealed class EventStatistics
                     _ungrouped++;
                     return;
                 }
-                _groups.Add(key, new Accumulator(timestamp));
+                _groups.Add(key, new Accumulator(timestamp, _segment));
                 return;
             }
-            group.Add(timestamp);
+            group.Add(timestamp, _segment);
         }
     }
 
@@ -55,7 +82,7 @@ public sealed class EventStatistics
             var rows = new Row[_groups.Count];
             var i = 0;
             foreach (var (key, group) in _groups) rows[i++] = group.ToRow(key);
-            return new Snapshot(_revision, _total, _ungrouped, rows);
+            return new Snapshot(_revision, _total, _ungrouped, rows, _port, _startedAt, _autoReconnects);
         }
     }
 
@@ -64,29 +91,40 @@ public sealed class EventStatistics
         lock (_gate)
         {
             _groups.Clear();
-            _total = _ungrouped = 0;
+            _total = _ungrouped = _autoReconnects = 0;
+            _startedAt = DateTimeOffset.Now;
+            Interlocked.Increment(ref _resetGeneration);
             _revision++;
         }
     }
 
-    private sealed class Accumulator(DateTimeOffset first)
+    private sealed class Accumulator(DateTimeOffset first, long segment)
     {
         private long _count = 1;
         private DateTimeOffset _first = first;
         private DateTimeOffset _latest = first;
+        private DateTimeOffset _previous = first;
+        private long _segment = segment;
         private long _intervals;
         private TimeSpan _min = TimeSpan.MaxValue;
         private TimeSpan _max;
         private double _meanTicks;
 
-        public void Add(DateTimeOffset timestamp)
+        public void Add(DateTimeOffset timestamp, long segment)
         {
             _count++;
             if (timestamp < _first) _first = timestamp;
+            if (timestamp > _latest) _latest = timestamp;
+            if (segment != _segment)
+            {
+                _segment = segment;
+                _previous = timestamp;
+                return;
+            }
             // A late line or a clock correction cannot supply a valid interval.
-            if (timestamp < _latest) return;
-            var interval = timestamp - _latest;
-            _latest = timestamp;
+            if (timestamp < _previous) return;
+            var interval = timestamp - _previous;
+            _previous = timestamp;
             if (interval < _min) _min = interval;
             if (interval > _max) _max = interval;
             _meanTicks += (interval.Ticks - _meanTicks) / ++_intervals;

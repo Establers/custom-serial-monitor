@@ -15,7 +15,8 @@ public sealed class EventDetector : IEventDetector
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly object _stateGate = new();
     private readonly StreamingEventRuleMatcher _streamingMatcher = new();
-    private Channel<LogLine> _input = CreateInputQueue();
+    internal readonly record struct DetectorInput(LogLine Line, long StatisticsGeneration);
+    private Channel<DetectorInput> _input = CreateInputQueue();
     private Channel<DetectedEvent> _events = CreateEventQueue();
     private Channel<DetectedEvent> _sequenceTriggerEvents = CreateSequenceTriggerQueue();
     private Channel<DetectedEventContext> _completedContexts = CreateEventContextQueue();
@@ -226,6 +227,7 @@ public sealed class EventDetector : IEventDetector
             ThrowIfDisposed();
             await StopCurrentAsync(CancellationToken.None);
 
+            Statistics.BreakIntervals();
             UpdateRules(rules);
             Volatile.Write(ref _contextSettings, NormalizeContextSettings(contextSettings));
             _beforeContextBuffer.Clear();
@@ -288,7 +290,7 @@ public sealed class EventDetector : IEventDetector
         var reserved = _inputMemory.TryReserve(line);
         if (!reserved) return false;
         Interlocked.Increment(ref _pendingInputLineCount);
-        if (_input.Writer.TryWrite(line)) return true;
+        if (_input.Writer.TryWrite(new DetectorInput(line, Statistics.ResetGeneration))) return true;
         Interlocked.Decrement(ref _pendingInputLineCount);
         _inputMemory.Release(line);
         return false;
@@ -409,12 +411,15 @@ public sealed class EventDetector : IEventDetector
     {
         try
         {
-            await foreach (var line in _input.Reader.ReadAllAsync(cancellationToken))
+            await foreach (var input in _input.Reader.ReadAllAsync(cancellationToken))
             {
+                var line = input.Line;
                 _inputMemory.Release(line);
                 Interlocked.Decrement(ref _pendingInputLineCount);
                 if (line.IsRxStreamBoundary)
                 {
+                    // Process reconnect and input loss in queue order, after all earlier matches.
+                    Statistics.BreakIntervals();
                     _streamingMatcher.BeginLine(line, Volatile.Read(ref _rules), ActiveRuleMode);
                     continue;
                 }
@@ -427,7 +432,7 @@ public sealed class EventDetector : IEventDetector
                 }
 
                 var captureContextForNewEvents = !IsContextCaptureOverloadActive;
-                foreach (var detectedEvent in Detect(line, captureContextForNewEvents))
+                foreach (var detectedEvent in Detect(input, captureContextForNewEvents))
                 {
                     RecordDetectedEvent(detectedEvent);
 
@@ -499,7 +504,7 @@ public sealed class EventDetector : IEventDetector
             {
                 while (_input.Reader.TryRead(out var abandoned))
                 {
-                    _inputMemory.Release(abandoned);
+                    _inputMemory.Release(abandoned.Line);
                     Interlocked.Decrement(ref _pendingInputLineCount);
                     Interlocked.Increment(ref _droppedInputLineCount);
                 }
@@ -517,8 +522,9 @@ public sealed class EventDetector : IEventDetector
         }
     }
 
-    private IEnumerable<DetectedEvent> Detect(LogLine line, bool captureContextForNewEvents)
+    private IEnumerable<DetectedEvent> Detect(DetectorInput input, bool captureContextForNewEvents)
     {
+        var line = input.Line;
         var rules = Volatile.Read(ref _rules);
         var activeMode = ActiveRuleMode;
         _streamingMatcher.BeginLine(line, rules, activeMode);
@@ -555,7 +561,7 @@ public sealed class EventDetector : IEventDetector
                 IReadOnlyList<LogLine> eventBeforeContext = Array.Empty<LogLine>();
                 // Count before bounded delivery queues, using the log timestamp
                 // so detector backlog does not distort inter-arrival times.
-                Statistics.Record(sourceRule, line.Timestamp);
+                Statistics.Record(sourceRule, line.Timestamp, input.StatisticsGeneration);
                 var includeDetails = CaptureEventDetails && sourceRule.ShowInEventList;
                 if (includeDetails)
                 {
@@ -932,9 +938,9 @@ public sealed class EventDetector : IEventDetector
             : rule.Keyword.Trim();
     }
 
-    private static Channel<LogLine> CreateInputQueue()
+    private static Channel<DetectorInput> CreateInputQueue()
     {
-        return Channel.CreateBounded<LogLine>(new BoundedChannelOptions(InputQueueCapacity)
+        return Channel.CreateBounded<DetectorInput>(new BoundedChannelOptions(InputQueueCapacity)
         {
             FullMode = BoundedChannelFullMode.Wait,
             SingleReader = true,

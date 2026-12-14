@@ -598,9 +598,16 @@ LAB 부하 생성은 RTU 시험을 끝낸 다음 별도 구간에서 실행한�
 - [ ] Connect to MOCK. Enable Event for two rules and send repeated matches.
 - [ ] Check the first and latest log times per rule. A single match shows dashes for intervals.
 - [ ] Compare minimum, mean and maximum intervals against the source timestamps in Search.
-- [ ] Sort by most frequent and most recent. Check horizontal scrolling in a side dock.
-- [ ] Let logs expire and reconnect. Verify counts stay cumulative until reset.
-- [ ] Reset statistics while receiving. Check that the next match starts at one.
+- [ ] Sort by most frequent and most recent. In a narrow side dock, verify that
+  port, rule and count appear first and the other columns scroll horizontally.
+- [ ] Pause the view, resume, clear the screen and stop file logging. Confirm
+  that matching RX still increments counts and that the status follows Pause.
+- [ ] Disconnect and reconnect to the same port manually and automatically.
+  Check that counts persist, the successful auto reconnect count only increments
+  on automatic recovery, and the first match after either gap adds no interval.
+- [ ] Switch ports and match the same rule. Confirm separate rows and a combined total.
+- [ ] Reset statistics while disconnected, while waiting to reconnect and during a burst.
+  Check that all rows clear, the next match starts at one, and reset is disabled at zero.
 - [ ] Confirm logging, notifications and rule-triggered sequences are unaffected by reset.
 
 ## Event Notifications
@@ -913,8 +920,8 @@ The report includes list/source selection checks, buffer eviction, and narrow/wi
 
 - [ ] Connect to `MOCK`.
 - [ ] Wait until serial log file is created.
-- [ ] Generate an event and confirm it remains available in Events; double-click
-  to inspect its original log while it remains in the visible buffer.
+- [ ] Generate an event, confirm its count in Events and find its original log
+  in Search while it remains in the visible buffer.
 - [ ] Open the Log tab.
 - [ ] Open current serial log.
 - [ ] Open logs folder.
