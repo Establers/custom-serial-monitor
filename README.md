@@ -140,6 +140,25 @@ COM 포트는 앱이 열고, CLI와 MCP는 앱을 통해 명령을 보내거나 
 
 ## 개발
 
+### 클라우드에서 Windows 빌드 및 배포
+
+워크플로가 기본 브랜치에 반영되면 GitHub의 **Actions → Windows release → Run workflow**에서 실행합니다.
+Windows에서 Debug·Release 빌드와 테스트를 통과하면 설치 파일, 포터블 ZIP, 플러그인 ZIP, 스킬 ZIP과 각각의 SHA-256 파일을 만듭니다.
+패키징 스크립트나 설치 설정, 릴리스 워크플로를 변경한 PR에서는 CI와 병렬로 시험 빌드만 실행합니다.
+
+| 목적 | `release_tag` | `publish` | 결과 |
+| --- | --- | --- | --- |
+| 빌드 확인 | 비움 | 끔 | 실행 화면의 **Artifacts**에서 `SerialMonitor-win-x64-*` 다운로드 |
+| 공개 전 검토 | 새 태그 `vX.Y.Z` | 끔 | **Releases**에 초안 생성. 검토 후 초안에서 **Publish release** 선택 |
+| 즉시 공개 | 새 태그 `vX.Y.Z` | 켬 | 최신 정식 릴리스로 공개 후 GitHub Pages의 업데이트 목록 갱신 |
+
+릴리스는 `main`에서 실행합니다. WinUI와 CLI 프로젝트, [설치 스크립트](installer/SerialMonitor.iss)의 버전을 맞추고
+`docs/release_notes_vX.Y.Z.md`를 같은 커밋에 포함하세요. 기존 태그와 초안은 덮어쓰지 않습니다.
+공개 전에 [설치 및 업그레이드 점검표](docs/installer_deployment.md#verification-checklist)를 확인하세요.
+공개 후 업데이트 목록 갱신만 실패하면 **Actions → Publish update manifest**를 다시 실행하세요.
+
+### 로컬 빌드
+
 Windows x64에서 [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) 11.0.101 이상을 사용하세요.
 시스템에 호환되는 SDK가 없으면 [global.json](global.json)이 저장소 루트의 `.dotnet` 폴더도 확인합니다.
 로컬 SDK만 사용하는 경우 개발용 EXE를 직접 실행할 PowerShell에서 `$env:DOTNET_ROOT = (Resolve-Path .\.dotnet).Path`를 설정하세요.
