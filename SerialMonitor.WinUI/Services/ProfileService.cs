@@ -247,7 +247,13 @@ public sealed class ProfileService : IProfileService
         };
     }
 
-    public async Task<AppProfile> LoadAsync(string path, CancellationToken cancellationToken)
+    public Task<AppProfile> LoadAsync(string path, CancellationToken cancellationToken) =>
+        LoadAsync(path, requireExisting: false, cancellationToken);
+
+    public Task<AppProfile> LoadExistingAsync(string path, CancellationToken cancellationToken) =>
+        LoadAsync(path, requireExisting: true, cancellationToken);
+
+    private async Task<AppProfile> LoadAsync(string path, bool requireExisting, CancellationToken cancellationToken)
     {
         await _ioGate.WaitAsync(cancellationToken);
         try
@@ -257,7 +263,7 @@ public sealed class ProfileService : IProfileService
                 path = Path.GetFullPath(path);
                 await using var lease = await ProfileFileLease.AcquireAsync(path, cancellationToken);
                 _failedLoadDiskHashes.Remove(path);
-                var profile = await LoadCoreAsync(path, cancellationToken);
+                var profile = await LoadCoreAsync(path, requireExisting, cancellationToken);
                 ProfileInputHistory.Apply(profile);
                 RememberSequenceBaseline(path, ProfileSequenceMerge.Snapshot(profile.CommandSequences));
                 _historyBaselines[path] = ProfileInputHistory.CapturePorts(profile);
@@ -282,6 +288,14 @@ public sealed class ProfileService : IProfileService
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
+                if (requireExisting)
+                {
+                    LastError = ex.Message;
+                    LastStatus = "Profile restore failed. Current settings were kept.";
+                    Interlocked.Increment(ref _loadErrorCount);
+                    RuntimeDiagnostics.RecordError("ProfileService.LoadExistingAsync", ex);
+                    throw;
+                }
                 LastError = $"Profile load failed: {ex.Message}. Using in-memory defaults.";
                 LastStatus = "Profile load failed; defaults are active.";
                 Interlocked.Increment(ref _loadErrorCount);
@@ -298,10 +312,12 @@ public sealed class ProfileService : IProfileService
         }
     }
 
-    private async Task<AppProfile> LoadCoreAsync(string path, CancellationToken cancellationToken)
+    private async Task<AppProfile> LoadCoreAsync(string path, bool requireExisting, CancellationToken cancellationToken)
     {
         if (!File.Exists(path))
         {
+            // Do not create defaults here. A second Load would then treat them as the saved profile.
+            if (requireExisting) throw new FileNotFoundException("Saved profile not found. Restore the file and retry.", path);
             var defaultProfile = CreateDefaultProfile();
             try
             {
@@ -320,7 +336,6 @@ public sealed class ProfileService : IProfileService
                 LastError = $"Default profile could not be created: {ex.Message}. Defaults remain active for this session.";
                 LastStatus = "Default profile creation failed; in-memory defaults are active.";
                 Interlocked.Increment(ref _loadErrorCount);
-                RecordLoadSuccess(defaultProfile);
                 return defaultProfile;
             }
         }
@@ -328,7 +343,8 @@ public sealed class ProfileService : IProfileService
         try
         {
             var json = await File.ReadAllTextAsync(path, cancellationToken);
-            var profile = JsonSerializer.Deserialize<AppProfile>(json, Options);
+            var profile = JsonSerializer.Deserialize<AppProfile>(json, Options)
+                ?? throw new InvalidDataException("Profile JSON was empty.");
             using var document = JsonDocument.Parse(json, new JsonDocumentOptions
             {
                 AllowTrailingCommas = true,
@@ -337,8 +353,6 @@ public sealed class ProfileService : IProfileService
             var rootPropertyNames = document.RootElement.ValueKind == JsonValueKind.Object
                 ? document.RootElement.EnumerateObject().Select(property => property.Name).ToHashSet(StringComparer.OrdinalIgnoreCase)
                 : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (profile is null && await TryReadProfileHashAsync(path, cancellationToken) is { } emptyHash)
-                _failedLoadDiskHashes[path] = emptyHash;
             var hasConfirmBeforeDisconnect =
                 json.IndexOf(nameof(UiSettings.ConfirmBeforeDisconnect), StringComparison.OrdinalIgnoreCase) >= 0;
             var hasShowTimestampInLogView =
@@ -356,36 +370,16 @@ public sealed class ProfileService : IProfileService
             var hasSavedCommands =
                 json.IndexOf(nameof(AppProfile.SavedCommands), StringComparison.OrdinalIgnoreCase) >= 0;
 
-            if (profile is not null)
-            {
-                if (!hasLogRules)
-                {
-                    profile.LogRules = null!;
-                }
+            if (!hasLogRules) profile.LogRules = null!;
+            if (!hasEventRules) profile.EventRules = null!;
+            if (!hasHighlightRules) profile.HighlightRules = null!;
+            if (!hasSavedCommands) profile.SavedCommands = null!;
 
-                if (!hasEventRules)
-                {
-                    profile.EventRules = null!;
-                }
-
-                if (!hasHighlightRules)
-                {
-                    profile.HighlightRules = null!;
-                }
-
-                if (!hasSavedCommands)
-                {
-                    profile.SavedCommands = null!;
-                }
-
-                // Profiles written before the explicit-default marker existed may
-                // contain a timeout chosen by the user. Mark it before normalization
-                // so the stored value is not replaced by a baud-derived default.
-                if (hasHexGroupTimeout && !hasHexGroupTimeoutUserConfigured && profile.UiSettings is not null)
-                {
-                    profile.UiSettings.HexGroupTimeoutUserConfigured = true;
-                }
-            }
+            // Profiles written before the explicit-default marker existed may
+            // contain a timeout chosen by the user. Mark it before normalization
+            // so the stored value is not replaced by a baud-derived default.
+            if (hasHexGroupTimeout && !hasHexGroupTimeoutUserConfigured && profile.UiSettings is not null)
+                profile.UiSettings.HexGroupTimeoutUserConfigured = true;
 
             var normalized = NormalizeProfile(profile, out var warning);
             if (!hasConfirmBeforeDisconnect)
@@ -419,9 +413,10 @@ public sealed class ProfileService : IProfileService
         }
         catch (Exception ex)
         {
-            var backupPath = TryBackupBrokenProfile(path);
             if (await TryReadProfileHashAsync(path, cancellationToken) is { } failedHash)
                 _failedLoadDiskHashes[path] = failedHash;
+            if (requireExisting) throw;
+            var backupPath = TryBackupBrokenProfile(path);
             LastError = string.IsNullOrWhiteSpace(backupPath)
                 ? $"Profile load failed: {ex.Message}. Using defaults."
                 : $"Profile load failed: {ex.Message}. Using defaults. Broken profile backup: {backupPath}";

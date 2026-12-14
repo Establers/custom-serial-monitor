@@ -4960,13 +4960,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         IsBusy = true;
         try
         {
-            var previousLoads = _profileService.LoadCount;
-            var profile = await _profileService.LoadAsync(CurrentProfilePath, CancellationToken.None);
-            // LoadAsync can return fallback defaults on an I/O or parse error.
-            if (_profileReset.Pending && _profileService.LoadCount == previousLoads)
-                throw new IOException(_profileService.LastError ?? "Profile load failed.");
-            ApplyProfile(profile);
-            _profileReset.Loaded();
+            await _profileReset.LoadAsync(_profileService, CurrentProfilePath, ApplyProfile, CancellationToken.None);
             OnPropertyChanged(nameof(ProfileResetNotice));
             RecordSettingsApplyStatus(
                 "Profile load",

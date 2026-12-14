@@ -865,6 +865,11 @@ The report includes list/source selection checks, buffer eviction, and narrow/wi
 - [ ] Confirm Load Profile is disabled or guarded while connected.
 - [ ] Reset to Defaults while disconnected.
 - [ ] Confirm safe defaults are restored.
+- [ ] In a disposable profile, edit the reset preview. Try Load twice with a missing
+  file, JSON `null` and invalid JSON. Verify the preview and backup path stay intact,
+  Load creates no missing file and closing does not save the preview.
+- [ ] Restore the saved profile and Load again. Verify the reset notice clears
+  after the saved settings apply, including when one invalid field is normalized.
 
 ## Log File Actions
 

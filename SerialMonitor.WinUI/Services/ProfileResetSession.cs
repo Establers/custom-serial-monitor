@@ -22,5 +22,12 @@ internal sealed class ProfileResetSession
         return true;
     }
 
-    public void Loaded() => BackupPath = null;
+    public async Task LoadAsync(IProfileService service, string path, Action<AppProfile> apply, CancellationToken token)
+    {
+        var profile = Pending
+            ? await service.LoadExistingAsync(path, token)
+            : await service.LoadAsync(path, token);
+        apply(profile);
+        BackupPath = null;
+    }
 }

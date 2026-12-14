@@ -40,6 +40,10 @@ public interface IProfileService
 
     Task<AppProfile> LoadAsync(string path, CancellationToken cancellationToken);
 
+    // Requires a saved profile. Missing files and fallback defaults must never
+    // count as restoring a reset preview. Field-level normalization is allowed.
+    Task<AppProfile> LoadExistingAsync(string path, CancellationToken cancellationToken);
+
     Task SaveAsync(string path, AppProfile profile, CancellationToken cancellationToken);
 
     // Explicit automation writes must commit this name exactly or report a
