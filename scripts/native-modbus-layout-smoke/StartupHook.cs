@@ -897,7 +897,16 @@ public static partial class StartupHook
                 await Task.Delay(350);
             }
             await Probe(dialog, name);
-            if (name.StartsWith("sensor-value",StringComparison.Ordinal)) await CaptureDialog(dialog,name);
+            if (name.StartsWith("protocol-insights-trend", StringComparison.Ordinal))
+            {
+                var chart = Field(dialog, "Chart");
+                var line = Tree(chart).Single(e => e.GetType().Name == "Polyline");
+                var points = ((IEnumerable)P(line, "Points")!).Cast<Point>().ToArray();
+                if (points.Length < 12 || points[^1].X - points[0].X < 0.9 * N(chart, "ActualWidth"))
+                    Issue("Register history did not span the laid-out plot.");
+            }
+            if (name.StartsWith("sensor-value",StringComparison.Ordinal) || name.StartsWith("protocol-insights",StringComparison.Ordinal))
+                await CaptureDialog(dialog,name);
             if (name.StartsWith("sensor-value", StringComparison.Ordinal))
             {
                 var editor = Field(dialog,"ValueEditor");
@@ -975,7 +984,16 @@ public static partial class StartupHook
         Call(children, "Clear");
         S(view, "DataContext", model); S(view, "Width", Math.Min(560, N(Root, "ActualWidth")));
         S(view, "Height", N(Root, "ActualHeight"));
-        Call(children, "Add", view);
+        if (Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER") == "protocol-insights")
+        {
+            var border = New("Microsoft.UI.Xaml.Controls.Border");
+            S(border, "Background", New("Microsoft.UI.Xaml.Media.SolidColorBrush", Windows.UI.Color.FromArgb(255, 32, 32, 32)));
+            S(border, "HorizontalAlignment", "Center");
+            S(border, "VerticalAlignment", "Center");
+            S(border, "Child", view);
+            Call(children, "Add", border);
+        }
+        else Call(children, "Add", view);
         await Settle(view);
         await Probe(view, name);
     }
@@ -1060,6 +1078,32 @@ public static partial class StartupHook
             var startupModel = Field(mainWindow, "_viewModel");
             if (P(startupModel, "IsConnected") is true) throw new InvalidOperationException("Layout tests require a disconnected child instance.");
             VerifyStartup(startupModel);
+            if (Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER") == "protocol-insights")
+            {
+                var tabs = Field(mainWindow, "InspectorTabView");
+                var items = ((IEnumerable)P(tabs, "TabItems")!).Cast<object>().ToList();
+                var index = items.FindIndex(item => P(item, "Content")?.GetType().Name == "ProtocolView");
+                var panel = P(items[index], "Content")!;
+                var toggle = mainWindow.GetType().GetMethod("ToggleInspectorCollapsed", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                if ((bool)Field(mainWindow, "_isInspectorCollapsed")) toggle.Invoke(mainWindow, null);
+                S(tabs, "SelectedIndex", index);
+                await Settle(tabs);
+                void CheckTimer(bool expected)
+                {
+                    if (P(Field(panel, "_timer"), "IsRunning") is not bool running || running != expected)
+                        Issue($"Expected Protocol timer running={expected} with tab {P(tabs, "SelectedIndex")} / {P(tabs, "Visibility")}");
+                }
+                CheckTimer(true);
+                toggle.Invoke(mainWindow, null);
+                await Settle(tabs);
+                CheckTimer(false);
+                toggle.Invoke(mainWindow, null);
+                await Settle(tabs);
+                CheckTimer(true);
+                S(tabs, "SelectedIndex", 0);
+                await Settle(tabs);
+                CheckTimer(false);
+            }
             if (Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER")?.StartsWith("inspector-", StringComparison.Ordinal) == true)
             {
                 if (Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER") == "inspector-docking")
@@ -1085,6 +1129,89 @@ public static partial class StartupHook
                 var suffix = $"-{size.Width}x{size.Height}";
                 var defaultViewName = "default-view" + suffix;
                 var filter = Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER");
+                if (filter == "protocol-insights")
+                {
+                    var model = P(startupModel, "Protocol")!;
+                    S(model, "SelectedViewIndex", 1);
+                    Call(model, "ResetStatistics");
+                    Call(model, "Clear");
+                    var view = New("SerialMonitor.WinUI.Views.ProtocolView");
+                    await View(view, "insights" + suffix, model);
+                    S(view, "Width", Math.Min(1040, N(Root, "ActualWidth")));
+                    S(view, "Height", 480d);
+                    var analyzer = P(model, "Analyzer")!;
+                    var now = DateTimeOffset.Now.AddSeconds(-1);
+                    void Observe(byte[] bytes, int ms)
+                    {
+                        ushort crc = 65535;
+                        foreach (var b in bytes.AsSpan(0, bytes.Length - 2))
+                        {
+                            crc ^= b;
+                            for (var i = 0; i < 8; i++) crc = (ushort)((crc & 1) != 0 ? (crc >> 1) ^ 0xA001 : crc >> 1);
+                        }
+                        bytes[^2] = (byte)crc;
+                        bytes[^1] = (byte)(crc >> 8);
+                        Call(analyzer, "TryEnqueue", new ReadOnlyMemory<byte>(bytes),
+                            Enum.Parse(FindType("SerialMonitor.Core.Protocols.ProtocolDirection"), "Rx"),
+                            1L, now.AddMilliseconds(ms), New("SerialMonitor.Core.Protocols.ProtocolInputTiming"));
+                    }
+                    foreach (var i in Enumerable.Range(0, 3))
+                    {
+                        Observe([1,3,0,0,0,2,0,0], i*200);
+                        Observe([1,3,4,0,(byte)(230+i),0,41,0,0], i*200+12+i);
+                    }
+                    await Task.Delay(400);
+                    Call(model, "Refresh", true);
+                    var rows = (IList)P(model, "Frames")!;
+                    if (rows.Count != 6) throw new InvalidOperationException($"Expected six frames, got {rows.Count}");
+                    S(model, "SelectedFrame", rows[1]);
+                    Call(model, "ToggleReference");
+                    S(model, "SelectedFrame", rows[5]);
+                    await Settle(view);
+                    await CaptureElement(P(view, "Parent")!, "packets" + suffix);
+                    await Dialog(New("SerialMonitor.WinUI.Views.PacketInsightsDialog", model), "protocol-insights-diff" + suffix);
+                    var presenter = P(P(Host, "AppWindow")!, "Presenter")!;
+                    Call(presenter, "Minimize");
+                    await Task.Delay(400);
+                    if (P(Field(view, "_timer"), "IsRunning") is true) Issue("Presentation timer ran while minimized.");
+                    Observe([1,3,0,0,0,2,0,0], 600);
+                    Observe([1,3,4,0,233,0,41,0,0], 614);
+                    await Task.Delay(200);
+                    Call(presenter, "Restore");
+                    await Settle(view);
+                    if (rows.Count != 8) Issue("Hidden analysis did not catch up on restore.");
+                    if (P(Field(view, "_timer"), "IsRunning") is not true) Issue("Presentation timer did not resume.");
+                    S(model, "SelectedViewIndex", 2);
+                    var monitor = P(startupModel, "Modbus")!;
+                    Call(monitor, "ApplySettings", MonitorSettings());
+                    PopulateRegisters(monitor);
+                    var monitorView = New("SerialMonitor.WinUI.Views.ModbusRtuView");
+                    await View(monitorView, "monitor" + suffix, monitor);
+                    S(monitorView, "Width", Math.Min(1040, N(Root, "ActualWidth")));
+                    S(monitorView, "Height", 360d);
+                    await Settle(monitorView);
+                    S(monitor, "SelectedRow", ((IList)P(monitor, "Rows")!)[0]);
+                    var settings = MonitorSettings();
+                    monitor.GetType().GetField("_displaySettings", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(monitor, settings);
+                    var source = monitor.GetType().GetProperty("Telemetry", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(monitor)!;
+                    foreach (var value in new ushort[] { 213, 218, 216, 221, 222, 220, 226, 223, 228, 230, 229, 232 })
+                    {
+                        var values = new ushort[80];
+                        values[0] = value;
+                        Call(source, "Record", 1L, 247, 10d + value % 5, settings, values);
+                        await Task.Delay(20);
+                    }
+                    var selectedRow = P(monitor, "SelectedRow")!;
+                    var latest = Enumerable.Repeat(ushort.MaxValue, 80).ToArray();
+                    latest[0] = 232;
+                    selectedRow.GetType().GetMethod("Update", BindingFlags.NonPublic | BindingFlags.Instance)!
+                        .Invoke(selectedRow, [latest, settings, true, DateTimeOffset.Now]);
+                    await Settle(monitorView);
+                    await CaptureElement(P(monitorView, "Parent")!, "monitor" + suffix);
+                    await Dialog(New("SerialMonitor.WinUI.Views.ModbusHistoryDialog", monitor), "protocol-insights-trend" + suffix);
+                    monitor.GetType().GetField("_displaySettings", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(monitor, null);
+                    continue;
+                }
                 if (filter == "protocol-reload")
                 {
                     var protocolModel = P(startupModel, "Protocol")!;

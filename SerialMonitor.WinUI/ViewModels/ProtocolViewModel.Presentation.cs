@@ -68,6 +68,7 @@ public sealed partial class ProtocolViewModel
         {
             if (value is < 0 or > 4 || value == SelectedViewIndex) { NotifyViewSelection(); return; }
             if (!IsProtocolSelectionEnabled || TryChangeRole?.Invoke(value) == false) { NotifyViewSelection(); return; }
+            var returningFromSensor = IsSensorSelected && value == 1;
             var protocol = value == 3 ? 2 : value > 0 ? 1 : 0;
             if (!IsProtocolSelectionEnabled && protocol != SelectedProtocolIndex)
             {
@@ -84,6 +85,7 @@ public sealed partial class ProtocolViewModel
             {
                 _changingViewSelection = false;
                 NotifyViewSelection();
+                if (_isVisible && returningFromSensor && SelectedViewIndex == 1) Refresh(force: true);
             }
         }
     }

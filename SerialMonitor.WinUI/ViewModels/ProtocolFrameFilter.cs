@@ -23,7 +23,7 @@ internal readonly record struct ProtocolFrameFilter(byte? UnitId, byte? Function
         return Status switch
         {
             ProtocolStatusFilter.ErrorsAndExceptions => frame.Status is ProtocolFrameStatus.CrcError or ProtocolFrameStatus.Exception,
-            ProtocolStatusFilter.CrcError => frame.Status == ProtocolFrameStatus.CrcError,
+            ProtocolStatusFilter.CrcError => frame.CrcStatus == ProtocolCrcStatus.Invalid,
             ProtocolStatusFilter.Exception => frame.Status == ProtocolFrameStatus.Exception,
             ProtocolStatusFilter.Incomplete => frame.Status == ProtocolFrameStatus.Incomplete,
             ProtocolStatusFilter.Undecoded => frame.Status == ProtocolFrameStatus.Undecoded,

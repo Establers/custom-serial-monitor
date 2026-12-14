@@ -2,7 +2,7 @@ namespace SerialMonitor.Core.Protocols;
 
 // Only the explicitly selected decoder receives bytes. Switching invalidates
 // partial input and presentation history; Modbus wire behavior stays unchanged.
-public sealed class ProtocolAnalyzer : ISelectableProtocolAnalyzer
+public sealed class ProtocolAnalyzer : ISelectableProtocolAnalyzer, IObservedResponseTimes
 {
     private readonly object _gate = new();
     private readonly ModbusRtuAnalyzer _modbus = new();
@@ -47,6 +47,7 @@ public sealed class ProtocolAnalyzer : ISelectableProtocolAnalyzer
             return snapshot with { Version = _version };
         }
     }
+    public ResponseTimes GetResponseTimes() => Protocol == ProtocolKind.ModbusRtu ? _modbus.GetResponseTimes() : default;
     public void Clear() { lock (_gate) Current.Clear(); }
     public void ResetStatistics() { lock (_gate) Current.ResetStatistics(); }
     public async ValueTask DisposeAsync()

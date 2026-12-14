@@ -18,7 +18,15 @@ public sealed record ModbusMonitorSnapshot(
     string? Error,
     bool ValuesCurrent,
     ModbusWriteState WriteState = ModbusWriteState.None,
-    int ReadRetryDelayMs = 0);
+    int ReadRetryDelayMs = 0)
+{
+    internal ModbusWriteComparison? Comparison { get; init; }
+}
+
+internal sealed record ModbusWriteComparison(int Address, ushort[]? Previous, ushort[] Requested, ushort[] ReadBack)
+{
+    public bool Verified => Requested.AsSpan().SequenceEqual(ReadBack);
+}
 
 public interface IModbusRtuMonitorService : IAsyncDisposable
 {

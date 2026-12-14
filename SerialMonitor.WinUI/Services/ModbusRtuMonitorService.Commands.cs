@@ -174,7 +174,7 @@ public sealed partial class ModbusRtuMonitorService
             if (step.Verification.Mode == ModbusCommandVerificationMode.ReadBack)
             {
                 var read = CommandReadSettings(step.UnitId, step.Function, step.Item.Address, prepared.Values.Length);
-                var observed = await ExchangeAsync(lease, inbox, read.Request.BuildPacket(), step.TimeoutMs, read, operation.Token).ConfigureAwait(false);
+                var observed = await ExchangeAsync(lease, inbox, read.Request.BuildPacket(), step.TimeoutMs, read, operation.Token, commandRead: true).ConfigureAwait(false);
                 var verified = observed.Values.AsSpan().SequenceEqual(prepared.Values);
                 lock (_gate) UpdateCommandStep(index, _commandSnapshot.Steps[index] with
                 {
@@ -215,7 +215,7 @@ public sealed partial class ModbusRtuMonitorService
             }
             // An already-started exchange drains within its own bounded timeout.
             var timeout = Math.Min(step.TimeoutMs, (int)Math.Ceiling(remaining));
-            var observed = await ExchangeAsync(lease, inbox, read.Request.BuildPacket(), timeout, read, stop).ConfigureAwait(false);
+            var observed = await ExchangeAsync(lease, inbox, read.Request.BuildPacket(), timeout, read, stop, commandRead: true).ConfigureAwait(false);
             if (Stopwatch.GetElapsedTime(started).TotalMilliseconds > verification.TimeoutMs)
             {
                 const string error = "The status response arrived after the configured result deadline.";

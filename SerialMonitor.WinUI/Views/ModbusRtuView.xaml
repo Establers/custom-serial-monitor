@@ -73,11 +73,13 @@
                             <FontIcon Grid.Column="2" Glyph="&#xE70D;" FontSize="9" />
                         </Grid>
                         <Button.Flyout>
-                            <Flyout Placement="BottomEdgeAlignedLeft" Opening="SummaryFlyout_Opening" FlyoutPresenterStyle="{StaticResource CompactFlyoutPresenterStyle}">
+                            <Flyout x:Name="SummaryFlyout" Placement="BottomEdgeAlignedLeft" Opening="SummaryFlyout_Opening" FlyoutPresenterStyle="{StaticResource CompactFlyoutPresenterStyle}">
                                 <ScrollViewer x:Name="SummaryScroll" MaxHeight="460" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel x:Name="SummaryPanel" Width="420" Spacing="6" Margin="0,0,16,0">
                                         <TextBlock Text="{Binding MonitorDetailsLabel}" FontSize="14" FontWeight="SemiBold" />
                                         <TextBlock Text="{Binding ErrorHelp}" Visibility="{Binding ErrorVisibility}" Style="{StaticResource GuideBody}" Foreground="{ThemeResource ErrorTextBrush}" />
+                                        <TextBlock Text="{Binding RangeAlert}" Visibility="{Binding RangeAlert, Converter={StaticResource NonEmptyTextVisibility}}" Style="{StaticResource GuideBody}" Foreground="{ThemeResource ErrorTextBrush}" />
+                                        <Button x:Uid="OpenHistory" Click="History_Click" Style="{StaticResource Action}" />
                                         <TextBlock Text="{Binding AvailabilityText}" Visibility="{Binding AvailabilityVisibility}" Style="{StaticResource GuideBody}" />
                                         <TextBlock Text="{Binding PollingSummary}" Visibility="{Binding PollingSummary, Converter={StaticResource NonEmptyTextVisibility}}" Style="{StaticResource GuideBody}" />
                                         <TextBlock Text="{Binding Statistics}" Visibility="{Binding Statistics, Converter={StaticResource NonEmptyTextVisibility}}" Style="{StaticResource GuideBody}" />
@@ -197,6 +199,8 @@
                                             <TextBlock Text="{Binding WritePreview}" Visibility="{Binding WritePreview, Converter={StaticResource NonEmptyTextVisibility}}" FontSize="11" FontFamily="Consolas" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                                             <TextBlock Text="{Binding WriteStatus}" Visibility="{Binding WriteStatusVisibility}" FontSize="12" TextWrapping="Wrap" />
                                             <TextBlock Text="{Binding WriteError}" Visibility="{Binding WriteErrorVisibility}" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource ErrorTextBrush}" />
+                                            <TextBlock Text="{Binding ComparisonText}" FontFamily="Consolas" Style="{StaticResource GuideBody}"
+                                                       Visibility="{Binding ComparisonText, Converter={StaticResource NonEmptyTextVisibility}}" />
                                             <Button Content="{Binding WriteLabel}" Command="{Binding WriteCommand}" Style="{StaticResource Action}" HorizontalAlignment="Right" />
                                         </StackPanel>
                                     </ContentControl>
@@ -308,12 +312,15 @@
                                 <TextBlock Text="{Binding TableAddressLabel}" Style="{StaticResource Cell}" FontSize="11" />
                                 <TextBlock Grid.Column="3" Text="{Binding RawLabel}" Style="{StaticResource Cell}" FontSize="11" />
                                 <TextBlock Grid.Column="1" Text="{Binding TableNameLabel}" Style="{StaticResource Cell}" FontSize="11" />
-                                <TextBlock Grid.Column="2" Text="{Binding ValueLabel}" Style="{StaticResource Cell}" FontSize="11" />
+                                <Grid Grid.Column="2" ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="{Binding ValueLabel}" Style="{StaticResource Cell}" FontSize="11" />
+                                    <Button Grid.Column="1" x:Uid="HistoryButton" Click="History_Click" Style="{StaticResource Action}" />
+                                </Grid>
                                 <TextBlock Grid.Column="4" Text="{Binding StateLabel}" Style="{StaticResource Cell}" FontSize="11" />
                                 <TextBlock Grid.Column="5" Text="{Binding UpdatedLabel}" Style="{StaticResource Cell}" FontSize="11" />
                             </Grid>
                         </Border>
-                        <ListView x:Name="RegisterList" Grid.Row="1" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
+                        <ListView x:Name="RegisterList" DoubleTapped="History_Click" Grid.Row="1" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
                                   HorizontalContentAlignment="Stretch" SelectionMode="Single" MinHeight="0" Padding="0"
                                   ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                   AutomationProperties.Name="{Binding TabTitle}">

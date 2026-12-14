@@ -5,7 +5,7 @@ namespace SerialMonitor.Core.Protocols;
 
 // Independent, bounded observer of existing immutable RX/TX byte arrays. No
 // serial reads, file I/O, UI dispatches or parser work occur on the producer.
-public sealed class ModbusRtuAnalyzer : IProtocolAnalyzer
+public sealed class ModbusRtuAnalyzer : IProtocolAnalyzer, IObservedResponseTimes
 {
     public const int DefaultHistoryCapacity = 10_000;
     public const long DefaultHistoryByteLimit = 16 * 1024 * 1024;
@@ -20,6 +20,15 @@ public sealed class ModbusRtuAnalyzer : IProtocolAnalyzer
     private readonly long _historyByteLimit;
     private readonly long _queueByteLimit;
     private readonly Queue<ModbusRtuFrame> _history = new();
+    private readonly Queue<double> _delays = new();
+
+    public ResponseTimes GetResponseTimes()
+    {
+        double[] sample;
+        lock (_gate) sample = _delays.ToArray();
+        return ResponseTimes.Summarize(sample);
+    }
+
     private bool _enabled;
     private bool _disposed;
     private long _epoch, _sequence, _pendingBytes, _retainedBytes, _totalFrames, _evictedFrames;
@@ -110,6 +119,7 @@ public sealed class ModbusRtuAnalyzer : IProtocolAnalyzer
             _totalFrames = _evictedFrames = _droppedChunks = _droppedBytes = 0;
             _rx = _tx = _crcValid = _crcErrors = _incomplete = _undecoded = _exceptions = 0;
             _statisticsStartedAt = DateTimeOffset.Now;
+            _delays.Clear();
             _lastCrcValidAt = null;
             _version++;
         }
@@ -132,6 +142,12 @@ public sealed class ModbusRtuAnalyzer : IProtocolAnalyzer
                 var source = frame.Direction == ProtocolDirection.Rx ? rx : tx;
                 var (response, read) = requests.Observe(frame, id, source.FirstByte, source.LastByte);
                 var item = frame with { Id = id, Session = session, CaptureSegment = segment, ReadMatch = read, ResponseMatch = response };
+                if (item.Status == ModbusFrameStatus.Decoded &&
+                    response is { SharedReceive: false, ObservedDelay: { Ticks: > 0 } delay })
+                {
+                    if (_delays.Count == 2048) _delays.Dequeue();
+                    _delays.Enqueue(delay.TotalMilliseconds);
+                }
                 _totalFrames++;
                 if (item.Direction == ProtocolDirection.Rx) _rx++; else _tx++;
                 if (item.CrcStatus == ModbusCrcStatus.Valid)

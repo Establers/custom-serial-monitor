@@ -220,6 +220,7 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
                 if (!_changingViewSelection) { _sensorSelected = false; _isRegisterMonitorSelected = false; }
                 if (changed)
                 {
+                    ClearReference();
                     _displaySource = Array.Empty<IProtocolFrame>(); Frames.Clear();
                     _selectedId = null; _selectedFrame = null; Details = SelectionPrompt;
                     _isDisplayPaused = false; _hasDisplaySnapshot = false; _pauseBaselineId = _displayedThroughFrameId = 0;
@@ -281,7 +282,7 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
 
     public void Refresh(bool force = false)
     {
-        var renderPackets = _isVisible && RegisterMonitorVisibility != Visibility.Visible;
+        var renderPackets = _isVisible && PacketAnalysisVisibility == Visibility.Visible;
         var snapshot = Analyzer.Snapshot(force ? -1 : _version, includeFrames: renderPackets && !IsDisplayPaused);
         PendingDisplayFrames = IsDisplayPaused ? Math.Max(0, snapshot.LastFrameId - _pauseBaselineId) : 0;
         var state = snapshot.LastError is not null ? UiText.Get("ProtocolError", "Analysis error")
@@ -385,6 +386,7 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
 
     public void Clear()
     {
+        ClearReference();
         Analyzer.Clear();
         var snapshot = Analyzer.Snapshot(includeFrames: false);
         _displaySource = Array.Empty<IProtocolFrame>();

@@ -1,4 +1,5 @@
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -11,6 +12,8 @@ namespace SerialMonitor.WinUI.Views;
 public sealed partial class ProtocolView : UserControl
 {
     private DispatcherQueueTimer? _timer;
+    private AppWindow? _host;
+    private long? _tabVisibilityToken;
     private TabView? _tabs;
     private TabViewItem? _tab;
     private bool _isNarrow;
@@ -82,6 +85,10 @@ public sealed partial class ProtocolView : UserControl
             _tabs.SelectionChanged -= Tabs_SelectionChanged;
             _tabs.SelectionChanged += Tabs_SelectionChanged;
         }
+        if (_tabs is not null)
+            _tabVisibilityToken = _tabs.RegisterPropertyChangedCallback(VisibilityProperty, Tabs_VisibilityChanged);
+        _host = AppWindow.GetFromWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId);
+        if (_host is not null) _host.Changed += Host_Changed;
         _timer ??= DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(200);
         _timer.Tick -= Timer_Tick;
@@ -90,13 +97,18 @@ public sealed partial class ProtocolView : UserControl
     }
 
     private void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs args) => UpdateVisibility();
+    private void Tabs_VisibilityChanged(DependencyObject sender, DependencyProperty property) => UpdateVisibility();
+    private void Host_Changed(AppWindow sender, AppWindowChangedEventArgs args) => UpdateVisibility();
+
     private void UpdateVisibility()
     {
-        var visible = _tabs is null || ReferenceEquals(_tabs.SelectedItem, _tab);
+        var visible = (_tabs is null || (_tabs.Visibility == Visibility.Visible && ReferenceEquals(_tabs.SelectedItem, _tab))) &&
+                      _host?.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized };
         if (Model is { } model)
         {
             var restoreSelection = visible && !model.IsVisible;
             model.IsVisible = visible;
+            if (restoreSelection) RefreshRole(model);
             if (restoreSelection && model.SelectedFrame is not null && (!model.IsFollowingLatest || model.IsDisplayPaused))
                 DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
                 {
@@ -104,14 +116,40 @@ public sealed partial class ProtocolView : UserControl
                         PacketList.ScrollIntoView(selected);
                 });
         }
-        if (visible) _timer?.Start(); else _timer?.Stop();
+        if (!visible) _timer?.Stop();
+        else if (_timer is { IsRunning: false }) _timer.Start();
     }
     private void Timer_Tick(DispatcherQueueTimer sender, object args)
     {
-        Model?.Refresh();
-        // Reuse the existing visible-tab timer. A hidden monitor must not keep
-        // formatting thousands of rows on an independent 200ms timer.
-        if (Model?.IsRegisterMonitorSelected == true) Model.Modbus?.Refresh();
+        if (Model is not { IsVisible: true } model) return;
+        if (!RefreshRole(model) && model.SelectedProtocolIndex != 0) model.Refresh();
+    }
+
+    private static bool RefreshRole(ProtocolViewModel model)
+    {
+        if (model.IsRegisterMonitorSelected) model.Modbus?.Refresh();
+        else if (model.IsSensorSelected) model.Sensor?.Refresh();
+        else return false;
+        return true;
+    }
+
+    private void Pin_Click(object sender, RoutedEventArgs args) => Model?.ToggleReference();
+    private void OnlyCrc_Click(object sender, RoutedEventArgs args)
+    {
+        if (Model is not { } model) return;
+        model.FilterCrcErrors();
+        if (model.FilterValidationError.Length == 0) FilterFlyout.Hide();
+    }
+
+    private async void Inspect_Click(object sender, RoutedEventArgs args)
+    {
+        if (Model is not { SelectedFrame: not null } model) return;
+        try { await new PacketInsightsDialog(model) { XamlRoot = XamlRoot, RequestedTheme = ActualTheme }.ShowAsync(); }
+        catch (Exception ex)
+        {
+            RuntimeDiagnostics.RecordError("Protocol.Inspect", ex);
+            model.ReportInspectionError(ex.Message);
+        }
     }
     private void Clear_Click(object sender, RoutedEventArgs args) => Model?.Clear();
     private void ResetStatistics_Click(object sender, RoutedEventArgs args) => Model?.ResetStatistics();
@@ -239,6 +277,10 @@ public sealed partial class ProtocolView : UserControl
         if (_attachedModel is not null) _attachedModel.LatestRequested -= Model_LatestRequested;
         _attachedModel = null;
         if (_tabs is not null) _tabs.SelectionChanged -= Tabs_SelectionChanged;
+        if (_host is not null) _host.Changed -= Host_Changed;
+        _host = null;
+        if (_tabVisibilityToken is long token) _tabs?.UnregisterPropertyChangedCallback(VisibilityProperty, token);
+        _tabVisibilityToken = null;
         if (_timer is not null) { _timer.Stop(); _timer.Tick -= Timer_Tick; }
         if (Model is { } model) model.IsVisible = false;
         _tabs = null;

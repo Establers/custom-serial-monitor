@@ -5,6 +5,9 @@ namespace SerialMonitor.WinUI.ViewModels;
 
 public sealed partial class ModbusRtuViewModel
 {
+    private string _comparison = "";
+    public string ComparisonText { get => _comparison; private set => SetProperty(ref _comparison, value); }
+
     private string _writeStatus = "", _writeError = "";
     private bool _acceptDirectWriteFeedback;
     private long _directWriteFeedbackRevision;
@@ -27,7 +30,7 @@ public sealed partial class ModbusRtuViewModel
     {
         _acceptDirectWriteFeedback = false;
         _directWriteFeedbackState = ModbusWriteState.None;
-        WriteStatus = WriteError = "";
+        ComparisonText = WriteStatus = WriteError = "";
     }
 
     private void RejectWriteFeedback(string error)
@@ -52,6 +55,14 @@ public sealed partial class ModbusRtuViewModel
         if (snapshot.WriteState == ModbusWriteState.None) return;
         _directWriteFeedbackState = snapshot.WriteState;
         WriteStatus = WriteStateText(snapshot.WriteState);
+        if (snapshot.Comparison is { } result)
+        {
+            var lines = result.Requested.Select((expected, i) =>
+                $"{result.Address + i}   {result.Previous?[i].ToString("X4") ?? "—"} → {expected:X4} → {result.ReadBack[i]:X4}" +
+                (expected != result.ReadBack[i] ? "  ≠" : ""));
+            ComparisonText = T("CompareWrite", "Address · last read → requested → readback (HEX)") +
+                "\n" + string.Join("\n", lines);
+        }
     }
 
     private void CompleteWriteFeedback(Exception? failure, bool canceled)

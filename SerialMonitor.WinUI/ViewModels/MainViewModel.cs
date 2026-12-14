@@ -13102,8 +13102,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         RefreshSerialControlLineProperties(onlyIfChanged: true);
         RefreshSequenceTxActivity();
-        Modbus?.Refresh();
-        Sensor?.Refresh();
+        // ProtocolView owns the visible role's presentation timer.
         StartResourceSnapshotRefreshIfDue();
         var backgroundStatusChanged = Interlocked.Exchange(ref _backgroundStatusSnapshotDirty, 0) != 0;
         if (Interlocked.Exchange(ref _fileLogStatusSnapshotDirty, 0) != 0)

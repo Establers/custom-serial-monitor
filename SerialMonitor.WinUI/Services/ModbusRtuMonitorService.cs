@@ -6,8 +6,17 @@ using SerialMonitor.WinUI.Models;
 namespace SerialMonitor.WinUI.Services;
 
 // One owner, one outstanding RTU exchange. RX callbacks only offer bounded chunks.
-public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorService, IModbusRtuCommandService
+public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorService, IModbusRtuCommandService, IModbusTelemetrySource
 {
+    internal ModbusTelemetry Telemetry { get; } = new();
+    ModbusTelemetry IModbusTelemetrySource.Telemetry
+    {
+        get
+        {
+            if (_serial.IsConnected && !IsBusy) Telemetry.BindConnection(_serial.ReceiveSessionGeneration);
+            return Telemetry;
+        }
+    }
     private readonly ISerialService _serial;
     private readonly Action<byte[], long>? _transmitted;
     private readonly object _gate = new();
@@ -83,7 +92,7 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
                 // A caller cannot weaken the definitions captured by active polling.
                 _settings.ValidateWrite(address, copy.Length);
                 _pendingWrite = write;
-                SetSnapshot(_snapshot with { WriteState = ModbusWriteState.Queued });
+                SetSnapshot(_snapshot with { WriteState = ModbusWriteState.Queued, Comparison = null });
                 return write.Completion.Task;
             }
         }
@@ -118,7 +127,7 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
             if (_snapshot.IsBusy) throw new InvalidOperationException("A Modbus operation is already active.");
             if (!_serial.IsConnected || _serial.ReceiveSessionGeneration != expectedGeneration)
                 throw new InvalidOperationException("The original serial connection changed before Modbus could start.");
-            var sameRequest = _settings?.Request == settings.Request;
+            var sameRequest = _settings?.Request == settings.Request && _valueGeneration == expectedGeneration;
             _settings = settings;
             _operationGeneration = expectedGeneration;
             _stop = stop = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -128,7 +137,7 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
                 IsBusy = true, IsPolling = repeat, Values = sameRequest ? _snapshot.Values : null,
                 UpdatedAt = sameRequest ? _snapshot.UpdatedAt : null, ValuesCurrent = false,
                 SuccessCount = 0, ErrorCount = 0, Error = null, ResponseMilliseconds = null,
-                ReadRetryDelayMs = 0,
+                ReadRetryDelayMs = 0, Comparison = null,
                 WriteState = firstWrite is null ? ModbusWriteState.None : ModbusWriteState.Queued });
         }
         // No UI context, filesystem access or parsing in the serial callback.
@@ -297,7 +306,12 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
     private async Task PerformWriteAsync(ISerialExclusiveSession lease, ModbusReceiveInbox inbox,
         ModbusMonitorSettings settings, PendingWrite write, CancellationToken stop)
     {
-        lock (_gate) SetSnapshot(_snapshot with { WriteState = ModbusWriteState.Writing });
+        ushort[]? previous;
+        lock (_gate)
+        {
+            previous = _snapshot.Values;
+            SetSnapshot(_snapshot with { WriteState = ModbusWriteState.Writing, Comparison = null });
+        }
         using (var beforeTransmit = CancellationTokenSource.CreateLinkedTokenSource(stop, write.Token))
             await ExchangeAsync(lease, inbox, write.Packet, settings.TimeoutMs, null, beforeTransmit.Token).ConfigureAwait(false);
         // The write has been acknowledged. A stop during the following quiet
@@ -315,9 +329,10 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
         }
         var read = await ExchangeAsync(lease, inbox, settings.Request.BuildPacket(), settings.TimeoutMs, settings, stop).ConfigureAwait(false);
         PublishValues(read.Values, read.ElapsedMs, lease.Generation);
-        var verified = read.Values.AsSpan(write.Address - settings.Address, write.Values.Length).SequenceEqual(write.Values);
-        lock (_gate) SetSnapshot(_snapshot with { WriteState = verified ? ModbusWriteState.Verified : ModbusWriteState.NotVerified });
-        if (!verified) throw new ModbusExchangeException("Write acknowledged, but the read-back value differs.", false);
+        var comparison = CompareWrite(settings, write, previous, read.Values);
+        lock (_gate) SetSnapshot(_snapshot with { Comparison = comparison,
+            WriteState = comparison.Verified ? ModbusWriteState.Verified : ModbusWriteState.NotVerified });
+        if (!comparison.Verified) throw new ModbusExchangeException("Write acknowledged, but the read-back value differs.", false);
         lock (_gate)
         {
             _legacyWriteInProgress = false;
@@ -325,9 +340,18 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
         }
     }
 
+    private static ModbusWriteComparison CompareWrite(ModbusMonitorSettings settings, PendingWrite write,
+        ushort[]? previous, ushort[] observed)
+    {
+        var offset = write.Address - settings.Address;
+        var count = write.Values.Length;
+        return new(write.Address, previous?.AsSpan(offset, count).ToArray(), write.Values,
+            observed.AsSpan(offset, count).ToArray());
+    }
+
     private async Task<(ushort[] Values, double ElapsedMs)> ExchangeAsync(ISerialExclusiveSession lease,
         ModbusReceiveInbox inbox, byte[] packet, int timeoutMs, ModbusMonitorSettings? read, CancellationToken stop,
-        bool recoverableRead = false)
+        bool recoverableRead = false, bool commandRead = false)
     {
         var baud = Math.Max(1, _serial.AppliedBaudRate);
         var gapMs = Math.Max(5, (int)Math.Ceiling(3.5 * 12 * 1000 / baud));
@@ -340,6 +364,8 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
         // Only a transport disconnect/timeout aborts an outstanding response wait.
         using var deadline = new CancellationTokenSource(timeoutMs);
         var sent = false;
+        double? elapsed = null;
+        ushort[]? values = null;
         try
         {
             await lease.SendAsync(packet, deadline.Token).ConfigureAwait(false);
@@ -352,12 +378,17 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
             if (LineErrors != errorCount) throw new ModbusExchangeException("Serial line errors occurred during the request.", true);
             var decoded = read is null ? ModbusResponseDecoder.DecodeWrite(packet, frame)
                 : ModbusResponseDecoder.DecodeRead(read.Request, frame);
-            return decoded.Status switch
+            if (decoded.Status == ModbusResponseStatus.Success)
             {
-                ModbusResponseStatus.Success => (decoded.Values, Stopwatch.GetElapsedTime(started).TotalMilliseconds),
-                ModbusResponseStatus.Exception => throw new ModbusExchangeException($"Modbus exception 0x{decoded.ExceptionCode:X2}.", false),
-                ModbusResponseStatus.CrcError => throw new ModbusExchangeException("Modbus response CRC error; reconnect before continuing.", true),
-                _ => throw new ModbusExchangeException("Unexpected Modbus response; reconnect before continuing.", true)
+                elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                values = decoded.Values;
+                return (values, elapsed.Value);
+            }
+            throw decoded.Status switch
+            {
+                ModbusResponseStatus.Exception => new ModbusExchangeException($"Modbus exception 0x{decoded.ExceptionCode:X2}.", false),
+                ModbusResponseStatus.CrcError => new ModbusExchangeException("Modbus response CRC error; reconnect before continuing.", true),
+                _ => new ModbusExchangeException("Unexpected Modbus response; reconnect before continuing.", true)
             };
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
@@ -375,6 +406,11 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
         }
         catch (ModbusExchangeException) { throw; }
         catch (Exception ex) { throw new ModbusExchangeException("Modbus exchange failed: " + ex.Message, true, ex); }
+        finally
+        {
+            // Only completed, decoded replies have a duration. A canceled quiet wait never enters this block.
+            Telemetry.Record(lease.Generation, packet[0], elapsed, commandRead ? null : read, values);
+        }
     }
 
     private long LineErrors => _serial.SerialFrameErrorCount + _serial.SerialParityErrorCount +

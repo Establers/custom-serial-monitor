@@ -54,6 +54,7 @@ public sealed partial class ModbusRtuViewModel
         _ => error
     };
     public string MonitorSummary => Error.Length > 0 ? ErrorHelp
+        : RangeAlert.Length > 0 ? RangeAlert
         : AvailabilityText.Length > 0 ? AvailabilityText
         : PollingHealthSummary.Length > 0 ? PollingHealthSummary
         : Statistics.Length > 0 ? Statistics : MonitorDetailsLabel;

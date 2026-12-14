@@ -100,7 +100,7 @@ public sealed partial class ModbusRtuMonitorService
                 : ModbusRtuRequestBuilder.WriteMultiple(settings.UnitId, function, address, copy);
             var write = new PendingWrite(address, copy, packet, cancellationToken);
             _pendingGroupWrite = new(group, write);
-            SetGroupSnapshot(group, group.Snapshot with { WriteState = ModbusWriteState.Queued });
+            SetGroupSnapshot(group, group.Snapshot with { WriteState = ModbusWriteState.Queued, Comparison = null });
             PublishPollingSnapshot();
             return write.Completion.Task;
         }
@@ -298,9 +298,11 @@ public sealed partial class ModbusRtuMonitorService
         var group = pending.Group;
         var settings = group.Definition.Settings;
         var write = pending.Write;
+        ushort[]? previous;
         lock (_gate)
         {
-            SetGroupSnapshot(group, group.Snapshot with { WriteState = ModbusWriteState.Writing });
+            previous = group.Snapshot.Values;
+            SetGroupSnapshot(group, group.Snapshot with { WriteState = ModbusWriteState.Writing, Comparison = null });
             PublishPollingSnapshot();
         }
         using (var beforeTransmit = CancellationTokenSource.CreateLinkedTokenSource(stop, write.Token))
@@ -314,13 +316,13 @@ public sealed partial class ModbusRtuMonitorService
             return;
         var read = await ExchangeAsync(lease, inbox, settings.Request.BuildPacket(), settings.TimeoutMs, settings, stop).ConfigureAwait(false);
         PublishGroupValues(group, read.Values, read.ElapsedMs);
-        var verified = read.Values.AsSpan(write.Address - settings.Address, write.Values.Length).SequenceEqual(write.Values);
+        var comparison = CompareWrite(settings, write, previous, read.Values);
         lock (_gate)
         {
-            SetGroupSnapshot(group, group.Snapshot with { WriteState = verified ? ModbusWriteState.Verified : ModbusWriteState.NotVerified });
+            SetGroupSnapshot(group, group.Snapshot with { Comparison = comparison, WriteState = comparison.Verified ? ModbusWriteState.Verified : ModbusWriteState.NotVerified });
             PublishPollingSnapshot();
         }
-        if (!verified) throw new ModbusExchangeException("Write acknowledged, but the read-back value differs.", false);
+        if (!comparison.Verified) throw new ModbusExchangeException("Write acknowledged, but the read-back value differs.", false);
     }
 
     private static PollingGroupRun? SelectDueGroup(PollingGroupRun[] groups, ref int next)

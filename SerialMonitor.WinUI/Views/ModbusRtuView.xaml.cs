@@ -26,6 +26,18 @@ public sealed partial class ModbusRtuView : UserControl
         WriteButton.Visibility = GuideButton.Visibility = overflow ? Visibility.Collapsed : Visibility.Visible;
         MonitorMoreButton.Visibility = overflow ? Visibility.Visible : Visibility.Collapsed;
     }
+    private async void History_Click(object sender, RoutedEventArgs args)
+    {
+        if (Model is not { } model) return;
+        SummaryFlyout.Hide();
+        try { await new ModbusHistoryDialog(model) { XamlRoot = XamlRoot, RequestedTheme = ActualTheme }.ShowAsync(); }
+        catch (Exception ex)
+        {
+            RuntimeDiagnostics.RecordError("Modbus.History", ex);
+            model.ReportHistoryError(ex.Message);
+        }
+    }
+
     private void SummaryFlyout_Opening(object sender, object args)
     {
         SummaryPanel.DataContext = Model;

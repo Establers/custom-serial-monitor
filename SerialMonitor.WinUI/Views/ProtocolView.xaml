@@ -107,9 +107,10 @@
                                         <TextBlock Text="{Binding FilterScopeHelp}" FontSize="11" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                         <TextBlock Text="{Binding FilterValidationError}" Visibility="{Binding FilterValidationVisibility}"
                                                    FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource ErrorTextBrush}" />
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                            <Button x:Uid="OnlyCrc" Grid.Column="1" Click="OnlyCrc_Click" Style="{StaticResource ModbusActionButtonStyle}" />
                                             <Button Content="{Binding ResetFiltersLabel}" Click="ResetFilters_Click" Style="{StaticResource ModbusActionButtonStyle}" />
-                                            <Button Grid.Column="1" Content="{Binding ApplyFiltersLabel}" Click="ApplyFilters_Click" Style="{StaticResource ModbusAccentButtonStyle}" />
+                                            <Button Grid.Column="2" Content="{Binding ApplyFiltersLabel}" Click="ApplyFilters_Click" Style="{StaticResource ModbusAccentButtonStyle}" />
                                         </Grid>
                                     </StackPanel>
                                 </Flyout>
@@ -244,7 +245,13 @@
                 <Grid RowDefinitions="Auto,*" MinHeight="0">
                     <Border Background="{ThemeResource InspectorHeaderBrush}" BorderThickness="0,0,0,1"
                             BorderBrush="{ThemeResource AppSurfaceBorderBrush}" Padding="8,4">
-                        <TextBlock Text="{Binding DetailsLabel}" Style="{StaticResource CellText}" FontSize="11" FontWeight="SemiBold" />
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                            <TextBlock Text="{Binding DetailsLabel}" Style="{StaticResource CellText}" FontSize="11" FontWeight="SemiBold" />
+                            <Button Grid.Column="1" Content="{Binding ReferenceLabel}" Visibility="{Binding DetailsVisibility}"
+                                    Style="{StaticResource ToolbarButton}" Click="Pin_Click" />
+                            <Button x:Uid="InspectPacket" Grid.Column="2" Visibility="{Binding DetailsVisibility}"
+                                    Style="{StaticResource ToolbarButton}" Click="Inspect_Click" />
+                        </Grid>
                     </Border>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Top">
                         <StackPanel Padding="9,7" Spacing="8">

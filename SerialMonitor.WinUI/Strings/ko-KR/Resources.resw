@@ -997,6 +997,43 @@
   <data name="SerialLinesApplying" xml:space="preserve"><value>제어선 변경을 적용하는 중…</value></data>
   <data name="SerialLinesMock" xml:space="preserve"><value>MOCK: 출력 모드는 모의 동작이며 실제 입력 신호는 조회할 수 없습니다.</value></data>
   <data name="SerialLinesLive" xml:space="preserve"><value>드라이버 실시간 상태 · AUTO/TX 출력은 드라이버가 제어합니다.</value></data>
+  <data name="ProtocolPin" xml:space="preserve"><value>HEX 기준 고정</value></data>
+  <data name="ProtocolUnpin" xml:space="preserve"><value>#{0} 고정 해제</value></data>
+  <data name="TimingEmpty" xml:space="preserve"><value>측정 가능한 응답 없음</value></data>
+  <data name="TimingSummary" xml:space="preserve"><value>{0}건 · 최소 {1:0.###} / 평균 {2:0.###} / 최대 {3:0.###} / P95 {4:0.###} ms</value></data>
+  <data name="OnlyCrc.Content" xml:space="preserve"><value>CRC 오류만</value></data>
+  <data name="InspectPacket.Content" xml:space="preserve"><value>비교·내보내기…</value></data>
+  <data name="PacketInsightsDialog.Title" xml:space="preserve"><value>패킷 분석</value></data>
+  <data name="PacketInsightsDialog.CloseButtonText" xml:space="preserve"><value>닫기</value></data>
+  <data name="PacketJson.Content" xml:space="preserve"><value>분석 결과 저장 (JSON)</value></data>
+  <data name="PacketRaw.Content" xml:space="preserve"><value>원본 저장 (BIN)</value></data>
+  <data name="PacketCount" xml:space="preserve"><value>버퍼에서 같은 HEX가 {0}회 관측됨 (선택 포함)</value></data>
+  <data name="PacketNoPair" xml:space="preserve"><value>버퍼에서 연결이 확인된 상대 패킷이 없습니다.</value></data>
+  <data name="PacketTiming" xml:space="preserve"><value>PC 관측 시간 · 측정 가능한 최근 정상 응답 2,048건 이내</value></data>
+  <data name="PacketPinHint" xml:space="preserve"><value>기준 패킷을 고정한 뒤 다른 패킷을 선택하면 차이를 표시합니다.</value></data>
+  <data name="PacketDiff" xml:space="preserve"><value>A #{0} ({1} B) → B #{2} ({3} B) · 길이 차이 {4:+0;-0;0} B · 변경 {5}곳</value></data>
+  <data name="PacketSaved" xml:space="preserve"><value>{0} 저장 완료</value></data>
+  <data name="ModbusMonitorCompareWrite" xml:space="preserve"><value>주소 · 이전 읽기 → 쓰기 요청 → 재조회 (HEX)</value></data>
+  <data name="RangeSummary" xml:space="preserve"><value>⚠ 범위 이탈 {0}건 · ID {1} · FC{2:00} · 주소 {3} · {4:G7} {5} · {6:HH:mm:ss}</value></data>
+  <data name="DeviceLastGood" xml:space="preserve"><value>마지막 정상 응답 {0:N0}초 전</value></data>
+  <data name="DeviceSuccess" xml:space="preserve"><value>ID {0} · 성공률 {1:P1} ({2}/{3}) · 연속 실패 {4}회 · {5}</value></data>
+  <data name="OpenHistory.Content" xml:space="preserve"><value>값 이력·허용 범위·장치 통계…</value></data>
+  <data name="HistoryButton.Content" xml:space="preserve"><value>이력·통계…</value></data>
+  <data name="ModbusHistoryDialog.Title" xml:space="preserve"><value>값 이력과 장치 통계</value></data>
+  <data name="ModbusHistoryDialog.CloseButtonText" xml:space="preserve"><value>닫기</value></data>
+  <data name="RangeHint.Text" xml:space="preserve"><value>선택한 주소의 표시값이 범위를 벗어나면 알립니다. 양쪽을 비우고 적용하면 해제됩니다. 현재 연결에서만 유지됩니다.</value></data>
+  <data name="RangeMinimum.Text" xml:space="preserve"><value>최솟값 (선택)</value></data>
+  <data name="RangeMaximum.Text" xml:space="preserve"><value>최댓값 (선택)</value></data>
+  <data name="RangeApply.Content" xml:space="preserve"><value>허용 범위 적용</value></data>
+  <data name="RangeAcknowledge.Content" xml:space="preserve"><value>표시된 알림 확인</value></data>
+  <data name="DeviceTiming.Text" xml:space="preserve"><value>장치별 통신 · 현재 연결의 요청 기준 · 정상 응답 시간은 최근 256건 이내</value></data>
+  <data name="HistoryAddress" xml:space="preserve"><value>ID {0} · FC{1:00} · 주소 {2} · {3} {4}</value></data>
+  <data name="HistorySelect" xml:space="preserve"><value>표에서 값이 완전한 행을 선택하면 이력을 볼 수 있습니다.</value></data>
+  <data name="HistoryPeriod" xml:space="preserve"><value>{0:HH:mm:ss.fff} → {1:HH:mm:ss.fff} · 정상 읽기 {2}회 순서</value></data>
+  <data name="RangeInvalid" xml:space="preserve"><value>최솟값이 최댓값 이하인 유한한 수를 입력하세요.</value></data>
+  <data name="RangeFull" xml:space="preserve"><value>연결당 최대 128개까지 설정할 수 있습니다.</value></data>
+  <data name="RangeOff" xml:space="preserve"><value>허용 범위를 해제했습니다.</value></data>
+  <data name="RangeOn" xml:space="preserve"><value>다음 읽기부터 적용됩니다.</value></data>
   <data name="ProtocolTitle" xml:space="preserve"><value>Protocol</value></data>
   <data name="ProtocolDisabled" xml:space="preserve"><value>사용 안 함</value></data>
   <data name="ProtocolClear" xml:space="preserve"><value>목록 비우기</value></data>

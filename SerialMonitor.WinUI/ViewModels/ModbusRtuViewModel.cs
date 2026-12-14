@@ -399,6 +399,7 @@ public sealed partial class ModbusRtuViewModel : ViewModelBase
     {
         RefreshCommandState();
         RefreshPollingGroups();
+        RefreshMonitoringDetails();
         var snapshot = GetSelectedSnapshot();
         RefreshWriteFeedback(snapshot);
         var ageSecond = DateTimeOffset.UtcNow.ToUnixTimeSeconds();

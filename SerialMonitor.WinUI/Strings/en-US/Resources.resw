@@ -998,6 +998,43 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="SerialLinesApplying" xml:space="preserve"><value>Applying control-line change…</value></data>
   <data name="SerialLinesMock" xml:space="preserve"><value>MOCK: output modes are simulated; physical inputs are unavailable.</value></data>
   <data name="SerialLinesLive" xml:space="preserve"><value>Live driver status · AUTO/TX outputs are controlled by the driver.</value></data>
+  <data name="ProtocolPin" xml:space="preserve"><value>Pin HEX</value></data>
+  <data name="ProtocolUnpin" xml:space="preserve"><value>Unpin #{0}</value></data>
+  <data name="TimingEmpty" xml:space="preserve"><value>No measurable responses</value></data>
+  <data name="TimingSummary" xml:space="preserve"><value>{0} samples · min {1:0.###} / avg {2:0.###} / max {3:0.###} / P95 {4:0.###} ms</value></data>
+  <data name="OnlyCrc.Content" xml:space="preserve"><value>CRC errors only</value></data>
+  <data name="InspectPacket.Content" xml:space="preserve"><value>Compare / export…</value></data>
+  <data name="PacketInsightsDialog.Title" xml:space="preserve"><value>Packet analysis</value></data>
+  <data name="PacketInsightsDialog.CloseButtonText" xml:space="preserve"><value>Close</value></data>
+  <data name="PacketJson.Content" xml:space="preserve"><value>Save analysis (JSON)</value></data>
+  <data name="PacketRaw.Content" xml:space="preserve"><value>Save bytes (BIN)</value></data>
+  <data name="PacketCount" xml:space="preserve"><value>Identical HEX in buffer (including selection) · {0}</value></data>
+  <data name="PacketNoPair" xml:space="preserve"><value>No confirmed counterpart in the buffer.</value></data>
+  <data name="PacketTiming" xml:space="preserve"><value>PC observations · up to 2,048 recent timed normal replies</value></data>
+  <data name="PacketPinHint" xml:space="preserve"><value>Pin a packet, then select another to compare.</value></data>
+  <data name="PacketDiff" xml:space="preserve"><value>A #{0} ({1} B) → B #{2} ({3} B) · Δ {4:+0;-0;0} B · {5} changed offsets</value></data>
+  <data name="PacketSaved" xml:space="preserve"><value>Saved {0}</value></data>
+  <data name="ModbusMonitorCompareWrite" xml:space="preserve"><value>Address · last read → requested → readback (HEX)</value></data>
+  <data name="RangeSummary" xml:space="preserve"><value>⚠ Out of range ({0}) · ID {1} · FC{2:00} · address {3} · {4:G7} {5} · {6:HH:mm:ss}</value></data>
+  <data name="DeviceLastGood" xml:space="preserve"><value>Last OK {0:N0} s ago</value></data>
+  <data name="DeviceSuccess" xml:space="preserve"><value>ID {0} · OK {1:P1} ({2}/{3}) · consecutive failures {4} · {5}</value></data>
+  <data name="OpenHistory.Content" xml:space="preserve"><value>History, limits and device statistics…</value></data>
+  <data name="HistoryButton.Content" xml:space="preserve"><value>History…</value></data>
+  <data name="ModbusHistoryDialog.Title" xml:space="preserve"><value>History and device statistics</value></data>
+  <data name="ModbusHistoryDialog.CloseButtonText" xml:space="preserve"><value>Close</value></data>
+  <data name="RangeHint.Text" xml:space="preserve"><value>Limits apply to displayed values for this connection. Clear both fields to disable alerts.</value></data>
+  <data name="RangeMinimum.Text" xml:space="preserve"><value>Minimum (optional)</value></data>
+  <data name="RangeMaximum.Text" xml:space="preserve"><value>Maximum (optional)</value></data>
+  <data name="RangeApply.Content" xml:space="preserve"><value>Apply limits</value></data>
+  <data name="RangeAcknowledge.Content" xml:space="preserve"><value>Acknowledge shown alerts</value></data>
+  <data name="DeviceTiming.Text" xml:space="preserve"><value>Requests by device for this connection · up to 256 recent successful timings</value></data>
+  <data name="HistoryAddress" xml:space="preserve"><value>ID {0} · FC{1:00} · address {2} · {3} {4}</value></data>
+  <data name="HistorySelect" xml:space="preserve"><value>Select a complete value in the register table to view history.</value></data>
+  <data name="HistoryPeriod" xml:space="preserve"><value>{0:HH:mm:ss.fff} → {1:HH:mm:ss.fff} · {2} successful reads in order</value></data>
+  <data name="RangeInvalid" xml:space="preserve"><value>Enter finite numbers with minimum ≤ maximum.</value></data>
+  <data name="RangeFull" xml:space="preserve"><value>Up to 128 ranges per connection.</value></data>
+  <data name="RangeOff" xml:space="preserve"><value>Range cleared.</value></data>
+  <data name="RangeOn" xml:space="preserve"><value>Applied from the next read.</value></data>
   <data name="ProtocolTitle" xml:space="preserve"><value>Protocol</value></data>
   <data name="ProtocolDisabled" xml:space="preserve"><value>Not in use</value></data>
   <data name="ProtocolClear" xml:space="preserve"><value>Clear results</value></data>
