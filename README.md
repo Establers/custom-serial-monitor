@@ -75,6 +75,12 @@ Windows 10/11 **x64**에서 실행합니다. 터미널을 표시하려면 Micros
 | 패킷 분석 | `Protocol`에서 [Modbus RTU](#modbus-rtu) 역할을 고르거나 **BACnet MS/TP · 패킷 분석**을 선택합니다. |
 | 설정 재사용 | `Settings`의 **Profile**에서 연결 설정, 룰, 저장 명령과 시퀀스를 함께 저장하고 불러옵니다. |
 
+### 프로필 초기화와 복구
+
+**Settings → Profile → Reset**을 확인하면 저장 전 편집을 포함한 현재 프로필을 별도 JSON으로 백업하고 기본값을 적용합니다. 백업에 실패하면 초기화하지 않습니다. **Save**를 눌러야 초기화와 이후 변경이 저장됩니다. **Load**를 누르거나 저장하지 않고 종료하면 기존 저장본이 유지됩니다. 이때까지 배경 프리셋 변경과 Modbus 설정 저장, AI 시퀀스 저장·삭제도 보류됩니다.
+
+초기화 직전 상태를 복구하려면 모든 창을 닫고 `%LOCALAPPDATA%\SerialMonitor\profiles`에서 기존 `default.json`을 다른 이름으로 옮긴 뒤 원하는 `default.json.before-reset-*.json`을 `default.json`으로 복사해 다시 실행하세요.
+
 ## 시퀀스와 RX Check
 
 `Sequences`에서 **TX**는 명령을 보내고 **RX Check**는 수신 데이터에서 기대한 패턴을 찾습니다.

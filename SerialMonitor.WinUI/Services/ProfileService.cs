@@ -434,6 +434,29 @@ public sealed class ProfileService : IProfileService
         }
     }
 
+    // The snapshot includes unsaved edits. Publishing a separate file must not
+    // modify the active profile, its merge baselines or its save counters.
+    internal static async Task<string> BackupBeforeResetAsync(string path, AppProfile snapshot, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        path = Path.GetFullPath(path);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var backup = $"{path}.before-reset-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.json";
+        var temporary = backup + ".tmp";
+        try
+        {
+            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write,
+                             FileShare.None, 32 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                await JsonSerializer.SerializeAsync(stream, snapshot, Options, token);
+                await stream.FlushAsync(token);
+            }
+            await ProfileFileCommit.MoveNewAsync(temporary, backup, token);
+            return backup;
+        }
+        finally { TryDeleteFile(temporary); }
+    }
+
     public async Task SaveAsync(string path, AppProfile profile, CancellationToken cancellationToken)
     {
         await _ioGate.WaitAsync(cancellationToken);

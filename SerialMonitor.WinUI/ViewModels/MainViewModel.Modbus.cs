@@ -88,6 +88,7 @@ public sealed partial class MainViewModel
 
     private async Task SaveModbusSettingsAsync()
     {
+        if (_profileReset.Pending) throw new InvalidOperationException(ProfileResetNotice);
         var before = _profileService.SaveCount;
         await SaveProfileAsync();
         if (_profileService.SaveCount == before)

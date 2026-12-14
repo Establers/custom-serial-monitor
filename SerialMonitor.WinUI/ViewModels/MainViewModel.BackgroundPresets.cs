@@ -23,7 +23,7 @@ public sealed partial class MainViewModel
     public bool IsBackgroundPreset4Selected => SelectedBackgroundPreset == 4;
     public bool IsBackgroundPreset5Selected => SelectedBackgroundPreset == 5;
 
-    public bool CanEditBackgroundPresets => !IsBusy && !_isProfileSaveActive && !IsAutomationBusy && !IsShuttingDown;
+    public bool CanEditBackgroundPresets => !_profileReset.Pending && !IsBusy && !_isProfileSaveActive && !IsAutomationBusy && !IsShuttingDown;
 
     public long CuteBackgroundImageRevision => _cuteBackgroundImageRevision;
 

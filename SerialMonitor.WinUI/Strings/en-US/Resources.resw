@@ -1749,4 +1749,10 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ModbusReviewNoChanges" xml:space="preserve"><value>No observed changes. Two complete samples of a defined bit are required.</value></data>
   <data name="ModbusReviewChangeHelp" xml:space="preserve"><value>Latest 100 observations through the selected response, newest first.</value></data>
   <data name="SequenceTargetChanged" xml:space="preserve"><value>The sequence or step changed. Nothing was applied. Select the target again.</value></data>
+  <data name="ProfileResetTitle" xml:space="preserve"><value>Reset profile?</value></data>
+  <data name="ProfileResetBody" xml:space="preserve"><value>Back up current settings, rules, saved commands and sequences, then apply defaults. Save to keep the reset. Load or exit to return to the saved profile.</value></data>
+  <data name="ProfileResetAction" xml:space="preserve"><value>Back up and reset</value></data>
+  <data name="ProfileResetCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="ProfileResetNotice" xml:space="preserve"><value>Automatic saving paused. Save to keep changes or Load to discard. Backup: {0}</value></data>
+  <data name="ProfileResetFailed" xml:space="preserve"><value>Profile reset failed: {0}</value></data>
 </root>

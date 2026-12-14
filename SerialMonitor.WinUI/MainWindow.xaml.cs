@@ -182,6 +182,7 @@ public sealed partial class MainWindow : Window
             new ProfileService(),
             dispatcherQueue);
 
+        _viewModel.ConfirmProfileResetAsync = ConfirmProfileResetAsync;
         Root.DataContext = _viewModel;
         InitializePortAliasUi();
         InitializeLogNavigationUi();
@@ -795,6 +796,21 @@ public sealed partial class MainWindow : Window
         {
             _viewModel.DisconnectCommand.Execute(null);
         }
+    }
+
+    private async Task<bool> ConfirmProfileResetAsync()
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            Title = UiText.Get("ProfileResetTitle", "Reset profile?"),
+            Content = UiText.Get("ProfileResetBody",
+                "Back up current settings, rules, saved commands and sequences, then apply defaults. Save to keep the reset. Load or exit to return to the saved profile."),
+            PrimaryButtonText = UiText.Get("ProfileResetAction", "Back up and reset"),
+            CloseButtonText = UiText.Get("ProfileResetCancel", "Cancel"),
+            DefaultButton = ContentDialogButton.Close
+        };
+        return await ShowWindowDialogAsync(dialog) == ContentDialogResult.Primary;
     }
 
     private async Task<bool> ShowDisconnectConfirmationAsync()

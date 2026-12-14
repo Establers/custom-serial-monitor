@@ -3307,6 +3307,9 @@
                                                         Style="{StaticResource FormActionButtonStyle}" />
                                             </StackPanel>
                                         </Grid>
+                                        <TextBlock Text="{Binding ProfileResetNotice}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                                   Visibility="{Binding ProfileResetNotice, Converter={StaticResource NonEmptyTextVisibility}}"
+                                                   Style="{StaticResource FormHintTextStyle}" />
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
                                             <TextBlock Text="Status" Style="{StaticResource FormLabelTextStyle}" />
                                             <TextBlock Grid.Column="1"

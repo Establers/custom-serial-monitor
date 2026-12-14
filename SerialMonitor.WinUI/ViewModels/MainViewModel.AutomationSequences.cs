@@ -111,6 +111,8 @@ public sealed partial class MainViewModel
     private void EnsureAutomationSequenceReservation()
     {
         if (!IsAutomationBusy) throw new AutomationException("busy", "No control reservation.");
+        if (_profileReset.Pending)
+            throw new AutomationException("busy", "Profile reset pending. Use Save or Load in Settings first.");
     }
 
     private static void UpdateAutomationProfileReferences(AppProfile profile, string previous, string? replacement)

@@ -842,14 +842,15 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         CopySerialLogPathCommand = new AsyncRelayCommand(CopySerialLogPathAsync, CanUseCurrentSerialLogPath);
         ToggleFileLoggingCommand = new AsyncRelayCommand(ToggleFileLoggingAsync,
             () => !IsBusy && (FileLoggingEnabled || !_isLogSaveDirectoryValidating));
-        SaveProfileCommand = new AsyncRelayCommand(SaveProfileAsync,
+        SaveProfileCommand = new AsyncRelayCommand(() => SaveProfileAsync(explicitSave: true),
             () => !IsBusy && !IsAutomationBusy && !_serialControlLineBusy && !_isProfileSaveActive && !_isLogSaveDirectoryValidating);
         LoadProfileCommand = new AsyncRelayCommand(
             LoadProfileAsync,
             () => !IsBusy && !IsConnected && !IsAutoReconnectRunning && !IsAutomationBusy && !_isProfileSaveActive);
         ResetProfileCommand = new AsyncRelayCommand(
             ResetProfileAsync,
-            () => !IsBusy && !IsConnected && !IsAutoReconnectRunning && !IsAutomationBusy && !_isProfileSaveActive);
+            () => !_profileReset.Pending && !IsBusy && !IsConnected && !IsAutoReconnectRunning &&
+                !IsAutomationBusy && !_isProfileSaveActive && !IsShuttingDown);
         ResetCuteBackgroundCommand = new AsyncRelayCommand(ResetCuteBackgroundAsync, () => CanEditBackgroundPresets);
         SelectBackgroundPresetCommand = new AsyncRelayCommand(SelectBackgroundPresetAsync, _ => CanEditBackgroundPresets);
         SelectBackgroundAnchorCommand = new AsyncRelayCommand(SelectBackgroundAnchorAsync, _ => CanEditBackgroundPresets);
@@ -4283,8 +4284,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     await _startupProfileTask.WaitAsync(shutdownCancellation.Token);
                 if (_backgroundImageImportTask is not null)
                     await _backgroundImageImportTask.WaitAsync(shutdownCancellation.Token);
-                var profile = CreateProfileFromCurrentState();
-                await _profileService.SaveAsync(CurrentProfilePath, profile, shutdownCancellation.Token).WaitAsync(shutdownCancellation.Token);
+                await _profileReset.SaveAsync(() => _profileService.SaveAsync(CurrentProfilePath,
+                    CreateProfileFromCurrentState(), shutdownCancellation.Token).WaitAsync(shutdownCancellation.Token));
                 RefreshProfileProperties();
             }
             catch (Exception ex)
@@ -4875,7 +4876,14 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
     }
 
-    private async Task SaveProfileAsync()
+    private readonly ProfileResetSession _profileReset = new();
+    internal Func<Task<bool>>? ConfirmProfileResetAsync { get; set; }
+
+    public string ProfileResetNotice => _profileReset.Pending
+        ? UiText.Format("ProfileResetNotice", "Automatic saving paused. Save to keep changes or Load to discard. Backup: {0}", _profileReset.BackupPath)
+        : string.Empty;
+
+    private async Task SaveProfileAsync(bool explicitSave = false)
     {
         if (IsAutomationBusy || IsBusy || _isProfileSaveActive || _isLogSaveDirectoryValidating)
         {
@@ -4888,8 +4896,13 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         NotifyCommandStates();
         try
         {
-            var profile = CreateProfileFromCurrentState();
-            await _profileService.SaveAsync(CurrentProfilePath, profile, CancellationToken.None);
+            if (!await _profileReset.SaveAsync(() => _profileService.SaveAsync(CurrentProfilePath,
+                    CreateProfileFromCurrentState(), CancellationToken.None), explicitSave))
+            {
+                SetStatus(ProfileResetNotice);
+                return;
+            }
+            OnPropertyChanged(nameof(ProfileResetNotice));
             RefreshProfileProperties();
             SetStatus(ProfileStatusText);
             RefreshStatusBar();
@@ -4924,8 +4937,14 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         IsBusy = true;
         try
         {
+            var previousLoads = _profileService.LoadCount;
             var profile = await _profileService.LoadAsync(CurrentProfilePath, CancellationToken.None);
+            // LoadAsync can return fallback defaults on an I/O or parse error.
+            if (_profileReset.Pending && _profileService.LoadCount == previousLoads)
+                throw new IOException(_profileService.LastError ?? "Profile load failed.");
             ApplyProfile(profile);
+            _profileReset.Loaded();
+            OnPropertyChanged(nameof(ProfileResetNotice));
             RecordSettingsApplyStatus(
                 "Profile load",
                 "Profile loaded. Immediate settings applied; reconnect-only settings apply on next connect.");
@@ -4947,37 +4966,34 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
     }
 
-    private Task ResetProfileAsync()
+    private async Task ResetProfileAsync()
     {
-        if (IsAutomationBusy || IsBusy || _isProfileSaveActive)
-        {
-            SetStatus("Wait for the current operation before resetting a profile.");
-            return Task.CompletedTask;
-        }
-        if (IsConnected)
-        {
-            SetStatus("Disconnect before resetting profile settings.");
-            return Task.CompletedTask;
-        }
+        if (ConfirmProfileResetAsync is not { } confirm || IsAutomationBusy || IsBusy || _isProfileSaveActive ||
+            IsConnected || IsAutoReconnectRunning || _profileReset.Pending || IsShuttingDown) return;
 
         IsBusy = true;
         try
         {
+            if (!await confirm() || IsShuttingDown || IsConnected || IsAutomationBusy) return;
+            await _profileReset.BeginAsync(CurrentProfilePath, CreateProfileFromCurrentState(), _settingsValidationCancellation.Token);
+            if (IsShuttingDown) return;
+            OnPropertyChanged(nameof(ProfileResetNotice));
             ApplyProfile(_profileService.CreateDefaultProfile());
-            RecordSettingsApplyStatus(
-                "Reset to defaults",
-                "Default settings applied. Reconnect-only settings apply on next connect.");
+            RecordSettingsApplyStatus("Reset to defaults", ProfileResetNotice);
             RefreshProfileProperties();
-            SetStatus("Default profile settings applied. Use Save Profile to persist them.");
+            SetStatus(ProfileResetNotice);
             SetFooter(CreateFooterStatus());
             RefreshStatusBar();
         }
-        finally
+        catch (OperationCanceledException) when (IsShuttingDown) { }
+        catch (Exception ex)
         {
-            IsBusy = false;
+            RuntimeDiagnostics.RecordError("Profile.Reset", ex);
+            _lastBackgroundError = UiText.Format("ProfileResetFailed", "Profile reset failed: {0}", ex.Message);
+            SetStatus(_lastBackgroundError);
+            RefreshStatusBar();
         }
-
-        return Task.CompletedTask;
+        finally { IsBusy = false; }
     }
 
     private Task FindNextSearchMatchAsync()

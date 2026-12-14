@@ -1748,4 +1748,10 @@
   <data name="ModbusReviewNoChanges" xml:space="preserve"><value>확인된 변경이 없어요. 정의된 비트를 두 번 이상 읽은 응답이 필요해요.</value></data>
   <data name="ModbusReviewChangeHelp" xml:space="preserve"><value>선택한 응답까지 버퍼에서 확인한 변경을 최신순으로 최대 100개 표시해요.</value></data>
   <data name="SequenceTargetChanged" xml:space="preserve"><value>시퀀스나 단계가 변경되어 적용하지 않았습니다. 대상을 다시 선택하세요.</value></data>
+  <data name="ProfileResetTitle" xml:space="preserve"><value>프로필을 초기화할까요?</value></data>
+  <data name="ProfileResetBody" xml:space="preserve"><value>현재 설정, 룰, 저장 명령, 시퀀스를 백업한 뒤 기본값을 적용합니다. Save를 눌러야 초기화가 저장됩니다. Load를 누르거나 저장 없이 종료하면 기존 저장본이 유지됩니다.</value></data>
+  <data name="ProfileResetAction" xml:space="preserve"><value>백업 후 초기화</value></data>
+  <data name="ProfileResetCancel" xml:space="preserve"><value>취소</value></data>
+  <data name="ProfileResetNotice" xml:space="preserve"><value>자동 저장 중지됨 · Save로 변경 사항을 저장하거나 Load로 기존 저장본을 불러오세요. 백업 위치 {0}</value></data>
+  <data name="ProfileResetFailed" xml:space="preserve"><value>프로필 초기화 실패 · {0}</value></data>
 </root>
