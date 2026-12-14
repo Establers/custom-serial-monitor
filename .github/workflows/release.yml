@@ -40,6 +40,9 @@ jobs:
     if: "!cancelled() && (github.event_name == 'pull_request' || needs.test.result == 'success')"
     runs-on: windows-latest
     timeout-minutes: 30
+    env:
+      # The version probe and publish steps run in different shells on the same runner.
+      DOTNET_CLI_USE_MSBUILD_SERVER: '0'
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:

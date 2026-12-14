@@ -51,7 +51,9 @@ function Invoke-DotnetPublish {
     Write-Host ""
     Write-Host "Running $Label publish..."
     Write-Host "dotnet $($PublishArgs -join ' ')"
-    & dotnet @PublishArgs 2>&1 | ForEach-Object { Write-Host $_ }
+    # Windows PowerShell turns redirected stderr (even MSBuild fallback notices)
+    # into terminating errors under Stop. Keep stderr visible and check the exit code.
+    & dotnet @PublishArgs | ForEach-Object { Write-Host $_ }
     return [int]$LASTEXITCODE
 }
 
