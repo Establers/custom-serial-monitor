@@ -1,7 +1,7 @@
 #define MyAppName "Serial Monitor"
 #define MyAppExeName "SerialMonitor.WinUI.exe"
 #define MyAppPublisher "Serial Monitor"
-#define MyAppVersion "1.7.6"
+#define MyAppVersion "1.7.7"
 #define BuildTimestamp GetDateTimeString('yyyymmdd_hhnn', '', '')
 #ifndef PortableSourceDir
   #define PortableSourceDir "..\release\SerialMonitorPortable"
