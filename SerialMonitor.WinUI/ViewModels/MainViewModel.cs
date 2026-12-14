@@ -233,19 +233,6 @@ public sealed class XtermFontOption
     public override string ToString() => DisplayName;
 }
 
-public sealed class HelpSection
-{
-    public HelpSection(string title, string body)
-    {
-        Title = title;
-        Body = body;
-    }
-
-    public string Title { get; }
-
-    public string Body { get; }
-}
-
 public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 {
     private const int MaxRetainedEventContexts = 5_000;
@@ -4099,54 +4086,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         "HexFtdiHelpNotice",
         "Automatic HEX timeout: 4 ms at 115200 bps, 6 ms at 9600 bps (8N1). FTDI: try Latency Timer = 2 ms in Device Manager, then reconnect. Increase HEX timeout if a packet splits; a driver still at 16 ms may need a longer timeout.");
 
-    public IReadOnlyList<HelpSection> HelpSections { get; } = CreateHelpSections();
-
-    private static IReadOnlyList<HelpSection> CreateHelpSections()
-    {
-        return
-        [
-            new HelpSection(
-                UiText.Get("HelpShortcutsTitle", "Shortcuts"),
-                UiText.Get(
-                    "HelpShortcutsBody",
-                    """
-                    Ctrl+F  Search
-                    F3 / Shift+F3  Next / previous search result
-                    Ctrl+G  Go to time, line or percentage
-                    Ctrl+Tab / Ctrl+Shift+Tab  Next / previous tab
-                    """)),
-            new HelpSection(
-                UiText.Get("HelpQuickStartTitle", "Quick Start"),
-                UiText.Get(
-                    "HelpQuickStartBody",
-                    """
-                    Select Port and Baud → Connect.
-                    Use Terminal for text, HEX for bytes (A0 A6 E5).
-                    Log ON saves to a file; Save Profile keeps your settings.
-                    """)),
-            new HelpSection(
-                UiText.Get("HelpCreateEventsTitle", "Events"),
-                UiText.Get(
-                    "HelpCreateEventsBody",
-                    """
-                    Rules: + → name, keyword and Mode → enable Enabled and Event → Save.
-                    Events shows counts and intervals by rule. Use Search for retained logs.
-                    """)),
-            new HelpSection(
-                UiText.Get("HelpCommandSequencesTitle", "Command Sequences"),
-                UiText.Get(
-                    "HelpCommandSequencesBody",
-                    """
-                    Sequences: add a sequence and steps → set command, line ending and delay.
-                    Run starts sending; Stop cancels the run.
-                    """))
-        ];
-    }
-
-    public string HelpGuideText => string.Join(
-        $"{Environment.NewLine}{Environment.NewLine}",
-        HelpSections.Select(section =>
-            $"{section.Title}{Environment.NewLine}{section.Body}"));
+    private HelpCatalog? _help;
+    internal HelpCatalog Help => _help ??= new HelpCatalog(id => UiText.Get(id, id));
 
     public string AboutVersionText
     {
@@ -11080,9 +11021,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         try
         {
             var package = new DataPackage();
-            package.SetText(
-                $"{HelpGuideText}{Environment.NewLine}{Environment.NewLine}" +
-                $"HEX TIMEOUT{Environment.NewLine}{HexFtdiHelpNoticeText}");
+            package.SetText(Help.ToPlainText());
             Clipboard.SetContent(package);
             Clipboard.Flush();
             SetStatus("Help guide copied to clipboard");

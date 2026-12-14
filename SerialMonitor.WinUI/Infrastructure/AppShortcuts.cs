@@ -33,9 +33,12 @@ internal sealed class ShortcutCatalog
 {
     internal const string AssetPrefix = "globalThis.serialMonitorShortcutDefinitions = ";
     private readonly Dictionary<AppShortcutAction, HashSet<(VirtualKey, VirtualKeyModifiers)>> _bindings = new();
+    private readonly Dictionary<AppShortcutAction, string[]> _gestures = new();
     private readonly Dictionary<string, ShortcutReservations.Reservation> _reservations = new(StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyCollection<string> ReservedKeys => _reservations.Keys;
+    // Help shows the authored gestures, without expanding ignored modifiers or OS aliases.
+    public IReadOnlyList<string> Gestures(AppShortcutAction action) => _gestures[action];
     public IEnumerable<(AppShortcutAction Action, VirtualKey Key, VirtualKeyModifiers Modifiers)> Bindings =>
         _bindings.SelectMany(pair => pair.Value.Select(gesture => (pair.Key, gesture.Item1, gesture.Item2)));
 
@@ -66,6 +69,7 @@ internal sealed class ShortcutCatalog
                 string.IsNullOrWhiteSpace(definition.ResourceId) || string.IsNullOrWhiteSpace(definition.Description) ||
                 !catalog._bindings.TryAdd(definition.Action, new()))
                 throw new InvalidDataException($"Invalid or duplicate shortcut action: {definition.Action}.");
+            catalog._gestures.Add(definition.Action, definition.Gestures);
             var ignored = VirtualKeyModifiers.None;
             foreach (var modifier in definition.IgnoreModifiers)
             {

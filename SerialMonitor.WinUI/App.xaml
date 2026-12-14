@@ -44,11 +44,6 @@
                     <SolidColorBrush x:Key="ErrorTextBrush" Color="#FFFF8A80" />
                     <SolidColorBrush x:Key="FileLoggingEnabledTextBrush" Color="#FF8BC34A" />
                     <SolidColorBrush x:Key="FileLoggingDisabledTextBrush" Color="#FFFF5722" />
-                    <SolidColorBrush x:Key="HelpWarningBackgroundBrush" Color="#33240B0D" />
-                    <SolidColorBrush x:Key="HelpWarningBorderBrush" Color="#FFD96870" />
-                    <SolidColorBrush x:Key="HelpWarningTitleBrush" Color="#FFFF9FA5" />
-                    <SolidColorBrush x:Key="HelpWarningTextBrush" Color="#FFFFD1D4" />
-                    <SolidColorBrush x:Key="HelpAccentBrush" Color="#FF5B8DEF" />
                     <SolidColorBrush x:Key="LoggingStartActionBrush" Color="#FF5B8DEF" />
                     <SolidColorBrush x:Key="HelpTitleBrush" Color="#FF8EB8FF" />
                     <SolidColorBrush x:Key="HelpBodyTextBrush" Color="#FFD7DCE3" />
@@ -89,11 +84,6 @@
                     <SolidColorBrush x:Key="ErrorTextBrush" Color="#FFB3261E" />
                     <SolidColorBrush x:Key="FileLoggingEnabledTextBrush" Color="#FF287D3C" />
                     <SolidColorBrush x:Key="FileLoggingDisabledTextBrush" Color="#FFB32D1E" />
-                    <SolidColorBrush x:Key="HelpWarningBackgroundBrush" Color="#12B3261E" />
-                    <SolidColorBrush x:Key="HelpWarningBorderBrush" Color="#FFB3261E" />
-                    <SolidColorBrush x:Key="HelpWarningTitleBrush" Color="#FFA4261D" />
-                    <SolidColorBrush x:Key="HelpWarningTextBrush" Color="#FF5F1712" />
-                    <SolidColorBrush x:Key="HelpAccentBrush" Color="#FF0067C0" />
                     <SolidColorBrush x:Key="LoggingStartActionBrush" Color="#FF0067C0" />
                     <SolidColorBrush x:Key="HelpTitleBrush" Color="#FF005A9E" />
                     <SolidColorBrush x:Key="HelpBodyTextBrush" Color="#FF303030" />
@@ -133,11 +123,6 @@
                     <SolidColorBrush x:Key="ErrorTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="FileLoggingEnabledTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="FileLoggingDisabledTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-                    <SolidColorBrush x:Key="HelpWarningBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
-                    <SolidColorBrush x:Key="HelpWarningBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-                    <SolidColorBrush x:Key="HelpWarningTitleBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-                    <SolidColorBrush x:Key="HelpWarningTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-                    <SolidColorBrush x:Key="HelpAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="LoggingStartActionBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="HelpTitleBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="HelpBodyTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />

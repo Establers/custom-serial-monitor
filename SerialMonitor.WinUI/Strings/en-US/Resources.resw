@@ -527,14 +527,8 @@
     <value>MOCK only: send CRLF to finish the current no-newline partial RX line.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
-  <data name="StaticUi232.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Essential shortcuts and quick instructions.</value>
-    <comment>English essential help text.</comment>
-  </data>
-  <data name="StaticUi234.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Copy help text</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
+  <data name="StaticUi232.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Search help and keyboard shortcuts.</value></data>
+  <data name="StaticUi234.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Copy all help topics</value></data>
   <data name="StaticUi236.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>View the app version, author, and GitHub repository.</value>
     <comment>Static MainWindow UI text.</comment>
@@ -729,38 +723,129 @@
     <value>Automatic HEX timeout: 4 ms at 115200 bps, 6 ms at 9600 bps (8N1). FTDI: try Latency Timer = 2 ms in Device Manager, then reconnect. Increase HEX timeout if a packet splits; a driver still at 16 ms may need a longer timeout.</value>
     <comment>English essential help text.</comment>
   </data>
-  <data name="HelpQuickStartTitle" xml:space="preserve">
-    <value>Quick Start</value>
-    <comment>English essential help text.</comment>
-  </data>
-  <data name="HelpQuickStartBody" xml:space="preserve">
-    <value>Select Port and Baud → Connect.&#x0A;Use Terminal for text, HEX for bytes (A0 A6 E5).&#x0A;Log ON saves to a file; Save Profile keeps your settings.</value>
-    <comment>English essential help text.</comment>
-  </data>
-  <data name="HelpCreateEventsTitle" xml:space="preserve">
-    <value>Events</value>
-    <comment>English essential help text.</comment>
-  </data>
-  <data name="HelpCreateEventsBody" xml:space="preserve">
-    <value>Rules: + → name, keyword and Mode → enable Enabled and Event → Save.&#x0A;Events shows counts and intervals by rule. Use Search for retained logs.</value>
-    <comment>English essential help text.</comment>
-  </data>
-  <data name="HelpCommandSequencesTitle" xml:space="preserve">
-    <value>Command Sequences</value>
-    <comment>English essential help text.</comment>
-  </data>
-  <data name="HelpCommandSequencesBody" xml:space="preserve">
-    <value>Sequences: add a sequence and steps → set command, line ending and delay.&#x0A;Run starts sending; Stop cancels the run.</value>
-    <comment>English essential help text.</comment>
-  </data>
-  <data name="HelpShortcutsTitle" xml:space="preserve">
-    <value>Shortcuts</value>
-    <comment>English essential help text.</comment>
-  </data>
-  <data name="HelpShortcutsBody" xml:space="preserve">
-    <value>Ctrl+F  Search&#x0A;F3 / Shift+F3  Next / previous search result&#x0A;Ctrl+G  Go to time, line or percentage&#x0A;Ctrl+Tab / Ctrl+Shift+Tab  Next / previous tab</value>
-    <comment>English essential help text.</comment>
-  </data>
+  <data name="HelpSearch.PlaceholderText" xml:space="preserve"><value>Search help, e.g. ERROR, logging</value></data>
+  <data name="HelpSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Search help</value></data>
+  <data name="HelpNoResults.Text" xml:space="preserve"><value>No matches. Try a shorter word or a tab name.</value></data>
+  <data name="HelpKeyColumn.Text" xml:space="preserve"><value>Shortcut</value></data>
+  <data name="HelpActionColumn.Text" xml:space="preserve"><value>Action</value></data>
+  <data name="HelpQuickStartTitle" xml:space="preserve"><value>Quick start</value></data>
+  <data name="HelpStart1" xml:space="preserve"><value>Choose Terminal for text or HEX for bytes.</value></data>
+  <data name="HelpStart2" xml:space="preserve"><value>Select the device’s COM port and Baud rate.</value></data>
+  <data name="HelpStart3" xml:space="preserve"><value>Click Connect to see incoming data.</value></data>
+  <data name="HelpStart4" xml:space="preserve"><value>Type a command in TX. In Terminal, set Ending. Press Enter.</value></data>
+  <data name="HelpStart5" xml:space="preserve"><value>Click Start Logging to save new entries to a file.</value></data>
+  <data name="HelpFeaturesTitle" xml:space="preserve"><value>Main features</value></data>
+  <data name="HelpFeatureTerminal" xml:space="preserve"><value>Switching modes changes display and TX input and clears on-screen history.</value></data>
+  <data name="HelpFeatureEvents" xml:space="preserve"><value>Check event counts and intervals by port and rule.</value></data>
+  <data name="HelpFeatureProtocol" xml:space="preserve"><value>Inspect Modbus RTU or BACnet MS/TP packets. Test or simulate a Modbus device.</value></data>
+  <data name="HelpFeatureSearch" xml:space="preserve"><value>Press Ctrl+F, enter a query and press Enter. Double-click a result to jump to it.</value></data>
+  <data name="HelpFeatureSequences" xml:space="preserve"><value>Add commands and waits as steps. Open Results to review each run’s responses.</value></data>
+  <data name="HelpFeatureRules" xml:space="preserve"><value>Add rule → set Mode and Keyword → check Enabled and choose Event, Highlight or Filter → Save.</value></data>
+  <data name="HelpFeatureBridge" xml:space="preserve"><value>Connect the device → choose one end of a virtual port pair → Start bridge. Open the other end in the external app.</value></data>
+  <data name="HelpFeatureLog" xml:space="preserve"><value>Choose the save folder, file name and whether to split files by size.</value></data>
+  <data name="HelpFeatureSettings" xml:space="preserve"><value>Adjust serial and display settings. Choose Profile → Save to keep them.</value></data>
+  <data name="HelpFeaturePlugin" xml:space="preserve"><value>Choose an AI client in 빠른 시작 (Quick start). Check CLI and AI permissions under 연결 상태와 외부 제어.</value></data>
+  <data name="HelpTasksTitle" xml:space="preserve"><value>Common tasks</value></data>
+  <data name="HelpSendHexTitle" xml:space="preserve"><value>Send HEX bytes</value></data>
+  <data name="HelpSendHexBody" xml:space="preserve"><value>Choose HEX → enter byte pairs in TX (e.g. 41 42 0D) → Enter. No line ending is added.</value></data>
+  <data name="HelpQuickCommandTitle" xml:space="preserve"><value>Save a quick command</value></data>
+  <data name="HelpQuickCommandBody" xml:space="preserve"><value>Quick CMD → + → enter a name and command → Save. You can also assign a shortcut.</value></data>
+  <data name="HelpConsoleTitle" xml:space="preserve"><value>Type directly into the terminal</value></data>
+  <data name="HelpConsoleBody" xml:space="preserve"><value>Terminal → Console settings menu → Console input. Keystrokes go straight to the device. Return to Log view when done.</value></data>
+  <data name="HelpHighlightTitle" xml:space="preserve"><value>Highlight lines containing a word</value></data>
+  <data name="HelpHighlightBody" xml:space="preserve"><value>Add rule → Terminal → enter Keyword → check Enabled and Highlight → set Color or Background → Save. Applies to new lines.</value></data>
+  <data name="HelpCountTitle" xml:space="preserve"><value>Count ERROR messages</value></data>
+  <data name="HelpCountBody" xml:space="preserve"><value>Add rule → Terminal → set Keyword to ERROR → check Enabled and Event → Save. Open Events for new counts and intervals.</value></data>
+  <data name="HelpNotifyTitle" xml:space="preserve"><value>Get alerts for matching logs</value></data>
+  <data name="HelpNotifyBody" xml:space="preserve"><value>Add rule → enter Keyword → check Enabled → choose Tray, Sound or Popup → Save. Set Notify cooldown to space out alerts.</value></data>
+  <data name="HelpTriggerTitle" xml:space="preserve"><value>Run a sequence on incoming data</value></data>
+  <data name="HelpTriggerBody" xml:space="preserve"><value>Create a sequence with enabled steps. Add rule → enter Keyword → check Enabled → RxOnly or Both → RX trigger sequence → Save. Triggers are ignored during a run.</value></data>
+  <data name="HelpFilterTitle" xml:space="preserve"><value>Show only matching logs</value></data>
+  <data name="HelpFilterBody" xml:space="preserve"><value>Add rule → enter Keyword → check Enabled and Filter → Save. In the log toolbar, choose Filter → select the rule → Apply. Retained lines are filtered too.</value></data>
+  <data name="HelpSendStepsTitle" xml:space="preserve"><value>Send commands in order</value></data>
+  <data name="HelpSendStepsBody" xml:space="preserve"><value>Sequence options → Add sequence… → name it → Save. For each command, use + Step → TX → set Command to send and Ending → Save. Choose Run sequence.</value></data>
+  <data name="HelpRepeatTitle" xml:space="preserve"><value>Repeat a command with a one-second wait</value></data>
+  <data name="HelpRepeatBody" xml:space="preserve"><value>Set Wait after TX to 1000 ms in a TX step. Set the repeat count (e.g. 5 times), then choose Run sequence.</value></data>
+  <data name="HelpWaitTitle" xml:space="preserve"><value>Wait for a reply before the next command</value></data>
+  <data name="HelpWaitBody" xml:space="preserve"><value>Between TX steps, add + Step → RX Check. Set a pattern and time limit. Choose Wait after a match → 0 ms to continue on a match. A timeout also advances.</value></data>
+  <data name="HelpReadTitle" xml:space="preserve"><value>Read Modbus registers once</value></data>
+  <data name="HelpReadBody" xml:space="preserve"><value>Modbus RTU · 장치 직접 시험 (device test) → Read settings → check Unit ID, data area (03 or 04), start address (base 0) and count → Read current values.</value></data>
+  <data name="HelpReadGroupsTitle" xml:space="preserve"><value>Read Modbus groups</value></data>
+  <data name="HelpReadGroupsBody" xml:space="preserve"><value>Use Read groups… to set IDs and address ranges. Read selected group runs once. Auto read cycles through all included groups.</value></data>
+  <data name="HelpCompareTitle" xml:space="preserve"><value>Compare two packets</value></data>
+  <data name="HelpCompareBody" xml:space="preserve"><value>In Modbus RTU · 통신 모니터링 (monitoring) or BACnet MS/TP · Packet analysis, select a packet → Pin HEX → select another → Compare / export…</value></data>
+  <data name="HelpSaveLogTitle" xml:space="preserve"><value>Record and open a log file</value></data>
+  <data name="HelpSaveLogBody" xml:space="preserve"><value>With logging off, check Save dir → Start Logging → Stop Logging → Open file or Open folder.</value></data>
+  <data name="HelpExportTitle" xml:space="preserve"><value>Export logs already received</value></data>
+  <data name="HelpExportBody" xml:space="preserve"><value>Export logs… → choose a location. The snapshot includes all retained entries at that moment, even lines hidden by filters.</value></data>
+  <data name="HelpAiTitle" xml:space="preserve"><value>Check the connection with AI</value></data>
+  <data name="HelpAiBody" xml:space="preserve"><value>Use 빠른 시작 (Quick start) to set up your client. Check access in 연결 상태와 외부 제어. Ask your AI, “Show the port and baud rate without sending data.”</value></data>
+  <data name="HelpShortcutsTitle" xml:space="preserve"><value>Keyboard shortcuts</value></data>
+  <data name="HelpKeySearchFocus" xml:space="preserve"><value>Focus the log search box</value></data>
+  <data name="HelpKeySearchSubmitNext" xml:space="preserve"><value>In log search, start at the first / last match</value></data>
+  <data name="HelpKeySearchNext" xml:space="preserve"><value>Jump to the next match</value></data>
+  <data name="HelpKeySearchPrevious" xml:space="preserve"><value>Jump to the previous match</value></data>
+  <data name="HelpKeySearchCase" xml:space="preserve"><value>Log search — match case</value></data>
+  <data name="HelpKeySearchWord" xml:space="preserve"><value>Log search — match whole words</value></data>
+  <data name="HelpKeySearchRegex" xml:space="preserve"><value>Log search — use regex</value></data>
+  <data name="HelpKeySearchCancel" xml:space="preserve"><value>Return from log search to the terminal</value></data>
+  <data name="HelpKeyListActivate" xml:space="preserve"><value>Jump to the selected Search result</value></data>
+  <data name="HelpKeyGoTo" xml:space="preserve"><value>Open Go to time → pick a time → Go or Back</value></data>
+  <data name="HelpKeyFocusNext" xml:space="preserve"><value>Focus Go after entering seconds</value></data>
+  <data name="HelpKeyMarker" xml:space="preserve"><value>Add a quick marker outside text fields</value></data>
+  <data name="HelpKeyAutoScroll" xml:space="preserve"><value>In Log view, toggle auto-scroll</value></data>
+  <data name="HelpKeyCopy" xml:space="preserve"><value>Copy selected log text. In Console input, Ctrl+C with no selection goes to the device.</value></data>
+  <data name="HelpKeyPaste" xml:space="preserve"><value>Paste into a text field. Pasting in Console input sends the text immediately.</value></data>
+  <data name="HelpKeyPage" xml:space="preserve"><value>Scroll the terminal up / down one page</value></data>
+  <data name="HelpKeyCommandSubmit" xml:space="preserve"><value>Send the TX command or the selected Command history entry</value></data>
+  <data name="HelpKeyHistoryPrevious" xml:space="preserve"><value>Recall the previous / next entry in TX or log search</value></data>
+  <data name="HelpKeyConsoleEnter" xml:space="preserve"><value>In Console input, send the configured line ending / erase character</value></data>
+  <data name="HelpKeyNextTab" xml:space="preserve"><value>Move to the next tab</value></data>
+  <data name="HelpKeyPreviousTab" xml:space="preserve"><value>Move to the previous tab</value></data>
+  <data name="HelpKeyTextNavigation" xml:space="preserve"><value>Navigating the Protocol packet list turns off Follow.</value></data>
+  <data name="HelpKeyApply" xml:space="preserve"><value>Apply the HEX timeout or a Protocol filter from its input field</value></data>
+  <data name="HelpKeyEditorConfirm" xml:space="preserve"><value>Apply / cancel a port name. On the panel handle, open the dock menu / cancel dragging.</value></data>
+  <data name="HelpKeyCustomTitle" xml:space="preserve"><value>Custom</value></data>
+  <data name="HelpKeyCustomBody" xml:space="preserve"><value>Assign a free key, Ctrl+digit or Alt+letter/digit to a quick command. Escape cancels recording.</value></data>
+  <data name="HelpQuestionsTitle" xml:space="preserve"><value>FAQ and troubleshooting</value></data>
+  <data name="HelpMissingPortTitle" xml:space="preserve"><value>Why is my COM port missing?</value></data>
+  <data name="HelpMissingPortBody" xml:space="preserve"><value>Check the USB connection and COM number in Device Manager. Reopen the Port list to refresh it.</value></data>
+  <data name="HelpConnectTitle" xml:space="preserve"><value>Why can’t I connect?</value></data>
+  <data name="HelpConnectBody" xml:space="preserve"><value>If the connection dialog lists another program, close the port there. Check Port and Baud, then click Connect.</value></data>
+  <data name="HelpNoRxTitle" xml:space="preserve"><value>Connected but no data?</value></data>
+  <data name="HelpNoRxBody" xml:space="preserve"><value>If paused, choose Resume Live. Select Filter → All logs → Apply. Check whether the device needs a request to send data.</value></data>
+  <data name="HelpEncodingTitle" xml:space="preserve"><value>Why is received text garbled?</value></data>
+  <data name="HelpEncodingBody" xml:space="preserve"><value>Match Baud, Data bits, Parity and Stop bits to the device. In Terminal, check Encoding too.</value></data>
+  <data name="HelpNoReplyTitle" xml:space="preserve"><value>Why is there no reply after sending?</value></data>
+  <data name="HelpNoReplyBody" xml:space="preserve"><value>Check the mode and command format. Match Ending in Terminal or include every required byte in HEX.</value></data>
+  <data name="HelpEndingsTitle" xml:space="preserve"><value>What are CR, LF and CRLF?</value></data>
+  <data name="HelpEndingsBody" xml:space="preserve"><value>These bytes mark the end of a command. CR adds 0D, LF adds 0A and CRLF adds 0D 0A. Choose None to add nothing.</value></data>
+  <data name="HelpSplitHexTitle" xml:space="preserve"><value>Why is one HEX packet split across lines?</value></data>
+  <data name="HelpSplitHexBody" xml:space="preserve"><value>Gaps between bytes split lines. In HEX mode, increase HEX timeout (ms) and click Set. Reduce it if packets merge.</value></data>
+  <data name="HelpPauseTitle" xml:space="preserve"><value>Does Pause View stop reception?</value></data>
+  <data name="HelpPauseBody" xml:space="preserve"><value>RX and events continue. Resume Live skips entries received while paused. To record them, start logging and enable Keep saving file log.</value></data>
+  <data name="HelpClearTitle" xml:space="preserve"><value>Does the trash button delete saved logs?</value></data>
+  <data name="HelpClearBody" xml:space="preserve"><value>It clears on-screen history and search results. Files, active logging and event counts are preserved.</value></data>
+  <data name="HelpSwitchModeTitle" xml:space="preserve"><value>Why did switching Terminal / HEX clear my logs?</value></data>
+  <data name="HelpSwitchModeBody" xml:space="preserve"><value>Switching clears displayed history and search results. Use Export logs… before switching to keep them. File logging continues.</value></data>
+  <data name="HelpStatisticsTitle" xml:space="preserve"><value>Does disconnecting reset event counts?</value></data>
+  <data name="HelpStatisticsBody" xml:space="preserve"><value>Counts survive reconnects. Intervals across gaps are excluded. Reset statistics or closing the app clears counts for all ports.</value></data>
+  <data name="HelpReconnectTitle" xml:space="preserve"><value>When does automatic reconnect run?</value></data>
+  <data name="HelpReconnectBody" xml:space="preserve"><value>Enable Retry on connection loss to retry the same COM port after a connection fault. Disconnect and Cancel Reconnect stop retries.</value></data>
+  <data name="HelpResumeSequenceTitle" xml:space="preserve"><value>What resumes after an automatic reconnect?</value></data>
+  <data name="HelpResumeSequenceBody" xml:space="preserve"><value>A sequence run from the app resumes. Retrying a failed step can send a command twice. Restart the bridge manually.</value></data>
+  <data name="HelpOldLogsTitle" xml:space="preserve"><value>Why can’t I find older logs?</value></data>
+  <data name="HelpOldLogsBody" xml:space="preserve"><value>Search covers retained visible logs. Clear filters and click Refresh. Look for cleared or expired lines in a previously saved file.</value></data>
+  <data name="HelpLogPathTitle" xml:space="preserve"><value>Where are my log files?</value></data>
+  <data name="HelpLogPathBody" xml:space="preserve"><value>Check Log → Save dir or choose Open folder. The default is %LOCALAPPDATA%\SerialMonitor\logs.</value></data>
+  <data name="HelpCannotRunTitle" xml:space="preserve"><value>Why won’t a sequence run?</value></data>
+  <data name="HelpCannotRunBody" xml:space="preserve"><value>Connect a port and enable at least one step. Finish any bridge, auto read or external control operation and leave the simulator view.</value></data>
+  <data name="HelpResetTitle" xml:space="preserve"><value>Does resetting the profile remove quick commands?</value></data>
+  <data name="HelpResetBody" xml:space="preserve"><value>Disconnect → Profile → Reset → Back up and reset. Quick commands, rules and sequences revert to defaults. Autosave pauses. Choose Save to confirm.</value></data>
+  <data name="HelpRestoreTitle" xml:space="preserve"><value>How do I restore saved settings?</value></data>
+  <data name="HelpRestoreBody" xml:space="preserve"><value>Disconnect and choose Profile → Load to reopen the last saved version. Closing without saving after a reset keeps that version.</value></data>
+  <data name="HelpBackupTitle" xml:space="preserve"><value>How do I restore unsaved edits from a profile backup?</value></data>
+  <data name="HelpBackupBody" xml:space="preserve"><value>Close all app windows. In %LOCALAPPDATA%\SerialMonitor\profiles, rename the current default.json for safekeeping. Copy the desired default.json.before-reset-*.json as default.json and reopen the app.</value></data>
   <data name="FooterCopyStatusMenuItem.Text" xml:space="preserve">
     <value>Copy status</value>
     <comment>Footer context-menu command.</comment>

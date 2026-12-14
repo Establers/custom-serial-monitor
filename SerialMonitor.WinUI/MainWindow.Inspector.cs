@@ -3,11 +3,29 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using SerialMonitor.WinUI.Infrastructure;
+using SerialMonitor.WinUI.ViewModels;
 
 namespace SerialMonitor.WinUI;
 
 public sealed partial class MainWindow
 {
+    private void HelpView_Navigate(HelpTab target)
+    {
+        InspectorTabView.SelectedItem = target switch
+        {
+            HelpTab.Events => EventsTabViewItem,
+            HelpTab.Protocol => ProtocolTabViewItem,
+            HelpTab.Search => SearchTabViewItem,
+            HelpTab.Sequences => SequencesTabViewItem,
+            HelpTab.Rules => RulesTabViewItem,
+            HelpTab.Bridge => BridgeTabViewItem,
+            HelpTab.Log => LogTabViewItem,
+            HelpTab.Settings => SettingsTabViewItem,
+            HelpTab.Plugin => PluginTabViewItem,
+            _ => throw new ArgumentOutOfRangeException(nameof(target))
+        };
+    }
+
     // The inspector can be narrow even when the window is maximized.
     private void InspectorToolbar_SizeChanged(object sender, SizeChangedEventArgs args)
     {

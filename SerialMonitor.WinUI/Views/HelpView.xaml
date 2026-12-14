@@ -1,0 +1,121 @@
+<UserControl
+    x:Class="SerialMonitor.WinUI.Views.HelpView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:infra="using:SerialMonitor.WinUI.Infrastructure"
+    Loaded="HelpView_Loaded">
+    <UserControl.Resources>
+        <Style x:Key="HelpExpander" TargetType="Expander" BasedOn="{StaticResource CompactExpanderStyle}">
+            <Setter Property="infra:ExpanderHeaderLayout.Padding" Value="8,0" />
+            <Setter Property="infra:ExpanderHeaderLayout.ChevronButtonSize" Value="16" />
+            <Setter Property="Padding" Value="8,4" />
+        </Style>
+        <Style x:Key="HelpText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{ThemeResource HelpBodyTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="IsTextSelectionEnabled" Value="True" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="HelpLabel" TargetType="TextBlock" BasedOn="{StaticResource HelpText}">
+            <Setter Property="Foreground" Value="{ThemeResource HelpTitleBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="HelpLink" TargetType="Button" BasedOn="{StaticResource CompactActionButtonStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource HelpTitleBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <DataTemplate x:Key="TopicTemplate">
+            <Border Padding="0,5" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="6" RowSpacing="2">
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource HelpText}" FontWeight="SemiBold" />
+                    <Button Grid.Column="1" Style="{StaticResource HelpLink}" Content="{Binding Link}" Click="OpenTab_Click"
+                            Visibility="{Binding Link, Converter={StaticResource NonEmptyTextVisibility}}" />
+                    <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Body}" Style="{StaticResource HelpText}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+        <Style x:Key="KeyRow" TargetType="Grid">
+            <Setter Property="Padding" Value="0,4" />
+            <Setter Property="ColumnSpacing" Value="8" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Padding="4" RowDefinitions="Auto,*" RowSpacing="4">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+            <TextBox x:Name="Query" x:Uid="HelpSearch" Style="{StaticResource CompactTextBoxStyle}"
+                     TextChanged="Query_TextChanged" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
+            <Button x:Uid="StaticUi234" Grid.Column="1" Style="{StaticResource CompactActionButtonStyle}"
+                    Command="{Binding CopyHelpCommand}" />
+        </Grid>
+        <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
+                      HorizontalContentAlignment="Stretch">
+            <StackPanel Spacing="4" Padding="0,0,8,4">
+                <TextBlock x:Name="Empty" x:Uid="HelpNoResults" Margin="8" Visibility="Collapsed"
+                           Style="{StaticResource HelpText}" AutomationProperties.LiveSetting="Polite" />
+                <Expander x:Name="Start" Style="{StaticResource HelpExpander}" IsExpanded="True">
+                    <ItemsControl x:Name="Steps" IsTabStop="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnDefinitions="18,*" ColumnSpacing="4" Padding="0,3">
+                                    <TextBlock Text="{Binding Title}" Style="{StaticResource HelpLabel}" VerticalAlignment="Top" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Body}" Style="{StaticResource HelpText}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Expander>
+                <Expander x:Name="Features" Style="{StaticResource HelpExpander}">
+                    <ItemsControl x:Name="Tabs" IsTabStop="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnDefinitions="106,*" Style="{StaticResource KeyRow}">
+                                    <TextBlock Text="{Binding Title}" Style="{StaticResource HelpLabel}"
+                                               Visibility="{Binding Title, Converter={StaticResource NonEmptyTextVisibility}}" />
+                                    <Button Content="{Binding Link}" Click="OpenTab_Click" Style="{StaticResource HelpLink}"
+                                            Visibility="{Binding Link, Converter={StaticResource NonEmptyTextVisibility}}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Body}" Style="{StaticResource HelpText}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Expander>
+                <Expander x:Name="Tasks" Style="{StaticResource HelpExpander}">
+                    <ItemsControl x:Name="Actions" ItemTemplate="{StaticResource TopicTemplate}" IsTabStop="False" />
+                </Expander>
+                <Expander x:Name="Shortcuts" Style="{StaticResource HelpExpander}">
+                    <StackPanel>
+                        <Grid Style="{StaticResource KeyRow}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" MinWidth="132" MaxWidth="212" />
+                                <ColumnDefinition Width="3*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Uid="HelpKeyColumn" Style="{StaticResource HelpText}" FontWeight="SemiBold" />
+                            <TextBlock x:Uid="HelpActionColumn" Grid.Column="1" Style="{StaticResource HelpText}" FontWeight="SemiBold" />
+                        </Grid>
+                        <ItemsControl x:Name="Keys" IsTabStop="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Style="{StaticResource KeyRow}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" MinWidth="132" MaxWidth="212" />
+                                            <ColumnDefinition Width="3*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Title}" Style="{StaticResource HelpLabel}" TextWrapping="WrapWholeWords" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Body}" Style="{StaticResource HelpText}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Expander>
+                <Expander x:Name="Questions" Style="{StaticResource HelpExpander}">
+                    <ItemsControl x:Name="Answers" ItemTemplate="{StaticResource TopicTemplate}" IsTabStop="False" />
+                </Expander>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

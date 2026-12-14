@@ -526,14 +526,8 @@
     <value>MOCK 전용: CRLF를 보내 줄바꿈 없이 남은 RX 줄을 끝냅니다.</value>
     <comment>English: MOCK only: send CRLF to finish the current no-newline partial RX line.</comment>
   </data>
-  <data name="StaticUi232.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>필수 단축키와 간단한 사용법을 확인합니다.</value>
-    <comment>Korean essential help text.</comment>
-  </data>
-  <data name="StaticUi234.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>도움말 복사</value>
-    <comment>English: Copy help text</comment>
-  </data>
+  <data name="StaticUi232.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>도움말과 단축키를 검색합니다.</value></data>
+  <data name="StaticUi234.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>도움말 전체 복사</value></data>
   <data name="StaticUi236.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>앱 버전, 작성자, GitHub 저장소를 확인합니다.</value>
     <comment>English: View the app version, author, and GitHub repository.</comment>
@@ -728,38 +722,129 @@
     <value>HEX 자동값: 8N1 기준 115200bps는 4ms, 9600bps는 6ms입니다. FTDI는 장치 관리자에서 Latency Timer를 2ms로 조정한 뒤 재연결하세요. 패킷이 나뉘면 HEX 타임아웃을 늘리세요. 드라이버가 16ms이면 더 긴 값이 필요할 수 있습니다.</value>
     <comment>Korean essential help text.</comment>
   </data>
-  <data name="HelpQuickStartTitle" xml:space="preserve">
-    <value>빠른 시작</value>
-    <comment>Korean essential help text.</comment>
-  </data>
-  <data name="HelpQuickStartBody" xml:space="preserve">
-    <value>포트와 Baud를 선택하고 연결을 누르세요.&#x0A;문자는 Terminal, 바이트는 HEX 모드에서 전송합니다.&#x0A;파일은 로그 저장 시작으로, 설정은 Settings의 저장으로 보관하세요.</value>
-    <comment>Korean essential help text.</comment>
-  </data>
-  <data name="HelpCreateEventsTitle" xml:space="preserve">
-    <value>이벤트</value>
-    <comment>Korean essential help text.</comment>
-  </data>
-  <data name="HelpCreateEventsBody" xml:space="preserve">
-    <value>Rules에서 룰 추가를 누르고 이름과 키워드를 입력하세요.&#x0A;사용과 이벤트를 켜고 저장하면 새 로그부터 집계합니다.&#x0A;Events에서 발생 횟수와 간격을, Search에서 원문을 확인하세요.</value>
-    <comment>Korean essential help text.</comment>
-  </data>
-  <data name="HelpCommandSequencesTitle" xml:space="preserve">
-    <value>명령 시퀀스</value>
-    <comment>Korean essential help text.</comment>
-  </data>
-  <data name="HelpCommandSequencesBody" xml:space="preserve">
-    <value>Sequences에서 시퀀스 관리 → 시퀀스 추가를 선택하세요.&#x0A;+ 단계에서 TX 또는 RX 확인을 추가하고 실행을 누르세요.</value>
-    <comment>Korean essential help text.</comment>
-  </data>
-  <data name="HelpShortcutsTitle" xml:space="preserve">
-    <value>단축키</value>
-    <comment>Korean essential help text.</comment>
-  </data>
-  <data name="HelpShortcutsBody" xml:space="preserve">
-    <value>Ctrl+F  검색&#x0A;F3 / Shift+F3  다음 / 이전 검색 결과&#x0A;Ctrl+G  시간·줄 번호·비율로 이동&#x0A;Ctrl+Tab / Ctrl+Shift+Tab  다음 / 이전 탭</value>
-    <comment>Korean essential help text.</comment>
-  </data>
+  <data name="HelpSearch.PlaceholderText" xml:space="preserve"><value>도움말 검색  예) ERROR, 로그 저장</value></data>
+  <data name="HelpSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>도움말 검색</value></data>
+  <data name="HelpNoResults.Text" xml:space="preserve"><value>일치하는 도움말이 없습니다. 짧은 단어나 탭 이름으로 검색해 보세요.</value></data>
+  <data name="HelpKeyColumn.Text" xml:space="preserve"><value>단축키</value></data>
+  <data name="HelpActionColumn.Text" xml:space="preserve"><value>동작</value></data>
+  <data name="HelpQuickStartTitle" xml:space="preserve"><value>빠른 시작</value></data>
+  <data name="HelpStart1" xml:space="preserve"><value>문자는 Terminal, 바이트는 HEX를 고르세요.</value></data>
+  <data name="HelpStart2" xml:space="preserve"><value>COM 포트와 Baud를 장치에 맞추세요.</value></data>
+  <data name="HelpStart3" xml:space="preserve"><value>연결을 누르면 수신 로그가 표시됩니다.</value></data>
+  <data name="HelpStart4" xml:space="preserve"><value>하단 TX에 명령 입력 → Enter로 전송하세요.</value></data>
+  <data name="HelpStart5" xml:space="preserve"><value>파일로 남기려면 로그 저장 시작을 누르세요.</value></data>
+  <data name="HelpFeaturesTitle" xml:space="preserve"><value>주요 기능</value></data>
+  <data name="HelpFeatureTerminal" xml:space="preserve"><value>모드를 바꾸면 표시와 TX 입력이 함께 바뀌고 화면 기록은 지워집니다.</value></data>
+  <data name="HelpFeatureEvents" xml:space="preserve"><value>포트·룰별 이벤트 횟수와 최소·평균·최대 간격을 확인하세요.</value></data>
+  <data name="HelpFeatureProtocol" xml:space="preserve"><value>Modbus RTU와 BACnet MS/TP 패킷을 분석하세요. Modbus는 장치 시험과 시뮬레이션도 가능합니다.</value></data>
+  <data name="HelpFeatureSearch" xml:space="preserve"><value>Ctrl+F → 검색어 입력 → Enter. 결과를 더블클릭하면 원문으로 이동합니다.</value></data>
+  <data name="HelpFeatureSequences" xml:space="preserve"><value>명령과 대기 시간을 단계별로 등록하세요. 실행 결과에서 회차별 응답을 확인합니다.</value></data>
+  <data name="HelpFeatureRules" xml:space="preserve"><value>룰 추가 → 모드와 키워드 지정 → 사용과 원하는 기능 선택 → 저장</value></data>
+  <data name="HelpFeatureBridge" xml:space="preserve"><value>장치 연결 → 가상 포트 쌍의 한쪽 선택 → 브리지 시작. 외부 앱에서 반대쪽 포트를 여세요.</value></data>
+  <data name="HelpFeatureLog" xml:space="preserve"><value>저장 위치와 파일명을 지정하고 파일 크기에 따라 나눠 저장할 수 있습니다.</value></data>
+  <data name="HelpFeatureSettings" xml:space="preserve"><value>통신 조건과 화면 설정을 바꾸고 프로필 → 저장으로 보관하세요.</value></data>
+  <data name="HelpFeaturePlugin" xml:space="preserve"><value>빠른 시작에서 AI 도구를 고르세요. 연결 상태와 외부 제어에서 CLI·AI 권한을 확인합니다.</value></data>
+  <data name="HelpTasksTitle" xml:space="preserve"><value>자주 사용하는 작업</value></data>
+  <data name="HelpSendHexTitle" xml:space="preserve"><value>HEX 데이터 전송하기</value></data>
+  <data name="HelpSendHexBody" xml:space="preserve"><value>상단 HEX → TX에 바이트를 두 자리씩 입력(예: 41 42 0D) → Enter. 줄 끝은 추가되지 않습니다.</value></data>
+  <data name="HelpQuickCommandTitle" xml:space="preserve"><value>자주 쓰는 명령 저장하기</value></data>
+  <data name="HelpQuickCommandBody" xml:space="preserve"><value>빠른 명령 → + → 이름과 명령 입력 → 저장. 필요하면 단축키도 지정하세요.</value></data>
+  <data name="HelpConsoleTitle" xml:space="preserve"><value>터미널에 직접 입력하기</value></data>
+  <data name="HelpConsoleBody" xml:space="preserve"><value>Terminal → 콘솔 설정 메뉴 → 콘솔 입력. 키 입력이 바로 전송됩니다. 마치면 로그 보기로 돌아가세요.</value></data>
+  <data name="HelpHighlightTitle" xml:space="preserve"><value>특정 문자열이 있는 줄 강조하기</value></data>
+  <data name="HelpHighlightBody" xml:space="preserve"><value>룰 추가 → Terminal → 키워드 입력 → 사용·강조 선택 → 글자색 또는 배경색 지정 → 저장. 새 로그부터 적용됩니다.</value></data>
+  <data name="HelpCountTitle" xml:space="preserve"><value>ERROR 발생 횟수 집계하기</value></data>
+  <data name="HelpCountBody" xml:space="preserve"><value>룰 추가 → Terminal → 키워드에 ERROR 입력 → 사용·이벤트 선택 → 저장. Events에서 새로 발생한 횟수와 간격을 확인하세요.</value></data>
+  <data name="HelpNotifyTitle" xml:space="preserve"><value>특정 로그가 오면 알림 받기</value></data>
+  <data name="HelpNotifyBody" xml:space="preserve"><value>룰 추가 → 키워드 입력 → 사용 선택 → 알림에서 트레이·소리·팝업 선택 → 저장. 반복 알림은 알림 간격으로 조절하세요.</value></data>
+  <data name="HelpTriggerTitle" xml:space="preserve"><value>수신 로그로 시퀀스 실행하기</value></data>
+  <data name="HelpTriggerBody" xml:space="preserve"><value>시퀀스에서 단계를 하나 이상 켜세요. 룰 추가 → 키워드 입력 → 사용 선택 → RxOnly 또는 Both → RX 일치 시 실행할 시퀀스 선택 → 저장. 실행 중에는 새 요청을 건너뜁니다.</value></data>
+  <data name="HelpFilterTitle" xml:space="preserve"><value>일치하는 로그만 보기</value></data>
+  <data name="HelpFilterBody" xml:space="preserve"><value>룰 추가 → 키워드 입력 → 사용·필터 선택 → 저장. 상단 필터에서 룰 선택 → 적용. 보관 중인 로그에도 적용됩니다.</value></data>
+  <data name="HelpSendStepsTitle" xml:space="preserve"><value>여러 명령을 순서대로 전송하기</value></data>
+  <data name="HelpSendStepsBody" xml:space="preserve"><value>시퀀스 관리 → 시퀀스 추가… → 이름 입력 → 저장. 명령마다 + 단계 → TX → 전송할 내용·줄 끝 지정 → 저장. 마지막에 시퀀스 실행을 누르세요.</value></data>
+  <data name="HelpRepeatTitle" xml:space="preserve"><value>1초 간격으로 명령 반복하기</value></data>
+  <data name="HelpRepeatBody" xml:space="preserve"><value>TX 단계의 전송 후 대기에 1000 ms를 입력하세요. 상단에 반복 횟수(예: 5회)를 입력하고 시퀀스 실행을 누르세요.</value></data>
+  <data name="HelpWaitTitle" xml:space="preserve"><value>응답을 기다린 뒤 다음 명령 보내기</value></data>
+  <data name="HelpWaitBody" xml:space="preserve"><value>TX 사이에 + 단계 → RX 확인 → 기대 RX 패턴과 확인 시간 입력. 일치 후 지정 시간 대기 → 0 ms로 설정하면 일치 즉시 진행합니다. 미일치 시에도 제한 시간이 지나면 진행합니다.</value></data>
+  <data name="HelpReadTitle" xml:space="preserve"><value>Modbus 레지스터 한 번 읽기</value></data>
+  <data name="HelpReadBody" xml:space="preserve"><value>Modbus RTU · 장치 직접 시험 → 읽기 설정 → 장치 ID, 읽을 데이터(03 또는 04), 시작 주소(0부터), 개수 확인 → 현재 값 읽기</value></data>
+  <data name="HelpReadGroupsTitle" xml:space="preserve"><value>Modbus 읽기 그룹 사용하기</value></data>
+  <data name="HelpReadGroupsBody" xml:space="preserve"><value>읽기 그룹…에서 장치 ID와 주소 범위를 등록하세요. 선택 그룹 읽기는 한 번만, 자동 읽기는 포함한 모든 그룹을 차례로 읽습니다.</value></data>
+  <data name="HelpCompareTitle" xml:space="preserve"><value>패킷 두 개 비교하기</value></data>
+  <data name="HelpCompareBody" xml:space="preserve"><value>Modbus RTU · 통신 모니터링 또는 BACnet MS/TP · 패킷 분석 → 첫 패킷 선택 → HEX 기준 고정 → 두 번째 패킷 선택 → 비교·내보내기…</value></data>
+  <data name="HelpSaveLogTitle" xml:space="preserve"><value>로그 파일 저장하고 열기</value></data>
+  <data name="HelpSaveLogBody" xml:space="preserve"><value>저장 중지 상태에서 저장 폴더 확인 → 로그 저장 시작 → 로그 저장 중지 → 파일 열기 또는 폴더 열기</value></data>
+  <data name="HelpExportTitle" xml:space="preserve"><value>이미 받은 로그 내보내기</value></data>
+  <data name="HelpExportBody" xml:space="preserve"><value>로그 내보내기… → 저장 위치 선택. 누른 시점에 남아 있는 기록을 필터로 숨긴 줄까지 저장합니다.</value></data>
+  <data name="HelpAiTitle" xml:space="preserve"><value>AI로 연결 상태 확인하기</value></data>
+  <data name="HelpAiBody" xml:space="preserve"><value>빠른 시작에서 연동 후 연결 상태와 외부 제어에서 권한을 확인하세요. AI에 “전송 없이 현재 포트와 Baud를 알려줘”라고 요청하세요.</value></data>
+  <data name="HelpShortcutsTitle" xml:space="preserve"><value>키보드 단축키</value></data>
+  <data name="HelpKeySearchFocus" xml:space="preserve"><value>화면 로그 검색창으로 이동</value></data>
+  <data name="HelpKeySearchSubmitNext" xml:space="preserve"><value>로그 검색창에서 첫 결과 / 마지막 결과로 이동</value></data>
+  <data name="HelpKeySearchNext" xml:space="preserve"><value>다음 검색 결과로 이동</value></data>
+  <data name="HelpKeySearchPrevious" xml:space="preserve"><value>이전 검색 결과로 이동</value></data>
+  <data name="HelpKeySearchCase" xml:space="preserve"><value>로그 검색 · 대소문자 구분</value></data>
+  <data name="HelpKeySearchWord" xml:space="preserve"><value>로그 검색 · 단어 전체 일치</value></data>
+  <data name="HelpKeySearchRegex" xml:space="preserve"><value>로그 검색 · 정규식 사용</value></data>
+  <data name="HelpKeySearchCancel" xml:space="preserve"><value>로그 검색 → 터미널 복귀</value></data>
+  <data name="HelpKeyListActivate" xml:space="preserve"><value>Search 선택 결과로 이동</value></data>
+  <data name="HelpKeyGoTo" xml:space="preserve"><value>시간 이동 → 시각 지정 → 이동 또는 이전 위치</value></data>
+  <data name="HelpKeyFocusNext" xml:space="preserve"><value>시간 이동에서 초 입력 후 이동 버튼 선택</value></data>
+  <data name="HelpKeyMarker" xml:space="preserve"><value>로그에 빠른 마커 추가 (입력창 밖에서)</value></data>
+  <data name="HelpKeyAutoScroll" xml:space="preserve"><value>로그 보기에서 자동 스크롤 켜기·끄기</value></data>
+  <data name="HelpKeyCopy" xml:space="preserve"><value>선택한 로그 복사. 콘솔 입력에서 선택 없이 Ctrl+C를 누르면 장치로 전송됩니다.</value></data>
+  <data name="HelpKeyPaste" xml:space="preserve"><value>입력창에 붙여넣기. 콘솔 입력에서는 붙여넣은 내용이 바로 전송됩니다.</value></data>
+  <data name="HelpKeyPage" xml:space="preserve"><value>터미널 로그를 한 화면씩 위 / 아래로 이동</value></data>
+  <data name="HelpKeyCommandSubmit" xml:space="preserve"><value>TX 명령 또는 명령 기록에서 선택한 항목 전송</value></data>
+  <data name="HelpKeyHistoryPrevious" xml:space="preserve"><value>TX·로그 검색창에서 이전 / 다음 기록 불러오기</value></data>
+  <data name="HelpKeyConsoleEnter" xml:space="preserve"><value>콘솔 입력에서 설정한 줄 끝 / 삭제 문자 전송</value></data>
+  <data name="HelpKeyNextTab" xml:space="preserve"><value>다음 탭으로 이동</value></data>
+  <data name="HelpKeyPreviousTab" xml:space="preserve"><value>이전 탭으로 이동</value></data>
+  <data name="HelpKeyTextNavigation" xml:space="preserve"><value>Protocol 패킷 목록에서 탐색하면 자동 스크롤이 꺼집니다.</value></data>
+  <data name="HelpKeyApply" xml:space="preserve"><value>HEX 타임아웃 또는 Protocol 필터 입력값 적용</value></data>
+  <data name="HelpKeyEditorConfirm" xml:space="preserve"><value>포트 이름 적용 / 취소. 패널 손잡이에서 위치 메뉴 열기 / 드래그 취소</value></data>
+  <data name="HelpKeyCustomTitle" xml:space="preserve"><value>사용자 지정</value></data>
+  <data name="HelpKeyCustomBody" xml:space="preserve"><value>빠른 명령에 단일 키, Ctrl+숫자, Alt+문자·숫자 중 빈 키를 지정하세요. Esc로 지정 취소.</value></data>
+  <data name="HelpQuestionsTitle" xml:space="preserve"><value>자주 묻는 질문 및 문제 해결</value></data>
+  <data name="HelpMissingPortTitle" xml:space="preserve"><value>COM 포트가 보이지 않아요.</value></data>
+  <data name="HelpMissingPortBody" xml:space="preserve"><value>USB 연결과 장치 관리자의 포트 번호를 확인하세요. 상단 포트 목록을 다시 열면 새로고침됩니다.</value></data>
+  <data name="HelpConnectTitle" xml:space="preserve"><value>포트에 연결할 수 없어요.</value></data>
+  <data name="HelpConnectBody" xml:space="preserve"><value>연결 실패 창에 표시된 프로그램에서 포트를 닫으세요. 포트와 Baud를 다시 확인하고 연결을 누르세요.</value></data>
+  <data name="HelpNoRxTitle" xml:space="preserve"><value>연결했는데 데이터가 안 보여요.</value></data>
+  <data name="HelpNoRxBody" xml:space="preserve"><value>일시정지 중이면 화면 재개를 누르세요. 필터 → 전체 로그 → 적용 후 장치가 요청 없이도 데이터를 보내는지 확인하세요.</value></data>
+  <data name="HelpEncodingTitle" xml:space="preserve"><value>수신 문자가 깨져 보여요.</value></data>
+  <data name="HelpEncodingBody" xml:space="preserve"><value>장치와 Baud·데이터 비트·패리티·정지 비트를 맞추세요. Terminal에서는 인코딩도 확인하세요.</value></data>
+  <data name="HelpNoReplyTitle" xml:space="preserve"><value>명령을 전송해도 응답이 없어요.</value></data>
+  <data name="HelpNoReplyBody" xml:space="preserve"><value>장치가 요구하는 모드와 명령 형식을 확인하세요. Terminal은 줄 끝을 맞추고 HEX는 필요한 바이트를 모두 입력하세요.</value></data>
+  <data name="HelpEndingsTitle" xml:space="preserve"><value>CR, LF, CRLF는 무엇인가요?</value></data>
+  <data name="HelpEndingsBody" xml:space="preserve"><value>명령 뒤에 붙이는 줄 끝 문자입니다. CR은 0D, LF는 0A, CRLF는 0D 0A입니다. 필요 없으면 None을 고르세요.</value></data>
+  <data name="HelpSplitHexTitle" xml:space="preserve"><value>HEX 데이터가 나뉘어 표시돼요.</value></data>
+  <data name="HelpSplitHexBody" xml:space="preserve"><value>바이트 사이에 긴 공백이 있으면 줄이 나뉩니다. HEX 모드에서 HEX 타임아웃(ms)을 늘리고 적용을 누르세요. 여러 패킷이 합쳐지면 줄이세요.</value></data>
+  <data name="HelpPauseTitle" xml:space="preserve"><value>화면 일시정지(Pause)는 수신도 멈추나요?</value></data>
+  <data name="HelpPauseBody" xml:space="preserve"><value>수신과 이벤트 집계는 계속됩니다. 화면 재개 후에도 그동안의 로그는 표시되지 않습니다. 저장 중이라면 ‘일시정지 중에도 파일 저장’을 켜야 파일에 남습니다.</value></data>
+  <data name="HelpClearTitle" xml:space="preserve"><value>휴지통으로 화면을 지우면 파일도 삭제되나요?</value></data>
+  <data name="HelpClearBody" xml:space="preserve"><value>화면 기록과 검색 결과만 지웁니다. 저장된 파일과 이벤트 통계는 유지되고 진행 중인 파일 저장도 계속됩니다.</value></data>
+  <data name="HelpSwitchModeTitle" xml:space="preserve"><value>Terminal과 HEX를 바꾸니 로그가 사라졌어요.</value></data>
+  <data name="HelpSwitchModeBody" xml:space="preserve"><value>모드를 바꾸면 화면 기록과 검색 결과가 지워집니다. 필요한 내용은 전환 전에 로그 내보내기…로 저장하세요. 파일 저장은 계속됩니다.</value></data>
+  <data name="HelpStatisticsTitle" xml:space="preserve"><value>연결을 해제하면 이벤트 통계가 초기화되나요?</value></data>
+  <data name="HelpStatisticsBody" xml:space="preserve"><value>재연결해도 누적값은 유지되며 끊긴 구간은 간격 계산에서 제외합니다. 통계 초기화 또는 앱 종료 시 모든 포트의 집계가 지워집니다.</value></data>
+  <data name="HelpReconnectTitle" xml:space="preserve"><value>자동 재연결은 언제 동작하나요?</value></data>
+  <data name="HelpReconnectBody" xml:space="preserve"><value>‘연결이 끊기면 자동 재연결’을 켜면 통신 오류로 끊긴 같은 COM 포트에 재시도합니다. 수동 연결 해제나 재연결 취소 후에는 재시도하지 않습니다.</value></data>
+  <data name="HelpResumeSequenceTitle" xml:space="preserve"><value>자동 재연결 후 시퀀스와 브리지는 어떻게 되나요?</value></data>
+  <data name="HelpResumeSequenceBody" xml:space="preserve"><value>앱에서 실행한 시퀀스는 이어서 실행합니다. 실패한 단계는 재시도하므로 중복 전송될 수 있습니다. 브리지는 직접 다시 시작하세요.</value></data>
+  <data name="HelpOldLogsTitle" xml:space="preserve"><value>검색해도 이전 로그가 나오지 않아요.</value></data>
+  <data name="HelpOldLogsBody" xml:space="preserve"><value>검색 범위는 화면에 남은 로그입니다. 필터를 풀고 새로고침하세요. 보관 한도를 넘었거나 지운 로그는 저장해 둔 파일에서 찾으세요.</value></data>
+  <data name="HelpLogPathTitle" xml:space="preserve"><value>로그 파일은 어디에 저장되나요?</value></data>
+  <data name="HelpLogPathBody" xml:space="preserve"><value>Log → 저장 폴더를 확인하거나 폴더 열기를 누르세요. 기본 위치는 %LOCALAPPDATA%\SerialMonitor\logs입니다.</value></data>
+  <data name="HelpCannotRunTitle" xml:space="preserve"><value>시퀀스가 실행되지 않아요.</value></data>
+  <data name="HelpCannotRunBody" xml:space="preserve"><value>포트를 연결하고 사용할 단계를 하나 이상 체크하세요. 브리지·자동 읽기·외부 제어를 종료하고 장치 시뮬레이터가 선택돼 있다면 다른 보기로 바꾸세요.</value></data>
+  <data name="HelpResetTitle" xml:space="preserve"><value>프로필을 초기화하면 저장 명령도 사라지나요?</value></data>
+  <data name="HelpResetBody" xml:space="preserve"><value>연결 해제 → 프로필 → 초기화 → 백업 후 초기화. 빠른 명령·룰·시퀀스도 기본값으로 바뀝니다. 자동 저장은 멈추며 저장을 눌러야 확정됩니다.</value></data>
+  <data name="HelpRestoreTitle" xml:space="preserve"><value>기존 설정을 복구하려면 어떻게 하나요?</value></data>
+  <data name="HelpRestoreBody" xml:space="preserve"><value>연결을 해제하고 프로필 → 불러오기를 누르면 마지막 저장본을 엽니다. 초기화 후 저장 없이 종료해도 이전 저장본은 유지됩니다.</value></data>
+  <data name="HelpBackupTitle" xml:space="preserve"><value>초기화 직전의 프로필 백업은 어떻게 복구하나요?</value></data>
+  <data name="HelpBackupBody" xml:space="preserve"><value>미저장 변경도 백업됩니다. 앱을 모두 닫고 %LOCALAPPDATA%\SerialMonitor\profiles에서 기존 default.json의 이름을 바꾸세요. default.json.before-reset-*.json을 default.json으로 복사하고 앱을 여세요.</value></data>
   <data name="FooterCopyStatusMenuItem.Text" xml:space="preserve">
     <value>상태 복사</value>
     <comment>English: Copy status</comment>
