@@ -173,8 +173,9 @@ Windows에서 Debug·Release 빌드와 테스트를 통과하면 설치 파일, 
 | 공개 전 검토 | 새 태그 `vX.Y.Z` | 끔 | **Releases**에 초안 생성. 검토 후 초안에서 **Publish release** 선택 |
 | 즉시 공개 | 새 태그 `vX.Y.Z` | 켬 | 최신 정식 릴리스로 공개 후 GitHub Pages의 업데이트 목록 갱신 |
 
-릴리스는 `main`에서 실행합니다. WinUI와 CLI 프로젝트, [설치 스크립트](installer/SerialMonitor.iss)의 버전을 맞추고
-`docs/release_notes_vX.Y.Z.md`를 같은 커밋에 포함하세요. 기존 태그와 초안은 덮어쓰지 않습니다.
+시험 빌드도 패키징 전에 WinUI와 CLI의 `Version`, [설치 스크립트](installer/SerialMonitor.iss)의 `MyAppVersion`이 모두 같은지 확인합니다.
+릴리스는 `main`에서 세 버전과 일치하는 태그 `vX.Y.Z`로 실행하고 `docs/release_notes_vX.Y.Z.md`를 같은 커밋에 포함하세요.
+저장소 루트에서 `pwsh -NoProfile -File scripts/test_release_version.ps1`로 검사 규칙을 로컬에서 테스트할 수 있습니다. 기존 태그와 초안은 덮어쓰지 않습니다.
 공개 전에 [설치 및 업그레이드 점검표](docs/installer_deployment.md#verification-checklist)를 확인하세요.
 공개 후 업데이트 목록 갱신만 실패하면 **Actions → Publish update manifest**를 다시 실행하세요.
 

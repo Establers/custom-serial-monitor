@@ -8,6 +8,7 @@ on:
       - 'scripts/build_installer.ps1'
       - 'scripts/publish_portable.ps1'
       - 'scripts/package_agent_*.ps1'
+      - 'scripts/check_release_version.ps1'
       - 'scripts/check_release_payload.ps1'
       - 'scripts/test_release_background_payload.ps1'
   workflow_dispatch:
@@ -41,7 +42,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     env:
-      # The version probe and publish steps run in different shells on the same runner.
+      # Keep version checks and publishing independent of the shared MSBuild server.
       DOTNET_CLI_USE_MSBUILD_SERVER: '0'
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
@@ -52,21 +53,13 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
-      - name: Check requested release against the project
-        if: github.event_name == 'workflow_dispatch'
-        shell: bash
+      - name: Check release versions before packaging
+        shell: pwsh
         env:
           TAG: ${{ inputs.release_tag }}
           PUBLISH: ${{ inputs.publish }}
         run: |
-          set -euo pipefail
-          if [[ -z "$TAG" && "$PUBLISH" == false ]]; then exit 0; fi
-          version=$(dotnet msbuild SerialMonitor.WinUI/SerialMonitor.WinUI.csproj -getProperty:Version -p:Configuration=Release | tr -d '\r')
-          if [[ "$GITHUB_REF" != refs/heads/main || ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$TAG" != "v$version" ]]; then
-            echo "::error::Releases require main and the exact project tag v$version."
-            exit 1
-          fi
-          test -s "docs/release_notes_$TAG.md" || { echo "::error::Missing release notes for $TAG"; exit 1; }
+          ./scripts/check_release_version.ps1 -Tag $env:TAG -Ref $env:GITHUB_REF -Publish:($env:PUBLISH -eq 'true')
       - name: Ensure Inno Setup is available
         shell: pwsh
         run: |

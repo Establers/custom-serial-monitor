@@ -6,10 +6,6 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $payloadRoot = [IO.Path]::GetFullPath($PortableDirectory)
 
 function Read-Json([string]$Path) { return [IO.File]::ReadAllText($Path) | ConvertFrom-Json }
-function Get-ProjectVersion([string]$Relative) {
-    $project = [xml][IO.File]::ReadAllText((Join-Path $repoRoot $Relative))
-    return [version]([string]$project.Project.PropertyGroup.Version | Where-Object { $_ })
-}
 function Assert-SameFile([string]$Relative, [string]$PayloadRelative = '') {
     $source = Join-Path $repoRoot $Relative
     if (-not $PayloadRelative) {
@@ -26,13 +22,7 @@ function Assert-SameFile([string]$Relative, [string]$PayloadRelative = '') {
     }
 }
 
-$appVersion = Get-ProjectVersion 'SerialMonitor.WinUI\SerialMonitor.WinUI.csproj'
-$cliVersion = Get-ProjectVersion 'SerialMonitor.Cli\SerialMonitor.Cli.csproj'
-$installerText = [IO.File]::ReadAllText((Join-Path $repoRoot 'installer\SerialMonitor.iss'))
-$installerVersion = [regex]::Match($installerText, '(?m)^#define MyAppVersion "([^"]+)"').Groups[1].Value
-if ($appVersion -ne $cliVersion -or $appVersion -ne [version]$installerVersion) {
-    throw 'GUI, CLI and installer source versions must match.'
-}
+$appVersion = & (Join-Path $PSScriptRoot 'check_release_version.ps1')
 
 # Check the browser entry point and background module even with -SkipPublish.
 # A missing module can stop terminal initialization despite current EXE versions.
@@ -70,7 +60,7 @@ $description = & $powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy
     -CliPath (Join-Path $payloadRoot 'tools\serialctl.exe') -Mode describe
 if ($LASTEXITCODE -ne 0) { throw 'The bundled plugin cannot negotiate with the bundled CLI.' }
 $metadata = ($description -join "`n") | ConvertFrom-Json
-if (-not $metadata.success -or [version](($metadata.data.cliVersion -split '[-+]')[0]) -ne $cliVersion) {
+if (-not $metadata.success -or [version](($metadata.data.cliVersion -split '[-+]')[0]) -ne $appVersion) {
     throw 'Bundled CLI discovery does not match the release version.'
 }
 $plugin = Read-Json (Join-Path $payloadRoot 'agent-plugin\plugins\serial-monitor\plugin.json')
