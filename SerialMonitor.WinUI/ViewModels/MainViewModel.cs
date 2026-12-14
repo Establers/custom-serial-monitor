@@ -8881,9 +8881,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         return true;
     }
 
-    public bool ReplaceSelectedCommandSequence(CommandSequence replacement)
+    internal bool ReplaceSelectedCommandSequence(CommandSequence target, CommandSequence replacement)
     {
-        if (!EnsureCanEditCommandSequences("Edit sequence"))
+        if (!EnsureCanEditCommandSequences("Edit sequence") || !ValidateSequenceTarget(target))
         {
             return false;
         }
@@ -8924,9 +8924,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         return true;
     }
 
-    public bool DeleteSelectedCommandSequence()
+    internal bool DeleteSelectedCommandSequence(CommandSequence target)
     {
-        if (!EnsureCanEditCommandSequences("Delete sequence"))
+        if (!EnsureCanEditCommandSequences("Delete sequence") || !ValidateSequenceTarget(target))
         {
             return false;
         }
@@ -8974,9 +8974,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         NotifyRuleEditorStateChanged();
     }
 
-    public bool AddCommandSequenceStep(CommandSequenceStep step)
+    internal bool AddCommandSequenceStep(CommandSequence target, CommandSequenceStep step)
     {
-        if (!EnsureCanEditCommandSequences("Add sequence step"))
+        if (!EnsureCanEditCommandSequences("Add sequence step") || !ValidateSequenceTarget(target))
         {
             return false;
         }
@@ -8999,9 +8999,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         return true;
     }
 
-    public bool ReplaceSelectedCommandSequenceStep(CommandSequenceStep replacement)
+    internal bool ReplaceSelectedCommandSequenceStep(CommandSequence target, CommandSequenceStep targetStep, CommandSequenceStep replacement)
     {
-        if (!EnsureCanEditCommandSequences("Edit sequence step"))
+        if (!EnsureCanEditCommandSequences("Edit sequence step") || !ValidateSequenceTarget(target, targetStep))
         {
             return false;
         }
@@ -9031,9 +9031,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         return true;
     }
 
-    public bool DeleteSelectedCommandSequenceStep()
+    internal bool DeleteSelectedCommandSequenceStep(CommandSequence target, CommandSequenceStep targetStep)
     {
-        if (!EnsureCanEditCommandSequences("Delete sequence step"))
+        if (!EnsureCanEditCommandSequences("Delete sequence step") || !ValidateSequenceTarget(target, targetStep))
         {
             return false;
         }

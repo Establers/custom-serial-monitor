@@ -5115,15 +5115,15 @@ public sealed partial class MainWindow : Window
 
     private async void EditCommandSequence_Click(object sender, RoutedEventArgs args)
     {
-        if (_viewModel.SelectedCommandSequence is null)
+        if (_viewModel.SelectedCommandSequence is not { } target)
         {
             return;
         }
 
-        var sequence = await ShowCommandSequenceDialogAsync("Edit sequence", CloneCommandSequence(_viewModel.SelectedCommandSequence));
+        var sequence = await ShowCommandSequenceDialogAsync("Edit sequence", CloneCommandSequence(target));
         if (sequence is not null)
         {
-            _viewModel.ReplaceSelectedCommandSequence(sequence);
+            _viewModel.ReplaceSelectedCommandSequence(target, sequence);
         }
     }
 
@@ -5147,7 +5147,7 @@ public sealed partial class MainWindow : Window
 
     private async void DeleteCommandSequence_Click(object sender, RoutedEventArgs args)
     {
-        if (_viewModel.SelectedCommandSequence is null)
+        if (_viewModel.SelectedCommandSequence is not { } target)
         {
             return;
         }
@@ -5157,9 +5157,9 @@ public sealed partial class MainWindow : Window
                 UiText.Format(
                     "DeleteSequenceConfirmation",
                     "Delete sequence '{0}'?",
-                    _viewModel.SelectedCommandSequence.Name)))
+                    target.Name)))
         {
-            _viewModel.DeleteSelectedCommandSequence();
+            _viewModel.DeleteSelectedCommandSequence(target);
         }
     }
 
@@ -5171,34 +5171,35 @@ public sealed partial class MainWindow : Window
 
     private async Task AddCommandSequenceStepAsync(CommandSequenceStepKind kind)
     {
+        if (_viewModel.SelectedCommandSequence is not { } target) return;
         var source = new CommandSequenceStep { Kind = kind, DelayAfterMs = kind == CommandSequenceStepKind.RxCheck ? 1000 : 300 };
         var dialog = new SerialMonitor.WinUI.Views.SequenceStepDialog(source,
             _viewModel.GetSequenceStepInputMode(), _viewModel.SelectedTxSendMode) { XamlRoot = Root.XamlRoot };
         if (await ShowWindowDialogAsync(dialog) == ContentDialogResult.Primary && dialog.Result is { } step)
-            _viewModel.AddCommandSequenceStep(step);
+            _viewModel.AddCommandSequenceStep(target, step);
     }
 
     private async Task EditSelectedCommandSequenceStepAsync()
     {
-        if (!_viewModel.CanEditSelectedCommandSequenceStep || _viewModel.SelectedCommandSequenceStep is null)
+        if (!_viewModel.CanEditSelectedCommandSequenceStep || _viewModel.SelectedCommandSequence is not { } target ||
+            _viewModel.SelectedCommandSequenceStep is not { } targetStep)
         {
             return;
         }
 
-        var step = await ShowCommandSequenceStepDialogAsync("Edit sequence step", CloneCommandSequenceStep(_viewModel.SelectedCommandSequenceStep));
+        var step = await ShowCommandSequenceStepDialogAsync("Edit sequence step", CloneCommandSequenceStep(targetStep));
         if (step is not null)
         {
-            _viewModel.ReplaceSelectedCommandSequenceStep(step);
+            _viewModel.ReplaceSelectedCommandSequenceStep(target, targetStep, step);
         }
     }
 
     private async void EditCommandSequenceStepRow_Click(object sender, RoutedEventArgs args)
     {
-        if (sender is FrameworkElement { DataContext: CommandSequenceStep step })
-        {
-            _viewModel.SelectedCommandSequenceStep = step;
-            CommandSequenceStepListView.SelectedItem = step;
-        }
+        if (sender is not FrameworkElement { DataContext: CommandSequenceStep step } ||
+            _viewModel.SelectedCommandSequence?.Steps.Contains(step) != true) return;
+        _viewModel.SelectedCommandSequenceStep = step;
+        CommandSequenceStepListView.SelectedItem = step;
 
         await EditSelectedCommandSequenceStepAsync();
     }
@@ -5266,7 +5267,8 @@ public sealed partial class MainWindow : Window
 
     private async void DeleteCommandSequenceStep_Click(object sender, RoutedEventArgs args)
     {
-        if (_viewModel.SelectedCommandSequenceStep is null)
+        if (!_viewModel.CanEditSelectedCommandSequenceStep || _viewModel.SelectedCommandSequence is not { } target ||
+            _viewModel.SelectedCommandSequenceStep is not { } targetStep)
         {
             return;
         }
@@ -5276,19 +5278,18 @@ public sealed partial class MainWindow : Window
                 UiText.Format(
                     "DeleteSequenceStepConfirmation",
                     "Delete sequence step '{0}'?",
-                    _viewModel.SelectedCommandSequenceStep.DisplayName)))
+                    targetStep.DisplayName)))
         {
-            _viewModel.DeleteSelectedCommandSequenceStep();
+            _viewModel.DeleteSelectedCommandSequenceStep(target, targetStep);
         }
     }
 
     private void DeleteCommandSequenceStepRow_Click(object sender, RoutedEventArgs args)
     {
-        if (sender is FrameworkElement { DataContext: CommandSequenceStep step })
-        {
-            _viewModel.SelectedCommandSequenceStep = step;
-            CommandSequenceStepListView.SelectedItem = step;
-        }
+        if (sender is not FrameworkElement { DataContext: CommandSequenceStep step } ||
+            _viewModel.SelectedCommandSequence?.Steps.Contains(step) != true) return;
+        _viewModel.SelectedCommandSequenceStep = step;
+        CommandSequenceStepListView.SelectedItem = step;
 
         DeleteCommandSequenceStep_Click(sender, args);
     }

@@ -1748,4 +1748,5 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ModbusReviewLoading" xml:space="preserve"><value>Checking retained responses…</value></data>
   <data name="ModbusReviewNoChanges" xml:space="preserve"><value>No observed changes. Two complete samples of a defined bit are required.</value></data>
   <data name="ModbusReviewChangeHelp" xml:space="preserve"><value>Latest 100 observations through the selected response, newest first.</value></data>
+  <data name="SequenceTargetChanged" xml:space="preserve"><value>The sequence or step changed. Nothing was applied. Select the target again.</value></data>
 </root>

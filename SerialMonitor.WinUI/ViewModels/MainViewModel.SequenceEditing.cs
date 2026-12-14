@@ -7,6 +7,21 @@ namespace SerialMonitor.WinUI.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    private bool ValidateSequenceTarget(CommandSequence sequence, CommandSequenceStep? step = null)
+    {
+        if (IsCurrentSequenceTarget(CommandSequences, SelectedCommandSequence, SelectedCommandSequenceStep, sequence, step))
+            return true;
+
+        RecordSequenceError(UiText.Get("SequenceTargetChanged",
+            "The sequence or step changed. Nothing was applied. Select the target again."));
+        return false;
+    }
+
+    internal static bool IsCurrentSequenceTarget(ICollection<CommandSequence> sequences,
+        CommandSequence? selected, CommandSequenceStep? selectedStep, CommandSequence sequence, CommandSequenceStep? step) =>
+        ReferenceEquals(selected, sequence) && sequences.Contains(sequence) &&
+        (step is null || (ReferenceEquals(selectedStep, step) && sequence.Steps.Contains(step)));
+
     public TxSendMode GetSequenceStepInputMode(CommandSequenceStep? before = null)
     {
         var mode = SelectedTxSendMode;
