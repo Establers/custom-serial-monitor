@@ -57,8 +57,25 @@
     return result;
   }
 
+  // Printable ASCII with default attributes. Do not retain slices of a large
+  // transport chunk or allocate the three full cell planes just to pack them.
+  function packAscii(text, cols) {
+    const bytes = new Uint8Array(text.length + 3);
+    bytes[0] = 2;
+    bytes[1] = cols;
+    bytes[2] = cols >>> 8;
+    for (let i = 0; i < text.length; i++) bytes[i + 3] = text.charCodeAt(i);
+    return bytes;
+  }
+
   function unpack(bytes) {
     if (bytes[0] === 0) return new Uint32Array(bytes.slice(1).buffer);
+    if (bytes[0] === 2) {
+      const width = bytes[1] | (bytes[2] << 8);
+      const data = new Uint32Array(width * 3);
+      for (let i = 0; i < width; i++) data[i * 3] = 0x400000 | (bytes[i + 3] ?? 0);
+      return data;
+    }
     let offset = 1;
     function uint() {
       let result = 0, shift = 0, byte;
@@ -154,15 +171,49 @@
       } }
     });
 
-    function archive(line) {
+    function archivedRow(length, packed) {
       const result = Object.create(compactPrototype);
+      result.isWrapped = false;
+      result._combinedCells = null;
+      result._extendedCells = null;
+      result.length = length;
+      result._denseCells = null;
+      result._packedCells = packed;
+      return result;
+    }
+
+    function archive(line) {
+      const result = archivedRow(line.length, pack(line._data));
       result.isWrapped = line.isWrapped;
       result._combinedCells = Object.keys(line._combined).length ? line._combined : null;
       result._extendedCells = Object.keys(line._extendedAttrs).length ? line._extendedAttrs : null;
-      result.length = line.length;
-      result._denseCells = null;
-      result._packedCells = pack(line._data);
       return result;
+    }
+
+    // Only insert history behind a fresh bottom cursor. The caller leaves
+    // at least one screen for a normal write, including its scroll/paint events.
+    function appendHistory(rows) {
+      const { _bufferService: service, _inputHandler: input } = terminal._core;
+      const buffer = buffers.normal;
+      const lines = buffer.lines;
+      const last = lines.length - 1;
+      if (disposed || failed || !rows.length || service.buffer !== buffer || service.isUserScrolling ||
+          input?._parser?.currentState !== 0 || input._curAttrData?.fg !== 0 || input._curAttrData?.bg !== 0 ||
+          buffer.ydisp !== buffer.ybase || buffer.ybase + buffer.y !== last ||
+          buffer.x !== 0 || buffer.y !== terminal.rows - 1 || buffer.scrollTop !== 0 ||
+          buffer.scrollBottom !== buffer.y || lines.length + rows.length > lines.maxLength) return false;
+      const cursor = lines.get(last);
+      if (cursor.isWrapped || cursor.getTrimmedLength() !== 0) return false;
+      for (let index = 0; index < rows.length; index++) {
+        const line = archivedRow(terminal.cols, rows[index].packed);
+        line.isWrapped = rows[index].wrapped;
+        if (index === 0) lines.set(last, line);
+        else lines.push(line);
+      }
+      lines.push(cursor);
+      buffer.ybase += rows.length;
+      buffer.ydisp = buffer.ybase;
+      return true;
     }
 
     function track(lines) {
@@ -216,6 +267,7 @@
     const resizeSubscription = terminal.onResize(() => { scanned = 0; compact(); });
     return {
       compact,
+      appendHistory,
       dispose() {
         disposed = true;
         if (timer !== null) clearTimeout(timer);
@@ -232,6 +284,6 @@
     };
   }
 
-  root.SerialMonitorCompactScrollback = { install, pack, unpack };
+  root.SerialMonitorCompactScrollback = { install, pack, packAscii, unpack };
   if (typeof module === 'object') module.exports = root.SerialMonitorCompactScrollback;
 })(globalThis);

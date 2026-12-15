@@ -22,6 +22,33 @@ const { chromium } = require('playwright');
     });
     await page.goto(pathToFileURL(path.resolve(__dirname, '../SerialMonitor.WinUI/Assets/xterm/index.html')).href);
     await page.waitForSelector('.xterm-screen');
+    await page.evaluate(async () => {
+      // Exercise the actual replacement bridge, including the handoff to native
+      // parsing and the logical-to-physical row index after a soft wrap.
+      const send = (text, id) => new Promise((resolve, reject) => {
+        window.recoveryAcks.set(id, message => message.success ? resolve() : reject(Error(message.error)));
+        window.serialMonitorQueueReplaceChunk(text);
+        window.serialMonitorCommitReplaceLog(false, id);
+      });
+      const line = (id, text) => `\x1b]777;${id},${1700000000000 + id}\x07${text}\r\n`;
+      const block = first => Array.from({ length: 200 }, (_, i) => line(first + i, 'row ' + (first + i))).join('');
+      window.serialMonitorSetScrollback(1000);
+      window.serialMonitorBeginReplaceLog();
+      await send(block(1), 1);
+      const wrap = 'x'.repeat(terminal.cols + 3);
+      await send(line(201, wrap) + line(202, '한글') + block(203) + line(403, '🙂') + block(404), 2);
+      const lines = terminal._core._bufferService.buffers.normal.lines;
+      if (lines.get(200)._packedCells?.[0] !== 2) throw Error('Expected fast ASCII history');
+      for (const [id, row, text] of [[201, 200, wrap.slice(0, -3)], [202, 202, '한글'],
+        [302, 302, 'row 302'], [403, 403, '🙂'], [603, 603, 'row 603']]) {
+        const index = navigationRows.indexById(String(id));
+        if (index !== id - 1 || navigationRows.rowAt(index) !== row ||
+            navigationRawSource.at(index).timestamp !== 1700000000000 + id ||
+            lines.get(row).translateToString(true) !== text) throw Error('Incorrect restored row ' + id);
+      }
+      if (!lines.get(201).isWrapped || lines.get(201).translateToString(true) !== 'xxx')
+        throw Error('Incorrect wrapped continuation');
+    });
     await page.evaluate(() => {
       window.serialMonitorSetScrollback(1_000_000);
       window.serialMonitorShowRestoreOverlay('Restoring log view...', '1,000,000 lines');

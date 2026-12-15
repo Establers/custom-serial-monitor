@@ -368,6 +368,7 @@
   <script src="./log-navigation.js"></script>
   <script src="./log-navigation-terminal.js"></script>
   <script src="./line-highlighting.js"></script>
+  <script src="./snapshot-history.js"></script>
   <script src="./terminal-background.js"></script>
   <script>
     const darkTerminalTheme = {
@@ -793,10 +794,14 @@
 
     function appendParsedLogLineId(lineId, timestamp) {
       trimParsedLogLineIds();
+      storeLogLineId(lineId, timestamp, navigationRows?.recordRow() ?? 0);
+    }
+
+    function storeLogLineId(lineId, timestamp, row) {
       const index = (parsedLogLineIdHead + parsedLogLineIdCount) % parsedLogLineIds.length;
       parsedLogLineIds[index] = lineId;
       parsedLogLineTimestamps[index] = timestamp;
-      parsedLogLineRows[index] = navigationRows?.recordRow() ?? 0;
+      parsedLogLineRows[index] = row;
       if (!Number.isSafeInteger(timestamp) ||
           (navigationLastTimestamp !== null && timestamp < navigationLastTimestamp)) {
         navigationTimeOrder = 'unordered';
@@ -880,7 +885,8 @@
     });
 
     function normalizeLogText(text) {
-      return String(text ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n/g, '\r\n');
+      const value = String(text ?? '');
+      return /\r(?!\n)|(?<!\r)\n/.test(value) ? value.replace(/\r\n?|\n/g, '\r\n') : value;
     }
 
     function queueAppendDrain() {
@@ -1061,8 +1067,19 @@
         // normal frame pacing, but submit only one transport chunk at a time.
         // Clear can then stop a long restore after the current bounded chunk
         // instead of waiting for every chunk already queued inside xterm.
-        const chunk = replaceQueue[replaceQueueHead];
+        let chunk = replaceQueue[replaceQueueHead];
         replaceQueue[replaceQueueHead++] = null;
+        if (compactScrollback.appendHistory && window.SerialMonitorSnapshotHistory &&
+            !lastParsedLogLineIsOpen && !navigationRows.isBusy()) {
+          chunk = SerialMonitorSnapshotHistory.appendPrefix(terminal, compactScrollback, chunk, rows => {
+            trimParsedLogLineIds();
+            let row = navigationRows.recordRow() - rows.length;
+            for (const entry of rows) {
+              if (!entry.wrapped) storeLogLineId(entry.id, entry.timestamp, row);
+              row++;
+            }
+          });
+        }
         terminal.write(chunk, () => {
           try {
             onTerminalWriteParsed();

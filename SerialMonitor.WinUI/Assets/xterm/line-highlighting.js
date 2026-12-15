@@ -5,9 +5,9 @@
 (function (root) {
   'use strict';
 
-  function colors(sgr) {
+  function colors(sgr, previous) {
     const codes = sgr.split(';').map(Number);
-    let foreground = 0, background = 0;
+    let foreground = previous?.foreground ?? 0, background = previous?.background ?? 0;
     for (let index = 0; index < codes.length; index++) {
       const code = codes[index];
       if (code === 0) { foreground = 0; background = 0; }
@@ -115,5 +115,5 @@
     return { reset, pendingCount: () => pending.size, dispose() { reset(); osc.dispose(); parsed.dispose(); } };
   }
 
-  root.SerialMonitorLineHighlighting = { install };
+  root.SerialMonitorLineHighlighting = { install, colors };
 })(globalThis);

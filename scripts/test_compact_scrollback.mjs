@@ -52,6 +52,65 @@ function compare(actual, expected) {
   }
 }
 
+test('snapshot history matches the native parser through wrapping, fallback, live RX, reflow and eviction', async () => {
+  require('../SerialMonitor.WinUI/Assets/xterm/line-highlighting.js');
+  require('../SerialMonitor.WinUI/Assets/xterm/snapshot-history.js');
+  const options = { cols: 40, rows: 8, scrollback: 200, convertEol: true };
+  const actual = new Terminal(options), expected = new Terminal(options);
+  const compact = install(actual, { hotRows: 4, cacheRows: 4, onError(error) { throw error; } });
+  const both = async (text, tail = text) => {
+    await Promise.all([write(actual, tail), write(expected, text)]);
+    compact.compact(Infinity, Infinity);
+    compare(actual, expected);
+  };
+  let id = 9007199254740993n;
+  const line = text => `\x1b]777;${id++},-123\x07${text}\r\n`;
+  const append = (text, record = () => assert.fail('expected native fallback')) =>
+    globalThis.SerialMonitorSnapshotHistory.appendPrefix(actual, compact, text, record);
+  try {
+    const warmup = Array.from({ length: 12 }, (_, i) => line('seed ' + i)).join('');
+    assert.equal(append(warmup), warmup);
+    await both(warmup);
+    const firstId = id;
+    const prefix = [
+      '', '   ', 'a'.repeat(39), 'b'.repeat(40), 'c'.repeat(41), 'd'.repeat(80),
+      '한글 \x1b[31mRED\x1b[0m', '\x1b[38;5;16;48;5;19m한글\x1b[0m',
+      '\x1b[36mTX \x1b[38;2;207;232;255m[OK]\x1b[0m end', '한'.repeat(20)
+    ].map(line).join('');
+    const tail = line('tab\tstop') + line('e\u0301 🙂') + warmup + line('partial').slice(0, -2);
+    const chunk = prefix + tail;
+    let records;
+    const parsedTail = append(chunk, rows => { records = rows; });
+    assert.equal(parsedTail, tail);
+    assert.equal(records.length, 12);
+    assert.deepEqual(records.filter(r => !r.wrapped).map(r => [r.id, r.timestamp]),
+      Array.from({ length: 10 }, (_, i) => [String(firstId + BigInt(i)), -123]));
+    await both(chunk, parsedTail);
+    assert.equal(append(warmup), warmup);
+    await both(' more RX\r\n');
+    for (const payload of ['🙂', 'e\u0301', '\x1b[1mbold\x1b[0m', '\x1b[36mopen', '한'.repeat(21)]) {
+      const unsupported = line(payload) + warmup;
+      assert.equal(append(unsupported), unsupported);
+    }
+    await both('\x1b[31mnon-default\r\n');
+    assert.equal(append(warmup), warmup);
+    await both('\x1b[0m');
+    for (const cols of [28, 320]) {
+      actual.resize(cols, 8);
+      expected.resize(cols, 8);
+      compare(actual, expected);
+    }
+    const more = Array.from({ length: 230 }, (_, i) => line('new ' + i)).join('');
+    const rest = append(more, rows => assert.ok(rows.length > 100));
+    assert.ok(rest.length > 0 && rest.length < more.length);
+    await both(more, rest);
+    assert.equal(append(warmup), warmup);
+    await both('live\r\n'.repeat(210));
+  } finally {
+    compact.dispose(); actual.dispose(); expected.dispose();
+  }
+});
+
 test('compact history matches native xterm through rollover, Unicode, reflow, edits, alternate screen and clear', async () => {
   const options = { cols: 80, rows: 20, scrollback: 1200, allowProposedApi: true };
   const actual = new Terminal(options), expected = new Terminal(options);
