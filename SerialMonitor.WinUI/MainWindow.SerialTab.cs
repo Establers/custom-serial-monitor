@@ -85,10 +85,9 @@ public sealed partial class MainWindow : IConnectionTab
         AppToolTipService.SetToolTip(mode, UiText.Get("TabModeTip", "Terminal sends and receives text. HEX sends and displays exact bytes."));
         mode.ItemsSource = vm.RxDisplayModes;
         mode.SelectedItem = initialMode;
-        form.Children.Add(CreateDialogField(UiText.Get("TabPortLabel", "Port"), port));
-        form.Children.Add(TabFieldPair(
-            CreateDialogField(UiText.Get("TabBaudLabel", "Baud rate"), baud),
-            CreateDialogField(UiText.Get("TabModeLabel", "RX / TX mode"), mode)));
+        form.Children.Add(ConnectionField(UiText.Get("TabPortLabel", "Port"), port));
+        form.Children.Add(ConnectionField(UiText.Get("TabBaudLabel", "Baud rate"), baud));
+        form.Children.Add(ConnectionField(UiText.Get("TabModeLabel", "RX / TX mode"), mode));
         var format = new TabSerialFormat(initialSerial, baud.IsEnabled);
         form.Children.Add(format.Panel);
         var hint = CreateDialogHint(UiText.Get("TabModeReset", "Changing mode clears the log view and results. Saved logs are kept."));

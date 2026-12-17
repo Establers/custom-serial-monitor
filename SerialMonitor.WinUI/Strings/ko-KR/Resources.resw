@@ -2252,7 +2252,7 @@
   <data name="SshPassword" xml:space="preserve"><value>비밀번호</value></data>
   <data name="SshPrivateKey" xml:space="preserve"><value>개인키</value></data>
   <data name="SshBrowse" xml:space="preserve"><value>찾기</value></data>
-  <data name="SshPassphrase" xml:space="preserve"><value>개인키 암호 (선택)</value></data>
+  <data name="SshPassphrase" xml:space="preserve"><value>키 암호 (선택)</value></data>
   <data name="SshHost" xml:space="preserve"><value>호스트</value></data>
   <data name="SshUser" xml:space="preserve"><value>사용자</value></data>
   <data name="SshAuth" xml:space="preserve"><value>인증 방식</value></data>
@@ -2305,16 +2305,18 @@
   <data name="SshHostHint" xml:space="preserve"><value>IP 주소 또는 호스트 이름</value></data>
   <data name="SshUserHint" xml:space="preserve"><value>로그인 계정</value></data>
   <data name="SshNameHint" xml:space="preserve"><value>비우면 호스트 표시</value></data>
-  <data name="SshKeyHint" xml:space="preserve"><value>id_ed25519 또는 id_rsa 파일 선택</value></data>
+  <data name="SshKeyHint" xml:space="preserve"><value>id_ed25519 또는 id_rsa</value></data>
   <data name="SshKeyFileTypes" xml:space="preserve"><value>개인키 파일 (Ed25519, RSA 등)</value></data>
   <data name="SshNameOptional" xml:space="preserve"><value>탭 이름 (선택)</value></data>
   <data name="SshNeedLogin" xml:space="preserve"><value>호스트와 사용자를 입력하세요.</value></data>
   <data name="SshCheckHost" xml:space="preserve"><value>IP 주소나 호스트 이름을 입력하세요.</value></data>
   <data name="SshCheckPort" xml:space="preserve"><value>포트는 1~65535 사이로 입력하세요.</value></data>
   <data name="SshCheckUser" xml:space="preserve"><value>공백 없이 사용자 이름을 입력하세요.</value></data>
-  <data name="SshCheckKey" xml:space="preserve"><value>개인키 파일을 선택하세요.</value></data>
+  <data name="SshCheckKey" xml:space="preserve"><value>Ed25519, RSA 등 개인키를 선택하세요.</value></data>
   <data name="SshCheckName" xml:space="preserve"><value>탭 이름은 한 줄로 입력하세요.</value></data>
   <data name="SshKeyPrivacy" xml:space="preserve"><value>개인키 암호는 저장하지 않습니다.</value></data>
   <data name="SshPasswordPrivacy" xml:space="preserve"><value>비밀번호는 저장하지 않습니다.</value></data>
   <data name="SshPublicKeyHint" xml:space="preserve"><value>공개키(.pub)와 짝이 되는 개인키를 선택하세요.</value></data>
+  <data name="SshKeyFile" xml:space="preserve"><value>개인키 파일</value></data>
+  <data name="SshKeySecretHint" xml:space="preserve"><value>키에 암호가 있을 때만 입력</value></data>
 </root>

@@ -11,12 +11,16 @@ public static partial class StartupHook
             var login = Activator.CreateInstance(type, "Recent board", "board.invalid", 2222, "test", null)!;
             await InvokeAsync(store, "RememberConnectionAsync", login, CancellationToken.None);
         }
+        Set(Field(serial, "_viewModel"), "ShowMockTestPort", true);
         Call(host, "AddNew");
         await Task.Delay(600);
         var dialog = Dialog(serial);
         Set(dialog, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
         var surface = Named(dialog, "BackgroundElement");
+        Set(Named(dialog, "TabPort"), "SelectedItem", "MOCK");
+        await CaptureElementAsync(surface, "ssh-serial.png");
         var serialWidth = (double)Get(surface, "ActualWidth");
+        if (current) CheckConnectionRows(dialog, surface, "TabPort", "TabBaud", "TabMode");
         if (current) Check(Get(dialog, "DefaultButton").ToString() == "Primary", "Connect is the default for a new tab");
         Set(Named(dialog, "NewSshTab"), "IsChecked", true);
         await Task.Delay(300);
@@ -38,14 +42,35 @@ public static partial class StartupHook
 
         var width = (double)Get(surface, "ActualWidth");
         Check(serialWidth is > 0 and <= 361 && Math.Abs(serialWidth - width) < 1, "Switching protocols keeps the compact dialog width");
-        double Width(string name) => (double)Get(Named(dialog, name), "ActualWidth");
-        Check(Width("SshHost") + Width("SshPort") + 10 <= width - 24, "Host and port fit inside the dialog");
-        Check(Width("SshKeyPath") + Width("SshBrowse") + 4 <= width - 24, "Key file and browse button fit inside the dialog");
+        CheckConnectionRows(dialog, surface, "SshHost", "SshPort", "SshUser", "SshMethod", "SshKeyPath", "SshSecret", "SshName");
         Set(method, "SelectedIndex", 0);
         foreach (var field in new[] { "SshName", "SshUser", "SshHost", "SshKeyPath" })
             Set(Named(dialog, field), "Text", "");
         await Until(() => !(bool)Get(dialog, "IsSecondaryButtonEnabled"), "Cleared login draft");
         await CheckSshLoginFormAsync(dialog);
         await CheckSetupKeysAsync(dialog, method, secret);
+    }
+
+    private static void CheckConnectionRows(object dialog, object surface, params string[] fields)
+    {
+        Windows.Foundation.Point Origin(object element) => (Windows.Foundation.Point)Call(
+            Call(element, "TransformToVisual", surface)!, "TransformPoint", new Windows.Foundation.Point())!;
+        var start = Origin(Named(dialog, fields[0])).X;
+        var width = (double)Get(surface, "ActualWidth");
+        var bottom = 0d;
+        foreach (var name in fields)
+        {
+            var input = Named(dialog, name);
+            var label = Named(dialog, name + "Label");
+            var point = Origin(input);
+            var caption = Origin(label);
+            var end = name == "SshKeyPath" ? Named(dialog, "SshBrowse") : input;
+            var height = (double)Get(input, "ActualHeight");
+            Check(Math.Abs(point.X - start) < 1 && caption.X + (double)Get(label, "ActualWidth") <= point.X &&
+                Math.Abs(point.Y + height / 2 - caption.Y - (double)Get(label, "ActualHeight") / 2) <= 1 &&
+                point.Y >= bottom && Origin(end).X + (double)Get(end, "ActualWidth") <= width - 12,
+                name + " aligns with its label and fits the dialog");
+            bottom = point.Y + height;
+        }
     }
 }

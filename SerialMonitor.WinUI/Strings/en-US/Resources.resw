@@ -2253,7 +2253,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshPassword" xml:space="preserve"><value>Password</value></data>
   <data name="SshPrivateKey" xml:space="preserve"><value>Private key</value></data>
   <data name="SshBrowse" xml:space="preserve"><value>Browse</value></data>
-  <data name="SshPassphrase" xml:space="preserve"><value>Passphrase (optional)</value></data>
+  <data name="SshPassphrase" xml:space="preserve"><value>Passphrase</value></data>
   <data name="SshHost" xml:space="preserve"><value>Host</value></data>
   <data name="SshUser" xml:space="preserve"><value>User</value></data>
   <data name="SshAuth" xml:space="preserve"><value>Authentication</value></data>
@@ -2306,16 +2306,18 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshHostHint" xml:space="preserve"><value>IP address or host name</value></data>
   <data name="SshUserHint" xml:space="preserve"><value>Login account</value></data>
   <data name="SshNameHint" xml:space="preserve"><value>Use short host name</value></data>
-  <data name="SshKeyHint" xml:space="preserve"><value>Choose id_ed25519 or id_rsa</value></data>
+  <data name="SshKeyHint" xml:space="preserve"><value>id_ed25519 or id_rsa</value></data>
   <data name="SshKeyFileTypes" xml:space="preserve"><value>Private key file (Ed25519, RSA, …)</value></data>
-  <data name="SshNameOptional" xml:space="preserve"><value>Tab name (optional)</value></data>
+  <data name="SshNameOptional" xml:space="preserve"><value>Tab name</value></data>
   <data name="SshNeedLogin" xml:space="preserve"><value>Enter a host and user.</value></data>
   <data name="SshCheckHost" xml:space="preserve"><value>Enter an IP address or host name.</value></data>
   <data name="SshCheckPort" xml:space="preserve"><value>Enter a port from 1 to 65535.</value></data>
   <data name="SshCheckUser" xml:space="preserve"><value>Enter a user name without spaces.</value></data>
-  <data name="SshCheckKey" xml:space="preserve"><value>Choose your private key file.</value></data>
+  <data name="SshCheckKey" xml:space="preserve"><value>Select an Ed25519, RSA or other private key.</value></data>
   <data name="SshCheckName" xml:space="preserve"><value>Use a single line for the tab name.</value></data>
   <data name="SshKeyPrivacy" xml:space="preserve"><value>The passphrase is never saved.</value></data>
   <data name="SshPasswordPrivacy" xml:space="preserve"><value>The password is never saved.</value></data>
   <data name="SshPublicKeyHint" xml:space="preserve"><value>Select the private key that matches this .pub file.</value></data>
+  <data name="SshKeyFile" xml:space="preserve"><value>Key file</value></data>
+  <data name="SshKeySecretHint" xml:space="preserve"><value>Only for encrypted keys</value></data>
 </root>

@@ -521,6 +521,14 @@
         </Grid>
     </ControlTemplate>
 
+    <!-- A shared label column leaves room for the input and an optional file picker. -->
+    <Style x:Key="CompactConnectionLabelStyle" TargetType="TextBlock">
+        <Setter Property="Width" Value="92" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
     <x:Double x:Key="CompactFormFieldHeight">24</x:Double>
     <Style x:Key="CompactTextBoxStyle"
            TargetType="TextBox">

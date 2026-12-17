@@ -1,5 +1,4 @@
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using SerialMonitor.Ssh;
 using SerialMonitor.WinUI.Infrastructure;
@@ -22,7 +21,7 @@ internal sealed partial class SshConnectionForm
         Name = "SshNotice", FontSize = 12, Opacity = 0.85, TextWrapping = TextWrapping.WrapWholeWords,
         VerticalAlignment = VerticalAlignment.Center
     };
-    internal StackPanel Panel { get; } = new() { MinWidth = 320, Spacing = 8 };
+    internal StackPanel Panel { get; } = new() { MinWidth = 320, Spacing = 7 };
     internal event Action? Changed;
 
     internal SshProfile Profile => new(_name.Text.Trim(), _host.Text.Trim(),
@@ -44,19 +43,15 @@ internal sealed partial class SshConnectionForm
         _host.PlaceholderText = UiText.Get("SshHostHint", "IP address or host name");
         _user.PlaceholderText = UiText.Get("SshUserHint", "Login account");
         _name.PlaceholderText = UiText.Get("SshNameHint", "Use short host name");
-        _port.Width = 82;
-        var address = WithActions(MainWindow.CreateDialogField(UiText.Get("SshHost", "Host"), _host),
-            MainWindow.CreateDialogField(UiText.Get("TabPortLabel", "Port"), _port));
-        address.ColumnSpacing = 10;
-        Panel.Children.Add(address);
+        Panel.Children.Add(MainWindow.ConnectionField(UiText.Get("SshHost", "Host"), _host));
+        Panel.Children.Add(MainWindow.ConnectionField(UiText.Get("TabPortLabel", "Port"), _port));
+        Panel.Children.Add(MainWindow.ConnectionField(UiText.Get("SshUser", "User"), _user));
 
         var password = UiText.Get("SshPassword", "Password");
-        var passphrase = UiText.Get("SshPassphrase", "Passphrase (optional)");
+        var passphrase = UiText.Get("SshPassphrase", "Passphrase");
         var secretCaption = new TextBlock { Text = password };
         _method.ItemsSource = new[] { password, UiText.Get("SshPrivateKey", "Private key") };
-        Panel.Children.Add(MainWindow.TabFieldPair(
-            MainWindow.CreateDialogField(UiText.Get("SshUser", "User"), _user),
-            MainWindow.CreateDialogField(UiText.Get("SshAuth", "Authentication"), _method)));
+        Panel.Children.Add(MainWindow.ConnectionField(UiText.Get("SshAuth", "Authentication"), _method));
 
         var browse = Button(UiText.Get("SshBrowse", "Browse"), "SshBrowse");
         browse.Click += async (_, _) =>
@@ -67,10 +62,9 @@ internal sealed partial class SshConnectionForm
             }
             catch (Exception ex) { _notice.Text = ex.Message; }
         };
-        _path.PlaceholderText = UiText.Get("SshKeyHint", "Choose id_ed25519 or id_rsa");
-        var keyLabel = UiText.Get("SshKeyFileTypes", "Private key file (Ed25519, RSA, …)");
-        AutomationProperties.SetName(_path, keyLabel);
-        var key = MainWindow.CreateDialogField(keyLabel, WithActions(_path, browse));
+        _path.PlaceholderText = UiText.Get("SshKeyHint", "id_ed25519 or id_rsa");
+        AppToolTipService.SetToolTip(browse, UiText.Get("SshKeyFileTypes", "Private key file (Ed25519, RSA, …)"));
+        var key = MainWindow.ConnectionField(UiText.Get("SshKeyFile", "Key file"), _path, browse);
         key.Visibility = Visibility.Collapsed;
         Panel.Children.Add(key);
         _method.SelectionChanged += (_, _) =>
@@ -78,11 +72,11 @@ internal sealed partial class SshConnectionForm
             var useKey = _method.SelectedIndex == 1;
             key.Visibility = useKey ? Visibility.Visible : Visibility.Collapsed;
             secretCaption.Text = useKey ? passphrase : password;
+            _secret.PlaceholderText = useKey ? UiText.Get("SshKeySecretHint", "Only for encrypted keys") : "";
             Edit(clearSecret: true);
         };
-        Panel.Children.Add(MainWindow.TabFieldPair(
-            MainWindow.CreateDialogField(secretCaption, _secret),
-            MainWindow.CreateDialogField(UiText.Get("SshNameOptional", "Tab name (optional)"), _name)));
+        Panel.Children.Add(MainWindow.ConnectionField(secretCaption, _secret));
+        Panel.Children.Add(MainWindow.ConnectionField(UiText.Get("SshNameOptional", "Tab name"), _name));
         Panel.Children.Add(WithActions(_notice, _favorite));
 
         foreach (var field in new[] { _name, _host, _port, _user, _path })
@@ -103,7 +97,7 @@ internal sealed partial class SshConnectionForm
             nameof(SshProfile.Host) => UiText.Get("SshCheckHost", "Enter an IP address or host name."),
             nameof(SshProfile.Port) => UiText.Get("SshCheckPort", "Enter a port from 1 to 65535."),
             nameof(SshProfile.User) => UiText.Get("SshCheckUser", "Enter a user name without spaces."),
-            nameof(SshProfile.PrivateKeyPath) => UiText.Get("SshCheckKey", "Choose your private key file."),
+            nameof(SshProfile.PrivateKeyPath) => UiText.Get("SshCheckKey", "Select an Ed25519, RSA or other private key."),
             _ when profile.PrivateKeyPath?.EndsWith(".pub", StringComparison.OrdinalIgnoreCase) == true =>
                 UiText.Get("SshPublicKeyHint", "Select the private key that matches this .pub file."),
             nameof(SshProfile.Name) => UiText.Get("SshCheckName", "Use a single line for the tab name."),

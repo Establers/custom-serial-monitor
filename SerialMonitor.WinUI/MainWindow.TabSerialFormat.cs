@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Automation;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.ViewModels;
@@ -13,6 +14,29 @@ public sealed partial class MainWindow
         Name = name, Style = (Style)Application.Current.Resources["CompactComboBoxStyle"],
         HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0
     };
+
+    internal static Grid ConnectionField(string label, FrameworkElement input, Button? action = null) =>
+        ConnectionField(new TextBlock { Text = label }, input, action);
+
+    internal static Grid ConnectionField(TextBlock label, FrameworkElement input, Button? action = null)
+    {
+        label.Name = input.Name + "Label";
+        label.Style = (Style)Application.Current.Resources["CompactConnectionLabelStyle"];
+        AutomationProperties.SetLabeledBy(input, label);
+        var row = new Grid { ColumnSpacing = 6 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.Children.Add(label);
+        Grid.SetColumn(input, 1);
+        row.Children.Add(input);
+        if (action is not null)
+        {
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(action, 2);
+            row.Children.Add(action);
+        }
+        return row;
+    }
 
     internal static Grid TabFieldPair(FrameworkElement left, FrameworkElement right)
     {
@@ -51,12 +75,10 @@ public sealed partial class MainWindow
             flow.SelectedIndex = Array.IndexOf(handshakeModes, initial.Handshake);
             bits.IsEnabled = parity.IsEnabled = stop.IsEnabled = flow.IsEnabled = editable;
             var fields = new StackPanel { Spacing = 6 };
-            fields.Children.Add(TabFieldPair(
-                CreateDialogField(UiText.Get("TabDataBits", "Data bits"), bits),
-                CreateDialogField(UiText.Get("TabParity", "Parity"), parity)));
-            fields.Children.Add(TabFieldPair(
-                CreateDialogField(UiText.Get("TabStopBits", "Stop bits"), stop),
-                CreateDialogField(UiText.Get("TabFlow", "Flow control"), flow)));
+            fields.Children.Add(ConnectionField(UiText.Get("TabDataBits", "Data bits"), bits));
+            fields.Children.Add(ConnectionField(UiText.Get("TabParity", "Parity"), parity));
+            fields.Children.Add(ConnectionField(UiText.Get("TabStopBits", "Stop bits"), stop));
+            fields.Children.Add(ConnectionField(UiText.Get("TabFlow", "Flow control"), flow));
             Panel = new Expander
             {
                 Name = "TabSerialFormat", Style = (Style)Application.Current.Resources["CompactExpanderStyle"],

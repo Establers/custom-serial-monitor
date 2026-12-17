@@ -5576,13 +5576,17 @@ public sealed partial class MainWindow : UserControl
         };
     }
 
-    internal static FrameworkElement CreateDialogField(string label, FrameworkElement input) =>
-        CreateDialogField(new TextBlock { Text = label }, input);
-
-    internal static FrameworkElement CreateDialogField(TextBlock caption, FrameworkElement input)
+    internal static FrameworkElement CreateDialogField(string label, FrameworkElement input)
     {
-        var panel = new StackPanel { Spacing = 2 };
-        caption.FontSize = 12;
+        var panel = new StackPanel
+        {
+            Spacing = 2
+        };
+        var caption = new TextBlock
+        {
+            Text = label,
+            FontSize = 12
+        };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetLabeledBy(input, caption);
         panel.Children.Add(caption);
         panel.Children.Add(input);

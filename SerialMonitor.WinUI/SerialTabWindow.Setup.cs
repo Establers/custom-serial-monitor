@@ -34,7 +34,7 @@ internal sealed partial class SerialTabWindow
         var shortcuts = new ContentPresenter { VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(WithActions(modes, shortcuts));
 
-        var fields = new StackPanel { Spacing = 8 };
+        var fields = new StackPanel { Spacing = 7 };
         panel.Children.Add(fields);
         var port = MainWindow.TabSelector("TabPort");
         port.PlaceholderText = UiText.Get("TabChoosePort", "Choose a port");
@@ -48,10 +48,9 @@ internal sealed partial class SerialTabWindow
         mode.SelectedItem = draft.Display.RxDisplayMode;
         AppToolTipService.SetToolTip(mode, UiText.Get("TabModeTip", "Terminal sends and receives text. HEX sends and displays exact bytes."));
         var format = new MainWindow.TabSerialFormat(SerialPortConfiguration.FromSettings(draft.Serial), true);
-        fields.Children.Add(MainWindow.CreateDialogField(UiText.Get("TabPortLabel", "Port"), port));
-        fields.Children.Add(MainWindow.TabFieldPair(
-            MainWindow.CreateDialogField(UiText.Get("TabBaudLabel", "Baud rate"), baud),
-            MainWindow.CreateDialogField(UiText.Get("TabModeLabel", "RX / TX mode"), mode)));
+        fields.Children.Add(MainWindow.ConnectionField(UiText.Get("TabPortLabel", "Port"), port));
+        fields.Children.Add(MainWindow.ConnectionField(UiText.Get("TabBaudLabel", "Baud rate"), baud));
+        fields.Children.Add(MainWindow.ConnectionField(UiText.Get("TabModeLabel", "RX / TX mode"), mode));
         fields.Children.Add(format.Panel);
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
         fields.Children.Add(error);
