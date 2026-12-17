@@ -14,14 +14,21 @@ public sealed record SshProfile(string Name, string Host, int Port, string User,
     [JsonIgnore] public string Address => $"{User}@{Endpoint}";
     [JsonIgnore] public string Label => Name.Length == 0 ? Address : Name;
 
-    public bool IsValid() =>
-        Name is { Length: <= 64 } && !Name.Any(char.IsControl) &&
-        Host is { Length: > 0 and <= 253 } && !Host.Any(char.IsWhiteSpace) &&
-        (IPAddress.TryParse(Host, out _) && !Host.Contains('[') ||
-         !Host.Contains(':') && Uri.CheckHostName(Host) == UriHostNameType.Dns) &&
-        Port is > 0 and <= 65535 &&
-        User is { Length: > 0 and <= 128 } && !User.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)) &&
-        (PrivateKeyPath is null || Path.IsPathFullyQualified(PrivateKeyPath) && !PrivateKeyPath.Any(char.IsControl));
+    public bool IsValid() => InvalidField() is null;
+
+    public string? InvalidField()
+    {
+        if (Host is not { Length: > 0 and <= 253 } || Host.Any(char.IsWhiteSpace) ||
+            !(IPAddress.TryParse(Host, out _) && !Host.Contains('[') ||
+              !Host.Contains(':') && Uri.CheckHostName(Host) == UriHostNameType.Dns)) return nameof(Host);
+        if (Port is <= 0 or > 65535) return nameof(Port);
+        if (User is not { Length: > 0 and <= 128 } || User.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)))
+            return nameof(User);
+        if (PrivateKeyPath is not null && (!Path.IsPathFullyQualified(PrivateKeyPath) || PrivateKeyPath.Any(char.IsControl)))
+            return nameof(PrivateKeyPath);
+        if (Name is not { Length: <= 64 } || Name.Any(char.IsControl)) return nameof(Name);
+        return null;
+    }
 }
 
 public sealed record HostKeyPrompt(string Endpoint, string Fingerprint, string? Previous);
