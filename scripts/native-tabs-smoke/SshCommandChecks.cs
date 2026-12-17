@@ -33,6 +33,8 @@ public static partial class StartupHook
         var tab = Field(host, "_active");
         Set(tab, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
         var toggle = Field(tab, "_commands");
+        await Until(() => (bool)Get(toggle, "IsLoaded") && (double)Get(toggle, "ActualWidth") > 0,
+            "SSH command toolbar arranged");
         Check(!(bool)Get(toggle, "IsEnabled"), "Unavailable before connecting");
         // The first WebView2 startup has its own 20-second bound. Do not charge
         // that cold start against the time allowed to present the host key.
