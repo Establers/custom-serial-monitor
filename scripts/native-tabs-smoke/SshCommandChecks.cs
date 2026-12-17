@@ -8,7 +8,15 @@ public static partial class StartupHook
     {
         static string Setting(string key) => Environment.GetEnvironmentVariable("SM_TEST_SSH_" + key)!;
         var received = Path.Combine(Setting("ROOT"), "received.bin");
-        string Input() => File.Exists(received) ? File.ReadAllText(received) : "";
+        string Input()
+        {
+            // Share the file with the echo server even when the next click
+            // arrives while we are reading the previous bytes on Windows.
+            if (!File.Exists(received)) return "";
+            using var stream = File.Open(received, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
         await Until(() => (bool)Get(Field(serial, "_viewModel"), "TabReady"), "Shared terminal settings loaded");
         var store = Field(host, "_sshProfiles");
         var library = store.GetType().Assembly;
@@ -26,13 +34,19 @@ public static partial class StartupHook
         Set(tab, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
         var toggle = Field(tab, "_commands");
         Check(!(bool)Get(toggle, "IsEnabled"), "Unavailable before connecting");
+        // The first WebView2 startup has its own 20-second bound. Do not charge
+        // that cold start against the time allowed to present the host key.
+        await InvokeAsync(tab, "InitializeTerminalAsync");
+        Check(!(bool)Get(toggle, "IsEnabled"), "Terminal ready but unauthenticated");
+        bool WhileConnecting(bool ready) => Field(tab, "_connection") is not null
+            ? ready : throw new InvalidOperationException("Loopback SSH stopped: " + Get(tab, "Status"));
         Call(tab, "Connect", Setting("PASSWORD"));
-        await Until(() => (bool)Get(tab, "HasDialog"), "SSH host key prompt");
+        await Until(() => WhileConnecting((bool)Get(tab, "HasDialog")), "SSH host key prompt");
         await Task.Delay(500);
         var prompt = Dialog(serial);
         Check(((string)Get(Get(prompt, "Content"), "Text")).Contains(Setting("PIN")), "Loopback fingerprint matches");
         Confirm(prompt);
-        await Until(() => (bool)Get(toggle, "IsEnabled"), "Authenticated shell ready");
+        await Until(() => WhileConnecting((bool)Get(toggle, "IsEnabled")), "Authenticated shell ready");
         Press(toggle);
         if (!current)
         {
