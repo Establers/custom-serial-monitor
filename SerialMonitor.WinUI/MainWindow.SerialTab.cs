@@ -1,7 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Automation;
 using SerialMonitor.WinUI.Infrastructure;
+using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.ViewModels;
 
 namespace SerialMonitor.WinUI;
@@ -27,101 +27,173 @@ public sealed partial class MainWindow
         return panel;
     }
 
-    internal async Task ShowItemsAsync()
+    internal enum TabSetupAction { Cancel, Apply, Connect }
+
+    internal async Task ShowTabSettingsAsync()
     {
-        if (IsClosingOrClosed || _viewModel.SerialTab is not { } tab || _viewModel.TabGroup is not { } group) return;
+        if (await ConfigureTabAsync(null) == TabSetupAction.Connect)
+            ConnectConfiguredPort(_viewModel.SelectedActualPortName);
+    }
+
+    internal void ConnectConfiguredPort(string port)
+    {
+        if (IsClosingOrClosed || _backgroundTab || _viewModel.SelectedActualPortName != port ||
+            _viewModel.IsConnected) return;
+        if (_viewModel.ConnectCommand.CanExecute(null))
+            _viewModel.ConnectCommand.Execute(null);
+        else
+            _viewModel.ReportDialogError(_viewModel.PortSetupError(port, false)
+                ?? UiText.Get("TabCheckPort", "Check the selected port and try again."));
+    }
+
+    // Keep the draft detached. Selecting a mode can clear the terminal and changing baud can reconfigure a live device.
+    internal async Task<TabSetupAction> ConfigureTabAsync(SerialTabSettings? pending)
+    {
+        var vm = _viewModel;
+        if (IsClosingOrClosed || vm.TabGroup is not { } group || !vm.TabReady) return TabSetupAction.Cancel;
         var revision = group.Revision;
-        var form = new StackPanel { Spacing = 4, MinWidth = 360, Padding = new Thickness(0, 0, 12, 0) };
-        void Hint(string text) => form.Children.Add(new TextBlock
+        var connection = vm.ConnectionRevision;
+        var initialPort = vm.SelectedPort;
+        var initialMode = vm.SelectedRxDisplayMode;
+        var initialBaud = vm.SelectedBaudRate;
+        var creating = pending is not null;
+        var canConnect = creating || vm.CanEditConnectionSettings;
+        var form = CreateDialogPanel();
+        form.Spacing = 8;
+        form.Padding = new Thickness(0, 0, 8, 0);
+        static ComboBox Selector(string name) => new()
         {
-            Text = text, FontSize = 12, TextWrapping = TextWrapping.Wrap
-        });
-        Hint(UiText.Get("SerialTabScope", "Selections apply here. Edits to shared items affect all tabs."));
-
-        static void Heading(StackPanel container, string title) => container.Children.Add(new TextBlock
-        {
-            Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 2)
-        });
-
-        CheckBox Check(StackPanel container, string label, bool enabled)
-        {
-            var box = new CheckBox
-            {
-                Content = label, IsChecked = enabled,
-                Style = (Style)Root.Resources["FormCheckBoxStyle"],
-                ContentTemplate = (DataTemplate)Root.Resources[container == form ? "FormCheckBoxContentTemplate" : "TabOptionTemplate"]
-            };
-            AutomationProperties.SetName(box, label);
-            if (container != form) AppToolTipService.SetToolTip(box, label);
-            container.Children.Add(box);
-            return box;
-        }
-
-        var library = group.Library;
-        var columns = new Grid { ColumnSpacing = 12 };
-        form.Children.Add(columns);
-        StackPanel Column(string title)
-        {
-            var list = new StackPanel();
-            Grid.SetColumn(list, columns.ColumnDefinitions.Count);
-            columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            columns.Children.Add(list);
-            Heading(list, title);
-            return list;
-        }
-        var ruleList = Column(UiText.Get("SerialTabRules", "Rules"));
-        var commandList = Column(UiText.Get("SerialTabCommands", "Quick commands"));
-        var rules = library.LogRules.Select(rule => (rule.TabRuleId, Box: Check(ruleList, rule.Name,
-            !tab.DisabledRules.Contains(rule.TabRuleId)))).ToList();
-        var commands = library.SavedCommands.Select(c => (c.LibraryId,
-            Box: Check(commandList, c.Name, !tab.HiddenCommands.Contains(c.LibraryId)))).ToList();
-        Heading(form, UiText.Get("SerialTabSequences", "Sequences"));
-        var sequences = library.CommandSequences.Select(s => (s.Name,
-            Box: Check(form, s.Name, !tab.HiddenSequences.Contains(s.Name)))).ToList();
-        var arm = Check(form, UiText.Get("SerialTabArm", "Allow rules on this port to send sequences automatically"),
-            _viewModel.AutoTriggersArmed);
-        arm.IsEnabled = _viewModel.IsConnected && sequences.Count > 0;
-        Hint(sequences.Count == 0 ? UiText.Get("SerialTabNoSequences", "Add a sequence in Sequences to use automatic sending.")
-            : !_viewModel.IsConnected ? UiText.Get("SerialTabConnectFirst", "Connect a port before allowing automatic sending.")
-            : UiText.Get("SerialTabDisarm", "Disconnecting or editing shared rules or sequences disables automatic sending."));
-        var templateHeading = UiText.Get("SerialTabModbus", "Modbus read groups and commands");
-        Heading(form, templateHeading);
-        var templates = new ComboBox
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            Style = (Style)Application.Current.Resources["CompactComboBoxStyle"]
+            Name = name, Style = (Style)Application.Current.Resources["CompactComboBoxStyle"],
+            HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0
         };
-        AutomationProperties.SetName(templates, templateHeading);
-        templates.Items.Add(UiText.Get("SerialTabKeep", "Keep current settings"));
-        templates.Items.Add(UiText.Get("SerialTabSaveTemplate", "Save this tab as the shared template"));
-        if (library.SharedModbusTemplate is not null)
-            templates.Items.Add(UiText.Get("SerialTabApplyTemplate", "Replace this tab’s settings with the shared template"));
-        templates.SelectedIndex = 0;
-        templates.IsEnabled = !_viewModel.IsModbusBusy;
-        form.Children.Add(templates);
+        var port = Selector("TabPort");
+        port.PlaceholderText = UiText.Get("TabChoosePort", "Choose a port");
+        port.IsEnabled = canConnect;
+        port.ItemsSource = vm.PortNames;
+        if (!creating) port.SelectedItem = initialPort;
+        port.DropDownOpened += PortComboBox_DropDownOpened;
+        var baud = Selector("TabBaud");
+        baud.IsEnabled = creating || vm.CanEditSerialParameters;
+        baud.ItemsSource = vm.BaudRates;
+        baud.SelectedItem = pending?.Serial.BaudRate ?? initialBaud;
+        var mode = Selector("TabMode");
+        mode.IsEnabled = creating || vm.CanChangeTerminalMode;
+        mode.ItemTemplate = (DataTemplate)Root.Resources["DisplayModeComboBoxItemTemplate"];
+        mode.ItemsSource = vm.RxDisplayModes;
+        mode.SelectedItem = pending?.Display.RxDisplayMode ?? initialMode;
+        form.Children.Add(CreateDialogField(UiText.Get("TabPortLabel", "Port"), port));
+        var parameters = new Grid { ColumnSpacing = 10 };
+        parameters.ColumnDefinitions.Add(new ColumnDefinition());
+        parameters.ColumnDefinitions.Add(new ColumnDefinition());
+        parameters.Children.Add(CreateDialogField(UiText.Get("TabBaudLabel", "Baud rate"), baud));
+        var modeField = CreateDialogField(UiText.Get("TabModeLabel", "RX / TX mode"), mode);
+        Grid.SetColumn(modeField, 1);
+        parameters.Children.Add(modeField);
+        form.Children.Add(parameters);
+        var hint = CreateDialogHint(UiText.Get("TabModeReset", "Changing mode clears the log view and results. Saved logs are kept."));
+        form.Children.Add(hint);
+        var error = CreateDialogErrorText();
+        form.Children.Add(error);
+        if (!creating && vm.IsConnected)
+            form.Children.Add(CreateDialogHint(UiText.Get("TabDisconnectFirst", "Disconnect to change ports.")));
+
+        CheckBox? arm = null;
+        ComboBox? templates = null;
+        if (!creating)
+        {
+            if (vm.IsConnected && vm.CommandSequences.Count > 0)
+            {
+                arm = new CheckBox
+                {
+                    Content = UiText.Get("SerialTabArm", "Allow rules on this port to send sequences automatically"),
+                    IsChecked = vm.AutoTriggersArmed, Style = (Style)Root.Resources["FormCheckBoxStyle"],
+                    ContentTemplate = (DataTemplate)Root.Resources["FormCheckBoxContentTemplate"]
+                };
+                form.Children.Add(arm);
+                form.Children.Add(CreateDialogHint(UiText.Get("SerialTabDisarm",
+                    "Disconnecting or editing shared rules or sequences disables automatic sending.")));
+            }
+            templates = Selector("TabModbusTemplate");
+            templates.Items.Add(UiText.Get("SerialTabKeep", "Keep current settings"));
+            templates.Items.Add(UiText.Get("SerialTabSaveTemplate", "Save this tab as the shared template"));
+            if (group.Library.SharedModbusTemplate is not null)
+                templates.Items.Add(UiText.Get("SerialTabApplyTemplate", "Replace this tab’s settings with the shared template"));
+            templates.SelectedIndex = 0;
+            templates.IsEnabled = !vm.IsModbusBusy && !vm.IsAutomationBusy;
+            form.Children.Add(CreateDialogField(UiText.Get("SerialTabModbus", "Modbus read groups and commands"), templates));
+        }
+
+        var apply = creating ? UiText.Get("TabCreateOnly", "Create tab") : UiText.Get("SerialTabApply", "Apply");
         var dialog = new ContentDialog
         {
-            Title = $"{_viewModel.TabLabel} · {UiText.Get("SerialTabSettingsLabel", "Tab settings")}",
-            Content = new ScrollViewer { Content = form, MaxHeight = Math.Clamp(Root.XamlRoot.Size.Height - 240, 160, 540) },
+            Title = creating ? UiText.Get("TabNewConnection", "New tab") : $"{vm.TabLabel} · {UiText.Get("SerialTabSettingsLabel", "Tab settings")}",
+            Content = new ScrollViewer { Content = form, MaxHeight = Math.Clamp(Root.XamlRoot.Size.Height - 220, 120, 520) },
             XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme,
-            PrimaryButtonText = UiText.Get("SerialTabApply", "Apply"), CloseButtonText = UiText.Get("DialogCancel", "Cancel")
+            PrimaryButtonText = canConnect ? UiText.Get("ActionConnect", "Connect") : apply,
+            SecondaryButtonText = canConnect ? apply : "",
+            CloseButtonText = UiText.Get("DialogCancel", "Cancel")
         };
-        var port = _viewModel.TabPort;
-        var connectionRevision = _viewModel.ConnectionRevision;
-        if (await ShowWindowDialogAsync(dialog) != ContentDialogResult.Primary) return;
-        if (group.Revision != revision || group.SequenceWritePending || port != _viewModel.TabPort ||
-            connectionRevision != _viewModel.ConnectionRevision || _viewModel.IsShuttingDown)
+
+        void UpdateDraft()
         {
-            _viewModel.ReportDialogError("목록이나 포트가 변경되었습니다. 탭 설정을 다시 열어 주세요.");
-            return;
+            hint.Visibility = !creating && mode.SelectedItem is RxDisplayMode value && value != initialMode
+                ? Visibility.Visible : Visibility.Collapsed;
+            var selected = port.SelectedItem as string;
+            var issue = canConnect ? vm.PortSetupError(selected, creating) : null;
+            error.Text = issue ?? "";
+            error.Visibility = issue is null ? Visibility.Collapsed : Visibility.Visible;
+            dialog.IsPrimaryButtonEnabled = !canConnect || selected is not null && issue is null;
         }
-        tab.DisabledRules = rules.Where(r => r.Box.IsChecked != true).Select(r => r.TabRuleId).ToHashSet();
-        tab.HiddenSequences = sequences.Where(s => s.Box.IsChecked != true).Select(s => s.Name).ToHashSet();
-        tab.HiddenCommands = commands.Where(c => c.Box.IsChecked != true).Select(c => c.LibraryId).ToHashSet();
-        group.SelectItems(_viewModel);
-        _viewModel.AutoTriggersArmed = _viewModel.IsConnected && arm.IsEnabled && arm.IsChecked == true;
-        if (templates.SelectedIndex == 1) library.SharedModbusTemplate = _viewModel.ExportModbusTemplate();
-        if (templates.SelectedIndex == 2 && library.SharedModbusTemplate is { } template)
-            _viewModel.ImportModbusTemplate(template);
+        port.SelectionChanged += (_, _) => UpdateDraft();
+        mode.SelectionChanged += (_, _) => UpdateDraft();
+        void OnStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName is nameof(vm.SelectedPortAvailable) or nameof(vm.CanConnect)) UpdateDraft();
+        }
+        vm.PropertyChanged += OnStateChanged;
+        ContentDialogResult result;
+        try
+        {
+            UpdateDraft();
+            if (canConnect) _ = vm.RefreshPortsAsync();
+            result = await ShowWindowDialogAsync(dialog);
+        }
+        finally { vm.PropertyChanged -= OnStateChanged; }
+
+        if (result == ContentDialogResult.None || IsClosingOrClosed || _backgroundTab || vm.IsShuttingDown ||
+            mode.SelectedItem is not RxDisplayMode selectedMode || baud.SelectedItem is not int selectedBaud)
+            return TabSetupAction.Cancel;
+        var selectedPort = port.SelectedItem as string;
+        if (canConnect && result == ContentDialogResult.Primary &&
+            (selectedPort is null || vm.PortSetupError(selectedPort, creating) is not null))
+        {
+            vm.ReportDialogError(UiText.Get("TabCheckPort", "Check the selected port and try again."));
+            return TabSetupAction.Cancel;
+        }
+        if (pending is not null)
+        {
+            pending.Serial.PortName = MainViewModel.GetActualPortName(selectedPort) ?? "";
+            pending.Serial.BaudRate = selectedBaud;
+            pending.Display.RxDisplayMode = selectedMode;
+            pending.Display.ShowMockTestPort = vm.ShowMockTestPort;
+            return result == ContentDialogResult.Primary ? TabSetupAction.Connect : TabSetupAction.Apply;
+        }
+        if (group.Revision != revision || group.SequenceWritePending || connection != vm.ConnectionRevision ||
+            initialPort != vm.SelectedPort || initialMode != vm.SelectedRxDisplayMode || initialBaud != vm.SelectedBaudRate ||
+            (canConnect && !vm.CanEditConnectionSettings) || (selectedMode != initialMode && !vm.CanChangeTerminalMode) ||
+            (selectedBaud != initialBaud && !vm.CanEditSerialParameters) ||
+            (templates?.SelectedIndex > 0 && (vm.IsModbusBusy || vm.IsAutomationBusy)))
+        {
+            vm.ReportDialogError(UiText.Get("TabSettingsChanged", "Settings changed. Reopen tab settings."));
+            return TabSetupAction.Cancel;
+        }
+        if (canConnect && selectedPort is not null) vm.SelectedPort = selectedPort;
+        if (selectedMode != initialMode) vm.SelectedRxDisplayMode = selectedMode;
+        if (selectedBaud != initialBaud) vm.SelectedBaudRate = selectedBaud;
+        if (arm is not null) vm.AutoTriggersArmed = vm.IsConnected && arm.IsChecked == true;
+        if (templates?.SelectedIndex == 1) group.Library.SharedModbusTemplate = vm.ExportModbusTemplate();
+        if (templates?.SelectedIndex == 2 && group.Library.SharedModbusTemplate is { } template)
+            vm.ImportModbusTemplate(template);
+        return canConnect && result == ContentDialogResult.Primary ? TabSetupAction.Connect : TabSetupAction.Apply;
     }
 }

@@ -457,7 +457,7 @@ public sealed partial class MainWindow : UserControl
         }
     }
 
-    private async void PortComboBox_DropDownOpened(object sender, object args)
+    private async void PortComboBox_DropDownOpened(object? sender, object args)
     {
         try
         {
@@ -483,11 +483,7 @@ public sealed partial class MainWindow : UserControl
 
         if (!_viewModel.IsConnected)
         {
-            if (_viewModel.ConnectCommand.CanExecute(null))
-            {
-                _viewModel.ConnectCommand.Execute(null);
-            }
-
+            await ShowTabSettingsAsync();
             return;
         }
 
@@ -2246,7 +2242,7 @@ public sealed partial class MainWindow : UserControl
         if (args.PropertyName == nameof(MainViewModel.ConnectionStateText))
             UpdateConnectionStateColor();
         if (args.PropertyName is nameof(MainViewModel.ConnectionStateText) or nameof(MainViewModel.IsHexRxViewSelected)
-            or nameof(MainViewModel.CanConnect))
+            or nameof(MainViewModel.CanToggleConnection) or nameof(MainViewModel.CanEditConnectionSettings))
             ArrangeToolbar();
         if (args.PropertyName == nameof(MainViewModel.SelectedAppTheme))
         {
@@ -4624,9 +4620,9 @@ public sealed partial class MainWindow : UserControl
             }
 
             _viewModel.SelectedLogRule = rule;
-            if (sender is CheckBox { Tag: "Enabled" } && _viewModel.SerialTab is not null)
+            if (sender is CheckBox && _viewModel.SerialTab is not null)
             {
-                _viewModel.SetRuleEnabledInTab(rule);
+                _viewModel.UpdateRuleOptionsInTab(rule);
                 return;
             }
             _viewModel.ApplyLogRuleChangesFromUi($"Updated log rule: {rule.Name}");

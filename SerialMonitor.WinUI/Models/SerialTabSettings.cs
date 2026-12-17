@@ -21,8 +21,7 @@ public sealed record SerialTabSettings
     public ModbusCommandSettings? Writes { get; set; }
     public Dictionary<int, string>? Products { get; set; }
     public InstanceInputHistory History { get; set; } = new();
-    public HashSet<Guid> HiddenCommands { get; set; } = [];
-    public HashSet<string> HiddenSequences { get; set; } = [];
+    public Dictionary<Guid, TabRuleOptions> RuleOptions { get; set; } = [];
     public HashSet<Guid> DisabledRules { get; set; } = [];
 
     internal static SerialTabSettings Capture(AppProfile profile, SerialTabSettings? previous = null) => new()
@@ -43,8 +42,7 @@ public sealed record SerialTabSettings
         Writes = profile.ModbusCommands?.Clone(),
         Products = profile.ModbusMonitorProducts is { } products ? new(products) : null,
         History = ProfileInputHistory.Capture(profile),
-        HiddenCommands = [.. previous?.HiddenCommands ?? []],
-        HiddenSequences = [.. previous?.HiddenSequences ?? []],
+        RuleOptions = CaptureOptions(profile.LogRules),
         DisabledRules = profile.LogRules.Where(rule => !rule.Enabled).Select(rule => rule.TabRuleId).ToHashSet()
     };
 
@@ -66,8 +64,7 @@ public sealed record SerialTabSettings
         try { Alias = PortAliasService.NormalizeAlias(Alias); }
         catch (ArgumentException) { Alias = ""; }
         History = ProfileInputHistory.Snapshot(History ?? new());
-        HiddenCommands ??= [];
-        HiddenSequences ??= [];
+        RuleOptions ??= [];
         DisabledRules ??= [];
     }
 
@@ -93,15 +90,30 @@ public sealed record SerialTabSettings
             PortHistories = new() { [port] = ProfileInputHistory.Snapshot(History) },
             ActiveHistoryPort = port,
             LogRules = Rules(library.LogRules),
-            CommandSequences = library.CommandSequences.Where(s => !HiddenSequences.Contains(s.Name)).ToList(),
-            SavedCommands = library.SavedCommands.Where(c => !HiddenCommands.Contains(c.LibraryId)).ToList()
+            CommandSequences = [.. library.CommandSequences],
+            SavedCommands = [.. library.SavedCommands]
         };
+    }
+
+    private static Dictionary<Guid, TabRuleOptions> CaptureOptions(IEnumerable<LogRule> rules)
+    {
+        var options = new Dictionary<Guid, TabRuleOptions>();
+        foreach (var rule in rules) options[rule.TabRuleId] = TabRuleOptions.From(rule);
+        return options;
+    }
+
+    internal void CaptureRuleOptions(IEnumerable<LogRule> rules)
+    {
+        RuleOptions = CaptureOptions(rules);
+        DisabledRules = rules.Where(rule => !rule.Enabled).Select(rule => rule.TabRuleId).ToHashSet();
     }
 
     internal List<LogRule> Rules(IEnumerable<LogRule> rules) => rules.Select(rule =>
     {
         var copy = rule.Clone();
+        // Older profiles contain only DisabledRules. Use the shared values for the other switches.
         copy.Enabled = !DisabledRules.Contains(rule.TabRuleId);
+        if (RuleOptions.TryGetValue(rule.TabRuleId, out var options)) options.Apply(copy);
         return copy;
     }).ToList();
 
@@ -116,6 +128,26 @@ public sealed record SerialTabSettings
         to.LogMemoryBudgetMiB = from.LogMemoryBudgetMiB;
         to.BackgroundPresets = from.BackgroundPresets?.Select(p => p.Clone()).ToList();
         if (to.BackgroundPresets is { Count: > 0 }) to.ApplySelectedBackgroundPreset();
+    }
+}
+
+// A rule's pattern, style and sequence reference are shared. Its use on a port is local.
+public readonly record struct TabRuleOptions(bool Event, bool Highlight, bool Filter, bool CaseSensitive,
+    bool Tray, bool Sound, bool Popup)
+{
+    internal static TabRuleOptions From(LogRule rule) => new(rule.UseForEvent, rule.UseForHighlight,
+        rule.UseAsViewFilter, rule.CaseSensitive, rule.TrayNotificationEnabled, rule.SoundNotificationEnabled,
+        rule.PopupNotificationEnabled);
+
+    internal void Apply(LogRule rule)
+    {
+        rule.UseForEvent = Event;
+        rule.UseForHighlight = Highlight;
+        rule.UseAsViewFilter = Filter;
+        rule.CaseSensitive = CaseSensitive;
+        rule.TrayNotificationEnabled = Tray;
+        rule.SoundNotificationEnabled = Sound;
+        rule.PopupNotificationEnabled = Popup;
     }
 }
 

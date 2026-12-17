@@ -58,10 +58,10 @@ internal sealed partial class SerialTabWindow : Window
             Style = (Style)Application.Current.Resources["CompactActionButtonStyle"]
         };
         AutomationProperties.SetName(settings, settingsText);
-        AppToolTipService.SetToolTip(settings, UiText.Get("SerialTabSettingsTip", "Select rules, commands and sequences for this tab"));
+        AppToolTipService.SetToolTip(settings, UiText.Get("SerialTabSettingsTip", "Change port, baud rate and RX / TX mode"));
         settings.Click += async (_, _) =>
         {
-            if (!Blocked && _active is { } view) await view.ShowItemsAsync();
+            if (!Blocked && _active is { } view) await view.ShowTabSettingsAsync();
         };
         Grid.SetColumn(settings, 1);
         stripRow.Children.Add(settings);
@@ -181,7 +181,7 @@ internal sealed partial class SerialTabWindow : Window
         }
         ActionItem("탭 이름 변경", async () => await RenameAsync(view));
         ActionItem("탭 복제", () => Duplicate(view));
-        ActionItem(UiText.Get("SerialTabSettingsLabel", "Tab settings"), async () => { Select(view); await view.ShowItemsAsync(); });
+        ActionItem(UiText.Get("SerialTabSettingsLabel", "Tab settings"), async () => { Select(view); await view.ShowTabSettingsAsync(); });
         ActionItem("닫은 탭 다시 열기", Reopen);
         ActionItem("탭 닫기", async () => await CloseTabAsync(view));
         item.ContextFlyout = menu;
@@ -211,7 +211,7 @@ internal sealed partial class SerialTabWindow : Window
     private bool Blocked => _closing || _active?.HasDialog == true;
     private void AddNew()
     {
-        if (!Blocked) OpenTab(_group.NewTab());
+        if (!Blocked) CreateTab(_group.NewTab());
     }
 
     private void Duplicate(MainWindow source)
@@ -219,7 +219,26 @@ internal sealed partial class SerialTabWindow : Window
         if (Blocked || !source.Model.TabReady || source.Model.ResetPending) return;
         var copy = source.Model.SnapshotTab();
         copy.PrepareDuplicate();
-        OpenTab(copy);
+        CreateTab(copy);
+    }
+
+    private async void CreateTab(SerialTabSettings draft)
+    {
+        if (Blocked || _active is not { } current) return;
+        try
+        {
+            var result = await current.ConfigureTabAsync(draft);
+            if (result == MainWindow.TabSetupAction.Cancel || Blocked || current != _active) return;
+            var view = OpenTab(draft);
+            if (result != MainWindow.TabSetupAction.Connect) return;
+            var port = draft.Serial.PortName;
+            var revision = view.Model.ConnectionRevision;
+            await view.Model.RefreshPortsAsync();
+            if (_active == view && !Blocked && revision == view.Model.ConnectionRevision &&
+                view.Model.SelectedBaudRate == draft.Serial.BaudRate && view.Model.SelectedRxDisplayMode == draft.Display.RxDisplayMode)
+                view.ConnectConfiguredPort(port);
+        }
+        catch (Exception ex) { Report(ex); }
     }
 
     private void Reopen()
@@ -229,10 +248,12 @@ internal sealed partial class SerialTabWindow : Window
         OpenTab(saved.Value);
     }
 
-    private void OpenTab(SerialTabSettings settings)
+    private MainWindow OpenTab(SerialTabSettings settings)
     {
-        Select(AddPage(settings));
+        var view = AddPage(settings);
+        Select(view);
         _group.Rebalance();
+        return view;
     }
 
     private void UpdateOrder()

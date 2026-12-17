@@ -59,7 +59,6 @@ public sealed partial class MainWindow
         InspectorPanel.Visibility = _isInspectorCollapsed ? Visibility.Collapsed : Visibility.Visible;
         InspectorTabView.Visibility = InspectorPanel.Visibility;
         UpdateEventStatisticsVisibility();
-        UpdateInspectorAction();
         InspectorPanel.MinHeight = 0;
         ContentLogRow.Height = new GridLength(1, GridUnitType.Star);
         ContentResizeHandleRow.Height = new GridLength(bottom ? InspectorDockLayout.SplitterSize : 0);
@@ -85,8 +84,10 @@ public sealed partial class MainWindow
         InspectorResizeHandle.HorizontalAlignment = bottom ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
         InspectorResizeHandle.VerticalAlignment = bottom ? VerticalAlignment.Bottom : VerticalAlignment.Stretch;
         InspectorResizeTrackBorder.BorderThickness = bottom ? new Thickness(0, 1, 0, 1) : new Thickness(1, 0, 1, 0);
-        InspectorResizeTrackGrip.Width = bottom ? 36 : 2;
-        InspectorResizeTrackGrip.Height = bottom ? 2 : 36;
+        var grip = _isInspectorCollapsed ? 68 : 36;
+        InspectorResizeTrackGrip.Width = bottom ? grip : 2;
+        InspectorResizeTrackGrip.Height = bottom ? 2 : grip;
+        InspectorResizeTrackGrip.Opacity = _isInspectorCollapsed ? 0.85 : 0.5;
         AppToolTipService.SetToolTip(InspectorResizeHandle, UiText.Get(
             _isInspectorCollapsed ? "InspectorDockRestoreToolTip" : "InspectorDockResizeToolTip",
             _isInspectorCollapsed ? "Drag toward the log or double-click to restore the panel."

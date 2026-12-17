@@ -94,7 +94,7 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
         finally { _publishing = false; }
     }
 
-    public MainViewModel? PortOwner(MainViewModel sender, string port)
+    public MainViewModel? PortOwner(MainViewModel? sender, string port)
     {
         var key = ProfileInputHistory.PortKey(port);
         return Tabs.FirstOrDefault(t => t != sender &&
@@ -114,46 +114,39 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
     public void Publish(MainViewModel sender, LibraryPart part)
     {
         if (_publishing || !sender.TabReady || sender.IsShuttingDown || sender.ResetPending) return;
-        var tab = sender.SerialTab!;
         if (part == LibraryPart.Commands)
-            Library.SavedCommands = Merge(sender.Commands.SavedCommands, Library.SavedCommands,
-                tab.HiddenCommands, c => c.LibraryId, MainViewModel.CloneTxCommand);
+            Library.SavedCommands = sender.Commands.SavedCommands.Select(MainViewModel.CloneTxCommand).ToList();
         if (part == LibraryPart.Sequences)
         {
-            Library.CommandSequences = Merge(sender.CommandSequences, Library.CommandSequences,
-                tab.HiddenSequences, s => s.Name, MainViewModel.CloneCommandSequence);
+            Library.CommandSequences = sender.CommandSequences.Select(MainViewModel.CloneCommandSequence).ToList();
             // Renames and deletes can update references in the same transaction.
             part |= LibraryPart.Rules;
         }
         if (part.HasFlag(LibraryPart.Rules))
         {
-            tab.DisabledRules = sender.LogRules.Where(r => !r.Enabled).Select(r => r.TabRuleId).ToHashSet();
+            sender.SerialTab!.CaptureRuleOptions(sender.LogRules);
             var known = Library.LogRules.Select(r => r.TabRuleId).ToHashSet();
             foreach (var r in sender.LogRules.Where(r => !r.Enabled && !known.Contains(r.TabRuleId)))
                 foreach (var target in Tabs) target.SerialTab!.DisabledRules.Add(r.TabRuleId);
-            Library.LogRules = sender.LogRules.Select(rule => rule.Clone()).ToList();
+            Library.LogRules = SharedRules(sender.LogRules);
         }
         Apply(sender, part);
     }
 
-    public void RenameSequence(string previous, string current)
+    // A new tab starts from the rule's original defaults, regardless of which tab last edited or saved.
+    private List<LogRule> SharedRules(IEnumerable<LogRule> rules)
     {
-        var entry = Library.CommandSequences.FirstOrDefault(s => s.Name == previous);
-        if (entry is not null) entry.Name = current;
-        foreach (var tab in Tabs)
-            if (tab.SerialTab!.HiddenSequences.Remove(previous)) tab.SerialTab.HiddenSequences.Add(current);
-    }
-
-    private static List<T> Merge<T, TKey>(IEnumerable<T> visible, IEnumerable<T> all, HashSet<TKey> hidden,
-        Func<T, TKey> key, Func<T, T> clone) where TKey : notnull
-    {
-        if (hidden.Count == 0) return visible.Select(clone).ToList();
-        // Restore hidden entries at their library positions. New entries follow existing ones.
-        var positions = new Dictionary<TKey, int>(hidden.Comparer);
-        foreach (var item in all) positions.TryAdd(key(item), positions.Count);
-        return visible.Concat(all.Where(item => hidden.Contains(key(item))))
-            .OrderBy(item => positions.GetValueOrDefault(key(item), int.MaxValue))
-            .Select(clone).ToList();
+        var defaults = Library.LogRules.ToDictionary(rule => rule.TabRuleId);
+        return rules.Select(rule =>
+        {
+            var copy = rule.Clone();
+            if (defaults.TryGetValue(rule.TabRuleId, out var original))
+            {
+                copy.Enabled = original.Enabled;
+                TabRuleOptions.From(original).Apply(copy);
+            }
+            return copy;
+        }).ToList();
     }
 
     public void Reload(MainViewModel source, AppProfile library)
@@ -162,27 +155,23 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
         Apply(source, LibraryPart.All);
     }
 
-    public void SelectItems(MainViewModel sender)
-    {
-        _publishing = true;
-        try { sender.ApplyTabLibrary(Library, LibraryPart.All); }
-        finally { _publishing = false; }
-    }
-
     private void Apply(MainViewModel source, LibraryPart part)
     {
         _publishing = true;
         Revision++;
         try
         {
+            var ruleIds = Library.LogRules.Select(r => r.TabRuleId).ToHashSet();
             foreach (var target in Tabs)
             {
                 if (part.HasFlag(LibraryPart.Rules) || part.HasFlag(LibraryPart.Sequences))
+                {
                     target.AutoTriggersArmed = false;
-                var tab = target.SerialTab!;
-                tab.HiddenCommands.IntersectWith(Library.SavedCommands.Select(c => c.LibraryId));
-                tab.HiddenSequences.IntersectWith(Library.CommandSequences.Select(s => s.Name));
-                tab.DisabledRules.IntersectWith(Library.LogRules.Select(r => r.TabRuleId));
+                    var tab = target.SerialTab!;
+                    tab.DisabledRules.IntersectWith(ruleIds);
+                    foreach (var removed in tab.RuleOptions.Keys.Where(id => !ruleIds.Contains(id)).ToArray())
+                        tab.RuleOptions.Remove(removed);
+                }
                 if (target != source && target.TabReady && !target.ResetPending)
                     target.ApplyTabLibrary(Library, part);
             }
@@ -196,10 +185,7 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
         snapshot.SerialTabs = Tabs.Select(vm => vm.SnapshotTab(vm == source ? snapshot : null)).ToList();
         snapshot.SelectedSerialTabId = Active?.SerialTab?.Id ?? tab.Id;
         snapshot.SharedModbusTemplate = Library.SharedModbusTemplate;
-        snapshot.CommandSequences = Merge(snapshot.CommandSequences, Library.CommandSequences,
-            tab.HiddenSequences, s => s.Name, MainViewModel.CloneCommandSequence);
-        snapshot.SavedCommands = Merge(snapshot.SavedCommands, Library.SavedCommands,
-            tab.HiddenCommands, c => c.LibraryId, MainViewModel.CloneTxCommand);
+        snapshot.LogRules = SharedRules(snapshot.LogRules);
         // Retain pre-tab histories for migration, never replace them with a different device's TX history.
         snapshot.PortHistories = ProfileInputHistory.SnapshotPorts(Library.PortHistories);
         snapshot.ActiveHistoryPort = ProfileInputHistory.PortKey(snapshot.SerialSettings.PortName);

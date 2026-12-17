@@ -274,6 +274,13 @@ public sealed partial class MainWindow
         ApplyInspectorLayout();
     }
 
+    private void InspectorResizeHandle_KeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (!AppShortcuts.Matches(AppShortcutAction.ListActivate, args.Key)) return;
+        args.Handled = true;
+        if (!args.KeyStatus.WasKeyDown && !_isInspectorResizeDragging) ToggleInspectorCollapsed();
+    }
+
     private void ToggleInspectorCollapsed()
     {
         if (IsClosingOrClosed) return;

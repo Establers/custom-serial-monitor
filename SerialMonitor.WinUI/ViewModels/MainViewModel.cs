@@ -4814,7 +4814,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         return actualPortName.Trim();
     }
 
-    private static string? GetActualPortName(string? value)
+    internal static string? GetActualPortName(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -4909,7 +4909,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             }
             if (resetPreview && SerialTab is not null)
             {
-                SerialTab.DisabledRules = LogRules.Where(r => !r.Enabled).Select(r => r.TabRuleId).ToHashSet();
+                SerialTab.CaptureRuleOptions(LogRules);
             }
             OnPropertyChanged(nameof(ProfileResetNotice));
             RefreshProfileProperties();
@@ -4987,8 +4987,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             {
                 // A tab reset never deletes library entries belonging to other tabs.
                 var preview = SerialTabSettings.Capture(defaults);
-                preview.HiddenCommands = [.. SerialTab.HiddenCommands];
-                preview.HiddenSequences = [.. SerialTab.HiddenSequences];
                 preview.Id = SerialTab.Id;
                 preview.Alias = SerialTab.Alias;
                 defaults = preview.Expand(TabGroup.Library);
@@ -7325,7 +7323,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 return;
             }
 
-            if (IsHiddenSequence(sequenceName)) return;
             var sequence = CommandSequences.FirstOrDefault(candidate =>
                 string.Equals(candidate.Name, sequenceName, StringComparison.OrdinalIgnoreCase));
             if (sequence is null)
@@ -8551,9 +8548,11 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
 
         normalized.TabRuleId = LogRules[index].TabRuleId;
+        var localOptionsOnly = SerialTab is not null && LogRules[index].HasSameDefinition(normalized);
         LogRules[index] = normalized;
         SelectedLogRule = normalized;
-        ApplyLogRuleChanges($"Updated log rule: {normalized.Name}");
+        if (localOptionsOnly) UpdateRuleOptionsInTab(normalized);
+        else ApplyLogRuleChanges($"Updated log rule: {normalized.Name}");
         return true;
     }
 
@@ -8868,7 +8867,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             ICommandSequenceFileService service = new CommandSequenceFileService();
             var loaded = await Task.Run(() => service.LoadAsync(paths, cancellationToken), cancellationToken);
             var names = new HashSet<string>(CommandSequences.Select(sequence => sequence.Name), StringComparer.OrdinalIgnoreCase);
-            if (SerialTab is not null) names.UnionWith(SerialTab.HiddenSequences);
             // Loaded objects are already validated, normalized and numbered on the worker.
             // Check every name before publishing anything to the bound collections.
             foreach (var sequence in loaded)
@@ -8918,7 +8916,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             return false;
         }
 
-        if (IsHiddenSequence(normalized.Name) || CommandSequences.Any(existing =>
+        if (CommandSequences.Any(existing =>
                 string.Equals(existing.Name, normalized.Name, StringComparison.OrdinalIgnoreCase)))
         {
             RecordSequenceError($"A sequence named '{normalized.Name}' already exists.");
@@ -8951,7 +8949,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             return false;
         }
 
-        if (IsHiddenSequence(normalized.Name) || CommandSequences.Any(existing =>
+        if (CommandSequences.Any(existing =>
                 !ReferenceEquals(existing, SelectedCommandSequence) &&
                 string.Equals(existing.Name, normalized.Name, StringComparison.OrdinalIgnoreCase)))
         {
@@ -8968,7 +8966,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
         var previousName = SelectedCommandSequence.Name;
         CommandSequences[index] = normalized;
-        if (!ResetPending) TabGroup?.RenameSequence(previousName, normalized.Name);
         UpdateRuleSequenceReferences(previousName, normalized.Name);
         SelectedCommandSequence = normalized;
         SelectedCommandSequenceStep = normalized.Steps.FirstOrDefault();

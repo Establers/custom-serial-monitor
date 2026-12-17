@@ -26,8 +26,9 @@ public sealed class SerialTabTests
         first.Bridge.Enabled = true;
         first.Log.FileLoggingEnabled = true;
         first.DisabledRules.Add(profile.LogRules.First().TabRuleId);
-        first.HiddenSequences.Add("Boot");
-        first.HiddenCommands.Add(saved.LibraryId);
+        var firstRule = profile.LogRules.First();
+        var local = new TabRuleOptions(true, false, true, true, true, false, true);
+        first.RuleOptions[firstRule.TabRuleId] = local;
         first.History.CommandHistory.Add(new CommandHistoryEntry { CommandText = "hello" });
         first.History.SearchHistory.Add("fault");
         second.History.LastSearchText = "ready";
@@ -57,9 +58,11 @@ public sealed class SerialTabTests
             Assert.NotEqual(a.ModbusSettings.UnitId, b.ModbusSettings.UnitId);
             Assert.False(a.LogRules.First().Enabled);
             Assert.True(b.LogRules.First().Enabled);
-            Assert.Empty(a.CommandSequences);
+            Assert.Equal(local, TabRuleOptions.From(a.LogRules.First()));
+            Assert.Equal(TabRuleOptions.From(firstRule), TabRuleOptions.From(b.LogRules.First()));
+            Assert.Single(a.CommandSequences);
             Assert.Single(b.CommandSequences);
-            Assert.Equal("second", Assert.Single(a.SavedCommands).CommandText);
+            Assert.Equal(2, a.SavedCommands.Count);
             Assert.Equal(2, b.SavedCommands.Count);
             Assert.Equal("hello", Assert.Single(a.PortHistories["COM3"].CommandHistory).CommandText);
             Assert.Equal("fault", Assert.Single(a.PortHistories["COM3"].SearchHistory));
@@ -114,7 +117,7 @@ public sealed class SerialTabTests
         profile.UiSettings.LastSearchText = "abc";
         profile.ModbusPolling = new() { Groups = [new() { Name = "measurements" }] };
         var tab = SerialTabSettings.Capture(profile);
-        tab.HiddenSequences.Add("diagnostic");
+        var ruleId = profile.LogRules[0].TabRuleId;
         tab.DisabledRules.Add(profile.LogRules[0].TabRuleId);
         var copy = SerialTabSettings.Capture(tab.Expand(profile), tab);
         copy.PrepareDuplicate();
@@ -124,13 +127,32 @@ public sealed class SerialTabTests
         Assert.Empty(copy.Bridge.VirtualPortName);
         Assert.Equal(57600, copy.Serial.BaudRate);
         Assert.Equal("", copy.History.LastSearchText);
-        Assert.Contains("diagnostic", copy.HiddenSequences);
+        Assert.Equal(tab.RuleOptions[ruleId], copy.RuleOptions[ruleId]);
         Assert.Contains(profile.LogRules[0].TabRuleId, copy.DisabledRules);
         copy.Polling!.Groups[0].Settings.UnitId = 99;
         Assert.NotEqual(99, tab.Polling!.Groups[0].Settings.UnitId);
-        copy.HiddenSequences.Clear();
-        Assert.Single(tab.HiddenSequences);
+        copy.RuleOptions.Clear();
+        Assert.Contains(ruleId, tab.RuleOptions.Keys);
         Assert.Equal("COM7", tab.Serial.PortName);
+    }
+
+    [Fact]
+    public void OldHiddenListsNoLongerFilterCommandsOrSequences()
+    {
+        var profile = new ProfileService().CreateDefaultProfile();
+        profile.SavedCommands = [new TxCommand("Test", "ping")];
+        profile.CommandSequences = [new() { Name = "Boot" }];
+        var rule = profile.LogRules[0];
+        var json = $$"""
+            { "DisabledRules": ["{{rule.TabRuleId}}"], "HiddenSequences": ["Boot"],
+              "HiddenCommands": ["{{profile.SavedCommands[0].LibraryId}}"] }
+            """;
+        var tab = System.Text.Json.JsonSerializer.Deserialize<SerialTabSettings>(json)!;
+        var restored = tab.Expand(profile);
+        Assert.False(restored.LogRules[0].Enabled);
+        Assert.Equal(TabRuleOptions.From(rule), TabRuleOptions.From(restored.LogRules[0]));
+        Assert.Equal("Boot", Assert.Single(restored.CommandSequences).Name);
+        Assert.Equal("ping", Assert.Single(restored.SavedCommands).CommandText);
     }
 
     [Fact]

@@ -111,6 +111,33 @@ public static class StartupHook
             .First(node => Xaml("Controls.ContentDialog").IsInstanceOfType(node));
     }
 
+    private static object Named(object dialog, string name) => Tree(dialog).First(node =>
+        node.GetType().GetProperty("Name")?.GetValue(node)?.ToString() == name);
+
+    private static async Task SetUpTab(object host, object current, bool duplicate, bool connect)
+    {
+        var model = Field(current, "_viewModel");
+        if (duplicate) Call(host, "Duplicate", current);
+        else Call(host, "AddNew");
+        await Task.Delay(450);
+        var dialog = Dialog(current);
+        var port = Named(dialog, "TabPort");
+        Check(!(bool)Get(dialog, "IsPrimaryButtonEnabled") && Get(port, "SelectedItem") is null,
+            "A new tab requires an explicit port for connection");
+        Check(!Tree(dialog).Any(node => node.GetType().Name == "CheckBox"), "No item checklist in setup");
+        if (connect)
+        {
+            Check((string)Get(model, "SelectedActualPortName") == "MOCK", "Only reuse a simulated port");
+            Set(port, "SelectedItem", Get(model, "SelectedPort"));
+            Set(Named(dialog, "TabBaud"), "SelectedItem", 57600);
+            await Until(() => (bool)Get(dialog, "IsPrimaryButtonEnabled"), "Ready to connect a new tab");
+            Confirm(dialog);
+        }
+        else Press(Named(dialog, "SecondaryButton"));
+        await Until(() => Field(host, "_active") != current, "Tab created after confirmation");
+        await Task.Delay(300);
+    }
+
     private static void Confirm(object dialog)
     {
         var button = Tree(dialog).First(node => node.GetType().Name == "Button" && Get(node, "Name").ToString() == "PrimaryButton");
@@ -145,7 +172,7 @@ public static class StartupHook
             Check(Size("CommandsPanel") <= (width < 800 ? 64 : 34), $"TX toolbar at {width}");
             Check(Size("ConnectionToolbarScrollViewer", "ScrollableWidth") < 1 &&
                 Size("TxToolbarScrollViewer", "ScrollableWidth") < 1, $"Connection and TX controls fit at {width}");
-            Check(Size("CommandTextBox", "ActualWidth") >= 150 && Visible("ToggleInspectorButton"), $"Usable TX at {width}");
+            Check(Size("CommandTextBox", "ActualWidth") >= 150 && Visible("InspectorResizeHandle"), $"Usable TX at {width}");
         }
         await Resize(1200, 800);
         Call(host, "Cycle", true);
@@ -177,13 +204,34 @@ public static class StartupHook
         Press(Control("CloseSearchButton"));
         await Until(() => !Visible("SearchBar"), "Close search");
         Check(Get(model, "SearchText").ToString() == "PING", "Closing search retains the query");
+        // Exercise the terminal -> WebView2 message -> WinUI focus path without sending system-wide keystrokes.
+        var web = Get(Control("XtermLogWebView"), "CoreWebView2");
+        await ((Windows.Foundation.IAsyncOperation<string>)Call(web, "ExecuteScriptAsync",
+            "document.dispatchEvent(new KeyboardEvent('keydown', {key:'f',code:'KeyF',ctrlKey:true,bubbles:true,cancelable:true}))")!).AsTask();
+        await Until(() => Visible("SearchBar") && ReferenceEquals(focused.Invoke(null, [root]), Control("SearchTextBox")),
+            "Ctrl+F in the terminal opens and focuses the search input");
+        Check((int)Get(Control("SearchTextBox"), "SelectionLength") == 4, "Ctrl+F selects the retained query for replacement");
+        Press(Control("CloseSearchButton"));
+        await Until(() => !Visible("SearchBar"), "Dismiss search after Ctrl+F");
         await Task.Delay(250);
         var logHeight = Size("XtermLogWebView");
         var selected = Get(Control("InspectorTabView"), "SelectedItem");
-        Press(Control("ToggleInspectorButton"));
-        await Until(() => !Visible("InspectorPanel") && Size("XtermLogWebView") > logHeight, "Hide panel expands logs");
-        Press(Control("ToggleInspectorButton"));
-        await Until(() => Visible("InspectorPanel") && Size("XtermLogWebView") <= logHeight + 1, "Restore tool panel");
+        void DoubleClick()
+        {
+            Call(window, "RegisterInspectorHandleClick", 1u, 50d, 10d);
+            Call(window, "RegisterInspectorHandleClick", 1u, 50d, 10d);
+        }
+        Check(!Tree(Control("CommandsPanel")).Any(node => node.GetType().GetProperty("Name")?.GetValue(node)?.ToString()
+            == "ToggleInspectorButton"), "No extra panel button");
+        DoubleClick();
+        await Until(() => !Visible("InspectorPanel") && Size("XtermLogWebView") > logHeight, "Double-click expands logs");
+        Check(Visible("InspectorResizeHandle") && Size("InspectorResizeTrackGrip", "ActualWidth") >= 60, "Collapsed grip remains visible");
+        DoubleClick();
+        await Until(() => Visible("InspectorPanel") && Size("XtermLogWebView") <= logHeight + 1, "Double-click restores panel");
+        Call(window, "CommitInspectorResize", 0d);
+        await Until(() => !Visible("InspectorPanel"), "Dragging down hides the panel");
+        Call(window, "CommitInspectorResize", 210d);
+        await Until(() => Visible("InspectorPanel") && Math.Abs(Size("InspectorPanel") - 210) < 1, "Dragging up restores the panel");
         Check(ReferenceEquals(Get(Control("InspectorTabView"), "SelectedItem"), selected) &&
             Get(Get(model, "Commands"), "CurrentCommandText").ToString() == "my draft", "Panel preserves selection and unsent command");
     }
@@ -218,7 +266,15 @@ public static class StartupHook
             await Until(() => (bool)Get(a, "FileLoggingActive"), "File recording");
             Call(Get(a, "RunCommandSequenceCommand"), "Execute", new object?[] { null });
             await Until(() => (bool)Get(a, "IsSequenceRunning"), "Running before clone");
-            Call(host, "Duplicate", window);
+            Call(host, "AddNew");
+            await Task.Delay(450);
+            var cancelled = Dialog(window);
+            Set(Named(cancelled, "TabBaud"), "SelectedItem", 9600);
+            Call(cancelled, "Hide");
+            await Task.Delay(350);
+            Check(Field(host, "_active") == window && ((IList)Get(Get(a, "TabGroup"), "Tabs")).Count == 1 &&
+                (int)Get(a, "SelectedBaudRate") != 9600, "Cancel creates no tab and leaves live baud unchanged");
+            await SetUpTab(host, window, duplicate: true, connect: false);
             var second = Field(host, "_active");
             var b = Field(second, "_viewModel");
             Check(a != b && Get(a, "TabGroup") == Get(b, "TabGroup"), "Separate sessions in one window");
@@ -238,10 +294,14 @@ public static class StartupHook
             Check(!(bool)Get(a, "AutoTriggersArmed"), "Shared edit disarms later triggered sends");
             var updated = ((IEnumerable)Get(a, "CommandSequences")).Cast<object>().Single(s => Get(s, "Name").ToString() == "UART test");
             Check((string)Get(((IList)Get(updated, "Steps"))[0]!, "CommandText") == "UPDATED", "Next run uses edited steps");
-            Call(host, "AddNew");
+            await SetUpTab(host, second, duplicate: false, connect: true);
             var third = Field(host, "_active");
             // Simulate the interval before the driver opens. Never request a physical connection.
             var idle = Field(third, "_viewModel");
+            await Until(() => (bool)Get(idle, "IsConnected"), "New tab connects immediately on request");
+            Check((string)Get(idle, "SelectedActualPortName") == "MOCK" && (int)Get(idle, "SelectedBaudRate") == 57600,
+                "New connection uses chosen settings");
+            await InvokeAsync(idle, "DisconnectAsync", CancellationToken.None);
             var group = Get(a, "TabGroup");
             Set(idle, "OpeningSerialPort", "COM251");
             Check(ReferenceEquals(Call(group, "PortOwner", a, "com0251"), idle), "In-progress open reserves the port");
@@ -254,9 +314,24 @@ public static class StartupHook
             var prior = (long)Get(Get(b, "Log"), "DisplayedLineCount");
             await Until(() => (long)Get(Get(b, "Log"), "DisplayedLineCount") > prior, "Hidden tab keeps receiving");
             var rules = (IList)Get(a, "LogRules");
-            Set(rules[0]!, "Enabled", false);
-            Call(a, "SetRuleEnabledInTab", rules[0]);
-            Check((bool)Get(((IList)Get(b, "LogRules"))[0]!, "Enabled"), "Rule switches are local");
+            var peerRule = ((IList)Get(b, "LogRules"))[0]!;
+            var switches = new[] { "Enabled", "UseForEvent", "UseForHighlight", "UseAsViewFilter", "CaseSensitive" };
+            foreach (var key in switches) Set(rules[0]!, key, !(bool)Get(peerRule, key));
+            Call(a, "UpdateRuleOptionsInTab", rules[0]);
+            var localEdit = Call(rules[0]!, "Clone")!;
+            Set(localEdit, "SoundNotificationEnabled", !(bool)Get(peerRule, "SoundNotificationEnabled"));
+            Set(a, "SelectedLogRule", rules[0]!);
+            Set(b, "AutoTriggersArmed", true);
+            Check((bool)Call(a, "ReplaceSelectedLogRule", localEdit)! && (bool)Get(b, "AutoTriggersArmed") &&
+                (bool)Get(peerRule, "SoundNotificationEnabled") != (bool)Get(localEdit, "SoundNotificationEnabled"),
+                "Local dialog checkbox edit leaves the peer armed and unchanged");
+            Set(b, "AutoTriggersArmed", false);
+            var edit = Call(peerRule, "Clone")!;
+            Set(edit, "Name", "Shared rule");
+            Set(b, "SelectedLogRule", peerRule);
+            Check((bool)Call(b, "ReplaceSelectedLogRule", edit)!, "Edit shared rule");
+            Check(Get(rules[0]!, "Name").ToString() == "Shared rule" &&
+                switches.All(key => (bool)Get(rules[0]!, key) != (bool)Get(edit, key)), "Local switches survive shared edits");
             Set(b, "SelectedAppTheme", Get(a, "SelectedAppTheme"));
             Set(a, "XtermFontSize", 14);
             Check((int)Get(b, "XtermFontSize") == 14, "Shared font");
@@ -293,26 +368,36 @@ public static class StartupHook
             Check(((ICollection)Get(Get(c, "Commands"), "CommandHistory")).Count > 0, "Port switch retains tab history");
             await Until(() => (bool)Field(reopened, "_isXtermReady") && (double)Get(Field(reopened, "Root"), "ActualHeight") > 0,
                 "Reopened tab is rendered");
-            var options = InvokeAsync(reopened, "ShowItemsAsync");
+            var options = InvokeAsync(reopened, "ShowTabSettingsAsync");
             await Task.Delay(500);
             await Capture("options");
             var settingsDialog = Dialog(reopened);
-            var panel = Get(Get(settingsDialog, "Content"), "Content");
-            object Option(string label) => Tree(panel).Single(item =>
-                item.GetType().Name == "CheckBox" && Get(item, "Content").ToString() == label);
-            Set(Option("UART test"), "IsChecked", false);
-            Set(Option("ps"), "IsChecked", false);
-            Confirm(settingsDialog);
+            var newBaud = Named(settingsDialog, "TabBaud");
+            var mode = Named(settingsDialog, "TabMode");
+            Set(newBaud, "SelectedItem", 9600);
+            Set(mode, "SelectedItem", Enum.Parse(Get(c, "SelectedRxDisplayMode").GetType(), "Hex"));
+            Call(settingsDialog, "Hide");
             await options;
-            Check(((IList)Get(c, "CommandSequences")).Count == 0 && ((IList)Get(b, "CommandSequences")).Count == 1,
-                "Unchecking a sequence only hides it in this tab");
+            Check((int)Get(c, "SelectedBaudRate") != 9600 && !(bool)Get(c, "IsHexRxViewSelected"),
+                "Cancelled mode and speed edits do not modify the terminal");
+            Press(Field(reopened, "TabConnectionAction"));
+            await Task.Delay(500);
+            settingsDialog = Dialog(reopened);
+            Set(Named(settingsDialog, "TabBaud"), "SelectedItem", 9600);
+            Set(Named(settingsDialog, "TabMode"), "SelectedItem", Enum.Parse(Get(c, "SelectedRxDisplayMode").GetType(), "Hex"));
+            Press(Named(settingsDialog, "SecondaryButton"));
+            await Until(() => (int)Get(c, "SelectedBaudRate") == 9600 && (bool)Get(c, "IsHexRxViewSelected"),
+                "Apply port settings without connecting");
+            Check(!(bool)Get(c, "IsConnected") && (bool)Get(b, "IsConnected"), "Peer connection unchanged");
+            Check(((IList)Get(c, "CommandSequences")).Count == 1 && ((IList)Get(b, "CommandSequences")).Count == 1,
+                "All tabs see shared sequences");
             await InvokeAsync(host, "CloseTabAsync", third);
             await InvokeAsync(c, "SaveProfileAsync", true);
             using var json = JsonDocument.Parse(File.ReadAllBytes(path));
             Check(json.RootElement.GetProperty("SerialTabs").GetArrayLength() == 2, "Profile saves two tabs");
             Check(json.RootElement.GetProperty("SavedCommands")[0].GetProperty("Name").GetString() == "ps" &&
-                json.RootElement.GetProperty("SerialTabs")[1].GetProperty("HiddenCommands").GetArrayLength() == 1,
-                "Hiding a command keeps its position in the library");
+                !json.RootElement.GetProperty("SerialTabs")[1].TryGetProperty("HiddenCommands", out _),
+                "Quick commands are never hidden in individual tabs");
             await InvokeAsync(b, "DisconnectAsync", CancellationToken.None);
             await InvokeAsync(host, "ShutdownWindowAsync");
             Check((bool)Field(host, "_allowClose"), "Application shutdown completed");
@@ -320,8 +405,12 @@ public static class StartupHook
             var tabs = saved.RootElement.GetProperty("SerialTabs");
             Check(tabs.GetArrayLength() == 2, "Window close retains tabs");
             Check(tabs[1].GetProperty("Id").GetGuid() == saved.RootElement.GetProperty("SelectedSerialTabId").GetGuid(), "Selected tab persists");
-            Check(tabs[1].GetProperty("HiddenSequences")[0].GetString() == "UART test" &&
-                saved.RootElement.GetProperty("CommandSequences").GetArrayLength() == 1, "Selection saved without deleting sequence");
+            Check(!tabs[1].TryGetProperty("HiddenSequences", out _) &&
+                saved.RootElement.GetProperty("CommandSequences").GetArrayLength() == 1, "Save all shared sequences");
+            var keyId = Get(rules[0]!, "TabRuleId").ToString()!;
+            Check(tabs[1].GetProperty("RuleOptions").GetProperty(keyId).GetProperty("Filter").GetBoolean() !=
+                  tabs[0].GetProperty("RuleOptions").GetProperty(keyId).GetProperty("Filter").GetBoolean(),
+                  "Filter switch persists independently");
             Check(tabs[1].GetProperty("History").GetProperty("CommandHistory").GetArrayLength() != 0, "Input history persists");
             Finish();
         }

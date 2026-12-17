@@ -676,10 +676,6 @@
                 <Setter Property="Height" Value="Auto" />
                 <Setter Property="MinHeight" Value="24" />
             </Style>
-            <DataTemplate x:Key="TabOptionTemplate">
-                <TextBlock Text="{Binding}" MaxWidth="148" TextWrapping="Wrap" MaxLines="2"
-                           FontSize="12" TextTrimming="CharacterEllipsis" />
-            </DataTemplate>
             <DataTemplate x:Key="FormCheckBoxContentTemplate">
                 <TextBlock Text="{Binding}" FontSize="12" TextWrapping="Wrap" />
             </DataTemplate>
@@ -711,16 +707,8 @@
             <Grid x:Name="MainToolbar" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
                   SizeChanged="MainToolbar_SizeChanged">
                 <Grid x:Name="ConnectionBar" ColumnDefinitions="Auto,Auto,*,Auto">
-                    <ComboBox x:Uid="StaticUi012" x:Name="ConnectionModeComboBox" Grid.Column="0"
-                              Margin="0,0,4,0"
-                              AutomationProperties.Name="RX/TX mode"
-                              ItemsSource="{Binding RxDisplayModes}"
-                              SelectedItem="{Binding SelectedRxDisplayMode, Mode=TwoWay}"
-                              IsEnabled="{Binding CanChangeTerminalMode}"
-                              ItemTemplate="{StaticResource DisplayModeComboBoxItemTemplate}"
-                              Style="{StaticResource CompactComboBoxStyle}"
-                              Width="90"
-                              infra:AppToolTipService.ToolTip="Changes RX display and TX input together and clears visible logs and search results. Saved file logs are preserved; file logging continues. Terminal uses text; HEX displays and sends exact bytes." />
+                    <Button x:Name="TabConnectionAction" Grid.Column="0" MinWidth="68" Margin="0,0,6,0"
+                            Content="{Binding ConnectionButtonText}" Click="ConnectionButton_Click" />
                     <Button x:Uid="StaticUi002" x:Name="ConnectionToolbarScrollBackButton"
                             Grid.Column="1"
                             Style="{StaticResource NavigationIconButtonStyle}"
@@ -744,36 +732,21 @@
                          viewport width clips the trailing RX BUSY metrics in small windows. -->
                     <Grid MinWidth="{Binding ViewportWidth, ElementName=ConnectionToolbarScrollViewer}"
                           ColumnSpacing="4"
-                          ColumnDefinitions="Auto,122,Auto,94,Auto,Auto,Auto">
-                        <TextBlock x:Name="PortLabel" x:Uid="LabelPort" Grid.Column="0"
-                                   Text="Port"
-                                   Style="{StaticResource CompactLabelTextStyle}" />
-                        <ComboBox Grid.Column="1" PlaceholderText="{Binding Text, ElementName=PortLabel}"
-                                  AutomationProperties.Name="{Binding Text, ElementName=PortLabel}"
-                                  ItemsSource="{Binding PortNames}"
-                                  SelectedItem="{Binding SelectedPort, Mode=TwoWay}"
-                                  DropDownOpened="PortComboBox_DropDownOpened"
-                                  IsEnabled="{Binding CanEditConnectionSettings}"
-                                  MinWidth="100"
-                                  HorizontalAlignment="Stretch" />
-
-                        <TextBlock x:Name="BaudLabel" Grid.Column="2"
-                                   Text="Baud"
-                                   Style="{StaticResource CompactLabelTextStyle}" />
-                        <ComboBox Grid.Column="3" AutomationProperties.Name="Baud"
-                                  ItemsSource="{Binding BaudRates}"
-                                  SelectedItem="{Binding SelectedBaudRate, Mode=TwoWay}"
-                                  IsEnabled="{Binding CanEditSerialParameters}"
-                                  MinWidth="86"
-                                  HorizontalAlignment="Stretch" />
-
-                        <Button Grid.Column="4"
-                                MinWidth="68"
-                                Content="{Binding ConnectionButtonText}"
-                                Click="ConnectionButton_Click"
-                                IsEnabled="{Binding CanToggleConnection}" />
-
-                        <StackPanel Grid.Column="5"
+                          ColumnDefinitions="Auto,Auto,Auto,Auto">
+                        <TextBlock x:Name="ConnectionStateTextBlock"
+                                       Grid.Column="0" TextTrimming="CharacterEllipsis"
+                                       Text="{Binding ConnectionStateText}"
+                                       Style="{StaticResource CompactLabelTextStyle}"
+                                       FontWeight="SemiBold"
+                                       MinWidth="0"
+                                       MaxLines="1"
+                                       TextAlignment="Left"
+                                       HorizontalAlignment="Left"
+                                       infra:AppToolTipService.ToolTip="{Binding CompactConnectionStatusText}" />
+                        <TextBlock Grid.Column="1" x:Name="ModeStatus"
+                                   Style="{StaticResource CompactLabelTextStyle}" Margin="2,0,6,0"
+                                   Text="{Binding SelectedRxDisplayMode, Converter={StaticResource DisplayModeNameConverter}}" />
+                        <StackPanel Grid.Column="2"
                                     Orientation="Horizontal"
                                     Spacing="4"
                                     VerticalAlignment="Center">
@@ -821,23 +794,13 @@
                             </Button>
                         </StackPanel>
 
-                        <Grid Grid.Column="6"
-                              ColumnDefinitions="Auto,Auto,Auto,Auto"
+                        <Grid Grid.Column="3"
+                              ColumnDefinitions="Auto,Auto,Auto"
                               ColumnSpacing="4"
                               MinWidth="0"
                               HorizontalAlignment="Left"
                               VerticalAlignment="Center">
-                            <TextBlock x:Name="ConnectionStateTextBlock"
-                                       Grid.Column="0"
-                                       Text="{Binding ConnectionStateText}"
-                                       Style="{StaticResource CompactLabelTextStyle}"
-                                       FontWeight="SemiBold"
-                                       MinWidth="0"
-                                       MaxLines="1"
-                                       TextAlignment="Left"
-                                       HorizontalAlignment="Left"
-                                       infra:AppToolTipService.ToolTip="{Binding CompactConnectionStatusText}" />
-                            <TextBlock Grid.Column="1"
+                            <TextBlock Grid.Column="0"
                                        Text="{Binding BridgeIndicatorText}"
                                        Foreground="{ThemeResource WarningTextBrush}"
                                        FontWeight="Bold"
@@ -846,14 +809,14 @@
                                        MaxLines="1"
                                        infra:AppToolTipService.ToolTip="{Binding BridgeStatusText}" />
                             <TextBlock x:Uid="StaticUi261"
-                                       Grid.Column="2"
+                                       Grid.Column="1"
                                        Text="{Binding HexGroupTimeoutHeaderText}"
                                        Style="{StaticResource CompactLabelTextStyle}"
                                        MinWidth="{Binding HexGroupTimeoutHeaderMinWidth}"
                                        MaxLines="1"
                                        TextTrimming="None"
                                        infra:AppToolTipService.ToolTip="Currently applied HEX idle-grouping timeout. Change it in Settings > Serial." />
-                            <TextBlock Grid.Column="3"
+                            <TextBlock Grid.Column="2"
                                        Text="{Binding SerialBusUtilizationHeaderText}"
                                        Style="{StaticResource CompactLabelTextStyle}"
                                        MinWidth="{Binding SerialBusUtilizationHeaderMinWidth}"
@@ -1326,7 +1289,7 @@
             <Grid x:Name="CommandsPanel" Grid.Row="2" Grid.Column="0" Margin="0,2,0,4"
                   SizeChanged="CommandsPanel_SizeChanged">
                 <Border Style="{StaticResource CompactToolbarBorderStyle}">
-                    <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto">
+                    <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
                         <Grid x:Name="CommandBar" ColumnDefinitions="Auto,*,Auto">
                             <Button x:Uid="StaticUi242" x:Name="TxToolbarScrollBackButton"
                                     Grid.Column="0"
@@ -1549,16 +1512,6 @@
                                 </Button>
                             </Grid>
                         </Grid>
-                        <StackPanel x:Name="InspectorActions" Grid.Column="2" Orientation="Horizontal">
-                            <Border Style="{StaticResource CompactToolbarDividerStyle}" />
-                            <Button x:Name="ToggleInspectorButton" Click="ToggleInspector_Click"
-                                    Style="{StaticResource ToolbarIconButtonStyle}">
-                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                    <TextBlock x:Name="InspectorActionLabel" />
-                                    <FontIcon x:Name="InspectorActionIcon" FontSize="11" />
-                                </StackPanel>
-                            </Button>
-                        </StackPanel>
                     </Grid>
                 </Border>
             </Grid>
@@ -2162,7 +2115,7 @@
                                     <Button x:Uid="RulesImportButton" Grid.Column="3" Content="Import"
                                             Style="{StaticResource RuleActionButtonStyle}" Click="ImportLogRules_Click" />
                                     <TextBlock x:Uid="StaticUi055" Grid.Column="4"
-                                               Text="Events/highlights: new logs"
+                                               Text="Checkboxes apply to this tab · Rule definitions are shared"
                                                Style="{StaticResource SettingApplyHintTextStyle}"
                                                HorizontalAlignment="Right"
                                                VerticalAlignment="Center"
@@ -3505,7 +3458,7 @@
                         Height="2"
                         Background="{ThemeResource NavigationButtonForegroundBrush}"
                         CornerRadius="1"
-                        Opacity="0.28"
+                        Opacity="0.5"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center" />
             </Grid>
@@ -3516,7 +3469,8 @@
                                        Height="20"
                                        VerticalAlignment="Bottom"
                                        Canvas.ZIndex="30"
-                                       IsTabStop="False"
+                                       IsTabStop="True"
+                                       KeyDown="InspectorResizeHandle_KeyDown"
                                        PointerPressed="InspectorResizeHandle_PointerPressed"
                                        PointerMoved="InspectorResizeHandle_PointerMoved"
                                        PointerReleased="InspectorResizeHandle_PointerReleased"

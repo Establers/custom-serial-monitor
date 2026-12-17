@@ -265,10 +265,10 @@
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi055.Text" xml:space="preserve">
-    <value>Events/highlights: new logs</value>
+    <value>Checkboxes apply to this tab · Rule definitions are shared</value>
   </data>
   <data name="StaticUi055.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Events and highlights apply to new incoming logs. View filters also apply to retained logs; ALL restores hidden logs within the retention limit.</value>
+    <value>Checkboxes in this table are saved per tab. Events and highlights apply to new incoming logs. View filters also apply to retained logs; ALL restores hidden logs within the retention limit.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi056.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -809,9 +809,9 @@
   <data name="HelpKeyCustomBody" xml:space="preserve"><value>Assign a free key, Ctrl+digit or Alt+letter/digit to a quick command. Escape cancels recording.</value></data>
   <data name="HelpQuestionsTitle" xml:space="preserve"><value>FAQ and troubleshooting</value></data>
   <data name="HelpMissingPortTitle" xml:space="preserve"><value>Why is my COM port missing?</value></data>
-  <data name="HelpMissingPortBody" xml:space="preserve"><value>Check the USB connection and COM number in Device Manager. Reopen the Port list to refresh it.</value></data>
+  <data name="HelpMissingPortBody" xml:space="preserve"><value>Check the USB connection and COM number in Device Manager. Open the port list in Tab settings to refresh it.</value></data>
   <data name="HelpConnectTitle" xml:space="preserve"><value>Why can’t I connect?</value></data>
-  <data name="HelpConnectBody" xml:space="preserve"><value>If the connection dialog lists another program, close the port there. Check Port and Baud, then click Connect.</value></data>
+  <data name="HelpConnectBody" xml:space="preserve"><value>If the connection dialog lists another program, close the port there. Check the port and baud rate in Tab settings, then click Connect.</value></data>
   <data name="HelpNoRxTitle" xml:space="preserve"><value>Connected but no data?</value></data>
   <data name="HelpNoRxBody" xml:space="preserve"><value>If paused, choose Resume Live. Select Filter → All logs → Apply. Check whether the device needs a request to send data.</value></data>
   <data name="HelpEncodingTitle" xml:space="preserve"><value>Why is received text garbled?</value></data>
@@ -1391,7 +1391,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
 <data name="ModbusMonitorGuideModesTitle" xml:space="preserve"><value>Choose a view</value></data>
 <data name="ModbusMonitorGuideModesHelp" xml:space="preserve"><value>Choose Device monitoring &amp; control to read or change values, or Packet analysis to inspect the original RX/TX packets.</value></data>
 <data name="ModbusMonitorGuideStartTitle" xml:space="preserve"><value>Read device values</value></data>
-<data name="ModbusMonitorGuideConnectStep" xml:space="preserve"><value>1. Connect at the top using the device's COM port, baud rate and parity.</value></data>
+<data name="ModbusMonitorGuideConnectStep" xml:space="preserve"><value>1. Set parity in Settings, then choose the COM port and baud rate in Tab settings and connect.</value></data>
 <data name="ModbusMonitorGuideSetupStep" xml:space="preserve"><value>2. Enter the ID, data area, start address and count in Read settings. Example: ID 1 / 03 Holding registers / address 0 / count 10 → addresses 0–9.</value></data>
 <data name="ModbusMonitorGuideReadStep" xml:space="preserve"><value>3. Read current values to check the device. Start automatic reading to keep updating. Stopping leaves the last values in the table.</value></data>
 <data name="ModbusMonitorGuideGroupsTitle" xml:space="preserve"><value>Read separate areas or multiple devices</value></data>
@@ -2065,7 +2065,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="SequenceRunning" xml:space="preserve"><value>Running</value></data>
   <data name="StepsEmpty" xml:space="preserve"><value>No steps.</value></data>
   <data name="StepsEnabled" xml:space="preserve"><value>{0:N0}/{1:N0} enabled</value></data>
-  <data name="PortSelectionHint" xml:space="preserve"><value>Select a port to connect</value></data>
+  <data name="PortSelectionHint" xml:space="preserve"><value>Choose a port in Tab settings</value></data>
   <data name="PortStateConnecting" xml:space="preserve"><value>Connecting</value></data>
   <data name="PortStateConnected" xml:space="preserve"><value>Connected</value></data>
   <data name="PortStateDisconnecting" xml:space="preserve"><value>Disconnecting</value></data>
@@ -2183,26 +2183,30 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="HelpKeyNewSerialTab" xml:space="preserve"><value>Open a new serial tab</value></data>
   <data name="HelpKeyReopenSerialTab" xml:space="preserve"><value>Reopen the last closed serial tab</value></data>
   <data name="SerialTabSettingsLabel" xml:space="preserve"><value>Tab settings</value></data>
-  <data name="SerialTabSettingsTip" xml:space="preserve"><value>Choose rules, commands, sequences and Modbus settings for this tab</value></data>
   <data name="UnreadTabEvents" xml:space="preserve"><value> · {0:N0} new events</value></data>
   <data name="OpenLogSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Find in logs</value></data>
   <data name="OpenLogSearch.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Find in logs (Ctrl+F)</value></data>
   <data name="LogSearchLabel.Text" xml:space="preserve"><value>Find</value></data>
   <data name="CloseLogSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Close search</value></data>
   <data name="CloseLogSearch.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Close search (Esc)</value></data>
-  <data name="HideToolPanel" xml:space="preserve"><value>Hide panel</value></data>
-  <data name="ShowToolPanel" xml:space="preserve"><value>Show panel</value></data>
-  <data name="SerialTabScope" xml:space="preserve"><value>Selections apply here. Edits to shared items affect all tabs.</value></data>
-  <data name="SerialTabRules" xml:space="preserve"><value>Rules</value></data>
-  <data name="SerialTabCommands" xml:space="preserve"><value>Quick commands</value></data>
-  <data name="SerialTabSequences" xml:space="preserve"><value>Sequences</value></data>
   <data name="SerialTabArm" xml:space="preserve"><value>Allow rules on this port to send sequences automatically</value></data>
-  <data name="SerialTabNoSequences" xml:space="preserve"><value>Add a sequence in Sequences to use automatic sending.</value></data>
-  <data name="SerialTabConnectFirst" xml:space="preserve"><value>Connect a port before allowing automatic sending.</value></data>
   <data name="SerialTabDisarm" xml:space="preserve"><value>Disconnecting or editing shared rules or sequences disables automatic sending.</value></data>
   <data name="SerialTabModbus" xml:space="preserve"><value>Modbus read groups and commands</value></data>
   <data name="SerialTabKeep" xml:space="preserve"><value>Keep current settings</value></data>
   <data name="SerialTabSaveTemplate" xml:space="preserve"><value>Save this tab as the shared template</value></data>
   <data name="SerialTabApplyTemplate" xml:space="preserve"><value>Replace this tab’s settings with the shared template</value></data>
   <data name="SerialTabApply" xml:space="preserve"><value>Apply</value></data>
+  <data name="SerialTabSettingsTip" xml:space="preserve"><value>Change port, baud rate and RX / TX mode</value></data>
+  <data name="TabPortLabel" xml:space="preserve"><value>Port</value></data>
+  <data name="TabChoosePort" xml:space="preserve"><value>Choose a port</value></data>
+  <data name="TabModeLabel" xml:space="preserve"><value>RX / TX mode</value></data>
+  <data name="TabBaudLabel" xml:space="preserve"><value>Baud rate (bps)</value></data>
+  <data name="TabModeReset" xml:space="preserve"><value>Changing mode clears the log view and results. Saved logs are kept.</value></data>
+  <data name="TabCreateOnly" xml:space="preserve"><value>Create only</value></data>
+  <data name="TabNewConnection" xml:space="preserve"><value>New tab settings</value></data>
+  <data name="TabDisconnectFirst" xml:space="preserve"><value>Disconnect to change ports.</value></data>
+  <data name="TabCheckPort" xml:space="preserve"><value>Check the selected port and try again.</value></data>
+  <data name="TabSettingsChanged" xml:space="preserve"><value>Settings changed. Reopen tab settings.</value></data>
+  <data name="TabPortInUse" xml:space="preserve"><value>{0} is in use by {1}.</value></data>
+  <data name="TabPortMissing" xml:space="preserve"><value>{0} is unavailable. Check the connection or select another port.</value></data>
 </root>

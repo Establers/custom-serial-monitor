@@ -1,4 +1,5 @@
 using SerialMonitor.WinUI.Models;
+using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Services;
 
 namespace SerialMonitor.WinUI.ViewModels;
@@ -20,8 +21,6 @@ public sealed partial class MainViewModel
     internal bool ResetPending => _profileReset.Pending;
     private long _lastTabEventTotal;
     internal long TabEventTotal => _eventDetector.Statistics.Total;
-    private bool IsHiddenSequence(string name) =>
-        SerialTab?.HiddenSequences.Contains(name, StringComparer.OrdinalIgnoreCase) == true;
     internal bool PortFaulted => _serialService.ConnectionState == SerialConnectionState.Faulted;
     internal string TabPort => OpeningSerialPort ?? (IsConnected || IsAutoReconnectRunning
         ? _lastSuccessfulSerialSettings?.PortName ?? SelectedActualPortName : SelectedActualPortName);
@@ -54,6 +53,16 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ConnectionStateText));
         OnPropertyChanged(nameof(CompactConnectionStatusText));
         NotifyConnectionSelectionCommandState();
+    }
+
+    internal string? PortSetupError(string? displayName, bool newTab)
+    {
+        var port = GetActualPortName(displayName);
+        if (port is null) return null;
+        if (!IsMockPortName(port) && TabGroup?.PortOwner(newTab ? null : this, port) is { } owner)
+            return UiText.Format("TabPortInUse", "{0} is in use by {1}.", port, owner.TabLabel);
+        return _lastAvailableActualPorts.Contains(port)
+            ? null : UiText.Format("TabPortMissing", "{0} is unavailable. Select another port.", port);
     }
 
     private MainViewModel? OtherPortOwner => TabGroup is not null &&
@@ -102,13 +111,14 @@ public sealed partial class MainViewModel
         TabGroup.SynchronizeDisplay(this);
     }
 
-    internal void SetRuleEnabledInTab(LogRule rule)
+    internal void UpdateRuleOptionsInTab(LogRule rule)
     {
         if (SerialTab is not { } tab) return;
+        tab.RuleOptions[rule.TabRuleId] = TabRuleOptions.From(rule);
         if (rule.Enabled) tab.DisabledRules.Remove(rule.TabRuleId);
         else tab.DisabledRules.Add(rule.TabRuleId);
         if (!string.IsNullOrWhiteSpace(rule.TriggerSequenceName)) AutoTriggersArmed = false;
-        ApplyLogRuleChanges("이 탭의 룰 사용 여부를 변경했습니다.", publish: false);
+        ApplyLogRuleChanges("이 탭의 룰 설정을 변경했습니다.", publish: false);
     }
 
     internal void ApplyTabLibrary(AppProfile library, LibraryPart part)
@@ -118,7 +128,7 @@ public sealed partial class MainViewModel
         {
             var selected = SelectedSavedCommand?.Name;
             Commands.SavedCommands.Clear();
-            foreach (var c in library.SavedCommands.Where(c => !tab.HiddenCommands.Contains(c.LibraryId)))
+            foreach (var c in library.SavedCommands)
                 Commands.SavedCommands.Add(CloneTxCommand(c));
             SelectedSavedCommand = Commands.SavedCommands.FirstOrDefault(c => c.Name == selected)
                 ?? Commands.SavedCommands.FirstOrDefault();
@@ -128,7 +138,7 @@ public sealed partial class MainViewModel
         {
             var selected = SelectedCommandSequence?.Name;
             CommandSequences.Clear();
-            foreach (var s in library.CommandSequences.Where(s => !tab.HiddenSequences.Contains(s.Name)))
+            foreach (var s in library.CommandSequences)
                 CommandSequences.Add(CloneCommandSequence(s));
             SelectedCommandSequence = CommandSequences.FirstOrDefault(s => s.Name == selected)
                 ?? CommandSequences.FirstOrDefault();

@@ -705,7 +705,7 @@ public sealed class ProfileService : IProfileService
             var normalized = SerialTabSettings.Capture(local, tab);
             if (emptyPort) normalized.Serial.PortName = "";
             normalized.History = tab.History;
-            normalized.DisabledRules = tab.DisabledRules;
+            normalized.CaptureRuleOptions(tab.Rules(profile.LogRules));
             result.Add(normalized);
         }
         profile.SerialTabs = result;

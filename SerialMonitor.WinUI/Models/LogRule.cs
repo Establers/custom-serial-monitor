@@ -67,6 +67,12 @@ public sealed class LogRule
         TrayNotificationEnabled || SoundNotificationEnabled || PopupNotificationEnabled ||
         !string.IsNullOrWhiteSpace(TriggerSequenceName);
 
+    internal bool HasSameDefinition(LogRule other) =>
+        Name == other.Name && Keyword == other.Keyword && Mode == other.Mode && UseRegex == other.UseRegex &&
+        MatchDirection == other.MatchDirection && ForegroundColor == other.ForegroundColor &&
+        BackgroundColor == other.BackgroundColor && Priority == other.Priority &&
+        NotificationCooldownSeconds == other.NotificationCooldownSeconds && TriggerSequenceName == other.TriggerSequenceName;
+
     public LogRule Clone()
     {
         return new LogRule

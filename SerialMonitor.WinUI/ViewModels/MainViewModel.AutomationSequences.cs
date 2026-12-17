@@ -60,8 +60,6 @@ public sealed partial class MainViewModel
                 if (!args.TryGetProperty("sequence", out var input))
                     throw new AutomationException("invalid_argument", "sequence is required.");
                 var definition = AutomationSequenceValidation.Parse(input);
-                if (IsHiddenSequence(definition.Name))
-                    throw new AutomationException("sequence_exists", "A shared sequence with this name is hidden in this tab.");
                 var replacement = AutomationSequenceMapper.Create(definition);
                 if (definition.Steps.Any(step => step.IsRxCheck && step.TxMode is null))
                     AutomationSequenceValidation.Validate(AutomationSequenceMapper.Snapshot(replacement, SelectedTxSendMode, SelectedTxLineEnding));
