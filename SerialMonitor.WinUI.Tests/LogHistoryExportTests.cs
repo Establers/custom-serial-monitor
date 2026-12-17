@@ -135,6 +135,102 @@ public sealed class LogHistoryExportTests : IDisposable
     }
 
     [Fact]
+    public async Task Export_SecondTabCannotReplaceAnExportInProgress()
+    {
+        var path = Path.Combine(_directory, "shared.log");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await File.WriteAllTextAsync(path, "original", timeout.Token);
+        using var resume = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = new LogHistoryExporter().ExportAsync(path,
+            new StalledSnapshot(LogLine.Rx("first"), entered, resume, timeout.Token), timeout.Token);
+        try
+        {
+            await entered.Task.WaitAsync(timeout.Token);
+            await Assert.ThrowsAnyAsync<IOException>(() => new LogHistoryExporter().ExportAsync(
+                Path.Combine(_directory, ".", "SHARED.log"), new[] { LogLine.Rx("second") }, timeout.Token));
+            Assert.Equal("original", await File.ReadAllTextAsync(path, timeout.Token));
+        }
+        finally
+        {
+            resume.Set();
+            await first;
+        }
+
+        Assert.EndsWith("first", Assert.Single(await File.ReadAllLinesAsync(path, timeout.Token)));
+        await new LogHistoryExporter().ExportAsync(path, new[] { LogLine.Rx("retry") }, timeout.Token);
+        Assert.EndsWith("retry", Assert.Single(await File.ReadAllLinesAsync(path, timeout.Token)));
+        Assert.Single(Directory.GetFiles(_directory));
+    }
+
+    [Fact]
+    public async Task Export_CannotReplaceALiveFileEvenIfTheOtherTabStopsDuringExport()
+    {
+        await using var writer = new FileLogWriter();
+        await writer.StartAsync(_directory, CancellationToken.None);
+        var path = writer.CurrentLogFilePath!;
+        Assert.True(writer.TryEnqueue(LogLine.Rx("live")));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var resume = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var export = new LogHistoryExporter().ExportAsync(path,
+            new StalledSnapshot(LogLine.Rx("export"), entered, resume, timeout.Token), timeout.Token);
+        await Task.WhenAny(entered.Task, export).WaitAsync(timeout.Token);
+        await writer.StopAsync(timeout.Token);
+        resume.Set();
+
+        await Assert.ThrowsAnyAsync<IOException>(() => export);
+        Assert.EndsWith("live", Assert.Single(await File.ReadAllLinesAsync(path, timeout.Token)));
+        Assert.Single(Directory.GetFiles(_directory));
+    }
+
+    [Fact]
+    public async Task Export_ReservedPathIsSkippedByAnotherTabsSizeRotation()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var resume = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var path = Path.Combine(_directory, "capture_001.log");
+        var export = new LogHistoryExporter().ExportAsync(path,
+            new StalledSnapshot(LogLine.Rx("history"), entered, resume, timeout.Token), timeout.Token);
+        await using var writer = new FileLogWriter { MaximumFileSizeBytes = 1 };
+        try
+        {
+            await entered.Task.WaitAsync(timeout.Token);
+            writer.UpdateLogFileName("capture.log", requestNewFile: false);
+            await writer.StartAsync(_directory, timeout.Token);
+            Assert.True(writer.TryEnqueue(LogLine.Rx("first")));
+            Assert.True(writer.TryEnqueue(LogLine.Rx("second")));
+            await writer.StopAsync(timeout.Token);
+        }
+        finally
+        {
+            resume.Set();
+            await export;
+        }
+
+        Assert.EndsWith("history", Assert.Single(await File.ReadAllLinesAsync(path, timeout.Token)));
+        Assert.EndsWith("capture_001_dup001.log", writer.LastLogFilePath);
+        Assert.EndsWith("second", Assert.Single(await File.ReadAllLinesAsync(writer.LastLogFilePath!, timeout.Token)));
+    }
+
+    [Fact]
+    public async Task Export_NewDestinationCannotOverwriteALogCreatedWhileWriting()
+    {
+        var path = Path.Combine(_directory, "new.log");
+        var progress = new InlineProgress(value =>
+        {
+            if (!value.IsCompleted && value.WrittenRecords == 1)
+                File.WriteAllText(path, "other tab");
+        });
+
+        await Assert.ThrowsAnyAsync<IOException>(() => new LogHistoryExporter().ExportAsync(
+            path, new[] { LogLine.Rx("replacement") }, TestContext.Current.CancellationToken, progress));
+        Assert.Equal("other tab", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+        Assert.Single(Directory.GetFiles(_directory));
+    }
+
+    [Fact]
     public async Task Export_ToSeparateFile_DoesNotInterruptLiveLogger()
     {
         await using var writer = new FileLogWriter();

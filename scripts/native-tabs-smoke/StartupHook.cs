@@ -458,6 +458,35 @@ public static partial class StartupHook
                 (int)Get(idle, "ConnectionRevision") == connection, "Apply speed and framing together without reconnecting");
             await InvokeAsync(idle, "DisconnectAsync", CancellationToken.None);
             await CheckSettings(third, idle);
+            Check((string)Get(idle, "LogSaveDirectory") == log && (string)Get(b, "LogSaveDirectory") == log,
+                "New and duplicate tabs inherit the log folder");
+            Set(idle, "LogFileName", "shared.log");
+            Set(b, "LogFileName", "SHARED.log");
+            await InvokeAsync(idle, "ToggleFileLoggingAsync");
+            await InvokeAsync(b, "ToggleFileLoggingAsync");
+            Check((bool)Get(idle, "FileLoggingEnabled") && !(bool)Get(b, "FileLoggingEnabled") &&
+                (long)Get(b, "LogToggleErrorCount") > 0 && !string.IsNullOrEmpty((string)Get(b, "LastLogFileActionError")),
+                "A pending log blocks the peer and explains the conflict in its Log panel");
+            await Until(() => (bool)Get(b, "CanExportLogHistory"), "Peer has history to export");
+            var sharedPath = Path.Combine(log, "shared.log");
+            var previousErrors = (long)Get(b, "LogFileActionErrorCount");
+            Func<string, Task<string?>> selectShared = _ => Task.FromResult<string?>(sharedPath);
+            await InvokeAsync(b, "ExportLogHistoryAsync", selectShared);
+            Check(!File.Exists(sharedPath) && (long)Get(b, "LogFileActionErrorCount") > previousErrors,
+                "Export respects another tab's pending destination");
+            await InvokeAsync(idle, "ToggleFileLoggingAsync");
+            await InvokeAsync(b, "ToggleFileLoggingAsync");
+            Check((bool)Get(b, "FileLoggingActive") && File.Exists(sharedPath),
+                "Canceling a pending log releases its path");
+            Set(idle, "LogFileName", "shared_001.log");
+            await InvokeAsync(idle, "ToggleFileLoggingAsync");
+            var otherWriter = Field(b, "_fileLogWriter");
+            Set(otherWriter, "MaximumFileSizeBytes", 1L);
+            await Until(() => File.Exists(Path.Combine(log, "shared_001_dup001.log")),
+                "Size rotation skips another tab's pending file");
+            Set(otherWriter, "MaximumFileSizeBytes", 0L);
+            Check(!File.Exists(Path.Combine(log, "shared_001.log")), "Pending destination remains available");
+            await InvokeAsync(idle, "ToggleFileLoggingAsync");
             var group = Get(a, "TabGroup");
             Set(idle, "OpeningSerialPort", "COM251");
             Check(ReferenceEquals(Call(group, "PortOwner", a, "com0251"), idle), "In-progress open reserves the port");
@@ -514,6 +543,12 @@ public static partial class StartupHook
             Check((bool)Get(b, "IsConnected") && (string)Get(Get(b, "Commands"), "CurrentCommandText") == "other draft", "Other connection and draft intact");
             var writer = Field(a, "_fileLogWriter");
             Check((long)Get(writer, "DurableLineCount") > 0 && Equals(Get(writer, "AcceptedLineCount"), Get(writer, "DurableLineCount")), "All accepted lines flushed");
+            Check((bool)Get(b, "FileLoggingActive"), "Closing the first tab leaves the other writer running");
+            await InvokeAsync(b, "ToggleFileLoggingAsync");
+            Check((long)Get(otherWriter, "DurableLineCount") > 0 &&
+                Equals(Get(otherWriter, "AcceptedLineCount"), Get(otherWriter, "DurableLineCount")) &&
+                Directory.GetFiles(log, "shared*.log").All(file => !File.ReadAllText(file).Contains("PING")),
+                "Second writer flushes only its own traffic");
             var captured = string.Join("", Directory.GetFiles(log, "*", SearchOption.AllDirectories).Select(File.ReadAllText));
             Check(captured.Contains("PING") && !captured.Contains("UPDATED"), "In-flight execution kept original payload");
             Call(host, "Reopen");

@@ -1,4 +1,5 @@
 using SerialMonitor.WinUI.Infrastructure;
+using SerialMonitor.WinUI.Services;
 
 namespace SerialMonitor.WinUI.ViewModels;
 
@@ -12,6 +13,30 @@ public sealed partial class MainViewModel
     private readonly HashSet<string> _pendingLogStartSettings = new(StringComparer.Ordinal);
     private bool _isLogSaveDirectoryValidating;
     private long _logDestinationVersion;
+    private LogPathReservation? _logReservation;
+    private string? _exportingLogPath;
+
+    private void ReleaseLogReservation()
+    {
+        _logReservation?.Dispose();
+        _logReservation = null;
+    }
+
+    // The tabs share a dispatcher. Check and claim before yielding for the
+    // filesystem probe, including when the device is not connected yet.
+    private string? LogDestinationConflict(string path)
+    {
+        var destination = Path.GetFullPath(path);
+        bool Matches(string? candidate) => !string.IsNullOrWhiteSpace(candidate) &&
+            string.Equals(destination, Path.GetFullPath(candidate), StringComparison.OrdinalIgnoreCase);
+        bool UsesPath(MainViewModel tab) =>
+            Matches(tab._logReservation?.FullPath) || Matches(tab._exportingLogPath) ||
+            Matches(tab._fileLogWriter.CurrentLogFilePath);
+
+        var owner = TabGroup is null ? (UsesPath(this) ? this : null) : TabGroup.Tabs.FirstOrDefault(UsesPath);
+        return owner is null ? null : UiText.Format("LogDestinationReserved",
+            "The file is in use or reserved by {0}. Choose a different file name.", owner.TabLabel);
+    }
 
     public bool CanEditLogSaveDirectory => CanEditLogFileName && !_isLogSaveDirectoryValidating;
 

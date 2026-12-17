@@ -43,16 +43,14 @@ public sealed partial class MainViewModel
             cancellationToken.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(path)) return;
 
-            cancellationToken = LogHistoryExport.Begin(cancellationToken);
-
-            var currentLogFilePath = _fileLogWriter.CurrentLogFilePath;
-            if (_fileLogWriter.IsRunning && !string.IsNullOrWhiteSpace(currentLogFilePath) &&
-                string.Equals(Path.GetFullPath(path), Path.GetFullPath(currentLogFilePath), StringComparison.OrdinalIgnoreCase))
+            if (LogDestinationConflict(path) is { } conflict)
             {
-                RecordLogFileActionError(UiText.Get("LogHistoryActiveFile", "Choose a different file; this file is being used for live logging."));
+                RecordLogFileActionError(conflict);
                 return;
             }
 
+            _exportingLogPath = path;
+            cancellationToken = LogHistoryExport.Begin(cancellationToken);
             RecordLogFileActionSuccess(UiText.Format("LogHistorySaving", "Exporting {0:N0} log records...", snapshot.Count));
             if (_logHistoryExportProgressTimer is null)
             {
@@ -81,6 +79,7 @@ public sealed partial class MainViewModel
             _logHistoryExportProgressTimer?.Stop();
             LogHistoryExport.Finish();
             _logHistoryExportTask = null;
+            _exportingLogPath = null;
             _isLogHistoryExporting = false;
             OnPropertyChanged(nameof(CanExportLogHistory));
         }

@@ -1,7 +1,8 @@
 # Logging Behavior
 
-The app writes one asynchronous plain-text serial log stream. Event detection is
-independent from file logging and does not create an event log file.
+Each serial tab has its own asynchronous plain-text log, queue and file writer.
+Switching tabs leaves recording running. Closing a tab drains its queue while
+other tabs continue recording. Event detection is independent from file logging.
 
 ## Log Save ON/OFF
 
@@ -10,6 +11,11 @@ independent from file logging and does not create an event log file.
 - Turning Log Save ON while connected starts the background file writer before
   new lines are accepted for disk logging.
 - Turning it ON while disconnected arms logging for the next connection.
+  An exact file name reserves the full path within this window. Other tabs must
+  choose another name or folder for recording or export. Canceling the pending
+  capture releases the reservation. No empty file is created while waiting.
+  A different process can still create the file before connection. In that case
+  recording fails and the existing file is preserved.
 - Turning Log Save OFF immediately stops new file-log enqueues, drains lines
   already accepted by the bounded writer queue, flushes, closes the file, and
   retains the completed file path for Open and Copy path actions.
@@ -63,7 +69,9 @@ independent from file logging and does not create an event log file.
   inspector settings available. The destination picker only selects a path; it
   does not create an empty destination before export, so cancellation does not
   leave an empty reserved file behind.
-  An active live log file cannot be overwritten. Other selected files are replaced
+  An active live log file cannot be overwritten. Concurrent exports from tabs to
+  the same path are rejected. A new file created at that path during export is
+  preserved and the export fails. Other selected files are replaced
   only after a successful write; a failed or canceled export removes its temporary
   file and preserves the previous destination. Closing the app cancels the export.
 - Only retained records can be saved. Records removed by the configured retention
@@ -107,12 +115,16 @@ reception, concurrent file logging, progress/cancellation, and screenshot eviden
 
 ## File Names And Rotation
 
-- With an empty Log file name: `yyyy-MM-dd_HHmmss_serial.log`
+- With an empty Log file name the app uses `yyyy-MM-dd_HHmmss_serial.log`.
+  A nonempty tab name is prepended to automatic file names.
 - With a Log file name: the entered name is used exactly. No date, time,
   `_serial`, or extension is added.
 - Every LOG ON creates a new file instead of appending. An explicitly named file
   must not already exist; LOG ON fails and preserves the existing file if it does.
 - Automatic names use `_dup001`, `_dup002`, and so on for same-second collisions.
+  Size rotation and recovery keep the suffix of the initial file. For example,
+  `…_serial_dup001.log` continues in `…_serial_dup001_001.log` even if this tab
+  rotates before the tab that created `…_serial.log`.
   Date changes do not split an active log file.
 - Optional size rotation keeps the exact name for the first file and adds `_001`,
   `_002`, and so on before its extension for subsequent files. If a rotated

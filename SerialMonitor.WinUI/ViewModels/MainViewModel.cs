@@ -4380,6 +4380,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private bool TryBeginShutdown()
     {
         if (Interlocked.Exchange(ref _shutdownStarted, 1) != 0) return false;
+        ReleaseLogReservation();
         _connectDiagnosticStop.Cancel();
         _ = StopModbusMonitorAsync();
         IsTerminalDirectInputEnabled = false;
@@ -11443,6 +11444,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             if (gateEntered)
             {
+                if (!FileLoggingEnabled || IsShuttingDown) ReleaseLogReservation();
                 _connectionLifecycleGate.Release();
             }
 
@@ -11468,6 +11470,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             await StopFileLoggingAfterFailedStartAsync();
             _currentLogSettings.FileLoggingEnabled = false;
+            ReleaseLogReservation();
             RecordLogToggleError($"Log saving ON failed: {ex.Message}");
             SetStatus("Log saving failed; continuing without file logging.");
             NotifyFileLoggingStateChanged();
@@ -12334,6 +12337,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 ? "(none)"
                 : _lastSuccessfulSerialSettings.PortName;
             _lastSuccessfulBaudRate = _lastSuccessfulSerialSettings?.BaudRate ?? 0;
+            ReleaseLogReservation();
             _currentLogSettings = profile.LogSettings.Clone();
             _currentLogSettings.FileLoggingEnabled = false;
             _currentUiSettings = profile.UiSettings.Clone();
@@ -12995,6 +12999,13 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 var version = _logDestinationVersion;
                 var directory = LogSaveDirectory;
                 var path = Path.Combine(directory, logFileName);
+                if (LogDestinationConflict(path) is { } conflict)
+                {
+                    RecordLogToggleError(conflict);
+                    RecordLogFileActionError(conflict);
+                    return false;
+                }
+                _logReservation = LogPathReservation.Acquire(path);
                 var exists = await _logFileProbe.ExistsAsync(path, _settingsValidationCancellation.Token);
                 if (_settingsValidationCancellation.IsCancellationRequested) return false;
                 if (version != _logDestinationVersion || requestedName != LogFileName || directory != LogSaveDirectory)

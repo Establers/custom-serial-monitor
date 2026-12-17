@@ -277,21 +277,71 @@ public sealed class FileLogWriterTests
 
         await writer.StartAsync(directory.Path, CancellationToken.None);
         Assert.EndsWith("_dup001.log", writer.CurrentLogFilePath);
+        var firstPath = writer.CurrentLogFilePath!;
         Assert.True(writer.TryEnqueue(LogLine.System("first record")));
         Assert.True(writer.TryEnqueue(LogLine.System("second record")));
         await writer.StopAsync(CancellationToken.None);
 
-        Assert.Equal("keep existing file", await File.ReadAllTextAsync(existingPath!));
+        var token = TestContext.Current.CancellationToken;
+        Assert.Equal("keep existing file", await File.ReadAllTextAsync(existingPath!, token));
         var files = Directory.GetFiles(directory.Path);
         Assert.Equal(3, files.Length);
-        Assert.All(files, path => Assert.Matches(
-            @"^메인_보드_\d{4}-\d{2}-\d{2}_\d{6}_serial(?:_\d{3})?(?:_dup\d{3})?\.log$",
-            Path.GetFileName(path)));
+        Assert.Matches(@"^메인_보드_\d{4}-\d{2}-\d{2}_\d{6}_serial_dup001\.log$", Path.GetFileName(firstPath));
+        Assert.Equal(Path.ChangeExtension(firstPath, null) + "_001.log", writer.LastLogFilePath);
         Assert.Equal(2, writer.WrittenLineCount);
-        var contents = string.Join(Environment.NewLine,
-            await Task.WhenAll(files.Where(path => path != existingPath).Select(path => File.ReadAllTextAsync(path))));
-        Assert.Contains("first record", contents, StringComparison.Ordinal);
-        Assert.Contains("second record", contents, StringComparison.Ordinal);
+        Assert.Contains("first record", await File.ReadAllTextAsync(firstPath, token), StringComparison.Ordinal);
+        Assert.Contains("second record", await File.ReadAllTextAsync(writer.LastLogFilePath!, token), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AutomaticCollision_RecoveryKeepsTheOriginalDuplicateSuffix()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var directory = new TemporaryDirectory();
+        string? original = null;
+        await using var writer = new FileLogWriter((path, mode) =>
+        {
+            if (original is null)
+            {
+                original = path;
+                File.WriteAllText(path, "peer");
+            }
+            var stream = new FileStream(path, mode, FileAccess.Write, FileShare.Read);
+            return new FlushOnceFailsStream(stream, failFlush: path.EndsWith("_dup001.log", StringComparison.Ordinal));
+        });
+        await writer.StartAsync(directory.Path, token);
+        var firstPath = writer.CurrentLogFilePath!;
+        Assert.True(writer.TryEnqueue(LogLine.Rx("replayed")));
+        await writer.StopAsync(token);
+
+        Assert.Equal(1, writer.RecoveryCount);
+        Assert.Equal(Path.ChangeExtension(firstPath, null) + "_001.log", writer.LastLogFilePath);
+        Assert.Contains("replayed", await File.ReadAllTextAsync(writer.LastLogFilePath!, token));
+        Assert.Equal("peer", await File.ReadAllTextAsync(original!, token));
+    }
+
+    [Fact]
+    public async Task ConcurrentTabs_OnlyOneWriterCanClaimTheSameExplicitPath()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var directory = new TemporaryDirectory();
+        await using var a = new FileLogWriter();
+        await using var b = new FileLogWriter();
+        a.UpdateLogFileName("capture.log", requestNewFile: false);
+        b.UpdateLogFileName("CAPTURE.log", requestNewFile: false);
+
+        var errors = await Task.WhenAll(new[] { a, b }.Select(writer =>
+            Record.ExceptionAsync(() => writer.StartAsync(directory.Path, token)).AsTask()));
+
+        Assert.Single(errors, error => error is IOException);
+        var owner = Assert.Single(new[] { a, b }, writer => writer.IsRunning);
+        var other = owner == a ? b : a;
+        Assert.True(owner.TryEnqueue(LogLine.Rx("first")));
+        await other.StopAsync(token);
+        Assert.True(owner.TryEnqueue(LogLine.Rx("last")));
+        await owner.StopAsync(token);
+        var lines = await File.ReadAllLinesAsync(Assert.Single(Directory.GetFiles(directory.Path)), token);
+        Assert.Collection(lines, line => Assert.EndsWith("first", line), line => Assert.EndsWith("last", line));
     }
 
     [Fact]

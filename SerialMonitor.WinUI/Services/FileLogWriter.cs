@@ -260,12 +260,7 @@ public sealed class FileLogWriter : IFileLogWriter
                     Directory.CreateDirectory(targetDirectory);
                     if (!string.IsNullOrWhiteSpace(naming.LogFileName))
                     {
-                        var explicitPath = CreateLogFilePath(
-                            string.Empty,
-                            rotationIndex: 0,
-                            duplicateIndex: 0,
-                            naming,
-                            targetDirectory);
+                        var explicitPath = Path.Combine(targetDirectory, naming.LogFileName);
                         if (File.Exists(explicitPath) || Directory.Exists(explicitPath))
                         {
                             throw new IOException($"Log file already exists: {explicitPath}");
@@ -510,7 +505,9 @@ public sealed class FileLogWriter : IFileLogWriter
     private async Task ProcessAsync(CancellationToken cancellationToken)
     {
         StreamWriter? writer = null;
-        var currentDate = string.Empty;
+        // Every segment belongs to the first path actually claimed, including its
+        // collision suffix. Different tabs can rotate in a different order.
+        var firstPath = string.Empty;
         var currentLogIdentity = string.Empty;
         var currentSizeBytes = 0L;
         var rotationIndex = 0;
@@ -550,7 +547,6 @@ public sealed class FileLogWriter : IFileLogWriter
 
             var retryLines = batch.ToArray();
             var retryBytes = batchBytes;
-            var recoveryNaming = GetLogFileNamingSnapshot();
             Interlocked.Add(ref _uncertainLineCount, retryLines.Length);
             ReportFileError($"File I/O failed; retrying {retryLines.Length:N0} accepted line(s): {failure.Message}");
             AbandonWriter(writer);
@@ -567,11 +563,7 @@ public sealed class FileLogWriter : IFileLogWriter
                     }
 
                     var nextRotationIndex = rotationIndex + 1;
-                    var recovery = await CreateNewWriterAsync(
-                        currentDate,
-                        nextRotationIndex,
-                        recoveryNaming,
-                        cancellationToken);
+                    var recovery = await CreateSegmentAsync(firstPath, nextRotationIndex, cancellationToken);
                     var recoveryWriter = recovery.Writer;
                     var recoveryPath = recovery.Path;
                     try
@@ -586,7 +578,6 @@ public sealed class FileLogWriter : IFileLogWriter
 
                     writer = recoveryWriter;
                     rotationIndex = nextRotationIndex;
-                    currentLogIdentity = CreateLogFileIdentity(recoveryNaming);
                     currentSizeBytes = retryBytes;
                     batch.Clear();
                     batchBytes = 0;
@@ -649,7 +640,7 @@ public sealed class FileLogWriter : IFileLogWriter
                 await DisposeWriterAsync(writer, cancellationToken);
                 writer = null;
                 SetCurrentLogFilePath(null);
-                currentDate = string.Empty;
+                firstPath = string.Empty;
                 currentLogIdentity = string.Empty;
                 currentSizeBytes = 0;
                 rotationIndex = 0;
@@ -660,21 +651,15 @@ public sealed class FileLogWriter : IFileLogWriter
             {
                 try
                 {
-                    var openedDate = request.OpenedAt.Value.LocalDateTime.ToString("yyyy-MM-dd");
                     var openNaming = GetLogFileNamingSnapshot();
-                    var opened = await CreateNewWriterAsync(
-                        openedDate,
-                        rotationIndex: 0,
-                        openNaming,
-                        cancellationToken);
+                    var opened = await CreateInitialWriterAsync(request.OpenedAt.Value, openNaming, cancellationToken);
                     writer = opened.Writer;
-                    var path = opened.Path;
-                    currentDate = openedDate;
+                    firstPath = opened.Path;
                     currentLogIdentity = CreateLogFileIdentity(openNaming);
                     currentSizeBytes = 0;
                     rotationIndex = 0;
-                    SetCurrentLogFilePath(path);
-                    request.OpenCompletion?.TrySetResult(path);
+                    SetCurrentLogFilePath(firstPath);
+                    request.OpenCompletion?.TrySetResult(firstPath);
                 }
                 catch (Exception ex)
                 {
@@ -694,7 +679,6 @@ public sealed class FileLogWriter : IFileLogWriter
             var lineWasAddedToBatch = false;
             try
             {
-                var lineDate = line.Timestamp.LocalDateTime.ToString("yyyy-MM-dd");
                 var naming = GetLogFileNamingSnapshot();
                 var lineLogIdentity = CreateLogFileIdentity(naming);
                 var rotationRequested = ConsumeRotationRequest();
@@ -704,18 +688,13 @@ public sealed class FileLogWriter : IFileLogWriter
                 {
                     await FlushBatchWithRecoveryAsync();
                     await DisposeWriterAsync(writer, cancellationToken);
-                    var opened = await CreateNewWriterAsync(
-                        lineDate,
-                        rotationIndex: 0,
-                        naming,
-                        cancellationToken);
+                    var opened = await CreateInitialWriterAsync(line.Timestamp, naming, cancellationToken);
                     writer = opened.Writer;
-                    var path = opened.Path;
-                    currentDate = lineDate;
+                    firstPath = opened.Path;
                     currentLogIdentity = lineLogIdentity;
                     currentSizeBytes = 0;
                     rotationIndex = 0;
-                    SetCurrentLogFilePath(path);
+                    SetCurrentLogFilePath(firstPath);
                 }
 
                 var maxFileSizeBytes = MaximumFileSizeBytes;
@@ -724,11 +703,7 @@ public sealed class FileLogWriter : IFileLogWriter
                     await FlushBatchWithRecoveryAsync();
                     await DisposeWriterAsync(writer, cancellationToken);
                     rotationIndex++;
-                    var rotated = await CreateNewWriterAsync(
-                        currentDate,
-                        rotationIndex,
-                        GetLogFileNamingSnapshot(),
-                        cancellationToken);
+                    var rotated = await CreateSegmentAsync(firstPath, rotationIndex, cancellationToken);
                     writer = rotated.Writer;
                     var path = rotated.Path;
                     currentSizeBytes = 0;
@@ -842,61 +817,54 @@ public sealed class FileLogWriter : IFileLogWriter
         }
     }
 
-    private StreamWriter CreateNewWriter(
-        string dateText,
-        int rotationIndex,
+    private Task<(StreamWriter Writer, string Path)> CreateInitialWriterAsync(
+        DateTimeOffset timestamp,
         LogFileNamingSnapshot naming,
-        out string path)
+        CancellationToken cancellationToken)
     {
-        if (!string.IsNullOrWhiteSpace(naming.LogFileName))
+        var automatic = string.IsNullOrWhiteSpace(naming.LogFileName);
+        var fileName = naming.LogFileName;
+        if (automatic)
         {
-            if (rotationIndex == 0)
-            {
-                path = CreateLogFilePath(dateText, rotationIndex: 0, duplicateIndex: 0, naming);
-                return CreateWriter(path, FileMode.CreateNew);
-            }
-
-            for (var duplicateIndex = 0; duplicateIndex < 10_000; duplicateIndex++)
-            {
-                path = CreateLogFilePath(dateText, rotationIndex, duplicateIndex, naming);
-                try
-                {
-                    return CreateWriter(path, FileMode.CreateNew);
-                }
-                catch (IOException) when (File.Exists(path))
-                {
-                }
-            }
-
-            throw new IOException("Could not create a unique rotated serial log file.");
+            fileName = LogFileNamePolicy.AddDefaultPrefix(
+                $"{timestamp.LocalDateTime:yyyy-MM-dd}_{_logRunTimeText}_serial.log", naming.DefaultFileNamePrefix);
         }
 
-        for (var duplicateIndex = 0; duplicateIndex < 10_000; duplicateIndex++)
-        {
-            path = CreateLogFilePath(dateText, rotationIndex, duplicateIndex, naming);
-            try
-            {
-                return CreateWriter(path, FileMode.CreateNew);
-            }
-            catch (IOException) when (File.Exists(path))
-            {
-            }
-        }
-
-        throw new IOException("Could not create a unique timestamped serial log file.");
+        return CreateNewWriterAsync(Path.Combine(LogDirectory, fileName), allowDuplicates: automatic, cancellationToken);
     }
 
+    private Task<(StreamWriter Writer, string Path)> CreateSegmentAsync(
+        string firstPath, int rotationIndex, CancellationToken cancellationToken) =>
+        CreateNewWriterAsync(AddSuffix(firstPath, $"_{rotationIndex:D3}"), allowDuplicates: true, cancellationToken);
+
+    private static string AddSuffix(string path, string suffix) =>
+        Path.Combine(Path.GetDirectoryName(path)!, $"{Path.GetFileNameWithoutExtension(path)}{suffix}{Path.GetExtension(path)}");
+
     private async Task<(StreamWriter Writer, string Path)> CreateNewWriterAsync(
-        string dateText,
-        int rotationIndex,
-        LogFileNamingSnapshot naming,
+        string requestedPath,
+        bool allowDuplicates,
         CancellationToken cancellationToken)
     {
         EnsureLateOperationCapacity();
         var openTask = Task.Run(() =>
         {
-            var writer = CreateNewWriter(dateText, rotationIndex, naming, out var path);
-            return (Writer: writer, Path: path);
+            for (var index = 0; index < 10_000; index++)
+            {
+                var path = index == 0 ? requestedPath : AddSuffix(requestedPath, $"_dup{index:D3}");
+                // The tab already owns its explicit start path. Generated names
+                // must skip other tabs' reservations until CreateNew takes over.
+                using var reservation = allowDuplicates ? LogPathReservation.TryAcquire(path) : null;
+                if (allowDuplicates && reservation is null) continue;
+                try
+                {
+                    return (Writer: CreateWriter(path, FileMode.CreateNew), Path: path);
+                }
+                catch (IOException) when (allowDuplicates && File.Exists(path))
+                {
+                }
+            }
+
+            throw new IOException("Could not create a unique serial log file.");
         }, CancellationToken.None);
 
         try
@@ -916,39 +884,6 @@ public sealed class FileLogWriter : IFileLogWriter
             TrackLateWriterCreation(openTask);
             throw;
         }
-    }
-
-    private string CreateLogFilePath(
-        string dateText,
-        int rotationIndex,
-        int duplicateIndex,
-        LogFileNamingSnapshot naming,
-        string? directory = null)
-    {
-        directory ??= LogDirectory;
-        if (!string.IsNullOrWhiteSpace(naming.LogFileName))
-        {
-            if (rotationIndex == 0)
-            {
-                return Path.Combine(directory, naming.LogFileName);
-            }
-
-            var extension = Path.GetExtension(naming.LogFileName);
-            var stem = Path.GetFileNameWithoutExtension(naming.LogFileName);
-            var explicitDuplicatePart = duplicateIndex == 0 ? string.Empty : $"_dup{duplicateIndex:D3}";
-            return Path.Combine(directory, $"{stem}_{rotationIndex:D3}{explicitDuplicatePart}{extension}");
-        }
-
-        string runTimeText;
-        lock (_stateGate)
-        {
-            runTimeText = _logRunTimeText;
-        }
-
-        var rotationPart = rotationIndex == 0 ? string.Empty : $"_{rotationIndex:D3}";
-        var duplicatePart = duplicateIndex == 0 ? string.Empty : $"_dup{duplicateIndex:D3}";
-        var fileName = $"{dateText}_{runTimeText}_serial{rotationPart}{duplicatePart}.log";
-        return Path.Combine(directory, LogFileNamePolicy.AddDefaultPrefix(fileName, naming.DefaultFileNamePrefix));
     }
 
     private static string CreateLogFileIdentity(LogFileNamingSnapshot naming)
