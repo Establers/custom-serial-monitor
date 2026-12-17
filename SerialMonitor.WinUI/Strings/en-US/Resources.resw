@@ -2283,4 +2283,10 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpOverwritePrompt" xml:space="preserve"><value>Replace the existing file?</value></data>
   <data name="SftpOverwrite" xml:space="preserve"><value>Replace</value></data>
   <data name="SftpFileOnly" xml:space="preserve"><value>Drop local files only.</value></data>
+  <data name="SshCommands" xml:space="preserve"><value>Quick commands</value></data>
+  <data name="SshSavedCommands" xml:space="preserve"><value>Saved commands</value></data>
+  <data name="SshCommandNote" xml:space="preserve"><value>Commands are stored as plain text. Do not save secrets.</value></data>
+  <data name="SshCommandLine" xml:space="preserve"><value>Command</value></data>
+  <data name="SshRun" xml:space="preserve"><value>Send command</value></data>
+  <data name="SshSendFailed" xml:space="preserve"><value>Could not queue the command.</value></data>
 </root>

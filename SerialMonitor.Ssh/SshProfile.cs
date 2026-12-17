@@ -27,7 +27,7 @@ public sealed record SshProfile(string Name, string Host, int Port, string User,
 public sealed record HostKeyPrompt(string Endpoint, string Fingerprint, string? Previous);
 
 // Separate from exported serial profiles, port histories, and the automation API.
-public sealed class SshProfileStore(string directory)
+public sealed partial class SshProfileStore(string directory)
 {
     private static string Id(string key) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
 

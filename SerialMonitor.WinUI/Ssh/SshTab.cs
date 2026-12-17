@@ -55,7 +55,8 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _connect.Click += async (_, _) => await ShowTabSettingsAsync();
         _disconnect.Click += (_, _) => _connection?.Cancel();
         _files.Click += (_, _) => ToggleFiles();
-        var toolbar = SshUi.WithActions(_address, _status, _connect, _files, _disconnect);
+        _commands.Click += async (_, _) => await ShowCommandsAsync();
+        var toolbar = SshUi.WithActions(_address, _status, _connect, _commands, _files, _disconnect);
         var layout = _layout;
         layout.ColumnDefinitions.Add(new ColumnDefinition());
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -116,7 +117,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             UiText.Get("SshDisconnected", "Disconnected")));
         _connect.Content = _attempted ? UiText.Get("SshReconnect", "Reconnect") : UiText.Get("ActionConnect", "Connect");
         _connect.IsEnabled = _connection is null || _session is not null;
-        _files.IsEnabled = _session is not null;
+        _commands.IsEnabled = _files.IsEnabled = _session is not null;
         _disconnect.IsEnabled = _connection is not null;
         _disconnect.Content = _connection is not null && _session is null ?
             UiText.Get("DialogCancel", "Cancel") : UiText.Get("SshDisconnect", "Disconnect");

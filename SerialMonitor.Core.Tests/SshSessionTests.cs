@@ -32,6 +32,23 @@ public sealed partial class SshSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task QuickCommandsAreExplicitSingleLinesScopedToTheLogin()
+    {
+        var command = new SshCommand("status", "systemctl status myapp");
+        await Store.SaveCommandAsync(Board, command, Token);
+        Assert.Empty(await Store.FavoritesAsync(Token));
+        Assert.Empty(await Store.CommandsAsync(Board with { Port = 8022 }, Token));
+        Assert.Empty(await Store.CommandsAsync(Board with { User = "guest" }, Token));
+        Assert.Equal(command, Assert.Single(await Store.CommandsAsync(Board with { Name = "alias" }, Token)));
+        await Store.SaveCommandAsync(Board, command with { Text = "uptime" }, Token);
+        Assert.Equal("uptime", Assert.Single(await Store.CommandsAsync(Board, Token)).Text);
+        Assert.False((command with { Text = "uptime\rreboot" }).IsValid());
+        Assert.False((command with { Text = "ls\u001b[A" }).IsValid());
+        Store.RemoveCommand(Board, command);
+        Assert.Empty(await Store.CommandsAsync(Board, Token));
+    }
+
+    [Fact]
     public async Task TrustIsPerHostAndPortAndStaleDecisionsCannotReplacePins()
     {
         Assert.False(await Store.VerifyAsync(Board, "one", Deny, Token));
