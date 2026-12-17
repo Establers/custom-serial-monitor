@@ -2622,8 +2622,8 @@
                                                      Text="{Binding LogFileName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                      Style="{StaticResource FormTextBoxStyle}"
                                                      IsEnabled="{Binding CanEditLogFileName}"
-                                                     PlaceholderText="Auto (timestamp)"
-                                                     infra:AppToolTipService.ToolTip="When entered, this exact file name is used. No date, time, _serial, or extension is added. Leave empty for an automatic timestamp name." />
+                                                     PlaceholderText="Auto (tab, port, date and time)"
+                                                     infra:AppToolTipService.ToolTip="Leave blank to use the tab name (if set), port, date and time. A name you enter is used exactly, including its extension." />
                                         </Grid>
                                     </StackPanel>
                                 </Border>
@@ -2633,7 +2633,7 @@
                                             <TextBlock x:Uid="FormLogRotation" Text="File rotation" Style="{StaticResource FormCardTitleTextStyle}" />
                                             <TextBlock x:Uid="StaticUi116" Grid.Column="1" Text="New file on start · No daily split"
                                                        Style="{StaticResource FormHintTextStyle}"
-                                                       infra:AppToolTipService.ToolTip="An empty name creates yyyy-MM-dd_HHmmss_serial.log. The same file remains active until saving stops unless optional size rotation is enabled." />
+                                                       infra:AppToolTipService.ToolTip="Saving starts a new file. It stays open past midnight. Set a size limit to split the log into multiple files." />
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
                                             <TextBlock x:Uid="LabelSize" Text="Size"

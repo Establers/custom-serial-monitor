@@ -11713,7 +11713,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             var logFileName = ActiveLogFileName;
             var isActive = !string.IsNullOrWhiteSpace(logFileName);
-            _fileLogWriter.UpdateLogFileName(logFileName, requestNewFile, WindowAlias);
+            var prefix = LogFileNamePolicy.TabPrefix(SerialTab?.Alias, TabPort);
+            _fileLogWriter.UpdateLogFileName(logFileName, requestNewFile, prefix);
 
             _lastSessionFileAction = isActive
                 ? $"Exact log file name active: {logFileName}"

@@ -183,7 +183,6 @@ public sealed partial class MainWindow : UserControl
             group.Profiles,
             dispatcherQueue);
         group.Attach(_viewModel, tab);
-        _viewModel.WindowAlias = tab.Alias;
 
         _viewModel.ConfirmProfileResetAsync = ConfirmProfileResetAsync;
         Root.DataContext = _viewModel;

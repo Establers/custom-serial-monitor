@@ -260,7 +260,7 @@ public sealed class FileLogWriterTests
     }
 
     [Fact]
-    public async Task AutomaticLogFileName_KeepsWindowNameFirstThroughCollisionsAndRotation()
+    public async Task AutomaticLogFileName_KeepsTabAndPortThroughCollisionsAndRotation()
     {
         using var directory = new TemporaryDirectory();
         string? existingPath = null;
@@ -273,7 +273,8 @@ public sealed class FileLogWriterTests
             }
             return new FileStream(path, mode, FileAccess.Write, FileShare.Read);
         }) { MaximumFileSizeBytes = 1 };
-        writer.UpdateLogFileName(null, requestNewFile: false, defaultFileNamePrefix: "메인:보드");
+        writer.UpdateLogFileName(null, requestNewFile: false,
+            defaultFileNamePrefix: LogFileNamePolicy.TabPrefix("메인:보드", "COM7"));
 
         await writer.StartAsync(directory.Path, CancellationToken.None);
         Assert.EndsWith("_dup001.log", writer.CurrentLogFilePath);
@@ -286,7 +287,7 @@ public sealed class FileLogWriterTests
         Assert.Equal("keep existing file", await File.ReadAllTextAsync(existingPath!, token));
         var files = Directory.GetFiles(directory.Path);
         Assert.Equal(3, files.Length);
-        Assert.Matches(@"^메인_보드_\d{4}-\d{2}-\d{2}_\d{6}_serial_dup001\.log$", Path.GetFileName(firstPath));
+        Assert.Matches(@"^메인_보드_COM7_\d{4}-\d{2}-\d{2}_\d{6}_serial_dup001\.log$", Path.GetFileName(firstPath));
         Assert.Equal(Path.ChangeExtension(firstPath, null) + "_001.log", writer.LastLogFilePath);
         Assert.Equal(2, writer.WrittenLineCount);
         Assert.Contains("first record", await File.ReadAllTextAsync(firstPath, token), StringComparison.Ordinal);

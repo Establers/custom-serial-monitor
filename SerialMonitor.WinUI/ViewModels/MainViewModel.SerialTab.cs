@@ -112,7 +112,6 @@ public sealed partial class MainViewModel
             _tabBeforeReset = null;
         }
         finally { TabReady = true; }
-        WindowAlias = SerialTab!.Alias;
         TabGroup.SynchronizeDisplay(this);
     }
 

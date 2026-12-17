@@ -386,7 +386,7 @@ internal sealed partial class SerialTabWindow : Window
         if (!await ConfirmAsync("탭 이름 변경", input, "적용")) return;
         try
         {
-            view.Model.WindowAlias = view.Model.SerialTab.Alias = PortAliasService.NormalizeAlias(input.Text);
+            view.Model.SerialTab.Alias = PortAliasService.NormalizeAlias(input.Text);
             view.RefreshHeader();
         }
         catch (ArgumentException) { view.Model.ReportDialogError("한 줄로 된 이름을 입력하세요."); }

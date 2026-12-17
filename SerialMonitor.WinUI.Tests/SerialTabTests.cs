@@ -6,6 +6,38 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class SerialTabTests
 {
+    [Theory]
+    [InlineData("센서", "COM3", "센서_COM3")]
+    [InlineData("센서", "COM4", "센서_COM4")]
+    [InlineData(" ", " COM3 ", "COM3")]
+    [InlineData("com3", "COM3", "COM3")]
+    [InlineData("보드", null, "보드")]
+    [InlineData(null, "", "")]
+    public void AutomaticLogPrefixIdentifiesTheTabAndPort(string? alias, string? port, string expected)
+    {
+        Assert.Equal(expected, LogFileNamePolicy.TabPrefix(alias, port));
+    }
+
+    [Fact]
+    public void NewAndDuplicatedTabsShareTheFolderAndStartWithAutomaticFileNames()
+    {
+        var service = new ProfileService();
+        var profile = service.CreateDefaultProfile();
+        profile.LogSettings.SaveDirectory = Path.Combine(Path.GetTempPath(), "SharedLogs");
+        profile.CurrentSessionName = "original.log";
+        var group = new SerialTabGroup(service, profile);
+        var duplicate = SerialTabSettings.Capture(profile);
+        duplicate.PrepareDuplicate();
+
+        foreach (var tab in new[] { group.NewTab(), duplicate })
+        {
+            var expanded = tab.Expand(profile);
+            Assert.Equal(profile.LogSettings.SaveDirectory, expanded.LogSettings.SaveDirectory);
+            Assert.Empty(expanded.CurrentSessionName);
+        }
+        Assert.Equal("original.log", profile.CurrentSessionName);
+    }
+
     [Fact]
     public async Task ProfileRoundTripKeepsDuplicateNamesIndependentAndRestoresNoLiveJobs()
     {

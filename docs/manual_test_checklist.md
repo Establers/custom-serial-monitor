@@ -588,8 +588,12 @@ LAB 부하 생성은 RTU 시험을 끝낸 다음 별도 구간에서 실행한�
   after `LOG OFF`.
 - [ ] With `inverter test.log` still present, press `LOG ON` and confirm it is
   refused rather than appended to or overwritten.
-- [ ] Clear the file name, press `LOG ON`, and confirm a new automatic
-  `yyyy-MM-dd_HHmmss_serial.log` file is created.
+- [ ] On an unnamed MOCK tab, clear the file name and press `LOG ON`.
+  Confirm a new `MOCK_yyyy-MM-dd_HHmmss_serial.log` file is created.
+- [ ] Rename that tab to `Sensor`. Confirm that the active path stays the same
+  and the next recording begins with `Sensor_MOCK_`. Disconnect, select another
+  port without connecting, and verify the export suggestion still starts with
+  `Sensor_MOCK_`.
 - [ ] Confirm `LOG ON` is light green and `LOG OFF` is red-orange in both the
   header and Settings.
 

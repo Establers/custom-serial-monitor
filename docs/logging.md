@@ -48,8 +48,10 @@ other tabs continue recording. Event detection is independent from file logging.
   including records hidden by view filters, before opening the save dialog. Records
   arriving while choosing the name/folder are excluded. The snapshot does not change
   when live reception, Clear, or retention rollover subsequently changes the view.
-- The suggested name is `yyyy-MM-dd_HHmmss.fff_to_yyyy-MM-dd_HHmmss.fff_logs.log`:
-  the first retained record's local timestamp followed by the button-click time.
+- The suggested name starts with the optional tab name and the last connected
+  port, even if the next port has already been selected. The rest of the name
+  uses `yyyy-MM-dd_HHmmss.fff_to_yyyy-MM-dd_HHmmss.fff_logs.log` for the first
+  retained record's local timestamp and the button-click time.
   Both dates are included for captures spanning midnight. The first time is the
   start of retained history, which can differ from the session start after Clear
   or retention rollover. Editing the filename does not change the captured range.
@@ -115,8 +117,11 @@ reception, concurrent file logging, progress/cancellation, and screenshot eviden
 
 ## File Names And Rotation
 
-- With an empty Log file name the app uses `yyyy-MM-dd_HHmmss_serial.log`.
-  A nonempty tab name is prepended to automatic file names.
+- Leave the file name blank to use the tab name, port and local start time.
+  A tab called `Sensor` on COM3 creates `Sensor_COM3_2026-12-17_143000_serial.log`.
+  An unnamed tab or a tab named `COM3` on that port creates
+  `COM3_2026-12-17_143000_serial.log`. Renaming a tab leaves an active file
+  and its rotation segments under the original prefix.
 - With a Log file name: the entered name is used exactly. No date, time,
   `_serial`, or extension is added.
 - Every LOG ON creates a new file instead of appending. An explicitly named file

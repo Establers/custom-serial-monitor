@@ -29,6 +29,15 @@ public static class LogFileNamePolicy
         "LPT9"
     };
 
+    internal static string TabPrefix(string? alias, string? portName)
+    {
+        var name = alias?.Trim() ?? string.Empty;
+        var port = portName?.Trim() ?? string.Empty;
+        if (port.Length == 0) return name;
+        if (name.Length == 0 || name.Equals(port, StringComparison.OrdinalIgnoreCase)) return port;
+        return $"{name}_{port}";
+    }
+
     public static string AddDefaultPrefix(string fileName, string? windowName)
     {
         if (string.IsNullOrWhiteSpace(windowName)) return fileName;

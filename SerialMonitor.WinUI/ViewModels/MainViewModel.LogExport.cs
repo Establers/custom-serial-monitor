@@ -38,7 +38,9 @@ public sealed partial class MainViewModel
                 return;
             }
 
-            var suggestedName = LogHistoryExportFileName.Create(snapshot[0].Timestamp, capturedAt, WindowAlias);
+            // A new selection after disconnect does not change the source of retained records.
+            var suggestedName = LogHistoryExportFileName.Create(snapshot[0].Timestamp, capturedAt,
+                SerialTab?.Alias, _lastSuccessfulSerialSettings?.PortName ?? TabPort);
             var path = await selectPath(suggestedName);
             cancellationToken.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(path)) return;

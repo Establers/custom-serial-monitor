@@ -375,18 +375,18 @@
   <data name="StaticUi110.Text" xml:space="preserve">
     <value>로그 저장 중지 후 변경</value>
   </data>
-  <data name="StaticUi112.PlaceholderText" xml:space="preserve"><value>자동 (날짜·시간)</value></data>
+  <data name="StaticUi112.PlaceholderText" xml:space="preserve"><value>자동 (탭 이름·포트·날짜·시간)</value></data>
   <data name="StaticUi112.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>입력한 파일 이름을 그대로 사용합니다. 날짜, 시간, _serial 또는 확장자를 추가하지 않습니다. 비워 두면 타임스탬프 이름을 자동 생성합니다.</value>
-    <comment>English: When entered, this exact file name is used. No date, time, _serial, or extension is added. Leave empty for an automatic timestamp name.</comment>
+    <value>비워 두면 포트와 날짜·시간으로 파일 이름을 만듭니다. 탭 이름이 있으면 맨 앞에 붙입니다. 직접 입력할 때는 확장자까지 적으세요.</value>
+    <comment>English: Leave blank to use the tab name (if set), port, date and time. A name you enter is used exactly, including its extension.</comment>
   </data>
   <data name="StaticUi116.Text" xml:space="preserve">
     <value>저장 시작 시 새 파일 · 날짜별 분할 없음</value>
     <comment>English: New file on start · No daily split</comment>
   </data>
   <data name="StaticUi116.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>이름을 비워 두면 yyyy-MM-dd_HHmmss_serial.log가 생성됩니다. 선택적 크기 순환을 사용하지 않는 한 로그 저장을 중지할 때까지 같은 파일을 사용합니다.</value>
-    <comment>English: An empty name creates yyyy-MM-dd_HHmmss_serial.log. The same file remains active until saving stops unless optional size rotation is enabled.</comment>
+    <value>저장을 시작할 때 새 파일을 만듭니다. 날짜가 바뀌어도 같은 파일에 기록합니다. 파일을 나누려면 크기를 지정하세요.</value>
+    <comment>English: Saving starts a new file. It stays open past midnight. Set a size limit to split the log into multiple files.</comment>
   </data>
   <data name="StaticUi124.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>수신, 제어선, 화면과 프로필을 설정합니다. 포트, 속도, 통신 형식과 모드는 탭 설정에서 바꾸세요.</value>

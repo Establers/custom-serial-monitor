@@ -6,6 +6,19 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class LogHistoryExportFileNameTests
 {
     [Theory]
+    [InlineData("", "COM3", "COM3_")]
+    [InlineData("센서", "COM4", "센서_COM4_")]
+    [InlineData("CON.board", "MOCK", "_CON.board_MOCK_")]
+    public void Create_UsesTheRecordingPrefixForTabExports(string tab, string port, string expectedPrefix)
+    {
+        var timestamp = new DateTimeOffset(new DateTime(2026, 11, 7, 12, 34, 56, DateTimeKind.Local));
+
+        var name = LogHistoryExportFileName.Create(timestamp, timestamp, tab, port);
+
+        Assert.Equal($"{expectedPrefix}2026-11-07_123456.000_to_2026-11-07_123456.000_logs.log", name);
+    }
+
+    [Theory]
     [InlineData(null, "")]
     [InlineData("   ", "")]
     [InlineData("메인 보드 🙂", "메인 보드 🙂_")]
