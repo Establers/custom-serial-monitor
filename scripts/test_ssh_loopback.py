@@ -1,0 +1,113 @@
+"""Run opt-in transport tests against an ephemeral SSH server. Requires asyncssh and bcrypt."""
+import argparse
+import asyncio
+import os
+from pathlib import Path
+import secrets
+import tempfile
+
+import asyncssh
+
+
+async def main(project, serial_rounds, native_commands, app):
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        password = secrets.token_hex()
+        user_key = asyncssh.generate_private_key('ssh-ed25519')
+        rsa_key = asyncssh.generate_private_key('ssh-rsa', key_size=2048)
+        rsa_path = root / 'id_rsa'
+        rsa_key.write_private_key(rsa_path, passphrase=password)
+        host_key = asyncssh.generate_private_key('ssh-ed25519')
+        key_path = root / 'test_key'
+        user_key.write_private_key(key_path, passphrase=password)
+        files = root / 'files'
+        files.mkdir()
+        (files / 'logs').mkdir()
+
+        class Server(asyncssh.SSHServer):
+            def password_auth_supported(self):
+                return True
+
+            def public_key_auth_supported(self):
+                return True
+
+            def validate_password(self, username, value):
+                return username == 'test' and value == password
+
+            def validate_public_key(self, username, key):
+                return username == 'test' and key in (user_key.convert_to_public(), rsa_key.convert_to_public())
+
+        class SlowServer(Server):
+            async def session_requested(self):
+                (root / 'opening').touch()
+                await asyncio.sleep(8)
+                return asyncssh.SSHServerSession()
+
+            def connection_lost(self, exc):
+                if (root / 'opening').exists():
+                    (root / 'disconnected').touch()
+
+        async def echo(process):
+            # Never execute commands from a test client.
+            process.stdout.write(f'{process.term_type} {process.term_size[:2]}\n'.encode())
+            while True:
+                try:
+                    data = await process.stdin.read(32768)
+                except asyncssh.TerminalSizeChanged as change:
+                    process.stdout.write(f'resize {change.width} {change.height}\n'.encode())
+                    continue
+                if not data or data == b'exit\r':
+                    break
+                if native_commands:
+                    with (root / 'received.bin').open('ab') as output:
+                        output.write(data)
+                if data in (b'disconnect', b'abort'):
+                    connection = process.channel.get_connection()
+                    if data == b'abort':
+                        connection.abort()
+                    else:
+                        connection.close()
+                    return
+                if data == b'flood':
+                    process.stdout.write(b'x' * (2 * 1024 * 1024))
+                else:
+                    process.stdout.write(data)
+            process.exit(0)
+
+        async with await asyncssh.create_server(
+            Server, '127.0.0.1', 0, server_host_keys=[host_key],
+            encoding=None, line_editor=False, process_factory=echo,
+            sftp_factory=lambda channel: asyncssh.SFTPServer(channel, chroot=str(files))
+        ) as listener, await asyncssh.create_server(
+            SlowServer, '127.0.0.1', 0, server_host_keys=[host_key]
+        ) as slow:
+            env = dict(os.environ, SM_TEST_SSH_PORT=str(listener.get_port()),
+                       SM_TEST_SSH_SLOW_PORT=str(slow.get_port()),
+                       SM_TEST_SSH_ROOT=str(root),
+                       SM_TEST_SSH_PASSWORD=password, SM_TEST_SSH_KEY=str(key_path),
+                       SM_TEST_SSH_RSA_KEY=str(rsa_path), SM_TEST_SSH_PIN=host_key.get_fingerprint(),
+                       SM_TEST_SSH_SERIAL_ROUNDS=str(serial_rounds))
+            if native_commands:
+                command = ['pwsh', '-NoProfile', '-File', 'scripts/test_tabs_native.ps1',
+                           '-AppPath', app, '-SshCommands', native_commands]
+            else:
+                command = ['dotnet', 'test', project, '-c', 'Release', '--filter', 'FullyQualifiedName~.Ssh']
+            test = await asyncio.create_subprocess_exec(*command, env=env,
+                cwd=Path(__file__).resolve().parents[1])
+            return await test.wait()
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--project', default='SerialMonitor.Core.Tests')
+    parser.add_argument('--native-commands', choices=('Before', 'After'), help='Check the WinUI quick command UI.')
+    parser.add_argument('--app', type=Path, help='Built SerialMonitor.WinUI.exe for --native-commands.')
+    parser.add_argument('--serial-rounds', type=int, default=1,
+                        help='Repeat the WinUI mixed transfer test on one serial connection (1-100).')
+    args = parser.parse_args()
+    if not 1 <= args.serial_rounds <= 100:
+        parser.error('--serial-rounds must be between 1 and 100')
+    if bool(args.native_commands) != bool(args.app):
+        parser.error('Provide --native-commands and --app together')
+    raise SystemExit(asyncio.run(main(args.project, args.serial_rounds, args.native_commands,
+                                      args.app.resolve() if args.app else None)))

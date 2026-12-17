@@ -423,11 +423,11 @@
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi152.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately to the xterm log. If D2Coding or another optional font is not installed, xterm falls back to Consolas.</value>
+    <value>Serial and SSH terminals share this font. If the selected font is unavailable, the terminal uses Consolas.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi155.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>xterm font size from 10 to 15 pixels. Changing it also recalculates terminal rows and columns.</value>
+    <value>Set the font size for serial and SSH terminals (10–15 px). Rows and columns adjust automatically.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi160.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -2232,4 +2232,105 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="TabFlow" xml:space="preserve"><value>Flow control</value></data>
   <data name="TabFormatSummary" xml:space="preserve"><value>UART format  {0}-{1}-{2} · Flow control {3}</value></data>
   <data name="TabNoFlow" xml:space="preserve"><value>None</value></data>
+  <data name="SshDisconnect" xml:space="preserve"><value>Disconnect</value></data>
+  <data name="SshConnected" xml:space="preserve"><value>Connected</value></data>
+  <data name="SshConnecting" xml:space="preserve"><value>Connecting…</value></data>
+  <data name="SshDisconnected" xml:space="preserve"><value>Disconnected</value></data>
+  <data name="SshReconnect" xml:space="preserve"><value>Reconnect</value></data>
+  <data name="SshChangedWarning" xml:space="preserve"><value>Possible impersonation. Verify both fingerprints with the device owner before replacing the key.</value></data>
+  <data name="SshPrevious" xml:space="preserve"><value>Previous key</value></data>
+  <data name="SshFirstWarning" xml:space="preserve"><value>Compare this fingerprint with the device before trusting it.</value></data>
+  <data name="SshOffered" xml:space="preserve"><value>Presented key</value></data>
+  <data name="SshChanged" xml:space="preserve"><value>SSH host key changed</value></data>
+  <data name="SshVerify" xml:space="preserve"><value>Verify SSH host key</value></data>
+  <data name="SshReplace" xml:space="preserve"><value>Replace verified key</value></data>
+  <data name="SshTrust" xml:space="preserve"><value>Trust and connect</value></data>
+  <data name="SshSave" xml:space="preserve"><value>Save</value></data>
+  <data name="SshRemove" xml:space="preserve"><value>Remove</value></data>
+  <data name="SshPassword" xml:space="preserve"><value>Password</value></data>
+  <data name="SshPrivateKey" xml:space="preserve"><value>Private key</value></data>
+  <data name="SshBrowse" xml:space="preserve"><value>Browse</value></data>
+  <data name="SshPassphrase" xml:space="preserve"><value>Passphrase</value></data>
+  <data name="SshHost" xml:space="preserve"><value>Host</value></data>
+  <data name="SshUser" xml:space="preserve"><value>User</value></data>
+  <data name="SshAuth" xml:space="preserve"><value>Authentication</value></data>
+  <data name="SshQueueFull" xml:space="preserve"><value>Input limit reached. Connection stopped.</value></data>
+  <data name="TabSerial" xml:space="preserve"><value>Serial</value></data>
+  <data name="TabRename" xml:space="preserve"><value>Rename tab</value></data>
+  <data name="SshReady" xml:space="preserve"><value>Select Connect to open the SSH console.</value></data>
+  <data name="SftpFiles" xml:space="preserve"><value>Files</value></data>
+  <data name="SftpUpload" xml:space="preserve"><value>Upload</value></data>
+  <data name="SftpDownload" xml:space="preserve"><value>Download</value></data>
+  <data name="SftpHide" xml:space="preserve"><value>Hide files</value></data>
+  <data name="SftpBack" xml:space="preserve"><value>Back</value></data>
+  <data name="SftpParent" xml:space="preserve"><value>Parent directory</value></data>
+  <data name="SftpRefresh" xml:space="preserve"><value>Reload directory</value></data>
+  <data name="SftpTitle" xml:space="preserve"><value>Remote files</value></data>
+  <data name="SftpRename" xml:space="preserve"><value>Rename</value></data>
+  <data name="SftpDelete" xml:space="preserve"><value>Delete</value></data>
+  <data name="SftpDeleteConfirm" xml:space="preserve"><value>Delete this remote item?</value></data>
+  <data name="SftpCopy" xml:space="preserve"><value>Copy path</value></data>
+  <data name="SftpEmpty" xml:space="preserve"><value>Empty directory</value></data>
+  <data name="SftpWorking" xml:space="preserve"><value>Accessing remote files…</value></data>
+  <data name="SftpCheckingDestination" xml:space="preserve"><value>Checking existing file…</value></data>
+  <data name="SftpVerifyingRemote" xml:space="preserve"><value>Verifying remote file integrity…</value></data>
+  <data name="SftpVerifyingLocal" xml:space="preserve"><value>Verifying local file integrity…</value></data>
+  <data name="SftpSaving" xml:space="preserve"><value>Saving file…</value></data>
+  <data name="SftpUploading" xml:space="preserve"><value>Uploading…</value></data>
+  <data name="SftpDownloading" xml:space="preserve"><value>Downloading…</value></data>
+  <data name="SftpUploaded" xml:space="preserve"><value>Upload complete</value></data>
+  <data name="SftpDownloaded" xml:space="preserve"><value>Download complete</value></data>
+  <data name="SftpReadyToDrag" xml:space="preserve"><value>Ready to copy</value></data>
+  <data name="SftpCancelled" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="SftpOverwritePrompt" xml:space="preserve"><value>Replace the existing file?</value></data>
+  <data name="SftpOverwrite" xml:space="preserve"><value>Replace</value></data>
+  <data name="SftpFileOnly" xml:space="preserve"><value>Drop local files only.</value></data>
+  <data name="SshCommands" xml:space="preserve"><value>Quick commands</value></data>
+  <data name="SshSavedCommands" xml:space="preserve"><value>Saved commands</value></data>
+  <data name="SshCommandAdd.Text" xml:space="preserve"><value>Add</value></data>
+  <data name="SshCommandEdit.Text" xml:space="preserve"><value>Edit</value></data>
+  <data name="SshCommandRun.Text" xml:space="preserve"><value>Run</value></data>
+  <data name="SshCommandHide" xml:space="preserve"><value>Hide quick commands</value></data>
+  <data name="SshCommandSearch" xml:space="preserve"><value>Search by name or command</value></data>
+  <data name="SshCommandEmpty" xml:space="preserve"><value>Use Add to save a command for this login.</value></data>
+  <data name="SshCommandNoMatches" xml:space="preserve"><value>No matching commands.</value></data>
+  <data name="SshCommandSent" xml:space="preserve"><value>Command sent.</value></data>
+  <data name="SshCommandRepeat" xml:space="preserve"><value>Sent ×{0} · {1}</value></data>
+  <data name="SshCommandNew" xml:space="preserve"><value>Add command</value></data>
+  <data name="SshCommandEditor" xml:space="preserve"><value>Edit command</value></data>
+  <data name="SshCommandCopy" xml:space="preserve"><value>Save copy</value></data>
+  <data name="SshCommandDuplicate" xml:space="preserve"><value>This name is already in use.</value></data>
+  <data name="SshCommandConflict" xml:space="preserve"><value>The saved command changed. Cancel and reopen it, or save a copy.</value></data>
+  <data name="SshCommandDelete" xml:space="preserve"><value>Delete command</value></data>
+  <data name="SshCommandDeletePrompt" xml:space="preserve"><value>Delete this saved command?</value></data>
+  <data name="SshCommandNote" xml:space="preserve"><value>Commands are stored as plain text. Do not save secrets.</value></data>
+  <data name="SshCommandLine" xml:space="preserve"><value>Command</value></data>
+  <data name="SshRun" xml:space="preserve"><value>Run once</value></data>
+  <data name="SshSendFailed" xml:space="preserve"><value>Could not queue the command.</value></data>
+  <data name="SshRecentWriteFailed" xml:space="preserve"><value>Connected. Could not save recent connection.</value></data>
+  <data name="SshRecent" xml:space="preserve"><value>Recent</value></data>
+  <data name="SshFavorites" xml:space="preserve"><value>Favorites</value></data>
+  <data name="SshClearRecent" xml:space="preserve"><value>Clear recent connections</value></data>
+  <data name="SshRecentEmpty" xml:space="preserve"><value>No successful connections yet.</value></data>
+  <data name="SshFavoritesEmpty" xml:space="preserve"><value>No saved favorites.</value></data>
+  <data name="SshUnfavorite" xml:space="preserve"><value>Remove favorite</value></data>
+  <data name="SshUpdateFavorite" xml:space="preserve"><value>Update favorite</value></data>
+  <data name="SshAddFavorite" xml:space="preserve"><value>Add favorite</value></data>
+  <data name="SshHostHint" xml:space="preserve"><value>IP address or host name</value></data>
+  <data name="SshUserHint" xml:space="preserve"><value>Login account</value></data>
+  <data name="SshNameHint" xml:space="preserve"><value>Use short host name</value></data>
+  <data name="SshKeyHint" xml:space="preserve"><value>id_ed25519 or id_rsa</value></data>
+  <data name="SshKeyFileTypes" xml:space="preserve"><value>Private key file (Ed25519, RSA, …)</value></data>
+  <data name="SshNameOptional" xml:space="preserve"><value>Tab name</value></data>
+  <data name="SshNeedLogin" xml:space="preserve"><value>Enter a host and user.</value></data>
+  <data name="SshCheckHost" xml:space="preserve"><value>Enter an IP address or host name.</value></data>
+  <data name="SshCheckPort" xml:space="preserve"><value>Enter a port from 1 to 65535.</value></data>
+  <data name="SshCheckUser" xml:space="preserve"><value>Enter a user name without spaces.</value></data>
+  <data name="SshCheckKey" xml:space="preserve"><value>Select an Ed25519, RSA or other private key.</value></data>
+  <data name="SshCheckName" xml:space="preserve"><value>Use a single line for the tab name.</value></data>
+  <data name="SshKeyPrivacy" xml:space="preserve"><value>The passphrase is never saved.</value></data>
+  <data name="SshPasswordPrivacy" xml:space="preserve"><value>The password is never saved.</value></data>
+  <data name="SshPublicKeyHint" xml:space="preserve"><value>Select the private key that matches this .pub file.</value></data>
+  <data name="SshKeyFile" xml:space="preserve"><value>Key file</value></data>
+  <data name="SshKeySecretHint" xml:space="preserve"><value>Only for encrypted keys</value></data>
 </root>

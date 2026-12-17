@@ -35,6 +35,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SerialMonitor.Core\SerialMonitor.Core.csproj" />
+    <ProjectReference Include="..\SerialMonitor.Ssh\SerialMonitor.Ssh.csproj" />
     <ProjectReference Include="..\SerialMonitor.PortDiagnosticWorker\SerialMonitor.PortDiagnosticWorker.csproj"
                       ReferenceOutputAssembly="false" SetPlatform="Platform=AnyCPU" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
   </ItemGroup>

@@ -7,6 +7,24 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class SerialTabTests
 {
     [Theory]
+    [InlineData(1)]
+    [InlineData(115200)]
+    [InlineData(1000000)]
+    [InlineData(10000000)]
+    public void DuplicateOffersTheConfiguredBaudRateExactlyOnce(int rate)
+    {
+        var profile = new ProfileService().CreateDefaultProfile();
+        profile.SerialSettings.BaudRate = rate;
+        var duplicate = SerialTabSettings.Capture(profile);
+        duplicate.PrepareDuplicate();
+        var choices = MainViewModel.CreateBaudRates(duplicate.Serial.BaudRate);
+        Assert.Single(choices, value => value == rate);
+        Assert.Contains(115200, choices);
+        Assert.Equal(rate, duplicate.Expand(profile).SerialSettings.BaudRate);
+        Assert.DoesNotContain(1000000, MainViewModel.CreateBaudRates());
+    }
+
+    [Theory]
     [InlineData("센서", "COM3", "센서_COM3")]
     [InlineData("센서", "COM4", "센서_COM4")]
     [InlineData(" ", " COM3 ", "COM3")]

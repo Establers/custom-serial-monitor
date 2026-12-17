@@ -267,7 +267,6 @@ public sealed partial class MainViewModel
                                 $"{port} is reserved by another tab ({owner.PluginControl.InstanceId}). Check its status before connecting.");
                         var displayPort = PortNames.FirstOrDefault(p => string.Equals(GetActualPortName(p), port, StringComparison.OrdinalIgnoreCase));
                         if (displayPort is null) throw new AutomationException("port_not_found", "Port is not available in this GUI instance.");
-                        if (!BaudRates.Contains(baud)) BaudRates.Add(baud);
                         SelectedPort = displayPort;
                         SelectedBaudRate = baud;
                     }, token => ConnectAsync(token, isAutomation: true), cancellationToken);

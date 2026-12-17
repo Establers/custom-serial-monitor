@@ -3,6 +3,9 @@ param(
     [Parameter(Mandatory = $true)][string]$AppPath,
     [switch]$LifecycleChecks,
     [switch]$ProfileChecks,
+    [switch]$SftpProgress,
+    [ValidateSet("Before", "After")][string]$SshSetup,
+    [ValidateSet("Before", "After")][string]$SshCommands,
     [ValidateRange(0, 86400)][int]$SoakSeconds = 0,
     [ValidateRange(1, 10)][int]$RateMultiplier = 1,
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts/tabs-native')
@@ -13,6 +16,11 @@ if ($LifecycleChecks) {
     $ProfileChecks = $true
 }
 if ($SoakSeconds -and $ProfileChecks) { throw 'Run profile checks and the soak separately.' }
+if ($SftpProgress -and ($SoakSeconds -or $ProfileChecks)) { throw 'Run SFTP progress checks separately.' }
+if ($SshSetup -and ($SftpProgress -or $SoakSeconds -or $ProfileChecks)) { throw 'Run SSH setup checks separately.' }
+if ($SshCommands -and ($SshSetup -or $SftpProgress -or $SoakSeconds -or $ProfileChecks -or !$env:SM_TEST_SSH_PORT)) {
+    throw 'Run SSH command checks separately through scripts/test_ssh_loopback.py.'
+}
 $app = (Resolve-Path -LiteralPath $AppPath).Path
 $hook = Join-Path $PSScriptRoot 'native-tabs-smoke'
 dotnet build (Join-Path $hook 'NativeTabsHook.csproj') -c Release --nologo
@@ -23,10 +31,13 @@ New-Item -ItemType Directory -Path $directory -Force | Out-Null
 $result = Join-Path $directory 'result.json'
 $start = [Diagnostics.ProcessStartInfo]::new($app)
 $start.UseShellExecute = $false
-$start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
+if (!$SftpProgress -and !$SshSetup -and !$SshCommands) { $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden }
 $start.WorkingDirectory = Split-Path -Parent $app
 $start.Environment['DOTNET_STARTUP_HOOKS'] = Join-Path $hook 'bin/Release/net11.0-windows10.0.19041.0/NativeTabsHook.dll'
 $start.Environment['SERIAL_TABS_TEST_RESULT'] = $result
+$start.Environment['SERIAL_TABS_SSH_SETUP'] = $SshSetup
+$start.Environment['SERIAL_TABS_SSH_COMMANDS'] = $SshCommands
+$start.Environment['SERIAL_TABS_SFTP_PROGRESS'] = [int]$SftpProgress.IsPresent
 $start.Environment['SERIAL_TABS_LIFECYCLE_CHECKS'] = [int]$LifecycleChecks.IsPresent
 $start.Environment['SERIAL_TABS_PROFILE_CHECKS'] = [int]$ProfileChecks.IsPresent
 $start.Environment['SERIAL_TABS_SOAK_SECONDS'] = $SoakSeconds
@@ -42,7 +53,16 @@ try {
     if ($SoakSeconds -and !(Test-Path -LiteralPath (Join-Path $directory 'soak.json'))) {
         throw "Missing soak report: $directory"
     }
-    $minimum = if ($SoakSeconds) { 23 } elseif ($ProfileChecks) { 20 } else { 141 }
+    if ($SftpProgress -and !(Test-Path -LiteralPath (Join-Path $directory 'sftp-progress.png'))) {
+        throw "Missing SFTP progress screenshot: $directory"
+    }
+    if ($SshSetup -and !(Test-Path -LiteralPath (Join-Path $directory 'ssh-setup.png'))) {
+        throw "Missing SSH setup screenshot: $directory"
+    }
+    if ($SshCommands -and !(Test-Path -LiteralPath (Join-Path $directory 'ssh-commands.png'))) {
+        throw "Missing SSH command screenshot: $directory"
+    }
+    $minimum = if ($SshSetup -or $SftpProgress -or $SshCommands) { 5 } elseif ($SoakSeconds) { 23 } elseif ($ProfileChecks) { 20 } else { 141 }
     if ($process.ExitCode -ne 0 -or $report.checks.Count -lt $minimum) { throw "Incomplete checks: $result" }
     Write-Output "PASS: $($report.checks.Count) native tab checks. Report: $result"
 } finally {

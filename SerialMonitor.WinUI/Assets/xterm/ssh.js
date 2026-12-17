@@ -1,0 +1,99 @@
+'use strict';
+
+// No serial bridge, TX history, local echo or log capture in this document.
+const host = window.chrome.webview;
+const surface = document.getElementById('terminal');
+let session = 0;
+let terminal;
+let fit;
+let settings;
+const post = (type, fields) => host.postMessage({ type, session, ...fields });
+const resize = () => {
+  if (surface.clientWidth && surface.clientHeight) fit.fit();
+};
+function configure() {
+  const { fontFamily, fontSize, light } = settings;
+  const theme = light ?
+    { background: '#ffffff', foreground: '#1b1b1b', cursor: '#1b1b1b', selectionBackground: '#add6ff',
+      red: '#c50f1f', green: '#107c10', yellow: '#765b00', blue: '#005a9e', cyan: '#00666f' } :
+    { background: '#0c0d0e', foreground: '#d6d6d6', cursor: '#d6d6d6', selectionBackground: '#375a7f',
+      red: '#d9534f', green: '#5cb85c', yellow: '#f0ad4e', blue: '#61afef', cyan: '#5bc0de' };
+  document.body.style.background = theme.background;
+  terminal.options = { fontSize, fontFamily, theme };
+  resize();
+  document.fonts.ready.then(resize);
+}
+
+function create(id) {
+  terminal?.dispose();
+  session = id;
+  terminal = new Terminal({
+    fontFamily: settings.fontFamily, fontSize: settings.fontSize,
+    disableStdin: !id, scrollback: 5000, convertEol: false, cursorBlink: true,
+    minimumContrastRatio: 4.5, linkHandler: { activate() {} }
+  });
+  fit = new FitAddon.FitAddon();
+  terminal.loadAddon(fit);
+  terminal.open(surface);
+  terminal.onResize(({ cols, rows }) => post('resize', { cols, rows }));
+  terminal.onData(data => {
+    if (session === id && id) post('input', { data });
+  });
+  terminal.attachCustomKeyEventHandler(event => {
+    const matches = action => serialMonitorShortcuts.matches(action, event);
+    const action = ['NewSerialTab', 'ReopenSerialTab', 'NextTab', 'PreviousTab'].find(matches);
+    if (action) {
+      event.preventDefault();
+      if (event.type === 'keydown' && !event.repeat) post('shortcut', { action });
+      return false;
+    }
+    // Ctrl+C with no selection must reach the PTY (SIGINT).
+    return !(matches('Copy') && terminal.hasSelection());
+  });
+  configure();
+  post('resize', { cols: terminal.cols, rows: terminal.rows });
+}
+
+async function applySettings(data) {
+  if (settings && settings.fontFamily === data.fontFamily && settings.fontSize === data.fontSize &&
+      settings.light === data.light) return;
+  settings = data;
+  // Measure the selected face before opening the PTY or refitting an existing session.
+  try {
+    await document.fonts.load(`${data.fontSize}px ${data.fontFamily}`);
+  } catch { /* Use the CSS fallback stack. */ }
+  if (settings !== data) return;
+  if (terminal) {
+    configure();
+    return;
+  }
+  create(0);
+  new ResizeObserver(resize).observe(surface);
+  post('ready');
+}
+
+host.addEventListener('message', ({ data }) => {
+  if (data.type === 'settings') {
+    applySettings(data);
+  } else if (data.type === 'clear' && !session) {
+    create(0);
+  } else if (data.type === 'start') {
+    create(data.session);
+    terminal.focus();
+  } else if (data.type === 'focus') {
+    resize();
+    terminal.focus();
+  } else if (data.session === session && session) {
+    if (data.type === 'stop') {
+      session = 0;
+      terminal.options.disableStdin = true;
+    } else if (data.type === 'output') {
+      const bytes = Uint8Array.from(atob(data.bytes), c => c.charCodeAt(0));
+      terminal.write(bytes, () => {
+        if (session === data.session) post('rendered', { sequence: data.sequence });
+      });
+    }
+  }
+});
+
+post('requestSettings');

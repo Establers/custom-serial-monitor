@@ -34,7 +34,7 @@ internal sealed partial class SerialTabWindow
             var icon = (uint)(lParam >> 16) & 0xffff;
             DispatcherQueue.TryEnqueue(() =>
             {
-                if (!Blocked && _items.Keys.FirstOrDefault(v => v.NotificationId == icon) is { } view)
+                if (!Blocked && _items.Keys.OfType<MainWindow>().FirstOrDefault(v => v.NotificationId == icon) is { } view)
                 {
                     Select(view);
                     Activate();
