@@ -143,7 +143,12 @@ public static partial class StartupHook
         Call(log, "AddRange", lines);
         Check((int)Get(log, "TotalRetainedLineCount") == lines.Length, "Transient tab holds sample logs");
         WeakReference[] refs = [new(Field(view, "Root")), new(vm), new(log), new(Field(view, "XtermLogWebView"))];
+        var errors = (long)Get(vm, "XtermLayoutErrorCount");
+        var sync = InvokeAsync(view, "SyncXtermScrollbackSizeAsync");
         await InvokeAsync(host, "CloseTabAsync", view);
+        await sync;
+        Check((long)Get(vm, "XtermLayoutErrorCount") == errors,
+            $"Closing a tab cancels pending layout work cleanly. {Get(vm, "LastXtermLayoutError")}");
         return refs;
     }
 

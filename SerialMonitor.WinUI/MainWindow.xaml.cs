@@ -120,7 +120,6 @@ public sealed partial class MainWindow : UserControl
     private readonly BackgroundPathChecks _backgroundChecks = new();
     private CancellationTokenSource? _backgroundCheck;
     private BitmapImage? _cachedCuteBackgroundImage;
-    private readonly record struct XtermAppendChunk(string Text, int LineCount);
     private sealed record XtermScrollState(bool Ok, int ViewportY, int BaseY, int Rows, bool AtBottom);
 
     [DllImport("dwmapi.dll", PreserveSig = true)]
@@ -580,6 +579,13 @@ public sealed partial class MainWindow : UserControl
 
     private string XtermColorScheme => Root.ActualTheme == ElementTheme.Light ? "light" : "dark";
 
+    // Closing WebView2 cancels outstanding scripts. Late completions can run
+    // after UnloadTab has released the view model.
+    private void ReportXtermLayoutError(string message)
+    {
+        if (!IsClosingOrClosed) _viewModel.RecordXtermLayoutError(message);
+    }
+
     private async Task<bool> SyncXtermColorSchemeAsync()
     {
         if (!_isXtermReady || IsClosingOrClosed)
@@ -599,12 +605,12 @@ public sealed partial class MainWindow : UserControl
                 return true;
             }
 
-            _viewModel.RecordXtermLayoutError("xterm color scheme update was rejected.");
+            ReportXtermLayoutError("xterm color scheme update was rejected.");
             return false;
         }
         catch (Exception ex)
         {
-            _viewModel.RecordXtermLayoutError($"xterm color scheme update failed: {ex.Message}");
+            ReportXtermLayoutError($"xterm color scheme update failed: {ex.Message}");
             return false;
         }
     }
@@ -1593,6 +1599,7 @@ public sealed partial class MainWindow : UserControl
         }
         catch (Exception ex)
         {
+            if (IsClosingOrClosed) return;
             _viewModel.RecordXtermAppendError($"restore delta append failed: {ex.Message}");
             MarkXtermFullRerenderNeeded("restore delta append failed");
         }
@@ -1670,7 +1677,7 @@ public sealed partial class MainWindow : UserControl
             }
             catch (Exception ex)
             {
-                _viewModel.RecordXtermLayoutError($"xterm restore overlay show failed: {ex.Message}");
+                ReportXtermLayoutError($"xterm restore overlay show failed: {ex.Message}");
             }
         }
     }
@@ -1704,7 +1711,7 @@ public sealed partial class MainWindow : UserControl
         catch (Exception ex)
         {
             // Progress reporting must never cancel an otherwise healthy restore.
-            _viewModel.RecordXtermLayoutError($"xterm restore progress update failed: {ex.Message}");
+            ReportXtermLayoutError($"xterm restore progress update failed: {ex.Message}");
         }
         finally
         {
@@ -1753,10 +1760,10 @@ public sealed partial class MainWindow : UserControl
             }
             catch (Exception ex)
             {
-                _viewModel.RecordXtermLayoutError($"xterm restore overlay hide failed: {ex.Message}");
+                ReportXtermLayoutError($"xterm restore overlay hide failed: {ex.Message}");
             }
         }
-        LogRestoreOverlay.Visibility = Visibility.Collapsed;
+        if (!IsClosingOrClosed) LogRestoreOverlay.Visibility = Visibility.Collapsed;
     }
 
     private async Task AppendSuspendedXtermDeltaAfterRestoreAsync(string reason)
@@ -1790,6 +1797,7 @@ public sealed partial class MainWindow : UserControl
             await ShowLogRestoreOverlayAsync(
                 UiText.Get("LogRestoreTitle", "Restoring log view..."),
                 drained.LineCount);
+            if (IsClosingOrClosed) return;
         }
 
         _logRestoreProgress?.SetTotal(drained.CharacterCount);
@@ -1825,7 +1833,7 @@ public sealed partial class MainWindow : UserControl
             }
             await SyncXtermScrollbackSizeAsync();
 
-            if (restoreXtermGeneration != Interlocked.Read(ref _xtermRenderGeneration)) return;
+            if (IsClosingOrClosed || restoreXtermGeneration != Interlocked.Read(ref _xtermRenderGeneration)) return;
             if (drained.ClearRequested)
             {
                 // The clear boundary was captured when the tab was hidden.
@@ -1834,6 +1842,7 @@ public sealed partial class MainWindow : UserControl
 
             foreach (var batch in drained.Batches)
             {
+                if (IsClosingOrClosed) return;
                 if (_isVisualAppendSuspendedForMinimize || _viewModel.IsLogRenderingPaused)
                 {
                     RequeueSuspendedXtermBatches(
@@ -1853,10 +1862,10 @@ public sealed partial class MainWindow : UserControl
                 {
                     var appendCompleted = await ExecuteXtermAppendScriptAsync(
                         batch.AppendedText,
-                        batch.LineCount,
                         autoScroll: false,
                         expectedGeneration: restoreXtermGeneration,
                         firstRetainedLineId: batch.FirstRetainedLineId);
+                    if (IsClosingOrClosed) return;
                     if (!appendCompleted)
                     {
                         if (restoreXtermGeneration != Interlocked.Read(ref _xtermRenderGeneration))
@@ -1874,7 +1883,7 @@ public sealed partial class MainWindow : UserControl
                 }
                 finally
                 {
-                    _viewModel.RecordXtermAppendDequeued(batch.AppendedText.Length);
+                    if (!IsClosingOrClosed) _viewModel.RecordXtermAppendDequeued(batch.AppendedText.Length);
                 }
             }
 
@@ -1888,7 +1897,7 @@ public sealed partial class MainWindow : UserControl
                 return;
             }
 
-            if (restoreXtermGeneration != Interlocked.Read(ref _xtermRenderGeneration))
+            if (IsClosingOrClosed || restoreXtermGeneration != Interlocked.Read(ref _xtermRenderGeneration))
             {
                 return;
             }
@@ -1896,6 +1905,7 @@ public sealed partial class MainWindow : UserControl
             if (_viewModel.IsEffectiveXtermAutoScrollEnabled)
             {
                 await ScrollXtermToBottomAsync("Restore delta final scroll", onlyIfFollowing: true);
+                if (IsClosingOrClosed) return;
             }
 
             var pendingDelta = Math.Max(0, _viewModel.Log.DisplayedLineCount - _xtermSyncedThroughDisplayedLineCount);
@@ -2221,7 +2231,7 @@ public sealed partial class MainWindow : UserControl
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Background setup failure must not prevent the log view loading.
-                _viewModel.RecordXtermLayoutError($"xterm background initialization failed: {ex.Message}");
+                ReportXtermLayoutError($"xterm background initialization failed: {ex.Message}");
             }
             if (IsClosingOrClosed) return;
             XtermLogWebView.NavigationCompleted += OnXtermNavigationCompleted;
@@ -2280,6 +2290,7 @@ public sealed partial class MainWindow : UserControl
         await SyncXtermAutoScrollContextMenuAsync();
         await SyncXtermCommandShortcutsAsync();
         await SyncXtermDirectInputAsync();
+        if (IsClosingOrClosed) return;
         QueueXtermFit();
         if (initialDelta) return;
         if (_xtermNeedsFullRerenderAfterRestore)
@@ -2448,7 +2459,7 @@ public sealed partial class MainWindow : UserControl
         }
         catch (Exception ex)
         {
-            if (!IsClosingOrClosed) _viewModel.RecordXtermLayoutError($"xterm background update failed: {ex.Message}");
+            ReportXtermLayoutError($"xterm background update failed: {ex.Message}");
         }
     }
 
@@ -2497,7 +2508,7 @@ public sealed partial class MainWindow : UserControl
         }
         catch (Exception ex)
         {
-            if (!IsClosingOrClosed) _viewModel.RecordXtermLayoutError($"xterm background layout failed: {ex.Message}");
+            ReportXtermLayoutError($"xterm background layout failed: {ex.Message}");
         }
     }
 
@@ -3303,7 +3314,7 @@ public sealed partial class MainWindow : UserControl
                 _viewModel.RecordXtermBackpressureAutoScrollSuppressed();
             }
 
-            var appendCompleted = await ExecuteXtermAppendScriptAsync(batch.AppendedText, batch.LineCount, autoScroll,
+            var appendCompleted = await ExecuteXtermAppendScriptAsync(batch.AppendedText, autoScroll,
                 firstRetainedLineId: batch.FirstRetainedLineId);
             if (!appendCompleted)
             {
@@ -3385,19 +3396,14 @@ public sealed partial class MainWindow : UserControl
         }
     }
 
-    private async Task<bool> ExecuteXtermAppendScriptAsync(
+    private Task<bool> ExecuteXtermAppendScriptAsync(
         string text,
-        int lineCount,
         bool autoScroll,
         long? expectedGeneration = null,
         long? firstRetainedLineId = null)
     {
-        // An ordered parser marker survives chunking, queue coalescing and
-        // minimize/restore. Apply the boundary only after the new text is parsed.
-        if (firstRetainedLineId.HasValue)
-            text += $"\u001b]779;{firstRetainedLineId.Value.ToString(CultureInfo.InvariantCulture)}\u0007";
-        return await ExecuteXtermAppendChunksAsync(
-            SplitXtermAppendText(text, lineCount),
+        return ExecuteXtermAppendChunksAsync(
+            XtermAppendChunk.Split(text, firstRetainedLineId, XtermLiveAppendMaxLines, XtermLiveAppendMaxChars),
             autoScroll,
             expectedGeneration);
     }
@@ -3520,6 +3526,7 @@ public sealed partial class MainWindow : UserControl
                 }
 
                 var appendCompleted = await acknowledgement.Task.WaitAsync(XtermLiveAppendAckTimeout);
+                if (IsClosingOrClosed) return false;
                 _viewModel.RecordXtermAppendDuration(Stopwatch.GetElapsedTime(appendStartedAt));
                 if (!appendCompleted)
                 {
@@ -3588,17 +3595,18 @@ public sealed partial class MainWindow : UserControl
         try
         {
             var scrollbackSize = Math.Max(1_000, _viewModel.EffectiveXtermScrollbackSize);
+            // A tab can change its limit while a restore is in flight. Read back
+            // in the same script so another request cannot replace this value.
             var result = await ExecuteXtermScriptAsync(
-                $"window.serialMonitorSetScrollback && window.serialMonitorSetScrollback({scrollbackSize});");
-            if (TryParseScriptBoolean(result) != true)
+                $"window.serialMonitorSetScrollback?.({scrollbackSize}) ? window.serialMonitorGetScrollback() : 0;");
+            if (IsClosingOrClosed) return false;
+            var actualSize = JsonSerializer.Deserialize<int>(result);
+            if (actualSize <= 0)
             {
                 _viewModel.RecordXtermLayoutError("xterm scrollback update was rejected.");
                 return false;
             }
 
-            var actualResult = await ExecuteXtermScriptAsync(
-                "window.serialMonitorGetScrollback ? window.serialMonitorGetScrollback() : 0;");
-            var actualSize = JsonSerializer.Deserialize<int>(actualResult);
             _viewModel.RecordXtermScrollbackApplied(actualSize);
             if (actualSize < scrollbackSize)
             {
@@ -3611,7 +3619,7 @@ public sealed partial class MainWindow : UserControl
         }
         catch (Exception ex)
         {
-            _viewModel.RecordXtermLayoutError($"xterm scrollback update failed: {ex.Message}");
+            ReportXtermLayoutError($"xterm scrollback update failed: {ex.Message}");
             return false;
         }
     }
@@ -3634,12 +3642,12 @@ public sealed partial class MainWindow : UserControl
                 return true;
             }
 
-            _viewModel.RecordXtermLayoutError("xterm font update was rejected.");
+            ReportXtermLayoutError("xterm font update was rejected.");
             return false;
         }
         catch (Exception ex)
         {
-            _viewModel.RecordXtermLayoutError($"xterm font update failed: {ex.Message}");
+            ReportXtermLayoutError($"xterm font update failed: {ex.Message}");
             return false;
         }
     }
@@ -3663,12 +3671,12 @@ public sealed partial class MainWindow : UserControl
                 return true;
             }
 
-            _viewModel.RecordXtermLayoutError("xterm HEX selection length hint mode update was rejected.");
+            ReportXtermLayoutError("xterm HEX selection length hint mode update was rejected.");
             return false;
         }
         catch (Exception ex)
         {
-            _viewModel.RecordXtermLayoutError($"xterm HEX selection length hint mode update failed: {ex.Message}");
+            ReportXtermLayoutError($"xterm HEX selection length hint mode update failed: {ex.Message}");
             return false;
         }
     }
@@ -3686,11 +3694,11 @@ public sealed partial class MainWindow : UserControl
                 ? "window.serialMonitorScrollToBottomIfFollowing ? window.serialMonitorScrollToBottomIfFollowing() : false;"
                 : "window.serialMonitorScrollToBottom ? window.serialMonitorScrollToBottom() : false;";
             var result = await ExecuteXtermScriptAsync(script);
-            _viewModel.RecordAutoScrollAction(action, TryParseScriptBoolean(result));
+            if (!IsClosingOrClosed) _viewModel.RecordAutoScrollAction(action, TryParseScriptBoolean(result));
         }
         catch (Exception ex)
         {
-            _viewModel.RecordAutoScrollError($"Auto Scroll failed: {ex.Message}");
+            if (!IsClosingOrClosed) _viewModel.RecordAutoScrollError($"Auto Scroll failed: {ex.Message}");
         }
     }
 
@@ -3710,7 +3718,7 @@ public sealed partial class MainWindow : UserControl
         }
         catch (Exception ex)
         {
-            _viewModel.RecordXtermContextMenuError($"Auto Scroll context menu sync failed: {ex.Message}");
+            if (!IsClosingOrClosed) _viewModel.RecordXtermContextMenuError($"Auto Scroll context menu sync failed: {ex.Message}");
             return false;
         }
     }
@@ -3742,7 +3750,7 @@ public sealed partial class MainWindow : UserControl
         }
         catch (Exception ex)
         {
-            _viewModel.RecordXtermLayoutError($"xterm scroll state capture failed: {ex.Message}");
+            ReportXtermLayoutError($"xterm scroll state capture failed: {ex.Message}");
             return null;
         }
     }
@@ -3764,7 +3772,7 @@ public sealed partial class MainWindow : UserControl
         }
         catch (Exception ex)
         {
-            _viewModel.RecordXtermLayoutError($"xterm scroll restore failed: {ex.Message}");
+            ReportXtermLayoutError($"xterm scroll restore failed: {ex.Message}");
             return false;
         }
     }
@@ -3794,14 +3802,14 @@ public sealed partial class MainWindow : UserControl
             }
             catch (Exception ex)
             {
-                _viewModel.RecordXtermLayoutError($"xterm append queue wait failed: {ex.Message}");
+                ReportXtermLayoutError($"xterm append queue wait failed: {ex.Message}");
                 return false;
             }
 
             await Task.Delay(25);
         }
 
-        _viewModel.RecordXtermLayoutError(
+        ReportXtermLayoutError(
             $"xterm append queue did not become idle within {timeout.TotalSeconds:0.#} seconds.");
         return false;
     }
@@ -3877,47 +3885,6 @@ public sealed partial class MainWindow : UserControl
                 : null;
     }
 
-    private IEnumerable<XtermAppendChunk> SplitXtermAppendText(string text, int fallbackLineCount)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            yield break;
-        }
-
-        var maxLines = XtermLiveAppendMaxLines;
-        var maxChars = XtermLiveAppendMaxChars;
-        var start = 0;
-        var next = 0;
-        var linesInChunk = 0;
-        var lastLineEnd = 0;
-
-        while (next < text.Length)
-        {
-            var newlineIndex = text.IndexOf('\n', next);
-            var lineEnd = newlineIndex >= 0 ? newlineIndex + 1 : text.Length;
-            var wouldExceedChunk = linesInChunk > 0 &&
-                (linesInChunk >= maxLines || lineEnd - start > maxChars);
-
-            if (wouldExceedChunk)
-            {
-                yield return new XtermAppendChunk(text[start..lastLineEnd], linesInChunk);
-                start = lastLineEnd;
-                linesInChunk = 0;
-                continue;
-            }
-
-            linesInChunk++;
-            lastLineEnd = lineEnd;
-            next = lineEnd;
-        }
-
-        if (start < text.Length)
-        {
-            var lineCount = linesInChunk > 0 ? linesInChunk : Math.Max(1, fallbackLineCount);
-            yield return new XtermAppendChunk(text[start..], lineCount);
-        }
-    }
-
     private async Task<bool> CancelPendingXtermWritesAsync()
     {
         if (!_isXtermReady || IsClosingOrClosed)
@@ -3933,7 +3900,7 @@ public sealed partial class MainWindow : UserControl
         }
         catch (Exception ex)
         {
-            _viewModel.RecordXtermLayoutError($"xterm pending write cancellation failed: {ex.Message}");
+            ReportXtermLayoutError($"xterm pending write cancellation failed: {ex.Message}");
             return false;
         }
     }
@@ -4002,11 +3969,11 @@ public sealed partial class MainWindow : UserControl
         try
         {
             await ExecuteXtermScriptAsync("window.serialMonitorRequestFit && window.serialMonitorRequestFit();");
-            _viewModel.RecordXtermFitResizeSuccess();
+            if (!IsClosingOrClosed) _viewModel.RecordXtermFitResizeSuccess();
         }
         catch (Exception ex)
         {
-            _viewModel.RecordXtermLayoutError($"xterm fit failed: {ex.Message}");
+            ReportXtermLayoutError($"xterm fit failed: {ex.Message}");
         }
     }
 

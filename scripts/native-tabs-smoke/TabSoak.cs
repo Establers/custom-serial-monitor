@@ -1,0 +1,309 @@
+using System.Collections;
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
+
+public static partial class StartupHook
+{
+    private sealed record SoakTab(object Page, object Model, object Web, string Folder, int Rate)
+    {
+        public long Generated => Number(Model, "MockGeneratedLineCount");
+        public object Writer => Field(Model, "_fileLogWriter");
+        public object Detector => Field(Model, "_eventDetector");
+        public object Log => Get(Model, "Log");
+    }
+
+    private static long Number(object target, string property) => Convert.ToInt64(Get(target, property));
+
+    private static async Task<SoakTab[]> PrepareSoakAsync(object host, object window, int multiplier)
+    {
+        var tabs = new List<SoakTab>();
+        foreach (var rate in new[] { 260, 400, 660, 1000 })
+        {
+            var page = tabs.Count == 0 ? window : Call(host, "OpenTab", Call(Field(host, "_group"), "NewTab"))!;
+            var vm = Field(page, "_viewModel");
+            Set(Get(vm, "SerialTab"), "Alias", $"Soak{tabs.Count + 1}");
+            var folder = Path.Combine(Path.GetDirectoryName(Output)!, $"tab-{tabs.Count + 1}");
+            Directory.CreateDirectory(folder);
+            await InvokeAsync(vm, "SetLogSaveDirectoryFromPickerAsync", folder);
+            Check((string)Get(vm, "LogSaveDirectory") == folder, "Isolated log folder");
+            Set(vm, "SizeRotationEnabled", true);
+            Set(vm, "SizeRotationMegabytesText", "8");
+            await InvokeAsync(vm, "ToggleFileLoggingAsync");
+            await ConnectMock(vm);
+            await Until(() => (bool)Get(vm, "FileLoggingActive") && (bool)Field(page, "_isXtermReady"),
+                "Log writer and terminal ready");
+            if (tabs.Count >= 2) Set(vm, "MaxVisibleLogLines", tabs.Count == 2 ? 20000 : 5000);
+            Set(vm, "SelectedMockStressLinesPerSecond", rate * multiplier);
+            Set(vm, "SelectedMockStressBurstSize", rate * multiplier / 20);
+            Set(vm, "IsMockStressEventInjectionEnabled", true);
+            tabs.Add(new(page, vm, Get(Field(page, "XtermLogWebView"), "CoreWebView2"), folder, rate * multiplier));
+        }
+        return tabs.ToArray();
+    }
+
+    // Read the real terminal, independent of the host's last-dispatched sequence.
+    private sealed record Screen(long First, long Last, int Count, int Gaps, bool Busy, bool Overlay);
+    private static async Task<Screen> ReadScreenAsync(SoakTab tab, int rows)
+    {
+        var script = $$"""
+            (() => {
+                const b = terminal.buffer.active, queue = window.serialMonitorGetAppendQueueState();
+                let First = 0, Last = 0, Count = 0, Gaps = 0;
+                for (let i = Math.max(0, b.length - {{rows}}); i < b.length; i++) {
+                    const m = b.getLine(i).translateToString(true).match(/\b(\d{6,}) (?:INFO|WARN|FAULT|ERROR) /);
+                    if (!m) continue;
+                    const n = Number(m[1]);
+                    if (!Count) First = n;
+                    else if (Last + 1 !== n) Gaps++;
+                    Count++;
+                    Last = n;
+                }
+                const overlay = document.getElementById('restoreOverlay').classList.contains('visible');
+                return {First, Last, Count, Gaps, Busy: overlay || queue.writing || queue.queueLength > 0, Overlay: overlay};
+            })()
+            """;
+        var op = (Windows.Foundation.IAsyncOperation<string>)Call(tab.Web, "ExecuteScriptAsync", script)!;
+        return JsonSerializer.Deserialize<Screen>(await op.AsTask().WaitAsync(TimeSpan.FromSeconds(30)))!;
+    }
+
+    private static async Task<Screen> WaitForScreenAsync(SoakTab tab, long target, bool drain)
+    {
+        var timer = Stopwatch.StartNew();
+        Screen screen;
+        do
+        {
+            await Task.Delay(40);
+            screen = await ReadScreenAsync(tab, 128);
+            if (screen.Last >= target && !screen.Overlay && (!drain || !screen.Busy)) break;
+        } while (timer.Elapsed.TotalSeconds < (drain ? 30 : 5));
+        return screen;
+    }
+
+    private static object Counters(SoakTab tab) => new
+    {
+        tab.Rate, tab.Generated, parsed = Number(tab.Model, "MockLastParsedSequence"),
+        accepted = Number(tab.Writer, "AcceptedLineCount"), durable = Number(tab.Writer, "DurableLineCount"),
+        fileQueue = Number(tab.Writer, "PendingRequestCount"), uiQueue = Number(tab.Model, "TotalPendingUiCount"),
+        events = Number(tab.Detector, "DetectedEventCount"), eventQueue = Number(tab.Detector, "PendingInputLineCount"),
+        suspended = Number(tab.Model, "SuspendedXtermPendingLineCount"),
+        collapses = Number(tab.Model, "SuspendedXtermQueueCollapseCount"),
+        full = Number(tab.Model, "FullXtermRerenderRequestCount"),
+        lastFullReason = Get(tab.Model, "LastFullXtermRerenderReason"),
+        lastLayoutError = Get(tab.Model, "LastXtermLayoutError"),
+        lastAppendError = Get(tab.Model, "LastXtermAppendError"),
+        visible = Number(tab.Log, "CurrentVisibleLineCount"), retained = Number(tab.Log, "RetainedMemoryBytes"),
+        budget = Number(tab.Log, "RetainedMemoryByteLimit"), cap = Number(tab.Model, "MaxVisibleLogLines"),
+        errors = Errors(tab)
+    };
+
+    private static Dictionary<string, long> Errors(SoakTab tab)
+    {
+        var errors = new Dictionary<string, long>();
+        void Collect(object target, params string[] names)
+        {
+            foreach (var name in names)
+            {
+                var value = Number(target, name);
+                if (value > 0) errors[name] = value;
+            }
+        }
+        Collect(tab.Model, "MockMissingSequenceCount", "MockDuplicateSequenceCount", "MockOutOfOrderSequenceCount",
+            "MockMalformedSequenceCount", "RecordedUiDropCount", "XtermAppendErrorCount", "XtermLayoutErrorCount");
+        Collect(tab.Writer, "DroppedLineCount", "AbandonedLineCount", "UncertainLineCount", "FileErrorCount",
+            "FileIoTimeoutCount", "LifecycleErrorCount");
+        Collect(tab.Detector, "ErrorCount", "DroppedInputLineCount", "DroppedOutputEventCount");
+        return errors;
+    }
+
+    private static long WebPrivateMiB(object web)
+    {
+        long bytes = 0;
+        foreach (var info in (IEnumerable)Call(Get(web, "Environment"), "GetProcessInfos")!)
+        {
+            try
+            {
+                using var process = Process.GetProcessById((int)Number(info, "ProcessId"));
+                bytes += process.PrivateMemorySize64;
+            }
+            catch (ArgumentException) { } // Process exited after enumeration.
+        }
+        return bytes / 1048576;
+    }
+
+    private sealed class Timing
+    {
+        private readonly List<double> _samples = [];
+        private int _reported;
+        public void Add(double ms) => _samples.Add(ms);
+        public object Summary(bool interval = false)
+        {
+            var values = _samples.Skip(interval ? _reported : 0).Order().ToArray();
+            _reported = _samples.Count;
+            double P(double quantile) => values.Length == 0 ? 0 :
+                Math.Round(values[(int)Math.Ceiling(values.Length * quantile) - 1], 2);
+            return new
+            {
+                count = values.Length, p50 = P(.5), p95 = P(.95), p99 = P(.99), max = P(1),
+                over250 = values.Count(x => x >= 250), over1000 = values.Count(x => x >= 1000),
+                over5000 = values.Count(x => x >= 5000)
+            };
+        }
+    }
+
+    private static async Task RunSoakAsync(object host, object window, int seconds, int multiplier)
+    {
+        var tabs = await PrepareSoakAsync(host, window, multiplier);
+        var folder = Path.GetDirectoryName(Output)!;
+        var beat = new Timing();
+        var select = new Timing();
+        var fresh = new Timing();
+        var slow = new List<object>();
+        using var process = Process.GetCurrentProcess();
+        var startCpu = process.TotalProcessorTime;
+        var elapsed = Stopwatch.StartNew();
+        bool stop = false;
+        int stalls = 0, timeouts = 0, screenGaps = 0, switches = 0;
+        async Task HeartbeatAsync()
+        {
+            // Resume on the WinUI thread. A background timer would miss UI stalls.
+            var thread = Environment.CurrentManagedThreadId;
+            while (!stop)
+            {
+                var at = elapsed.Elapsed;
+                var gc = GC.GetTotalPauseDuration();
+                await Task.Delay(50);
+                if (thread != Environment.CurrentManagedThreadId) throw new InvalidOperationException("Left UI thread");
+                var ms = (elapsed.Elapsed - at).TotalMilliseconds;
+                beat.Add(ms);
+                if (ms >= 1000) stalls++;
+                if (ms >= 250 && slow.Count < 100)
+                    slow.Add(new { second = at.TotalSeconds, ms, gcMs = (GC.GetTotalPauseDuration() - gc).TotalMilliseconds });
+            }
+        }
+
+        async Task SampleAsync()
+        {
+            process.Refresh();
+            var sample = new
+            {
+                seconds = elapsed.Elapsed.TotalSeconds, switches, timeouts, screenGaps,
+                cpuSec = (process.TotalProcessorTime - startCpu).TotalSeconds,
+                privateMiB = process.PrivateMemorySize64 / 1048576, workingMiB = process.WorkingSet64 / 1048576,
+                webMiB = WebPrivateMiB(tabs[0].Web), handles = process.HandleCount,
+                beat = beat.Summary(true), select = select.Summary(true), fresh = fresh.Summary(true),
+                tabs = tabs.Select(Counters).ToArray()
+            };
+            await File.AppendAllTextAsync(Path.Combine(folder, "progress.jsonl"), JsonSerializer.Serialize(sample) + "\n");
+        }
+
+        await SampleAsync();
+        foreach (var tab in tabs) await InvokeAsync(tab.Model, "StartMockStressAsync");
+        elapsed.Restart();
+        var heartbeat = HeartbeatAsync();
+        double nextSample = 10, nextSwitch = 1;
+        while (elapsed.Elapsed.TotalSeconds < seconds)
+        {
+            var now = elapsed.Elapsed.TotalSeconds;
+            if (now >= nextSample)
+            {
+                await SampleAsync();
+                nextSample += 10;
+            }
+            // Park on one tab for 90 s every ten minutes. Otherwise mix bursts and normal switching.
+            if (now < nextSwitch || now % 600 >= 510)
+            {
+                await Task.Delay(50);
+                continue;
+            }
+            var tab = tabs[switches++ % tabs.Length];
+            var target = tab.Generated;
+            var pending = Number(tab.Model, "SuspendedXtermPendingLineCount");
+            var at = elapsed.Elapsed;
+            Call(host, "Cycle", false);
+            var selectMs = (elapsed.Elapsed - at).TotalMilliseconds;
+            select.Add(selectMs);
+            if (Field(host, "_active") != tab.Page) throw new InvalidOperationException("Wrong active tab");
+            var burst = now % 60 < 3;
+            nextSwitch = now + (burst ? .12 : 2.5);
+            if (burst) continue;
+            var screen = await WaitForScreenAsync(tab, target, false);
+            var freshMs = (elapsed.Elapsed - at).TotalMilliseconds;
+            fresh.Add(freshMs);
+            if (screen.Last < target || screen.Overlay) timeouts++;
+            screenGaps += screen.Gaps;
+            var transition = new { now, switches, tab.Rate, target, pending, selectMs, freshMs, screen };
+            await File.AppendAllTextAsync(Path.Combine(folder, "switches.jsonl"), JsonSerializer.Serialize(transition) + "\n");
+        }
+        stop = true;
+        await heartbeat;
+        await SampleAsync();
+        var duration = elapsed.Elapsed.TotalSeconds;
+        foreach (var tab in tabs) await InvokeAsync(tab.Model, "StopMockStressAsync");
+        await Task.Delay(1000);
+        foreach (var tab in tabs)
+        {
+            await InvokeAsync(tab.Model, "DisconnectAsync", CancellationToken.None);
+            if ((bool)Get(tab.Model, "FileLoggingEnabled")) await InvokeAsync(tab.Model, "ToggleFileLoggingAsync");
+            Check(((IList)Call(tab.Model, "ActiveJobs")!).Count == 0, "No active jobs before shutdown");
+        }
+
+        var results = new List<object>();
+        var failures = new List<string>();
+        foreach (var tab in tabs)
+        {
+            Call(host, "Select", tab.Page);
+            await WaitForScreenAsync(tab, tab.Generated, true);
+            var screen = await ReadScreenAsync(tab, int.MaxValue);
+            var disk = await Task.Run(() => ScanLogs(tab.Folder));
+            var counters = Counters(tab);
+            results.Add(new { counters, disk, screen });
+            var rows = Number(tab.Writer, "DurableLineCount");
+            if (tab.Generated == 0 || disk.Count != tab.Generated || disk.Last != tab.Generated || disk.Gaps != 0 ||
+                disk.Rows != rows || rows != Number(tab.Writer, "AcceptedLineCount") ||
+                Number(tab.Writer, "PendingRequestCount") != 0) failures.Add($"Tab {results.Count} file");
+            if (Errors(tab).Count != 0 || Number(tab.Model, "MockLastParsedSequence") != tab.Generated ||
+                Number(tab.Log, "RetainedMemoryBytes") > Number(tab.Log, "RetainedMemoryByteLimit"))
+                failures.Add($"Tab {results.Count} pipeline");
+            if (screen.Busy || screen.Last != tab.Generated || screen.Gaps != 0 ||
+                screen.Count < Math.Min(tab.Generated, Number(tab.Log, "CurrentVisibleLineCount") - disk.Trailing))
+                failures.Add($"Tab {results.Count} terminal");
+        }
+        if (stalls + timeouts + screenGaps > 0) failures.Add("UI stall, stale terminal or live sequence gap");
+        await File.WriteAllTextAsync(Path.Combine(folder, "soak.json"), JsonSerializer.Serialize(new
+        {
+            duration, switches, timeouts, screenGaps, beat = beat.Summary(), select = select.Summary(),
+            fresh = fresh.Summary(), slow, results, failures
+        }, new JsonSerializerOptions { WriteIndented = true }));
+        await InvokeAsync(host, "ShutdownWindowAsync");
+        Check((bool)Field(host, "_allowClose"), "All tabs shut down");
+        if (failures.Count > 0) throw new InvalidOperationException(string.Join(", ", failures) + " (see soak.json)");
+    }
+
+    private sealed record Disk(int Files, long Rows, long Count, long Last, long Gaps, long Trailing);
+    private static Disk ScanLogs(string folder)
+    {
+        // The base file precedes its segments, including after _999.
+        var names = StringComparer.Create(CultureInfo.InvariantCulture, CompareOptions.NumericOrdering);
+        var files = Directory.GetFiles(folder, "*.log", SearchOption.AllDirectories)
+            .OrderBy(path => Path.GetFileNameWithoutExtension(path), names).ToArray();
+        long rows = 0, count = 0, last = 0, gaps = 0, trailing = 0;
+        foreach (var file in files)
+        foreach (var line in File.ReadLines(file))
+        {
+            rows++;
+            trailing++;
+            const string prefix = " RX < ";
+            var index = line.IndexOf(prefix, StringComparison.Ordinal);
+            if (index < 0) continue;
+            var text = line.AsSpan(index + prefix.Length);
+            var end = text.IndexOf(' ');
+            if (end < 6 || !long.TryParse(text[..end], out var n)) continue;
+            if (n != last + 1) gaps++;
+            trailing = 0;
+            last = n;
+            count++;
+        }
+        return new(files.Length, rows, count, last, gaps, trailing);
+    }
+}

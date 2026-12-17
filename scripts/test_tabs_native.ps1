@@ -3,6 +3,8 @@ param(
     [Parameter(Mandatory = $true)][string]$AppPath,
     [switch]$LifecycleChecks,
     [switch]$ProfileChecks,
+    [ValidateRange(0, 86400)][int]$SoakSeconds = 0,
+    [ValidateRange(1, 10)][int]$RateMultiplier = 1,
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts/tabs-native')
 )
 $ErrorActionPreference = 'Stop'
@@ -10,6 +12,7 @@ if ($LifecycleChecks) {
     if ($ProfileChecks) { throw 'Run lifecycle and profile checks separately.' }
     $ProfileChecks = $true
 }
+if ($SoakSeconds -and $ProfileChecks) { throw 'Run profile checks and the soak separately.' }
 $app = (Resolve-Path -LiteralPath $AppPath).Path
 $hook = Join-Path $PSScriptRoot 'native-tabs-smoke'
 dotnet build (Join-Path $hook 'NativeTabsHook.csproj') -c Release --nologo
@@ -26,14 +29,20 @@ $start.Environment['DOTNET_STARTUP_HOOKS'] = Join-Path $hook 'bin/Release/net11.
 $start.Environment['SERIAL_TABS_TEST_RESULT'] = $result
 $start.Environment['SERIAL_TABS_LIFECYCLE_CHECKS'] = [int]$LifecycleChecks.IsPresent
 $start.Environment['SERIAL_TABS_PROFILE_CHECKS'] = [int]$ProfileChecks.IsPresent
+$start.Environment['SERIAL_TABS_SOAK_SECONDS'] = $SoakSeconds
+$start.Environment['SERIAL_TABS_SOAK_RATE'] = $RateMultiplier
 $start.Environment['SERIAL_MONITOR_LAYOUT_PATH'] = Join-Path $directory 'inspector-layout.json'
 $process = [Diagnostics.Process]::Start($start)
 try {
-    if (!$process.WaitForExit(90000)) { throw "Native tab test timed out: $result" }
+    $timeout = if ($SoakSeconds) { ($SoakSeconds + 240) * 1000 } else { 90000 }
+    if (!$process.WaitForExit($timeout)) { throw "Native tab test timed out: $result" }
     if (!(Test-Path -LiteralPath $result)) { throw "Missing report (exit $($process.ExitCode)): $result" }
     $report = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
     if ($report.error) { throw $report.error }
-    $minimum = if ($ProfileChecks) { 20 } else { 127 }
+    if ($SoakSeconds -and !(Test-Path -LiteralPath (Join-Path $directory 'soak.json'))) {
+        throw "Missing soak report: $directory"
+    }
+    $minimum = if ($SoakSeconds) { 23 } elseif ($ProfileChecks) { 20 } else { 141 }
     if ($process.ExitCode -ne 0 -or $report.checks.Count -lt $minimum) { throw "Incomplete checks: $result" }
     Write-Output "PASS: $($report.checks.Count) native tab checks. Report: $result"
 } finally {

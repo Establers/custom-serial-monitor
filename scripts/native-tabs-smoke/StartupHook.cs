@@ -299,6 +299,28 @@ public static partial class StartupHook
         return (string)Get(Named(Get(item, "Header"), "TabLogStatus"), "Text");
     }
 
+    private static async Task CheckRetentionOnSwitchAsync(object host, object page)
+    {
+        var model = Field(page, "_viewModel");
+        var web = Get(Field(page, "XtermLogWebView"), "CoreWebView2");
+        async Task<string> FirstRow() => await ((Windows.Foundation.IAsyncOperation<string>)Call(web, "ExecuteScriptAsync",
+            "terminal.buffer.active.getLine(0).translateToString(true)")!).AsTask();
+
+        // Hide the disconnected test tab while the last legal data row is in flight.
+        var text = string.Concat(Enumerable.Range(10000, 2000).Select(id => $"\u001b]777;{id}\aRow {id}\r\n"));
+        var generation = Field(page, "_xtermRenderGeneration");
+        var append = (Task<bool>)Call(page, "ExecuteXtermAppendScriptAsync", text, false, generation, 10001L)!;
+        Call(host, "Cycle", false);
+        Check(await append && !(bool)Get(model, "XtermNeedsFullRerenderAfterRestore"),
+            "A tab switch at row 2000 keeps the retention marker in the same acknowledged write");
+        Call(host, "Select", page);
+        Check(await FirstRow() == "\"Row 10001\"", "The retained range starts at the requested row");
+        var before = (long)Get(model, "XtermAppendedLineCount");
+        Check(await (Task<bool>)Call(page, "ExecuteXtermAppendScriptAsync", "", false, generation, 10002L)! &&
+            await FirstRow() == "\"Row 10002\"" && (long)Get(model, "XtermAppendedLineCount") == before,
+            "A standalone retention marker trims the terminal without counting a data row");
+    }
+
     private static async Task CheckLiveTabRestoreAsync(object host, object first, object second)
     {
         // The inactive page may still owe its initial WebView snapshot.
@@ -376,6 +398,12 @@ public static partial class StartupHook
             Check(path.StartsWith(Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests"), StringComparison.OrdinalIgnoreCase),
                 "Temporary test profile");
             await Until(() => (bool)Field(window, "_isXtermReady"), "First terminal ready");
+            if (int.TryParse(Environment.GetEnvironmentVariable("SERIAL_TABS_SOAK_SECONDS"), out var seconds) && seconds > 0)
+            {
+                await RunSoakAsync(host, window, seconds, int.Parse(Environment.GetEnvironmentVariable("SERIAL_TABS_SOAK_RATE")!));
+                Finish();
+                return;
+            }
             if (Environment.GetEnvironmentVariable("SERIAL_TABS_PROFILE_CHECKS") == "1")
             {
                 await CheckTabProfilesAsync(host, window, a, path);
@@ -492,6 +520,14 @@ public static partial class StartupHook
             Check(ReferenceEquals(Call(group, "PortOwner", a, "com0251"), idle), "In-progress open reserves the port");
             Set(idle, "OpeningSerialPort", null!);
             Check(Call(group, "PortOwner", a, "COM251") is null, "Failed open releases the port");
+            await CheckRetentionOnSwitchAsync(host, third);
+            var layoutErrors = (long)Get(idle, "XtermLayoutErrorCount");
+            var sync = InvokeAsync(third, "SyncXtermScrollbackSizeAsync");
+            Set(idle, "MaxVisibleLogLines", 30000);
+            await sync;
+            await Until(() => (int)Get(idle, "LastAppliedXtermScrollbackSize") == 30000, "Latest scrollback limit applied");
+            Check((long)Get(idle, "XtermLayoutErrorCount") == layoutErrors,
+                "A smaller limit during restore does not report the old limit as a layout error");
             Call(host, "Cycle", false);
             Check(Field(host, "_active") == window, "Upper tabs wrap");
             await Task.Delay(3000);

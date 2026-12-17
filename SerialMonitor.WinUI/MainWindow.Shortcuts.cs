@@ -40,7 +40,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex)
         {
-            _viewModel.RecordXtermLayoutError($"Quick command shortcut sync failed: {ex.Message}");
+            ReportXtermLayoutError($"Quick command shortcut sync failed: {ex.Message}");
         }
     }
 }
