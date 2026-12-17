@@ -2196,7 +2196,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SerialTabSaveTemplate" xml:space="preserve"><value>Save this tab as the shared template</value></data>
   <data name="SerialTabApplyTemplate" xml:space="preserve"><value>Replace this tab’s settings with the shared template</value></data>
   <data name="SerialTabApply" xml:space="preserve"><value>Apply</value></data>
-  <data name="SerialTabSettingsTip" xml:space="preserve"><value>Change port, baud rate and RX / TX mode</value></data>
+  <data name="SerialTabSettingsTip" xml:space="preserve"><value>Change port, baud rate, UART format and RX / TX mode</value></data>
   <data name="TabPortLabel" xml:space="preserve"><value>Port</value></data>
   <data name="TabChoosePort" xml:space="preserve"><value>Choose a port</value></data>
   <data name="TabModeLabel" xml:space="preserve"><value>RX / TX mode</value></data>
@@ -2209,4 +2209,10 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="TabSettingsChanged" xml:space="preserve"><value>Settings changed. Reopen tab settings.</value></data>
   <data name="TabPortInUse" xml:space="preserve"><value>{0} is in use by {1}.</value></data>
   <data name="TabPortMissing" xml:space="preserve"><value>{0} is unavailable. Check the connection or select another port.</value></data>
+  <data name="TabDataBits" xml:space="preserve"><value>Data bits</value></data>
+  <data name="TabParity" xml:space="preserve"><value>Parity</value></data>
+  <data name="TabStopBits" xml:space="preserve"><value>Stop bits</value></data>
+  <data name="TabFlow" xml:space="preserve"><value>Flow control</value></data>
+  <data name="TabFormatSummary" xml:space="preserve"><value>UART format  {0}-{1}-{2} · Flow control {3}</value></data>
+  <data name="TabNoFlow" xml:space="preserve"><value>None</value></data>
 </root>

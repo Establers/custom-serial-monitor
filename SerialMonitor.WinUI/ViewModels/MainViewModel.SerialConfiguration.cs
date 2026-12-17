@@ -13,17 +13,33 @@ public sealed partial class MainViewModel
         !IsAutomationBusy && !_serialControlLineBusy && !_serialConfigurationBusy && !IsSequenceRunning &&
         !_isProfileSaveActive && !IsBridgeStarting && !IsBridgeActive;
 
+    internal SerialPortConfiguration SerialConfiguration => IsConnected && _serialService.AppliedConfiguration is { } live
+        ? live : SerialPortConfiguration.FromSettings(_currentSerialSettings);
+
+    internal Task<bool> ApplyTabConfigurationAsync(SerialPortConfiguration requested)
+    {
+        if (SerialConfiguration == requested) return Task.FromResult(true);
+        if (!CanEditSerialParameters) return Task.FromResult(false);
+        // One ordered driver update avoids partial framing changes while the port is open.
+        if (IsConnected) return ChangeSerialConfigurationFromGuiAsync(requested);
+        SelectedBaudRate = requested.BaudRate;
+        SelectedDataBits = requested.DataBits;
+        SelectedParity = requested.Parity;
+        SelectedStopBits = requested.StopBits;
+        SelectedHandshake = requested.Handshake;
+        return Task.FromResult(true);
+    }
+
     private bool RequestLiveSerialParameter(Func<SerialPortConfiguration, SerialPortConfiguration> change)
     {
         if (!IsConnected) return false;
         if (CanEditSerialParameters)
-            _ = ChangeSerialConfigurationFromGuiAsync(change(_serialService.AppliedConfiguration ??
-                SerialPortConfiguration.FromSettings(_currentSerialSettings)));
+            _ = ChangeSerialConfigurationFromGuiAsync(change(SerialConfiguration));
         else RefreshSerialParameterProperties();
         return true;
     }
 
-    private async Task ChangeSerialConfigurationFromGuiAsync(SerialPortConfiguration requested)
+    private async Task<bool> ChangeSerialConfigurationFromGuiAsync(SerialPortConfiguration requested)
     {
         var generation = _serialService.ReceiveSessionGeneration;
         var token = _connectionCancellation?.Token ?? CancellationToken.None;
@@ -33,14 +49,16 @@ public sealed partial class MainViewModel
         try
         {
             var applied = await RunOrderedSerialChangeAsync(ct => _serialService.ConfigureAsync(requested, generation, ct), token);
-            if (IsConnected && _serialService.ReceiveSessionGeneration == generation)
-                ApplyConfirmedSerialConfiguration(applied);
+            if (!IsConnected || _serialService.ReceiveSessionGeneration != generation) return false;
+            ApplyConfirmedSerialConfiguration(applied);
+            return true;
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return false; }
         catch (Exception ex)
         {
             SetStatus(ex.Message);
             Infrastructure.RuntimeDiagnostics.RecordError("SerialConfiguration.Change", ex);
+            return false;
         }
         finally
         {

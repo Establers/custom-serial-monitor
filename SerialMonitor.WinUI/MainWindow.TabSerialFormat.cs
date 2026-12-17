@@ -1,0 +1,100 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using SerialMonitor.WinUI.Infrastructure;
+using SerialMonitor.WinUI.Models;
+using SerialMonitor.WinUI.ViewModels;
+
+namespace SerialMonitor.WinUI;
+
+public sealed partial class MainWindow
+{
+    private static ComboBox TabSelector(string name) => new()
+    {
+        Name = name, Style = (Style)Application.Current.Resources["CompactComboBoxStyle"],
+        HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0
+    };
+
+    private static Grid TabFieldPair(FrameworkElement left, FrameworkElement right)
+    {
+        var grid = new Grid { ColumnSpacing = 10 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.Children.Add(left);
+        Grid.SetColumn(right, 1);
+        grid.Children.Add(right);
+        return grid;
+    }
+
+    // The controls edit a detached configuration, even while the underlying port is live.
+    private sealed class TabSerialFormat
+    {
+        public Expander Panel { get; }
+        public SerialPortConfiguration Configuration { get; private set; }
+
+        public TabSerialFormat(MainViewModel vm, SerialPortConfiguration initial, bool editable)
+        {
+            Configuration = initial;
+            var bits = TabSelector("TabDataBits");
+            bits.ItemsSource = vm.DataBitOptions;
+            bits.SelectedItem = initial.DataBits;
+            var parity = TabSelector("TabParity");
+            parity.ItemsSource = vm.ParityModes.Select(p => $"{p} ({MainViewModel.FormatParityCode(p)})").ToArray();
+            parity.SelectedIndex = vm.ParityModes.IndexOf(initial.Parity);
+            var stop = TabSelector("TabStopBits");
+            stop.ItemsSource = vm.StopBitsModes.Select(MainViewModel.FormatStopBitsCode).ToArray();
+            stop.SelectedIndex = vm.StopBitsModes.IndexOf(initial.StopBits);
+            var flow = TabSelector("TabHandshake");
+            flow.ItemsSource = vm.HandshakeModes.Select(FlowLabel).ToArray();
+            flow.SelectedIndex = vm.HandshakeModes.IndexOf(initial.Handshake);
+            bits.IsEnabled = parity.IsEnabled = stop.IsEnabled = flow.IsEnabled = editable;
+            var fields = new StackPanel { Spacing = 6 };
+            fields.Children.Add(TabFieldPair(
+                CreateDialogField(UiText.Get("TabDataBits", "Data bits"), bits),
+                CreateDialogField(UiText.Get("TabParity", "Parity"), parity)));
+            fields.Children.Add(TabFieldPair(
+                CreateDialogField(UiText.Get("TabStopBits", "Stop bits"), stop),
+                CreateDialogField(UiText.Get("TabFlow", "Flow control"), flow)));
+            Panel = new Expander
+            {
+                Name = "TabSerialFormat", Style = (Style)Application.Current.Resources["CompactExpanderStyle"],
+                Content = fields, Header = Summary(initial)
+            };
+
+            void Update(object sender, SelectionChangedEventArgs args)
+            {
+                if (bits.SelectedItem is not int dataBits || parity.SelectedIndex < 0 ||
+                    stop.SelectedIndex < 0 || flow.SelectedIndex < 0) return;
+                var handshake = vm.HandshakeModes[flow.SelectedIndex];
+                Configuration = initial with
+                {
+                    DataBits = dataBits, Parity = vm.ParityModes[parity.SelectedIndex],
+                    StopBits = vm.StopBitsModes[stop.SelectedIndex], Handshake = handshake,
+                    RtsToggleOnTransmit = initial.RtsToggleOnTransmit && !SerialControlLinePolicy.UsesRtsHandshake(handshake)
+                };
+                Panel.Header = Summary(Configuration);
+            }
+            bits.SelectionChanged += Update;
+            parity.SelectionChanged += Update;
+            stop.SelectionChanged += Update;
+            flow.SelectionChanged += Update;
+        }
+
+        private static string Summary(SerialPortConfiguration settings) =>
+            UiText.Format("TabFormatSummary", "UART format  {0}-{1}-{2} · Flow control {3}", settings.DataBits,
+                MainViewModel.FormatParityCode(settings.Parity), MainViewModel.FormatStopBitsCode(settings.StopBits),
+                FlowLabel(settings.Handshake));
+
+        private static string FlowLabel(SerialHandshakeMode mode) => mode switch
+        {
+            SerialHandshakeMode.None => UiText.Get("TabNoFlow", "None"),
+            SerialHandshakeMode.XOn => "XON/XOFF",
+            SerialHandshakeMode.Rts => "RTS/CTS",
+            SerialHandshakeMode.Dtr => "DTR/DSR",
+            SerialHandshakeMode.RtsXOn => "RTS + XON/XOFF",
+            SerialHandshakeMode.DtrXOn => "DTR + XON/XOFF",
+            SerialHandshakeMode.DtrRts => "DTR + RTS",
+            SerialHandshakeMode.DtrRtsXOn => "DTR + RTS + XON/XOFF",
+            _ => mode.ToString()
+        };
+    }
+}

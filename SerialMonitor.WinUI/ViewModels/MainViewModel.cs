@@ -13227,7 +13227,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private static double GetMonotonicSeconds() =>
         Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
-    private static string FormatParityCode(SerialParityMode parity) => parity switch
+    internal static string FormatParityCode(SerialParityMode parity) => parity switch
     {
         SerialParityMode.Odd => "O",
         SerialParityMode.Even => "E",
@@ -13236,7 +13236,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         _ => "N"
     };
 
-    private static string FormatStopBitsCode(SerialStopBitsMode stopBits) => stopBits switch
+    internal static string FormatStopBitsCode(SerialStopBitsMode stopBits) => stopBits switch
     {
         SerialStopBitsMode.OnePointFive => "1.5",
         SerialStopBitsMode.Two => "2",

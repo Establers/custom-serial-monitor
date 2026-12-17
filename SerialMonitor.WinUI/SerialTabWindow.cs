@@ -235,7 +235,8 @@ internal sealed partial class SerialTabWindow : Window
             var revision = view.Model.ConnectionRevision;
             await view.Model.RefreshPortsAsync();
             if (_active == view && !Blocked && revision == view.Model.ConnectionRevision &&
-                view.Model.SelectedBaudRate == draft.Serial.BaudRate && view.Model.SelectedRxDisplayMode == draft.Display.RxDisplayMode)
+                view.Model.SerialConfiguration == SerialPortConfiguration.FromSettings(draft.Serial) &&
+                view.Model.SelectedRxDisplayMode == draft.Display.RxDisplayMode)
                 view.ConnectConfiguredPort(port);
         }
         catch (Exception ex) { Report(ex); }

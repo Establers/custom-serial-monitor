@@ -114,6 +114,27 @@ public static class StartupHook
     private static object Named(object dialog, string name) => Tree(dialog).First(node =>
         node.GetType().GetProperty("Name")?.GetValue(node)?.ToString() == name);
 
+    private static async Task EditFormat(object dialog, bool custom)
+    {
+        var format = Named(dialog, "TabSerialFormat");
+        Check(!(bool)Get(format, "IsExpanded") && Get(format, "Header").ToString()!.Contains(custom ? "8-N-1" : "7-E-2"),
+            "UART summary reflects the current configuration");
+        Set(format, "IsExpanded", true);
+        await Task.Delay(270);
+        Set(Named(dialog, "TabDataBits"), "SelectedItem", custom ? 7 : 8);
+        Set(Named(dialog, "TabParity"), "SelectedIndex", custom ? 2 : 0);
+        Set(Named(dialog, "TabStopBits"), "SelectedIndex", custom ? 2 : 0);
+        Set(Named(dialog, "TabHandshake"), "SelectedIndex", custom ? 2 : 0);
+        Check(Get(format, "Header").ToString()!.Contains(custom ? "7-E-2" : "8-N-1"), "UART summary follows draft edits");
+        Set(format, "IsExpanded", false);
+    }
+
+    private static bool HasFormat(object configuration, bool custom) =>
+        (int)Get(configuration, "DataBits") == (custom ? 7 : 8) &&
+        Get(configuration, "Parity").ToString() == (custom ? "Even" : "None") &&
+        Get(configuration, "StopBits").ToString() == (custom ? "Two" : "One") &&
+        Get(configuration, "Handshake").ToString() == (custom ? "Rts" : "None");
+
     private static async Task SetUpTab(object host, object current, bool duplicate, bool connect)
     {
         var model = Field(current, "_viewModel");
@@ -130,6 +151,7 @@ public static class StartupHook
             Check((string)Get(model, "SelectedActualPortName") == "MOCK", "Only reuse a simulated port");
             Set(port, "SelectedItem", Get(model, "SelectedPort"));
             Set(Named(dialog, "TabBaud"), "SelectedItem", 57600);
+            await EditFormat(dialog, true);
             await Until(() => (bool)Get(dialog, "IsPrimaryButtonEnabled"), "Ready to connect a new tab");
             Confirm(dialog);
         }
@@ -301,6 +323,19 @@ public static class StartupHook
             await Until(() => (bool)Get(idle, "IsConnected"), "New tab connects immediately on request");
             Check((string)Get(idle, "SelectedActualPortName") == "MOCK" && (int)Get(idle, "SelectedBaudRate") == 57600,
                 "New connection uses chosen settings");
+            var serial = Field(idle, "_serialService");
+            Check(HasFormat(Get(serial, "AppliedConfiguration"), true), "First connection already uses the requested UART format");
+            var connection = (int)Get(idle, "ConnectionRevision");
+            var serialOptions = InvokeAsync(third, "ShowTabSettingsAsync");
+            await Task.Delay(480);
+            var serialDialog = Dialog(third);
+            await EditFormat(serialDialog, false);
+            Set(Named(serialDialog, "TabBaud"), "SelectedItem", 115200);
+            Check(HasFormat(Get(serial, "AppliedConfiguration"), true), "Editing a live format has no immediate effect");
+            Confirm(serialDialog);
+            await serialOptions;
+            Check(HasFormat(Get(serial, "AppliedConfiguration"), false) && (int)Get(idle, "SelectedBaudRate") == 115200 &&
+                (int)Get(idle, "ConnectionRevision") == connection, "Apply speed and framing together without reconnecting");
             await InvokeAsync(idle, "DisconnectAsync", CancellationToken.None);
             var group = Get(a, "TabGroup");
             Set(idle, "OpeningSerialPort", "COM251");
@@ -374,21 +409,26 @@ public static class StartupHook
             var settingsDialog = Dialog(reopened);
             var newBaud = Named(settingsDialog, "TabBaud");
             var mode = Named(settingsDialog, "TabMode");
+            await EditFormat(settingsDialog, true);
             Set(newBaud, "SelectedItem", 9600);
             Set(mode, "SelectedItem", Enum.Parse(Get(c, "SelectedRxDisplayMode").GetType(), "Hex"));
             Call(settingsDialog, "Hide");
             await options;
+            Check(HasFormat(Get(c, "SerialConfiguration"), false), "Cancel preserves UART format");
             Check((int)Get(c, "SelectedBaudRate") != 9600 && !(bool)Get(c, "IsHexRxViewSelected"),
                 "Cancelled mode and speed edits do not modify the terminal");
             Press(Field(reopened, "TabConnectionAction"));
             await Task.Delay(500);
             settingsDialog = Dialog(reopened);
+            await EditFormat(settingsDialog, true);
             Set(Named(settingsDialog, "TabBaud"), "SelectedItem", 9600);
             Set(Named(settingsDialog, "TabMode"), "SelectedItem", Enum.Parse(Get(c, "SelectedRxDisplayMode").GetType(), "Hex"));
             Press(Named(settingsDialog, "SecondaryButton"));
             await Until(() => (int)Get(c, "SelectedBaudRate") == 9600 && (bool)Get(c, "IsHexRxViewSelected"),
                 "Apply port settings without connecting");
             Check(!(bool)Get(c, "IsConnected") && (bool)Get(b, "IsConnected"), "Peer connection unchanged");
+            Check(HasFormat(Get(c, "SerialConfiguration"), true) && HasFormat(Get(b, "SerialConfiguration"), false),
+                "Disconnected tab saves its own format without changing the peer");
             Check(((IList)Get(c, "CommandSequences")).Count == 1 && ((IList)Get(b, "CommandSequences")).Count == 1,
                 "All tabs see shared sequences");
             await InvokeAsync(host, "CloseTabAsync", third);
@@ -404,6 +444,8 @@ public static class StartupHook
             using var saved = JsonDocument.Parse(File.ReadAllBytes(path));
             var tabs = saved.RootElement.GetProperty("SerialTabs");
             Check(tabs.GetArrayLength() == 2, "Window close retains tabs");
+            Check(tabs[0].GetProperty("Serial").GetProperty("DataBits").GetInt32() == 8 &&
+                tabs[1].GetProperty("Serial").GetProperty("DataBits").GetInt32() == 7, "UART settings persist per tab");
             Check(tabs[1].GetProperty("Id").GetGuid() == saved.RootElement.GetProperty("SelectedSerialTabId").GetGuid(), "Selected tab persists");
             Check(!tabs[1].TryGetProperty("HiddenSequences", out _) &&
                 saved.RootElement.GetProperty("CommandSequences").GetArrayLength() == 1, "Save all shared sequences");

@@ -2195,7 +2195,7 @@
   <data name="SerialTabSaveTemplate" xml:space="preserve"><value>현재 구성을 공통 템플릿으로 저장</value></data>
   <data name="SerialTabApplyTemplate" xml:space="preserve"><value>이 탭의 구성을 공통 템플릿으로 교체</value></data>
   <data name="SerialTabApply" xml:space="preserve"><value>적용</value></data>
-  <data name="SerialTabSettingsTip" xml:space="preserve"><value>포트·속도·수신 및 송신 모드 설정</value></data>
+  <data name="SerialTabSettingsTip" xml:space="preserve"><value>포트·속도·통신 형식·수신 및 송신 모드 설정</value></data>
   <data name="TabPortLabel" xml:space="preserve"><value>포트</value></data>
   <data name="TabChoosePort" xml:space="preserve"><value>포트 선택</value></data>
   <data name="TabModeLabel" xml:space="preserve"><value>수신·송신 모드</value></data>
@@ -2208,4 +2208,10 @@
   <data name="TabSettingsChanged" xml:space="preserve"><value>설정이 변경되었습니다. 탭 설정을 다시 열어 주세요.</value></data>
   <data name="TabPortInUse" xml:space="preserve"><value>{0} 포트는 {1} 탭에서 사용 중입니다.</value></data>
   <data name="TabPortMissing" xml:space="preserve"><value>{0} 포트를 찾을 수 없습니다. 연결을 확인하거나 다른 포트를 선택하세요.</value></data>
+  <data name="TabDataBits" xml:space="preserve"><value>데이터 비트</value></data>
+  <data name="TabParity" xml:space="preserve"><value>패리티</value></data>
+  <data name="TabStopBits" xml:space="preserve"><value>정지 비트</value></data>
+  <data name="TabFlow" xml:space="preserve"><value>흐름 제어</value></data>
+  <data name="TabFormatSummary" xml:space="preserve"><value>통신 형식  {0}-{1}-{2} · 흐름 제어 {3}</value></data>
+  <data name="TabNoFlow" xml:space="preserve"><value>없음</value></data>
 </root>
