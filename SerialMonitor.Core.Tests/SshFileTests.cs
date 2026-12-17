@@ -95,6 +95,11 @@ public sealed partial class SshSessionTests
         Assert.Equal("keep", await File.ReadAllTextAsync(local, token));
         Assert.Single(Directory.GetFiles(destination));
 
+        await Assert.ThrowsAsync<IOException>(() => sftp.DownloadAsync(remote, destination, Overwrite, _ =>
+            File.WriteAllText(local, "edited while downloading"), token));
+        Assert.Equal("edited while downloading", await File.ReadAllTextAsync(local, token));
+        Assert.Single(Directory.GetFiles(destination));
+
         await File.WriteAllBytesAsync(input, new byte[1024 * 1024], token);
         Assert.False(await sftp.UploadAsync(input, folder.Path, SkipFile, Ignore, token));
         using (var cancel = CancellationTokenSource.CreateLinkedTokenSource(token))
