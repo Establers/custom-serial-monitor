@@ -34,7 +34,7 @@ internal sealed partial class SerialTabWindow
         port.PlaceholderText = UiText.Get("TabChoosePort", "Choose a port");
         port.ItemsSource = serial?.PortNames;
         var baud = MainWindow.TabSelector("TabBaud");
-        baud.ItemsSource = MainViewModel.CreateBaudRates();
+        baud.ItemsSource = MainViewModel.CreateBaudRates(draft.Serial.BaudRate);
         baud.SelectedItem = draft.Serial.BaudRate;
         var mode = MainWindow.TabSelector("TabMode");
         mode.ItemsSource = new[] { RxDisplayMode.Terminal, RxDisplayMode.Hex };
@@ -73,8 +73,9 @@ internal sealed partial class SerialTabWindow
             var issue = serial?.PortSetupError(port.SelectedItem as string, true);
             error.Text = issue ?? "";
             error.Visibility = issue is null ? Visibility.Collapsed : Visibility.Visible;
-            dialog.IsPrimaryButtonEnabled = port.SelectedItem is string && issue is null;
-            dialog.IsSecondaryButtonEnabled = true;
+            var valid = baud.SelectedItem is int && mode.SelectedItem is RxDisplayMode;
+            dialog.IsPrimaryButtonEnabled = valid && port.SelectedItem is string && issue is null;
+            dialog.IsSecondaryButtonEnabled = valid;
         }
         using var closed = new CancellationTokenSource();
         async Task RefreshAsync()
@@ -97,6 +98,8 @@ internal sealed partial class SerialTabWindow
         }
         port.DropDownOpened += async (_, _) => await RefreshAsync();
         port.SelectionChanged += (_, _) => Update();
+        baud.SelectionChanged += (_, _) => Update();
+        mode.SelectionChanged += (_, _) => Update();
         sshButton.Checked += (_, _) => Update();
         sshButton.Unchecked += (_, _) => Update();
         void PortStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)

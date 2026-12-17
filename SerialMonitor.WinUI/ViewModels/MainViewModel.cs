@@ -960,19 +960,12 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public ObservableCollection<int> BaudRates { get; } = CreateBaudRates();
 
-    internal static ObservableCollection<int> CreateBaudRates() => new()
+    internal static ObservableCollection<int> CreateBaudRates(int? selected = null)
     {
-        1200,
-        4800,
-        9600,
-        19200,
-        38400,
-        57600,
-        115200,
-        230400,
-        460800,
-        921600
-    };
+        ObservableCollection<int> rates = [1200, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
+        if (selected is > 0 and <= 10_000_000 && !rates.Contains(selected.Value)) rates.Add(selected.Value);
+        return rates;
+    }
 
     public ObservableCollection<int> DataBitOptions { get; } = new()
     {
@@ -1716,6 +1709,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             }
 
             if (!_suppressSettingsApplyRecording && RequestLiveSerialParameter(current => current with { BaudRate = value })) return;
+            // Duplicated and restored tabs need the same options as an automation connection.
+            if (!BaudRates.Contains(value)) BaudRates.Add(value);
             if (SetProperty(ref _selectedBaudRate, value))
             {
                 _currentSerialSettings.BaudRate = value;

@@ -145,6 +145,9 @@ public static partial class StartupHook
         var port = Named(dialog, "TabPort");
         Check(!(bool)Get(dialog, "IsPrimaryButtonEnabled") && Get(port, "SelectedItem") is null,
             "A new tab requires an explicit port for connection");
+        if (duplicate)
+            Check(Equals(Get(Named(dialog, "TabBaud"), "SelectedItem"), Get(model, "SelectedBaudRate")),
+                "Duplicate preselects the source tab's custom baud rate");
         Check(!Tree(dialog).Any(node => node.GetType().Name == "CheckBox"), "No item checklist in setup");
         if (connect)
         {
@@ -418,6 +421,7 @@ public static partial class StartupHook
             await InvokeAsync(a, "ToggleFileLoggingAsync");
             var pending = LogIndicator(host, window);
             Check(pending.Length > 0 && (string)Get(a, "FileLoggingStatus") == "WAITING", "Armed before connecting");
+            Set(a, "SelectedBaudRate", 1_000_000);
             await ConnectMock(a);
             Call(Get(a, "Commands"), "AddToHistory", "first only", null);
             Set(Get(a, "Commands"), "CurrentCommandText", "my draft");
@@ -455,6 +459,9 @@ public static partial class StartupHook
             Check(Get(Get(a, "SerialTab"), "Id").ToString() != Get(Get(b, "SerialTab"), "Id").ToString(), "Duplicate alias with distinct identity");
             Set(Get(b, "SerialTab"), "Alias", "센서");
             await ConnectMock(b);
+            Check((int)Get(b, "SelectedBaudRate") == 1_000_000 &&
+                (int)Get(Get(Field(b, "_serialService"), "AppliedConfiguration"), "BaudRate") == 1_000_000,
+                "Duplicated tab connects to MOCK with the custom baud rate");
             Set(Get(b, "Commands"), "CurrentCommandText", "other draft");
             var target = ((IEnumerable)Get(b, "CommandSequences")).Cast<object>().Single(s => Get(s, "Name").ToString() == "UART test");
             Set(b, "SelectedCommandSequence", target);
