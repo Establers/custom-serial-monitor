@@ -135,7 +135,9 @@ public sealed partial class MainWindow
             XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme,
             PrimaryButtonText = canConnect ? UiText.Get("ActionConnect", "Connect") : apply,
             SecondaryButtonText = canConnect ? apply : "",
-            CloseButtonText = UiText.Get("DialogCancel", "Cancel")
+            CloseButtonText = UiText.Get("DialogCancel", "Cancel"),
+            // Enter applies the draft or creates the tab. Connecting requires choosing Connect.
+            DefaultButton = canConnect ? ContentDialogButton.Secondary : ContentDialogButton.Primary
         };
 
         void UpdateDraft()

@@ -822,7 +822,7 @@ public sealed partial class MainWindow : UserControl
                 "Back up current settings, rules, saved commands and sequences, then apply defaults. Save to keep the reset. Load or exit to return to the saved profile."),
             PrimaryButtonText = UiText.Get("ProfileResetAction", "Back up and reset"),
             CloseButtonText = UiText.Get("ProfileResetCancel", "Cancel"),
-            DefaultButton = ContentDialogButton.Close
+            DefaultButton = ContentDialogButton.Primary
         };
         return await ShowWindowDialogAsync(dialog) == ContentDialogResult.Primary;
     }
@@ -859,7 +859,7 @@ public sealed partial class MainWindow : UserControl
             Content = panel,
             PrimaryButtonText = UiText.Get("ActionDisconnect", "Disconnect"),
             CloseButtonText = UiText.Get("DialogCancel", "Cancel"),
-            DefaultButton = ContentDialogButton.Close
+            DefaultButton = ContentDialogButton.Primary
         };
 
         var result = await ShowWindowDialogAsync(dialog);
@@ -5520,7 +5520,7 @@ public sealed partial class MainWindow : UserControl
             },
             PrimaryButtonText = UiText.Get("DialogDelete", "Delete"),
             CloseButtonText = UiText.Get("DialogCancel", "Cancel"),
-            DefaultButton = ContentDialogButton.Close
+            DefaultButton = ContentDialogButton.Primary
         };
 
         return await ShowWindowDialogAsync(dialog) == ContentDialogResult.Primary;

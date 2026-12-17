@@ -96,12 +96,21 @@ public sealed partial class ModbusSensorView : UserControl
         try { await model.DuplicateProductAsync(); }
         catch (Exception ex) { model.ShowFeedback("복제 실패: " + ex.Message); }
     }
+    private ContentDialog CreateConfirmationDialog(string title, string message, string action) => new()
+    {
+        XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = title, Content = message,
+        PrimaryButtonText = action, CloseButtonText = "취소", DefaultButton = ContentDialogButton.Primary,
+        Style = (Style)Application.Current.Resources["CompactContentDialogStyle"],
+        TitleTemplate = (DataTemplate)Application.Current.Resources["ModbusDialogTitleTemplate"]
+    };
     private async void Delete_Click(object sender, RoutedEventArgs args)
     {
         if (Model is not { CanDeleteSelected: true, SelectedProduct: { } product } model) return;
         try
         {
-            var answer = await new ContentDialog { XamlRoot = XamlRoot, Title = "제품 삭제", Content = $"‘{product.Definition.Name}’을 목록에서 삭제할까요? 내보낸 JSON 파일은 유지돼요.", PrimaryButtonText = "삭제", CloseButtonText = "취소" }.ShowAsync();
+            var dialog = CreateConfirmationDialog("제품 삭제",
+                $"‘{product.Definition.Name}’을 목록에서 삭제할까요? 내보낸 JSON 파일은 유지돼요.", "삭제");
+            var answer = await dialog.ShowAsync();
             if (answer == ContentDialogResult.Primary && ReferenceEquals(product, model.SelectedProduct)) await model.DeleteProductAsync();
         }
         catch (Exception ex) { model.ShowFeedback("삭제 실패: " + ex.Message); }
@@ -149,11 +158,8 @@ public sealed partial class ModbusSensorView : UserControl
         if (Model is not { CanChangeValues: true, LiveSession: { } session } model) return;
         try
         {
-            var dialog = new ContentDialog { XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = "모든 항목을 초기값으로 복원",
-                Content = $"현재 값 {model.Points.Count}개를 제품 JSON의 초기값으로 되돌릴까요? 응답은 계속 진행돼요.",
-                PrimaryButtonText = "모두 복원", CloseButtonText = "취소", DefaultButton = ContentDialogButton.Close,
-                Style = (Style)Application.Current.Resources["CompactContentDialogStyle"],
-                TitleTemplate = (DataTemplate)Application.Current.Resources["ModbusDialogTitleTemplate"] };
+            var dialog = CreateConfirmationDialog("모든 항목을 초기값으로 복원",
+                $"현재 값 {model.Points.Count}개를 제품 JSON의 초기값으로 되돌릴까요? 응답은 계속 진행돼요.", "모두 복원");
             if (await dialog.ShowAsync() == ContentDialogResult.Primary) await model.RestoreValuesAsync(session, null);
         }
         catch (Exception ex) { model.ShowFeedback(ex.Message); }

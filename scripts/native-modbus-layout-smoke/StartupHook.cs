@@ -680,6 +680,11 @@ public static partial class StartupHook
     private static async Task<object?> CheckDialogFooter(object root)
     {
         if (P(root, "DefaultButton") is not { } originalDefault) return null;
+        if (Case.StartsWith("dialog-footer-confirm-", StringComparison.Ordinal) && originalDefault.ToString() != "Primary")
+            Issue("Product deletion and restore must default to confirmation");
+        if (root.GetType().Name == "ModbusDeviceEditorDialog" &&
+            (originalDefault.ToString() != "Primary" || P(Field(root, "JsonEditor"), "AcceptsReturn") is not true))
+            Issue("The product editor must default to Save and allow newlines in JSON");
         async Task Turns() { await Task.Delay(20); Call(root, "UpdateLayout"); }
         var buttons = Tree(root).Where(e => e.GetType().Name == "Button" && Visible(e) &&
             P(e, "Name")?.ToString() is "PrimaryButton" or "SecondaryButton" or "CloseButton").ToArray();
@@ -805,6 +810,13 @@ public static partial class StartupHook
             !Equals(P(result, "DelayAfterMatchMs"), early ? (int?)null : 125))
             Issue("saving the RX step did not persist the selected wait mode and durations");
     }
+    private static object SensorConfirmation(string title, string message)
+    {
+        var view = New("SerialMonitor.WinUI.Views.ModbusSensorView");
+        return view.GetType().GetMethod("CreateConfirmationDialog", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(view, [title, message, "모두 복원"])!;
+    }
+
     private static async Task AuditDialogFooters(string suffix)
     {
         var filter = Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER");
@@ -830,11 +842,13 @@ public static partial class StartupHook
         foreach (var theme in new[] { "Light", "Dark" })
         foreach (var topology in new[] { "close", "confirm", "three" })
         {
-            var dialog = New("Microsoft.UI.Xaml.Controls.ContentDialog");
-            S(dialog,"RequestedTheme",theme); S(dialog,"Title","모든 항목을 초기값으로 복원");
-            S(dialog,"Content","현재 값 12개를 제품 JSON의 초기값으로 되돌릴까요? 응답은 계속 진행돼요.");
-            S(dialog,"CloseButtonText","취소"); S(dialog,"DefaultButton","Close");
-            if (topology != "close") S(dialog,"PrimaryButtonText","모두 복원");
+            var dialog = SensorConfirmation("모든 항목을 초기값으로 복원",
+                "현재 값 12개를 제품 JSON의 초기값으로 되돌릴까요? 응답은 계속 진행돼요.");
+            S(dialog,"RequestedTheme",theme);
+            if (topology == "close")
+            {
+                S(dialog,"PrimaryButtonText",""); S(dialog,"DefaultButton","Close");
+            }
             if (topology == "three") S(dialog,"SecondaryButtonText","다른 이름으로 저장");
             await FooterDialog(dialog,"dialog-footer-" + topology + "-" + theme + suffix);
         }

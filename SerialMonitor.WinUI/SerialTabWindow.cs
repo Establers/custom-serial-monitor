@@ -388,7 +388,7 @@ internal sealed partial class SerialTabWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = _layout.XamlRoot, RequestedTheme = _layout.RequestedTheme, Title = title, Content = content,
-            PrimaryButtonText = accept, CloseButtonText = "취소", DefaultButton = content is TextBox ? ContentDialogButton.Primary : ContentDialogButton.Close
+            PrimaryButtonText = accept, CloseButtonText = "취소", DefaultButton = ContentDialogButton.Primary
         };
         return _active is not null && await _active.ShowDialogAsync(dialog) == ContentDialogResult.Primary;
     }

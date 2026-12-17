@@ -143,6 +143,7 @@ public static partial class StartupHook
         await Task.Delay(450);
         var dialog = Dialog(current);
         var port = Named(dialog, "TabPort");
+        Check(Get(dialog, "DefaultButton").ToString() == "Secondary", "Enter creates a tab without connecting");
         Check(!(bool)Get(dialog, "IsPrimaryButtonEnabled") && Get(port, "SelectedItem") is null,
             "A new tab requires an explicit port for connection");
         Check(!Tree(dialog).Any(node => node.GetType().Name == "CheckBox"), "No item checklist in setup");
@@ -164,6 +165,17 @@ public static partial class StartupHook
     {
         var button = Tree(dialog).First(node => node.GetType().Name == "Button" && Get(node, "Name").ToString() == "PrimaryButton");
         Press(button);
+    }
+
+    private static async Task CheckConfirmationAsync(object window, string method, params object?[] args)
+    {
+        // Exercise only the confirmation prompt, without running the requested operation.
+        var result = (Task<bool>)Call(window, method, args)!;
+        await Task.Delay(450);
+        var dialog = Dialog(window);
+        Check(Get(dialog, "DefaultButton").ToString() == "Primary", $"{method} defaults to confirmation");
+        Confirm(dialog);
+        Check(await result, $"{method} returns confirmation");
     }
 
     private static void Press(object button)
@@ -411,6 +423,9 @@ public static partial class StartupHook
                 return;
             }
             Set(Get(a, "SerialTab"), "Alias", "메인보드");
+            await CheckConfirmationAsync(window, "ConfirmDeleteAsync", "빠른 명령 삭제", "‘상태 조회’ 명령을 삭제할까요?");
+            await CheckConfirmationAsync(window, "ConfirmProfileResetAsync");
+            await CheckConfirmationAsync(window, "ShowDisconnectConfirmationAsync");
             var log = Path.Combine(Path.GetDirectoryName(Output)!, "logs");
             Directory.CreateDirectory(log);
             await InvokeAsync(a, "SetLogSaveDirectoryFromPickerAsync", log);
@@ -477,6 +492,7 @@ public static partial class StartupHook
             var serialOptions = InvokeAsync(third, "ShowTabSettingsAsync");
             await Task.Delay(480);
             var serialDialog = Dialog(third);
+            Check(Get(serialDialog, "DefaultButton").ToString() == "Primary", "Enter applies live port settings");
             await EditFormat(serialDialog, false);
             Set(Named(serialDialog, "TabBaud"), "SelectedItem", 115200);
             Check(HasFormat(Get(serial, "AppliedConfiguration"), true), "Editing a live format has no immediate effect");
@@ -565,6 +581,7 @@ public static partial class StartupHook
             var closing = InvokeAsync(host, "CloseTabAsync", window);
             await Task.Delay(500);
             var dialog = Dialog(window);
+            Check(Get(dialog, "DefaultButton").ToString() == "Primary", "Enter confirms closing a busy tab");
             var message = Get(dialog, "Content").ToString()!;
             Check(message.Contains("시퀀스") && message.Contains("파일 기록"), "Close lists running work");
             await Capture("close");
@@ -600,6 +617,7 @@ public static partial class StartupHook
             await Task.Delay(500);
             await Capture("options");
             var settingsDialog = Dialog(reopened);
+            Check(Get(settingsDialog, "DefaultButton").ToString() == "Secondary", "Enter applies settings without connecting");
             var newBaud = Named(settingsDialog, "TabBaud");
             var mode = Named(settingsDialog, "TabMode");
             await EditFormat(settingsDialog, true);

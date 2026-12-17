@@ -59,7 +59,8 @@ public static partial class StartupHook
         }
         if (!tabOnly)
         {
-            await Exercise(Plain("1 · 전체 복원 — Enter는 취소", "Close"),"keyboard-restore-enter","None");
+            await Exercise(SensorConfirmation("1 · 전체 복원 — Enter로 확인", "키보드 검사 전용 창이에요. 제품 값이나 파일은 바꾸지 않아요."),
+                "keyboard-restore-enter","Primary");
             await Exercise(Plain("2 · 값 적용 — 입력칸에서 Enter", "Primary",true),"keyboard-primary-enter","Primary");
             await Exercise(Plain("3 · 적용 불가 — Enter 후 Esc", "Primary",true,enabled:false),"keyboard-disabled-enter-escape","None");
         }
