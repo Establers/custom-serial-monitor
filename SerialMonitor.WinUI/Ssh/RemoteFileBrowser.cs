@@ -37,6 +37,7 @@ internal sealed partial class RemoteFileBrowser
     private CancellationTokenSource? _operation;
     private Task _work = Task.CompletedTask;
     private bool _closed;
+    private int _fileVersion;
     private bool Busy => _operation is not null;
     private bool ShowingCurrentPath => _folder is not null && _path.Text == _folder.Path;
     internal bool Transferring { get; private set; }
@@ -238,6 +239,7 @@ internal sealed partial class RemoteFileBrowser
         _operation = new CancellationTokenSource();
         Transferring = transfer;
         UpdateButtons();
+        _progress.IsIndeterminate = transfer;
         _progress.Value = 0;
         _speed.Text = "";
         Message(UiText.Get("SftpWorking", "Accessing remote files…"));
@@ -271,6 +273,7 @@ internal sealed partial class RemoteFileBrowser
             Transferring = false;
             if (!_closed)
             {
+                _progress.IsIndeterminate = false;
                 _path.Text = _folder?.Path ?? "";
                 UpdateButtons();
             }
@@ -301,17 +304,41 @@ internal sealed partial class RemoteFileBrowser
         _ => $"{bytes:N0} B"
     };
 
-    private Action<TransferProgress> BeginFile(string label, CancellationToken token)
+    private static string StageLabel(TransferStage stage, bool uploading) => stage switch
     {
+        TransferStage.CheckingDestination => UiText.Get("SftpCheckingDestination", "Checking existing file…"),
+        TransferStage.VerifyingRemote => UiText.Get("SftpVerifyingRemote", "Verifying remote file integrity…"),
+        TransferStage.VerifyingLocal => UiText.Get("SftpVerifyingLocal", "Verifying local file integrity…"),
+        TransferStage.Saving => UiText.Get("SftpSaving", "Saving file…"),
+        TransferStage.Completed => uploading ? UiText.Get("SftpUploaded", "Upload complete") :
+            UiText.Get("SftpDownloaded", "Download complete"),
+        _ => uploading ? UiText.Get("SftpUploading", "Uploading…") : UiText.Get("SftpDownloading", "Downloading…")
+    };
+
+    private Action<TransferProgress> BeginFile(string name, bool uploading, CancellationToken token)
+    {
+        var label = (uploading ? "↑ " : "↓ ") + name;
         Message(label);
+        _progress.IsIndeterminate = true;
         _progress.Value = 0;
         _speed.Text = "";
         var operation = _operation;
+        var version = ++_fileVersion;
+        TransferStage? lastStage = null;
         return p => _queue.TryEnqueue(() =>
         {
-            if (_closed || token.IsCancellationRequested || operation != _operation || _message.Text != label) return;
-            _progress.Value = p.Length == 0 ? 100 : 100d * p.Bytes / p.Length;
-            _speed.Text = $"{_progress.Value:N0}%   {Size(p.BytesPerSecond)}/s";
+            // File names and stage labels can repeat in a batch. Never let a
+            // delayed update overwrite the next file or the final result.
+            if (_closed || token.IsCancellationRequested || operation != _operation || version != _fileVersion) return;
+            if (lastStage != p.Stage)
+            {
+                lastStage = p.Stage;
+                Message($"{StageLabel(p.Stage, uploading)}  {label}");
+            }
+            _progress.IsIndeterminate = p.Percent is null;
+            _progress.Value = p.Percent ?? 0;
+            _speed.Text = p.Percent is not { } percent ? "" : p.Stage == TransferStage.Completed ? "100%" :
+                $"{percent}%   {Size(p.Bytes)} / {Size(p.Length)}   {Size(p.BytesPerSecond)}/s";
         });
     }
 
@@ -322,19 +349,25 @@ internal sealed partial class RemoteFileBrowser
         foreach (var path in paths)
         {
             token.ThrowIfCancellationRequested();
-            var report = BeginFile($"↑ {Path.GetFileName(path)}", token);
+            var report = BeginFile(Path.GetFileName(path), true, token);
             if (await Task.Run(() => _files!.UploadAsync(path, directory, p => ConfirmOverwriteAsync(p, token), report, token), token))
                 completed++;
         }
+        _fileVersion++;
+        _progress.Visibility = _speed.Visibility = Visibility.Collapsed;
+        Message(UiText.Get("SftpWorking", "Accessing remote files…"));
         await ListAsync(directory, false, token);
-        Message($"{UiText.Get("SftpUpload", "Upload")} · {completed}/{paths.Count}");
+        var status = completed == paths.Count ? StageLabel(TransferStage.Completed, true) + " · 100%" :
+            UiText.Get("SftpUpload", "Upload");
+        Message($"{status} · {completed}/{paths.Count}");
     }, transfer: true);
 
     private Task DownloadAsync(RemoteEntry entry, string directory) => RunAsync(async token =>
     {
-        var report = BeginFile($"↓ {entry.Name}", token);
+        var report = BeginFile(entry.Name, false, token);
         var saved = await Task.Run(() => _files!.DownloadAsync(entry, directory, p => ConfirmOverwriteAsync(p, token), report, token), token);
-        Message(saved ? $"↓ {Path.Combine(directory, entry.Name)}" : UiText.Get("SftpCancelled", "Cancelled"));
+        Message(saved ? $"{StageLabel(TransferStage.Completed, false)} · 100% · {Path.Combine(directory, entry.Name)}" :
+            UiText.Get("SftpCancelled", "Cancelled"));
     }, transfer: true);
 
     internal async Task StopAsync()

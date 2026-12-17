@@ -51,24 +51,35 @@ public sealed class SshSerialIsolationTests
                     var shell = ssh.RunAsync((_, _) => Task.CompletedTask, token);
                     using var files = await ssh.OpenFilesAsync(token);
                     var folder = await files.ListAsync(null, token);
-                    var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                    var upload = files.UploadAsync(path, folder.Path, _ => Task.FromResult(round > 0),
-                        _ => started.TrySetResult(), token);
-                    await Task.WhenAny(started.Task, upload).WaitAsync(token);
-                    if (upload.IsCompleted) Assert.True(await upload);
-                    Assert.True(started.Task.IsCompletedSuccessfully);
-                    for (var i = 0; i < count; i++)
+                    async Task SendDuringAsync(TransferStage stage, int first, Func<Action<TransferProgress>, Task<bool>> start)
                     {
-                        var packet = $"uart-{round * count + i:D5}";
-                        await serial.SendBytesAsync(Encoding.UTF8.GetBytes(packet), packet, token);
-                        if (i == count / 2)
+                        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        var transfer = start(p =>
                         {
-                            Assert.True(ssh.TrySend("exit\r"));
-                            await shell.WaitAsync(token);
+                            if (p.Stage == stage && p.Bytes > 0 && p.Bytes < p.Length) started.TrySetResult();
+                        });
+                        await Task.WhenAny(started.Task, transfer).WaitAsync(token);
+                        if (transfer.IsCompleted) Assert.True(await transfer);
+                        Assert.True(started.Task.IsCompletedSuccessfully);
+                        for (var i = first; i < first + count / 2; i++)
+                        {
+                            var packet = $"uart-{round * count + i:D5}";
+                            await serial.SendBytesAsync(Encoding.UTF8.GetBytes(packet), packet, token);
+                            if (i == count / 2)
+                            {
+                                Assert.True(ssh.TrySend("exit\r"));
+                                await shell.WaitAsync(token);
+                            }
+                            if (i % 100 == 0) await Task.Delay(2, token);
                         }
-                        if (i % 100 == 0) await Task.Delay(2, token);
+                        Assert.True(await transfer);
                     }
-                    Assert.True(await upload);
+
+                    await SendDuringAsync(TransferStage.Transferring, 0, report =>
+                        files.UploadAsync(path, folder.Path, _ => Task.FromResult(round > 0), report, token));
+                    var entry = Assert.Single((await files.ListAsync(null, token)).Entries, e => e.Name == "mixed.bin");
+                    await SendDuringAsync(TransferStage.VerifyingRemote, count / 2, report =>
+                        files.DownloadAsync(entry, root.FullName, _ => Task.FromResult(true), report, token));
                 }
                 Assert.True(serial.IsConnected);
                 await serial.DisconnectAsync(token);

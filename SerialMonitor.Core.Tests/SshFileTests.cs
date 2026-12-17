@@ -81,7 +81,7 @@ public sealed partial class SshSessionTests
             Assert.Equal("/" + name, path);
             if (editDuringPrompt) Edit();
             return Task.FromResult(true);
-        }, _ => { if (!editDuringPrompt) Edit(); }, token));
+        }, p => { if (!editDuringPrompt && p is { Stage: TransferStage.Transferring, Bytes: > 0 }) Edit(); }, token));
         Assert.Equal("edit", await File.ReadAllTextAsync(target, token));
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(target)!, ".sm-*.part"));
     }
@@ -105,7 +105,11 @@ public sealed partial class SshSessionTests
         await File.WriteAllTextAsync(target, "old", token);
         File.SetUnixFileMode(target, restricted | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
         await Assert.ThrowsAsync<IOException>(() => sftp.UploadAsync(source, "/", Overwrite,
-            _ => { if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(target, restricted); }, token));
+            p =>
+            {
+                if (!OperatingSystem.IsWindows() && p is { Stage: TransferStage.Transferring, Bytes: > 0 })
+                    File.SetUnixFileMode(target, restricted);
+            }, token));
         Assert.Equal(restricted, File.GetUnixFileMode(target));
         Assert.Equal("old", await File.ReadAllTextAsync(target, token));
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(target)!, ".sm-*.part"));
@@ -134,9 +138,11 @@ public sealed partial class SshSessionTests
         if (replace) await File.WriteAllTextAsync(target, "keep", token);
 
         var changed = false;
+        var reports = new List<TransferProgress>();
         await Assert.ThrowsAsync<IOException>(() => sftp.DownloadAsync(entry, directory.FullName, Overwrite, p =>
         {
-            if (changed) return;
+            reports.Add(p);
+            if (changed || p.Stage != TransferStage.Transferring || p.Bytes == 0) return;
             Assert.InRange(p.Bytes, 1, bytes.Length - 1);
             Array.Fill(bytes, (byte)1);
             File.WriteAllBytes(source, bytes);
@@ -144,6 +150,7 @@ public sealed partial class SshSessionTests
             changed = true;
         }, token));
         Assert.True(changed);
+        Assert.DoesNotContain(reports, p => p.Percent == 100 || p.Stage == TransferStage.Completed);
         if (replace) Assert.Equal("keep", await File.ReadAllTextAsync(target, token));
         else Assert.False(File.Exists(target));
         Assert.Empty(directory.GetFiles("*.part"));
@@ -179,7 +186,7 @@ public sealed partial class SshSessionTests
             Assert.Equal(target, path);
             if (editDuringPrompt) Edit();
             return Task.FromResult(true);
-        }, _ => { if (!edited) Edit(); }, token));
+        }, p => { if (!edited && p is { Stage: TransferStage.Transferring, Bytes: > 0 }) Edit(); }, token));
         Assert.True(edited);
         Assert.Equal("edit", await File.ReadAllTextAsync(target, token));
         Assert.Equal(modified, File.GetLastWriteTimeUtc(target));
@@ -224,12 +231,17 @@ public sealed partial class SshSessionTests
         Assert.False(await sftp.DownloadAsync(remote, destination, SkipFile, Ignore, token));
         using (var cancel = CancellationTokenSource.CreateLinkedTokenSource(token))
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                sftp.DownloadAsync(remote, destination, Overwrite, _ => cancel.Cancel(), cancel.Token));
+                sftp.DownloadAsync(remote, destination, Overwrite, p =>
+                {
+                    if (p is { Stage: TransferStage.Transferring, Bytes: > 0 }) cancel.Cancel();
+                }, cancel.Token));
         Assert.Equal("keep", await File.ReadAllTextAsync(local, token));
         Assert.Single(Directory.GetFiles(destination));
 
-        await Assert.ThrowsAsync<IOException>(() => sftp.DownloadAsync(remote, destination, Overwrite, _ =>
-            File.WriteAllText(local, "edited while downloading"), token));
+        await Assert.ThrowsAsync<IOException>(() => sftp.DownloadAsync(remote, destination, Overwrite, p =>
+        {
+            if (p is { Stage: TransferStage.Transferring, Bytes: > 0 }) File.WriteAllText(local, "edited while downloading");
+        }, token));
         Assert.Equal("edited while downloading", await File.ReadAllTextAsync(local, token));
         Assert.Single(Directory.GetFiles(destination));
 
@@ -237,7 +249,10 @@ public sealed partial class SshSessionTests
         Assert.False(await sftp.UploadAsync(input, folder.Path, SkipFile, Ignore, token));
         using (var cancel = CancellationTokenSource.CreateLinkedTokenSource(token))
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                sftp.UploadAsync(input, folder.Path, Overwrite, _ => cancel.Cancel(), cancel.Token));
+                sftp.UploadAsync(input, folder.Path, Overwrite, p =>
+                {
+                    if (p is { Stage: TransferStage.Transferring, Bytes: > 0 }) cancel.Cancel();
+                }, cancel.Token));
         Assert.Equal(remote, Assert.Single((await sftp.ListAsync(folder.Path, token)).Entries));
         Assert.True(await sftp.DownloadAsync(remote, destination, Overwrite, Ignore, token));
         Assert.Equal(data, await File.ReadAllBytesAsync(local, token));
