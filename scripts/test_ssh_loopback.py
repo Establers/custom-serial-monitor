@@ -9,7 +9,7 @@ import tempfile
 import asyncssh
 
 
-async def main(project):
+async def main(project, serial_rounds):
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         password = secrets.token_hex()
@@ -65,7 +65,8 @@ async def main(project):
         ) as listener:
             env = dict(os.environ, SM_TEST_SSH_PORT=str(listener.get_port()),
                        SM_TEST_SSH_PASSWORD=password, SM_TEST_SSH_KEY=str(key_path),
-                       SM_TEST_SSH_PIN=host_key.get_fingerprint())
+                       SM_TEST_SSH_PIN=host_key.get_fingerprint(),
+                       SM_TEST_SSH_SERIAL_ROUNDS=str(serial_rounds))
             test = await asyncio.create_subprocess_exec(
                 'dotnet', 'test', project, '-c', 'Release',
                 '--filter', 'FullyQualifiedName~.Ssh', env=env,
@@ -76,4 +77,9 @@ async def main(project):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--project', default='SerialMonitor.Core.Tests')
-    raise SystemExit(asyncio.run(main(parser.parse_args().project)))
+    parser.add_argument('--serial-rounds', type=int, default=1,
+                        help='Repeat the WinUI mixed transfer test on one serial connection (1-100).')
+    args = parser.parse_args()
+    if not 1 <= args.serial_rounds <= 100:
+        parser.error('--serial-rounds must be between 1 and 100')
+    raise SystemExit(asyncio.run(main(args.project, args.serial_rounds)))

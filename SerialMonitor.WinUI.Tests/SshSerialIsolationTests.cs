@@ -14,7 +14,9 @@ public sealed class SshSerialIsolationTests
     public async Task MockRxDrainsToDiskDuringFileTransferAndRemoteShellExit()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(90));
+        var rounds = int.Parse(Environment.GetEnvironmentVariable("SM_TEST_SSH_SERIAL_ROUNDS") ?? "1");
+        Assert.InRange(rounds, 1, 100);
+        timeout.CancelAfter(TimeSpan.FromSeconds(90 + (rounds - 1) * 15));
         var token = timeout.Token;
         var root = Directory.CreateTempSubdirectory();
         try
@@ -36,31 +38,38 @@ public sealed class SshSerialIsolationTests
             {
                 var profile = new SshProfile("loopback", "127.0.0.1",
                     int.Parse(Environment.GetEnvironmentVariable("SM_TEST_SSH_PORT")!), "test", null);
-                using var ssh = await SshSession.ConnectAsync(profile,
-                    Environment.GetEnvironmentVariable("SM_TEST_SSH_PASSWORD")!, new(root.FullName),
-                    (prompt, _) => Task.FromResult(prompt.Fingerprint == "ssh-ed25519 " + Environment.GetEnvironmentVariable("SM_TEST_SSH_PIN")),
-                    100, 30, token);
-                var shell = ssh.RunAsync((_, _) => Task.CompletedTask, token);
-                using var files = await ssh.OpenFilesAsync(token);
-                var folder = await files.ListAsync(null, token);
                 var path = Path.Combine(root.FullName, "mixed.bin");
                 await File.WriteAllBytesAsync(path, new byte[8 * 1024 * 1024], token);
-                var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                var upload = files.UploadAsync(path, folder.Path, _ => Task.FromResult(false), _ => started.TrySetResult(), token);
-                await Task.WhenAny(started.Task, upload).WaitAsync(token);
                 const int count = 10000;
-                for (var i = 0; i < count; i++)
+                for (var round = 0; round < rounds; round++)
                 {
-                    var packet = $"uart-{i:D5}";
-                    await serial.SendBytesAsync(Encoding.UTF8.GetBytes(packet), packet, token);
-                    if (i == count / 2)
+                    using var ssh = await SshSession.ConnectAsync(profile,
+                        Environment.GetEnvironmentVariable("SM_TEST_SSH_PASSWORD")!, new(root.FullName),
+                        (prompt, _) => Task.FromResult(round == 0 &&
+                            prompt.Fingerprint == "ssh-ed25519 " + Environment.GetEnvironmentVariable("SM_TEST_SSH_PIN")),
+                        100, 30, token);
+                    var shell = ssh.RunAsync((_, _) => Task.CompletedTask, token);
+                    using var files = await ssh.OpenFilesAsync(token);
+                    var folder = await files.ListAsync(null, token);
+                    var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    var upload = files.UploadAsync(path, folder.Path, _ => Task.FromResult(round > 0),
+                        _ => started.TrySetResult(), token);
+                    await Task.WhenAny(started.Task, upload).WaitAsync(token);
+                    if (upload.IsCompleted) Assert.True(await upload);
+                    Assert.True(started.Task.IsCompletedSuccessfully);
+                    for (var i = 0; i < count; i++)
                     {
-                        Assert.True(ssh.TrySend("exit\r"));
-                        await shell.WaitAsync(token);
+                        var packet = $"uart-{round * count + i:D5}";
+                        await serial.SendBytesAsync(Encoding.UTF8.GetBytes(packet), packet, token);
+                        if (i == count / 2)
+                        {
+                            Assert.True(ssh.TrySend("exit\r"));
+                            await shell.WaitAsync(token);
+                        }
+                        if (i % 100 == 0) await Task.Delay(2, token);
                     }
-                    if (i % 100 == 0) await Task.Delay(2, token);
+                    Assert.True(await upload);
                 }
-                Assert.True(await upload);
                 Assert.True(serial.IsConnected);
                 await serial.DisconnectAsync(token);
                 await pipeline.DrainAsync(token);
@@ -71,11 +80,15 @@ public sealed class SshSerialIsolationTests
                 Assert.Equal(writer.AcceptedLineCount, writer.DurableLineCount);
                 Assert.Equal(0, serial.ConnectionErrorCount);
                 Assert.Equal(0, pipeline.DecodeErrorCount);
-                var lines = await File.ReadAllLinesAsync(writer.LastLogFilePath!, token);
-                var markers = lines.Where(line => line.Contains("uart-", StringComparison.Ordinal)).ToArray();
-                Assert.Equal(count, markers.Length);
-                for (var i = 0; i < count; i++) Assert.EndsWith($"uart-{i:D5}", markers[i]);
-                Assert.DoesNotContain(lines, line => line.Contains("xterm-256color") || line.Contains("exit"));
+                var markers = 0;
+                await foreach (var line in File.ReadLinesAsync(writer.LastLogFilePath!, token))
+                {
+                    Assert.DoesNotContain("xterm-256color", line);
+                    Assert.DoesNotContain("exit", line);
+                    if (line.Contains("uart-", StringComparison.Ordinal))
+                        Assert.EndsWith($"uart-{markers++:D5}", line);
+                }
+                Assert.Equal(rounds * count, markers);
             }
             finally { await pipeline.StopAsync(CancellationToken.None); }
         }
