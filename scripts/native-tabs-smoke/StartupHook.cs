@@ -114,8 +114,78 @@ public static class StartupHook
     private static void Confirm(object dialog)
     {
         var button = Tree(dialog).First(node => node.GetType().Name == "Button" && Get(node, "Name").ToString() == "PrimaryButton");
+        Press(button);
+    }
+
+    private static void Press(object button)
+    {
         var peer = Activator.CreateInstance(Xaml("Automation.Peers.ButtonAutomationPeer"), button)!;
         Call(peer, "Invoke");
+    }
+
+    private static async Task CheckToolbars(object host, object window, object model)
+    {
+        object Control(string name) => Field(window, name);
+        double Size(string name, string key = "ActualHeight") => (double)Get(Control(name), key);
+        bool Visible(string name) => Get(Control(name), "Visibility").ToString() == "Visible";
+        var appWindow = Get(window, "AppWindow");
+        var root = Get(Control("Root"), "XamlRoot");
+        var scale = (double)Get(root, "RasterizationScale");
+        async Task Resize(int width, int height)
+        {
+            Call(appWindow, "Resize", new Windows.Graphics.SizeInt32((int)(width * scale), (int)(height * scale)));
+            await Task.Delay(300);
+        }
+
+        Check(!Visible("SearchBar"), "Inactive search consumes no row");
+        foreach (var width in new[] { 1200, 820, 610 })
+        {
+            await Resize(width, width == 1200 ? 800 : 600);
+            Check(Size("MainToolbar") <= (width < 800 ? 58 : 28), $"Connection toolbar at {width}");
+            Check(Size("CommandsPanel") <= (width < 800 ? 64 : 34), $"TX toolbar at {width}");
+            Check(Size("ConnectionToolbarScrollViewer", "ScrollableWidth") < 1 &&
+                Size("TxToolbarScrollViewer", "ScrollableWidth") < 1, $"Connection and TX controls fit at {width}");
+            Check(Size("CommandTextBox", "ActualWidth") >= 150 && Visible("ToggleInspectorButton"), $"Usable TX at {width}");
+        }
+        await Resize(1200, 800);
+        Call(host, "Cycle", true);
+        var idlePage = Field(host, "_active");
+        var idle = Field(idlePage, "_viewModel");
+        var originalMode = Get(idle, "SelectedRxDisplayMode");
+        Set(idle, "SelectedRxDisplayMode", Enum.Parse(originalMode.GetType(), "Hex"));
+        await Task.Delay(350);
+        Check((double)Get(Field(idlePage, "MainToolbar"), "ActualHeight") is > 0 and <= 28 &&
+              (double)Get(Field(idlePage, "ConnectionToolbarScrollViewer"), "ScrollableWidth") < 1,
+              "HEX statistics fit on one line at 1200");
+        Set(idle, "SelectedRxDisplayMode", originalMode);
+        Call(host, "Cycle", false);
+        Press(Control("OpenSearchButton"));
+        await Until(() => Visible("SearchBar") && Size("SearchTextBox") > 0, "Search opens on request");
+        var focused = Xaml("Input.FocusManager").GetMethods().Single(m =>
+            m.Name == "GetFocusedElement" && m.GetParameters().Length == 1);
+        await Task.Delay(350);
+        var focus = focused.Invoke(null, [root]);
+        Check(ReferenceEquals(focus, Control("SearchTextBox")),
+            $"Search gets keyboard focus (focused {focus?.GetType().Name}, search state {Get(Control("SearchTextBox"), "FocusState")})");
+        Set(model, "SearchText", "PING");
+        Call(host, "Cycle", false);
+        var other = Field(host, "_active");
+        Check(other != window && Get(Field(other, "SearchBar"), "Visibility").ToString() == "Collapsed",
+            "Search visibility is per tab");
+        Call(host, "Cycle", true);
+        Check(Visible("SearchBar") && Get(model, "SearchText").ToString() == "PING", "Search retained across tabs");
+        Press(Control("CloseSearchButton"));
+        await Until(() => !Visible("SearchBar"), "Close search");
+        Check(Get(model, "SearchText").ToString() == "PING", "Closing search retains the query");
+        await Task.Delay(250);
+        var logHeight = Size("XtermLogWebView");
+        var selected = Get(Control("InspectorTabView"), "SelectedItem");
+        Press(Control("ToggleInspectorButton"));
+        await Until(() => !Visible("InspectorPanel") && Size("XtermLogWebView") > logHeight, "Hide panel expands logs");
+        Press(Control("ToggleInspectorButton"));
+        await Until(() => Visible("InspectorPanel") && Size("XtermLogWebView") <= logHeight + 1, "Restore tool panel");
+        Check(ReferenceEquals(Get(Control("InspectorTabView"), "SelectedItem"), selected) &&
+            Get(Get(model, "Commands"), "CurrentCommandText").ToString() == "my draft", "Panel preserves selection and unsent command");
     }
 
     private static async Task Capture(string name)
@@ -194,6 +264,7 @@ public static class StartupHook
             Check((bool)Get(a, "IsSequenceRunning") && (bool)Get(a, "FileLoggingActive"), "Background sequence and file recording");
             Check(Get(Get(a, "Commands"), "CurrentCommandText").ToString() == "my draft", "Draft preserved");
             await Capture("tabs");
+            await CheckToolbars(host, window, a);
             var closing = InvokeAsync(host, "CloseTabAsync", window);
             await Task.Delay(500);
             var dialog = Dialog(window);
@@ -227,7 +298,7 @@ public static class StartupHook
             await Capture("options");
             var settingsDialog = Dialog(reopened);
             var panel = Get(Get(settingsDialog, "Content"), "Content");
-            object Option(string label) => ((IEnumerable)Get(panel, "Children")).Cast<object>().Single(item =>
+            object Option(string label) => Tree(panel).Single(item =>
                 item.GetType().Name == "CheckBox" && Get(item, "Content").ToString() == label);
             Set(Option("UART test"), "IsChecked", false);
             Set(Option("ps"), "IsChecked", false);

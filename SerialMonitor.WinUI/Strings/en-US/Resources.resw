@@ -781,14 +781,14 @@
   <data name="HelpAiTitle" xml:space="preserve"><value>Check the connection with AI</value></data>
   <data name="HelpAiBody" xml:space="preserve"><value>Use 빠른 시작 (Quick start) to set up your client. Check access in 연결 상태와 외부 제어. Ask your AI, “Show the port and baud rate without sending data.”</value></data>
   <data name="HelpShortcutsTitle" xml:space="preserve"><value>Keyboard shortcuts</value></data>
-  <data name="HelpKeySearchFocus" xml:space="preserve"><value>Focus the log search box</value></data>
+  <data name="HelpKeySearchFocus" xml:space="preserve"><value>Open and focus log search</value></data>
   <data name="HelpKeySearchSubmitNext" xml:space="preserve"><value>In log search, start at the first / last match</value></data>
   <data name="HelpKeySearchNext" xml:space="preserve"><value>Jump to the next match</value></data>
   <data name="HelpKeySearchPrevious" xml:space="preserve"><value>Jump to the previous match</value></data>
   <data name="HelpKeySearchCase" xml:space="preserve"><value>Log search — match case</value></data>
   <data name="HelpKeySearchWord" xml:space="preserve"><value>Log search — match whole words</value></data>
   <data name="HelpKeySearchRegex" xml:space="preserve"><value>Log search — use regex</value></data>
-  <data name="HelpKeySearchCancel" xml:space="preserve"><value>Return from log search to the terminal</value></data>
+  <data name="HelpKeySearchCancel" xml:space="preserve"><value>Close log search and return to the terminal</value></data>
   <data name="HelpKeyListActivate" xml:space="preserve"><value>Jump to the selected Search result</value></data>
   <data name="HelpKeyGoTo" xml:space="preserve"><value>Open Go to time → pick a time → Go or Back</value></data>
   <data name="HelpKeyFocusNext" xml:space="preserve"><value>Focus Go after entering seconds</value></data>
@@ -2182,4 +2182,27 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SequenceActivityResultError" xml:space="preserve"><value>Result recording failed</value></data>
   <data name="HelpKeyNewSerialTab" xml:space="preserve"><value>Open a new serial tab</value></data>
   <data name="HelpKeyReopenSerialTab" xml:space="preserve"><value>Reopen the last closed serial tab</value></data>
+  <data name="SerialTabSettingsLabel" xml:space="preserve"><value>Tab settings</value></data>
+  <data name="SerialTabSettingsTip" xml:space="preserve"><value>Choose rules, commands, sequences and Modbus settings for this tab</value></data>
+  <data name="UnreadTabEvents" xml:space="preserve"><value> · {0:N0} new events</value></data>
+  <data name="OpenLogSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Find in logs</value></data>
+  <data name="OpenLogSearch.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Find in logs (Ctrl+F)</value></data>
+  <data name="LogSearchLabel.Text" xml:space="preserve"><value>Find</value></data>
+  <data name="CloseLogSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Close search</value></data>
+  <data name="CloseLogSearch.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Close search (Esc)</value></data>
+  <data name="HideToolPanel" xml:space="preserve"><value>Hide panel</value></data>
+  <data name="ShowToolPanel" xml:space="preserve"><value>Show panel</value></data>
+  <data name="SerialTabScope" xml:space="preserve"><value>Selections apply here. Edits to shared items affect all tabs.</value></data>
+  <data name="SerialTabRules" xml:space="preserve"><value>Rules</value></data>
+  <data name="SerialTabCommands" xml:space="preserve"><value>Quick commands</value></data>
+  <data name="SerialTabSequences" xml:space="preserve"><value>Sequences</value></data>
+  <data name="SerialTabArm" xml:space="preserve"><value>Allow rules on this port to send sequences automatically</value></data>
+  <data name="SerialTabNoSequences" xml:space="preserve"><value>Add a sequence in Sequences to use automatic sending.</value></data>
+  <data name="SerialTabConnectFirst" xml:space="preserve"><value>Connect a port before allowing automatic sending.</value></data>
+  <data name="SerialTabDisarm" xml:space="preserve"><value>Disconnecting or editing shared rules or sequences disables automatic sending.</value></data>
+  <data name="SerialTabModbus" xml:space="preserve"><value>Modbus read groups and commands</value></data>
+  <data name="SerialTabKeep" xml:space="preserve"><value>Keep current settings</value></data>
+  <data name="SerialTabSaveTemplate" xml:space="preserve"><value>Save this tab as the shared template</value></data>
+  <data name="SerialTabApplyTemplate" xml:space="preserve"><value>Replace this tab’s settings with the shared template</value></data>
+  <data name="SerialTabApply" xml:space="preserve"><value>Apply</value></data>
 </root>

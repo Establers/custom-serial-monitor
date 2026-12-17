@@ -15,6 +15,39 @@
         <Setter Property="Spacing" Value="4" />
     </Style>
 
+    <Style x:Key="SerialTabActivityStyle" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource WarningTextBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style x:Key="SerialTabIdleStyle" TargetType="Ellipse">
+        <Setter Property="Stroke" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style x:Key="SerialTabConnectedStyle" TargetType="Ellipse">
+        <Setter Property="Fill" Value="{ThemeResource FileLoggingEnabledTextBrush}" />
+    </Style>
+    <Style x:Key="SerialTabWaitingStyle" TargetType="Ellipse">
+        <Setter Property="Fill" Value="{ThemeResource WarningTextBrush}" />
+    </Style>
+    <Style x:Key="SerialTabFaultStyle" TargetType="Ellipse">
+        <Setter Property="Fill" Value="{ThemeResource ErrorTextBrush}" />
+    </Style>
+
+    <Style x:Key="CompactToolbarBorderStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource CompactSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource AppSurfaceBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Padding" Value="3,2" />
+        <Setter Property="BackgroundSizing" Value="InnerBorderEdge" />
+    </Style>
+
+    <Style x:Key="CompactToolbarDividerStyle" TargetType="Border">
+        <Setter Property="Width" Value="1" />
+        <Setter Property="Margin" Value="4,3" />
+        <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+    </Style>
+
     <Style x:Key="CompactHorizontalToolbarScrollViewerStyle" TargetType="ScrollViewer">
         <Setter Property="infra:HorizontalScrollInset.Enabled" Value="True" />
         <Setter Property="HorizontalScrollMode" Value="Enabled" />

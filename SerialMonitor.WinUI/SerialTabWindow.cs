@@ -21,6 +21,7 @@ internal sealed partial class SerialTabWindow : Window
     private readonly TabView _strip = new()
     {
         TabWidthMode = TabViewWidthMode.SizeToContent,
+        Padding = new Thickness(0, 2, 0, 0),
         CanReorderTabs = true,
         CanDragTabs = true,
         AllowDrop = true
@@ -43,7 +44,28 @@ internal sealed partial class SerialTabWindow : Window
         SystemBackdrop = new MicaBackdrop { Kind = Microsoft.UI.Composition.SystemBackdrops.MicaKind.BaseAlt };
         _layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        _layout.Children.Add(_strip);
+        var stripRow = new Grid();
+        stripRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        stripRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        stripRow.Children.Add(_strip);
+        var settingsText = UiText.Get("SerialTabSettingsLabel", "Tab settings");
+        var settingsLabel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+        settingsLabel.Children.Add(new FontIcon { Glyph = "\uE713", FontSize = 13 });
+        settingsLabel.Children.Add(new TextBlock { Text = settingsText });
+        var settings = new Button
+        {
+            Name = "TabItemsButton", Content = settingsLabel, Margin = new Thickness(4, 2, 5, 0),
+            Style = (Style)Application.Current.Resources["CompactActionButtonStyle"]
+        };
+        AutomationProperties.SetName(settings, settingsText);
+        AppToolTipService.SetToolTip(settings, UiText.Get("SerialTabSettingsTip", "Select rules, commands and sequences for this tab"));
+        settings.Click += async (_, _) =>
+        {
+            if (!Blocked && _active is { } view) await view.ShowItemsAsync();
+        };
+        Grid.SetColumn(settings, 1);
+        stripRow.Children.Add(settings);
+        _layout.Children.Add(stripRow);
         Grid.SetRow(_pages, 1);
         _layout.Children.Add(_pages);
         Content = _layout;
@@ -56,6 +78,12 @@ internal sealed partial class SerialTabWindow : Window
         {
             if (!_building && !_closing && _strip.SelectedItem is TabViewItem { Tag: MainWindow view })
                 Select(view);
+        };
+        stripRow.KeyDown += (_, e) =>
+        {
+            if (Blocked || e.Handled || !AppShortcuts.Matches(AppShortcutAction.SearchFocus, e.Key)) return;
+            e.Handled = true;
+            _active?.FocusSearchBox("tab strip");
         };
         _layout.PreviewKeyDown += OnShortcut;
         RegisterNotifications();
@@ -93,26 +121,39 @@ internal sealed partial class SerialTabWindow : Window
         var view = new MainWindow(this, _group, tab);
         var vm = view.Model;
         var item = new TabViewItem { Tag = view, IsClosable = true };
-        var dot = new Ellipse { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center };
-        var text = new TextBlock { MaxWidth = 210, TextTrimming = TextTrimming.CharacterEllipsis };
-        var badge = new TextBlock { Foreground = new SolidColorBrush(Microsoft.UI.Colors.Orange) };
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7 };
-        header.Children.Add(dot);
-        header.Children.Add(text);
-        header.Children.Add(badge);
+        var dot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        var alias = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
+        var port = new TextBlock();
+        var badge = new TextBlock { Style = (Style)Application.Current.Resources["SerialTabActivityStyle"], VerticalAlignment = VerticalAlignment.Center };
+        // Only the optional alias may be ellipsized. Keep the port and REC visible.
+        var header = new Grid { MaxWidth = 190 };
+        foreach (var element in new FrameworkElement[] { dot, alias, port, badge })
+        {
+            Grid.SetColumn(element, header.ColumnDefinitions.Count);
+            header.ColumnDefinitions.Add(new ColumnDefinition
+            {
+                Width = element == alias ? new GridLength(1, GridUnitType.Star) : GridLength.Auto
+            });
+            header.Children.Add(element);
+        }
         item.Header = header;
         long seen = 0;
         void Update()
         {
             var total = vm.TabEventTotal;
             if (_active == view || total < seen) seen = total;
-            dot.Fill = new SolidColorBrush(vm.IsAutoReconnectRunning || vm.IsBusy ? Microsoft.UI.Colors.Orange :
-                vm.IsConnected ? Microsoft.UI.Colors.MediumSeaGreen :
-                vm.PortFaulted ? Microsoft.UI.Colors.IndianRed : Microsoft.UI.Colors.Gray);
-            text.Text = vm.TabLabel;
-            badge.Text = (vm.FileLoggingEnabled ? "REC " : "") + (total > seen ? $"{total - seen:N0}" : "");
-            var title = $"{text.Text} · {vm.ConnectionStateText} {badge.Text}";
-            ToolTipService.SetToolTip(item, title);
+            var style = vm.IsAutoReconnectRunning || vm.IsBusy ? "SerialTabWaitingStyle" :
+                vm.IsConnected ? "SerialTabConnectedStyle" : vm.PortFaulted ? "SerialTabFaultStyle" : "SerialTabIdleStyle";
+            dot.Style = (Style)Application.Current.Resources[style];
+            alias.Text = string.IsNullOrEmpty(vm.TabPort) ? vm.TabLabel : vm.SerialTab!.Alias;
+            port.Text = string.IsNullOrEmpty(alias.Text) || string.IsNullOrEmpty(vm.TabPort)
+                ? vm.TabPort : " · " + vm.TabPort;
+            var unread = total - seen;
+            var count = unread > 999 ? "999+" : unread > 0 ? unread.ToString() : "";
+            badge.Text = (vm.FileLoggingEnabled ? "  REC" : "") + (count.Length > 0 ? "  " + count : "");
+            var title = $"{vm.TabLabel} · {vm.ConnectionStateText}" + (vm.FileLoggingEnabled ? " · REC" : "") +
+                (unread > 0 ? UiText.Format("UnreadTabEvents", " · {0:N0} new events", unread) : "");
+            AppToolTipService.SetToolTip(item, title);
             AutomationProperties.SetName(item, title);
             if (_active == view) Title = $"{vm.TabLabel} - Serial Monitor";
         }
@@ -140,7 +181,7 @@ internal sealed partial class SerialTabWindow : Window
         }
         ActionItem("탭 이름 변경", async () => await RenameAsync(view));
         ActionItem("탭 복제", () => Duplicate(view));
-        ActionItem("탭 설정", async () => { Select(view); await view.ShowItemsAsync(); });
+        ActionItem(UiText.Get("SerialTabSettingsLabel", "Tab settings"), async () => { Select(view); await view.ShowItemsAsync(); });
         ActionItem("닫은 탭 다시 열기", Reopen);
         ActionItem("탭 닫기", async () => await CloseTabAsync(view));
         item.ContextFlyout = menu;
@@ -154,6 +195,7 @@ internal sealed partial class SerialTabWindow : Window
         view.ReleaseHeader = () =>
         {
             vm.PropertyChanged -= HeaderChanged;
+            AppToolTipService.SetToolTip(item, null);
             header.DoubleTapped -= rename;
             item.RemoveHandler(UIElement.PointerPressedEvent, close);
             view.RefreshHeader = static () => { };
@@ -273,7 +315,7 @@ internal sealed partial class SerialTabWindow : Window
     {
         var dialog = new ContentDialog
         {
-            XamlRoot = _layout.XamlRoot, Title = title, Content = content,
+            XamlRoot = _layout.XamlRoot, RequestedTheme = _layout.RequestedTheme, Title = title, Content = content,
             PrimaryButtonText = accept, CloseButtonText = "취소", DefaultButton = content is TextBox ? ContentDialogButton.Primary : ContentDialogButton.Close
         };
         return _active is not null && await _active.ShowDialogAsync(dialog) == ContentDialogResult.Primary;

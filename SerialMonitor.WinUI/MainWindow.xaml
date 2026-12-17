@@ -365,22 +365,10 @@
                 <Setter Property="TextTrimming"
                         Value="CharacterEllipsis" />
             </Style>
-            <Style x:Key="CompactSurfaceBorderStyle"
-                   TargetType="Border">
-                <Setter Property="Background"
-                        Value="{ThemeResource CompactSurfaceBrush}" />
-                <Setter Property="BorderBrush"
-                        Value="{ThemeResource AppSurfaceBorderBrush}" />
-                <Setter Property="BorderThickness"
-                        Value="1" />
-                <Setter Property="CornerRadius"
-                        Value="4" />
+            <Style x:Key="CompactSurfaceBorderStyle" TargetType="Border"
+                   BasedOn="{StaticResource CompactToolbarBorderStyle}">
                 <Setter Property="Padding"
                         Value="3,4" />
-                <Setter Property="BackgroundSizing"
-                        Value="InnerBorderEdge" />
-                <Setter Property="UseLayoutRounding"
-                        Value="True" />
             </Style>
             <Style x:Key="RuleHeaderTextStyle"
                    TargetType="TextBlock">
@@ -688,6 +676,10 @@
                 <Setter Property="Height" Value="Auto" />
                 <Setter Property="MinHeight" Value="24" />
             </Style>
+            <DataTemplate x:Key="TabOptionTemplate">
+                <TextBlock Text="{Binding}" MaxWidth="148" TextWrapping="Wrap" MaxLines="2"
+                           FontSize="12" TextTrimming="CharacterEllipsis" />
+            </DataTemplate>
             <DataTemplate x:Key="FormCheckBoxContentTemplate">
                 <TextBlock Text="{Binding}" FontSize="12" TextWrapping="Wrap" />
             </DataTemplate>
@@ -715,173 +707,385 @@
                    Opacity="{Binding CuteBackgroundOpacity}" />
         </Canvas>
 
-        <Border Style="{StaticResource CompactSurfaceBorderStyle}">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
-            <ComboBox x:Uid="StaticUi012" x:Name="ConnectionModeComboBox" Grid.Column="0"
-                      Margin="0,0,8,0"
-                      AutomationProperties.Name="RX/TX mode"
-                      ItemsSource="{Binding RxDisplayModes}"
-                      SelectedItem="{Binding SelectedRxDisplayMode, Mode=TwoWay}"
-                      IsEnabled="{Binding CanChangeTerminalMode}"
-                      ItemTemplate="{StaticResource DisplayModeComboBoxItemTemplate}"
-                      Style="{StaticResource CompactComboBoxStyle}"
-                      Width="96"
-                      infra:AppToolTipService.ToolTip="Changes RX display and TX input together and clears visible logs and search results. Saved file logs are preserved; file logging continues. Terminal uses text; HEX displays and sends exact bytes." />
-            <Button x:Uid="StaticUi002" x:Name="ConnectionToolbarScrollBackButton"
-                    Grid.Column="1"
-                    Style="{StaticResource NavigationIconButtonStyle}"
-                    Visibility="Collapsed"
-                    Click="ToolbarScrollBackButton_Click"
-                    infra:AppToolTipService.ToolTip="Scroll connection controls left">
-                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                          FontSize="12"
-                          UseLayoutRounding="False"
-                          Glyph="&#xE76B;" />
-            </Button>
-            <ScrollViewer x:Name="ConnectionToolbarScrollViewer"
-                          Grid.Column="2"
-                          HorizontalScrollMode="Enabled"
-                          HorizontalScrollBarVisibility="Hidden"
-                          VerticalScrollMode="Disabled"
-                          VerticalScrollBarVisibility="Disabled"
-                          ViewChanged="HorizontalToolbarScrollViewer_ViewChanged"
-                          SizeChanged="HorizontalToolbarScrollViewer_SizeChanged">
-            <!-- Let the full status row contribute to the scroll extent. A fixed
-                 viewport width clips the trailing RX BUSY metrics in small windows. -->
-            <Grid MinWidth="{Binding ViewportWidth, ElementName=ConnectionToolbarScrollViewer}"
-                  ColumnSpacing="4"
-                  ColumnDefinitions="Auto,130,Auto,98,Auto,Auto,Auto">
-                <TextBlock x:Uid="LabelPort" Grid.Column="0"
-                           Text="Port"
-                           Style="{StaticResource CompactLabelTextStyle}" />
-                <ComboBox Grid.Column="1"
-                          ItemsSource="{Binding PortNames}"
-                          SelectedItem="{Binding SelectedPort, Mode=TwoWay}"
-                          DropDownOpened="PortComboBox_DropDownOpened"
-                          IsEnabled="{Binding CanEditConnectionSettings}"
-                          MinWidth="110"
-                          HorizontalAlignment="Stretch" />
-
-                <TextBlock Grid.Column="2"
-                           Text="Baud"
-                           Style="{StaticResource CompactLabelTextStyle}" />
-                <ComboBox Grid.Column="3"
-                          ItemsSource="{Binding BaudRates}"
-                          SelectedItem="{Binding SelectedBaudRate, Mode=TwoWay}"
-                          IsEnabled="{Binding CanEditSerialParameters}"
-                          MinWidth="86"
-                          HorizontalAlignment="Stretch" />
-
-                <Button Grid.Column="4"
-                        MinWidth="82"
-                        Content="{Binding ConnectionButtonText}"
-                        Click="ConnectionButton_Click"
-                        IsEnabled="{Binding CanToggleConnection}" />
-
-                <StackPanel Grid.Column="5"
-                            Orientation="Horizontal"
-                            Spacing="4"
-                            VerticalAlignment="Center">
-                    <Button Height="24"
-                            MinHeight="24"
-                            Command="{Binding ToggleFileLoggingCommand}"
-                            AutomationProperties.Name="{Binding FileLoggingToggleText}"
-                            Style="{StaticResource RuleActionButtonStyle}"
-                            infra:AppToolTipService.ToolTip="{Binding FileLoggingToolbarToolTip}">
-                        <Button.ContextFlyout>
-                            <MenuFlyout>
-                                <MenuFlyoutItem x:Uid="SaveLogHistoryMenuItem"
-                                                Text="Export logs..."
-                                                Click="SaveLogHistory_Click"
-                                                IsEnabled="{Binding CanExportLogHistory}">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE74E;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem x:Uid="OpenCurrentLogLocationMenuItem"
-                                                Text="Open log file location"
-                                                Command="{Binding OpenCurrentLogLocationCommand}">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE838;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                            </MenuFlyout>
-                        </Button.ContextFlyout>
-                        <TextBlock x:Name="FileLoggingToggleTextBlock"
-                                   Text="{Binding FileLoggingToggleText}" />
+        <Border Style="{StaticResource CompactToolbarBorderStyle}">
+            <Grid x:Name="MainToolbar" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
+                  SizeChanged="MainToolbar_SizeChanged">
+                <Grid x:Name="ConnectionBar" ColumnDefinitions="Auto,Auto,*,Auto">
+                    <ComboBox x:Uid="StaticUi012" x:Name="ConnectionModeComboBox" Grid.Column="0"
+                              Margin="0,0,4,0"
+                              AutomationProperties.Name="RX/TX mode"
+                              ItemsSource="{Binding RxDisplayModes}"
+                              SelectedItem="{Binding SelectedRxDisplayMode, Mode=TwoWay}"
+                              IsEnabled="{Binding CanChangeTerminalMode}"
+                              ItemTemplate="{StaticResource DisplayModeComboBoxItemTemplate}"
+                              Style="{StaticResource CompactComboBoxStyle}"
+                              Width="90"
+                              infra:AppToolTipService.ToolTip="Changes RX display and TX input together and clears visible logs and search results. Saved file logs are preserved; file logging continues. Terminal uses text; HEX displays and sends exact bytes." />
+                    <Button x:Uid="StaticUi002" x:Name="ConnectionToolbarScrollBackButton"
+                            Grid.Column="1"
+                            Style="{StaticResource NavigationIconButtonStyle}"
+                            Visibility="Collapsed"
+                            Click="ToolbarScrollBackButton_Click"
+                            infra:AppToolTipService.ToolTip="Scroll connection controls left">
+                        <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                  FontSize="12"
+                                  UseLayoutRounding="False"
+                                  Glyph="&#xE76B;" />
                     </Button>
-                    <Button x:Uid="SaveLogHistoryToolbarButton"
-                            Height="24"
-                            MinHeight="24"
-                            Style="{StaticResource RuleActionButtonStyle}"
-                            Click="SaveLogHistory_Click"
-                            IsEnabled="{Binding CanExportLogHistory}"
-                            AutomationProperties.Name="Export logs"
-                            infra:AppToolTipService.ToolTip="Save all retained logs to a separate file, including filtered records. Available while live file logging continues.">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
+                    <ScrollViewer x:Name="ConnectionToolbarScrollViewer"
+                                  Grid.Column="2"
+                                  HorizontalScrollMode="Enabled"
+                                  HorizontalScrollBarVisibility="Hidden"
+                                  VerticalScrollMode="Disabled"
+                                  VerticalScrollBarVisibility="Disabled"
+                                  ViewChanged="HorizontalToolbarScrollViewer_ViewChanged"
+                                  SizeChanged="HorizontalToolbarScrollViewer_SizeChanged">
+                    <!-- Let the full status row contribute to the scroll extent. A fixed
+                         viewport width clips the trailing RX BUSY metrics in small windows. -->
+                    <Grid MinWidth="{Binding ViewportWidth, ElementName=ConnectionToolbarScrollViewer}"
+                          ColumnSpacing="4"
+                          ColumnDefinitions="Auto,122,Auto,94,Auto,Auto,Auto">
+                        <TextBlock x:Name="PortLabel" x:Uid="LabelPort" Grid.Column="0"
+                                   Text="Port"
+                                   Style="{StaticResource CompactLabelTextStyle}" />
+                        <ComboBox Grid.Column="1" PlaceholderText="{Binding Text, ElementName=PortLabel}"
+                                  AutomationProperties.Name="{Binding Text, ElementName=PortLabel}"
+                                  ItemsSource="{Binding PortNames}"
+                                  SelectedItem="{Binding SelectedPort, Mode=TwoWay}"
+                                  DropDownOpened="PortComboBox_DropDownOpened"
+                                  IsEnabled="{Binding CanEditConnectionSettings}"
+                                  MinWidth="100"
+                                  HorizontalAlignment="Stretch" />
+
+                        <TextBlock x:Name="BaudLabel" Grid.Column="2"
+                                   Text="Baud"
+                                   Style="{StaticResource CompactLabelTextStyle}" />
+                        <ComboBox Grid.Column="3" AutomationProperties.Name="Baud"
+                                  ItemsSource="{Binding BaudRates}"
+                                  SelectedItem="{Binding SelectedBaudRate, Mode=TwoWay}"
+                                  IsEnabled="{Binding CanEditSerialParameters}"
+                                  MinWidth="86"
+                                  HorizontalAlignment="Stretch" />
+
+                        <Button Grid.Column="4"
+                                MinWidth="68"
+                                Content="{Binding ConnectionButtonText}"
+                                Click="ConnectionButton_Click"
+                                IsEnabled="{Binding CanToggleConnection}" />
+
+                        <StackPanel Grid.Column="5"
+                                    Orientation="Horizontal"
+                                    Spacing="4"
+                                    VerticalAlignment="Center">
+                            <Button Height="24"
+                                    MinHeight="24"
+                                    Command="{Binding ToggleFileLoggingCommand}"
+                                    AutomationProperties.Name="{Binding FileLoggingToggleText}"
+                                    Style="{StaticResource RuleActionButtonStyle}"
+                                    infra:AppToolTipService.ToolTip="{Binding FileLoggingToolbarToolTip}">
+                                <Button.ContextFlyout>
+                                    <MenuFlyout>
+                                        <MenuFlyoutItem x:Uid="SaveLogHistoryMenuItem"
+                                                        Text="Export logs..."
+                                                        Click="SaveLogHistory_Click"
+                                                        IsEnabled="{Binding CanExportLogHistory}">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE74E;" />
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem x:Uid="OpenCurrentLogLocationMenuItem"
+                                                        Text="Open log file location"
+                                                        Command="{Binding OpenCurrentLogLocationCommand}">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE838;" />
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                    </MenuFlyout>
+                                </Button.ContextFlyout>
+                                <TextBlock x:Name="FileLoggingToggleTextBlock"
+                                           Text="{Binding FileLoggingToggleText}" />
+                            </Button>
+                            <Button x:Uid="SaveLogHistoryToolbarButton"
+                                    Height="24"
+                                    MinHeight="24"
+                                    Style="{StaticResource RuleActionButtonStyle}"
+                                    Click="SaveLogHistory_Click"
+                                    IsEnabled="{Binding CanExportLogHistory}"
+                                    AutomationProperties.Name="Export logs"
+                                    infra:AppToolTipService.ToolTip="Save all retained logs to a separate file, including filtered records. Available while live file logging continues.">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                              FontSize="12" Glyph="&#xE74E;" />
+                                    <TextBlock x:Name="ExportLabel" x:Uid="SaveLogHistoryToolbarLabel" Text="Export logs..." />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <Grid Grid.Column="6"
+                              ColumnDefinitions="Auto,Auto,Auto,Auto"
+                              ColumnSpacing="4"
+                              MinWidth="0"
+                              HorizontalAlignment="Left"
+                              VerticalAlignment="Center">
+                            <TextBlock x:Name="ConnectionStateTextBlock"
+                                       Grid.Column="0"
+                                       Text="{Binding ConnectionStateText}"
+                                       Style="{StaticResource CompactLabelTextStyle}"
+                                       FontWeight="SemiBold"
+                                       MinWidth="0"
+                                       MaxLines="1"
+                                       TextAlignment="Left"
+                                       HorizontalAlignment="Left"
+                                       infra:AppToolTipService.ToolTip="{Binding CompactConnectionStatusText}" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding BridgeIndicatorText}"
+                                       Foreground="{ThemeResource WarningTextBrush}"
+                                       FontWeight="Bold"
+                                       Style="{StaticResource CompactLabelTextStyle}"
+                                       MaxWidth="170"
+                                       MaxLines="1"
+                                       infra:AppToolTipService.ToolTip="{Binding BridgeStatusText}" />
+                            <TextBlock x:Uid="StaticUi261"
+                                       Grid.Column="2"
+                                       Text="{Binding HexGroupTimeoutHeaderText}"
+                                       Style="{StaticResource CompactLabelTextStyle}"
+                                       MinWidth="{Binding HexGroupTimeoutHeaderMinWidth}"
+                                       MaxLines="1"
+                                       TextTrimming="None"
+                                       infra:AppToolTipService.ToolTip="Currently applied HEX idle-grouping timeout. Change it in Settings > Serial." />
+                            <TextBlock Grid.Column="3"
+                                       Text="{Binding SerialBusUtilizationHeaderText}"
+                                       Style="{StaticResource CompactLabelTextStyle}"
+                                       MinWidth="{Binding SerialBusUtilizationHeaderMinWidth}"
+                                       MaxLines="1"
+                                       TextTrimming="None"
+                                       infra:AppToolTipService.ToolTip="{Binding SerialBusUtilizationToolTip}" />
+                        </Grid>
+                    </Grid>
+                    </ScrollViewer>
+                    <Button x:Uid="StaticUi005" x:Name="ConnectionToolbarScrollForwardButton"
+                            Grid.Column="3"
+                            Style="{StaticResource NavigationIconButtonStyle}"
+                            Visibility="Collapsed"
+                            Click="ToolbarScrollForwardButton_Click"
+                            infra:AppToolTipService.ToolTip="Scroll connection controls right">
+                        <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                  FontSize="12"
+                                  UseLayoutRounding="False"
+                                  Glyph="&#xE76C;" />
+                    </Button>
+                </Grid>
+                <StackPanel x:Name="LogActions" Grid.Column="1" Orientation="Horizontal"
+                            VerticalAlignment="Center" Spacing="2">
+                    <Border x:Name="LogActionDivider" Style="{StaticResource CompactToolbarDividerStyle}" />
+                    <ToggleButton x:Uid="FollowLatestLogButton" x:Name="FollowLatestLogButton"
+                                  Width="24" Height="24" MinWidth="24" MinHeight="24"
+                                  Padding="0" CornerRadius="4"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{Binding IsAutoScrollEnabled, Mode=TwoWay}"
+                                  AutomationProperties.Name="Follow latest logs"
+                                  infra:AppToolTipService.ToolTip="{Binding AutoScrollToolTip}">
+                        <PathIcon Width="16" Height="16"
+                                  Data="M 0,0 L 8,0 8,1.5 0,1.5 Z M 0,4 L 8,4 8,5.5 0,5.5 Z M 0,8 L 5,8 5,9.5 0,9.5 Z M 11,2 L 12.5,2 12.5,12 15,9.5 16,10.5 11.75,14.75 7.5,10.5 8.5,9.5 11,12 Z" />
+                    </ToggleButton>
+                    <Button Style="{StaticResource NavigationIconButtonStyle}"
+                            Command="{Binding ToggleLogRenderingPauseCommand}"
+                            infra:AppToolTipService.ToolTip="{Binding PauseRenderingToolTip}">
+                        <Grid>
                             <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                      FontSize="12" Glyph="&#xE74E;" />
-                            <TextBlock x:Uid="SaveLogHistoryToolbarLabel" Text="Export logs..." />
+                                      FontSize="12"
+                                      UseLayoutRounding="False"
+                                      Glyph="&#xE769;"
+                                      Visibility="{Binding PauseRenderingIconVisibility}" />
+                            <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                      FontSize="12"
+                                      UseLayoutRounding="False"
+                                      Glyph="&#xE768;"
+                                      Foreground="{ThemeResource ErrorTextBrush}"
+                                      Visibility="{Binding ResumeRenderingIconVisibility}" />
+                        </Grid>
+                    </Button>
+                    <Button x:Uid="StaticUi016"
+                            Style="{StaticResource NavigationIconButtonStyle}"
+                            Command="{Binding ClearScreenCommand}"
+                            AutomationProperties.Name="Clear screen"
+                            infra:AppToolTipService.ToolTip="Clear logs and search results from the view. Event statistics and files are kept. In HEX mode, RX BUSY/IDLE measurement restarts.">
+                        <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                  FontSize="14"
+                                  UseLayoutRounding="False"
+                                  Glyph="&#xE74D;" />
+                    </Button>
+                    <Button x:Uid="LogNavigateButton" x:Name="LogNavigateButton"
+                            Style="{StaticResource NavigationIconButtonStyle}"
+                            AutomationProperties.Name="Go to time"
+                            infra:AppToolTipService.ToolTip="Go to time (Ctrl+G)"
+                            Click="LogNavigateButton_Click">
+                        <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                  FontSize="14"
+                                  UseLayoutRounding="False"
+                                  Glyph="&#xE917;" />
+                    </Button>
+                    <Button x:Name="OpenSearchButton" x:Uid="OpenLogSearch" Style="{StaticResource ToolbarIconButtonStyle}"
+                            Click="OpenSearch_Click" AutomationProperties.Name="Find in logs"
+                            infra:AppToolTipService.ToolTip="Find in logs (Ctrl+F)">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <FontIcon Glyph="&#xE721;" FontSize="13" />
+                            <TextBlock x:Name="SearchLauncherLabel" x:Uid="LogSearchLabel" Text="Find" />
                         </StackPanel>
                     </Button>
+                    <TextBlock x:Name="FilterLabel" x:Uid="VisibleFilterLabel"
+                               Margin="4,0,0,0"
+                               Text="Filter"
+                               Style="{StaticResource CompactLabelTextStyle}" />
+                    <Button x:Uid="VisibleFilterButton"
+                            x:Name="VisibleLogFilterButton"
+                            Style="{StaticResource ToolbarIconButtonStyle}"
+                            Width="96"
+                            HorizontalContentAlignment="Stretch"
+                            infra:AppToolTipService.ToolTip="{Binding CurrentVisibleFilterToolTip}"
+                            AutomationProperties.Name="Select visible log filters">
+                        <Button.Content>
+                            <Grid ColumnDefinitions="*,Auto"
+                                  ColumnSpacing="4">
+                                <TextBlock Text="{Binding CurrentVisibleFilterText}"
+                                           FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" />
+                                <FontIcon Grid.Column="1"
+                                          FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                          FontSize="9"
+                                          Glyph="&#xE70D;" />
+                            </Grid>
+                        </Button.Content>
+                        <Button.Flyout>
+                            <Flyout x:Name="VisibleLogFilterFlyout"
+                                    Placement="BottomEdgeAlignedLeft"
+                                    Opening="VisibleLogFilterFlyout_Opening"
+                                    Closed="VisibleLogFilterFlyout_Closed">
+                                <Flyout.FlyoutPresenterStyle>
+                                    <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource CompactFlyoutPresenterStyle}">
+                                        <Setter Property="Padding" Value="8" />
+                                    </Style>
+                                </Flyout.FlyoutPresenterStyle>
+                                <Border Width="248" MaxWidth="280">
+                                    <Border.Resources>
+                                        <!-- Keep the rest of the app's compact checkboxes at 14. -->
+                                        <x:Double x:Key="CompactCheckBoxSize">16</x:Double>
+                                        <x:Double x:Key="CompactCheckBoxSpacing">6</x:Double>
+                                    </Border.Resources>
+                                    <StackPanel Spacing="6">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="4,0,4,0">
+                                            <TextBlock x:Uid="VisibleFilterFlyoutTitle"
+                                                       Text="Log filters" FontSize="14" FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" />
+                                            <Border Grid.Column="1" Padding="8,3" CornerRadius="10"
+                                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                                <TextBlock Text="{Binding PendingVisibleFilterSummaryText}" FontSize="11"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                           AutomationProperties.LiveSetting="Polite" />
+                                            </Border>
+                                        </Grid>
+                                        <CheckBox x:Uid="VisibleFilterAllCheckBox"
+                                                  Content="All logs"
+                                                  FontWeight="SemiBold"
+                                                  Style="{StaticResource FilterFlyoutCheckBoxStyle}"
+                                                  IsChecked="{Binding AllVisibleLogFilterOption.IsChecked, Mode=TwoWay}"
+                                                  infra:AppToolTipService.ToolTip="Show all retained and incoming logs" />
+                                        <Border Height="1"
+                                                Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="4,0,4,0">
+                                            <TextBlock x:Uid="VisibleFilterRulesLabel" Text="Rules" FontSize="11"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock x:Uid="VisibleFilterMatchHint" Grid.Column="1" Text="Match any rule" FontSize="11"
+                                                       Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                        </Grid>
+                                        <ScrollViewer MaxHeight="240"
+                                                      IsTabStop="False"
+                                                      HorizontalScrollMode="Disabled"
+                                                      HorizontalScrollBarVisibility="Disabled"
+                                                      VerticalScrollMode="Auto"
+                                                      VerticalScrollBarVisibility="Auto">
+                                            <ItemsControl ItemsSource="{Binding VisibleLogFilterOptions}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <CheckBox AutomationProperties.Name="{Binding DisplayName}"
+                                                                  Content="{Binding DisplayName}"
+                                                                  ContentTemplate="{StaticResource FilterFlyoutRuleContentTemplate}"
+                                                                  Style="{StaticResource FilterFlyoutCheckBoxStyle}"
+                                                                  IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                                                  infra:AppToolTipService.ToolTip="{Binding DisplayName}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                        <TextBlock x:Uid="VisibleFilterHelpText"
+                                                   Text="Applies to retained and incoming logs."
+                                                   Margin="4,0"
+                                                   FontSize="11"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   TextWrapping="Wrap" />
+                                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                        <Grid ColumnDefinitions="*,Auto,Auto"
+                                              ColumnSpacing="8">
+                                            <Button x:Uid="VisibleFilterCancelButton"
+                                                    Grid.Column="1"
+                                                    Content="Cancel"
+                                                    Style="{StaticResource FilterFlyoutCancelButtonStyle}"
+                                                    Click="CancelVisibleLogFilterButton_Click" />
+                                            <Button x:Uid="VisibleFilterApplyButton"
+                                                    Grid.Column="2"
+                                                    Content="Apply"
+                                                    Style="{StaticResource FilterFlyoutApplyButtonStyle}"
+                                                    IsEnabled="{Binding HasPendingVisibleLogFilterChanges}"
+                                                    Click="ApplyVisibleLogFilterButton_Click" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button x:Uid="TerminalDirectInputMenuButton"
+                            x:Name="TerminalDirectInputMenuButton"
+                            Style="{StaticResource NavigationIconButtonStyle}"
+                            Visibility="{Binding TerminalDirectInputVisibility}"
+                            AutomationProperties.Name="Console settings menu"
+                            infra:AppToolTipService.ToolTip="{Binding TerminalDirectInputMenuToolTip}">
+                        <FontIcon x:Name="TerminalDirectInputMenuIcon" FontSize="14" Glyph="&#xE756;" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="TerminalDirectInputMenu_Opening" Closed="TerminalDirectInputMenu_Closed">
+                                <RadioMenuFlyoutItem x:Uid="TerminalDirectInputOnMenuItem"
+                                                    x:Name="TerminalDirectInputOnMenuItem"
+                                                    Text="Console input" GroupName="TerminalDirectInput"
+                                                    IsEnabled="{Binding CanEnableTerminalDirectInput}"
+                                                    Click="TerminalDirectInputOn_Click" />
+                                <RadioMenuFlyoutItem x:Uid="TerminalDirectInputOffMenuItem"
+                                                    x:Name="TerminalDirectInputOffMenuItem"
+                                                    Text="Log view" GroupName="TerminalDirectInput"
+                                                    Click="TerminalDirectInputOff_Click" />
+                                <MenuFlyoutSeparator />
+                                <ToggleMenuFlyoutItem x:Uid="TerminalDirectInputLocalEchoMenuItem"
+                                                     Text="Local echo"
+                                                     IsChecked="{Binding TerminalDirectInputLocalEcho, Mode=TwoWay}"
+                                                     infra:AppToolTipService.ToolTip="Show typed text immediately. Editing keys still go to the device and require shell support. Turn this off when the device echoes input." />
+                                <MenuFlyoutSubItem x:Name="TerminalEnterMenu" Text="{Binding TerminalEnterMenuText}">
+                                    <RadioMenuFlyoutItem Text="CR" Tag="Cr" GroupName="TerminalEnter" Click="TerminalEnter_Click" />
+                                    <RadioMenuFlyoutItem Text="LF" Tag="Lf" GroupName="TerminalEnter" Click="TerminalEnter_Click" />
+                                    <RadioMenuFlyoutItem Text="CRLF" Tag="CrLf" GroupName="TerminalEnter" Click="TerminalEnter_Click" />
+                                </MenuFlyoutSubItem>
+                                <MenuFlyoutSubItem x:Name="TerminalBackspaceMenu" Text="{Binding TerminalBackspaceMenuText}">
+                                    <RadioMenuFlyoutItem Text="DEL (0x7F)" Tag="Del" GroupName="TerminalBackspace" Click="TerminalBackspace_Click" />
+                                    <RadioMenuFlyoutItem Text="BS (0x08)" Tag="Bs" GroupName="TerminalBackspace" Click="TerminalBackspace_Click" />
+                                </MenuFlyoutSubItem>
+                                <MenuFlyoutSubItem x:Name="TerminalReceiveNewlineMenu" Text="{Binding TerminalReceiveNewlineMenuText}">
+                                    <RadioMenuFlyoutItem x:Uid="TerminalReceiveNewlinePreserve" Text="Original" Tag="Preserve" GroupName="TerminalReceiveNewline" Click="TerminalReceiveNewline_Click" />
+                                    <RadioMenuFlyoutItem Text="LF → CRLF" Tag="Lf" GroupName="TerminalReceiveNewline" Click="TerminalReceiveNewline_Click" />
+                                    <RadioMenuFlyoutItem Text="CR → CRLF" Tag="Cr" GroupName="TerminalReceiveNewline" Click="TerminalReceiveNewline_Click" />
+                                    <RadioMenuFlyoutItem x:Uid="TerminalReceiveNewlineAuto" Text="Auto (CR/LF)" Tag="Auto" GroupName="TerminalReceiveNewline" Click="TerminalReceiveNewline_Click" />
+                                </MenuFlyoutSubItem>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
                 </StackPanel>
-
-                <Grid Grid.Column="6"
-                      ColumnDefinitions="Auto,Auto,Auto,Auto"
-                      ColumnSpacing="4"
-                      MinWidth="0"
-                      HorizontalAlignment="Left"
-                      VerticalAlignment="Center">
-                    <TextBlock x:Name="ConnectionStateTextBlock"
-                               Grid.Column="0"
-                               Text="{Binding ConnectionStateText}"
-                               Style="{StaticResource CompactLabelTextStyle}"
-                               FontWeight="SemiBold"
-                               MinWidth="0"
-                               MaxLines="1"
-                               TextAlignment="Left"
-                               HorizontalAlignment="Left"
-                               infra:AppToolTipService.ToolTip="{Binding CompactConnectionStatusText}" />
-                    <TextBlock Grid.Column="1"
-                               Text="{Binding BridgeIndicatorText}"
-                               Foreground="{ThemeResource WarningTextBrush}"
-                               FontWeight="Bold"
-                               Style="{StaticResource CompactLabelTextStyle}"
-                               MaxWidth="170"
-                               MaxLines="1"
-                               infra:AppToolTipService.ToolTip="{Binding BridgeStatusText}" />
-                    <TextBlock x:Uid="StaticUi261"
-                               Grid.Column="2"
-                               Text="{Binding HexGroupTimeoutHeaderText}"
-                               Style="{StaticResource CompactLabelTextStyle}"
-                               MinWidth="{Binding HexGroupTimeoutHeaderMinWidth}"
-                               MaxLines="1"
-                               TextTrimming="None"
-                               infra:AppToolTipService.ToolTip="Currently applied HEX idle-grouping timeout. Change it in Settings > Serial." />
-                    <TextBlock Grid.Column="3"
-                               Text="{Binding SerialBusUtilizationHeaderText}"
-                               Style="{StaticResource CompactLabelTextStyle}"
-                               MinWidth="{Binding SerialBusUtilizationHeaderMinWidth}"
-                               MaxLines="1"
-                               TextTrimming="None"
-                               infra:AppToolTipService.ToolTip="{Binding SerialBusUtilizationToolTip}" />
-                </Grid>
-            </Grid>
-            </ScrollViewer>
-            <Button x:Uid="StaticUi005" x:Name="ConnectionToolbarScrollForwardButton"
-                    Grid.Column="3"
-                    Style="{StaticResource NavigationIconButtonStyle}"
-                    Visibility="Collapsed"
-                    Click="ToolbarScrollForwardButton_Click"
-                    infra:AppToolTipService.ToolTip="Scroll connection controls right">
-                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                          FontSize="12"
-                          UseLayoutRounding="False"
-                          Glyph="&#xE76C;" />
-            </Button>
-            <Button x:Name="TabItemsButton" Grid.Column="4" Margin="8,0,0,0"
-                    Content="탭 설정" Click="TabItemsButton_Click"
-                    infra:AppToolTipService.ToolTip="이 탭에서 사용할 룰, 명령, 시퀀스 선택" />
             </Grid>
         </Border>
 
@@ -911,317 +1115,117 @@
             <Grid x:Name="LogPanel"
                   Grid.Row="0"
                   Grid.Column="0"
-                  RowSpacing="4"
+                  RowSpacing="0"
                   RowDefinitions="Auto,*">
-                <Border Grid.Row="0"
-                        Style="{StaticResource CompactSurfaceBorderStyle}">
-                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto"
-                          ColumnSpacing="4">
-                    <StackPanel Grid.Column="0"
-                                Orientation="Horizontal"
-                                Spacing="2"
-                                VerticalAlignment="Center">
-                        <ToggleButton x:Uid="FollowLatestLogButton" x:Name="FollowLatestLogButton"
-                                      Width="24" Height="24" MinWidth="24" MinHeight="24"
-                                      Padding="0" CornerRadius="4"
-                                      VerticalAlignment="Center"
-                                      IsChecked="{Binding IsAutoScrollEnabled, Mode=TwoWay}"
-                                      AutomationProperties.Name="Follow latest logs"
-                                      infra:AppToolTipService.ToolTip="{Binding AutoScrollToolTip}">
-                            <PathIcon Width="16" Height="16"
-                                      Data="M 0,0 L 8,0 8,1.5 0,1.5 Z M 0,4 L 8,4 8,5.5 0,5.5 Z M 0,8 L 5,8 5,9.5 0,9.5 Z M 11,2 L 12.5,2 12.5,12 15,9.5 16,10.5 11.75,14.75 7.5,10.5 8.5,9.5 11,12 Z" />
-                        </ToggleButton>
-                        <Button Style="{StaticResource NavigationIconButtonStyle}"
-                                Command="{Binding ToggleLogRenderingPauseCommand}"
-                                infra:AppToolTipService.ToolTip="{Binding PauseRenderingToolTip}">
-                            <Grid>
-                                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                          FontSize="12"
-                                          UseLayoutRounding="False"
-                                          Glyph="&#xE769;"
-                                          Visibility="{Binding PauseRenderingIconVisibility}" />
-                                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                          FontSize="12"
-                                          UseLayoutRounding="False"
-                                          Glyph="&#xE768;"
-                                          Foreground="{ThemeResource ErrorTextBrush}"
-                                          Visibility="{Binding ResumeRenderingIconVisibility}" />
-                            </Grid>
-                        </Button>
-                        <Button x:Uid="StaticUi016"
+                <Border x:Name="SearchBar" Grid.Row="0" Visibility="Collapsed" Margin="0,0,0,4"
+                        Style="{StaticResource CompactToolbarBorderStyle}" PreviewKeyDown="SearchBar_KeyDown">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="4">
+                        <Button x:Uid="StaticUi006" x:Name="LogToolbarScrollBackButton"
+                                Grid.Column="0"
                                 Style="{StaticResource NavigationIconButtonStyle}"
-                                Command="{Binding ClearScreenCommand}"
-                                AutomationProperties.Name="Clear screen"
-                                infra:AppToolTipService.ToolTip="Clear logs and search results from the view. Event statistics and files are kept. In HEX mode, RX BUSY/IDLE measurement restarts.">
-                            <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                      FontSize="14"
-                                      UseLayoutRounding="False"
-                                      Glyph="&#xE74D;" />
-                        </Button>
-                        <Button x:Uid="LogNavigateButton" x:Name="LogNavigateButton"
-                                Style="{StaticResource NavigationIconButtonStyle}"
-                                AutomationProperties.Name="Go to time"
-                                infra:AppToolTipService.ToolTip="Go to time (Ctrl+G)"
-                                Click="LogNavigateButton_Click">
-                            <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                      FontSize="14"
-                                      UseLayoutRounding="False"
-                                      Glyph="&#xE917;" />
-                        </Button>
-                    </StackPanel>
-                    <Button x:Uid="StaticUi006" x:Name="LogToolbarScrollBackButton"
-                            Grid.Column="1"
-                            Style="{StaticResource NavigationIconButtonStyle}"
-                            Visibility="Collapsed"
-                            Click="ToolbarScrollBackButton_Click"
-                            infra:AppToolTipService.ToolTip="Scroll log controls left">
-                        <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                  FontSize="12"
-                                  UseLayoutRounding="False"
-                                  Glyph="&#xE76B;" />
-                    </Button>
-                    <ScrollViewer x:Name="LogToolbarScrollViewer"
-                                  Grid.Column="2"
-                                  HorizontalScrollMode="Enabled"
-                                  HorizontalScrollBarVisibility="Hidden"
-                                  VerticalScrollMode="Disabled"
-                                  VerticalScrollBarVisibility="Disabled"
-                                  ViewChanged="HorizontalToolbarScrollViewer_ViewChanged"
-                                  SizeChanged="HorizontalToolbarScrollViewer_SizeChanged">
-                    <Grid Width="{Binding ViewportWidth, ElementName=LogToolbarScrollViewer}"
-                          MinWidth="800"
-                          ColumnSpacing="4"
-                          ColumnDefinitions="350,Auto,Auto,Auto,Auto,Auto,Auto,Auto,96,*">
-                        <Grid Grid.Column="0" ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                            <TextBox x:Uid="StaticUi007" x:Name="SearchTextBox"
-                                     Grid.Column="0"
-                                     Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                     PlaceholderText="Search visible log"
-                                     Style="{StaticResource CompactTextBoxStyle}"
-                                     MinWidth="310"
-                                     MaxWidth="495"
-                                     VerticalAlignment="Center"
-                                     KeyDown="SearchTextBox_KeyDown"
-                                     infra:AppToolTipService.ToolTip="Search retained logs from the first match (Search or Enter; Shift+Enter from the last; F3 next; Up/Down history)" />
-                            <Button x:Uid="SearchVisibleLogButton"
-                                    Grid.Column="1"
-                                    Style="{StaticResource NavigationIconButtonStyle}"
-                                    Command="{Binding SearchVisibleLogCommand}"
-                                    AutomationProperties.Name="Search"
-                                    infra:AppToolTipService.ToolTip="Search with current options from the first match (Enter). F3 moves to the next match.">
-                                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                          FontSize="12"
-                                          UseLayoutRounding="False"
-                                          Glyph="&#xE721;" />
-                            </Button>
-                        </Grid>
-                        <Button x:Uid="StaticUi008" Grid.Column="1"
-                                Style="{StaticResource NavigationIconButtonStyle}"
-                                Command="{Binding FindPreviousCommand}"
-                                infra:AppToolTipService.ToolTip="Previous result from the last search (Shift+F3 or F4)">
+                                Visibility="Collapsed"
+                                Click="ToolbarScrollBackButton_Click"
+                                infra:AppToolTipService.ToolTip="Scroll log controls left">
                             <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                       FontSize="12"
                                       UseLayoutRounding="False"
                                       Glyph="&#xE76B;" />
                         </Button>
-                        <Button x:Uid="StaticUi009" Grid.Column="2"
+                        <ScrollViewer x:Name="LogToolbarScrollViewer"
+                                      Grid.Column="1"
+                                      HorizontalScrollMode="Enabled"
+                                      HorizontalScrollBarVisibility="Hidden"
+                                      VerticalScrollMode="Disabled"
+                                      VerticalScrollBarVisibility="Disabled"
+                                      ViewChanged="HorizontalToolbarScrollViewer_ViewChanged"
+                                      SizeChanged="HorizontalToolbarScrollViewer_SizeChanged">
+                        <Grid Width="{Binding ViewportWidth, ElementName=LogToolbarScrollViewer}"
+                              MinWidth="430"
+                              ColumnSpacing="4"
+                              ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto">
+                            <Grid Grid.Column="0" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                <TextBox x:Uid="StaticUi007" x:Name="SearchTextBox"
+                                         Grid.Column="0"
+                                         Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         PlaceholderText="Search visible log"
+                                         Style="{StaticResource CompactTextBoxStyle}"
+                                         MinWidth="160"
+                                         VerticalAlignment="Center"
+                                         KeyDown="SearchTextBox_KeyDown"
+                                         infra:AppToolTipService.ToolTip="Search retained logs from the first match (Search or Enter; Shift+Enter from the last; F3 next; Up/Down history)" />
+                                <Button x:Uid="SearchVisibleLogButton"
+                                        Grid.Column="1"
+                                        Style="{StaticResource NavigationIconButtonStyle}"
+                                        Command="{Binding SearchVisibleLogCommand}"
+                                        AutomationProperties.Name="Search"
+                                        infra:AppToolTipService.ToolTip="Search with current options from the first match (Enter). F3 moves to the next match.">
+                                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                              FontSize="12"
+                                              UseLayoutRounding="False"
+                                              Glyph="&#xE721;" />
+                                </Button>
+                            </Grid>
+                            <Button x:Uid="StaticUi008" Grid.Column="1"
+                                    Style="{StaticResource NavigationIconButtonStyle}"
+                                    Command="{Binding FindPreviousCommand}"
+                                    infra:AppToolTipService.ToolTip="Previous result from the last search (Shift+F3 or F4)">
+                                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                          FontSize="12"
+                                          UseLayoutRounding="False"
+                                          Glyph="&#xE76B;" />
+                            </Button>
+                            <Button x:Uid="StaticUi009" Grid.Column="2"
+                                    Style="{StaticResource NavigationIconButtonStyle}"
+                                    Command="{Binding FindNextCommand}"
+                                    infra:AppToolTipService.ToolTip="Next result from the last search (F3)">
+                                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                          FontSize="12"
+                                          UseLayoutRounding="False"
+                                          Glyph="&#xE76C;" />
+                            </Button>
+                            <ToggleButton Grid.Column="3"
+                                      Content="Aa"
+                                      AutomationProperties.Name="대소문자 구분"
+                                      IsChecked="{Binding IsSearchCaseSensitive, Mode=TwoWay}"
+                                      Style="{StaticResource SearchOptionToggleStyle}"
+                                      infra:AppToolTipService.ToolTip="대소문자 구분 · 다른 옵션과 함께 사용 가능 (검색창에서 Alt+C)" />
+                            <ToggleButton Grid.Column="4"
+                                      Content="|ab|"
+                                      AutomationProperties.Name="단어 전체 일치"
+                                      IsChecked="{Binding IsSearchWholeWord, Mode=TwoWay}"
+                                      Style="{StaticResource SearchOptionToggleStyle}"
+                                      infra:AppToolTipService.ToolTip="단어 전체 일치 · 다른 옵션과 함께 사용 가능 (검색창에서 Alt+W)" />
+                            <ToggleButton Grid.Column="5"
+                                      Content=".*"
+                                      AutomationProperties.Name="정규식"
+                                      IsChecked="{Binding IsSearchRegularExpression, Mode=TwoWay}"
+                                      Style="{StaticResource SearchOptionToggleStyle}"
+                                      infra:AppToolTipService.ToolTip="정규식 사용 · 다른 옵션과 함께 사용 가능 (검색창에서 Alt+R)" />
+                            <TextBlock Grid.Column="6"
+                                       Text="{Binding SearchSummaryText}"
+                                       MaxWidth="170" TextTrimming="CharacterEllipsis"
+                                       infra:AppToolTipService.ToolTip="{Binding SearchSummaryText}"
+                                       FontWeight="SemiBold"
+                                       FontSize="12"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                        </ScrollViewer>
+                        <Button x:Uid="StaticUi018" x:Name="LogToolbarScrollForwardButton"
+                                Grid.Column="2"
                                 Style="{StaticResource NavigationIconButtonStyle}"
-                                Command="{Binding FindNextCommand}"
-                                infra:AppToolTipService.ToolTip="Next result from the last search (F3)">
+                                Visibility="Collapsed"
+                                Click="ToolbarScrollForwardButton_Click"
+                                infra:AppToolTipService.ToolTip="Scroll log controls right">
                             <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                       FontSize="12"
                                       UseLayoutRounding="False"
                                       Glyph="&#xE76C;" />
                         </Button>
-                        <ToggleButton Grid.Column="3"
-                                  Content="Aa"
-                                  AutomationProperties.Name="대소문자 구분"
-                                  IsChecked="{Binding IsSearchCaseSensitive, Mode=TwoWay}"
-                                  Style="{StaticResource SearchOptionToggleStyle}"
-                                  infra:AppToolTipService.ToolTip="대소문자 구분 · 다른 옵션과 함께 사용 가능 (검색창에서 Alt+C)" />
-                        <ToggleButton Grid.Column="4"
-                                  Content="|ab|"
-                                  AutomationProperties.Name="단어 전체 일치"
-                                  IsChecked="{Binding IsSearchWholeWord, Mode=TwoWay}"
-                                  Style="{StaticResource SearchOptionToggleStyle}"
-                                  infra:AppToolTipService.ToolTip="단어 전체 일치 · 다른 옵션과 함께 사용 가능 (검색창에서 Alt+W)" />
-                        <ToggleButton Grid.Column="5"
-                                  Content=".*"
-                                  AutomationProperties.Name="정규식"
-                                  IsChecked="{Binding IsSearchRegularExpression, Mode=TwoWay}"
-                                  Style="{StaticResource SearchOptionToggleStyle}"
-                                  infra:AppToolTipService.ToolTip="정규식 사용 · 다른 옵션과 함께 사용 가능 (검색창에서 Alt+R)" />
-                        <TextBlock Grid.Column="6"
-                                   Text="{Binding SearchSummaryText}"
-                                   FontWeight="SemiBold"
-                                   FontSize="12"
-                                   VerticalAlignment="Center" />
-                        <TextBlock x:Uid="VisibleFilterLabel"
-                                   Grid.Column="7"
-                                   Text="Filter"
-                                   Style="{StaticResource CompactLabelTextStyle}" />
-                        <Button x:Uid="VisibleFilterButton"
-                                x:Name="VisibleLogFilterButton"
-                                Grid.Column="8"
-                                Style="{StaticResource ToolbarIconButtonStyle}"
-                                Width="96"
-                                HorizontalContentAlignment="Stretch"
-                                infra:AppToolTipService.ToolTip="{Binding CurrentVisibleFilterToolTip}"
-                                AutomationProperties.Name="Select visible log filters">
-                            <Button.Content>
-                                <Grid ColumnDefinitions="*,Auto"
-                                      ColumnSpacing="4">
-                                    <TextBlock Text="{Binding CurrentVisibleFilterText}"
-                                               FontWeight="SemiBold"
-                                               TextTrimming="CharacterEllipsis"
-                                               VerticalAlignment="Center" />
-                                    <FontIcon Grid.Column="1"
-                                              FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                              FontSize="9"
-                                              Glyph="&#xE70D;" />
-                                </Grid>
-                            </Button.Content>
-                            <Button.Flyout>
-                                <Flyout x:Name="VisibleLogFilterFlyout"
-                                        Placement="BottomEdgeAlignedLeft"
-                                        Opening="VisibleLogFilterFlyout_Opening"
-                                        Closed="VisibleLogFilterFlyout_Closed">
-                                    <Flyout.FlyoutPresenterStyle>
-                                        <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource CompactFlyoutPresenterStyle}">
-                                            <Setter Property="Padding" Value="8" />
-                                        </Style>
-                                    </Flyout.FlyoutPresenterStyle>
-                                    <Border Width="248" MaxWidth="280">
-                                        <Border.Resources>
-                                            <!-- Keep the rest of the app's compact checkboxes at 14. -->
-                                            <x:Double x:Key="CompactCheckBoxSize">16</x:Double>
-                                            <x:Double x:Key="CompactCheckBoxSpacing">6</x:Double>
-                                        </Border.Resources>
-                                        <StackPanel Spacing="6">
-                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="4,0,4,0">
-                                                <TextBlock x:Uid="VisibleFilterFlyoutTitle"
-                                                           Text="Log filters" FontSize="14" FontWeight="SemiBold"
-                                                           VerticalAlignment="Center" />
-                                                <Border Grid.Column="1" Padding="8,3" CornerRadius="10"
-                                                        Background="{ThemeResource SubtleFillColorSecondaryBrush}">
-                                                    <TextBlock Text="{Binding PendingVisibleFilterSummaryText}" FontSize="11"
-                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                               AutomationProperties.LiveSetting="Polite" />
-                                                </Border>
-                                            </Grid>
-                                            <CheckBox x:Uid="VisibleFilterAllCheckBox"
-                                                      Content="All logs"
-                                                      FontWeight="SemiBold"
-                                                      Style="{StaticResource FilterFlyoutCheckBoxStyle}"
-                                                      IsChecked="{Binding AllVisibleLogFilterOption.IsChecked, Mode=TwoWay}"
-                                                      infra:AppToolTipService.ToolTip="Show all retained and incoming logs" />
-                                            <Border Height="1"
-                                                    Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="4,0,4,0">
-                                                <TextBlock x:Uid="VisibleFilterRulesLabel" Text="Rules" FontSize="11"
-                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                <TextBlock x:Uid="VisibleFilterMatchHint" Grid.Column="1" Text="Match any rule" FontSize="11"
-                                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                            </Grid>
-                                            <ScrollViewer MaxHeight="240"
-                                                          IsTabStop="False"
-                                                          HorizontalScrollMode="Disabled"
-                                                          HorizontalScrollBarVisibility="Disabled"
-                                                          VerticalScrollMode="Auto"
-                                                          VerticalScrollBarVisibility="Auto">
-                                                <ItemsControl ItemsSource="{Binding VisibleLogFilterOptions}">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <CheckBox AutomationProperties.Name="{Binding DisplayName}"
-                                                                      Content="{Binding DisplayName}"
-                                                                      ContentTemplate="{StaticResource FilterFlyoutRuleContentTemplate}"
-                                                                      Style="{StaticResource FilterFlyoutCheckBoxStyle}"
-                                                                      IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                                                                      infra:AppToolTipService.ToolTip="{Binding DisplayName}" />
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                            </ScrollViewer>
-                                            <TextBlock x:Uid="VisibleFilterHelpText"
-                                                       Text="Applies to retained and incoming logs."
-                                                       Margin="4,0"
-                                                       FontSize="11"
-                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                       TextWrapping="Wrap" />
-                                            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                                            <Grid ColumnDefinitions="*,Auto,Auto"
-                                                  ColumnSpacing="8">
-                                                <Button x:Uid="VisibleFilterCancelButton"
-                                                        Grid.Column="1"
-                                                        Content="Cancel"
-                                                        Style="{StaticResource FilterFlyoutCancelButtonStyle}"
-                                                        Click="CancelVisibleLogFilterButton_Click" />
-                                                <Button x:Uid="VisibleFilterApplyButton"
-                                                        Grid.Column="2"
-                                                        Content="Apply"
-                                                        Style="{StaticResource FilterFlyoutApplyButtonStyle}"
-                                                        IsEnabled="{Binding HasPendingVisibleLogFilterChanges}"
-                                                        Click="ApplyVisibleLogFilterButton_Click" />
-                                            </Grid>
-                                        </StackPanel>
-                                    </Border>
-                                </Flyout>
-                            </Button.Flyout>
-                        </Button>
-                    </Grid>
-                    </ScrollViewer>
-                    <Button x:Uid="StaticUi018" x:Name="LogToolbarScrollForwardButton"
-                            Grid.Column="3"
-                            Style="{StaticResource NavigationIconButtonStyle}"
-                            Visibility="Collapsed"
-                            Click="ToolbarScrollForwardButton_Click"
-                            infra:AppToolTipService.ToolTip="Scroll log controls right">
-                        <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                  FontSize="12"
-                                  UseLayoutRounding="False"
-                                  Glyph="&#xE76C;" />
-                    </Button>
-                        <Button x:Uid="TerminalDirectInputMenuButton"
-                                x:Name="TerminalDirectInputMenuButton"
-                                Grid.Column="4"
+                        <Button x:Name="CloseSearchButton" x:Uid="CloseLogSearch" Grid.Column="3"
                                 Style="{StaticResource NavigationIconButtonStyle}"
-                                Visibility="{Binding TerminalDirectInputVisibility}"
-                                AutomationProperties.Name="Console settings menu"
-                                infra:AppToolTipService.ToolTip="{Binding TerminalDirectInputMenuToolTip}">
-                            <FontIcon x:Name="TerminalDirectInputMenuIcon" FontSize="14" Glyph="&#xE756;" />
-                            <Button.Flyout>
-                                <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="TerminalDirectInputMenu_Opening" Closed="TerminalDirectInputMenu_Closed">
-                                    <RadioMenuFlyoutItem x:Uid="TerminalDirectInputOnMenuItem"
-                                                        x:Name="TerminalDirectInputOnMenuItem"
-                                                        Text="Console input" GroupName="TerminalDirectInput"
-                                                        IsEnabled="{Binding CanEnableTerminalDirectInput}"
-                                                        Click="TerminalDirectInputOn_Click" />
-                                    <RadioMenuFlyoutItem x:Uid="TerminalDirectInputOffMenuItem"
-                                                        x:Name="TerminalDirectInputOffMenuItem"
-                                                        Text="Log view" GroupName="TerminalDirectInput"
-                                                        Click="TerminalDirectInputOff_Click" />
-                                    <MenuFlyoutSeparator />
-                                    <ToggleMenuFlyoutItem x:Uid="TerminalDirectInputLocalEchoMenuItem"
-                                                         Text="Local echo"
-                                                         IsChecked="{Binding TerminalDirectInputLocalEcho, Mode=TwoWay}"
-                                                         infra:AppToolTipService.ToolTip="Show typed text immediately. Editing keys still go to the device and require shell support. Turn this off when the device echoes input." />
-                                    <MenuFlyoutSubItem x:Name="TerminalEnterMenu" Text="{Binding TerminalEnterMenuText}">
-                                        <RadioMenuFlyoutItem Text="CR" Tag="Cr" GroupName="TerminalEnter" Click="TerminalEnter_Click" />
-                                        <RadioMenuFlyoutItem Text="LF" Tag="Lf" GroupName="TerminalEnter" Click="TerminalEnter_Click" />
-                                        <RadioMenuFlyoutItem Text="CRLF" Tag="CrLf" GroupName="TerminalEnter" Click="TerminalEnter_Click" />
-                                    </MenuFlyoutSubItem>
-                                    <MenuFlyoutSubItem x:Name="TerminalBackspaceMenu" Text="{Binding TerminalBackspaceMenuText}">
-                                        <RadioMenuFlyoutItem Text="DEL (0x7F)" Tag="Del" GroupName="TerminalBackspace" Click="TerminalBackspace_Click" />
-                                        <RadioMenuFlyoutItem Text="BS (0x08)" Tag="Bs" GroupName="TerminalBackspace" Click="TerminalBackspace_Click" />
-                                    </MenuFlyoutSubItem>
-                                    <MenuFlyoutSubItem x:Name="TerminalReceiveNewlineMenu" Text="{Binding TerminalReceiveNewlineMenuText}">
-                                        <RadioMenuFlyoutItem x:Uid="TerminalReceiveNewlinePreserve" Text="Original" Tag="Preserve" GroupName="TerminalReceiveNewline" Click="TerminalReceiveNewline_Click" />
-                                        <RadioMenuFlyoutItem Text="LF → CRLF" Tag="Lf" GroupName="TerminalReceiveNewline" Click="TerminalReceiveNewline_Click" />
-                                        <RadioMenuFlyoutItem Text="CR → CRLF" Tag="Cr" GroupName="TerminalReceiveNewline" Click="TerminalReceiveNewline_Click" />
-                                        <RadioMenuFlyoutItem x:Uid="TerminalReceiveNewlineAuto" Text="Auto (CR/LF)" Tag="Auto" GroupName="TerminalReceiveNewline" Click="TerminalReceiveNewline_Click" />
-                                    </MenuFlyoutSubItem>
-                                </MenuFlyout>
-                            </Button.Flyout>
+                                Click="CloseSearch_Click" AutomationProperties.Name="Close search"
+                                infra:AppToolTipService.ToolTip="Close search (Esc)">
+                            <FontIcon Glyph="&#xE711;" FontSize="12" />
                         </Button>
                     </Grid>
                 </Border>
@@ -1231,7 +1235,7 @@
                         Background="{ThemeResource XtermSurfaceBrush}"
                         CornerRadius="4,4,0,0">
                     <WebView2 x:Name="XtermLogWebView"
-                              MinHeight="150"
+                              MinHeight="140"
                               SizeChanged="XtermLogWebView_SizeChanged" />
                 </Border>
 
@@ -1319,194 +1323,23 @@
                 </Border>
             </Grid>
 
-            <Grid x:Name="CommandsPanel" Grid.Row="2"
-                  Grid.Column="0"
-                  Margin="0,4"
-                  RowSpacing="4"
-                  RowDefinitions="Auto,Auto">
-                <Border Grid.Row="0"
-                        Style="{StaticResource CompactSurfaceBorderStyle}">
-                    <Grid ColumnDefinitions="Auto,*,Auto">
-                    <Button x:Uid="StaticUi242" x:Name="TxToolbarScrollBackButton"
-                            Grid.Column="0"
-                            Style="{StaticResource NavigationIconButtonStyle}"
-                            Visibility="Collapsed"
-                            Click="ToolbarScrollBackButton_Click"
-                            infra:AppToolTipService.ToolTip="Scroll TX controls left">
-                        <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                  FontSize="12"
-                                  UseLayoutRounding="False"
-                                  Glyph="&#xE76B;" />
-                    </Button>
-                    <ScrollViewer x:Name="TxToolbarScrollViewer"
-                                  Grid.Column="1"
-                                  HorizontalScrollMode="Enabled"
-                                  HorizontalScrollBarVisibility="Hidden"
-                                  VerticalScrollMode="Disabled"
-                                  VerticalScrollBarVisibility="Disabled"
-                                  ViewChanged="HorizontalToolbarScrollViewer_ViewChanged"
-                                  SizeChanged="HorizontalToolbarScrollViewer_SizeChanged">
-                    <Grid Width="{Binding ViewportWidth, ElementName=TxToolbarScrollViewer}"
-                          MinWidth="500"
-                          ColumnSpacing="4"
-                          ColumnDefinitions="Auto,*,Auto,82,Auto,Auto">
-                        <TextBlock Text="TX"
-                                   Style="{StaticResource CompactSectionTitleTextStyle}" />
-                        <TextBox x:Uid="LabelCommand" x:Name="CommandTextBox"
-                                 Grid.Column="1"
-                                 Text="{Binding Commands.CurrentCommandText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                 PlaceholderText="Command"
-                                 Style="{StaticResource CompactTextBoxStyle}"
-                                 AcceptsReturn="False"
-                                 MinWidth="100"
-                                 VerticalAlignment="Center"
-                                 KeyDown="CommandTextBox_KeyDown" />
-                        <TextBlock x:Uid="LabelEnding" Grid.Column="2"
-                                   Text="Ending"
-                                   Style="{StaticResource CompactLabelTextStyle}" />
-                        <ComboBox Grid.Column="3"
-                                  ItemsSource="{Binding TxLineEndingModes}"
-                                  SelectedItem="{Binding SelectedTxLineEnding, Mode=TwoWay}"
-                                  IsEnabled="{Binding IsTxLineEndingEffective}"
-                                  infra:AppToolTipService.ToolTip="{Binding TxLineEndingToolTip}"
-                                  MinWidth="78" />
-                        <Button x:Uid="CommandSendButton" Grid.Column="4"
-                                Style="{StaticResource ToolbarIconButtonStyle}"
-                                AutomationProperties.Name="Send command"
-                                infra:AppToolTipService.ToolTip="Send command"
-                                Command="{Binding SendCommand}">
-                            <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                      FontSize="14"
-                                      Glyph="&#xE724;" />
-                        </Button>
-                        <Button x:Uid="StaticUi247" Grid.Column="5"
-                                Style="{StaticResource ToolbarIconButtonStyle}"
-                                AutomationProperties.Name="Command history"
-                                infra:AppToolTipService.ToolTip="Command history">
-                            <Button.Content>
-                                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                          FontSize="14"
-                                          Glyph="&#xE81C;" />
-                            </Button.Content>
-                            <Button.Flyout>
-                                <Flyout x:Name="CommandHistoryFlyout"
-                                        Opening="CommandHistoryFlyout_Opening"
-                                        AreOpenCloseAnimationsEnabled="False"
-                                        Placement="TopEdgeAlignedRight">
-                                    <StackPanel Spacing="4" Width="340">
-                                        <TextBox x:Uid="CommandHistorySearch"
-                                                 Style="{StaticResource CompactTextBoxStyle}"
-                                                 Text="{Binding Commands.HistorySearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                 PlaceholderText="Search command history..."
-                                                 AutomationProperties.Name="Search command history" />
-                                        <Grid Height="120">
-                                            <ListView x:Name="CommandHistoryListView"
-                                                      ItemsSource="{Binding Commands.FilteredCommandHistory}"
-                                                      SelectionMode="Single"
-                                                      IsItemClickEnabled="True"
-                                                      ItemClick="CommandHistoryListView_ItemClick"
-                                                      DoubleTapped="CommandHistoryListView_DoubleTapped"
-                                                      KeyDown="CommandHistoryListView_KeyDown"
-                                                      Padding="0"
-                                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                                      ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                                      Height="120">
-                                                <ListView.ItemContainerTransitions>
-                                                    <TransitionCollection />
-                                                </ListView.ItemContainerTransitions>
-                                                <ListView.ItemContainerStyle>
-                                                    <Style TargetType="ListViewItem"
-                                                           BasedOn="{StaticResource CompactListViewItemStyle}">
-                                                        <Setter Property="Height" Value="24" />
-                                                        <Setter Property="Margin" Value="0" />
-                                                        <Setter Property="UseSystemFocusVisuals" Value="True" />
-                                                    </Style>
-                                                </ListView.ItemContainerStyle>
-                                                <ListView.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Grid ColumnDefinitions="*,58"
-                                                              ColumnSpacing="4"
-                                                              Margin="0,0,20,0"
-                                                              MinHeight="24">
-                                                            <TextBlock Text="{Binding CommandText}"
-                                                                       FontFamily="Consolas"
-                                                                       Style="{StaticResource CompactCellTextStyle}">
-                                                                <infra:AppToolTipService.ToolTip>
-                                                                    <ToolTip MaxWidth="600">
-                                                                        <TextBlock Text="{Binding CommandText}"
-                                                                                   TextWrapping="Wrap"
-                                                                                   FontFamily="Consolas" />
-                                                                    </ToolTip>
-                                                                </infra:AppToolTipService.ToolTip>
-                                                            </TextBlock>
-                                                            <TextBlock Grid.Column="1"
-                                                                       Text="{Binding LastSentTimeText}"
-                                                                       Style="{StaticResource CompactCellTextStyle}"
-                                                                       HorizontalAlignment="Right" />
-                                                        </Grid>
-                                                    </DataTemplate>
-                                                </ListView.ItemTemplate>
-                                            </ListView>
-                                            <TextBlock x:Uid="CommandHistoryNoResults"
-                                                       Visibility="{Binding Commands.HistoryEmptyVisibility}"
-                                                       Text="No matching command history."
-                                                       Style="{StaticResource CompactCellTextStyle}" />
-                                        </Grid>
-                                    </StackPanel>
-                                </Flyout>
-                            </Button.Flyout>
-                        </Button>
-                    </Grid>
-                    </ScrollViewer>
-                    <Button x:Uid="StaticUi252" x:Name="TxToolbarScrollForwardButton"
-                            Grid.Column="2"
-                            Style="{StaticResource NavigationIconButtonStyle}"
-                            Visibility="Collapsed"
-                            Click="ToolbarScrollForwardButton_Click"
-                            infra:AppToolTipService.ToolTip="Scroll TX controls right">
-                        <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                  FontSize="12"
-                                  UseLayoutRounding="False"
-                                  Glyph="&#xE76C;" />
-                    </Button>
-                    </Grid>
-                </Border>
-
-                <Border Grid.Row="1"
-                        Padding="3,2"
-                        Style="{StaticResource CompactSurfaceBorderStyle}">
-                    <Grid ColumnSpacing="4"
-                          ColumnDefinitions="Auto,Auto,Auto,*">
-                        <TextBlock x:Uid="LabelQuickCmd" Text="Quick CMD"
-                                   FontWeight="Normal"
-                                   Style="{StaticResource CompactSectionTitleTextStyle}" />
-
-                        <Button x:Uid="StaticUi254" Grid.Column="1"
-                                Content="+"
-                                Style="{StaticResource ToolbarIconButtonStyle}"
-                                Click="AddSavedCommand_Click"
-                                AutomationProperties.Name="Add quick command"
-                                infra:AppToolTipService.ToolTip="Add quick command" />
-
-                        <Border Grid.Column="2"
-                                Width="1"
-                                Margin="2,1"
-                                Background="{ThemeResource SystemControlForegroundBaseLowBrush}" />
-
-                        <Grid Grid.Column="3"
-                              ColumnDefinitions="Auto,*,Auto">
-                            <Button x:Uid="StaticUi257" x:Name="QuickToolbarScrollBackButton"
+            <Grid x:Name="CommandsPanel" Grid.Row="2" Grid.Column="0" Margin="0,2,0,4"
+                  SizeChanged="CommandsPanel_SizeChanged">
+                <Border Style="{StaticResource CompactToolbarBorderStyle}">
+                    <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto">
+                        <Grid x:Name="CommandBar" ColumnDefinitions="Auto,*,Auto">
+                            <Button x:Uid="StaticUi242" x:Name="TxToolbarScrollBackButton"
                                     Grid.Column="0"
                                     Style="{StaticResource NavigationIconButtonStyle}"
                                     Visibility="Collapsed"
                                     Click="ToolbarScrollBackButton_Click"
-                                    infra:AppToolTipService.ToolTip="Scroll quick commands left">
+                                    infra:AppToolTipService.ToolTip="Scroll TX controls left">
                                 <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                           FontSize="12"
                                           UseLayoutRounding="False"
                                           Glyph="&#xE76B;" />
                             </Button>
-                            <ScrollViewer x:Name="QuickToolbarScrollViewer"
+                            <ScrollViewer x:Name="TxToolbarScrollViewer"
                                           Grid.Column="1"
                                           HorizontalScrollMode="Enabled"
                                           HorizontalScrollBarVisibility="Hidden"
@@ -1514,44 +1347,218 @@
                                           VerticalScrollBarVisibility="Disabled"
                                           ViewChanged="HorizontalToolbarScrollViewer_ViewChanged"
                                           SizeChanged="HorizontalToolbarScrollViewer_SizeChanged">
-                                <StackPanel x:Name="QuickCommandPanel"
-                                            Orientation="Horizontal"
-                                            Spacing="4"
-                                            SizeChanged="QuickCommandPanel_SizeChanged">
-                                    <ItemsControl ItemsSource="{Binding Commands.SavedCommands}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <StackPanel Orientation="Horizontal"
-                                                            Spacing="4" />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border Background="Transparent"
-                                                        ContextRequested="SavedCommand_ContextRequested">
-                                                    <Button Content="{Binding Name}"
-                                                            Style="{StaticResource SavedCommandChipButtonStyle}"
-                                                            Command="{Binding DataContext.SendSavedCommandCommand, ElementName=Root}"
-                                                            CommandParameter="{Binding}"
-                                                            infra:AppToolTipService.ToolTip="{Binding SendToolTip}" />
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
+                            <Grid Width="{Binding ViewportWidth, ElementName=TxToolbarScrollViewer}"
+                                  MinWidth="306"
+                                  ColumnSpacing="4"
+                                  ColumnDefinitions="Auto,*,Auto,82,Auto,Auto">
+                                <TextBlock Text="TX"
+                                           Style="{StaticResource CompactSectionTitleTextStyle}" />
+                                <TextBox x:Uid="LabelCommand" x:Name="CommandTextBox"
+                                         Grid.Column="1"
+                                         Text="{Binding Commands.CurrentCommandText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         PlaceholderText="Command"
+                                         Style="{StaticResource CompactTextBoxStyle}"
+                                         AcceptsReturn="False"
+                                         MinWidth="100"
+                                         VerticalAlignment="Center"
+                                         KeyDown="CommandTextBox_KeyDown" />
+                                <TextBlock x:Uid="LabelEnding" Grid.Column="2"
+                                           Text="Ending"
+                                           Style="{StaticResource CompactLabelTextStyle}" />
+                                <ComboBox Grid.Column="3"
+                                          ItemsSource="{Binding TxLineEndingModes}"
+                                          SelectedItem="{Binding SelectedTxLineEnding, Mode=TwoWay}"
+                                          IsEnabled="{Binding IsTxLineEndingEffective}"
+                                          infra:AppToolTipService.ToolTip="{Binding TxLineEndingToolTip}"
+                                          MinWidth="78" />
+                                <Button x:Uid="CommandSendButton" Grid.Column="4"
+                                        Style="{StaticResource ToolbarIconButtonStyle}"
+                                        AutomationProperties.Name="Send command"
+                                        infra:AppToolTipService.ToolTip="Send command"
+                                        Command="{Binding SendCommand}">
+                                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                              FontSize="14"
+                                              Glyph="&#xE724;" />
+                                </Button>
+                                <Button x:Uid="StaticUi247" Grid.Column="5"
+                                        Style="{StaticResource ToolbarIconButtonStyle}"
+                                        AutomationProperties.Name="Command history"
+                                        infra:AppToolTipService.ToolTip="Command history">
+                                    <Button.Content>
+                                        <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                                  FontSize="14"
+                                                  Glyph="&#xE81C;" />
+                                    </Button.Content>
+                                    <Button.Flyout>
+                                        <Flyout x:Name="CommandHistoryFlyout"
+                                                Opening="CommandHistoryFlyout_Opening"
+                                                AreOpenCloseAnimationsEnabled="False"
+                                                Placement="TopEdgeAlignedRight">
+                                            <StackPanel Spacing="4" Width="340">
+                                                <TextBox x:Uid="CommandHistorySearch"
+                                                         Style="{StaticResource CompactTextBoxStyle}"
+                                                         Text="{Binding Commands.HistorySearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         PlaceholderText="Search command history..."
+                                                         AutomationProperties.Name="Search command history" />
+                                                <Grid Height="120">
+                                                    <ListView x:Name="CommandHistoryListView"
+                                                              ItemsSource="{Binding Commands.FilteredCommandHistory}"
+                                                              SelectionMode="Single"
+                                                              IsItemClickEnabled="True"
+                                                              ItemClick="CommandHistoryListView_ItemClick"
+                                                              DoubleTapped="CommandHistoryListView_DoubleTapped"
+                                                              KeyDown="CommandHistoryListView_KeyDown"
+                                                              Padding="0"
+                                                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                              ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                                              Height="120">
+                                                        <ListView.ItemContainerTransitions>
+                                                            <TransitionCollection />
+                                                        </ListView.ItemContainerTransitions>
+                                                        <ListView.ItemContainerStyle>
+                                                            <Style TargetType="ListViewItem"
+                                                                   BasedOn="{StaticResource CompactListViewItemStyle}">
+                                                                <Setter Property="Height" Value="24" />
+                                                                <Setter Property="Margin" Value="0" />
+                                                                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                                                            </Style>
+                                                        </ListView.ItemContainerStyle>
+                                                        <ListView.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Grid ColumnDefinitions="*,58"
+                                                                      ColumnSpacing="4"
+                                                                      Margin="0,0,20,0"
+                                                                      MinHeight="24">
+                                                                    <TextBlock Text="{Binding CommandText}"
+                                                                               FontFamily="Consolas"
+                                                                               Style="{StaticResource CompactCellTextStyle}">
+                                                                        <infra:AppToolTipService.ToolTip>
+                                                                            <ToolTip MaxWidth="600">
+                                                                                <TextBlock Text="{Binding CommandText}"
+                                                                                           TextWrapping="Wrap"
+                                                                                           FontFamily="Consolas" />
+                                                                            </ToolTip>
+                                                                        </infra:AppToolTipService.ToolTip>
+                                                                    </TextBlock>
+                                                                    <TextBlock Grid.Column="1"
+                                                                               Text="{Binding LastSentTimeText}"
+                                                                               Style="{StaticResource CompactCellTextStyle}"
+                                                                               HorizontalAlignment="Right" />
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ListView.ItemTemplate>
+                                                    </ListView>
+                                                    <TextBlock x:Uid="CommandHistoryNoResults"
+                                                               Visibility="{Binding Commands.HistoryEmptyVisibility}"
+                                                               Text="No matching command history."
+                                                               Style="{StaticResource CompactCellTextStyle}" />
+                                                </Grid>
+                                            </StackPanel>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </Grid>
                             </ScrollViewer>
-                            <Button x:Uid="StaticUi259" x:Name="QuickToolbarScrollForwardButton"
+                            <Button x:Uid="StaticUi252" x:Name="TxToolbarScrollForwardButton"
                                     Grid.Column="2"
                                     Style="{StaticResource NavigationIconButtonStyle}"
                                     Visibility="Collapsed"
                                     Click="ToolbarScrollForwardButton_Click"
-                                    infra:AppToolTipService.ToolTip="Scroll quick commands right">
+                                    infra:AppToolTipService.ToolTip="Scroll TX controls right">
                                 <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                           FontSize="12"
                                           UseLayoutRounding="False"
                                           Glyph="&#xE76C;" />
                             </Button>
                         </Grid>
+                        <Grid x:Name="QuickBar" Grid.Column="1" ColumnSpacing="4"
+                              ColumnDefinitions="Auto,Auto,Auto,*">
+                            <TextBlock x:Uid="LabelQuickCmd" Text="Quick CMD"
+                                       FontWeight="Normal"
+                                       Style="{StaticResource CompactSectionTitleTextStyle}" />
+
+                            <Button x:Uid="StaticUi254" Grid.Column="1"
+                                    Content="+"
+                                    Style="{StaticResource ToolbarIconButtonStyle}"
+                                    Click="AddSavedCommand_Click"
+                                    AutomationProperties.Name="Add quick command"
+                                    infra:AppToolTipService.ToolTip="Add quick command" />
+
+                            <Border Grid.Column="2"
+                                    Width="1"
+                                    Margin="2,1"
+                                    Background="{ThemeResource SystemControlForegroundBaseLowBrush}" />
+
+                            <Grid Grid.Column="3"
+                                  ColumnDefinitions="Auto,*,Auto">
+                                <Button x:Uid="StaticUi257" x:Name="QuickToolbarScrollBackButton"
+                                        Grid.Column="0"
+                                        Style="{StaticResource NavigationIconButtonStyle}"
+                                        Visibility="Collapsed"
+                                        Click="ToolbarScrollBackButton_Click"
+                                        infra:AppToolTipService.ToolTip="Scroll quick commands left">
+                                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                              FontSize="12"
+                                              UseLayoutRounding="False"
+                                              Glyph="&#xE76B;" />
+                                </Button>
+                                <ScrollViewer x:Name="QuickToolbarScrollViewer"
+                                              Grid.Column="1"
+                                              HorizontalScrollMode="Enabled"
+                                              HorizontalScrollBarVisibility="Hidden"
+                                              VerticalScrollMode="Disabled"
+                                              VerticalScrollBarVisibility="Disabled"
+                                              ViewChanged="HorizontalToolbarScrollViewer_ViewChanged"
+                                              SizeChanged="HorizontalToolbarScrollViewer_SizeChanged">
+                                    <StackPanel x:Name="QuickCommandPanel"
+                                                Orientation="Horizontal"
+                                                Spacing="4"
+                                                SizeChanged="QuickCommandPanel_SizeChanged">
+                                        <ItemsControl ItemsSource="{Binding Commands.SavedCommands}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal"
+                                                                Spacing="4" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="Transparent"
+                                                            ContextRequested="SavedCommand_ContextRequested">
+                                                        <Button Content="{Binding Name}"
+                                                                Style="{StaticResource SavedCommandChipButtonStyle}"
+                                                                Command="{Binding DataContext.SendSavedCommandCommand, ElementName=Root}"
+                                                                CommandParameter="{Binding}"
+                                                                infra:AppToolTipService.ToolTip="{Binding SendToolTip}" />
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </ScrollViewer>
+                                <Button x:Uid="StaticUi259" x:Name="QuickToolbarScrollForwardButton"
+                                        Grid.Column="2"
+                                        Style="{StaticResource NavigationIconButtonStyle}"
+                                        Visibility="Collapsed"
+                                        Click="ToolbarScrollForwardButton_Click"
+                                        infra:AppToolTipService.ToolTip="Scroll quick commands right">
+                                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                              FontSize="12"
+                                              UseLayoutRounding="False"
+                                              Glyph="&#xE76C;" />
+                                </Button>
+                            </Grid>
+                        </Grid>
+                        <StackPanel x:Name="InspectorActions" Grid.Column="2" Orientation="Horizontal">
+                            <Border Style="{StaticResource CompactToolbarDividerStyle}" />
+                            <Button x:Name="ToggleInspectorButton" Click="ToggleInspector_Click"
+                                    Style="{StaticResource ToolbarIconButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <TextBlock x:Name="InspectorActionLabel" />
+                                    <FontIcon x:Name="InspectorActionIcon" FontSize="11" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
                     </Grid>
                 </Border>
             </Grid>
@@ -1679,19 +1686,20 @@
                         <Grid Style="{StaticResource InspectorTabGridStyle}" RowDefinitions="Auto,*"
                               DataContext="{Binding EventStatistics}">
                             <Border Style="{StaticResource InspectorTabHeaderBorderStyle}">
-                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" RowDefinitions="Auto,Auto" RowSpacing="3">
-                                    <TextBlock Text="{Binding Summary}" Style="{StaticResource InspectorSectionHeaderTextStyle}"
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" RowDefinitions="Auto,Auto"
+                                      SizeChanged="EventSummary_SizeChanged">
+                                    <TextBlock Text="{Binding Summary}" MaxWidth="140" Style="{StaticResource InspectorSectionHeaderTextStyle}"
                                                infra:AppToolTipService.ToolTip="{Binding Summary}" />
-                                    <ComboBox Grid.Column="1" x:Uid="EventStatsSort" AutomationProperties.Name="Sort event statistics"
+                                    <ComboBox Grid.Column="2" x:Uid="EventStatsSort" AutomationProperties.Name="Sort event statistics"
                                               SelectedIndex="{Binding SortIndex, Mode=TwoWay}"
                                               Style="{StaticResource CompactComboBoxStyle}">
                                         <ComboBoxItem x:Uid="EventStatsByCount" Content="Most frequent" />
                                         <ComboBoxItem x:Uid="EventStatsByLatest" Content="Most recent" />
                                     </ComboBox>
-                                    <Button Grid.Column="2" x:Uid="EventStatsReset" Content="Reset statistics"
+                                    <Button Grid.Column="3" x:Uid="EventStatsReset" Content="Reset statistics"
                                             infra:AppToolTipService.ToolTip="Clear event statistics for all ports. Keep the connection, logs and rules."
                                             Command="{Binding ResetCommand}" Style="{StaticResource RuleActionButtonStyle}" />
-                                    <TextBlock Grid.Row="1" Grid.ColumnSpan="3" x:Uid="EventStatsStatus"
+                                    <TextBlock x:Name="EventSummaryStatus" Grid.Column="1" VerticalAlignment="Center" x:Uid="EventStatsStatus"
                                                Text="{Binding Status}" Style="{StaticResource FormHintTextStyle}"
                                                infra:AppToolTipService.ToolTip="Disconnecting keeps your counts. Intervals exclude reconnect and input gaps. Pausing or clearing the view keeps collection running." />
                                 </Grid>

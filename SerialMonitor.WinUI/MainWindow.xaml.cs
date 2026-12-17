@@ -228,6 +228,7 @@ public sealed partial class MainWindow : UserControl
     internal void SetTabVisibility(bool active)
     {
         _backgroundTab = !active;
+        UpdateEventStatisticsVisibility();
         if (!active) InterruptInspectorInteraction();
         Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         UpdateWindowMinimizedState(IsAppWindowCurrentlyMinimized());
@@ -528,7 +529,7 @@ public sealed partial class MainWindow : UserControl
         UpdateSequenceStateVisuals();
         UpdateFileLoggingActionColor();
         ApplyInspectorLayout();
-        UpdateToolbarScrollButtons(ConnectionToolbarScrollViewer);
+        ArrangeToolbar();
         UpdateToolbarScrollButtons(LogToolbarScrollViewer);
         UpdateToolbarScrollButtons(TxToolbarScrollViewer);
         UpdateToolbarScrollButtons(QuickToolbarScrollViewer);
@@ -538,6 +539,7 @@ public sealed partial class MainWindow : UserControl
     {
         ApplyTitleBarTheme();
         UpdateConnectionStateColor();
+        UpdateFileLoggingActionColor();
         ApplyXtermDefaultBackgroundColor();
         _ = SyncXtermColorSchemeAsync();
         UpdateSequenceStateVisuals();
@@ -2242,9 +2244,10 @@ public sealed partial class MainWindow : UserControl
             _ = SyncXtermCommandShortcutsAsync();
         }
         if (args.PropertyName == nameof(MainViewModel.ConnectionStateText))
-        {
             UpdateConnectionStateColor();
-        }
+        if (args.PropertyName is nameof(MainViewModel.ConnectionStateText) or nameof(MainViewModel.IsHexRxViewSelected)
+            or nameof(MainViewModel.CanConnect))
+            ArrangeToolbar();
         if (args.PropertyName == nameof(MainViewModel.SelectedAppTheme))
         {
             ApplySelectedTheme();
@@ -2476,14 +2479,14 @@ public sealed partial class MainWindow : UserControl
         var brushKey = _viewModel.FileLoggingEnabled
             ? "ErrorTextBrush"
             : "LoggingStartActionBrush";
-        if (Root.Resources.TryGetValue(brushKey, out var resource) ||
-            Application.Current.Resources.TryGetValue(brushKey, out resource))
+        var resources = Application.Current.Resources;
+        var theme = _themeSettings.HighContrast ? "HighContrast" : Root.ActualTheme.ToString();
+        if (resources.ThemeDictionaries.TryGetValue(theme, out var dictionary) && dictionary is ResourceDictionary themed)
+            resources = themed;
+        if (resources.TryGetValue(brushKey, out var resource) && resource is Brush brush)
         {
-            if (resource is Brush brush)
-            {
-                FileLoggingToggleTextBlock.Foreground = brush;
-                FileLoggingSettingsToggleTextBlock.Foreground = brush;
-            }
+            FileLoggingToggleTextBlock.Foreground = brush;
+            FileLoggingSettingsToggleTextBlock.Foreground = brush;
         }
     }
 
@@ -4069,7 +4072,7 @@ public sealed partial class MainWindow : UserControl
     private void UpdateEventStatisticsVisibility()
     {
         if (_viewModel is null || IsClosingOrClosed) return;
-        var visible = !_isInspectorCollapsed && ReferenceEquals(InspectorTabView.SelectedItem, EventsTabViewItem);
+        var visible = !_backgroundTab && !_isInspectorCollapsed && ReferenceEquals(InspectorTabView.SelectedItem, EventsTabViewItem);
         if (_viewModel.EventStatistics.IsVisible == visible) return;
         _viewModel.EventStatistics.IsVisible = visible;
         if (visible) _viewModel.RefreshEventStatistics();
@@ -4263,14 +4266,6 @@ public sealed partial class MainWindow : UserControl
             return;
         }
 
-        if (AppShortcuts.Matches(AppShortcutAction.SearchCancel, args.Key))
-        {
-            args.Handled = true;
-            _viewModel.RecordSearchEscapeShortcut("search box");
-            XtermLogWebView.Focus(FocusState.Programmatic);
-            return;
-        }
-
         var previousHistory = AppShortcuts.Matches(AppShortcutAction.HistoryPrevious, args.Key);
         if (previousHistory || AppShortcuts.Matches(AppShortcutAction.HistoryNext, args.Key))
         {
@@ -4313,9 +4308,11 @@ public sealed partial class MainWindow : UserControl
                 FocusSearchBox(source);
                 break;
             case "previous":
+                ShowLogSearch();
                 _ = _viewModel.FindPreviousFromShortcutAsync(source);
                 break;
             case "next":
+                ShowLogSearch();
                 _ = _viewModel.FindNextFromShortcutAsync(source);
                 break;
             default:
@@ -4333,6 +4330,7 @@ public sealed partial class MainWindow : UserControl
         }
 
         args.Handled = true;
+        ShowLogSearch();
         if (previous)
         {
             _ = _viewModel.FindPreviousFromShortcutAsync(source);
@@ -4343,11 +4341,20 @@ public sealed partial class MainWindow : UserControl
         return true;
     }
 
-    private void FocusSearchBox(string source)
+    internal void FocusSearchBox(string source)
     {
-        SearchTextBox.Focus(FocusState.Programmatic);
-        SearchTextBox.SelectAll();
-        _viewModel.RecordSearchFocusShortcut(source);
+        ShowLogSearch();
+        // The first reveal needs a layout pass before WinUI can focus the text box.
+        // Let the invoking button finish handling the click first.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (IsClosingOrClosed || _backgroundTab || SearchBar.Visibility != Visibility.Visible) return;
+            SearchBar.UpdateLayout();
+            LogToolbarScrollViewer.ChangeView(0, null, null, true);
+            if (!SearchTextBox.Focus(FocusState.Programmatic)) return;
+            SearchTextBox.SelectAll();
+            _viewModel.RecordSearchFocusShortcut(source);
+        });
     }
 
     private async void SaveLogHistory_Click(object sender, RoutedEventArgs args)

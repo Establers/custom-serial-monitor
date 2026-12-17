@@ -554,6 +554,14 @@
       () => window.chrome?.webview?.postMessage({ type: 'xtermBackgroundError' }));
     window.serialMonitorSetBackground = settings => terminalBackground.set(settings);
 
+    // WebView may keep a page alive for navigation. Hidden tabs and cached pages
+    // still need their search, resize and scrollback subscriptions when restored.
+    function disposeOnPageExit(component) {
+      window.addEventListener('pagehide', event => {
+        if (!event.persisted) component.dispose();
+      });
+    }
+
     let directInputSessionId = 0;
     let directInputLocalEcho = true;
     let directInputLocked = false;
@@ -562,7 +570,7 @@
     const directInputEcho = new SerialMonitorLocalEcho(terminal);
     const directSearch = new SerialMonitorDirectSearch(terminal, selectPayloadSearchMatch,
       message => window.chrome?.webview?.postMessage(message));
-    window.addEventListener('unload', () => directSearch.dispose());
+    disposeOnPageExit(directSearch);
     window.serialMonitorCaptureDirectSearch = sessionId => {
       try { return directSearch.capture(sessionId); }
       catch (error) { return { ok: false, error: String(error) }; }
@@ -640,7 +648,7 @@
     } catch (error) {
       reportCompactScrollbackError(error);
     }
-    window.addEventListener('unload', () => compactScrollback.dispose());
+    disposeOnPageExit(compactScrollback);
 
     const applyBundledTerminalFont = async () => {
       try {
@@ -2412,7 +2420,7 @@
       console.error('Rule line highlighting failed', error);
       window.chrome?.webview?.postMessage({ type: 'navigationError', error: `Rule line highlighting failed: ${error}` });
     });
-    window.addEventListener('unload', () => lineHighlighting.dispose());
+    disposeOnPageExit(lineHighlighting);
     navigationEngine = SerialMonitorLogNavigation.create({
       count: () => parsedLogLineIdCount - navigationRows.sourceStart(),
       at: index => navigationRawSource.at(index + navigationRows.sourceStart()),
@@ -2500,7 +2508,7 @@
       };
     };
     terminal.onScroll(clearNavigationHighlight);
-    window.addEventListener('unload', () => navigationRows.dispose());
+    disposeOnPageExit(navigationRows);
 
     window.addEventListener('resize', queueFit);
     requestAnimationFrame(queueFit);

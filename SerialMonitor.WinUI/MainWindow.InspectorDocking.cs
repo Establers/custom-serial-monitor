@@ -59,6 +59,7 @@ public sealed partial class MainWindow
         InspectorPanel.Visibility = _isInspectorCollapsed ? Visibility.Collapsed : Visibility.Visible;
         InspectorTabView.Visibility = InspectorPanel.Visibility;
         UpdateEventStatisticsVisibility();
+        UpdateInspectorAction();
         InspectorPanel.MinHeight = 0;
         ContentLogRow.Height = new GridLength(1, GridUnitType.Star);
         ContentResizeHandleRow.Height = new GridLength(bottom ? InspectorDockLayout.SplitterSize : 0);

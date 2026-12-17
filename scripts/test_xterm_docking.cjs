@@ -72,6 +72,19 @@ const { chromium } = require('playwright');
     assert.equal(result.last, 'packet 30090 한글');
     assert.equal(result.queue.queueLength, 0);
     assert.equal(result.queue.writing, false);
+    const cleanup = await page.evaluate(() => {
+      const disposed = [];
+      for (const [name, component] of Object.entries({ directSearch, compactScrollback, lineHighlighting, navigationRows })) {
+        const dispose = component.dispose.bind(component);
+        component.dispose = () => { disposed.push(name); dispose(); };
+      }
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      const cached = disposed.slice();
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+      return { cached, disposed };
+    });
+    assert.deepEqual(cleanup.cached, [], 'A cached terminal keeps its subscriptions');
+    assert.deepEqual(cleanup.disposed.sort(), ['compactScrollback', 'directSearch', 'lineHighlighting', 'navigationRows']);
     assert.deepEqual(errors, []);
     console.log(JSON.stringify(result, null, 2));
   } finally { await browser.close(); }
