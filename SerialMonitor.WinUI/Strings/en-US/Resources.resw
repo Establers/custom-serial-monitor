@@ -2282,4 +2282,5 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpCancelled" xml:space="preserve"><value>Cancelled</value></data>
   <data name="SftpOverwritePrompt" xml:space="preserve"><value>Replace the existing file?</value></data>
   <data name="SftpOverwrite" xml:space="preserve"><value>Replace</value></data>
+  <data name="SftpFileOnly" xml:space="preserve"><value>Drop local files only.</value></data>
 </root>

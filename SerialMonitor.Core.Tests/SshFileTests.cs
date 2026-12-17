@@ -27,6 +27,28 @@ public sealed partial class SshSessionTests
         Assert.Throws<ArgumentException>(() => SftpService.Child("/boot", ".."));
     }
 
+    [Fact]
+    public void DragCopiesAreIsolatedAndNeverCleanUpNeighboringUserFiles()
+    {
+        var root = _root.FullName;
+        Assert.Throws<ArgumentException>(() => new DragDownload(root, "../unsafe"));
+        var first = new DragDownload(root, "config.json");
+        File.WriteAllText(first.FilePath, "one");
+        var second = new DragDownload(root, "config.json");
+        File.WriteAllText(second.FilePath, "two");
+        var unrelated = _root.CreateSubdirectory("drop-user");
+        File.WriteAllText(Path.Combine(unrelated.FullName, "keep"), "keep");
+        unrelated.LastWriteTimeUtc = DateTime.UtcNow.AddDays(-2);
+        Directory.SetLastWriteTimeUtc(first.Folder, DateTime.UtcNow.AddDays(-2));
+        var third = new DragDownload(root, "config.json");
+        Assert.False(Directory.Exists(first.Folder));
+        Assert.Equal("two", File.ReadAllText(second.FilePath));
+        Assert.True(Directory.Exists(unrelated.FullName));
+        second.Release();
+        third.Release();
+        Assert.False(File.Exists(second.FilePath));
+    }
+
     private static Task<bool> Overwrite(string _) => Task.FromResult(true);
     private static Task<bool> SkipFile(string _) => Task.FromResult(false);
     private static void Ignore(TransferProgress _) { }

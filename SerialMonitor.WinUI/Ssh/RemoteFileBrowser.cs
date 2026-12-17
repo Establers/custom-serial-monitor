@@ -88,6 +88,7 @@ internal sealed partial class RemoteFileBrowser
             if (!Busy && EntryAt(e.OriginalSource) is { Directory: true } directory) _ = Navigate(directory.Path);
         };
         _list.RightTapped += Context;
+        EnableDrag();
         _upload.Click += async (_, _) =>
         {
             try
