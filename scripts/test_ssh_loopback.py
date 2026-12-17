@@ -1,0 +1,66 @@
+"""Run opt-in transport tests against an ephemeral SSH server. Requires asyncssh and bcrypt."""
+import asyncio
+import os
+from pathlib import Path
+import secrets
+import tempfile
+
+import asyncssh
+
+
+async def main():
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        password = secrets.token_hex()
+        user_key = asyncssh.generate_private_key('ssh-ed25519')
+        host_key = asyncssh.generate_private_key('ssh-ed25519')
+        key_path = root / 'test_key'
+        user_key.write_private_key(key_path, passphrase=password)
+        files = root / 'files'
+        files.mkdir()
+        (files / 'logs').mkdir()
+
+        class Server(asyncssh.SSHServer):
+            def password_auth_supported(self):
+                return True
+
+            def public_key_auth_supported(self):
+                return True
+
+            def validate_password(self, username, value):
+                return username == 'test' and value == password
+
+            def validate_public_key(self, username, key):
+                return username == 'test' and key == user_key.convert_to_public()
+
+        async def echo(process):
+            # Never execute commands from a test client.
+            process.stdout.write(f'{process.term_type} {process.term_size[:2]}\n'.encode())
+            while True:
+                try:
+                    data = await process.stdin.read(32768)
+                except asyncssh.TerminalSizeChanged as change:
+                    process.stdout.write(f'resize {change.width} {change.height}\n'.encode())
+                    continue
+                if not data or data == b'exit\r':
+                    break
+                process.stdout.write(data)
+            process.exit(0)
+
+        async with await asyncssh.create_server(
+            Server, '127.0.0.1', 0, server_host_keys=[host_key],
+            encoding=None, line_editor=False, process_factory=echo,
+            sftp_factory=lambda channel: asyncssh.SFTPServer(channel, chroot=str(files))
+        ) as listener:
+            env = dict(os.environ, SM_TEST_SSH_PORT=str(listener.get_port()),
+                       SM_TEST_SSH_PASSWORD=password, SM_TEST_SSH_KEY=str(key_path),
+                       SM_TEST_SSH_PIN=host_key.get_fingerprint())
+            test = await asyncio.create_subprocess_exec(
+                'dotnet', 'test', 'SerialMonitor.Core.Tests', '-c', 'Release',
+                '--filter', 'FullyQualifiedName~Ssh', env=env,
+                cwd=Path(__file__).resolve().parents[1])
+            return await test.wait()
+
+
+if __name__ == '__main__':
+    raise SystemExit(asyncio.run(main()))

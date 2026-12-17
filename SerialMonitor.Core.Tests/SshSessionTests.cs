@@ -1,0 +1,108 @@
+using System.Text;
+using System.Text.Json;
+using SerialMonitor.Ssh;
+
+namespace SerialMonitor.Core.Tests;
+
+public sealed partial class SshSessionTests : IDisposable
+{
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory();
+    private SshProfileStore Store => new(_root.FullName);
+    private static readonly SshProfile Board = new("board", "board.local", 22, "root", null);
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+    private static Task<bool> Accept(HostKeyPrompt _, CancellationToken token) => Task.FromResult(true);
+    private static Task<bool> Deny(HostKeyPrompt _, CancellationToken token) => Task.FromResult(false);
+    public void Dispose() => _root.Delete(true);
+
+    [Fact]
+    public async Task FavoritesContainOnlyConnectionMetadata()
+    {
+        await Store.SaveFavoriteAsync(Board, Token);
+        var data = await File.ReadAllTextAsync(_root.GetFiles("*.json", SearchOption.AllDirectories).Single().FullName, Token);
+        Assert.Equal(["Name", "Host", "Port", "User", "PrivateKeyPath"],
+            JsonDocument.Parse(data).RootElement.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(Board, Assert.Single(await Store.FavoritesAsync(Token)));
+        Store.RemoveFavorite(Board);
+        Assert.Empty(await Store.FavoritesAsync(Token));
+        Assert.True((Board with { Host = "::1" }).IsValid());
+        Assert.False((Board with { Host = "root@board" }).IsValid());
+        Assert.False((Board with { User = "root\r" }).IsValid());
+        Assert.False((Board with { Port = 65536 }).IsValid());
+        Assert.False((Board with { PrivateKeyPath = "../key" }).IsValid());
+    }
+
+    [Fact]
+    public async Task TrustIsPerHostAndPortAndStaleDecisionsCannotReplacePins()
+    {
+        Assert.False(await Store.VerifyAsync(Board, "one", Deny, Token));
+        Assert.False(await Store.VerifyAsync(Board, "one", async (prompt, token) =>
+        {
+            Assert.Null(prompt.Previous);
+            Assert.True(await Store.VerifyAsync(Board, "two", Accept, token));
+            return true;
+        }, Token));
+        Assert.True(await Store.VerifyAsync(Board with { Host = "BOARD.local", User = "alice" }, "two", Deny, Token));
+        Assert.False(await Store.VerifyAsync(Board with { Port = 23 }, "two", Deny, Token));
+        Assert.False(await Store.VerifyAsync(Board, "changed", Deny, Token));
+        Assert.True(await Store.VerifyAsync(Board, "changed", (prompt, token) =>
+        {
+            Assert.Equal("two", prompt.Previous);
+            return Task.FromResult(true);
+        }, Token));
+        Assert.False(await Store.VerifyAsync(Board, "two", Deny, Token));
+    }
+
+    public static bool Loopback => Environment.GetEnvironmentVariable("SM_TEST_SSH_PORT") is not null;
+    private static string Setting(string name) => Environment.GetEnvironmentVariable("SM_TEST_SSH_" + name)!;
+    private static SshProfile Target => new("test", "127.0.0.1", int.Parse(Setting("PORT")), "test", null);
+    private const string Skip = "Run scripts/test_ssh_loopback.py to provide an isolated SSH server.";
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task LoopbackRejectsChangedKeyAndWrongPassword()
+    {
+        Assert.True(await Store.VerifyAsync(Target, "previous", Accept, Token));
+        HostKeyPrompt? seen = null;
+        await Assert.ThrowsAnyAsync<Exception>(() => SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store,
+            (prompt, _) => { seen = prompt; return Task.FromResult(false); }, 80, 24, Token));
+        Assert.Equal("previous", seen?.Previous);
+        Assert.Equal("ssh-ed25519 " + Setting("PIN"), seen!.Fingerprint);
+        await Assert.ThrowsAnyAsync<Exception>(() => SshSession.ConnectAsync(Target, "wrong", Store, Accept, 80, 24, Token));
+        using var session = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Deny, 80, 24, Token);
+        Assert.False(session.TrySend(new string('a', 65537)));
+    }
+
+    [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LoopbackInteractiveShell(bool useKey)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        stop.CancelAfter(TimeSpan.FromSeconds(15));
+        var profile = Target with { PrivateKeyPath = useKey ? Setting("KEY") : null };
+        using var session = await SshSession.ConnectAsync(profile, Setting("PASSWORD"), Store, Accept, 100, 32, stop.Token);
+        using var received = new MemoryStream();
+        var stage = 0;
+        await session.RunAsync((bytes, token) =>
+        {
+            received.Write(bytes.Span);
+            var text = Encoding.UTF8.GetString(received.ToArray());
+            if (stage == 0 && text.Contains("xterm-256color (100, 32)"))
+            {
+                stage++;
+                session.Resize(93, 22);
+            }
+            if (stage == 1 && text.Contains("resize 93 22"))
+            {
+                stage++;
+                Assert.True(session.TrySend("상태\u001b[A\r"));
+            }
+            if (stage == 2 && text.Contains("상태\u001b[A\r"))
+            {
+                stage++;
+                Assert.True(session.TrySend("exit\r"));
+            }
+            return Task.CompletedTask;
+        }, stop.Token);
+        Assert.Equal(3, stage);
+    }
+}

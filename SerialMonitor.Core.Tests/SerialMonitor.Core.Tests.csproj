@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SerialMonitor.Core\SerialMonitor.Core.csproj" />
+    <ProjectReference Include="..\SerialMonitor.Ssh\SerialMonitor.Ssh.csproj" />
     <ProjectReference Include="..\SerialMonitor.Cli\SerialMonitor.Cli.csproj" />
     <ProjectReference Include="..\SerialMonitor.TestProcessProbe\SerialMonitor.TestProcessProbe.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>

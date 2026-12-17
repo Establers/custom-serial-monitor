@@ -1,0 +1,161 @@
+using System.Text;
+using System.Threading.Channels;
+using Renci.SshNet;
+using Renci.SshNet.Common;
+
+namespace SerialMonitor.Ssh;
+
+public sealed partial class SshSession : IDisposable
+{
+    private readonly SshClient _client;
+    private readonly ShellStream _shell;
+    private readonly SshProfile _profile;
+    private readonly string _fingerprint;
+    private readonly PrivateKeyFile? _key;
+    private readonly AuthenticationMethod _auth;
+    private readonly Channel<(string? Text, uint Columns, uint Rows)> _input = Channel.CreateBounded<(string?, uint, uint)>(128);
+    private readonly Channel<bool> _available = Channel.CreateBounded<bool>(1);
+    private readonly ManualResetEventSlim _drained = new(true);
+    private volatile bool _stopping;
+
+    private SshSession(SshClient client, ShellStream shell, SshProfile profile, string fingerprint,
+        PrivateKeyFile? key, AuthenticationMethod auth)
+    {
+        (_client, _shell, _profile, _fingerprint, _key, _auth) = (client, shell, profile, fingerprint, key, auth);
+        shell.DataReceived += OnData;
+        shell.Closed += (_, _) => _available.Writer.TryComplete();
+        client.ErrorOccurred += (_, e) => _available.Writer.TryComplete(e.Exception);
+        _available.Writer.TryWrite(true); // Include bytes received while requesting the PTY.
+    }
+
+    private static ConnectionInfo Connection(SshProfile profile, AuthenticationMethod auth) =>
+        new(profile.Host, profile.Port, profile.User, auth) { Timeout = TimeSpan.FromSeconds(15) };
+
+    private static string Fingerprint(HostKeyEventArgs key) => $"{key.HostKeyName} SHA256:{key.FingerPrintSHA256}";
+
+    public static async Task<SshSession> ConnectAsync(SshProfile profile, string secret, SshProfileStore store,
+        Func<HostKeyPrompt, CancellationToken, Task<bool>> confirm, int columns, int rows, CancellationToken token)
+    {
+        if (!profile.IsValid()) throw new ArgumentException(nameof(profile));
+        token.ThrowIfCancellationRequested();
+        var key = profile.PrivateKeyPath is { } path ? new PrivateKeyFile(path, secret) : null;
+        AuthenticationMethod auth = key is null ? new PasswordAuthenticationMethod(profile.User, secret)
+            : new PrivateKeyAuthenticationMethod(profile.User, key);
+        try
+        {
+            var pin = await store.PinAsync(profile, token).ConfigureAwait(false);
+            for (var attempt = 0; ; attempt++)
+            {
+                var client = new SshClient(Connection(profile, auth)) { KeepAliveInterval = TimeSpan.FromSeconds(15) };
+                string? rejected = null;
+                client.HostKeyReceived += (_, args) =>
+                {
+                    args.CanTrust = false;
+                    var offered = Fingerprint(args);
+                    if (offered == pin) args.CanTrust = true;
+                    else rejected = offered;
+                };
+                try
+                {
+                    await client.ConnectAsync(token).ConfigureAwait(false);
+                    token.ThrowIfCancellationRequested();
+                    var shell = client.CreateShellStream("xterm-256color", Columns(columns), Rows(rows), 0, 0, 32768);
+                    return new(client, shell, profile, pin!, key, auth);
+                }
+                catch
+                {
+                    client.Dispose();
+                    token.ThrowIfCancellationRequested();
+                    // Reject before authentication. Prompt off the protocol thread, then
+                    // reconnect once with the exact key that the user has verified.
+                    if (attempt != 0 || rejected is null ||
+                        !await store.VerifyAsync(profile, rejected, confirm, token).ConfigureAwait(false)) throw;
+                    pin = rejected;
+                }
+            }
+        }
+        catch
+        {
+            auth.Dispose();
+            key?.Dispose();
+            throw;
+        }
+    }
+
+    private static uint Columns(int value) => (uint)Math.Clamp(value, 2, 1000);
+    private static uint Rows(int value) => (uint)Math.Clamp(value, 1, 500);
+    public bool Resize(int columns, int rows) => _input.Writer.TryWrite((null, Columns(columns), Rows(rows)));
+    public bool TrySend(string data) => data.Length <= 65536 && _input.Writer.TryWrite((data, 0, 0));
+
+    // ShellStream keeps its own growable buffer. Apply backpressure to this
+    // connection's receive thread only, never to the UI, SFTP, or serial RX.
+    private void OnData(object? sender, ShellDataEventArgs e)
+    {
+        _available.Writer.TryWrite(true);
+        while (!_stopping && _shell.Length >= 512 * 1024)
+        {
+            _drained.Reset();
+            if (!_stopping && _shell.Length >= 512 * 1024) _drained.Wait();
+        }
+    }
+
+    private void Stop()
+    {
+        _stopping = true;
+        _drained.Set();
+        _input.Writer.TryComplete();
+    }
+
+    public async Task RunAsync(Func<ReadOnlyMemory<byte>, CancellationToken, Task> render, CancellationToken token)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var registration = stop.Token.Register(Stop);
+        var receive = ReceiveAsync(render, stop.Token);
+        var send = SendAsync(stop.Token);
+        var completed = await Task.WhenAny(receive, send).ConfigureAwait(false);
+        stop.Cancel();
+        try { await Task.WhenAll(receive, send).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested && completed.IsCompletedSuccessfully) { }
+    }
+
+    private async Task ReceiveAsync(Func<ReadOnlyMemory<byte>, CancellationToken, Task> render, CancellationToken token)
+    {
+        var buffer = new byte[32768];
+        while (true)
+        {
+            while (_shell.DataAvailable)
+            {
+                token.ThrowIfCancellationRequested();
+                var count = _shell.Read(buffer, 0, buffer.Length);
+                _drained.Set();
+                await render(buffer.AsMemory(0, count), token).ConfigureAwait(false);
+            }
+            if (!_shell.CanWrite || !await _available.Reader.WaitToReadAsync(token).ConfigureAwait(false)) return;
+            _available.Reader.TryRead(out _);
+        }
+    }
+
+    private async Task SendAsync(CancellationToken token)
+    {
+        await foreach (var input in _input.Reader.ReadAllAsync(token).ConfigureAwait(false))
+        {
+            token.ThrowIfCancellationRequested();
+            if (input.Text is null) _shell.ChangeWindowSize(input.Columns, input.Rows, 0, 0);
+            else
+            {
+                await _shell.WriteAsync(Encoding.UTF8.GetBytes(input.Text), token).ConfigureAwait(false);
+                _shell.Flush();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        _shell.DataReceived -= OnData;
+        _shell.Dispose();
+        _client.Dispose();
+        _auth.Dispose();
+        _key?.Dispose();
+    }
+}
