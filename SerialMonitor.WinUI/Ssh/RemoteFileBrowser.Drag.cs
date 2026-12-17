@@ -34,7 +34,7 @@ internal sealed partial class RemoteFileBrowser
         };
     }
 
-    private bool CanUpload(DataPackageView data) => !Busy && !_closed && _folder is not null &&
+    private bool CanUpload(DataPackageView data) => !Busy && !_closed && ShowingCurrentPath &&
         data.Contains(StandardDataFormats.StorageItems) &&
         (!data.Properties.ContainsKey(DragSource) || !Equals(data.Properties[DragSource], _dragId));
 
@@ -48,7 +48,7 @@ internal sealed partial class RemoteFileBrowser
         try
         {
             var items = await args.DataView.GetStorageItemsAsync();
-            if (Busy || _closed || !ReferenceEquals(folder, _folder)) return;
+            if (Busy || _closed || !ShowingCurrentPath || !ReferenceEquals(folder, _folder)) return;
             if (items.Count == 0 || items.Any(i => i is not StorageFile || string.IsNullOrEmpty(i.Path)))
             {
                 Message(UiText.Get("SftpFileOnly", "Drop local files only."));

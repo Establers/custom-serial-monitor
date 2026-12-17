@@ -38,6 +38,7 @@ internal sealed partial class RemoteFileBrowser
     private Task _work = Task.CompletedTask;
     private bool _closed;
     private bool Busy => _operation is not null;
+    private bool ShowingCurrentPath => _folder is not null && _path.Text == _folder.Path;
     internal bool Transferring { get; private set; }
     internal Border Panel { get; } = new() { Width = 334, Style = Style("CompactToolbarBorderStyle") };
     internal Border Footer { get; } = new() { Style = Style("CompactToolbarBorderStyle"), Visibility = Visibility.Collapsed };
@@ -76,6 +77,7 @@ internal sealed partial class RemoteFileBrowser
         _back.Click += (_, _) => { if (_history.Count > 0) _ = Navigate(_history[^1], back: true); };
         _up.Click += (_, _) => { if (_folder is not null) _ = Navigate(_folder.Path.TrimEnd('/') + "/.."); };
         _refresh.Click += (_, _) => _ = Navigate(_path.Text.Length > 0 ? _path.Text : _folder?.Path);
+        _path.TextChanged += (_, _) => UpdateButtons();
         _path.KeyDown += (_, e) =>
         {
             if (!AppShortcuts.Matches(AppShortcutAction.EditorConfirm, e.Key)) return;
@@ -145,8 +147,11 @@ internal sealed partial class RemoteFileBrowser
         _back.IsEnabled = !Busy && _history.Count > 0;
         _up.IsEnabled = !Busy && _folder is { Path: not "/" };
         _refresh.IsEnabled = _path.IsEnabled = !Busy;
-        _upload.IsEnabled = !Busy && _folder is not null;
-        _download.IsEnabled = !Busy && Selected is { File: true };
+        // A typed path is only a draft until navigation succeeds. Never act
+        // on the previous directory while the address bar shows another one.
+        _list.IsEnabled = ShowingCurrentPath;
+        _upload.IsEnabled = !Busy && ShowingCurrentPath;
+        _download.IsEnabled = !Busy && ShowingCurrentPath && Selected is { File: true };
         _cancel.Content = Busy ? UiText.Get("DialogCancel", "Cancel") : "×";
         _progress.Visibility = _speed.Visibility = Transferring ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -246,11 +251,13 @@ internal sealed partial class RemoteFileBrowser
             if (_files?.Connected != true)
             {
                 var previous = _files;
+                _files = null;
                 _files = await Task.Run(async () =>
                 {
                     previous?.Dispose();
+                    token.ThrowIfCancellationRequested();
                     return await _session.OpenFilesAsync(token);
-                }, token);
+                });
             }
             token.ThrowIfCancellationRequested();
             await work(token);
