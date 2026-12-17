@@ -124,9 +124,9 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         }
 
         Interlocked.Decrement(ref _pendingInputChunkCount);
+        ResetStream();
         Interlocked.Increment(ref _droppedInputChunkCount);
         Interlocked.Add(ref _droppedInputByteCount, snapshot.Length);
-        ResetStream();
         return false;
     }
 
@@ -446,8 +446,9 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         }
         else
         {
-            Interlocked.Increment(ref _droppedOutputLineCount);
+            // A producer that observes the drop must enqueue against the new stream.
             ResetStream();
+            Interlocked.Increment(ref _droppedOutputLineCount);
         }
     }
 
