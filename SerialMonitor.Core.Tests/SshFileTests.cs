@@ -53,6 +53,44 @@ public sealed partial class SshSessionTests
     private static Task<bool> SkipFile(string _) => Task.FromResult(false);
     private static void Ignore(TransferProgress _) { }
 
+    [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task LoopbackRejectsAnEditedDownloadSource(bool preserveTime, bool replace)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        using var sftp = await ssh.OpenFilesAsync(token);
+        var name = Guid.NewGuid().ToString("N") + ".bin";
+        var source = Path.Combine(Setting("ROOT"), "files", name);
+        var originalTime = DateTime.UtcNow.AddHours(-1);
+        var bytes = new byte[2 * 1024 * 1024];
+        await File.WriteAllBytesAsync(source, bytes, token);
+        File.SetLastWriteTimeUtc(source, originalTime);
+        var entry = Assert.Single((await sftp.ListAsync(null, token)).Entries, e => e.Name == name);
+        var directory = _root.CreateSubdirectory("download");
+        var target = Path.Combine(directory.FullName, name);
+        if (replace) await File.WriteAllTextAsync(target, "keep", token);
+
+        var changed = false;
+        await Assert.ThrowsAsync<IOException>(() => sftp.DownloadAsync(entry, directory.FullName, Overwrite, p =>
+        {
+            if (changed) return;
+            Assert.InRange(p.Bytes, 1, bytes.Length - 1);
+            Array.Fill(bytes, (byte)1);
+            File.WriteAllBytes(source, bytes);
+            if (preserveTime) File.SetLastWriteTimeUtc(source, originalTime);
+            changed = true;
+        }, token));
+        Assert.True(changed);
+        if (replace) Assert.Equal("keep", await File.ReadAllTextAsync(target, token));
+        else Assert.False(File.Exists(target));
+        Assert.Empty(directory.GetFiles("*.part"));
+    }
+
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task LoopbackSftpRoundTripCancellationAndConcurrentConsole()
     {

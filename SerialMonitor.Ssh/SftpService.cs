@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using Renci.SshNet;
 using Renci.SshNet.Sftp;
 
@@ -186,12 +187,14 @@ public sealed class SftpService : IDisposable
         var owned = false;
         try
         {
+            using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             await using (var input = await _client.OpenAsync(entry.Path, FileMode.Open, FileAccess.Read, token).ConfigureAwait(false))
             await using (var output = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
             {
                 owned = true;
-                await CopyAsync(input, output, file.Length, progress, token).ConfigureAwait(false);
+                await CopyAsync(input, output, file.Length, progress, token, digest).ConfigureAwait(false);
             }
+            await VerifyRemoteAsync(file, digest.GetHashAndReset(), token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (replace)
             {
@@ -209,7 +212,35 @@ public sealed class SftpService : IDisposable
         finally { if (owned) File.Delete(pending); }
     }
 
-    private static async Task CopyAsync(Stream input, Stream output, long length, Action<TransferProgress> progress, CancellationToken token)
+    private async Task CheckMetadataAsync(ISftpFile expected, CancellationToken token)
+    {
+        var current = await FindAsync(expected.FullName, token).ConfigureAwait(false);
+        if (current is not { IsRegularFile: true } || current.Length != expected.Length ||
+            current.LastWriteTimeUtc != expected.LastWriteTimeUtc)
+            throw new IOException("Remote file changed during transfer.");
+    }
+
+    private async Task<byte[]> RemoteDigestAsync(ISftpFile file, CancellationToken token)
+    {
+        await using var input = await _client.OpenAsync(file.FullName, FileMode.Open, FileAccess.Read, token).ConfigureAwait(false);
+        using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        await CopyAsync(input, Stream.Null, file.Length, null, token, digest).ConfigureAwait(false);
+        return digest.GetHashAndReset();
+    }
+
+    private async Task VerifyRemoteAsync(ISftpFile file, byte[] expected, CancellationToken token)
+    {
+        // SFTP v3 timestamps have one-second resolution. Reopen the path so a
+        // same-size rewrite or replacement cannot silently mix two versions.
+        await CheckMetadataAsync(file, token).ConfigureAwait(false);
+        var current = await RemoteDigestAsync(file, token).ConfigureAwait(false);
+        if (!current.AsSpan().SequenceEqual(expected))
+            throw new IOException("Remote file contents changed during transfer.");
+        await CheckMetadataAsync(file, token).ConfigureAwait(false);
+    }
+
+    private static async Task CopyAsync(Stream input, Stream output, long length, Action<TransferProgress>? progress,
+        CancellationToken token, IncrementalHash? digest = null)
     {
         var clock = Stopwatch.StartNew();
         var buffer = new byte[65536];
@@ -220,8 +251,9 @@ public sealed class SftpService : IDisposable
             if (count == 0) break;
             total += count;
             if (total > length) throw new IOException("Source grew during transfer.");
+            digest?.AppendData(buffer, 0, count);
             await output.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
-            if (clock.ElapsedMilliseconds >= next)
+            if (progress is not null && clock.ElapsedMilliseconds >= next)
             {
                 progress(new(total, length, total / Math.Max(clock.Elapsed.TotalSeconds, .001)));
                 next = clock.ElapsedMilliseconds + 100;
@@ -230,6 +262,6 @@ public sealed class SftpService : IDisposable
         }
         if (total != length) throw new EndOfStreamException("Source ended during transfer.");
         await output.FlushAsync(token).ConfigureAwait(false);
-        progress(new(total, length, total / Math.Max(clock.Elapsed.TotalSeconds, .001)));
+        progress?.Invoke(new(total, length, total / Math.Max(clock.Elapsed.TotalSeconds, .001)));
     }
 }
