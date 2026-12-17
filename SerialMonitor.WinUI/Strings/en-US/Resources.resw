@@ -586,10 +586,9 @@
     <value>Change the HEX timeout in Settings under Receive and connection.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
-  <data name="LineEndingHelpText" xml:space="preserve">
-    <value>Global = use the TX ending selected in the main TX area; None = send without a line ending; CR = \r; LF = \n; CRLF = \r\n.</value>
-    <comment>Explanation shown in command editor dialogs.</comment>
-  </data>
+  <data name="QuickEndingGlobal" xml:space="preserve"><value>Use TX setting (Global)</value></data>
+  <data name="QuickEndingNone" xml:space="preserve"><value>No line ending (None)</value></data>
+  <data name="LineEndingHelpText" xml:space="preserve"><value>Line endings apply only to Terminal mode. HEX sends exactly the bytes you enter.</value></data>
   <data name="InspectorRestoreToolTip" xml:space="preserve">
     <value>Drag upward or double-click to restore the inspector.</value>
     <comment>Inspector resize handle tooltip.</comment>
@@ -740,7 +739,7 @@
   <data name="HelpSendHexTitle" xml:space="preserve"><value>Send HEX bytes</value></data>
   <data name="HelpSendHexBody" xml:space="preserve"><value>Select HEX in Tab settings and apply. Enter byte pairs in TX (e.g. 41 42 0D) and press Enter. No line ending is added.</value></data>
   <data name="HelpQuickCommandTitle" xml:space="preserve"><value>Save a quick command</value></data>
-  <data name="HelpQuickCommandBody" xml:space="preserve"><value>Quick CMD → + → enter a name and command → Save. You can also assign a shortcut.</value></data>
+  <data name="HelpQuickCommandBody" xml:space="preserve"><value>Select + in the TX area and enter a name and command. Assign a shortcut if needed, then select Save.</value></data>
   <data name="HelpConsoleTitle" xml:space="preserve"><value>Type directly into the terminal</value></data>
   <data name="HelpConsoleBody" xml:space="preserve"><value>Terminal → Console settings menu → Console input. Keystrokes go straight to the device. Return to Log view when done.</value></data>
   <data name="HelpHighlightTitle" xml:space="preserve"><value>Highlight lines containing a word</value></data>
@@ -1056,11 +1055,11 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="EventContextExport" xml:space="preserve"><value>Export full context</value></data>
   <data name="EventContextClose" xml:space="preserve"><value>Close</value></data>
   <data name="EventContextRefresh" xml:space="preserve"><value>Refresh</value></data>
-  <data name="QuickCommandShortcutLabel" xml:space="preserve"><value>Shortcut</value></data>
-  <data name="ShortcutCaptureIdle" xml:space="preserve"><value>Click to set shortcut</value></data>
+  <data name="QuickCommandShortcutLabel" xml:space="preserve"><value>Shortcut (optional)</value></data>
+  <data name="ShortcutCaptureIdle" xml:space="preserve"><value>Set shortcut</value></data>
   <data name="ShortcutCaptureListening" xml:space="preserve"><value>Press a shortcut… (Esc to cancel)</value></data>
-  <data name="ShortcutCaptureHint" xml:space="preserve"><value>Press an unused key (e.g. F1). Existing app shortcuts are reserved. Esc cancels.</value></data>
-  <data name="ShortcutCaptureUnsupported" xml:space="preserve"><value>Use an unused single key, Ctrl+digit or Alt+letter/digit. Existing app shortcuts are reserved. Esc cancels.</value></data>
+  <data name="ShortcutCaptureHint" xml:space="preserve"><value>Choose an unused key such as F1. Press Esc to cancel.</value></data>
+  <data name="ShortcutCaptureUnsupported" xml:space="preserve"><value>Use an unused single key, Ctrl+digit or Alt+letter/digit. Esc cancels.</value></data>
   <data name="ShortcutCaptureClear" xml:space="preserve"><value>Clear</value></data>
   <data name="ShortcutCaptureClearName" xml:space="preserve"><value>Clear shortcut</value></data>
   <data name="ShortcutCaptureReserved" xml:space="preserve"><value>{0} is already used for {1}. Choose another key.</value></data>
@@ -1916,7 +1915,6 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="StaticUi007.PlaceholderText" xml:space="preserve"><value>Search visible log</value></data>
   <data name="LabelCommand.PlaceholderText" xml:space="preserve"><value>Command</value></data>
   <data name="LabelEnding.Text" xml:space="preserve"><value>Ending</value></data>
-  <data name="LabelQuickCmd.Text" xml:space="preserve"><value>Quick CMD</value></data>
   <data name="StaticUi029.Content" xml:space="preserve"><value>Refresh</value></data>
   <data name="StaticUi030.Content" xml:space="preserve"><value>Prev</value></data>
   <data name="StaticUi031.Content" xml:space="preserve"><value>Next</value></data>

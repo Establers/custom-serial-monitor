@@ -744,6 +744,13 @@
     <GridLength x:Key="ContentDialogButtonSpacing">8</GridLength>
     <Style x:Key="CompactDialogButtonStyle" TargetType="Button" BasedOn="{StaticResource ModbusActionButtonStyle}" />
     <Style x:Key="CompactDialogPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource ModbusAccentButtonStyle}" />
+    <Style x:Key="CompactDialogErrorTextStyle" TargetType="TextBlock">
+        <Setter Property="Visibility" Value="Collapsed" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{ThemeResource ErrorTextBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="AutomationProperties.LiveSetting" Value="Assertive" />
+    </Style>
     <ControlTemplate x:Key="CompactContentDialogTemplate" TargetType="ContentDialog">
         <Border x:Name="Container">
             <VisualStateManager.VisualStateGroups>

@@ -1469,24 +1469,20 @@
                             </Button>
                         </Grid>
                         <Grid x:Name="QuickBar" Grid.Column="1" ColumnSpacing="4"
-                              ColumnDefinitions="Auto,Auto,Auto,*">
-                            <TextBlock x:Uid="LabelQuickCmd" Text="Quick CMD"
-                                       FontWeight="Normal"
-                                       Style="{StaticResource CompactSectionTitleTextStyle}" />
-
-                            <Button x:Uid="StaticUi254" Grid.Column="1"
-                                    Content="+"
+                              ColumnDefinitions="Auto,*">
+                            <Button x:Uid="StaticUi254"
                                     Style="{StaticResource ToolbarIconButtonStyle}"
+                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                     Click="AddSavedCommand_Click"
                                     AutomationProperties.Name="Add quick command"
-                                    infra:AppToolTipService.ToolTip="Add quick command" />
+                                    infra:AppToolTipService.ToolTip="Add quick command">
+                                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                          FontSize="14"
+                                          UseLayoutRounding="False"
+                                          Glyph="&#xE710;" />
+                            </Button>
 
-                            <Border Grid.Column="2"
-                                    Width="1"
-                                    Margin="2,1"
-                                    Background="{ThemeResource SystemControlForegroundBaseLowBrush}" />
-
-                            <Grid Grid.Column="3"
+                            <Grid Grid.Column="1"
                                   ColumnDefinitions="Auto,*,Auto">
                                 <Button x:Uid="StaticUi257" x:Name="QuickToolbarScrollBackButton"
                                         Grid.Column="0"

@@ -524,8 +524,9 @@ LAB 부하 생성은 RTU 시험을 끝낸 다음 별도 구간에서 실행한�
 
 ## Saved Commands
 
-- [ ] Confirm the toolbar reads `Quick CMD  +  |  ps  meminfo …`, with no Saved dropdown or standalone Edit/Del buttons.
+- [ ] Confirm the TX toolbar shows a single centered add icon before the saved commands. With an empty list, only the icon remains. Hover or use a screen reader to check its "Add quick command" label.
 - [ ] Click `+` and add a saved command named `reboot` with command text `reboot`.
+- [ ] Verify the labels and inputs line up in Korean and English. Reopen each line ending choice and check that the saved selection is preserved.
 - [ ] Confirm a compact `reboot` quick-send button appears.
 - [ ] Connect and click `reboot`.
 - [ ] Confirm TX logging works.
@@ -533,11 +534,11 @@ LAB 부하 생성은 RTU 시험을 끝낸 다음 별도 구간에서 실행한�
 - [ ] Send one command, then right-click a different command and confirm Edit/Delete targets the right-clicked command.
 - [ ] Right-click `reboot`, choose Delete, and confirm it disappears after confirmation; Cancel leaves it intact.
 - [ ] Confirm add/edit/delete works while disconnected.
-- [ ] With enough commands to overflow, confirm only the command list scrolls and `Quick CMD` / `+` stay visible.
+- [ ] With enough commands to overflow, confirm only the command list scrolls and `+` stays visible.
 
 ## Saved Command Shortcut
 
-- [ ] Add or edit a saved command with shortcut `Ctrl+1`.
+- [ ] Confirm Clear appears only when a key is assigned. Try a reserved key, cancel recording with Esc, then assign `Ctrl+1` and save.
 - [ ] Focus the main window or xterm and press Ctrl+1.
 - [ ] Confirm the command sends through the normal TX path.
 - [ ] Focus a text input and press Ctrl+1.

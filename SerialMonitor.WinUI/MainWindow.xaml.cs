@@ -24,9 +24,6 @@ namespace SerialMonitor.WinUI;
 
 public sealed partial class MainWindow : UserControl
 {
-    private static string LineEndingHelpText => UiText.Get(
-        "LineEndingHelpText",
-        @"Global = use the TX ending selected in the main TX area; None = send without a line ending; CR = \r; LF = \n; CRLF = \r\n.");
     private const int LogRestoreOverlayLineThreshold = 1_000;
     private const int XtermFullRenderTransportMaxChars = 256 * 1024;
     private const int XtermLiveAppendMaxLines = 2_000;
@@ -5298,10 +5295,23 @@ public sealed partial class MainWindow : UserControl
     private async Task<TxCommand?> ShowSavedCommandDialogAsync(string title, TxCommand source)
     {
         var nameBox = CreateDialogTextBox(source.Name, UiText.Get("QuickNameExample", "e.g. reboot"));
-        var commandBox = CreateDialogTextBox(source.CommandText, "ls / settings get / 41 09 42");
-        var endingOptions = new[] { "Global", "None", "CR", "LF", "CRLF" };
-        var endingBox = CreateStringComboBox(endingOptions, source.LineEndingMode?.ToString() ?? "Global");
-        AppToolTipService.SetToolTip(endingBox, LineEndingHelpText);
+        var commandBox = CreateDialogTextBox(source.CommandText,
+            _viewModel.SelectedTxSendMode == TxSendMode.Hex ? "41 09 42" : "reboot");
+        commandBox.FontFamily = new FontFamily("Consolas");
+
+        var endings = new (TxLineEndingMode? Mode, string Label)[]
+        {
+            (null, UiText.Get("QuickEndingGlobal", "Use TX setting (Global)")),
+            (TxLineEndingMode.None, UiText.Get("QuickEndingNone", "No line ending (None)")),
+            (TxLineEndingMode.Cr, "CR (0x0D)"),
+            (TxLineEndingMode.Lf, "LF (0x0A)"),
+            (TxLineEndingMode.Crlf, "CRLF (0x0D 0x0A)")
+        };
+        var endingBox = CreateStringComboBox(endings.Select(e => e.Label),
+            endings.FirstOrDefault(e => e.Mode == source.LineEndingMode).Label);
+        AppToolTipService.SetToolTip(endingBox, UiText.Get("LineEndingHelpText",
+            "Line endings apply only to Terminal mode. HEX sends exactly the bytes you enter."));
+
         string? ValidateShortcut(string shortcut)
         {
             var conflict = _viewModel.GetSavedCommandShortcutConflict(shortcut, source);
@@ -5309,19 +5319,30 @@ public sealed partial class MainWindow : UserControl
                 "{0} is already assigned to {1}. Choose another key.", shortcut, conflict.Name);
         }
         var shortcutRecorder = new Views.ShortcutRecorder(source.OptionalShortcut, ValidateShortcut);
-        var errorText = new TextBlock
-        {
-            FontSize = 12,
-            TextWrapping = TextWrapping.WrapWholeWords,
-            Visibility = Visibility.Collapsed
-        };
 
-        var panel = CreateDialogPanel();
-        panel.Children.Add(CreateDialogField(UiText.Get("DialogName", "Name"), nameBox));
-        panel.Children.Add(CreateDialogField(UiText.Get("DialogCommand", "Command"), commandBox));
-        panel.Children.Add(CreateDialogField(UiText.Get("DialogLineEnding", "Line ending"), endingBox));
-        panel.Children.Add(CreateDialogHint(LineEndingHelpText));
-        panel.Children.Add(CreateDialogField(UiText.Get("QuickCommandShortcutLabel", "Shortcut"), shortcutRecorder));
+        var fields = new Grid { ColumnSpacing = 12, RowSpacing = 10 };
+        fields.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        fields.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        void AddField(string label, FrameworkElement input)
+        {
+            var row = fields.RowDefinitions.Count;
+            fields.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            var caption = new TextBlock { Text = label, Style = (Style)Root.Resources["FormLabelTextStyle"] };
+            input.MinWidth = 0;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetLabeledBy(input, caption);
+            AddDialogGridChild(fields, caption, row, 0);
+            AddDialogGridChild(fields, input, row, 1);
+        }
+        AddField(UiText.Get("DialogName", "Name"), nameBox);
+        AddField(UiText.Get("DialogCommand", "Command"), commandBox);
+        AddField(UiText.Get("DialogLineEnding", "Line ending"), endingBox);
+        AddField(UiText.Get("QuickCommandShortcutLabel", "Shortcut (optional)"), shortcutRecorder);
+
+        var errorText = new TextBlock { Style = (Style)Application.Current.Resources["CompactDialogErrorTextStyle"] };
+        nameBox.TextChanged += (_, _) => errorText.Visibility = Visibility.Collapsed;
+        commandBox.TextChanged += (_, _) => errorText.Visibility = Visibility.Collapsed;
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(fields);
         panel.Children.Add(errorText);
 
         var dialog = new ContentDialog
@@ -5333,12 +5354,15 @@ public sealed partial class MainWindow : UserControl
             CloseButtonText = UiText.Get("DialogCancel", "Cancel"),
             DefaultButton = ContentDialogButton.Primary
         };
+        dialog.Resources["ContentDialogMinWidth"] = 448d;
+        dialog.Resources["ContentDialogMaxWidth"] = 448d;
         dialog.PrimaryButtonClick += (dialogSender, clickArgs) =>
         {
             if (string.IsNullOrWhiteSpace(nameBox.Text))
             {
                 errorText.Text = UiText.Get("ValidationNameRequired", "Name is required.");
                 errorText.Visibility = Visibility.Visible;
+                nameBox.Focus(FocusState.Programmatic);
                 clickArgs.Cancel = true;
                 return;
             }
@@ -5347,22 +5371,21 @@ public sealed partial class MainWindow : UserControl
             {
                 errorText.Text = UiText.Get("ValidationCommandRequired", "Command text is required.");
                 errorText.Visibility = Visibility.Visible;
+                commandBox.Focus(FocusState.Programmatic);
                 clickArgs.Cancel = true;
                 return;
             }
 
             if (!MainViewModel.TryNormalizeSavedCommandShortcut(shortcutRecorder.Shortcut, out var ignoredShortcut, out var shortcutError))
             {
-                errorText.Text = ShortcutReservations.Find(shortcutRecorder.Shortcut) is { } reservation
-                    ? reservation.FormatUiError(shortcutRecorder.Shortcut!) : shortcutError;
-                errorText.Visibility = Visibility.Visible;
+                shortcutRecorder.ShowError(ShortcutReservations.Find(shortcutRecorder.Shortcut) is { } reservation
+                    ? reservation.FormatUiError(shortcutRecorder.Shortcut!) : shortcutError);
                 clickArgs.Cancel = true;
                 return;
             }
             if (ignoredShortcut is not null && ValidateShortcut(ignoredShortcut) is { } conflict)
             {
-                errorText.Text = conflict;
-                errorText.Visibility = Visibility.Visible;
+                shortcutRecorder.ShowError(conflict);
                 clickArgs.Cancel = true;
             }
         };
@@ -5376,7 +5399,7 @@ public sealed partial class MainWindow : UserControl
         MainViewModel.TryNormalizeSavedCommandShortcut(shortcutRecorder.Shortcut, out var normalizedShortcut, out _);
         return new TxCommand(nameBox.Text, commandBox.Text)
         {
-            LineEndingMode = ParseOptionalTxLineEnding(GetSelectedString(endingBox, "Global")),
+            LineEndingMode = endingBox.SelectedIndex < 0 ? null : endings[endingBox.SelectedIndex].Mode,
             OptionalShortcut = normalizedShortcut
         };
     }
@@ -5645,18 +5668,6 @@ public sealed partial class MainWindow : UserControl
     private static string GetSelectedString(ComboBox comboBox, string fallback)
     {
         return comboBox.SelectedItem as string ?? fallback;
-    }
-
-    private static TxLineEndingMode? ParseOptionalTxLineEnding(string value)
-    {
-        if (string.Equals(value, "Global", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        return Enum.TryParse<TxLineEndingMode>(value, ignoreCase: true, out var mode)
-            ? mode
-            : null;
     }
 
     private static bool IsTextInputSource(object? source)

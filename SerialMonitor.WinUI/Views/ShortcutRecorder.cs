@@ -10,13 +10,9 @@ namespace SerialMonitor.WinUI.Views;
 internal sealed class ShortcutRecorder : UserControl
 {
     private readonly Button _recordButton = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
-    private readonly Button _clearButton = new();
-    private readonly TextBlock _hint = new()
-    {
-        FontSize = 11,
-        Opacity = 0.82,
-        TextWrapping = TextWrapping.WrapWholeWords
-    };
+    private readonly TextBlock _recordLabel = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button _clearButton = new() { Margin = new Thickness(8, 0, 0, 0) };
+    private readonly TextBlock _error = new() { Style = (Style)Application.Current.Resources["CompactDialogErrorTextStyle"] };
     private readonly HashSet<VirtualKey> _consumedKeys = new();
     private readonly Func<string, string?> _validateShortcut;
     private bool _isRecording;
@@ -28,10 +24,17 @@ internal sealed class ShortcutRecorder : UserControl
         _validateShortcut = validateShortcut;
         _recordButton.Style = _clearButton.Style = (Style)Application.Current.Resources["CompactDialogButtonStyle"];
         _recordButton.HorizontalContentAlignment = HorizontalAlignment.Left;
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        content.Children.Add(new FontIcon { Glyph = "\uE765", FontSize = 14 });
+        content.Children.Add(_recordLabel);
+        _recordButton.Content = content;
+        var hint = UiText.Get("ShortcutCaptureHint", "Choose an unused key such as F1. Press Esc to cancel.");
+        AppToolTipService.SetToolTip(_recordButton, hint);
+        AutomationProperties.SetHelpText(_recordButton, hint);
         _recordButton.Click += (_, _) =>
         {
             _isRecording = true;
-            _hint.Text = HintText;
+            ShowError(null);
             RefreshButtons();
             _recordButton.Focus(FocusState.Programmatic);
         };
@@ -42,9 +45,10 @@ internal sealed class ShortcutRecorder : UserControl
         {
             _shortcut = null;
             CancelRecording();
+            _recordButton.Focus(FocusState.Programmatic);
         };
 
-        var buttons = new Grid { ColumnSpacing = 8 };
+        var buttons = new Grid();
         buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         buttons.Children.Add(_recordButton);
@@ -52,7 +56,7 @@ internal sealed class ShortcutRecorder : UserControl
         buttons.Children.Add(_clearButton);
         var panel = new StackPanel { Spacing = 4 };
         panel.Children.Add(buttons);
-        panel.Children.Add(_hint);
+        panel.Children.Add(_error);
         Content = panel;
 
         // Preview input is handled before the dialog's Escape/Enter actions and
@@ -65,8 +69,11 @@ internal sealed class ShortcutRecorder : UserControl
 
     public string? Shortcut => _shortcut;
 
-    private static string HintText => UiText.Get("ShortcutCaptureHint",
-        "Press an unused key (e.g. F1). Existing app shortcuts are reserved. Esc cancels.");
+    public void ShowError(string? message)
+    {
+        _error.Text = message ?? string.Empty;
+        _error.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
@@ -97,21 +104,21 @@ internal sealed class ShortcutRecorder : UserControl
         var gesture = SavedCommandShortcut.CreateGestureText(args.Key);
         if (ShortcutReservations.Find(gesture) is { } reservation)
         {
-            _hint.Text = reservation.FormatUiError(gesture!);
+            ShowError(reservation.FormatUiError(gesture!));
             return;
         }
 
         var shortcut = SavedCommandShortcut.CreateText(args.Key);
         if (shortcut is null)
         {
-            _hint.Text = UiText.Get("ShortcutCaptureUnsupported",
-                "Use an unused single key, Ctrl+digit or Alt+letter/digit. Existing app shortcuts are reserved. Esc cancels.");
+            ShowError(UiText.Get("ShortcutCaptureUnsupported",
+                "Use an unused single key, Ctrl+digit or Alt+letter/digit. Esc cancels."));
             return;
         }
 
         if (_validateShortcut(shortcut) is { } conflict)
         {
-            _hint.Text = conflict;
+            ShowError(conflict);
             return;
         }
 
@@ -131,9 +138,9 @@ internal sealed class ShortcutRecorder : UserControl
     private void CancelRecording()
     {
         _isRecording = false;
-        _hint.Text = string.IsNullOrWhiteSpace(_shortcut) ? HintText
+        ShowError(string.IsNullOrWhiteSpace(_shortcut) ? null
             : ShortcutReservations.Find(_shortcut) is { } reservation ? reservation.FormatUiError(_shortcut)
-            : _validateShortcut(_shortcut) ?? HintText;
+            : _validateShortcut(_shortcut));
         RefreshButtons();
     }
 
@@ -146,13 +153,12 @@ internal sealed class ShortcutRecorder : UserControl
 
     private void RefreshButtons()
     {
-        _recordButton.Content = _isRecording
+        _recordLabel.Text = _isRecording
             ? UiText.Get("ShortcutCaptureListening", "Press a shortcut… (Esc to cancel)")
             : string.IsNullOrWhiteSpace(_shortcut)
-                ? UiText.Get("ShortcutCaptureIdle", "Click to set shortcut")
+                ? UiText.Get("ShortcutCaptureIdle", "Set shortcut")
                 : _shortcut;
-        AutomationProperties.SetName(_recordButton, (string)_recordButton.Content);
-        AutomationProperties.SetHelpText(_recordButton, HintText);
-        _clearButton.IsEnabled = !string.IsNullOrWhiteSpace(_shortcut);
+        AutomationProperties.SetName(_recordButton, _recordLabel.Text);
+        _clearButton.Visibility = string.IsNullOrWhiteSpace(_shortcut) ? Visibility.Collapsed : Visibility.Visible;
     }
 }
