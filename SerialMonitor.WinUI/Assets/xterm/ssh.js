@@ -6,8 +6,7 @@ const surface = document.getElementById('terminal');
 let session = 0;
 let terminal;
 let fit;
-const defaults = { fontFamily: '"JetBrains Mono Bundled", Consolas, "Cascadia Mono", monospace', fontSize: 14, light: false };
-let settings = defaults;
+let settings;
 const post = (type, fields) => host.postMessage({ type, session, ...fields });
 const resize = () => {
   if (surface.clientWidth && surface.clientHeight) fit.fit();
@@ -55,10 +54,27 @@ function create(id) {
   post('resize', { cols: terminal.cols, rows: terminal.rows });
 }
 
+async function applySettings(data) {
+  if (settings && settings.fontFamily === data.fontFamily && settings.fontSize === data.fontSize &&
+      settings.light === data.light) return;
+  settings = data;
+  // Measure the selected face before opening the PTY or refitting an existing session.
+  try {
+    await document.fonts.load(`${data.fontSize}px ${data.fontFamily}`);
+  } catch { /* Use the CSS fallback stack. */ }
+  if (settings !== data) return;
+  if (terminal) {
+    configure();
+    return;
+  }
+  create(0);
+  new ResizeObserver(resize).observe(surface);
+  post('ready');
+}
+
 host.addEventListener('message', ({ data }) => {
   if (data.type === 'settings') {
-    settings = { ...defaults, ...data };
-    configure();
+    applySettings(data);
   } else if (data.type === 'clear' && !session) {
     create(0);
   } else if (data.type === 'start') {
@@ -80,14 +96,4 @@ host.addEventListener('message', ({ data }) => {
   }
 });
 
-// Load the bundled face before xterm measures cells for the first PTY.
-// A missing font still leaves a usable terminal with the system fallback.
-async function initialize() {
-  try {
-    await document.fonts.load('14px "JetBrains Mono Bundled"');
-  } catch { /* Use the CSS fallback stack. */ }
-  create(0);
-  new ResizeObserver(resize).observe(surface);
-  post('ready');
-}
-initialize();
+post('requestSettings');

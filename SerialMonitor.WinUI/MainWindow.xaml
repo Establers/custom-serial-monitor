@@ -2925,7 +2925,7 @@
                                                       ItemsSource="{Binding XtermFontOptions}"
                                                       SelectedItem="{Binding SelectedXtermFontOption, Mode=TwoWay}"
                                                       Style="{StaticResource FormComboBoxStyle}"
-                                                      infra:AppToolTipService.ToolTip="Applies immediately to the xterm log. If D2Coding or another optional font is not installed, xterm falls back to Consolas." />
+                                                      infra:AppToolTipService.ToolTip="Serial and SSH terminals share this font. If the selected font is unavailable, the terminal uses Consolas." />
                                         </Grid>
                                         <Grid ColumnSpacing="6">
                                             <Grid.ColumnDefinitions>
@@ -2938,7 +2938,7 @@
                                                       ItemsSource="{Binding XtermFontSizeOptions}"
                                                       SelectedItem="{Binding XtermFontSize, Mode=TwoWay}"
                                                       Style="{StaticResource FormComboBoxStyle}"
-                                                      infra:AppToolTipService.ToolTip="xterm font size from 10 to 15 pixels. Changing it also recalculates terminal rows and columns." />
+                                                      infra:AppToolTipService.ToolTip="Set the font size for serial and SSH terminals (10–15 px). Rows and columns adjust automatically." />
                                         </Grid>
                                     </StackPanel>
                                 </Border>

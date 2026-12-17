@@ -423,12 +423,12 @@
     <comment>English: Ask before manual disconnecting an active serial connection.</comment>
   </data>
   <data name="StaticUi152.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>xterm 로그에 즉시 적용됩니다. D2Coding 또는 선택한 글꼴이 설치되어 있지 않으면 Consolas를 사용합니다.</value>
-    <comment>English: Applies immediately to the xterm log. If D2Coding or another optional font is not installed, xterm falls back to Consolas.</comment>
+    <value>시리얼과 SSH 터미널에 함께 적용됩니다. 선택한 글꼴이 없으면 Consolas를 사용합니다.</value>
+    <comment>English: Serial and SSH terminals share this font. If the selected font is unavailable, the terminal uses Consolas.</comment>
   </data>
   <data name="StaticUi155.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>xterm 글꼴 크기는 10~15픽셀입니다. 변경하면 터미널 행과 열 수도 다시 계산합니다.</value>
-    <comment>English: xterm font size from 10 to 15 pixels. Changing it also recalculates terminal rows and columns.</comment>
+    <value>시리얼과 SSH 터미널의 글자 크기(10~15픽셀)입니다. 크기에 맞춰 행과 열 수가 조정됩니다.</value>
+    <comment>English: Set the font size for serial and SSH terminals (10–15 px). Rows and columns adjust automatically.</comment>
   </data>
   <data name="StaticUi160.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>보관 레코드 수와 xterm 스크롤백의 상한입니다. 로그 메모리 예산과 64Mi 문자 제한에 먼저 닿으면 오래된 이력이 제거됩니다. 검색과 복사는 남은 이력을 사용하며, 저장된 로그 파일은 모든 줄을 유지합니다.</value>

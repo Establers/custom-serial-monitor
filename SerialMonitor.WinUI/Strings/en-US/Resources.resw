@@ -423,11 +423,11 @@
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi152.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately to the xterm log. If D2Coding or another optional font is not installed, xterm falls back to Consolas.</value>
+    <value>Serial and SSH terminals share this font. If the selected font is unavailable, the terminal uses Consolas.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi155.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>xterm font size from 10 to 15 pixels. Changing it also recalculates terminal rows and columns.</value>
+    <value>Set the font size for serial and SSH terminals (10–15 px). Rows and columns adjust automatically.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi160.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">

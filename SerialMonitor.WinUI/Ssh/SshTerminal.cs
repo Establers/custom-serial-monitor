@@ -10,9 +10,11 @@ using SerialMonitor.WinUI.ViewModels;
 
 namespace SerialMonitor.WinUI;
 
-internal sealed class SshTerminal(SerialTabWindow host, Action<string> shortcut, Action<Exception> fail)
+internal sealed class SshTerminal(SerialTabWindow host, Func<UiSettings> preferences,
+    Action<string> shortcut, Action<Exception> fail)
 {
     private const string Url = "https://ssh.serialmonitor.local/ssh.html";
+    private static readonly IReadOnlyList<XtermFontOption> Fonts = MainViewModel.CreateXtermFontOptions();
     private readonly DispatcherQueue _queue = host.DispatcherQueue;
     private readonly SshTerminalStartup _startup = new();
     private TaskCompletionSource? _ack;
@@ -64,6 +66,12 @@ internal sealed class SshTerminal(SerialTabWindow host, Action<string> shortcut,
             using var document = JsonDocument.Parse(args.WebMessageAsJson);
             var data = document.RootElement;
             var type = data.GetProperty("type").GetString();
+            // The first PTY size must be measured using the same settings as the visible session.
+            if (type == "requestSettings" && !_startup.Ready)
+            {
+                sender.PostWebMessageAsJson(JsonSerializer.Serialize(Appearance()));
+                return;
+            }
             if (type == "ready") { _startup.SignalReady(); return; }
             if (data.GetProperty("session").GetInt32() != (_session is null ? 0 : _generation)) return;
             switch (type)
@@ -95,19 +103,21 @@ internal sealed class SshTerminal(SerialTabWindow host, Action<string> shortcut,
         catch { _startup.Retire(); throw; }
     }
 
-    internal void Apply(UiSettings ui)
+    private object Appearance()
+    {
+        var ui = preferences();
+        var font = Fonts.FirstOrDefault(f => f.Family == ui.XtermFontFamily) ?? Fonts[0];
+        return new
+        {
+            type = "settings", light = View.ActualTheme == ElementTheme.Light,
+            fontSize = ui.XtermFontSize, fontFamily = font.CssFontFamily
+        };
+    }
+
+    internal void Apply()
     {
         if (!_startup.Ready) return;
-        var light = View.ActualTheme == ElementTheme.Light;
-        // Leave the stock serial profile unchanged. With its default pair, the
-        // SSH renderer uses its bundled font. Honor customized pairs together.
-        if (ui.XtermFontFamily == XtermFontFamily.Consolas && ui.XtermFontSize == UiSettings.DefaultXtermFontSize)
-            Post(new { type = "settings", light });
-        else
-        {
-            var font = MainViewModel.CreateXtermFontOptions().FirstOrDefault(f => f.Family == ui.XtermFontFamily);
-            Post(new { type = "settings", light, fontSize = ui.XtermFontSize, fontFamily = font?.CssFontFamily ?? "monospace" });
-        }
+        Post(Appearance());
         if (Active && View.Visibility == Visibility.Visible)
         {
             Post(new { type = "focus" });

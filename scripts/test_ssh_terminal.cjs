@@ -38,18 +38,21 @@ const { chromium } = require('playwright');
       await page.screenshot({ path: path.join(process.env.SM_CAPTURE, 'serial-before.png') });
     }
     await page.goto(url('ssh.html'));
-    await page.waitForFunction(() => messages.some(m => m.type === 'ready'));
-    await send({ type: 'settings', light: false });
-    await send({ type: 'start', session: 1 });
-    const checkDefaults = async () => {
-      const font = await page.evaluate(() => ({
-        name: terminal.options.fontFamily, size: terminal.options.fontSize,
-        loaded: document.fonts.check('14px "JetBrains Mono Bundled"')
-      }));
-      assert.ok(font.name.startsWith('"JetBrains Mono Bundled"') && font.loaded);
-      assert.equal(font.size, 14);
+    const standard = { type: 'settings', light: false, fontFamily: 'Consolas, "Cascadia Mono", monospace', fontSize: 13 };
+    const custom = { ...standard, light: true, fontFamily: '"JetBrains Mono Bundled", Consolas, monospace', fontSize: 14 };
+    const checkFont = async expected => {
+      await page.waitForFunction(({ fontFamily, fontSize }) =>
+        terminal.options.fontFamily === fontFamily && terminal.options.fontSize === fontSize, expected);
     };
-    await checkDefaults();
+    await page.waitForFunction(() => messages.some(m => m.type === 'requestSettings'));
+    assert.equal(await page.evaluate(() => messages.some(m => m.type === 'resize' || m.type === 'ready')), false);
+    await send(standard);
+    await page.waitForFunction(() => messages.some(m => m.type === 'ready'));
+    await checkFont(standard);
+    const initialGrid = await page.evaluate(() => ({ cols: terminal.cols, rows: terminal.rows }));
+    await send({ type: 'start', session: 1 });
+    await checkFont(standard);
+    assert.deepEqual(await page.evaluate(() => ({ cols: terminal.cols, rows: terminal.rows })), initialGrid);
     await page.keyboard.type('ls');
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Control+c');
@@ -70,10 +73,11 @@ const { chromium } = require('playwright');
     await page.setViewportSize({ width: 710, height: 410 });
     await page.waitForFunction(size => messages.some(m => m.type === 'resize' && m.session === 1 &&
       m.cols < size.cols && m.rows < size.rows && m.cols === terminal.cols && m.rows === terminal.rows), previous);
-    await send({ type: 'settings', light: true, fontFamily: 'monospace', fontSize: 15 });
+    await send(custom);
+    await checkFont(custom);
+    assert.equal(await page.evaluate(() => document.fonts.check('14px "JetBrains Mono Bundled"')), true);
     assert.equal(await page.evaluate(() => terminal.options.theme.background), '#ffffff');
-    assert.equal(await page.evaluate(() => terminal.options.fontFamily), 'monospace');
-    assert.equal(await page.evaluate(() => terminal.options.fontSize), 15);
+    assert.equal(await snapshot(), '보드 OK');
     await send({ type: 'stop', session: 1 });
     await page.keyboard.type('ignore');
     assert.equal(await snapshot(), '보드 OK');
@@ -86,9 +90,11 @@ const { chromium } = require('playwright');
     assert.equal(await snapshot(), 'new');
     assert.equal(await page.evaluate(() => messages.filter(m => m.type === 'input').length), 4);
     assert.equal(await page.evaluate(() => typeof window.serialMonitorAppendLog), 'undefined');
-    await send({ type: 'settings', light: false });
+    await checkFont(custom);
+    await send(standard);
+    await checkFont(standard);
     await send({ type: 'start', session: 3 });
-    await checkDefaults();
+    await checkFont(standard);
     if (process.env.SM_CAPTURE) {
       await page.setViewportSize({ width: 900, height: 460 });
       await output('root@board:~# systemctl status myapp\r\n\x1b[32m●\x1b[0m myapp.service - Device Application\r\n' +

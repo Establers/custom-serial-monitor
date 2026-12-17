@@ -74,7 +74,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         Update();
     }
 
-    private SshTerminal CreateTerminal() => new(_host, action => _host.TerminalTabCommand(this, action switch
+    private SshTerminal CreateTerminal() => new(_host, _preferences, action => _host.TerminalTabCommand(this, action switch
     {
         "NextTab" => "next", "PreviousTab" => "previous", "NewSerialTab" => "new",
         "ReopenSerialTab" => "reopen", _ => null
@@ -155,7 +155,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     private void ApplyAppearance()
     {
         if (_closed) return;
-        try { _terminal.Apply(_preferences()); }
+        try { _terminal.Apply(); }
         catch (Exception ex) { Fail(ex); }
     }
 
