@@ -238,15 +238,16 @@ public static partial class StartupHook
 
         Check(!Visible("SearchBar"), "Inactive search consumes no row");
         var overflows = new List<string>();
-        foreach (var width in new[] { 1200, 820, 610 })
+        foreach (var width in new[] { 1200, 900, 820, 610 })
         {
             await Resize(width, width == 1200 ? 800 : 600);
-            if (width < 1200)
+            if (width is 820 or 610)
             {
                 await CaptureElementAsync(Get(Control("MainToolbar"), "Parent"), $"serial-connection-{width}.png");
                 await CaptureElementAsync(Control("CommandsPanel"), $"serial-tx-{width}.png");
             }
             Check(Size("MainToolbar") <= (width < 800 ? 58 : 28), $"Connection toolbar at {width}");
+            Check(!(bool)Get(Control("ConnectionStateTextBlock"), "IsTextTrimmed"), $"Port and baud rate visible at {width}");
             Check(Size("CommandsPanel") <= (width < 800 ? 64 : 34), $"TX toolbar at {width}");
             foreach (var name in new[] { "ConnectionToolbarScrollViewer", "TxToolbarScrollViewer" })
             {
