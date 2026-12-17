@@ -12,6 +12,8 @@ on:
       - 'scripts/native-tabs-smoke/SshTerminalCapture.cs'
       - 'SerialMonitor.WinUI/SerialTabWindow.Setup.cs'
       - 'SerialMonitor.WinUI/MainWindow.TabSerialFormat.cs'
+      - 'SerialMonitor.WinUI/MainWindow.Toolbars.cs'
+      - 'SerialMonitor.WinUI/MainWindow.xaml'
       - 'scripts/native-tabs-smoke/SshSetup*.cs'
       - 'scripts/native-tabs-smoke/SshTabChecks.cs'
       - '.github/workflows/ssh-setup.yml'
@@ -62,6 +64,7 @@ jobs:
           path: |
             artifacts/tabs-native/**/ssh-*.png
             artifacts/tabs-native/**/sftp-progress.png
+            artifacts/tabs-native/**/serial-*.png
             artifacts/tabs-native/**/result.json
           if-no-files-found: error
           retention-days: 7

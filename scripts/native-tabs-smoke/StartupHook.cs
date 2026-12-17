@@ -237,15 +237,28 @@ public static partial class StartupHook
         }
 
         Check(!Visible("SearchBar"), "Inactive search consumes no row");
+        var overflows = new List<string>();
         foreach (var width in new[] { 1200, 820, 610 })
         {
             await Resize(width, width == 1200 ? 800 : 600);
+            if (width < 1200)
+            {
+                await CaptureElementAsync(Get(Control("MainToolbar"), "Parent"), $"serial-connection-{width}.png");
+                await CaptureElementAsync(Control("CommandsPanel"), $"serial-tx-{width}.png");
+            }
             Check(Size("MainToolbar") <= (width < 800 ? 58 : 28), $"Connection toolbar at {width}");
             Check(Size("CommandsPanel") <= (width < 800 ? 64 : 34), $"TX toolbar at {width}");
-            Check(Size("ConnectionToolbarScrollViewer", "ScrollableWidth") < 1 &&
-                Size("TxToolbarScrollViewer", "ScrollableWidth") < 1, $"Connection and TX controls fit at {width}");
+            foreach (var name in new[] { "ConnectionToolbarScrollViewer", "TxToolbarScrollViewer" })
+            {
+                var scrollable = Size(name, "ScrollableWidth");
+                var measurements = $"{name} at {width}: extent {Size(name, "ExtentWidth")}, " +
+                    $"viewport {Size(name, "ViewportWidth")}, scrollable {scrollable}";
+                if (scrollable < 1) Checks.Add(measurements);
+                else overflows.Add(measurements);
+            }
             Check(Size("CommandTextBox", "ActualWidth") >= 150 && Visible("InspectorResizeHandle"), $"Usable TX at {width}");
         }
+        Check(overflows.Count == 0, "Connection and TX controls fit. " + string.Join(", ", overflows));
         await Resize(1200, 800);
         Call(host, "Cycle", true);
         var idlePage = Field(host, "_active");
