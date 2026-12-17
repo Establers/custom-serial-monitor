@@ -120,7 +120,15 @@ public sealed class SftpService : IDisposable
         var target = Child(directory, Path.GetFileName(source));
         var original = await FindAsync(target, token).ConfigureAwait(false);
         if (original is { IsRegularFile: false }) throw new IOException("Destination is not a regular file.");
-        if (original is not null && !await overwrite(target).ConfigureAwait(false)) return false;
+        // Capture the version being confirmed, including edits made while the
+        // prompt is open. If it cannot be read, it cannot be safely replaced.
+        byte[]? originalDigest = null;
+        if (original is not null)
+        {
+            originalDigest = await RemoteDigestAsync(original, token).ConfigureAwait(false);
+            await CheckMetadataAsync(original, token).ConfigureAwait(false);
+            if (!await overwrite(target).ConfigureAwait(false)) return false;
+        }
 
         await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
         var pending = Child(directory, $".sm-{Guid.NewGuid():N}.part");
@@ -136,11 +144,9 @@ public sealed class SftpService : IDisposable
             token.ThrowIfCancellationRequested();
             if (original is not null)
             {
-                var current = await FindAsync(target, token).ConfigureAwait(false);
-                if (current is not { IsRegularFile: true } || original.Length != current.Length ||
-                    original.LastWriteTimeUtc != current.LastWriteTimeUtc)
-                    throw new IOException("Destination changed during upload.");
+                await VerifyRemoteAsync(original, originalDigest!, token).ConfigureAwait(false);
                 _client.ChangePermissions(pending, Permissions(original));
+                await CheckMetadataAsync(original, token).ConfigureAwait(false);
             }
             // SFTP v3 rename must not overwrite. For a confirmed replacement
             // require POSIX rename; never delete the original as a fallback.
@@ -216,7 +222,12 @@ public sealed class SftpService : IDisposable
     {
         var current = await FindAsync(expected.FullName, token).ConfigureAwait(false);
         if (current is not { IsRegularFile: true } || current.Length != expected.Length ||
-            current.LastWriteTimeUtc != expected.LastWriteTimeUtc)
+            current.LastWriteTimeUtc != expected.LastWriteTimeUtc ||
+            current.UserId != expected.UserId || current.GroupId != expected.GroupId ||
+            Permissions(current) != Permissions(expected) ||
+            current.Attributes.IsUIDBitSet != expected.Attributes.IsUIDBitSet ||
+            current.Attributes.IsGroupIDBitSet != expected.Attributes.IsGroupIDBitSet ||
+            current.Attributes.IsStickyBitSet != expected.Attributes.IsStickyBitSet)
             throw new IOException("Remote file changed during transfer.");
     }
 

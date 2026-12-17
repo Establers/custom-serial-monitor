@@ -54,6 +54,64 @@ public sealed partial class SshSessionTests
     private static void Ignore(TransferProgress _) { }
 
     [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LoopbackUploadPreservesSameSecondEdits(bool editDuringPrompt)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        using var sftp = await ssh.OpenFilesAsync(token);
+        var name = Guid.NewGuid().ToString("N") + ".txt";
+        var target = Path.Combine(Setting("ROOT"), "files", name);
+        var source = Path.Combine(_root.FullName, name);
+        var second = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 60).UtcDateTime;
+        await File.WriteAllTextAsync(source, "new!", token);
+        await File.WriteAllTextAsync(target, "old!", token);
+        File.SetLastWriteTimeUtc(target, second.AddMilliseconds(100));
+        void Edit()
+        {
+            File.WriteAllText(target, "edit");
+            File.SetLastWriteTimeUtc(target, second.AddMilliseconds(700));
+        }
+
+        await Assert.ThrowsAsync<IOException>(() => sftp.UploadAsync(source, "/", path =>
+        {
+            Assert.Equal("/" + name, path);
+            if (editDuringPrompt) Edit();
+            return Task.FromResult(true);
+        }, _ => { if (!editDuringPrompt) Edit(); }, token));
+        Assert.Equal("edit", await File.ReadAllTextAsync(target, token));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(target)!, ".sm-*.part"));
+    }
+
+    public static bool PosixLoopback => Loopback && !OperatingSystem.IsWindows();
+
+    [Fact(Skip = "Requires a POSIX loopback filesystem.", SkipUnless = nameof(PosixLoopback))]
+    public async Task LoopbackUploadPreservesPermissionChanges()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        using var sftp = await ssh.OpenFilesAsync(token);
+        var name = Guid.NewGuid().ToString("N") + ".txt";
+        var target = Path.Combine(Setting("ROOT"), "files", name);
+        var source = Path.Combine(_root.FullName, name);
+        const UnixFileMode restricted = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        await File.WriteAllTextAsync(source, "new", token);
+        await File.WriteAllTextAsync(target, "old", token);
+        File.SetUnixFileMode(target, restricted | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        await Assert.ThrowsAsync<IOException>(() => sftp.UploadAsync(source, "/", Overwrite,
+            _ => { if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(target, restricted); }, token));
+        Assert.Equal(restricted, File.GetUnixFileMode(target));
+        Assert.Equal("old", await File.ReadAllTextAsync(target, token));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(target)!, ".sm-*.part"));
+    }
+
+    [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(true, true)]
