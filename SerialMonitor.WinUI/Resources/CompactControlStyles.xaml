@@ -612,10 +612,10 @@
         <TextBlock Text="{Binding}" FontSize="12" TextWrapping="Wrap" />
     </DataTemplate>
     <Style x:Key="CompactExpanderStyle" TargetType="Expander">
-        <Setter Property="infra:ExpanderHeaderLayout.Padding" Value="0" />
+        <Setter Property="infra:ExpanderHeaderLayout.Padding" Value="8,0,0,0" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="24" />
-        <Setter Property="Padding" Value="0,4" />
+        <Setter Property="Padding" Value="8,4" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="CornerRadius" Value="4" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
