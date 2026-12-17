@@ -305,10 +305,18 @@ public static partial class StartupHook
             Get(Get(model, "Commands"), "CurrentCommandText").ToString() == "my draft", "Panel preserves selection and unsent command");
     }
 
-    private static string LogIndicator(object host, object page)
+    private static string CheckLogIndicator(object host, object page, string expectedStatus)
     {
         var item = ((IDictionary)Field(host, "_items"))[page]!;
-        return (string)Get(Named(Get(item, "Header"), "TabLogStatus"), "Text");
+        var indicator = Named(Get(item, "Header"), "TabLogStatus");
+        Check((string)Get(Field(page, "_viewModel"), "FileLoggingStatus") == expectedStatus,
+            $"File logging status is {expectedStatus}");
+        var visible = expectedStatus == "ON";
+        Check((string)Get(indicator, "Glyph") == "\uE7C8" &&
+            Get(indicator, "Visibility").ToString() == (visible ? "Visible" : "Collapsed"),
+            $"Recording icon is {(visible ? "visible" : "hidden")} for {expectedStatus}");
+        var getName = Xaml("Automation.AutomationProperties").GetMethod("GetName")!;
+        return (string)getName.Invoke(null, [item])!;
     }
 
     private static async Task CheckRetentionOnSwitchAsync(object host, object page)
@@ -430,22 +438,22 @@ public static partial class StartupHook
             Directory.CreateDirectory(log);
             await InvokeAsync(a, "SetLogSaveDirectoryFromPickerAsync", log);
             Check((string)Get(a, "LogSaveDirectory") == log, "Isolated file destination");
+            var off = CheckLogIndicator(host, window, "OFF");
             await InvokeAsync(a, "ToggleFileLoggingAsync");
-            var pending = LogIndicator(host, window);
-            Check(pending.Length > 0 && (string)Get(a, "FileLoggingStatus") == "WAITING", "Armed before connecting");
+            var pending = CheckLogIndicator(host, window, "WAITING");
+            Check(pending != off, "The accessible tab name distinguishes pending from off");
             await ConnectMock(a);
             Call(Get(a, "Commands"), "AddToHistory", "first only", null);
             Set(Get(a, "Commands"), "CurrentCommandText", "my draft");
             Check((bool)Call(a, "AddCommandSequence", Sequence(a, "PING"))!, "Add shared sequence");
             await Until(() => (bool)Get(a, "FileLoggingActive"), "File recording");
-            var saving = LogIndicator(host, window);
-            Check(saving.Length > 0 && saving != pending, "Saving indicator replaces waiting");
+            var saving = CheckLogIndicator(host, window, "ON");
             Set(a, "FileLoggingWhileViewPaused", false);
             await InvokeAsync(a, "ToggleLogRenderingPauseAsync");
-            var paused = LogIndicator(host, window);
-            Check(paused.Length > 0 && paused != pending && paused != saving, "File pause is distinct from saving");
+            var paused = CheckLogIndicator(host, window, "PAUSED");
+            Check(paused != saving, "The accessible tab name distinguishes file pause from recording");
             Set(a, "FileLoggingWhileViewPaused", true);
-            Check(LogIndicator(host, window) == saving, "Pausing only the view still shows saving");
+            Check(CheckLogIndicator(host, window, "ON") == saving, "Pausing only the view still shows saving");
             await InvokeAsync(a, "ToggleLogRenderingPauseAsync");
             Call(Get(a, "RunCommandSequenceCommand"), "Execute", new object?[] { null });
             await Until(() => (bool)Get(a, "IsSequenceRunning"), "Running before clone");

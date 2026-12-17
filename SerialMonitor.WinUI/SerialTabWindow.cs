@@ -127,24 +127,22 @@ internal sealed partial class SerialTabWindow : Window
         // Reserve space for the add button and each native tab's padding/close button.
         // Below the minimum, leave horizontal navigation to TabView.
         var width = Math.Clamp(Math.Floor((_strip.ActualWidth - 48) / _items.Count) - 52, 124, 190);
-        foreach (var (page, item) in _items)
+        foreach (var item in _items.Values)
         {
-            if (item.Header is not Grid header || header.MaxWidth == width) continue;
-            header.MaxWidth = width;
-            page.RefreshHeader();
+            if (item.Header is Grid header && header.MaxWidth != width) header.MaxWidth = width;
         }
     }
 
-    private static (string Label, string Style) LogIndicator(string status) => status switch
+    private static string LogStatusLabel(string status) => status switch
     {
-        "ON" => (UiText.Get("TabLogSaving", "Saving"), "SerialTabSavingStyle"),
-        "WAITING" => (UiText.Get("TabLogWaiting", "Pending"), "SerialTabAttentionStyle"),
-        "PAUSED" => (UiText.Get("TabLogPaused", "Paused"), "SerialTabAttentionStyle"),
-        "WARN" => (UiText.Get("TabLogWarning", "Log warning"), "SerialTabAttentionStyle"),
-        "FAULT" => (UiText.Get("TabLogError", "Log error"), "SerialTabErrorStyle"),
-        "STARTING" => (UiText.Get("TabLogStarting", "Starting"), "SerialTabSavingStyle"),
-        "STOPPING" => (UiText.Get("TabLogStopping", "Stopping"), "SerialTabSavingStyle"),
-        _ => ("", "SerialTabSavingStyle")
+        "ON" => UiText.Get("TabLogSaving", "Saving"),
+        "WAITING" => UiText.Get("TabLogWaiting", "Pending"),
+        "STARTING" => UiText.Get("TabLogStarting", "Starting"),
+        "PAUSED" => UiText.Get("TabLogPaused", "Paused"),
+        "STOPPING" => UiText.Get("TabLogStopping", "Stopping"),
+        "WARN" => UiText.Get("TabLogWarning", "Log warning"),
+        "FAULT" => UiText.Get("TabLogError", "Log error"),
+        _ => ""
     };
 
     private MainWindow AddPage(SerialTabSettings tab)
@@ -155,11 +153,10 @@ internal sealed partial class SerialTabWindow : Window
         var dot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
         var alias = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
         var port = new TextBlock();
-        var logging = new TextBlock { Name = "TabLogStatus" };
-        var saveIcon = new FontIcon { Glyph = "\uE74E", FontSize = 12, Margin = new Thickness(5, 0, 0, 0) };
+        var logging = new FontIcon { Name = "TabLogStatus", Style = (Style)Application.Current.Resources["SerialTabRecordingStyle"] };
         // Only the optional alias may be ellipsized. Keep the port and status visible.
         var header = new Grid { MaxWidth = 190 };
-        foreach (var element in new FrameworkElement[] { dot, alias, port, logging, saveIcon })
+        foreach (var element in new FrameworkElement[] { dot, alias, port, logging })
         {
             Grid.SetColumn(element, header.ColumnDefinitions.Count);
             header.ColumnDefinitions.Add(new ColumnDefinition
@@ -172,6 +169,7 @@ internal sealed partial class SerialTabWindow : Window
         string? previousTitle = null;
         string? previousStyle = null;
         string? previousStatus = null;
+        var logLabel = "";
         void Update()
         {
             var style = vm.IsAutoReconnectRunning || vm.IsBusy ? "SerialTabWaitingStyle" :
@@ -185,17 +183,13 @@ internal sealed partial class SerialTabWindow : Window
             if (previousStatus != status)
             {
                 previousStatus = status;
-                var indicator = LogIndicator(status);
-                logging.Text = indicator.Label;
-                logging.Style = (Style)Application.Current.Resources[indicator.Style];
+                logLabel = LogStatusLabel(status);
+                logging.Visibility = status == "ON" ? Visibility.Visible : Visibility.Collapsed;
             }
-            var compactSave = status == "ON" && header.MaxWidth < 150;
-            saveIcon.Visibility = compactSave ? Visibility.Visible : Visibility.Collapsed;
-            logging.Visibility = compactSave || logging.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             var label = vm.TabLabel;
             var windowTitle = $"{label} - Serial Monitor";
             if (_active == view && Title != windowTitle) Title = windowTitle;
-            var title = $"{label} · {vm.ConnectionStateText}" + (logging.Text.Length > 0 ? " · " + logging.Text : "");
+            var title = $"{label} · {vm.ConnectionStateText}" + (logLabel.Length > 0 ? " · " + logLabel : "");
             if (title == previousTitle) return;
             previousTitle = title;
             var aliasText = vm.SerialTab!.Alias;
