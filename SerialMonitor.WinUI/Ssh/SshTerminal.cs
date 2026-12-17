@@ -14,9 +14,9 @@ internal sealed class SshTerminal(SerialTabWindow host, Action<string> shortcut,
 {
     private const string Url = "https://ssh.serialmonitor.local/ssh.html";
     private readonly DispatcherQueue _queue = host.DispatcherQueue;
-    private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly SshTerminalStartup _startup = new();
     private TaskCompletionSource? _ack;
-    private Task? _initialization;
+    private CoreWebView2? _core;
     private SshSession? _session;
     private int _generation, _sequence;
     private bool _closed;
@@ -25,39 +25,46 @@ internal sealed class SshTerminal(SerialTabWindow host, Action<string> shortcut,
     internal int Rows { get; private set; } = 32;
     internal bool Active { get; set; }
 
-    internal Task InitializeAsync() => _initialization ??= LoadAsync();
+    internal bool CanReuse => _startup.CanReuse;
+    internal Task InitializeAsync() => _startup.InitializeAsync(LoadAsync, TimeSpan.FromSeconds(20));
 
     private async Task LoadAsync()
     {
         var environment = await host.WebEnvironment;
-        if (_closed) return;
+        if (!CanReuse) return;
         await View.EnsureCoreWebView2Async(environment);
-        if (_closed) return;
-        var core = View.CoreWebView2;
+        if (!CanReuse) return;
+        var core = _core = View.CoreWebView2;
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.AreBrowserAcceleratorKeysEnabled = false;
         core.Settings.AreHostObjectsAllowed = false;
         core.Settings.IsStatusBarEnabled = false;
         core.SetVirtualHostNameToFolderMapping("ssh.serialmonitor.local",
             Path.Combine(AppContext.BaseDirectory, "Assets", "xterm"), CoreWebView2HostResourceAccessKind.Deny);
-        core.NavigationStarting += (_, e) => e.Cancel = e.Uri != Url || _ready.Task.IsCompleted;
+        core.NavigationStarting += (_, e) => e.Cancel = e.Uri != Url || !CanReuse || _startup.Ready;
         core.NewWindowRequested += (_, e) => e.Handled = true;
         core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
-        core.ProcessFailed += (_, _) => { if (!_closed) fail(new IOException("WebView2")); };
+        core.ProcessFailed += ProcessFailed;
         core.WebMessageReceived += Message;
         View.Source = new Uri(Url);
-        await _ready.Task.WaitAsync(TimeSpan.FromSeconds(20));
+    }
+
+    private void ProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args)
+    {
+        if (!CanReuse) return;
+        _startup.Retire();
+        fail(new IOException("WebView2: " + args.ProcessFailedKind));
     }
 
     private void Message(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
     {
-        if (_closed || args.Source != Url) return;
+        if (!CanReuse || args.Source != Url) return;
         try
         {
             using var document = JsonDocument.Parse(args.WebMessageAsJson);
             var data = document.RootElement;
             var type = data.GetProperty("type").GetString();
-            if (type == "ready") { _ready.TrySetResult(); return; }
+            if (type == "ready") { _startup.SignalReady(); return; }
             if (data.GetProperty("session").GetInt32() != (_session is null ? 0 : _generation)) return;
             switch (type)
             {
@@ -81,11 +88,16 @@ internal sealed class SshTerminal(SerialTabWindow host, Action<string> shortcut,
         catch (Exception ex) { fail(ex); }
     }
 
-    private void Post(object message) => View.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message));
+    private void Post(object message)
+    {
+        if (!_startup.Ready || _core is null) throw new IOException("WebView2");
+        try { _core.PostWebMessageAsJson(JsonSerializer.Serialize(message)); }
+        catch { _startup.Retire(); throw; }
+    }
 
     internal void Apply(UiSettings ui)
     {
-        if (!_ready.Task.IsCompletedSuccessfully || _closed) return;
+        if (!_startup.Ready) return;
         var font = MainViewModel.CreateXtermFontOptions().FirstOrDefault(f => f.Family == ui.XtermFontFamily);
         Post(new { type = "settings", fontSize = ui.XtermFontSize, fontFamily = font?.CssFontFamily ?? "monospace",
             light = View.ActualTheme == ElementTheme.Light });
@@ -98,7 +110,7 @@ internal sealed class SshTerminal(SerialTabWindow host, Action<string> shortcut,
 
     internal void Clear()
     {
-        if (!_closed && _session is null && _ready.Task.IsCompletedSuccessfully)
+        if (_session is null && _startup.Ready)
             Post(new { type = "clear" });
     }
 
@@ -116,7 +128,7 @@ internal sealed class SshTerminal(SerialTabWindow host, Action<string> shortcut,
         var encoded = Convert.ToBase64String(bytes.Span);
         if (!_queue.TryEnqueue(DispatcherQueuePriority.Low, () =>
         {
-            if (_closed || token.IsCancellationRequested) { ack.TrySetCanceled(); return; }
+            if (!CanReuse || token.IsCancellationRequested) { ack.TrySetCanceled(); return; }
             try
             {
                 _ack = ack;
@@ -133,14 +145,27 @@ internal sealed class SshTerminal(SerialTabWindow host, Action<string> shortcut,
         _ack = null;
         if (_session is null) return;
         _session = null;
-        if (!_closed) Post(new { type = "stop", session = _generation });
+        if (_startup.Ready) Post(new { type = "stop", session = _generation });
     }
 
     internal void Close()
     {
+        if (_closed) return;
         _closed = true;
-        _ready.TrySetCanceled();
-        if (View.CoreWebView2 is { } core) core.WebMessageReceived -= Message;
-        View.Close();
+        _startup.Retire();
+        _ack?.TrySetCanceled();
+        try
+        {
+            if (_core is not null)
+            {
+                _core.WebMessageReceived -= Message;
+                _core.ProcessFailed -= ProcessFailed;
+            }
+        }
+        // A failed browser process can invalidate the COM objects even
+        // before the tab is closed. Still release the control in that case.
+        catch (Exception ex) { RuntimeDiagnostics.RecordError("SSH.WebViewUnsubscribe", ex); }
+        try { View.Close(); }
+        catch (Exception ex) { RuntimeDiagnostics.RecordError("SSH.WebViewCleanup", ex); }
     }
 }

@@ -33,14 +33,28 @@ internal sealed partial class SerialTabWindow : Window
     private SerialTabGroup _group = null!;
     private IConnectionTab? _active;
     private bool _closing, _allowClose, _building;
-    private readonly Lazy<Task<CoreWebView2Environment>> _environment;
-    private readonly TaskCompletionSource _browserExited = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    internal Task<CoreWebView2Environment> WebEnvironment => _environment.Value;
+    private Task<CoreWebView2Environment>? _environment;
+    private TaskCompletionSource _browserExited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _webViewDirectoryReady;
+
+    // Only the dispatcher requests environments. Share an in-progress attempt,
+    // but allow a later tab or reconnect to recover from startup or browser loss.
+    internal Task<CoreWebView2Environment> WebEnvironment
+    {
+        get
+        {
+            if (_environment is null || _environment.IsFaulted || _environment.IsCanceled || _browserExited.Task.IsCompleted)
+            {
+                _browserExited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                _environment = CreateWebEnvironmentAsync(_browserExited);
+            }
+            return _environment;
+        }
+    }
 
     internal SerialTabWindow(Action<MainWindow?> selected)
     {
         _selected = selected;
-        _environment = new(CreateWebEnvironmentAsync);
         Title = "Serial Monitor";
         SystemBackdrop = new MicaBackdrop { Kind = Microsoft.UI.Composition.SystemBackdrops.MicaKind.BaseAlt };
         _layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -528,16 +542,20 @@ internal sealed partial class SerialTabWindow : Window
         _active?.ReportError(ex.Message);
     }
 
-    private async Task<CoreWebView2Environment> CreateWebEnvironmentAsync()
+    private async Task<CoreWebView2Environment> CreateWebEnvironmentAsync(TaskCompletionSource exited)
     {
         var storage = RuntimeInstanceStorage.Current;
-        await storage.PrepareWebViewDirectoryAsync(CancellationToken.None);
+        if (!_webViewDirectoryReady)
+        {
+            await storage.PrepareWebViewDirectoryAsync(CancellationToken.None);
+            _webViewDirectoryReady = true;
+        }
         var environment = await CoreWebView2Environment.CreateWithOptionsAsync(null, storage.WebViewUserDataFolder,
             new CoreWebView2EnvironmentOptions { ExclusiveUserDataFolderAccess = true });
         if (!string.Equals(System.IO.Path.GetFullPath(environment.UserDataFolder).TrimEnd(System.IO.Path.DirectorySeparatorChar),
             storage.WebViewUserDataFolder, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("WebView2 did not use this instance's isolated user data folder.");
-        environment.BrowserProcessExited += (_, _) => _browserExited.TrySetResult();
+        environment.BrowserProcessExited += (_, _) => exited.TrySetResult();
         return environment;
     }
 
@@ -545,7 +563,7 @@ internal sealed partial class SerialTabWindow : Window
     {
         try
         {
-            if (_environment.IsValueCreated) await _browserExited.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            if (_environment is not null) await _browserExited.Task.WaitAsync(TimeSpan.FromSeconds(2));
         }
         catch (TimeoutException) { }
         try { await RuntimeInstanceStorage.Current.ReleaseWebViewDirectoryAsync(_browserExited.Task.IsCompleted)

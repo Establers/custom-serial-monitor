@@ -29,6 +29,7 @@ public static partial class StartupHook
         Check(!Tree(ssh).Any(x => x.GetType().Name is "PasswordBox" or "ModbusRtuView"),
             "SSH keeps neither the password control nor serial tools");
         await CheckOverlappingSshSettingsAsync(ssh, serial);
+        await CheckSshRendererRecoveryAsync(ssh);
         await InvokeAsync(host, "CloseTabAsync", ssh);
         Call(host, "Reopen");
         var reopened = Field(host, "_active");
@@ -36,6 +37,25 @@ public static partial class StartupHook
             "Reopened SSH tab is disconnected");
         await InvokeAsync(host, "CloseTabAsync", reopened);
         Check(Get(group, "Active") == model && tabs.Count == count, "Serial tab active again");
+    }
+
+    private static async Task CheckSshRendererRecoveryAsync(object ssh)
+    {
+        // Use the real local WebView2 page, but simulate a failed renderer
+        // without killing the browser shared by the running serial capture.
+        await InvokeAsync(ssh, "InitializeTerminalAsync");
+        var original = Field(ssh, "_terminal");
+        var startup = Field(original, "_startup");
+        Check((bool)Get(startup, "Ready"), "SSH terminal completed its ready handshake");
+        await InvokeAsync(ssh, "InitializeTerminalAsync");
+        Check(Field(ssh, "_terminal") == original, "Healthy SSH renderer reused");
+        Call(startup, "Retire");
+        await InvokeAsync(ssh, "InitializeTerminalAsync");
+        var replacement = Field(ssh, "_terminal");
+        Check(original != replacement && (bool)Field(original, "_closed") &&
+            (bool)Get(Field(replacement, "_startup"), "Ready") && (bool)Get(replacement, "Active"),
+            "Retired SSH renderer closed and replaced with an active, ready WebView");
+        Check(Tree(ssh).Count(x => x.GetType().Name == "WebView2") == 1, "One SSH WebView after recovery");
     }
 
     private static async Task CheckOverlappingSshSettingsAsync(object ssh, object serial)

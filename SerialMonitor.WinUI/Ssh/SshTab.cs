@@ -22,7 +22,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     };
     private readonly Button _connect = SshUi.Button(UiText.Get("ActionConnect", "Connect"), "SshConnect");
     private readonly Button _disconnect = SshUi.Button(UiText.Get("SshDisconnect", "Disconnect"), "SshDisconnect");
-    private readonly SshTerminal _terminal;
+    private SshTerminal _terminal;
     private readonly Button _files = SshUi.Button(UiText.Get("SftpFiles", "Files"), "SftpFiles");
     private RemoteFileBrowser? _browser;
     private readonly Grid _layout = new() { Padding = new Thickness(4), RowSpacing = 4, ColumnSpacing = 4 };
@@ -49,11 +49,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         (_host, _store, Profile, _preferences) = (host, store, profile, preferences);
         _queue = host.DispatcherQueue;
         _dialogs = new(ex => ReportError(ex.Message));
-        _terminal = new(host, action => host.TerminalTabCommand(this, action switch
-        {
-            "NextTab" => "next", "PreviousTab" => "previous", "NewSerialTab" => "new",
-            "ReopenSerialTab" => "reopen", _ => null
-        }), Fail);
+        _terminal = CreateTerminal();
         _connect.Click += async (_, _) => await ShowTabSettingsAsync();
         _disconnect.Click += (_, _) => _connection?.Cancel();
         _files.Click += (_, _) => ToggleFiles();
@@ -76,6 +72,29 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         Content = layout;
         ActualThemeChanged += (_, _) => ApplyAppearance();
         Update();
+    }
+
+    private SshTerminal CreateTerminal() => new(_host, action => _host.TerminalTabCommand(this, action switch
+    {
+        "NextTab" => "next", "PreviousTab" => "previous", "NewSerialTab" => "new",
+        "ReopenSerialTab" => "reopen", _ => null
+    }), Fail);
+
+    private Task InitializeTerminalAsync()
+    {
+        if (!_terminal.CanReuse)
+        {
+            var previous = _terminal;
+            var replacement = CreateTerminal();
+            replacement.Active = previous.Active;
+            Grid.SetRow(replacement.View, 1);
+            _layout.Children.Remove(previous.View);
+            _layout.Children.Add(replacement.View);
+            _terminal = replacement;
+            previous.Close();
+        }
+        _terminal.View.Visibility = Visibility.Visible;
+        return _terminal.InitializeAsync();
     }
 
     private void ToggleFiles()
@@ -204,8 +223,8 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         try
         {
             _hint.Visibility = Visibility.Collapsed;
-            _terminal.View.Visibility = Visibility.Visible;
-            await _terminal.InitializeAsync().WaitAsync(token);
+            await InitializeTerminalAsync().WaitAsync(token);
+            token.ThrowIfCancellationRequested();
             ApplyAppearance();
             var (columns, rows) = (_terminal.Columns, _terminal.Rows);
             _session = await Task.Run(() => SshSession.ConnectAsync(profile, secret, _store, ConfirmKeyAsync, columns, rows, token), token);
