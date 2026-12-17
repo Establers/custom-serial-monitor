@@ -6,12 +6,20 @@ using SerialMonitor.WinUI.ViewModels;
 
 namespace SerialMonitor.WinUI;
 
-public sealed partial class MainWindow
+public sealed partial class MainWindow : IConnectionTab
 {
-    internal Action RefreshHeader { get; set; } = () => { };
-    internal Action ReleaseHeader { get; set; } = () => { };
+    FrameworkElement IConnectionTab.Page => this;
+    string IConnectionTab.TabLabel => Model.TabLabel;
+    bool IConnectionTab.HasDialog => HasDialog;
+    IReadOnlyList<string> IConnectionTab.ActiveJobs() => Model.ActiveJobs();
+    void IConnectionTab.SetTabVisibility(bool active) => SetTabVisibility(active);
+    Task IConnectionTab.ShowTabSettingsAsync() => ShowTabSettingsAsync();
+    Task IConnectionTab.ShutdownTabAsync() => ShutdownTabAsync();
+    void IConnectionTab.ReportError(string message) => Model.ReportDialogError(message);
+    Action IConnectionTab.RefreshHeader { get; set; } = () => { };
+    Action IConnectionTab.ReleaseHeader { get; set; } = () => { };
     internal uint NotificationId => _trayNotifier.IconId;
-    internal Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog) => ShowWindowDialogAsync(dialog);
+    Task<ContentDialogResult> IConnectionTab.ShowDialogAsync(ContentDialog dialog) => ShowWindowDialogAsync(dialog);
 
     private object SharedEditTitle(string title, Func<MainViewModel, bool> uses)
     {
