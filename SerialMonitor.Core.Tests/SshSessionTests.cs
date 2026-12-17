@@ -49,6 +49,22 @@ public sealed partial class SshSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task QuickCommandPanelsCannotReplaceOrDeleteAnotherTabsEdits()
+    {
+        var first = new SshCommand("Status", "uptime");
+        var next = first with { Text = "df -h" };
+        Assert.True(await Store.TryChangeCommandAsync(Board, null, first, Token));
+        Assert.False(await Store.TryChangeCommandAsync(Board, null, next, Token));
+        Assert.True(await Store.TryChangeCommandAsync(Board, first, next, Token));
+        Assert.False(await Store.TryChangeCommandAsync(Board, first, first, Token));
+        Assert.False(await Store.TryChangeCommandAsync(Board, first, null, Token));
+        Assert.Equal(next, Assert.Single(await Store.CommandsAsync(Board, Token)));
+        Assert.True(await Store.TryChangeCommandAsync(Board, next, null, Token));
+        Assert.False(await Store.TryChangeCommandAsync(Board, next, first, Token));
+        Assert.Empty(await Store.CommandsAsync(Board, Token));
+    }
+
+    [Fact]
     public async Task TrustIsPerHostAndPortAndStaleDecisionsCannotReplacePins()
     {
         Assert.False(await Store.VerifyAsync(Board, "one", Deny, Token));

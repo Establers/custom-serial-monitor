@@ -1,0 +1,207 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using SerialMonitor.Ssh;
+using SerialMonitor.WinUI.Infrastructure;
+
+namespace SerialMonitor.WinUI;
+
+public sealed partial class SshCommandPanel : UserControl
+{
+    private readonly SshTab _tab;
+    private readonly SshProfileStore _store;
+    private readonly SshSession _session;
+    private readonly CancellationToken _token;
+    private IReadOnlyList<SshCommand> _items = [];
+    private SshCommand? _original;
+    private bool _busy;
+
+    internal SshCommandPanel(SshTab tab, SshProfileStore store, SshSession session, CancellationToken token)
+    {
+        (_tab, _store, _session, _token) = (tab, store, session, token);
+        InitializeComponent();
+        Heading.Text = UiText.Get("SshCommands", "Quick commands");
+        Address.Text = session.Profile.DisplayAddress();
+        AppToolTipService.SetToolTip(Address, Address.Text);
+        var hide = UiText.Get("SshCommandHide", "Hide quick commands");
+        AutomationProperties.SetName(HideCommands, hide);
+        AppToolTipService.SetToolTip(HideCommands, hide);
+        Search.PlaceholderText = UiText.Get("SshCommandSearch", "Search by name or command");
+        AutomationProperties.SetName(Search, Search.PlaceholderText);
+        AutomationProperties.SetName(Commands, UiText.Get("SshSavedCommands", "Saved commands"));
+        NameLabel.Text = UiText.Get("DialogName", "Name");
+        LineLabel.Text = UiText.Get("SshCommandLine", "Command");
+        AutomationProperties.SetLabeledBy(CommandName, NameLabel);
+        AutomationProperties.SetLabeledBy(CommandText, LineLabel);
+        Duplicate.Text = UiText.Get("SshCommandDuplicate", "This name is already in use.");
+        Note.Text = UiText.Get("SshCommandNote", "Commands are stored as plain text. Do not save secrets.");
+        CancelEdit.Content = UiText.Get("DialogCancel", "Cancel");
+        DeleteCommand.Content = UiText.Get("SshCommandDelete", "Delete command");
+        RunOnce.Content = UiText.Get("SshRun", "Run once");
+        CommandName.TextChanged += (_, _) => UpdateDraft();
+        CommandText.TextChanged += (_, _) => UpdateDraft();
+    }
+
+    internal async Task OpenAsync()
+    {
+        Visibility = Visibility.Visible;
+        if (Editor.Visibility == Visibility.Visible) return;
+        Search.Focus(FocusState.Programmatic);
+        Search.SelectAll();
+        await RefreshAsync();
+    }
+
+    private void HideClick(object sender, RoutedEventArgs e) => _tab.HideCommands();
+
+    private void SearchChanged(object sender, TextChangedEventArgs e) => Filter();
+
+    private void Filter()
+    {
+        var term = Search.Text.Trim();
+        var matches = term.Length == 0 ? _items : _items.Where(item =>
+            item.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+            item.Text.Contains(term, StringComparison.OrdinalIgnoreCase)).ToArray();
+        Commands.ItemsSource = matches;
+        Empty.Visibility = matches.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Empty.Text = _items.Count == 0
+            ? UiText.Get("SshCommandEmpty", "Use Add to save a command for this login.")
+            : UiText.Get("SshCommandNoMatches", "No matching commands.");
+    }
+
+    private void Message(string text)
+    {
+        Notice.Text = text;
+        Notice.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void RunClick(object sender, RoutedEventArgs e)
+    {
+        if (!_busy && Browse.Visibility == Visibility.Visible && sender is Button { DataContext: SshCommand command })
+            Send(command.Text);
+    }
+
+    private void RunOnceClick(object sender, RoutedEventArgs e)
+    {
+        if (!_busy && Editor.Visibility == Visibility.Visible && Send(CommandText.Text)) ShowList();
+    }
+
+    private bool Send(string text)
+    {
+        var sent = !_token.IsCancellationRequested && _tab.SendCommand(_session, text);
+        Message(sent ? UiText.Get("SshCommandSent", "Command sent.") :
+            UiText.Get("SshSendFailed", "Could not queue the command."));
+        return sent;
+    }
+
+    private void AddClick(object sender, RoutedEventArgs e) => Edit(null);
+
+    private void EditClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: SshCommand command }) Edit(command);
+    }
+
+    private void Edit(SshCommand? command)
+    {
+        _original = command;
+        CommandName.Text = command?.Name ?? "";
+        CommandText.Text = command?.Text ?? "";
+        Heading.Text = command is null ? UiText.Get("SshCommandNew", "Add command") :
+            UiText.Get("SshCommandEditor", "Edit command");
+        AddCommand.Visibility = Browse.Visibility = Visibility.Collapsed;
+        DeleteCommand.Visibility = command is null ? Visibility.Collapsed : Visibility.Visible;
+        Editor.Visibility = Visibility.Visible;
+        Message("");
+        UpdateDraft();
+        (command is null ? CommandName : CommandText).Focus(FocusState.Programmatic);
+    }
+
+    private SshCommand Draft => new(CommandName.Text.Trim(), CommandText.Text);
+
+    private void UpdateDraft()
+    {
+        var draft = Draft;
+        var duplicate = draft.Name != _original?.Name && _items.Any(c => c.Name == draft.Name);
+        Duplicate.Visibility = duplicate ? Visibility.Visible : Visibility.Collapsed;
+        RunOnce.IsEnabled = SshCommand.IsValidText(draft.Text);
+        SaveCommand.Content = _original is not null && _original.Name != draft.Name
+            ? UiText.Get("SshCommandCopy", "Save copy") : UiText.Get("SshSave", "Save");
+        SaveCommand.IsEnabled = !duplicate && draft != _original && draft.IsValid();
+    }
+
+    private void CancelClick(object sender, RoutedEventArgs e)
+    {
+        Message("");
+        ShowList();
+        Search.Focus(FocusState.Programmatic);
+    }
+
+    private void ShowList()
+    {
+        _original = null;
+        CommandName.Text = CommandText.Text = "";
+        Heading.Text = UiText.Get("SshCommands", "Quick commands");
+        Editor.Visibility = Visibility.Collapsed;
+        AddCommand.Visibility = Browse.Visibility = Visibility.Visible;
+    }
+
+    private async void SaveClick(object sender, RoutedEventArgs e)
+    {
+        var command = Draft;
+        if (command.IsValid()) await RefreshAsync(command.Name == _original?.Name ? _original : null, command);
+    }
+
+    private async void DeleteClick(object sender, RoutedEventArgs e)
+    {
+        if (_original is not { } command || _busy) return;
+        try
+        {
+            var details = new TextBlock { Text = command.Name + "\n" + command.Text, TextWrapping = TextWrapping.Wrap };
+            var dialog = SshUi.Dialog(this, UiText.Get("SshCommandDeletePrompt", "Delete this saved command?"),
+                SshUi.Scroll(this, details),
+                UiText.Get("DialogDelete", "Delete"));
+            if (await _tab.ShowDialogAsync(dialog) == ContentDialogResult.Primary)
+                await RefreshAsync(command, null);
+        }
+        catch (Exception ex) { Message(ex.Message); }
+    }
+
+    private async Task RefreshAsync(SshCommand? expected = null, SshCommand? replacement = null)
+    {
+        if (_busy || _token.IsCancellationRequested) return;
+        _busy = true;
+        AddCommand.IsEnabled = Editor.IsEnabled = Commands.IsEnabled = false;
+        Message("");
+        try
+        {
+            var changing = expected is not null || replacement is not null;
+            var profile = _session.Profile;
+            var (ok, items) = await Task.Run(async () =>
+            {
+                var ok = !changing || await _store.TryChangeCommandAsync(profile, expected, replacement, _token);
+                return (ok, await _store.CommandsAsync(profile, _token));
+            }, _token);
+            if (_token.IsCancellationRequested) return;
+            _items = items;
+            if (changing && ok)
+            {
+                ShowList();
+                if (replacement is not null) Search.Text = "";
+            }
+            Filter();
+            if (!ok)
+            {
+                UpdateDraft();
+                Message(UiText.Get("SshCommandConflict", "The saved command changed. Cancel and reopen it, or save a copy."));
+            }
+            else if (replacement is not null && items.FirstOrDefault(c => c == replacement) is { } saved)
+                Commands.ScrollIntoView(saved);
+        }
+        catch (OperationCanceledException) when (_token.IsCancellationRequested) { }
+        catch (Exception ex) { Message(ex.Message); }
+        finally
+        {
+            _busy = false;
+            AddCommand.IsEnabled = Editor.IsEnabled = Commands.IsEnabled = true;
+        }
+    }
+}

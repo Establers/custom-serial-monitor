@@ -2,7 +2,7 @@ using System.Collections;
 using System.Reflection;
 using System.Text.Json;
 
-// Runs in a separate app process, with a disposable profile and MOCK only.
+// Runs in a separate app process, with a disposable profile and MOCK or SSH loopback only.
 public static partial class StartupHook
 {
     private static string Output => Environment.GetEnvironmentVariable("SERIAL_TABS_TEST_RESULT")!;
@@ -400,6 +400,13 @@ public static partial class StartupHook
             var path = (string)Get(a, "CurrentProfilePath");
             Check(path.StartsWith(Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests"), StringComparison.OrdinalIgnoreCase),
                 "Temporary test profile");
+            if (Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_COMMANDS") is "Before" or "After")
+            {
+                await Until(() => (bool)Get(window, "IsLoaded"), "Window loaded");
+                await CheckSshCommandsAsync(host, window, Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_COMMANDS") == "After");
+                Finish();
+                return;
+            }
             if (Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_SETUP") is "Before" or "After")
             {
                 await Until(() => (bool)Get(window, "IsLoaded"), "Window loaded");

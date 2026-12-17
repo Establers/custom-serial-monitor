@@ -44,4 +44,33 @@ public sealed partial class SshProfileStore
     }
 
     public void RemoveCommand(SshProfile profile, SshCommand command) => File.Delete(CommandPath(profile, command.Name));
+
+    // A panel can stay open while another tab edits the same login. Only change
+    // the entry the user actually saw. A new name always creates a separate copy.
+    public async Task<bool> TryChangeCommandAsync(SshProfile profile, SshCommand? expected,
+        SshCommand? replacement, CancellationToken token)
+    {
+        var name = (replacement ?? expected ?? throw new ArgumentNullException(nameof(expected))).Name;
+        if (expected is not null && expected.Name != name) throw new ArgumentException(nameof(replacement));
+        token.ThrowIfCancellationRequested();
+        var path = CommandPath(profile, name);
+        Directory.CreateDirectory(CommandFolder(profile));
+        using var guard = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.Write,
+            FileShare.None, 1, FileOptions.DeleteOnClose);
+        if (expected is null)
+        {
+            if (File.Exists(path)) return false;
+        }
+        else
+        {
+            var file = new FileInfo(path);
+            if (!file.Exists || file.Length > 16384 ||
+                JsonSerializer.Deserialize<SshCommand>(await File.ReadAllTextAsync(path, token).ConfigureAwait(false)) != expected)
+                return false;
+        }
+        token.ThrowIfCancellationRequested();
+        if (replacement is null) RemoveCommand(profile, expected!);
+        else await SaveCommandAsync(profile, replacement, token).ConfigureAwait(false);
+        return true;
+    }
 }

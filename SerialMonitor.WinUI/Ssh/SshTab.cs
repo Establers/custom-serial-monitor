@@ -53,7 +53,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _connect.Click += async (_, _) => await ShowTabSettingsAsync();
         _disconnect.Click += (_, _) => _connection?.Cancel();
         _files.Click += (_, _) => ToggleFiles();
-        _commands.Click += async (_, _) => await ShowCommandsAsync();
+        _commands.Click += async (_, _) => await ToggleCommandsAsync();
         var toolbar = SshUi.WithActions(_address, _status, _connect, _commands, _files, _disconnect);
         var layout = _layout;
         layout.ColumnDefinitions.Add(new ColumnDefinition());
@@ -100,6 +100,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     private void ToggleFiles()
     {
         if (_session is null || _closed || _connection is not { IsCancellationRequested: false }) return;
+        if (_commandPanel is not null) _commandPanel.Visibility = Visibility.Collapsed;
         if (_browser is not null) { _browser.Toggle(); return; }
         _browser = new(_host, this, _session);
         Grid.SetRow(_browser.Panel, 1);
@@ -244,6 +245,11 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         {
             var session = _session;
             _session = null;
+            if (_commandPanel is not null)
+            {
+                _layout.Children.Remove(_commandPanel);
+                _commandPanel = null;
+            }
             try { _terminal.Stop(); }
             catch (Exception ex) { _failure ??= ex.Message; }
             if (_browser is { } browser)

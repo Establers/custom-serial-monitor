@@ -9,7 +9,7 @@ import tempfile
 import asyncssh
 
 
-async def main(project, serial_rounds):
+async def main(project, serial_rounds, native_commands, app):
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         password = secrets.token_hex()
@@ -58,6 +58,9 @@ async def main(project, serial_rounds):
                     continue
                 if not data or data == b'exit\r':
                     break
+                if native_commands:
+                    with (root / 'received.bin').open('ab') as output:
+                        output.write(data)
                 if data in (b'disconnect', b'abort'):
                     connection = process.channel.get_connection()
                     if data == b'abort':
@@ -84,9 +87,12 @@ async def main(project, serial_rounds):
                        SM_TEST_SSH_PASSWORD=password, SM_TEST_SSH_KEY=str(key_path),
                        SM_TEST_SSH_RSA_KEY=str(rsa_path), SM_TEST_SSH_PIN=host_key.get_fingerprint(),
                        SM_TEST_SSH_SERIAL_ROUNDS=str(serial_rounds))
-            test = await asyncio.create_subprocess_exec(
-                'dotnet', 'test', project, '-c', 'Release',
-                '--filter', 'FullyQualifiedName~.Ssh', env=env,
+            if native_commands:
+                command = ['pwsh', '-NoProfile', '-File', 'scripts/test_tabs_native.ps1',
+                           '-AppPath', app, '-SshCommands', native_commands]
+            else:
+                command = ['dotnet', 'test', project, '-c', 'Release', '--filter', 'FullyQualifiedName~.Ssh']
+            test = await asyncio.create_subprocess_exec(*command, env=env,
                 cwd=Path(__file__).resolve().parents[1])
             return await test.wait()
 
@@ -94,9 +100,14 @@ async def main(project, serial_rounds):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--project', default='SerialMonitor.Core.Tests')
+    parser.add_argument('--native-commands', choices=('Before', 'After'), help='Check the WinUI quick command UI.')
+    parser.add_argument('--app', type=Path, help='Built SerialMonitor.WinUI.exe for --native-commands.')
     parser.add_argument('--serial-rounds', type=int, default=1,
                         help='Repeat the WinUI mixed transfer test on one serial connection (1-100).')
     args = parser.parse_args()
     if not 1 <= args.serial_rounds <= 100:
         parser.error('--serial-rounds must be between 1 and 100')
-    raise SystemExit(asyncio.run(main(args.project, args.serial_rounds)))
+    if bool(args.native_commands) != bool(args.app):
+        parser.error('Provide --native-commands and --app together')
+    raise SystemExit(asyncio.run(main(args.project, args.serial_rounds, args.native_commands,
+                                      args.app.resolve() if args.app else None)))
