@@ -1,0 +1,11 @@
+{
+  "name": "ssh-demo",
+  "private": true,
+  "scripts": {
+    "test": "node --test demo.test.cjs",
+    "start": "node server.cjs --connect"
+  },
+  "dependencies": {
+    "ssh2": "1.17.0"
+  }
+}
