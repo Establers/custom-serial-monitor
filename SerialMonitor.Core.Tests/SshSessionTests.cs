@@ -184,13 +184,14 @@ public sealed partial class SshSessionTests : IDisposable
     }
 
     [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task LoopbackInteractiveShell(bool useKey)
+    [InlineData("KEY")]
+    [InlineData("RSA_KEY")]
+    [InlineData(null)]
+    public async Task LoopbackInteractiveShell(string? key)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
         stop.CancelAfter(TimeSpan.FromSeconds(15));
-        var profile = Target with { PrivateKeyPath = useKey ? Setting("KEY") : null };
+        var profile = Target with { PrivateKeyPath = key is not null ? Setting(key) : null };
         using var session = await SshSession.ConnectAsync(profile, Setting("PASSWORD"), Store, Accept, 100, 32, stop.Token);
         Assert.Equal(profile, session.Profile);
         using var received = new MemoryStream();

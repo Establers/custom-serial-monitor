@@ -14,6 +14,9 @@ async def main(project, serial_rounds):
         root = Path(temp)
         password = secrets.token_hex()
         user_key = asyncssh.generate_private_key('ssh-ed25519')
+        rsa_key = asyncssh.generate_private_key('ssh-rsa', key_size=2048)
+        rsa_path = root / 'id_rsa'
+        rsa_key.write_private_key(rsa_path, passphrase=password)
         host_key = asyncssh.generate_private_key('ssh-ed25519')
         key_path = root / 'test_key'
         user_key.write_private_key(key_path, passphrase=password)
@@ -32,7 +35,7 @@ async def main(project, serial_rounds):
                 return username == 'test' and value == password
 
             def validate_public_key(self, username, key):
-                return username == 'test' and key == user_key.convert_to_public()
+                return username == 'test' and key in (user_key.convert_to_public(), rsa_key.convert_to_public())
 
         class SlowServer(Server):
             async def session_requested(self):
@@ -79,7 +82,7 @@ async def main(project, serial_rounds):
                        SM_TEST_SSH_SLOW_PORT=str(slow.get_port()),
                        SM_TEST_SSH_ROOT=str(root),
                        SM_TEST_SSH_PASSWORD=password, SM_TEST_SSH_KEY=str(key_path),
-                       SM_TEST_SSH_PIN=host_key.get_fingerprint(),
+                       SM_TEST_SSH_RSA_KEY=str(rsa_path), SM_TEST_SSH_PIN=host_key.get_fingerprint(),
                        SM_TEST_SSH_SERIAL_ROUNDS=str(serial_rounds))
             test = await asyncio.create_subprocess_exec(
                 'dotnet', 'test', project, '-c', 'Release',
