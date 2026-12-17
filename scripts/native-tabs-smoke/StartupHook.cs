@@ -434,13 +434,6 @@ public static partial class StartupHook
             var path = (string)Get(a, "CurrentProfilePath");
             Check(path.StartsWith(Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests"), StringComparison.OrdinalIgnoreCase),
                 "Temporary test profile");
-            if (Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_SETUP") is "Before" or "After")
-            {
-                await Until(() => (bool)Get(window, "IsLoaded"), "Window loaded");
-                await CaptureSshSetupAsync(host, window, Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_SETUP") == "After");
-                Finish();
-                return;
-            }
             if (Environment.GetEnvironmentVariable("SERIAL_TABS_SFTP_PROGRESS") == "1")
             {
                 await Until(() => (bool)Get(window, "IsLoaded"), "Window loaded");
@@ -448,9 +441,15 @@ public static partial class StartupHook
                 Finish();
                 return;
             }
-            await Until(() => (bool)Field(window, "_isXtermReady"), "First terminal ready");
-            // Start the command comparison from a usable serial console on both builds.
+            // Start both SSH comparisons from a usable serial console on both builds.
             // Window.Loaded can still leave the first WebView2 initialization in flight.
+            await Until(() => (bool)Field(window, "_isXtermReady"), "First terminal ready");
+            if (Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_SETUP") is "Before" or "After")
+            {
+                await CaptureSshSetupAsync(host, window, Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_SETUP") == "After");
+                Finish();
+                return;
+            }
             if (Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_COMMANDS") is "Before" or "After")
             {
                 await CheckSshCommandsAsync(host, window, Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_COMMANDS") == "After");

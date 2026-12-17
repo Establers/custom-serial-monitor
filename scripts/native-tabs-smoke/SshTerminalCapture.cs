@@ -19,6 +19,8 @@ public static partial class StartupHook
         Set(view, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
         Set(view, "Width", 740d);
         Set(view, "Height", 204d);
+        await Until(() => (bool)Get(tab, "IsLoaded") && (double)Get(tab, "ActualWidth") > 0,
+            "SSH tab arranged before capture");
         await InvokeAsync(tab, "InitializeTerminalAsync");
         var web = Get(view, "CoreWebView2");
         var capture = web.GetType().GetMethod("CapturePreviewAsync")!;
