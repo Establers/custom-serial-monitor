@@ -81,6 +81,39 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+            <DataTemplate x:Key="TabModbusPreviewTemplate">
+                <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock x:Name="UnchangedSettings" Grid.Column="1" Text="{Binding Unchanged}"
+                                   Style="{StaticResource ModbusHintStyle}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="50,*,52,82" Style="{StaticResource ModbusPreviewHeaderStyle}">
+                        <TextBlock x:Uid="TabPreviewStage" Style="{StaticResource ModbusFieldLabelStyle}" />
+                        <TextBlock Grid.Column="1" Text="{Binding NameLabel}" Style="{StaticResource ModbusFieldLabelStyle}" />
+                        <TextBlock Grid.Column="2" x:Uid="TabPreviewId" Style="{StaticResource ModbusFieldLabelStyle}" />
+                        <TextBlock Grid.Column="3" x:Uid="TabPreviewAddress" Style="{StaticResource ModbusFieldLabelStyle}" />
+                    </Grid>
+                    <ListView ItemsSource="{Binding Rows}" AutomationProperties.Name="{Binding Title}"
+                              SelectionMode="None" Padding="0" MaxHeight="156"
+                              ItemContainerStyle="{StaticResource ModbusPreviewListItemStyle}"
+                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnDefinitions="50,*,52,82" ColumnSpacing="8"
+                                      AutomationProperties.Name="{Binding Details}" ToolTipService.ToolTip="{Binding Details}">
+                                    <TextBlock Text="{Binding Current}" Style="{StaticResource ModbusHintStyle}" />
+                                    <TextBlock Text="{Binding Incoming}" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Unit}" FontSize="12" />
+                                    <TextBlock Grid.Column="3" Text="{Binding Range}" FontSize="12" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </StackPanel>
+            </DataTemplate>
             <DataTemplate x:Key="DisplayModeComboBoxItemTemplate">
                 <TextBlock Text="{Binding Converter={StaticResource DisplayModeNameConverter}}"
                            infra:AppToolTipService.ToolTip="{Binding Converter={StaticResource DisplayModeToolTipConverter}}" />

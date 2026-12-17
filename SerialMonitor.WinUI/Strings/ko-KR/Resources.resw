@@ -2189,16 +2189,25 @@
   <data name="SerialTabModbus" xml:space="preserve"><value>Modbus 읽기 그룹과 명령</value></data>
   <data name="SerialTabKeep" xml:space="preserve"><value>변경 안 함</value></data>
   <data name="SerialTabSaveTemplate" xml:space="preserve"><value>현재 구성을 공통 템플릿으로 저장</value></data>
-  <data name="SerialTabApplyTemplate" xml:space="preserve"><value>공통 템플릿의 항목 적용</value></data>
+  <data name="SerialTabApplyTemplate" xml:space="preserve"><value>공통 템플릿 적용</value></data>
   <data name="TabProductMissing" xml:space="preserve"><value>저장한 제품이 없어요. 시뮬레이터 제품을 선택하세요.</value></data>
   <data name="TabTemplateInvalid" xml:space="preserve"><value>복사할 읽기 설정과 명령을 확인하세요.</value></data>
-  <data name="TabReplaceGroups" xml:space="preserve"><value>읽기 그룹 교체 · {0}개 → {1}개</value></data>
-  <data name="TabKeepGroups" xml:space="preserve"><value>현재 읽기 그룹 유지</value></data>
-  <data name="TabReplaceCommands" xml:space="preserve"><value>명령 교체 · {0}개 → {1}개</value></data>
-  <data name="TabTemplateRemoved" xml:space="preserve"><value>교체할 기존 설정</value></data>
-  <data name="TabTemplateIncoming" xml:space="preserve"><value>새 설정</value></data>
-  <data name="TabKeepCommands" xml:space="preserve"><value>현재 명령 유지</value></data>
-  <data name="TabTemplateCount" xml:space="preserve"><value>읽기 그룹 {0}개와 명령 {1}개 저장</value></data>
+  <data name="TabReplaceGroups" xml:space="preserve"><value>읽기 그룹 {0}개 교체</value></data>
+  <data name="TabChangeGroupCount" xml:space="preserve"><value>읽기 그룹 교체  {0}개 → {1}개</value></data>
+  <data name="TabAddGroups" xml:space="preserve"><value>읽기 그룹 {0}개 추가</value></data>
+  <data name="TabRemoveGroups" xml:space="preserve"><value>읽기 그룹 {0}개 삭제</value></data>
+  <data name="TabKeepGroups" xml:space="preserve"><value>읽기 그룹 유지</value></data>
+  <data name="TabReplaceCommands" xml:space="preserve"><value>명령 {0}개 교체</value></data>
+  <data name="TabChangeCommandCount" xml:space="preserve"><value>명령 교체  {0}개 → {1}개</value></data>
+  <data name="TabAddCommands" xml:space="preserve"><value>명령 {0}개 추가</value></data>
+  <data name="TabRemoveCommands" xml:space="preserve"><value>명령 {0}개 삭제</value></data>
+  <data name="TabKeepCommands" xml:space="preserve"><value>명령 유지</value></data>
+  <data name="TabTemplateCurrent" xml:space="preserve"><value>현재</value></data>
+  <data name="TabTemplateApplied" xml:space="preserve"><value>적용 후</value></data>
+  <data name="TabTemplateSaved" xml:space="preserve"><value>저장 후</value></data>
+  <data name="TabPreviewStage.Text" xml:space="preserve"><value>구분</value></data>
+  <data name="TabPreviewId.Text" xml:space="preserve"><value>장치 ID</value></data>
+  <data name="TabPreviewAddress.Text" xml:space="preserve"><value>주소</value></data>
   <data name="TabTemplateRange" xml:space="preserve"><value>장치 ID {0} · 주소 {1}–{2} · {3}</value></data>
   <data name="TabExitFailed" xml:space="preserve"><value>탭 설정을 저장하지 못했어요</value></data>
   <data name="TabExitMessage" xml:space="preserve"><value>연결은 종료됐어요. 저장하지 않고 닫으면 마지막 저장 이후의 변경 사항을 잃게 됩니다.</value></data>

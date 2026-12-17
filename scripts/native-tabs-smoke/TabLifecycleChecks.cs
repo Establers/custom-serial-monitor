@@ -53,7 +53,10 @@ public static partial class StartupHook
         Set(source, "AddressText", "921");
         Set(target, "UnitText", "29");
         Set(target, "AddressText", "441");
-        Call(target, "ApplyPollingSettings", Call(target, "CreatePollingEditorSettings"), null);
+        var polling = Call(target, "CreatePollingEditorSettings")!;
+        var longName = new string('W', 100);
+        Set(((IList)Get(polling, "Groups"))[0]!, "Name", longName);
+        Call(target, "ApplyPollingSettings", polling, null);
         object Create(string name) => Activator.CreateInstance(a.GetType().Assembly.GetType("SerialMonitor.WinUI.Models." + name)!)!;
         var commands = Create("ModbusCommandSettings");
         var command = Create("ModbusCommandDefinition");
@@ -70,11 +73,25 @@ public static partial class StartupHook
             var task = InvokeAsync(view, "ShowTabSettingsAsync");
             await Task.Delay(550);
             var dialog = Dialog(view);
-            Set(Named(dialog, "TabModbusTemplate"), "SelectedIndex", index);
-            var preview = (string)Get(Named(dialog, "TabTemplatePreview"), "Text");
+            var selector = Named(dialog, "TabModbusTemplate");
+            var width = (double)Get(selector, "ActualWidth");
+            Set(selector, "SelectedIndex", index);
+            var preview = Named(dialog, "TabTemplatePreview");
+            string[] Cells() => Tree(preview).Where(node => node.GetType().Name == "TextBlock")
+                .Select(node => (string)Get(node, "Text")).ToArray();
             Check((bool)Get(dialog, "IsSecondaryButtonEnabled") == valid, "Only valid templates can be applied");
-            if (valid) Check(preview.Contains("17") && preview.Contains("921") && preview.Contains("930"), "Preview shows target range");
-            if (index == 2) Check(preview.Contains("29") && preview.Contains("441") && preview.Contains("450"), "Preview identifies the old range");
+            if (valid)
+                await Until(() => Cells().Contains("17") && Cells().Contains("921–930"), "Preview shows device and range in separate cells");
+            if (index == 2)
+            {
+                var cells = Cells();
+                Check(cells.Contains(longName) && Math.Abs((double)Get(selector, "ActualWidth") - width) < 1,
+                    "Long group names do not widen the settings dialog");
+                Check(cells.Contains("29") && Array.IndexOf(cells, "441–450") >= 0 &&
+                    Array.IndexOf(cells, "441–450") < Array.IndexOf(cells, "921–930"), "Current range precedes incoming range");
+                Check(!string.IsNullOrWhiteSpace((string)Get(Named(preview, "UnchangedSettings"), "Text")) &&
+                    !cells.Contains("B only"), "Preserved commands have a summary and no replacement rows");
+            }
             Press(Named(dialog, valid ? "SecondaryButton" : "CloseButton"));
             await task;
         }

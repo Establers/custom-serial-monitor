@@ -93,9 +93,7 @@ public sealed partial class MainWindow
         CheckBox? arm = null;
         ComboBox? templates = null;
         var shared = group.Library.SharedModbusTemplate;
-        var preview = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.WrapWholeWords };
-        preview.Name = "TabTemplatePreview";
-        preview.Visibility = Visibility.Collapsed;
+        var preview = new StackPanel { Name = "TabTemplatePreview", Spacing = 8, Visibility = Visibility.Collapsed };
         ModbusTemplate? draft = null;
         var modbusRevision = vm.Modbus?.SettingsRevision;
         var commandRevision = vm.Modbus?.CommandSettingsRevision;
@@ -117,10 +115,15 @@ public sealed partial class MainWindow
             templates.Items.Add(UiText.Get("SerialTabKeep", "Keep current settings"));
             templates.Items.Add(UiText.Get("SerialTabSaveTemplate", "Save this tab as the shared template"));
             if (shared?.IsUsable() == true)
-                templates.Items.Add(UiText.Get("SerialTabApplyTemplate", "Apply shared template contents"));
+                templates.Items.Add(UiText.Get("SerialTabApplyTemplate", "Apply shared template"));
             templates.SelectedIndex = 0;
             templates.IsEnabled = !vm.IsModbusBusy && !vm.IsAutomationBusy;
             form.Children.Add(CreateDialogField(UiText.Get("SerialTabModbus", "Modbus read groups and commands"), templates));
+            preview.SizeChanged += (_, args) =>
+            {
+                if (args.NewSize.Height > args.PreviousSize.Height)
+                    preview.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+            };
             form.Children.Add(preview);
         }
 
@@ -152,19 +155,37 @@ public sealed partial class MainWindow
             {
                 var importing = templates.SelectedIndex == 2;
                 draft = null;
+                preview.Children.Clear();
                 preview.Visibility = templates.SelectedIndex > 0 ? Visibility.Visible : Visibility.Collapsed;
                 if (templates.SelectedIndex > 0 && vm.Modbus is { } monitor)
                 {
+                    // Measure long names against the existing form, not the dialog's maximum width.
+                    if (templates.ActualWidth > 0) preview.MaxWidth = templates.ActualWidth;
                     ModbusTemplate? current;
                     try { current = monitor.CreateTabTemplate(); }
                     catch (ArgumentException) { current = null; }
                     draft = importing ? shared : current;
-                    if (draft?.IsUsable() != true) draft = null;
-                    preview.Text = draft is null
-                        ? UiText.Get("TabTemplateInvalid", "Check the read settings and commands before copying.")
-                        : TabModbusPreview.Describe(draft, importing ? current : shared, importing,
+                    if (draft?.IsUsable() != true)
+                    {
+                        draft = null;
+                        var message = CreateDialogErrorText();
+                        message.Text = UiText.Get("TabTemplateInvalid", "Check the read settings and commands before copying.");
+                        message.Visibility = Visibility.Visible;
+                        preview.Children.Add(message);
+                    }
+                    else
+                    {
+                        var sections = TabModbusPreview.Build(draft, importing ? current : shared, importing,
                             monitor.PollingGroupsVisibility == Visibility.Collapsed ? 1 : monitor.PollingGroups.Count,
                             monitor.CommandChoices.Count);
+                        foreach (var section in sections)
+                            preview.Children.Add(new ContentPresenter
+                            {
+                                Content = section,
+                                ContentTemplate = (DataTemplate)Root.Resources["TabModbusPreviewTemplate"],
+                                HorizontalContentAlignment = HorizontalAlignment.Stretch
+                            });
+                    }
                 }
                 UpdateDraft();
             };
