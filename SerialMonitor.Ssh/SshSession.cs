@@ -118,9 +118,13 @@ public sealed partial class SshSession : IDisposable
         stop.Cancel();
         // Release a synchronous PTY flush and stop incoming data even when
         // the separate SFTP client still needs time to clean up a partial file.
-        _shell.Dispose();
-        try { await Task.WhenAll(receive, send).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested && completed.IsCompletedSuccessfully) { }
+        // An inline cancellation continuation may be on the UI thread.
+        try { await Task.Run(_shell.Dispose).ConfigureAwait(false); }
+        finally
+        {
+            try { await Task.WhenAll(receive, send).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested && completed.IsCompletedSuccessfully) { }
+        }
     }
 
     private async Task ReceiveAsync(Func<ReadOnlyMemory<byte>, CancellationToken, Task> render, CancellationToken token)

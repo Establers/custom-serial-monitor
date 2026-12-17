@@ -57,6 +57,8 @@ host.addEventListener('message', ({ data }) => {
   if (data.type === 'settings') {
     settings = data;
     configure();
+  } else if (data.type === 'clear' && !session) {
+    create(0);
   } else if (data.type === 'start') {
     create(data.session);
     terminal.focus();

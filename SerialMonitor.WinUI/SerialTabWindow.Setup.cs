@@ -99,10 +99,24 @@ internal sealed partial class SerialTabWindow
         port.SelectionChanged += (_, _) => Update();
         sshButton.Checked += (_, _) => Update();
         sshButton.Unchecked += (_, _) => Update();
-        Update();
-        _ = RefreshAsync();
-        var result = await current.ShowDialogAsync(dialog);
-        closed.Cancel();
+        void PortStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName is nameof(MainViewModel.SelectedPortAvailable) or nameof(MainViewModel.CanConnect))
+                Update();
+        }
+        ContentDialogResult result;
+        if (serial is not null) serial.PropertyChanged += PortStateChanged;
+        try
+        {
+            Update();
+            _ = RefreshAsync();
+            result = await current.ShowDialogAsync(dialog);
+        }
+        finally
+        {
+            if (serial is not null) serial.PropertyChanged -= PortStateChanged;
+            closed.Cancel();
+        }
         var secret = ssh?.TakeSecret() ?? "";
         if (result == ContentDialogResult.None || Blocked || current != _active) return;
         var connect = result == ContentDialogResult.Primary;

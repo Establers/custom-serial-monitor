@@ -160,6 +160,14 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
                 await _running;
                 if (_closed || !_terminal.Active) return;
             }
+            if (Profile.Address != form.Profile.Address)
+            {
+                // A previous shell's output must never appear under a different login.
+                _terminal.Clear();
+                _terminal.View.Visibility = Visibility.Collapsed;
+                _hint.Visibility = Visibility.Visible;
+                _attempted = false;
+            }
             Profile = form.Profile;
             _failure = null;
             Update();

@@ -89,11 +89,17 @@ internal sealed class SshTerminal(SerialTabWindow host, Action<string> shortcut,
         var font = MainViewModel.CreateXtermFontOptions().FirstOrDefault(f => f.Family == ui.XtermFontFamily);
         Post(new { type = "settings", fontSize = ui.XtermFontSize, fontFamily = font?.CssFontFamily ?? "monospace",
             light = View.ActualTheme == ElementTheme.Light });
-        if (Active)
+        if (Active && View.Visibility == Visibility.Visible)
         {
             Post(new { type = "focus" });
             View.Focus(FocusState.Programmatic);
         }
+    }
+
+    internal void Clear()
+    {
+        if (!_closed && _session is null && _ready.Task.IsCompletedSuccessfully)
+            Post(new { type = "clear" });
     }
 
     internal void Start(SshSession session)

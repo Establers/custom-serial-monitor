@@ -4,9 +4,11 @@ namespace SerialMonitor.Ssh;
 
 public sealed record SshCommand(string Name, string Text)
 {
+    public static bool IsValidText(string text) => text is { Length: > 0 and <= 2048 } &&
+        !string.IsNullOrWhiteSpace(text) && !text.Any(char.IsControl);
+
     public bool IsValid() => Name is { Length: > 0 and <= 64 } && !string.IsNullOrWhiteSpace(Name) &&
-        Text is { Length: > 0 and <= 2048 } && !string.IsNullOrWhiteSpace(Text) &&
-        !Name.Any(char.IsControl) && !Text.Any(char.IsControl);
+        !Name.Any(char.IsControl) && IsValidText(Text);
 }
 
 public sealed partial class SshProfileStore

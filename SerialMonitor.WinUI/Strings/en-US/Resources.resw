@@ -2289,4 +2289,5 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshCommandLine" xml:space="preserve"><value>Command</value></data>
   <data name="SshRun" xml:space="preserve"><value>Send command</value></data>
   <data name="SshSendFailed" xml:space="preserve"><value>Could not queue the command.</value></data>
+  <data name="SshRequired" xml:space="preserve"><value>Check the host, port (1–65535), user and private key path if selected.</value></data>
 </root>

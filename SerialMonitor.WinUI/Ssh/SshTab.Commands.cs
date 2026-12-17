@@ -43,7 +43,7 @@ internal sealed partial class SshTab
             {
                 save.IsEnabled = choices.IsEnabled && Draft().IsValid();
                 remove.IsEnabled = choices.IsEnabled && choices.SelectedIndex >= 0;
-                dialog.IsPrimaryButtonEnabled = choices.IsEnabled && new SshCommand("send", text.Text).IsValid();
+                dialog.IsPrimaryButtonEnabled = choices.IsEnabled && SshCommand.IsValidText(text.Text);
             }
             async Task ReloadAsync(SshCommand? add = null, SshCommand? delete = null)
             {
@@ -82,7 +82,7 @@ internal sealed partial class SshTab
             if (token.IsCancellationRequested || _session != session) return;
             if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary ||
                 token.IsCancellationRequested || _session != session || !_terminal.Active) return;
-            if (new SshCommand("send", text.Text).IsValid() && !session.TrySend(text.Text + "\r"))
+            if (SshCommand.IsValidText(text.Text) && !session.TrySend(text.Text + "\r"))
                 ReportError(UiText.Get("SshSendFailed", "Could not queue the command."));
         }
         catch (Exception ex) { ReportError(ex.Message); }

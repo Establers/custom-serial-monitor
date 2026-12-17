@@ -88,8 +88,10 @@ internal sealed class SshConnectionForm
     private void Edit(bool clearSecret)
     {
         if (clearSecret) _secret.Password = "";
-        _save.IsEnabled = !_saving && Profile.IsValid();
-        _notice.Text = UiText.Get("SshNoSecrets", "Passwords and passphrases are never saved.");
+        var valid = Profile.IsValid();
+        _save.IsEnabled = !_saving && valid;
+        _notice.Text = valid ? UiText.Get("SshNoSecrets", "Passwords and passphrases are never saved.") :
+            UiText.Get("SshRequired", "Check the host, port (1–65535), user and private key path if selected.");
         Changed?.Invoke();
     }
 
