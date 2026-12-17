@@ -2177,7 +2177,6 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="TabLogStarting" xml:space="preserve"><value>Starting</value></data>
   <data name="TabLogStopping" xml:space="preserve"><value>Stopping</value></data>
   <data name="CancelPendingLogSaving" xml:space="preserve"><value>Cancel pending logging</value></data>
-  <data name="UnreadTabEvents" xml:space="preserve"><value> · {0:N0} new events</value></data>
   <data name="OpenLogSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Find in logs</value></data>
   <data name="OpenLogSearch.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Find in logs (Ctrl+F)</value></data>
   <data name="LogSearchLabel.Text" xml:space="preserve"><value>Find</value></data>

@@ -20,8 +20,6 @@ public sealed partial class MainViewModel
     internal int ConnectionRevision { get; private set; }
     internal bool ResetPending => _profileReset.Pending;
     private SerialTabSettings? _tabBeforeReset;
-    private long _lastTabEventTotal;
-    internal long TabEventTotal => _eventDetector.Statistics.Total;
     internal bool PortFaulted => _serialService.ConnectionState == SerialConnectionState.Faulted;
     internal string TabPort => OpeningSerialPort ?? (IsConnected || IsAutoReconnectRunning
         ? _lastSuccessfulSerialSettings?.PortName ?? SelectedActualPortName : SelectedActualPortName);

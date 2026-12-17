@@ -2176,7 +2176,6 @@
   <data name="TabLogStarting" xml:space="preserve"><value>저장 준비</value></data>
   <data name="TabLogStopping" xml:space="preserve"><value>저장 종료 중</value></data>
   <data name="CancelPendingLogSaving" xml:space="preserve"><value>저장 대기 취소</value></data>
-  <data name="UnreadTabEvents" xml:space="preserve"><value> · 새 이벤트 {0:N0}건</value></data>
   <data name="OpenLogSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>로그 검색</value></data>
   <data name="OpenLogSearch.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>로그 검색 (Ctrl+F)</value></data>
   <data name="LogSearchLabel.Text" xml:space="preserve"><value>검색</value></data>

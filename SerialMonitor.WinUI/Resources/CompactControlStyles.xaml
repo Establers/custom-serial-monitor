@@ -30,9 +30,6 @@
     <Style x:Key="SerialTabErrorStyle" TargetType="TextBlock" BasedOn="{StaticResource SerialTabActivityStyle}">
         <Setter Property="Foreground" Value="{ThemeResource ErrorTextBrush}" />
     </Style>
-    <Style x:Key="SerialTabUnreadStyle" TargetType="TextBlock" BasedOn="{StaticResource SerialTabActivityStyle}">
-        <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-    </Style>
     <Style x:Key="SerialTabIdleStyle" TargetType="Ellipse">
         <Setter Property="Stroke" Value="{ThemeResource TextFillColorSecondaryBrush}" />
     </Style>

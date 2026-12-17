@@ -13166,11 +13166,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             NotifyBridgePropertiesChanged();
         }
 
-        if (_lastTabEventTotal != TabEventTotal)
-        {
-            _lastTabEventTotal = TabEventTotal;
-            OnPropertyChanged(nameof(TabEventTotal));
-        }
         RefreshEventStatistics();
         RefreshSerialBusUtilizationMeasurement();
         if (IsMockStressRunning)

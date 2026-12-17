@@ -157,10 +157,9 @@ internal sealed partial class SerialTabWindow : Window
         var port = new TextBlock();
         var logging = new TextBlock { Name = "TabLogStatus" };
         var saveIcon = new FontIcon { Glyph = "\uE74E", FontSize = 12, Margin = new Thickness(5, 0, 0, 0) };
-        var events = new TextBlock { Name = "TabUnreadEvents", Style = (Style)Application.Current.Resources["SerialTabUnreadStyle"] };
         // Only the optional alias may be ellipsized. Keep the port and status visible.
         var header = new Grid { MaxWidth = 190 };
-        foreach (var element in new FrameworkElement[] { dot, alias, port, logging, saveIcon, events })
+        foreach (var element in new FrameworkElement[] { dot, alias, port, logging, saveIcon })
         {
             Grid.SetColumn(element, header.ColumnDefinitions.Count);
             header.ColumnDefinitions.Add(new ColumnDefinition
@@ -170,14 +169,11 @@ internal sealed partial class SerialTabWindow : Window
             header.Children.Add(element);
         }
         item.Header = header;
-        long seen = 0;
         string? previousTitle = null;
         string? previousStyle = null;
         string? previousStatus = null;
         void Update()
         {
-            var total = vm.TabEventTotal;
-            if (_active == view || total < seen) seen = total;
             var style = vm.IsAutoReconnectRunning || vm.IsBusy ? "SerialTabWaitingStyle" :
                 vm.IsConnected ? "SerialTabConnectedStyle" : vm.PortFaulted ? "SerialTabFaultStyle" : "SerialTabIdleStyle";
             if (previousStyle != style)
@@ -199,9 +195,7 @@ internal sealed partial class SerialTabWindow : Window
             var label = vm.TabLabel;
             var windowTitle = $"{label} - Serial Monitor";
             if (_active == view && Title != windowTitle) Title = windowTitle;
-            var unread = total - seen;
-            var title = $"{label} · {vm.ConnectionStateText}" + (logging.Text.Length > 0 ? " · " + logging.Text : "") +
-                (unread > 0 ? UiText.Format("UnreadTabEvents", " · {0:N0} new events", unread) : "");
+            var title = $"{label} · {vm.ConnectionStateText}" + (logging.Text.Length > 0 ? " · " + logging.Text : "");
             if (title == previousTitle) return;
             previousTitle = title;
             var aliasText = vm.SerialTab!.Alias;
@@ -209,8 +203,6 @@ internal sealed partial class SerialTabWindow : Window
                 string.IsNullOrEmpty(aliasText) ? "" : aliasText + " ·";
             port.Text = vm.TabPort;
             port.Margin = new Thickness(alias.Text.Length > 0 && port.Text.Length > 0 ? 4 : 0, 0, 0, 0);
-            events.Text = unread > 999 ? "999+" : unread > 0 ? $"+{unread}" : "";
-            events.Visibility = unread > 0 ? Visibility.Visible : Visibility.Collapsed;
             AppToolTipService.SetToolTip(item, title);
             AutomationProperties.SetName(item, title);
         }
@@ -220,8 +212,7 @@ internal sealed partial class SerialTabWindow : Window
         {
             if (e.PropertyName is nameof(vm.SelectedActualPortName) or nameof(vm.ConnectionStateText)
                 or nameof(vm.IsConnected) or nameof(vm.FileLoggingMainStatusText) or nameof(vm.IsAutoReconnectRunning)
-                or nameof(vm.OpeningSerialPort)
-                or nameof(vm.IsBusy) or nameof(vm.TabEventTotal)) Update();
+                or nameof(vm.OpeningSerialPort) or nameof(vm.IsBusy)) Update();
         }
         Update();
         Microsoft.UI.Xaml.Input.DoubleTappedEventHandler rename = async (_, e) =>
