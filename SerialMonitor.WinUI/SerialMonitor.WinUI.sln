@@ -21,6 +21,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SerialMonitor.TestProcessPr
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SerialMonitor.PortDiagnosticWorker", "..\SerialMonitor.PortDiagnosticWorker\SerialMonitor.PortDiagnosticWorker.csproj", "{4E2BECA3-5578-46F2-9390-889D82342F88}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SerialMonitor.Ssh", "..\SerialMonitor.Ssh\SerialMonitor.Ssh.csproj", "{C8232951-B676-4C6B-A381-67B338CFAF48}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -63,6 +65,10 @@ Global
 		{4E2BECA3-5578-46F2-9390-889D82342F88}.Debug|x64.Build.0 = Debug|Any CPU
 		{4E2BECA3-5578-46F2-9390-889D82342F88}.Release|x64.ActiveCfg = Release|Any CPU
 		{4E2BECA3-5578-46F2-9390-889D82342F88}.Release|x64.Build.0 = Release|Any CPU
+		{C8232951-B676-4C6B-A381-67B338CFAF48}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{C8232951-B676-4C6B-A381-67B338CFAF48}.Debug|x64.Build.0 = Debug|Any CPU
+		{C8232951-B676-4C6B-A381-67B338CFAF48}.Release|x64.ActiveCfg = Release|Any CPU
+		{C8232951-B676-4C6B-A381-67B338CFAF48}.Release|x64.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

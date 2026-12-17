@@ -1,0 +1,70 @@
+name: SSH setup regression
+
+on:
+  push:
+    branches: [codex/ssh-sftp-tabs]
+    paths:
+      - 'SerialMonitor.WinUI/SerialTabWindow.cs'
+      - 'scripts/native-tabs-smoke/StartupHook.cs'
+      - 'SerialMonitor.WinUI/Ssh/SshConnectionForm*.cs'
+      - 'SerialMonitor.WinUI/Ssh/SshTerminal.cs'
+      - 'SerialMonitor.WinUI/Assets/xterm/ssh.*'
+      - 'scripts/native-tabs-smoke/SshTerminalCapture.cs'
+      - 'SerialMonitor.WinUI/SerialTabWindow.Setup.cs'
+      - 'SerialMonitor.WinUI/MainWindow.TabSerialFormat.cs'
+      - 'SerialMonitor.WinUI/MainWindow.Toolbars.cs'
+      - 'SerialMonitor.WinUI/MainWindow.xaml'
+      - 'scripts/native-tabs-smoke/SshSetup*.cs'
+      - 'scripts/native-tabs-smoke/SshTabChecks.cs'
+      - '.github/workflows/ssh-setup.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [Before, After]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Use the same probe and sample data with the last pre-redesign build.
+      - uses: actions/checkout@v7
+        if: matrix.revision == 'Before'
+        with:
+          ref: 9ece15d0e530f5703ff1c1360400c2b15fb3fc06
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      - name: Check SSH setup and capture the dialog
+        shell: pwsh
+        run: |
+          $root = $env:GITHUB_WORKSPACE
+          if ('${{ matrix.revision }}' -eq 'Before') { $root = Join-Path $root 'baseline' }
+          dotnet build "$root/SerialMonitor.WinUI/SerialMonitor.WinUI.csproj" -c Release -p:Platform=x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $app = Get-ChildItem "$root/SerialMonitor.WinUI/bin" -Recurse -Filter SerialMonitor.WinUI.exe | Select-Object -First 1
+          ./scripts/test_tabs_native.ps1 -AppPath $app.FullName -SshSetup '${{ matrix.revision }}'
+          if ('${{ matrix.revision }}' -eq 'After') {
+            ./scripts/test_tabs_native.ps1 -AppPath $app.FullName -SftpProgress
+            ./scripts/test_tabs_native.ps1 -AppPath $app.FullName
+          }
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: ssh-setup-${{ matrix.revision }}
+          path: |
+            artifacts/tabs-native/**/ssh-*.png
+            artifacts/tabs-native/**/sftp-progress.png
+            artifacts/tabs-native/**/serial-*.png
+            artifacts/tabs-native/**/result.json
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,163 @@
+using System.Collections;
+
+public static partial class StartupHook
+{
+    // The Python loopback server only echoes PTY input. Verify the actual bytes
+    // received from the app, including the number of line terminators.
+    private static async Task CheckSshCommandsAsync(object host, object serial, bool current)
+    {
+        static string Setting(string key) => Environment.GetEnvironmentVariable("SM_TEST_SSH_" + key)!;
+        var received = Path.Combine(Setting("ROOT"), "received.bin");
+        string Input()
+        {
+            // Share the file with the echo server even when the next click
+            // arrives while we are reading the previous bytes on Windows.
+            if (!File.Exists(received)) return "";
+            using var stream = File.Open(received, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+        await Until(() => (bool)Get(Field(serial, "_viewModel"), "TabReady"), "Shared terminal settings loaded");
+        var store = Field(host, "_sshProfiles");
+        var library = store.GetType().Assembly;
+        var profile = Activator.CreateInstance(library.GetType("SerialMonitor.Ssh.SshProfile")!,
+            "Board", "127.0.0.1", int.Parse(Setting("PORT")), "test", null)!;
+        foreach (var (name, text) in new[] { ("Device status", "uptime"), ("Disk usage", "df -h"),
+            ("Memory", "free -h"), ("Recent logs", "journalctl -n 30 --no-pager"), ("Service status", "systemctl status myapp") })
+        {
+            var command = Activator.CreateInstance(library.GetType("SerialMonitor.Ssh.SshCommand")!, name, text)!;
+            await InvokeAsync(store, "SaveCommandAsync", profile, command, CancellationToken.None);
+        }
+
+        Call(host, "OpenSsh", profile, null);
+        var tab = Field(host, "_active");
+        Set(tab, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
+        var toggle = Field(tab, "_commands");
+        await Until(() => (bool)Get(toggle, "IsLoaded") && (double)Get(toggle, "ActualWidth") > 0,
+            "SSH command toolbar arranged");
+        Check(!(bool)Get(toggle, "IsEnabled"), "Unavailable before connecting");
+        // The first WebView2 startup has its own 20-second bound. Do not charge
+        // that cold start against the time allowed to present the host key.
+        await InvokeAsync(tab, "InitializeTerminalAsync");
+        Check(!(bool)Get(toggle, "IsEnabled"), "Terminal ready but unauthenticated");
+        bool WhileConnecting(bool ready) => Field(tab, "_connection") is not null
+            ? ready : throw new InvalidOperationException("Loopback SSH stopped: " + Get(tab, "Status"));
+        Call(tab, "Connect", Setting("PASSWORD"));
+        await Until(() => WhileConnecting((bool)Get(tab, "HasDialog")), "SSH host key prompt");
+        await Task.Delay(500);
+        var prompt = Dialog(serial);
+        Check(((string)Get(Get(prompt, "Content"), "Text")).Contains(Setting("PIN")), "Loopback fingerprint matches");
+        Confirm(prompt);
+        await Until(() => WhileConnecting((bool)Get(toggle, "IsEnabled")), "Authenticated shell ready");
+        Press(toggle);
+        if (!current)
+        {
+            await Until(() => (bool)Get(tab, "HasDialog"), "Legacy command dialog opened");
+            await Task.Delay(500);
+            var dialog = Dialog(serial);
+            Set(Named(dialog, "SshCommandList"), "SelectedIndex", 0);
+            await CaptureElementAsync(Named(dialog, "BackgroundElement"), "ssh-commands.png");
+            Call(dialog, "Hide");
+            return;
+        }
+
+        await Until(() => Field(tab, "_commandPanel") is not null, "Quick commands opened");
+        var panel = Field(tab, "_commandPanel");
+        object Control(string name) => panel.GetType().GetField(name, Members)?.GetValue(panel) ?? Named(panel, name);
+        bool Visible(object element) => Get(element, "Visibility").ToString() == "Visible";
+        // A ScrollViewer becomes Visible before its template attaches the editor.
+        // Wait for a real layout pass before interacting with those buttons.
+        bool EditorReady() => Visible(Control("Editor")) && Tree(panel).Any(node =>
+            node.GetType().Name == "Button" && (string)Get(node, "Name") == "SaveCommand" &&
+            (double)Get(node, "ActualWidth") > 0);
+        object? RowButton(string name, string text)
+        {
+            var list = Control("Commands");
+            if (Call(list, "ContainerFromIndex", 0) is not { } row) return null;
+            return Tree(row).FirstOrDefault(node =>
+                node.GetType().Name == "Button" && (string)Get(node, "Name") == name &&
+                Get(node, "DataContext") is { } command && command.GetType().Name == "SshCommand" &&
+                (string)Get(command, "Text") == text && (bool)Get(node, "IsLoaded") &&
+                (double)Get(node, "ActualWidth") > 0);
+        }
+        bool Enabled(string name) => (bool)Get(Control(name), "IsEnabled");
+        void TypeText(string name, string value) => Set(Control(name), "Text", value);
+        string[] Lines() => (Get(Control("Commands"), "ItemsSource") as IEnumerable)?.Cast<object>()
+            .Select(command => (string)Get(command, "Text")).ToArray() ?? [];
+        await Until(() => Lines().Length == 5 && !(bool)Get(tab, "HasDialog"), "Five commands, no modal dialog");
+        await CaptureElementAsync(panel, "ssh-commands.png");
+        Press(RowButton("EditCommand", "uptime")!);
+        await Until(EditorReady, "Separate editor");
+        Check(!Enabled("SaveCommand") && (string)Get(Control("CommandText"), "Text") == "uptime", "Original command in editor");
+        TypeText("CommandText", "uptime -p");
+        await Until(() => Enabled("SaveCommand"), "Edit can be saved");
+        await CaptureElementAsync(panel, "ssh-commands-edit.png");
+        Press(Control("CancelEdit"));
+        await Until(() => Visible(Control("Browse")) && Lines().Contains("uptime"), "Cancel leaves the command unchanged");
+        TypeText("Search", "no matches");
+        await Until(() => Lines().Length == 0 && Visible(Control("Empty")), "No-match hint");
+        TypeText("Search", " STATUS ");
+        await Until(() => Lines().Length == 2, "Case-insensitive name search");
+        TypeText("Search", "UPTIME");
+        await Until(() => Lines().SequenceEqual(["uptime"]) && RowButton("RunCommand", "uptime") is not null, "Command text search");
+        Check(Input() == "", "Opening and searching sent nothing");
+        var listHeight = (double)Get(Control("Commands"), "ActualHeight");
+        var expected = "";
+        for (var i = 1; i <= 5; i++)
+        {
+            expected += "uptime\r";
+            Press(RowButton("RunCommand", "uptime")!);
+            await Until(() => Get(Control("Summary"), "Text") is string feedback &&
+                feedback.Contains("Device status") && feedback.Contains(i.ToString()), $"Click {i} accepted by the current row");
+            await Until(() => Input() == expected, $"Exactly {i} lines delivered after {i} clicks");
+        }
+        Check((double)Get(Control("Commands"), "ActualHeight") == listHeight, "Repeat feedback does not move the list");
+        Check(Visible(panel) && Lines().Length == 1, "List stays open and filtered");
+        Press(RowButton("EditCommand", "uptime")!);
+        await Until(EditorReady, "Edit after repeated runs");
+        TypeText("CommandText", "uptime -p");
+        await Until(() => Enabled("SaveCommand"), "Edit can be saved");
+        Press(Control("SaveCommand"));
+        await Until(() => Lines().Contains("uptime -p") && Visible(Control("Browse")), "Edited command reloaded");
+        Press(Control("AddCommand"));
+        await Until(EditorReady, "Blank command form");
+        TypeText("CommandName", "Device status");
+        TypeText("CommandText", "hostname");
+        await Until(() => Visible(Control("Duplicate")) && !Enabled("SaveCommand"), "Duplicate name blocked");
+        TypeText("CommandName", "Host name");
+        await Until(() => Enabled("SaveCommand"), "New name accepted");
+        Press(Control("SaveCommand"));
+        await Until(() => Lines().Length == 6, "Added a command");
+        TypeText("Search", "hostname");
+        await Until(() => Lines().SequenceEqual(["hostname"]) && RowButton("EditCommand", "hostname") is not null, "New command searchable");
+        Press(RowButton("EditCommand", "hostname")!);
+        await Until(EditorReady, "Editor reopened");
+        Press(Control("DeleteCommand"));
+        await Until(() => (bool)Get(tab, "HasDialog"), "Delete needs confirmation");
+        await Task.Delay(450);
+        Confirm(Dialog(serial));
+        await Until(() => Visible(Control("Browse")) && Lines().Length == 0, "Confirmed delete");
+        Check(Input() == expected, "Editing, saving and deleting sent nothing");
+        Press(Control("AddCommand"));
+        await Until(EditorReady, "One-time command form");
+        TypeText("CommandText", "whoami");
+        await Until(() => Enabled("RunOnce") && !Enabled("SaveCommand"), "One-time command needs no name");
+        Press(Control("RunOnce"));
+        await Until(() => Input() == expected + "whoami\r", "One-time send");
+        TypeText("Search", "");
+        await Until(() => Lines().Length == 5 && !Lines().Contains("whoami"), "One-time command not saved");
+        Press(Field(tab, "_files"));
+        await Until(() => !Visible(panel) && Field(tab, "_browser") is not null, "File panel replaces commands");
+        var session = Field(tab, "_session");
+        Check(!(bool)Call(tab, "SendCommand", session, "hidden")!, "Hidden panel cannot send");
+        var browser = Field(tab, "_browser");
+        await Until(() => Field(browser, "_folder") is not null, "SFTP works on the same connection");
+        Press(toggle);
+        await Until(() => Visible(panel) && !Visible(Get(browser, "Panel")), "Commands replace files");
+        Check(!(bool)Call(tab, "SendCommand", session, "uptime\rreboot")!, "Multiline command rejected");
+        Press(Field(tab, "_disconnect"));
+        await Until(() => Field(tab, "_connection") is null, "Disconnected");
+        Check(Field(tab, "_commandPanel") is null && !(bool)Call(tab, "SendCommand", session, "stale")!,
+            "Disconnected panel removed and stale send blocked");
+    }
+}

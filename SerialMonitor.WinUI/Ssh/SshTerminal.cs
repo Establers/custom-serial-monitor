@@ -1,0 +1,188 @@
+using System.Text.Json;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.Web.WebView2.Core;
+using SerialMonitor.Ssh;
+using SerialMonitor.WinUI.Models;
+using SerialMonitor.WinUI.Infrastructure;
+using SerialMonitor.WinUI.ViewModels;
+
+namespace SerialMonitor.WinUI;
+
+internal sealed class SshTerminal(SerialTabWindow host, Func<UiSettings> preferences,
+    Action<string> shortcut, Action<Exception> fail)
+{
+    private const string Url = "https://ssh.serialmonitor.local/ssh.html";
+    private static readonly IReadOnlyList<XtermFontOption> Fonts = MainViewModel.CreateXtermFontOptions();
+    private readonly DispatcherQueue _queue = host.DispatcherQueue;
+    private readonly SshTerminalStartup _startup = new();
+    private TaskCompletionSource? _ack;
+    private CoreWebView2? _core;
+    private SshSession? _session;
+    private int _generation, _sequence;
+    private bool _closed;
+    internal WebView2 View { get; } = new() { Name = "SshTerminal" };
+    internal int Columns { get; private set; } = 100;
+    internal int Rows { get; private set; } = 32;
+    internal bool Active { get; set; }
+
+    internal bool CanReuse => _startup.CanReuse;
+    internal Task InitializeAsync() => _startup.InitializeAsync(LoadAsync, TimeSpan.FromSeconds(20));
+
+    private async Task LoadAsync()
+    {
+        var environment = await host.WebEnvironment;
+        if (!CanReuse) return;
+        await View.EnsureCoreWebView2Async(environment);
+        if (!CanReuse) return;
+        var core = _core = View.CoreWebView2;
+        core.Settings.AreDevToolsEnabled = false;
+        core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+        core.Settings.AreHostObjectsAllowed = false;
+        core.Settings.IsStatusBarEnabled = false;
+        core.SetVirtualHostNameToFolderMapping("ssh.serialmonitor.local",
+            Path.Combine(AppContext.BaseDirectory, "Assets", "xterm"), CoreWebView2HostResourceAccessKind.Deny);
+        core.NavigationStarting += (_, e) => e.Cancel = e.Uri != Url || !CanReuse || _startup.Ready;
+        core.NewWindowRequested += (_, e) => e.Handled = true;
+        core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
+        core.ProcessFailed += ProcessFailed;
+        core.WebMessageReceived += Message;
+        View.Source = new Uri(Url);
+    }
+
+    private void ProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args)
+    {
+        if (!CanReuse) return;
+        _startup.Retire();
+        fail(new IOException("WebView2: " + args.ProcessFailedKind));
+    }
+
+    private void Message(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
+    {
+        if (!CanReuse || args.Source != Url) return;
+        try
+        {
+            using var document = JsonDocument.Parse(args.WebMessageAsJson);
+            var data = document.RootElement;
+            var type = data.GetProperty("type").GetString();
+            // The first PTY size must be measured using the same settings as the visible session.
+            if (type == "requestSettings" && !_startup.Ready)
+            {
+                sender.PostWebMessageAsJson(JsonSerializer.Serialize(Appearance()));
+                return;
+            }
+            if (type == "ready") { _startup.SignalReady(); return; }
+            if (data.GetProperty("session").GetInt32() != (_session is null ? 0 : _generation)) return;
+            switch (type)
+            {
+                case "resize":
+                    Columns = data.GetProperty("cols").GetInt32();
+                    Rows = data.GetProperty("rows").GetInt32();
+                    _session?.Resize(Columns, Rows);
+                    break;
+                case "rendered" when data.GetProperty("sequence").GetInt32() == _sequence:
+                    _ack?.TrySetResult();
+                    break;
+                case "input" when Active && _session is not null:
+                    if (!_session.TrySend(data.GetProperty("data").GetString()!))
+                        fail(new IOException(UiText.Get("SshQueueFull", "Input limit reached. Connection stopped.")));
+                    break;
+                case "shortcut" when Active:
+                    shortcut(data.GetProperty("action").GetString()!);
+                    break;
+            }
+        }
+        catch (Exception ex) { fail(ex); }
+    }
+
+    private void Post(object message)
+    {
+        if (!_startup.Ready || _core is null) throw new IOException("WebView2");
+        try { _core.PostWebMessageAsJson(JsonSerializer.Serialize(message)); }
+        catch { _startup.Retire(); throw; }
+    }
+
+    private object Appearance()
+    {
+        var ui = preferences();
+        var font = Fonts.FirstOrDefault(f => f.Family == ui.XtermFontFamily) ?? Fonts[0];
+        return new
+        {
+            type = "settings", light = View.ActualTheme == ElementTheme.Light,
+            fontSize = ui.XtermFontSize, fontFamily = font.CssFontFamily
+        };
+    }
+
+    internal void Apply()
+    {
+        if (!_startup.Ready) return;
+        Post(Appearance());
+        if (Active && View.Visibility == Visibility.Visible)
+        {
+            Post(new { type = "focus" });
+            View.Focus(FocusState.Programmatic);
+        }
+    }
+
+    internal void Clear()
+    {
+        if (_session is null && _startup.Ready)
+            Post(new { type = "clear" });
+    }
+
+    internal void Start(SshSession session)
+    {
+        _session = session;
+        Post(new { type = "start", session = ++_generation });
+    }
+
+    // Exactly one outstanding message. A slow renderer cannot accumulate an
+    // unbounded DispatcherQueue or WebView2 message backlog.
+    internal Task RenderAsync(ReadOnlyMemory<byte> bytes, CancellationToken token)
+    {
+        var ack = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var encoded = Convert.ToBase64String(bytes.Span);
+        if (!_queue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            if (!CanReuse || token.IsCancellationRequested) { ack.TrySetCanceled(); return; }
+            try
+            {
+                _ack = ack;
+                Post(new { type = "output", session = _generation, sequence = ++_sequence, bytes = encoded });
+            }
+            catch (Exception ex) { ack.TrySetException(ex); }
+        })) ack.TrySetCanceled();
+        return ack.Task.WaitAsync(TimeSpan.FromSeconds(45), token);
+    }
+
+    internal void Stop()
+    {
+        _ack?.TrySetCanceled();
+        _ack = null;
+        if (_session is null) return;
+        _session = null;
+        if (_startup.Ready) Post(new { type = "stop", session = _generation });
+    }
+
+    internal void Close()
+    {
+        if (_closed) return;
+        _closed = true;
+        _startup.Retire();
+        _ack?.TrySetCanceled();
+        try
+        {
+            if (_core is not null)
+            {
+                _core.WebMessageReceived -= Message;
+                _core.ProcessFailed -= ProcessFailed;
+            }
+        }
+        // A failed browser process can invalidate the COM objects even
+        // before the tab is closed. Still release the control in that case.
+        catch (Exception ex) { RuntimeDiagnostics.RecordError("SSH.WebViewUnsubscribe", ex); }
+        try { View.Close(); }
+        catch (Exception ex) { RuntimeDiagnostics.RecordError("SSH.WebViewCleanup", ex); }
+    }
+}

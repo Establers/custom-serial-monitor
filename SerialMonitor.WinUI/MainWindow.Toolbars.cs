@@ -23,11 +23,12 @@ public sealed partial class MainWindow
         LogActions.Margin = stacked ? new Thickness(0, 4, 0, 0) : default;
         LogActionDivider.Visibility = stacked ? Visibility.Collapsed : Visibility.Visible;
 
-        var captions = stacked || width >= (hex ? 1100 : 735);
+        // Keep the full port and baud rate (including 1,000,000 bps) ahead of optional captions.
+        var captions = stacked || width >= (hex ? 1100 : 820);
         SearchLauncherLabel.Visibility = FilterLabel.Visibility =
             captions ? Visibility.Visible : Visibility.Collapsed;
         VisibleLogFilterButton.Width = captions ? 96 : 64;
-        ExportLabel.Visibility = width >= (hex ? 1230 : 845) ? Visibility.Visible : Visibility.Collapsed;
+        ExportLabel.Visibility = width >= (hex ? 1230 : 885) ? Visibility.Visible : Visibility.Collapsed;
         TabConnectionAction.IsEnabled = _viewModel.CanToggleConnection || _viewModel.CanEditConnectionSettings;
         ModeStatus.Visibility = hex || (!stacked && width < 725) ? Visibility.Collapsed : Visibility.Visible;
         ConnectionStateTextBlock.MaxWidth = stacked || width >= (hex ? 1100 : 735) ? 300 : 155;

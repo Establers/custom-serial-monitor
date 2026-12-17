@@ -2,7 +2,7 @@ using System.Collections;
 using System.Reflection;
 using System.Text.Json;
 
-// Runs in a separate app process, with a disposable profile and MOCK only.
+// Runs in a separate app process, with a disposable profile and MOCK or SSH loopback only.
 public static partial class StartupHook
 {
     private static string Output => Environment.GetEnvironmentVariable("SERIAL_TABS_TEST_RESULT")!;
@@ -146,6 +146,9 @@ public static partial class StartupHook
         Check(Get(dialog, "DefaultButton").ToString() == "Secondary", "Enter creates a tab without connecting");
         Check(!(bool)Get(dialog, "IsPrimaryButtonEnabled") && Get(port, "SelectedItem") is null,
             "A new tab requires an explicit port for connection");
+        if (duplicate)
+            Check(Equals(Get(Named(dialog, "TabBaud"), "SelectedItem"), Get(model, "SelectedBaudRate")),
+                "Duplicate preselects the source tab's custom baud rate");
         Check(!Tree(dialog).Any(node => node.GetType().Name == "CheckBox"), "No item checklist in setup");
         if (connect)
         {
@@ -234,15 +237,29 @@ public static partial class StartupHook
         }
 
         Check(!Visible("SearchBar"), "Inactive search consumes no row");
-        foreach (var width in new[] { 1200, 820, 610 })
+        var overflows = new List<string>();
+        foreach (var width in new[] { 1200, 900, 820, 610 })
         {
             await Resize(width, width == 1200 ? 800 : 600);
+            if (width is 820 or 610)
+            {
+                await CaptureElementAsync(Get(Control("MainToolbar"), "Parent"), $"serial-connection-{width}.png");
+                await CaptureElementAsync(Control("CommandsPanel"), $"serial-tx-{width}.png");
+            }
             Check(Size("MainToolbar") <= (width < 800 ? 58 : 28), $"Connection toolbar at {width}");
+            Check(!(bool)Get(Control("ConnectionStateTextBlock"), "IsTextTrimmed"), $"Port and baud rate visible at {width}");
             Check(Size("CommandsPanel") <= (width < 800 ? 64 : 34), $"TX toolbar at {width}");
-            Check(Size("ConnectionToolbarScrollViewer", "ScrollableWidth") < 1 &&
-                Size("TxToolbarScrollViewer", "ScrollableWidth") < 1, $"Connection and TX controls fit at {width}");
+            foreach (var name in new[] { "ConnectionToolbarScrollViewer", "TxToolbarScrollViewer" })
+            {
+                var scrollable = Size(name, "ScrollableWidth");
+                var measurements = $"{name} at {width}: extent {Size(name, "ExtentWidth")}, " +
+                    $"viewport {Size(name, "ViewportWidth")}, scrollable {scrollable}";
+                if (scrollable < 1) Checks.Add(measurements);
+                else overflows.Add(measurements);
+            }
             Check(Size("CommandTextBox", "ActualWidth") >= 150 && Visible("InspectorResizeHandle"), $"Usable TX at {width}");
         }
+        Check(overflows.Count == 0, "Connection and TX controls fit. " + string.Join(", ", overflows));
         await Resize(1200, 800);
         Call(host, "Cycle", true);
         var idlePage = Field(host, "_active");
@@ -417,7 +434,28 @@ public static partial class StartupHook
             var path = (string)Get(a, "CurrentProfilePath");
             Check(path.StartsWith(Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests"), StringComparison.OrdinalIgnoreCase),
                 "Temporary test profile");
+            if (Environment.GetEnvironmentVariable("SERIAL_TABS_SFTP_PROGRESS") == "1")
+            {
+                await Until(() => (bool)Get(window, "IsLoaded"), "Window loaded");
+                await CheckSftpProgressAsync(host);
+                Finish();
+                return;
+            }
+            // Start both SSH comparisons from a usable serial console on both builds.
+            // Window.Loaded can still leave the first WebView2 initialization in flight.
             await Until(() => (bool)Field(window, "_isXtermReady"), "First terminal ready");
+            if (Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_SETUP") is "Before" or "After")
+            {
+                await CaptureSshSetupAsync(host, window, Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_SETUP") == "After");
+                Finish();
+                return;
+            }
+            if (Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_COMMANDS") is "Before" or "After")
+            {
+                await CheckSshCommandsAsync(host, window, Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_COMMANDS") == "After");
+                Finish();
+                return;
+            }
             if (int.TryParse(Environment.GetEnvironmentVariable("SERIAL_TABS_SOAK_SECONDS"), out var seconds) && seconds > 0)
             {
                 await RunSoakAsync(host, window, seconds, int.Parse(Environment.GetEnvironmentVariable("SERIAL_TABS_SOAK_RATE")!));
@@ -442,11 +480,13 @@ public static partial class StartupHook
             await InvokeAsync(a, "ToggleFileLoggingAsync");
             var pending = CheckLogIndicator(host, window, "WAITING");
             Check(pending != off, "The accessible tab name distinguishes pending from off");
+            Set(a, "SelectedBaudRate", 1_000_000);
             await ConnectMock(a);
             Call(Get(a, "Commands"), "AddToHistory", "first only", null);
             Set(Get(a, "Commands"), "CurrentCommandText", "my draft");
             Check((bool)Call(a, "AddCommandSequence", Sequence(a, "PING"))!, "Add shared sequence");
             await Until(() => (bool)Get(a, "FileLoggingActive"), "File recording");
+            await CheckSshTabAsync(host, window, a);
             var saving = CheckLogIndicator(host, window, "ON");
             Set(a, "FileLoggingWhileViewPaused", false);
             await InvokeAsync(a, "ToggleLogRenderingPauseAsync");
@@ -477,6 +517,9 @@ public static partial class StartupHook
             Check(Get(Get(a, "SerialTab"), "Id").ToString() != Get(Get(b, "SerialTab"), "Id").ToString(), "Duplicate alias with distinct identity");
             Set(Get(b, "SerialTab"), "Alias", "센서");
             await ConnectMock(b);
+            Check((int)Get(b, "SelectedBaudRate") == 1_000_000 &&
+                (int)Get(Get(Field(b, "_serialService"), "AppliedConfiguration"), "BaudRate") == 1_000_000,
+                "Duplicated tab connects to MOCK with the custom baud rate");
             Set(Get(b, "Commands"), "CurrentCommandText", "other draft");
             var target = ((IEnumerable)Get(b, "CommandSequences")).Cast<object>().Single(s => Get(s, "Name").ToString() == "UART test");
             Set(b, "SelectedCommandSequence", target);

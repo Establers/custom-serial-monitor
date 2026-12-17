@@ -1,0 +1,79 @@
+public static partial class StartupHook
+{
+    // Render only the dialog in a disposable test profile. No network login or desktop capture.
+    private static async Task CaptureSshSetupAsync(object host, object serial, bool current)
+    {
+        await CaptureSshTerminalAsync(host, serial, current);
+        if (current)
+        {
+            var store = Field(host, "_sshProfiles");
+            var type = store.GetType().Assembly.GetType("SerialMonitor.Ssh.SshProfile")!;
+            var login = Activator.CreateInstance(type, "Recent board", "board.invalid", 2222, "test", null)!;
+            await InvokeAsync(store, "RememberConnectionAsync", login, CancellationToken.None);
+        }
+        Set(Field(serial, "_viewModel"), "ShowMockTestPort", true);
+        Call(host, "AddNew");
+        await Task.Delay(600);
+        var dialog = Dialog(serial);
+        Set(dialog, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
+        var surface = Named(dialog, "BackgroundElement");
+        Set(Named(dialog, "TabPort"), "SelectedItem", "MOCK");
+        await CaptureElementAsync(surface, "ssh-serial.png");
+        var serialWidth = (double)Get(surface, "ActualWidth");
+        if (current) CheckConnectionRows(dialog, surface, "TabPort", "TabBaud", "TabMode");
+        if (current) Check(Get(dialog, "DefaultButton").ToString() == "Secondary", "Enter creates a serial tab without opening the port");
+        Set(Named(dialog, "NewSshTab"), "IsChecked", true);
+        await Task.Delay(300);
+        var secret = Named(dialog, "SshSecret");
+        var method = Named(dialog, "SshMethod");
+        if (current) Check(Get(dialog, "DefaultButton").ToString() == "Primary", "Enter connects only in SSH mode");
+        Check(!(bool)Get(dialog, "IsPrimaryButtonEnabled"), "Empty login cannot connect");
+        Set(Named(dialog, "SshHost"), "Text", "192.168.0.100");
+        Set(Named(dialog, "SshUser"), "Text", "root");
+        Set(Named(dialog, "SshName"), "Text", "Main board");
+        await Until(() => (bool)Get(dialog, "IsPrimaryButtonEnabled"), "Sample login ready");
+        Set(secret, "Password", "demo!");
+        await CaptureElementAsync(surface, "ssh-setup.png");
+        Set(method, "SelectedIndex", 1);
+        await Until(() => !(bool)Get(dialog, "IsPrimaryButtonEnabled"), "Private key path required");
+        Set(Named(dialog, "SshKeyPath"), "Text", @"C:\Users\dev\.ssh\id_ed25519");
+        await Until(() => (bool)Get(dialog, "IsPrimaryButtonEnabled"), "Sample private key path ready");
+        await CaptureElementAsync(surface, "ssh-key.png");
+        if (!current) return;
+
+        var width = (double)Get(surface, "ActualWidth");
+        Check(serialWidth is > 0 and <= 361 && Math.Abs(serialWidth - width) < 1, "Switching protocols keeps the compact dialog width");
+        CheckConnectionRows(dialog, surface, "SshHost", "SshPort", "SshUser", "SshMethod", "SshKeyPath", "SshSecret", "SshName");
+        Set(method, "SelectedIndex", 0);
+        foreach (var field in new[] { "SshName", "SshUser", "SshHost", "SshKeyPath" })
+            Set(Named(dialog, field), "Text", "");
+        await Until(() => !(bool)Get(dialog, "IsSecondaryButtonEnabled"), "Cleared login draft");
+        await CheckSshLoginFormAsync(dialog);
+        await CheckSetupKeysAsync(dialog, method, secret);
+        Set(Named(dialog, "NewSerialTab"), "IsChecked", true);
+        Check(Get(dialog, "DefaultButton").ToString() == "Secondary", "Switching back restores the safe serial default");
+    }
+
+    private static void CheckConnectionRows(object dialog, object surface, params string[] fields)
+    {
+        Windows.Foundation.Point Origin(object element) => (Windows.Foundation.Point)Call(
+            Call(element, "TransformToVisual", surface)!, "TransformPoint", new Windows.Foundation.Point())!;
+        var start = Origin(Named(dialog, fields[0])).X;
+        var width = (double)Get(surface, "ActualWidth");
+        var bottom = 0d;
+        foreach (var name in fields)
+        {
+            var input = Named(dialog, name);
+            var label = Named(dialog, name + "Label");
+            var point = Origin(input);
+            var caption = Origin(label);
+            var end = name == "SshKeyPath" ? Named(dialog, "SshBrowse") : input;
+            var height = (double)Get(input, "ActualHeight");
+            Check(Math.Abs(point.X - start) < 1 && caption.X + (double)Get(label, "ActualWidth") <= point.X &&
+                Math.Abs(point.Y + height / 2 - caption.Y - (double)Get(label, "ActualHeight") / 2) <= 1 &&
+                point.Y >= bottom && Origin(end).X + (double)Get(end, "ActualWidth") <= width - 12,
+                name + " aligns with its label and fits the dialog");
+            bottom = point.Y + height;
+        }
+    }
+}

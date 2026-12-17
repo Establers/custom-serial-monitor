@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SSH</title>
+  <link rel="stylesheet" href="xterm.css">
+  <style>
+    @font-face { font-family: "JetBrains Mono Bundled"; src: url("fonts/JetBrainsMono-Regular.woff2"); }
+    @font-face { font-family: "JetBrains Mono Bundled"; src: url("fonts/JetBrainsMono-Bold.woff2"); font-weight: 700; }
+    html, body { height: 100%; margin: 0; overflow: hidden; background: #0c0d0e; }
+    #terminal { box-sizing: border-box; height: 100%; padding: 8px 4px 4px 10px; }
+  </style>
+</head>
+<body>
+  <div id="terminal"></div>
+  <script src="xterm.js"></script>
+  <script src="xterm-addon-fit.js"></script>
+  <script src="app-shortcuts.json.js"></script>
+  <script src="shortcut-keys.js"></script>
+  <script src="ssh.js"></script>
+</body>
+</html>

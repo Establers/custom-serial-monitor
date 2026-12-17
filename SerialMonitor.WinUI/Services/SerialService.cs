@@ -154,15 +154,7 @@ public sealed partial class SerialService : ISerialService
 
         try
         {
-            var ports = await Task.Run(() =>
-            {
-                using var stream = new SerialPortStream();
-                return stream.GetPortNames()
-                    .OrderBy(port => port, StringComparer.OrdinalIgnoreCase)
-                    .ToArray();
-            }, cancellationToken);
-
-            return CreatePortListWithMock(ports);
+            return await ScanPortsAsync(cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -174,6 +166,12 @@ public sealed partial class SerialService : ISerialService
             return new[] { "MOCK" };
         }
     }
+
+    internal static Task<IReadOnlyList<string>> ScanPortsAsync(CancellationToken token) => Task.Run(() =>
+    {
+        using var stream = new SerialPortStream();
+        return CreatePortListWithMock(stream.GetPortNames().OrderBy(port => port, StringComparer.OrdinalIgnoreCase));
+    }, token);
 
     private static IReadOnlyList<string> CreatePortListWithMock(IEnumerable<string> ports)
     {

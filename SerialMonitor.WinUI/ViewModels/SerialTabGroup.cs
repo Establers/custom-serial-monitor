@@ -238,7 +238,16 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
 
     public async Task ShutdownSaveAsync(MainViewModel sender, CancellationToken token)
     {
-        if (_remaining == 0 || !Tabs.Contains(sender)) return; // Closing an individual tab.
+        if (!Tabs.Contains(sender)) return;
+        if (_remaining == 0)
+        {
+            // The last serial tab can now close while an SSH tab keeps the
+            // window alive. No serial VM will be available at window exit.
+            if (Tabs.Count == 1 && sender.TabReady && !sender.ResetPending)
+                await profiles.SaveAsync(profiles.DefaultProfilePath,
+                    Compose(sender, sender.CreateProfileFromCurrentState()), token);
+            return;
+        }
         // Every automation host has finished its last write before the one application snapshot.
         if (--_remaining == 0)
         {

@@ -1,0 +1,53 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using SerialMonitor.Ssh;
+using SerialMonitor.WinUI.Infrastructure;
+
+namespace SerialMonitor.WinUI;
+
+internal sealed partial class SshTab
+{
+    private readonly Button _commands = SshUi.Button(UiText.Get("SshCommands", "Quick commands"), "SshCommands");
+    private SshCommandPanel? _commandPanel;
+
+    private bool CanUseCommands(SshSession session) =>
+        !_closed && !_changingProfile && !HasDialog && _terminal.Active &&
+        _connection is { IsCancellationRequested: false } && _session == session && Profile.Address == session.Profile.Address;
+
+    private async Task ToggleCommandsAsync()
+    {
+        if (_session is not { } session || !CanUseCommands(session)) return;
+        if (_commandPanel?.Visibility == Visibility.Visible)
+        {
+            HideCommands();
+            return;
+        }
+
+        // Files and commands share the side column. The transfer footer stays in its own row.
+        if (_browser?.Panel.Visibility == Visibility.Visible) _browser.Toggle();
+        if (_commandPanel is null)
+        {
+            _commandPanel = new(this, _store, session, _connection!.Token);
+            Grid.SetRow(_commandPanel, 1);
+            Grid.SetColumn(_commandPanel, 1);
+            _layout.Children.Add(_commandPanel);
+        }
+        await _commandPanel.OpenAsync();
+    }
+
+    internal void HideCommands()
+    {
+        if (_commandPanel is null) return;
+        _commandPanel.Visibility = Visibility.Collapsed;
+        _terminal.View.Focus(FocusState.Programmatic);
+    }
+
+    internal bool SendCommand(SshSession session, string text)
+    {
+        if (!CanUseCommands(session) || _commandPanel?.Visibility != Visibility.Visible ||
+            !SshCommand.IsValidText(text) || !session.TrySend(text + "\r")) return false;
+
+        _terminal.View.Focus(FocusState.Programmatic);
+        return true;
+    }
+}
