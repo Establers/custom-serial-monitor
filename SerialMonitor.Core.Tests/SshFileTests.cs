@@ -1,0 +1,94 @@
+using SerialMonitor.Ssh;
+
+namespace SerialMonitor.Core.Tests;
+
+public sealed partial class SshSessionTests
+{
+    [Theory]
+    [InlineData("..")]
+    [InlineData("..\\boot.ini")]
+    [InlineData("a/b")]
+    [InlineData("CON.txt")]
+    [InlineData("com1")]
+    [InlineData("LPT².ini")]
+    [InlineData("x:stream")]
+    [InlineData("trailing.")]
+    [InlineData("trailing ")]
+    [InlineData("a\r\nb")]
+    public void RemoteNamesCannotEscapeOrAliasWindowsTargets(string name) => Assert.False(SftpService.IsLocalName(name));
+
+    [Fact]
+    public void RemotePathsUseLinuxSeparatorsAndSingleComponents()
+    {
+        Assert.Equal("/logs", SftpService.Child("/", "logs"));
+        Assert.Equal("/var/logs/한글.txt", SftpService.Child("/var/logs", "한글.txt"));
+        Assert.True(SftpService.IsLocalName(".settings"));
+        Assert.Throws<ArgumentException>(() => SftpService.Child("/boot", "../etc"));
+        Assert.Throws<ArgumentException>(() => SftpService.Child("/boot", ".."));
+    }
+
+    private static Task<bool> Overwrite(string _) => Task.FromResult(true);
+    private static Task<bool> SkipFile(string _) => Task.FromResult(false);
+    private static void Ignore(TransferProgress _) { }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task LoopbackSftpRoundTripCancellationAndConcurrentConsole()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(50));
+        var token = timeout.Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        var response = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var console = ssh.RunAsync((output, _) =>
+        {
+            if (output.Span.IndexOf("echo"u8) >= 0) response.TrySetResult();
+            return Task.CompletedTask;
+        }, token);
+        using var sftp = await ssh.OpenFilesAsync(token);
+        var root = await sftp.ListAsync(null, token);
+        var logs = Assert.Single(root.Entries, entry => entry.Directory && entry.Name == "logs");
+        var folder = await sftp.ListAsync(logs.Path, token);
+        var input = Path.Combine(_root.FullName, "진단.bin");
+        var data = new byte[2 * 1024 * 1024 + 13];
+        Random.Shared.NextBytes(data);
+        await File.WriteAllBytesAsync(input, data, token);
+        var progress = new List<TransferProgress>();
+        Assert.True(await sftp.UploadAsync(input, folder.Path, SkipFile, p =>
+        {
+            if (progress.Count == 0) Assert.True(ssh.TrySend("echo"));
+            progress.Add(p);
+        }, token));
+        await response.Task.WaitAsync(token);
+        Assert.Equal(data.Length, progress.Last().Bytes);
+        Assert.True(progress.Count >= 2);
+        var remote = Assert.Single((await sftp.ListAsync(folder.Path, token)).Entries);
+        Assert.Equal(data.Length, remote.Length);
+        var destination = _root.CreateSubdirectory("out").FullName;
+        var local = Path.Combine(destination, remote.Name);
+        await File.WriteAllTextAsync(local, "keep", token);
+        Assert.False(await sftp.DownloadAsync(remote, destination, SkipFile, Ignore, token));
+        using (var cancel = CancellationTokenSource.CreateLinkedTokenSource(token))
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                sftp.DownloadAsync(remote, destination, Overwrite, _ => cancel.Cancel(), cancel.Token));
+        Assert.Equal("keep", await File.ReadAllTextAsync(local, token));
+        Assert.Single(Directory.GetFiles(destination));
+
+        await File.WriteAllBytesAsync(input, new byte[1024 * 1024], token);
+        Assert.False(await sftp.UploadAsync(input, folder.Path, SkipFile, Ignore, token));
+        using (var cancel = CancellationTokenSource.CreateLinkedTokenSource(token))
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                sftp.UploadAsync(input, folder.Path, Overwrite, _ => cancel.Cancel(), cancel.Token));
+        Assert.Equal(remote, Assert.Single((await sftp.ListAsync(folder.Path, token)).Entries));
+        Assert.True(await sftp.DownloadAsync(remote, destination, Overwrite, Ignore, token));
+        Assert.Equal(data, await File.ReadAllBytesAsync(local, token));
+        Assert.True(await sftp.UploadAsync(input, folder.Path, Overwrite, Ignore, token));
+        await sftp.RenameAsync(remote, "after.bin", token);
+        var renamed = Assert.Single((await sftp.ListAsync(folder.Path, token)).Entries);
+        Assert.Equal("after.bin", renamed.Name);
+        Assert.Equal(1024 * 1024, renamed.Length);
+        await sftp.DeleteAsync(renamed, token);
+        Assert.Empty((await sftp.ListAsync(folder.Path, token)).Entries);
+        Assert.True(ssh.TrySend("exit\r"));
+        await console;
+    }
+}

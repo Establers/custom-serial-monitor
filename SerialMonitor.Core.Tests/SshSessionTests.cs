@@ -71,6 +71,28 @@ public sealed partial class SshSessionTests : IDisposable
         Assert.False(session.TrySend(new string('a', 65537)));
     }
 
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task LoopbackStalledRendererCanBeCancelledWhileSftpIsResponsive()
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        stop.CancelAfter(TimeSpan.FromSeconds(20));
+        var profile = Target with { PrivateKeyPath = Setting("KEY") };
+        using var session = await SshSession.ConnectAsync(profile, Setting("PASSWORD"), Store, Accept, 80, 24, stop.Token);
+        var stalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var console = session.RunAsync(async (_, token) =>
+        {
+            stalled.TrySetResult();
+            await Task.Delay(Timeout.Infinite, token);
+        }, stop.Token);
+        await stalled.Task.WaitAsync(stop.Token);
+        Assert.True(session.TrySend("flood"));
+        using var files = await session.OpenFilesAsync(stop.Token);
+        Assert.Contains((await files.ListAsync(null, stop.Token)).Entries, entry => entry.Name == "logs");
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => console.WaitAsync(TimeSpan.FromSeconds(5), Token));
+        Assert.False(session.TrySend("stale"));
+    }
+
     [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
     [InlineData(true)]
     [InlineData(false)]

@@ -44,7 +44,10 @@ async def main():
                     continue
                 if not data or data == b'exit\r':
                     break
-                process.stdout.write(data)
+                if data == b'flood':
+                    process.stdout.write(b'x' * (2 * 1024 * 1024))
+                else:
+                    process.stdout.write(data)
             process.exit(0)
 
         async with await asyncssh.create_server(
