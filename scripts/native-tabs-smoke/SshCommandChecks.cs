@@ -47,8 +47,18 @@ public static partial class StartupHook
 
         await Until(() => Field(tab, "_commandPanel") is not null, "Quick commands opened");
         var panel = Field(tab, "_commandPanel");
-        object Control(string name) => Named(panel, name);
+        object Control(string name) => panel.GetType().GetField(name, Members)?.GetValue(panel) ?? Named(panel, name);
         bool Visible(object element) => Get(element, "Visibility").ToString() == "Visible";
+        // A ScrollViewer becomes Visible before its template attaches the editor.
+        // Wait for a real layout pass before interacting with those buttons.
+        bool EditorReady() => Visible(Control("Editor")) && Tree(panel).Any(node =>
+            node.GetType().Name == "Button" && (string)Get(node, "Name") == "SaveCommand" &&
+            (double)Get(node, "ActualWidth") > 0);
+        object? RowButton(string name, string text) => Tree(panel).FirstOrDefault(node =>
+            node.GetType().Name == "Button" && (string)Get(node, "Name") == name &&
+            Get(node, "DataContext") is { } command && command.GetType().Name == "SshCommand" &&
+            (string)Get(command, "Text") == text &&
+            (double)Get(node, "ActualWidth") > 0);
         bool Enabled(string name) => (bool)Get(Control(name), "IsEnabled");
         void TypeText(string name, string value) => Set(Control(name), "Text", value);
         string[] Lines() => (Get(Control("Commands"), "ItemsSource") as IEnumerable)?.Cast<object>()
@@ -60,16 +70,15 @@ public static partial class StartupHook
         TypeText("Search", " STATUS ");
         await Until(() => Lines().Length == 2, "Case-insensitive name search");
         TypeText("Search", "UPTIME");
-        await Until(() => Lines().SequenceEqual(["uptime"]), "Command text search");
-        await Task.Delay(250);
+        await Until(() => Lines().SequenceEqual(["uptime"]) && RowButton("RunCommand", "uptime") is not null, "Command text search");
         Check(Input() == "", "Opening and searching sent nothing");
-        Press(Control("RunCommand"));
+        Press(RowButton("RunCommand", "uptime")!);
         await Until(() => Input() == "uptime\r", "Exactly one line from one click");
         Check(Visible(panel) && Lines().Length == 1, "List stays open and filtered");
-        Press(Control("RunCommand"));
+        Press(RowButton("RunCommand", "uptime")!);
         await Until(() => Input() == "uptime\ruptime\r", "Repeat without reopening");
-        Press(Control("EditCommand"));
-        await Until(() => Visible(Control("Editor")), "Separate editor");
+        Press(RowButton("EditCommand", "uptime")!);
+        await Until(EditorReady, "Separate editor");
         Check(!Enabled("SaveCommand") && (string)Get(Control("CommandText"), "Text") == "uptime", "Original command in editor");
         TypeText("CommandText", "uptime -p");
         await Until(() => Enabled("SaveCommand"), "Edit can be saved");
@@ -77,7 +86,7 @@ public static partial class StartupHook
         Press(Control("SaveCommand"));
         await Until(() => Lines().Contains("uptime -p") && Visible(Control("Browse")), "Edited command reloaded");
         Press(Control("AddCommand"));
-        await Until(() => Visible(Control("Editor")), "Blank command form");
+        await Until(EditorReady, "Blank command form");
         TypeText("CommandName", "Device status");
         TypeText("CommandText", "hostname");
         await Until(() => Visible(Control("Duplicate")) && !Enabled("SaveCommand"), "Duplicate name blocked");
@@ -86,10 +95,9 @@ public static partial class StartupHook
         Press(Control("SaveCommand"));
         await Until(() => Lines().Length == 6, "Added a command");
         TypeText("Search", "hostname");
-        await Until(() => Lines().SequenceEqual(["hostname"]), "New command searchable");
-        await Task.Delay(250);
-        Press(Control("EditCommand"));
-        await Until(() => Visible(Control("Editor")), "Editor reopened");
+        await Until(() => Lines().SequenceEqual(["hostname"]) && RowButton("EditCommand", "hostname") is not null, "New command searchable");
+        Press(RowButton("EditCommand", "hostname")!);
+        await Until(EditorReady, "Editor reopened");
         Press(Control("DeleteCommand"));
         await Until(() => (bool)Get(tab, "HasDialog"), "Delete needs confirmation");
         await Task.Delay(450);
@@ -97,7 +105,7 @@ public static partial class StartupHook
         await Until(() => Visible(Control("Browse")) && Lines().Length == 0, "Confirmed delete");
         Check(Input() == "uptime\ruptime\r", "Editing, saving and deleting sent nothing");
         Press(Control("AddCommand"));
-        await Until(() => Visible(Control("Editor")), "One-time command form");
+        await Until(EditorReady, "One-time command form");
         TypeText("CommandText", "whoami");
         await Until(() => Enabled("RunOnce") && !Enabled("SaveCommand"), "One-time command needs no name");
         Press(Control("RunOnce"));
