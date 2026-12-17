@@ -88,6 +88,28 @@ public sealed partial class SshSessionTests : IDisposable
         Assert.False(session.TrySend(new string('a', 65537)));
     }
 
+    [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
+    [InlineData("disconnect")]
+    [InlineData("abort")]
+    public async Task LoopbackTransportLossEndsIdleShellAndAllowsReconnect(string action)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        stop.CancelAfter(TimeSpan.FromSeconds(20));
+        using (var session = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, stop.Token))
+        {
+            var shell = session.RunAsync((_, _) => Task.CompletedTask, stop.Token);
+            Assert.True(session.TrySend(action));
+            var error = await Record.ExceptionAsync(() => shell.WaitAsync(TimeSpan.FromSeconds(5), stop.Token));
+            Assert.True(error is null or Renci.SshNet.Common.SshException or IOException or System.Net.Sockets.SocketException,
+                error?.ToString());
+            Assert.False(session.TrySend("stale"));
+        }
+
+        using var next = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Deny, 80, 24, stop.Token);
+        Assert.True(next.TrySend("exit\r"));
+        await next.RunAsync((_, _) => Task.CompletedTask, stop.Token);
+    }
+
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task LoopbackSlowRendererDrainsLargeBurstInOrder()
     {

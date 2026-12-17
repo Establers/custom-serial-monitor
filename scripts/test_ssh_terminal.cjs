@@ -43,6 +43,10 @@ const { chromium } = require('playwright');
     await page.keyboard.type('ls');
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Control+c');
+    for (const key of ['Control+Tab', 'Control+Shift+Tab', 'Control+t', 'Control+Shift+t'])
+      await page.keyboard.press(key);
+    assert.deepEqual(await page.evaluate(() => messages.filter(m => m.type === 'shortcut').map(m => m.action)),
+      ['NextTab', 'PreviousTab', 'NewSerialTab', 'ReopenSerialTab']);
     assert.equal(await snapshot(), '');
     assert.equal(await page.evaluate(() => messages.filter(m => m.type === 'input').map(m => m.data).join('')), 'ls\x1b[A\x03');
     const output = (bytes, sequence, session = 1) =>
@@ -52,8 +56,10 @@ const { chromium } = require('playwright');
     await output(text.subarray(1), 2);
     await page.waitForFunction(() => messages.some(m => m.sequence === 2));
     assert.equal(await snapshot(), '보드 OK');
+    const previous = await page.evaluate(() => ({ cols: terminal.cols, rows: terminal.rows }));
     await page.setViewportSize({ width: 710, height: 410 });
-    await page.waitForFunction(() => messages.filter(m => m.type === 'resize' && m.session === 1).length >= 2);
+    await page.waitForFunction(size => messages.some(m => m.type === 'resize' && m.session === 1 &&
+      m.cols < size.cols && m.rows < size.rows && m.cols === terminal.cols && m.rows === terminal.rows), previous);
     await send({ type: 'settings', light: true, fontFamily: 'monospace', fontSize: 15 });
     assert.equal(await page.evaluate(() => terminal.options.theme.background), '#ffffff');
     await send({ type: 'stop', session: 1 });
@@ -78,6 +84,6 @@ const { chromium } = require('playwright');
       await page.screenshot({ path: path.join(process.env.SM_CAPTURE, 'ssh-after.png') });
     }
     assert.deepEqual(errors, []);
-    console.log('PASS SSH terminal input, split UTF-8, PTY resize, theme, isolation and reconnect');
+    console.log('PASS SSH terminal input, tab shortcuts, split UTF-8, PTY resize, theme, isolation and reconnect');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

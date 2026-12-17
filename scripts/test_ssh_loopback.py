@@ -45,6 +45,13 @@ async def main(project):
                     continue
                 if not data or data == b'exit\r':
                     break
+                if data in (b'disconnect', b'abort'):
+                    connection = process.channel.get_connection()
+                    if data == b'abort':
+                        connection.abort()
+                    else:
+                        connection.close()
+                    return
                 if data == b'flood':
                     process.stdout.write(b'x' * (2 * 1024 * 1024))
                 else:
