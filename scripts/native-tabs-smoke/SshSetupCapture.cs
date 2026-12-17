@@ -16,6 +16,7 @@ public static partial class StartupHook
         Set(dialog, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
         var surface = Named(dialog, "BackgroundElement");
         var serialWidth = (double)Get(surface, "ActualWidth");
+        if (current) Check(Get(dialog, "DefaultButton").ToString() == "Primary", "Connect is the default for a new tab");
         Set(Named(dialog, "NewSshTab"), "IsChecked", true);
         await Task.Delay(300);
         var secret = Named(dialog, "SshSecret");
@@ -44,5 +45,6 @@ public static partial class StartupHook
             Set(Named(dialog, field), "Text", "");
         await Until(() => !(bool)Get(dialog, "IsSecondaryButtonEnabled"), "Cleared login draft");
         await CheckSshLoginFormAsync(dialog);
+        await CheckSetupKeysAsync(dialog, method, secret);
     }
 }

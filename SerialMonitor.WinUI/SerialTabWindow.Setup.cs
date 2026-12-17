@@ -57,6 +57,7 @@ internal sealed partial class SerialTabWindow
         fields.Children.Add(error);
         var dialog = Dialog(_layout, UiText.Get("TabNewConnection", "New tab"), Scroll(_layout, panel),
             UiText.Get("ActionConnect", "Connect"));
+        dialog.DefaultButton = ContentDialogButton.Primary;
         // Keep the same footprint when switching protocols or wrapping a validation message.
         dialog.Resources["ContentDialogMinWidth"] = dialog.Resources["ContentDialogMaxWidth"] = 360d;
         dialog.SecondaryButtonText = UiText.Get("TabCreateOnly", "Create tab");

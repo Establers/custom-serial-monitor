@@ -6,7 +6,7 @@ on:
     paths:
       - 'SerialMonitor.WinUI/Ssh/SshConnectionForm*.cs'
       - 'SerialMonitor.WinUI/SerialTabWindow.Setup.cs'
-      - 'scripts/native-tabs-smoke/SshSetupCapture.cs'
+      - 'scripts/native-tabs-smoke/SshSetup*.cs'
       - 'scripts/native-tabs-smoke/SshTabChecks.cs'
       - '.github/workflows/ssh-setup.yml'
   workflow_dispatch:

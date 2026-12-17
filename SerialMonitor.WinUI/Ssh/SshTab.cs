@@ -175,6 +175,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             var form = new SshConnectionForm(_host, _store, Profile);
             form.Panel.Children.Insert(0, form.Shortcuts);
             var dialog = SshUi.Dialog(this, TabLabel, SshUi.Scroll(this, form.Panel), _connect.Content.ToString()!);
+            dialog.DefaultButton = ContentDialogButton.Primary;
             dialog.SecondaryButtonText = _connection is null ? UiText.Get("SerialTabApply", "Apply") : "";
             form.Changed += () => dialog.IsPrimaryButtonEnabled = dialog.IsSecondaryButtonEnabled = form.Profile.IsValid();
             var result = await ShowDialogAsync(dialog);

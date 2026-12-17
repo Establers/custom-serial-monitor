@@ -122,6 +122,7 @@ public static partial class StartupHook
         var first = InvokeAsync(ssh, "ShowTabSettingsAsync");
         await Task.Delay(450);
         var setup = Dialog(serial);
+        Check(Get(setup, "DefaultButton").ToString() == "Primary", "Enter submits the SSH reconnect form");
         Set(Named(setup, "SshUser"), "Text", "first");
         var drain = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var old = new CancellationTokenSource();
