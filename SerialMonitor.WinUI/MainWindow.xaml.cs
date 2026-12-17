@@ -5343,6 +5343,7 @@ public sealed partial class MainWindow : UserControl
         commandBox.TextChanged += (_, _) => errorText.Visibility = Visibility.Collapsed;
         var panel = new StackPanel { Spacing = 8 };
         panel.Children.Add(fields);
+        panel.Children.Add(shortcutRecorder.ErrorText);
         panel.Children.Add(errorText);
 
         var dialog = new ContentDialog
@@ -5350,11 +5351,12 @@ public sealed partial class MainWindow : UserControl
             XamlRoot = Root.XamlRoot,
             Title = SharedEditTitle(title, v => v.Commands.SavedCommands.Any(c => c.LibraryId == source.LibraryId)),
             Content = panel,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             PrimaryButtonText = UiText.Get("DialogSave", "Save"),
             CloseButtonText = UiText.Get("DialogCancel", "Cancel"),
             DefaultButton = ContentDialogButton.Primary
         };
-        dialog.Resources["ContentDialogMinWidth"] = 448d;
+        dialog.Resources["ContentDialogMinWidth"] = 0d;
         dialog.Resources["ContentDialogMaxWidth"] = 448d;
         dialog.PrimaryButtonClick += (dialogSender, clickArgs) =>
         {

@@ -12,7 +12,6 @@ internal sealed class ShortcutRecorder : UserControl
     private readonly Button _recordButton = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly TextBlock _recordLabel = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _clearButton = new() { Margin = new Thickness(8, 0, 0, 0) };
-    private readonly TextBlock _error = new() { Style = (Style)Application.Current.Resources["CompactDialogErrorTextStyle"] };
     private readonly HashSet<VirtualKey> _consumedKeys = new();
     private readonly Func<string, string?> _validateShortcut;
     private bool _isRecording;
@@ -54,10 +53,7 @@ internal sealed class ShortcutRecorder : UserControl
         buttons.Children.Add(_recordButton);
         Grid.SetColumn(_clearButton, 1);
         buttons.Children.Add(_clearButton);
-        var panel = new StackPanel { Spacing = 4 };
-        panel.Children.Add(buttons);
-        panel.Children.Add(_error);
-        Content = panel;
+        Content = buttons;
 
         // Preview input is handled before the dialog's Escape/Enter actions and
         // application shortcuts, so recording cannot save, close, or send TX.
@@ -69,10 +65,13 @@ internal sealed class ShortcutRecorder : UserControl
 
     public string? Shortcut => _shortcut;
 
+    // The editor places validation below the form so wrapping never moves the field label.
+    public TextBlock ErrorText { get; } = new() { Style = (Style)Application.Current.Resources["CompactDialogErrorTextStyle"] };
+
     public void ShowError(string? message)
     {
-        _error.Text = message ?? string.Empty;
-        _error.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
+        ErrorText.Text = message ?? string.Empty;
+        ErrorText.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)

@@ -32,7 +32,24 @@ public static partial class StartupHook
         if (Environment.GetEnvironmentVariable("SERIAL_DIALOG_SCREENSHOTS") == "1")
             await CaptureElement(bar, "quick-toolbar" + suffix);
 
+        await CheckQuickCommandEditor(window, Case);
+        if (size.Width == 800)
+        {
+            await CheckQuickCommandEditor(window, "quick-command-reserved", "Ctrl+F");
+            var scale = N(P(root, "XamlRoot")!, "RasterizationScale");
+            Call(P(window, "AppWindow")!, "Resize", new SizeInt32((int)Math.Round(350 * scale), size.Height));
+            await Settle(root);
+            await CheckQuickCommandEditor(window, "quick-command-narrow", "Ctrl+1");
+            await CheckQuickCommandEditor(window, "quick-command-narrow-reserved", "Ctrl+F");
+        }
+    }
+
+    private static async Task CheckQuickCommandEditor(object window, string name, string? shortcut = null)
+    {
+        Case = name;
+        var root = Field(window, "Root");
         var command = New("SerialMonitor.WinUI.Models.TxCommand", "장치 상태", "status");
+        S(command, "OptionalShortcut", shortcut);
         var show = window.GetType().GetMethod("ShowSavedCommandDialogAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
         var task = (Task)show.Invoke(window, ["빠른 명령 편집", command])!;
         var getPopups = FindType("Microsoft.UI.Xaml.Media.VisualTreeHelper").GetMethod("GetOpenPopupsForXamlRoot")!;
@@ -47,22 +64,46 @@ public static partial class StartupHook
         if (surface is null) throw new InvalidOperationException("The sample quick command dialog did not open.");
         await Settle(surface);
         var inputs = Tree(surface).Where(e => e.GetType().Name is "ComboBox" or "TextBox" or "ShortcutRecorder" && Visible(e)).ToArray();
-        Rect Bounds(object field) => (Rect)Call(Call(field, "TransformToVisual", surface)!, "TransformBounds",
+        var layout = P(surface, "Parent")!;
+        Rect Bounds(object field) => (Rect)Call(Call(field, "TransformToVisual", layout)!, "TransformBounds",
             new Rect(0, 0, N(field, "ActualWidth"), N(field, "ActualHeight")))!;
+        var available = N(layout, "ActualWidth");
+        var dialog = Bounds(surface);
+        if (dialog.Left < -1 || dialog.Right > available + 1 || Math.Abs(dialog.Width - Math.Min(448, available)) > 1)
+            Issue($"quick command dialog [{dialog.Left}, {dialog.Right}] must fit {available} DIP up to 448 DIP");
         var bounds = inputs.Select(Bounds).ToArray();
         if (bounds.Length != 4 || bounds.Any(b => Math.Abs(b.Height - 24) > 1 ||
             Math.Abs(b.Left - bounds[0].Left) > 1 || Math.Abs(b.Right - bounds[0].Right) > 1))
             Issue("quick command fields must be 24 DIP high and aligned at both edges");
         var recorder = inputs.Single(e => e.GetType().Name == "ShortcutRecorder");
-        if (Tree(recorder).Count(e => e.GetType().Name == "Button" && Visible(e)) != 1)
-            Issue("a shortcut with no key assigned should show only the record button");
+        var record = Field(recorder, "_recordButton");
+        var clear = Field(recorder, "_clearButton");
+        bool Fits(object button) => Visible(button) && Bounds(button).Left >= -1 && Bounds(button).Right <= available + 1;
+        if (!Fits(record) || (shortcut is null ? Visible(clear) : !Fits(clear)))
+            Issue("the record button and any assigned shortcut's Clear button must fit the window");
+        var label = FindType("Microsoft.UI.Xaml.Automation.AutomationProperties").GetMethod("GetLabeledBy")!.Invoke(null, [recorder])
+            ?? throw new InvalidOperationException("The shortcut field has no associated label.");
+        double CenterY(Rect rect) => (rect.Top + rect.Bottom) / 2;
+        var offset = CenterY(Bounds(label)) - CenterY(Bounds(record));
+        if (Math.Abs(offset) > 1) Issue($"shortcut label is {offset} DIP from the record button's center");
+        bool HasWarning() => Tree(surface).Any(e => e.GetType().Name == "TextBlock" && Visible(e) &&
+            P(e, "Text") is string text && text.Contains("Ctrl+F") && text != "Ctrl+F");
+        if (shortcut == "Ctrl+F" && !HasWarning())
+            Issue("the reserved shortcut warning must be visible");
         var width = N(surface, "ActualWidth");
         var height = N(surface, "ActualHeight");
         await CaptureDialog(surface, Case);
+        if (shortcut is not null)
+        {
+            InvokeDefinitionButton(clear);
+            await Settle(surface);
+            if (P(recorder, "Shortcut") is not null || Visible(clear) || HasWarning())
+                Issue("clearing a shortcut must also hide Clear and the shortcut warning");
+        }
         var close = Tree(surface).Single(e => P(e, "Name")?.ToString() == "CloseButton");
         InvokeDefinitionButton(close);
         await task.WaitAsync(TimeSpan.FromSeconds(4));
         if (P(task, "Result") is not null) Issue("Cancel returned an edited quick command");
-        Results.Add(new { name = Case, width, height });
+        Results.Add(new { name, width, height, available, offset });
     }
 }
