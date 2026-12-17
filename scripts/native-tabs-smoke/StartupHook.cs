@@ -423,6 +423,7 @@ public static partial class StartupHook
             Set(Get(a, "Commands"), "CurrentCommandText", "my draft");
             Check((bool)Call(a, "AddCommandSequence", Sequence(a, "PING"))!, "Add shared sequence");
             await Until(() => (bool)Get(a, "FileLoggingActive"), "File recording");
+            await CheckSshTabAsync(host, window, a);
             var saving = LogIndicator(host, window);
             Check(saving.Length > 0 && saving != pending, "Saving indicator replaces waiting");
             Set(a, "FileLoggingWhileViewPaused", false);

@@ -958,7 +958,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public ObservableCollection<string> BridgePortNames { get; } = new();
 
-    public ObservableCollection<int> BaudRates { get; } = new()
+    public ObservableCollection<int> BaudRates { get; } = CreateBaudRates();
+
+    internal static ObservableCollection<int> CreateBaudRates() => new()
     {
         1200,
         4800,
@@ -1604,7 +1606,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         new(TimestampDisplayFormat.TimeSeconds, "HH:mm:ss")
     };
 
-    public ObservableCollection<XtermFontOption> XtermFontOptions { get; } = new()
+    public ObservableCollection<XtermFontOption> XtermFontOptions { get; } = CreateXtermFontOptions();
+
+    internal static ObservableCollection<XtermFontOption> CreateXtermFontOptions() => new()
     {
         new(
             XtermFontFamily.JetBrainsMono,
@@ -4760,7 +4764,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         StartMockStressCommand.NotifyCanExecuteChanged();
     }
 
-    private static IReadOnlyList<string> NormalizePortList(IEnumerable<string> ports, bool includeMock)
+    internal static IReadOnlyList<string> NormalizePortList(IEnumerable<string> ports, bool includeMock)
     {
         var result = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

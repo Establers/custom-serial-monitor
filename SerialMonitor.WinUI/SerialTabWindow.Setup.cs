@@ -1,0 +1,160 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Shapes;
+using SerialMonitor.Ssh;
+using SerialMonitor.WinUI.Infrastructure;
+using SerialMonitor.WinUI.Models;
+using SerialMonitor.WinUI.Services;
+using SerialMonitor.WinUI.ViewModels;
+using static SerialMonitor.WinUI.SshUi;
+
+namespace SerialMonitor.WinUI;
+
+internal sealed partial class SerialTabWindow
+{
+    private SshProfileStore _sshProfiles = null!;
+    private readonly record struct ClosedTab(SerialTabSettings? Serial, SshProfile? Ssh);
+
+    private async Task ConfigureNewAsync(IConnectionTab current, SerialTabSettings draft)
+    {
+        var serial = (current as MainWindow)?.Model ?? _group.Tabs.FirstOrDefault();
+        var mock = serial?.ShowMockTestPort ?? _group.Library.UiSettings.ShowMockTestPort;
+        var panel = new StackPanel { Spacing = 8, MinWidth = 320, Padding = new Thickness(0, 0, 8, 0) };
+        var serialButton = new RadioButton
+        {
+            Name = "NewSerialTab", Content = UiText.Get("TabSerial", "Serial"),
+            Style = SshUi.Style("CompactModeRadioButtonStyle"), IsChecked = true
+        };
+        var sshButton = new RadioButton { Name = "NewSshTab", Content = "SSH", Style = SshUi.Style("CompactModeRadioButtonStyle") };
+        panel.Children.Add(MainWindow.TabFieldPair(serialButton, sshButton));
+
+        var fields = new StackPanel { Spacing = 8 };
+        panel.Children.Add(fields);
+        var port = MainWindow.TabSelector("TabPort");
+        port.PlaceholderText = UiText.Get("TabChoosePort", "Choose a port");
+        port.ItemsSource = serial?.PortNames;
+        var baud = MainWindow.TabSelector("TabBaud");
+        baud.ItemsSource = MainViewModel.CreateBaudRates();
+        baud.SelectedItem = draft.Serial.BaudRate;
+        var mode = MainWindow.TabSelector("TabMode");
+        mode.ItemsSource = new[] { RxDisplayMode.Terminal, RxDisplayMode.Hex };
+        if (current is MainWindow page) mode.ItemTemplate = page.ModeTemplate;
+        mode.SelectedItem = draft.Display.RxDisplayMode;
+        AppToolTipService.SetToolTip(mode, UiText.Get("TabModeTip", "Terminal sends and receives text. HEX sends and displays exact bytes."));
+        var format = new MainWindow.TabSerialFormat(SerialPortConfiguration.FromSettings(draft.Serial), true);
+        fields.Children.Add(MainWindow.CreateDialogField(UiText.Get("TabPortLabel", "Port"), port));
+        fields.Children.Add(MainWindow.TabFieldPair(
+            MainWindow.CreateDialogField(UiText.Get("TabBaudLabel", "Baud rate"), baud),
+            MainWindow.CreateDialogField(UiText.Get("TabModeLabel", "RX / TX mode"), mode)));
+        fields.Children.Add(format.Panel);
+        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+        fields.Children.Add(error);
+        var dialog = Dialog(_layout, UiText.Get("TabNewConnection", "New tab"), Scroll(_layout, panel),
+            UiText.Get("ActionConnect", "Connect"));
+        dialog.SecondaryButtonText = UiText.Get("TabCreateOnly", "Create tab");
+        SshConnectionForm? ssh = null;
+        void Update()
+        {
+            if (sshButton.IsChecked == true)
+            {
+                if (ssh is null)
+                {
+                    ssh = new SshConnectionForm(this, _sshProfiles);
+                    ssh.Changed += Update;
+                    panel.Children.Add(ssh.Panel);
+                }
+                fields.Visibility = Visibility.Collapsed;
+                ssh.Panel.Visibility = Visibility.Visible;
+                dialog.IsPrimaryButtonEnabled = dialog.IsSecondaryButtonEnabled = ssh.Profile.IsValid();
+                return;
+            }
+            if (ssh is not null) ssh.Panel.Visibility = Visibility.Collapsed;
+            fields.Visibility = Visibility.Visible;
+            var issue = serial?.PortSetupError(port.SelectedItem as string, true);
+            error.Text = issue ?? "";
+            error.Visibility = issue is null ? Visibility.Collapsed : Visibility.Visible;
+            dialog.IsPrimaryButtonEnabled = port.SelectedItem is string && issue is null;
+            dialog.IsSecondaryButtonEnabled = true;
+        }
+        using var closed = new CancellationTokenSource();
+        async Task RefreshAsync()
+        {
+            try
+            {
+                if (serial is not null) await serial.RefreshPortsAsync(closed.Token);
+                else
+                {
+                    var ports = await SerialService.ScanPortsAsync(closed.Token);
+                    if (closed.IsCancellationRequested) return;
+                    var selected = port.SelectedItem;
+                    port.ItemsSource = MainViewModel.NormalizePortList(ports, mock);
+                    port.SelectedItem = selected;
+                }
+                if (!closed.IsCancellationRequested) Update();
+            }
+            catch (OperationCanceledException) when (closed.IsCancellationRequested) { }
+            catch (Exception ex) { if (!closed.IsCancellationRequested) current.ReportError(ex.Message); }
+        }
+        port.DropDownOpened += async (_, _) => await RefreshAsync();
+        port.SelectionChanged += (_, _) => Update();
+        sshButton.Checked += (_, _) => Update();
+        sshButton.Unchecked += (_, _) => Update();
+        Update();
+        _ = RefreshAsync();
+        var result = await current.ShowDialogAsync(dialog);
+        closed.Cancel();
+        var secret = ssh?.TakeSecret() ?? "";
+        if (result == ContentDialogResult.None || Blocked || current != _active) return;
+        var connect = result == ContentDialogResult.Primary;
+        if (sshButton.IsChecked == true && ssh is not null)
+        {
+            if (ssh.Profile.IsValid()) OpenSsh(ssh.Profile, connect ? secret : null);
+            return;
+        }
+
+        var selectedPort = port.SelectedItem as string;
+        if (baud.SelectedItem is not int selectedBaud || mode.SelectedItem is not RxDisplayMode selectedMode) return;
+        if (connect && (selectedPort is null || serial?.PortSetupError(selectedPort, true) is not null))
+        {
+            current.ReportError(UiText.Get("TabCheckPort", "Check the selected port and try again."));
+            return;
+        }
+        draft.Serial.PortName = MainViewModel.GetActualPortName(selectedPort) ?? "";
+        (format.Configuration with { BaudRate = selectedBaud }).ApplyTo(draft.Serial);
+        draft.Display.RxDisplayMode = selectedMode;
+        draft.Display.ShowMockTestPort = mock;
+        await OpenSerialAsync(draft, connect);
+    }
+
+    private void OpenSsh(SshProfile profile, string? secret)
+    {
+        var view = new SshTab(this, _sshProfiles, profile, () => _group.Library.UiSettings);
+        var item = new TabViewItem { Tag = view, IsClosable = true };
+        var dot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 6, 0) };
+        var caption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
+        var header = WithActions(dot, caption);
+        header.ColumnDefinitions[0].Width = GridLength.Auto;
+        header.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
+        header.MaxWidth = 190;
+        item.Header = header;
+        view.RefreshHeader = () =>
+        {
+            dot.Style = SshUi.Style(view.Indicator);
+            caption.Text = view.TabLabel;
+            var title = $"{view.TabLabel} · {view.Profile.Address} · {view.Status}";
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, title);
+            AppToolTipService.SetToolTip(item, title);
+            if (ReferenceEquals(_active, view)) Title = $"{view.TabLabel} - Serial Monitor";
+        };
+        AttachPage(view, item, header, static () => { }, async () =>
+        {
+            if (Blocked) return;
+            Select(view);
+            var name = Input("SshRename", view.Profile.Name, 64);
+            if (await ConfirmAsync(UiText.Get("TabRename", "Rename tab"), name, UiText.Get("SerialTabApply", "Apply")))
+                view.Rename(name.Text.Trim());
+        }, () => { if (!Blocked) OpenSsh(view.Profile, null); });
+        Select(view);
+        if (secret is not null) view.Connect(secret);
+    }
+}

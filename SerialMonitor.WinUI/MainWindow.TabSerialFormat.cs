@@ -8,13 +8,13 @@ namespace SerialMonitor.WinUI;
 
 public sealed partial class MainWindow
 {
-    private static ComboBox TabSelector(string name) => new()
+    internal static ComboBox TabSelector(string name) => new()
     {
         Name = name, Style = (Style)Application.Current.Resources["CompactComboBoxStyle"],
         HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0
     };
 
-    private static Grid TabFieldPair(FrameworkElement left, FrameworkElement right)
+    internal static Grid TabFieldPair(FrameworkElement left, FrameworkElement right)
     {
         var grid = new Grid { ColumnSpacing = 10 };
         grid.ColumnDefinitions.Add(new ColumnDefinition());
@@ -26,26 +26,29 @@ public sealed partial class MainWindow
     }
 
     // The controls edit a detached configuration, even while the underlying port is live.
-    private sealed class TabSerialFormat
+    internal sealed class TabSerialFormat
     {
         public Expander Panel { get; }
         public SerialPortConfiguration Configuration { get; private set; }
 
-        public TabSerialFormat(MainViewModel vm, SerialPortConfiguration initial, bool editable)
+        public TabSerialFormat(SerialPortConfiguration initial, bool editable)
         {
             Configuration = initial;
+            var parityModes = Enum.GetValues<SerialParityMode>();
+            var stopBitsModes = Enum.GetValues<SerialStopBitsMode>();
+            var handshakeModes = Enum.GetValues<SerialHandshakeMode>();
             var bits = TabSelector("TabDataBits");
-            bits.ItemsSource = vm.DataBitOptions;
+            bits.ItemsSource = new[] { 5, 6, 7, 8 };
             bits.SelectedItem = initial.DataBits;
             var parity = TabSelector("TabParity");
-            parity.ItemsSource = vm.ParityModes.Select(p => $"{p} ({MainViewModel.FormatParityCode(p)})").ToArray();
-            parity.SelectedIndex = vm.ParityModes.IndexOf(initial.Parity);
+            parity.ItemsSource = parityModes.Select(p => $"{p} ({MainViewModel.FormatParityCode(p)})").ToArray();
+            parity.SelectedIndex = Array.IndexOf(parityModes, initial.Parity);
             var stop = TabSelector("TabStopBits");
-            stop.ItemsSource = vm.StopBitsModes.Select(MainViewModel.FormatStopBitsCode).ToArray();
-            stop.SelectedIndex = vm.StopBitsModes.IndexOf(initial.StopBits);
+            stop.ItemsSource = stopBitsModes.Select(MainViewModel.FormatStopBitsCode).ToArray();
+            stop.SelectedIndex = Array.IndexOf(stopBitsModes, initial.StopBits);
             var flow = TabSelector("TabHandshake");
-            flow.ItemsSource = vm.HandshakeModes.Select(FlowLabel).ToArray();
-            flow.SelectedIndex = vm.HandshakeModes.IndexOf(initial.Handshake);
+            flow.ItemsSource = handshakeModes.Select(FlowLabel).ToArray();
+            flow.SelectedIndex = Array.IndexOf(handshakeModes, initial.Handshake);
             bits.IsEnabled = parity.IsEnabled = stop.IsEnabled = flow.IsEnabled = editable;
             var fields = new StackPanel { Spacing = 6 };
             fields.Children.Add(TabFieldPair(
@@ -64,11 +67,11 @@ public sealed partial class MainWindow
             {
                 if (bits.SelectedItem is not int dataBits || parity.SelectedIndex < 0 ||
                     stop.SelectedIndex < 0 || flow.SelectedIndex < 0) return;
-                var handshake = vm.HandshakeModes[flow.SelectedIndex];
+                var handshake = handshakeModes[flow.SelectedIndex];
                 Configuration = initial with
                 {
-                    DataBits = dataBits, Parity = vm.ParityModes[parity.SelectedIndex],
-                    StopBits = vm.StopBitsModes[stop.SelectedIndex], Handshake = handshake,
+                    DataBits = dataBits, Parity = parityModes[parity.SelectedIndex],
+                    StopBits = stopBitsModes[stop.SelectedIndex], Handshake = handshake,
                     RtsToggleOnTransmit = initial.RtsToggleOnTransmit && !SerialControlLinePolicy.UsesRtsHandshake(handshake)
                 };
                 Panel.Header = Summary(Configuration);

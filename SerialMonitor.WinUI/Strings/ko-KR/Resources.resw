@@ -2234,4 +2234,34 @@
   <data name="TabFlow" xml:space="preserve"><value>흐름 제어</value></data>
   <data name="TabFormatSummary" xml:space="preserve"><value>통신 형식  {0}-{1}-{2} · 흐름 제어 {3}</value></data>
   <data name="TabNoFlow" xml:space="preserve"><value>없음</value></data>
+  <data name="SshDisconnect" xml:space="preserve"><value>연결 해제</value></data>
+  <data name="SshConnected" xml:space="preserve"><value>연결됨</value></data>
+  <data name="SshConnecting" xml:space="preserve"><value>연결 중…</value></data>
+  <data name="SshDisconnected" xml:space="preserve"><value>연결 끊김</value></data>
+  <data name="SshReconnect" xml:space="preserve"><value>재연결</value></data>
+  <data name="SshChangedWarning" xml:space="preserve"><value>장비 사칭 가능성이 있습니다. 장비 관리자와 지문을 대조한 후에만 교체하세요.</value></data>
+  <data name="SshPrevious" xml:space="preserve"><value>이전 키</value></data>
+  <data name="SshFirstWarning" xml:space="preserve"><value>연결할 장비에서 확인한 지문과 비교하세요.</value></data>
+  <data name="SshOffered" xml:space="preserve"><value>받은 키</value></data>
+  <data name="SshChanged" xml:space="preserve"><value>SSH 호스트 키 변경 경고</value></data>
+  <data name="SshVerify" xml:space="preserve"><value>SSH 호스트 키 확인</value></data>
+  <data name="SshReplace" xml:space="preserve"><value>확인한 키로 교체</value></data>
+  <data name="SshTrust" xml:space="preserve"><value>신뢰하고 연결</value></data>
+  <data name="SshSave" xml:space="preserve"><value>저장</value></data>
+  <data name="SshRemove" xml:space="preserve"><value>제거</value></data>
+  <data name="SshFavorite" xml:space="preserve"><value>접속 즐겨찾기</value></data>
+  <data name="SshPassword" xml:space="preserve"><value>비밀번호</value></data>
+  <data name="SshPrivateKey" xml:space="preserve"><value>개인키</value></data>
+  <data name="SshBrowse" xml:space="preserve"><value>찾기</value></data>
+  <data name="SshKeyFile" xml:space="preserve"><value>개인키 파일</value></data>
+  <data name="SshPassphrase" xml:space="preserve"><value>개인키 암호 (선택)</value></data>
+  <data name="SshHost" xml:space="preserve"><value>호스트</value></data>
+  <data name="SshUser" xml:space="preserve"><value>사용자</value></data>
+  <data name="SshAuth" xml:space="preserve"><value>인증 방식</value></data>
+  <data name="SshNoSecrets" xml:space="preserve"><value>비밀번호와 개인키 암호는 저장하지 않습니다.</value></data>
+  <data name="SshSaved" xml:space="preserve"><value>즐겨찾기에 저장했습니다.</value></data>
+  <data name="SshQueueFull" xml:space="preserve"><value>입력 한도를 초과해 연결을 중지했습니다.</value></data>
+  <data name="TabSerial" xml:space="preserve"><value>시리얼</value></data>
+  <data name="TabRename" xml:space="preserve"><value>탭 이름 변경</value></data>
+  <data name="SshReady" xml:space="preserve"><value>연결을 누르면 SSH 콘솔이 열립니다.</value></data>
 </root>

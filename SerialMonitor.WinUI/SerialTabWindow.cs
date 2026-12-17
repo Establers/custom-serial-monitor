@@ -28,7 +28,7 @@ internal sealed partial class SerialTabWindow : Window
         AllowDrop = true
     };
     private readonly Dictionary<IConnectionTab, TabViewItem> _items = [];
-    private readonly LinkedList<SerialTabSettings> _closed = new();
+    private readonly LinkedList<ClosedTab> _closed = new();
     private readonly Action<MainWindow?> _selected;
     private SerialTabGroup _group = null!;
     private IConnectionTab? _active;
@@ -60,7 +60,7 @@ internal sealed partial class SerialTabWindow : Window
             Style = (Style)Application.Current.Resources["CompactActionButtonStyle"]
         };
         AutomationProperties.SetName(settings, settingsText);
-        AppToolTipService.SetToolTip(settings, UiText.Get("SerialTabSettingsTip", "Change port, baud rate and RX / TX mode"));
+        AppToolTipService.SetToolTip(settings, settingsText);
         settings.Click += async (_, _) =>
         {
             if (!Blocked && _active is { } view) await view.ShowTabSettingsAsync();
@@ -99,6 +99,7 @@ internal sealed partial class SerialTabWindow : Window
             : new ProfileService();
         var profile = await service.LoadAsync(service.DefaultProfilePath, CancellationToken.None);
         _group = new SerialTabGroup(service, profile);
+        _sshProfiles = new(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(service.DefaultProfilePath)!, "ssh"));
         if (profile.SerialTabs is not { Count: > 0 } tabs)
         {
             var first = SerialTabSettings.Capture(profile);
@@ -291,29 +292,30 @@ internal sealed partial class SerialTabWindow : Window
 
     private async void CreateTab(SerialTabSettings draft)
     {
-        if (Blocked || _active is not MainWindow current) return;
-        try
-        {
-            var result = await current.ConfigureTabAsync(draft);
-            if (result == MainWindow.TabSetupAction.Cancel || Blocked || !ReferenceEquals(current, _active)) return;
-            var view = OpenTab(draft);
-            if (result != MainWindow.TabSetupAction.Connect) return;
-            var port = draft.Serial.PortName;
-            var revision = view.Model.ConnectionRevision;
-            await view.Model.RefreshPortsAsync();
-            if (ReferenceEquals(_active, view) && !Blocked && revision == view.Model.ConnectionRevision &&
-                view.Model.SerialConfiguration == SerialPortConfiguration.FromSettings(draft.Serial) &&
-                view.Model.SelectedRxDisplayMode == draft.Display.RxDisplayMode)
-                view.ConnectConfiguredPort(port);
-        }
+        if (Blocked || _active is not { } current) return;
+        try { await ConfigureNewAsync(current, draft); }
         catch (Exception ex) { Report(ex); }
+    }
+
+    private async Task OpenSerialAsync(SerialTabSettings draft, bool connect)
+    {
+        var view = OpenTab(draft);
+        if (!connect) return;
+        var port = draft.Serial.PortName;
+        var revision = view.Model.ConnectionRevision;
+        await view.Model.RefreshPortsAsync();
+        if (ReferenceEquals(_active, view) && !Blocked && revision == view.Model.ConnectionRevision &&
+            view.Model.SerialConfiguration == SerialPortConfiguration.FromSettings(draft.Serial) &&
+            view.Model.SelectedRxDisplayMode == draft.Display.RxDisplayMode)
+            view.ConnectConfiguredPort(port);
     }
 
     private void Reopen()
     {
         if (Blocked || _closed.Last is not { } saved) return;
         _closed.RemoveLast();
-        OpenTab(saved.Value);
+        if (saved.Value.Serial is { } serial) OpenTab(serial);
+        else if (saved.Value.Ssh is { } ssh) OpenSsh(ssh, null);
     }
 
     private MainWindow OpenTab(SerialTabSettings settings)
@@ -383,6 +385,8 @@ internal sealed partial class SerialTabWindow : Window
     internal void TerminalTabCommand(IConnectionTab source, string? action)
     {
         if (source != _active) return;
+        if (action == "next") Cycle(false);
+        if (action == "previous") Cycle(true);
         if (action == "new") AddNew();
         if (action == "reopen") Reopen();
     }
@@ -449,7 +453,7 @@ internal sealed partial class SerialTabWindow : Window
                 _active = null;
                 Select((IConnectionTab)((TabViewItem)_strip.TabItems[Math.Min(index, _items.Count - 1)]).Tag);
             }
-            if (settings is not null) _closed.AddLast(settings);
+            _closed.AddLast(new ClosedTab(settings, (view as SshTab)?.Profile));
             if (_closed.Count > 10) _closed.RemoveFirst();
             if (_active is not null) _strip.SelectedItem = _items[_active];
             if (serial is null) return;

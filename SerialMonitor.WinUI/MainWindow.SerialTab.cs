@@ -18,6 +18,7 @@ public sealed partial class MainWindow : IConnectionTab
     void IConnectionTab.ReportError(string message) => Model.ReportDialogError(message);
     Action IConnectionTab.RefreshHeader { get; set; } = () => { };
     Action IConnectionTab.ReleaseHeader { get; set; } = () => { };
+    internal DataTemplate ModeTemplate => (DataTemplate)Root.Resources["DisplayModeComboBoxItemTemplate"];
     internal uint NotificationId => _trayNotifier.IconId;
     Task<ContentDialogResult> IConnectionTab.ShowDialogAsync(ContentDialog dialog) => ShowWindowDialogAsync(dialog);
 
@@ -39,7 +40,7 @@ public sealed partial class MainWindow : IConnectionTab
 
     internal async Task ShowTabSettingsAsync()
     {
-        if (await ConfigureTabAsync(null) == TabSetupAction.Connect)
+        if (await ConfigureTabAsync() == TabSetupAction.Connect)
             ConnectConfiguredPort(_viewModel.SelectedActualPortName);
     }
 
@@ -55,7 +56,7 @@ public sealed partial class MainWindow : IConnectionTab
     }
 
     // Keep the draft detached. Selecting a mode can clear the terminal and changing baud can reconfigure a live device.
-    internal async Task<TabSetupAction> ConfigureTabAsync(SerialTabSettings? pending)
+    internal async Task<TabSetupAction> ConfigureTabAsync()
     {
         var vm = _viewModel;
         if (IsClosingOrClosed || vm.TabGroup is not { } group || !vm.TabReady) return TabSetupAction.Cancel;
@@ -63,9 +64,8 @@ public sealed partial class MainWindow : IConnectionTab
         var connection = vm.ConnectionRevision;
         var initialPort = vm.SelectedPort;
         var initialMode = vm.SelectedRxDisplayMode;
-        var initialSerial = pending is null ? vm.SerialConfiguration : SerialPortConfiguration.FromSettings(pending.Serial);
-        var creating = pending is not null;
-        var canConnect = creating || vm.CanEditConnectionSettings;
+        var initialSerial = vm.SerialConfiguration;
+        var canConnect = vm.CanEditConnectionSettings;
         var form = CreateDialogPanel();
         form.Spacing = 8;
         form.Padding = new Thickness(0, 0, 8, 0);
@@ -73,29 +73,29 @@ public sealed partial class MainWindow : IConnectionTab
         port.PlaceholderText = UiText.Get("TabChoosePort", "Choose a port");
         port.IsEnabled = canConnect;
         port.ItemsSource = vm.PortNames;
-        if (!creating) port.SelectedItem = initialPort;
+        port.SelectedItem = initialPort;
         port.DropDownOpened += PortComboBox_DropDownOpened;
         var baud = TabSelector("TabBaud");
-        baud.IsEnabled = creating || vm.CanEditSerialParameters;
+        baud.IsEnabled = vm.CanEditSerialParameters;
         baud.ItemsSource = vm.BaudRates;
         baud.SelectedItem = initialSerial.BaudRate;
         var mode = TabSelector("TabMode");
-        mode.IsEnabled = creating || vm.CanChangeTerminalMode;
+        mode.IsEnabled = vm.CanChangeTerminalMode;
         mode.ItemTemplate = (DataTemplate)Root.Resources["DisplayModeComboBoxItemTemplate"];
         AppToolTipService.SetToolTip(mode, UiText.Get("TabModeTip", "Terminal sends and receives text. HEX sends and displays exact bytes."));
         mode.ItemsSource = vm.RxDisplayModes;
-        mode.SelectedItem = pending?.Display.RxDisplayMode ?? initialMode;
+        mode.SelectedItem = initialMode;
         form.Children.Add(CreateDialogField(UiText.Get("TabPortLabel", "Port"), port));
         form.Children.Add(TabFieldPair(
             CreateDialogField(UiText.Get("TabBaudLabel", "Baud rate"), baud),
             CreateDialogField(UiText.Get("TabModeLabel", "RX / TX mode"), mode)));
-        var format = new TabSerialFormat(vm, initialSerial, baud.IsEnabled);
+        var format = new TabSerialFormat(initialSerial, baud.IsEnabled);
         form.Children.Add(format.Panel);
         var hint = CreateDialogHint(UiText.Get("TabModeReset", "Changing mode clears the log view and results. Saved logs are kept."));
         form.Children.Add(hint);
         var error = CreateDialogErrorText();
         form.Children.Add(error);
-        if (!creating && vm.IsConnected)
+        if (vm.IsConnected)
             form.Children.Add(CreateDialogHint(UiText.Get("TabDisconnectFirst", "Disconnect to change ports.")));
 
         CheckBox? arm = null;
@@ -105,7 +105,6 @@ public sealed partial class MainWindow : IConnectionTab
         ModbusTemplate? draft = null;
         var modbusRevision = vm.Modbus?.SettingsRevision;
         var commandRevision = vm.Modbus?.CommandSettingsRevision;
-        if (!creating)
         {
             if (vm.IsConnected && vm.CommandSequences.Count > 0)
             {
@@ -135,10 +134,10 @@ public sealed partial class MainWindow : IConnectionTab
             form.Children.Add(preview);
         }
 
-        var apply = creating ? UiText.Get("TabCreateOnly", "Create tab") : UiText.Get("SerialTabApply", "Apply");
+        var apply = UiText.Get("SerialTabApply", "Apply");
         var dialog = new ContentDialog
         {
-            Title = creating ? UiText.Get("TabNewConnection", "New tab") : $"{vm.TabLabel} · {UiText.Get("SerialTabSettingsLabel", "Tab settings")}",
+            Title = $"{vm.TabLabel} · {UiText.Get("SerialTabSettingsLabel", "Tab settings")}",
             Content = new ScrollViewer { Content = form, MaxHeight = Math.Clamp(Root.XamlRoot.Size.Height - 220, 120, 520) },
             XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme,
             PrimaryButtonText = canConnect ? UiText.Get("ActionConnect", "Connect") : apply,
@@ -148,10 +147,10 @@ public sealed partial class MainWindow : IConnectionTab
 
         void UpdateDraft()
         {
-            hint.Visibility = !creating && mode.SelectedItem is RxDisplayMode value && value != initialMode
+            hint.Visibility = mode.SelectedItem is RxDisplayMode value && value != initialMode
                 ? Visibility.Visible : Visibility.Collapsed;
             var selected = port.SelectedItem as string;
-            var issue = canConnect ? vm.PortSetupError(selected, creating) : null;
+            var issue = canConnect ? vm.PortSetupError(selected, false) : null;
             error.Text = issue ?? "";
             error.Visibility = issue is null ? Visibility.Collapsed : Visibility.Visible;
             var templateReady = templates?.SelectedIndex is not > 0 || draft is not null;
@@ -219,18 +218,10 @@ public sealed partial class MainWindow : IConnectionTab
         var selectedPort = port.SelectedItem as string;
         var selectedSerial = format.Configuration with { BaudRate = selectedBaud };
         if (canConnect && result == ContentDialogResult.Primary &&
-            (selectedPort is null || vm.PortSetupError(selectedPort, creating) is not null))
+            (selectedPort is null || vm.PortSetupError(selectedPort, false) is not null))
         {
             vm.ReportDialogError(UiText.Get("TabCheckPort", "Check the selected port and try again."));
             return TabSetupAction.Cancel;
-        }
-        if (pending is not null)
-        {
-            pending.Serial.PortName = MainViewModel.GetActualPortName(selectedPort) ?? "";
-            selectedSerial.ApplyTo(pending.Serial);
-            pending.Display.RxDisplayMode = selectedMode;
-            pending.Display.ShowMockTestPort = vm.ShowMockTestPort;
-            return result == ContentDialogResult.Primary ? TabSetupAction.Connect : TabSetupAction.Apply;
         }
         bool TemplateChanged() => templates?.SelectedIndex > 0 &&
             (draft is null || vm.IsModbusBusy || vm.IsAutomationBusy ||

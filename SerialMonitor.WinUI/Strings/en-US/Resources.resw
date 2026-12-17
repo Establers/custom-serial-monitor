@@ -2235,4 +2235,34 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="TabFlow" xml:space="preserve"><value>Flow control</value></data>
   <data name="TabFormatSummary" xml:space="preserve"><value>UART format  {0}-{1}-{2} · Flow control {3}</value></data>
   <data name="TabNoFlow" xml:space="preserve"><value>None</value></data>
+  <data name="SshDisconnect" xml:space="preserve"><value>Disconnect</value></data>
+  <data name="SshConnected" xml:space="preserve"><value>Connected</value></data>
+  <data name="SshConnecting" xml:space="preserve"><value>Connecting…</value></data>
+  <data name="SshDisconnected" xml:space="preserve"><value>Disconnected</value></data>
+  <data name="SshReconnect" xml:space="preserve"><value>Reconnect</value></data>
+  <data name="SshChangedWarning" xml:space="preserve"><value>Possible impersonation. Verify both fingerprints with the device owner before replacing the key.</value></data>
+  <data name="SshPrevious" xml:space="preserve"><value>Previous key</value></data>
+  <data name="SshFirstWarning" xml:space="preserve"><value>Compare this fingerprint with the device before trusting it.</value></data>
+  <data name="SshOffered" xml:space="preserve"><value>Presented key</value></data>
+  <data name="SshChanged" xml:space="preserve"><value>SSH host key changed</value></data>
+  <data name="SshVerify" xml:space="preserve"><value>Verify SSH host key</value></data>
+  <data name="SshReplace" xml:space="preserve"><value>Replace verified key</value></data>
+  <data name="SshTrust" xml:space="preserve"><value>Trust and connect</value></data>
+  <data name="SshSave" xml:space="preserve"><value>Save</value></data>
+  <data name="SshRemove" xml:space="preserve"><value>Remove</value></data>
+  <data name="SshFavorite" xml:space="preserve"><value>Connection favorites</value></data>
+  <data name="SshPassword" xml:space="preserve"><value>Password</value></data>
+  <data name="SshPrivateKey" xml:space="preserve"><value>Private key</value></data>
+  <data name="SshBrowse" xml:space="preserve"><value>Browse</value></data>
+  <data name="SshKeyFile" xml:space="preserve"><value>Private key file</value></data>
+  <data name="SshPassphrase" xml:space="preserve"><value>Passphrase (optional)</value></data>
+  <data name="SshHost" xml:space="preserve"><value>Host</value></data>
+  <data name="SshUser" xml:space="preserve"><value>User</value></data>
+  <data name="SshAuth" xml:space="preserve"><value>Authentication</value></data>
+  <data name="SshNoSecrets" xml:space="preserve"><value>Passwords and passphrases are never saved.</value></data>
+  <data name="SshSaved" xml:space="preserve"><value>Added to favorites.</value></data>
+  <data name="SshQueueFull" xml:space="preserve"><value>Input limit reached. Connection stopped.</value></data>
+  <data name="TabSerial" xml:space="preserve"><value>Serial</value></data>
+  <data name="TabRename" xml:space="preserve"><value>Rename tab</value></data>
+  <data name="SshReady" xml:space="preserve"><value>Select Connect to open the SSH console.</value></data>
 </root>

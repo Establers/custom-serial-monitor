@@ -5576,7 +5576,7 @@ public sealed partial class MainWindow : UserControl
         };
     }
 
-    private static FrameworkElement CreateDialogField(string label, FrameworkElement input)
+    internal static FrameworkElement CreateDialogField(string label, FrameworkElement input)
     {
         var panel = new StackPanel
         {
