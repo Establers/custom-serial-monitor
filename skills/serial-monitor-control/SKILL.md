@@ -1,7 +1,7 @@
 ---
 name: serial-monitor-control
 metadata:
-  version: "1.1.1"
+  version: "1.1.2"
 description: Control the Windows Serial Monitor GUI through the Serial Monitor plugin's local MCP tools or serialctl CLI. Use for device checks, serial debugging, command sequences, and judging actual UART RX, including interleaved printf output.
 ---
 
@@ -19,8 +19,10 @@ Omit unused optional fields. Reply in the user's language.
   offers `summary`. Use the empty object for full schemas or on older servers.
   Compare server tools with those available in the host. Check GUI support separately.
   Do not change installation, permissions or settings just to discover a feature.
-- Use `serial_list_instances` and `serial_get_status`. Choose the unique intended
-  GUI by port, ask if ambiguous, and pin its `instanceId` for later calls.
+- Each serial tab is a separate target. Use `serial_list_instances` and verify
+  `serial_get_status` by `instanceId`. Match the requested tab and connected port.
+  Names may repeat. Never select by PID, order or focus alone. Ask if ambiguous.
+  Pin that ID for all calls, including recovery. Reopening a tab changes its ID.
   Check `supportedFeatures`, port, baud, framing, encoding and `sessionGeneration`.
   Recheck after reconnect or session errors, even if the port name stayed the same.
 - Connect only to the requested port and baud. Never replace an existing connection
@@ -66,7 +68,10 @@ bytes offline with `serial_modbus_decode`. Never retry an uncertain write automa
   Recover with `serial_list_captures` by original `requestId`. An empty list cannot
   rule out TX. Cancel only your capture by ID with `serial_cancel_capture`.
   Omitting the ID can stop another client's work.
-- Inspect saved sequences before registering reusable commands. Save exact modes,
+- Sequence edits and deletes affect all tabs in the window. Get resolves inherited
+  settings for one tab. Never overwrite a shared sequence with those resolved
+  defaults. Use a new name or edit Global settings in the GUI.
+  Inspect saved sequences before registering reusable commands. Save exact modes,
   endings and waits under a descriptive name with `serial_sequence_save` without TX.
   Use lowercase automation JSON. Respect overwrite and profile conflicts.
   For receive-only checks use `kind:"rxCheck"` and `rxPattern`, never `command`.

@@ -39,6 +39,9 @@ internal static class CliUsage
     serialctl mcp [--read-only] [--instance INSTANCE_ID] [--tool-content summary|json]
 
     All data commands print JSON. describe, doctor and offline modbus build/decode work without a GUI.
+    instances lists serial tabs, including tabName, tabNumber, isActiveTab, connected and port when readable.
+    Pin --instance from instances and verify status. Tab names may repeat. Reopening a tab gives it a new ID.
+    Sequence definitions are shared. Global mode or ending can prevent overwrite. Save under a new name instead.
     mcp --read-only exposes inspection and offline tools only, including no live Modbus or RX capture start.
     send/request/capture/sequence run and live Modbus support --generation N from status to reject stale sessions.
     Scope cancellation with --request-id. Omitting it can stop another client's capture.

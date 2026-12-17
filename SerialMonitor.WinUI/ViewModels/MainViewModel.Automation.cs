@@ -28,7 +28,7 @@ public sealed partial class MainViewModel
         _automationHost?.IsListening == true, IsAutomationBusy,
         _automationSequenceRunId is null ? null : $"시퀀스 진행 중 · {CompletedSequenceSteps}/{_runningSequenceTotalSteps} 단계 완료");
 
-    private void StartAutomation()
+    internal void StartAutomation(WindowAutomationPolicy policy)
     {
         void CancelActive()
         {
@@ -36,7 +36,7 @@ public sealed partial class MainViewModel
             _captures?.Cancel();
         }
 
-        PluginControl = new(Services.AutomationScopeStore.Default, CancelActive);
+        PluginControl = new(policy, CancelActive);
         CancelAutomationCommand = new Infrastructure.AsyncRelayCommand(() =>
         {
             CancelActive();
@@ -58,7 +58,7 @@ public sealed partial class MainViewModel
             {
                 RuntimeDiagnostics.RecordError("AutomationPipeHost", ex);
                 RunOnUiThread(() => SetAutomationStatus("AI/CLI error: " + ex.Message));
-            });
+            }, supportsTabStatus: true);
             _automationHost.Start();
         }
         catch (Exception ex)
@@ -149,7 +149,9 @@ public sealed partial class MainViewModel
             CaptureConnectionSnapshot.SerialErrorCount, busyReason is not null, _serialService.LastError,
             settings.DataBits, settings.Parity.ToString(), settings.StopBits.ToString(), settings.Handshake.ToString(),
             SelectedRxDisplayMode == RxDisplayMode.Hex ? "hex" : "terminal", HexGroupTimeoutMs, busyReason,
-            typeof(MainViewModel).Assembly.GetName().Version?.ToString(3), AutomationContract.Version, AutomationContract.Features);
+            typeof(MainViewModel).Assembly.GetName().Version?.ToString(3), AutomationContract.Version, AutomationContract.Features,
+            InstanceId: PluginControl?.InstanceId, TabName: SerialTab?.Alias, TabNumber: TabGroup?.Tabs.IndexOf(this) + 1,
+            IsActiveTab: TabGroup is null ? null : TabGroup.Active == this);
     }
 
     private void SetAutomationStatus(string text)
@@ -260,6 +262,9 @@ public sealed partial class MainViewModel
                 return await AutomationConnectionOperation.ConnectAsync(port, baud, AutomationState, RefreshPortsAsync,
                     () =>
                     {
+                        if (!IsMockPortName(port) && TabGroup?.PortOwner(this, port) is { } owner)
+                            throw new AutomationException("port_in_use",
+                                $"{port} is reserved by another tab ({owner.PluginControl.InstanceId}). Check its status before connecting.");
                         var displayPort = PortNames.FirstOrDefault(p => string.Equals(GetActualPortName(p), port, StringComparison.OrdinalIgnoreCase));
                         if (displayPort is null) throw new AutomationException("port_not_found", "Port is not available in this GUI instance.");
                         if (!BaudRates.Contains(baud)) BaudRates.Add(baud);

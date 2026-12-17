@@ -9,6 +9,8 @@ public sealed record AutomationInstance(string InstanceId, string PipeName, int 
 {
     // Optional capability: older GUIs/clients keep using the ordinary endpoint.
     public string? ControlPipeName { get; init; }
+    // Only advertise the ability to query. Tab labels and connection details require live read access.
+    public bool SupportsTabStatus { get; init; }
 
     internal bool HasControlPipe => ControlPipeName == PipeName + "-control";
     internal static bool IsCancellation(string operation) => operation is "cancel_capture" or "sequence_cancel";
@@ -68,14 +70,15 @@ public sealed class AutomationPipeHost : IAsyncDisposable
     private Task? _disposeTask;
 
     public AutomationPipeHost(string instanceId, Func<AutomationRequest, CancellationToken, Task<AutomationResponse>> handle,
-        Action<Exception> onError, string? directory = null)
+        Action<Exception> onError, string? directory = null, bool supportsTabStatus = false)
     {
         _handle = handle;
         _onError = onError;
         using var process = Process.GetCurrentProcess();
         var pipeName = "serialmonitor-" + instanceId;
         Instance = new(instanceId, pipeName, Environment.ProcessId,
-            new DateTimeOffset(process.StartTime.ToUniversalTime())) { ControlPipeName = pipeName + "-control" };
+            new DateTimeOffset(process.StartTime.ToUniversalTime()))
+            { ControlPipeName = pipeName + "-control", SupportsTabStatus = supportsTabStatus };
         var root = directory ?? AutomationDiscovery.DirectoryPath;
         Directory.CreateDirectory(root);
         _descriptorPath = Path.Combine(root, instanceId + ".json");

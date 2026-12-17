@@ -353,7 +353,7 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
             if (mandatory) required.Add(name);
         }
         if (pair.Value == "capabilities") Property("summary", "boolean", "True for tool names without schemas or CLI help.");
-        if (pair.Value is not ("list_instances" or "capabilities")) Property("instanceId", "string", "Required for multiple GUIs.");
+        if (pair.Value is not ("list_instances" or "capabilities")) Property("instanceId", "string", "Pin the target tab ID from serial_list_instances.");
         if (pair.Value == "report")
         {
             Property("runId", "string", "Finished run ID.");
@@ -451,20 +451,20 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
             "report" => "Get counts and evidence paths for one finished runId or captureId. No files written.",
             "read_live" => "Read active RX, default hex. Follow nextOffset while captureInProgress or page.hasMore.",
             "capabilities" => "Inspect server versions, features and tools offline. Prefer summary=true for discovery.",
-            "list_instances" => "List running GUIs and instance IDs.",
-            "status" => "Check connection, settings, busyReason and sessionGeneration. Recheck after reconnect.",
+            "list_instances" => "List serial tabs by instanceId. Readable tabs show tabName, tabNumber, isActiveTab, connected and port. Names may repeat. IDs change on reopen.",
+            "status" => "Verify tab, port, settings, busyReason and sessionGeneration. Recheck after reconnect.",
             "ports" => "List ports visible to the GUI.",
             "list_commands" => "List saved commands and line endings. Follow nextOffset while hasMore.",
-            "connect" => "Connect the GUI using its advanced settings. Never replaces another connection.",
+            "connect" => "Connect this tab with its UART settings. port_in_use identifies a conflicting tab in the same window.",
             "disconnect" => "Disconnect the GUI port when idle.",
             "configure" => "Apply at least one host setting to the open port without TX. Verify returned state.",
             "get_control_lines" => "Read DTR/RTS modes and a driver snapshot of CTS/DSR/DCD/RI.",
             "set_control_line" => "Change DTR, RTS or RTS toggle. Handshaking owns AUTO lines. DTR/RTS may reset hardware.",
             "set_mode" => "Change GUI mode. This clears visible logs and affects manual TX. Saved RX remains intact.",
             "sequence_list" => "List saved sequences. Follow nextOffset while hasMore.",
-            "sequence_get" => "Read enabled TX/RX steps. Excludes disabled steps and rejects legacy ResponseCheck.",
-            "sequence_save" => "Save without TX. Use rxPattern for RX checks, never command. Existing names need overwrite=true.",
-            "sequence_delete" => "Remove a saved sequence from the GUI profile without TX.",
+            "sequence_get" => "Read enabled TX/RX steps with this tab's defaults resolved. Excludes disabled steps and rejects legacy ResponseCheck.",
+            "sequence_save" => "Save across tabs without TX. Use rxPattern for RX checks, never command. Existing names need overwrite=true. Preserve inherited settings or use a new name.",
+            "sequence_delete" => "Remove a sequence shared by all tabs without TX.",
             "sequence_start" => "Run once in background. Poll serial_sequence_status by runId. After a lost reply check latest status before any retry.",
             "sequence_status" => "Inspect TX, matches and captureId. Read step RX offsets in hex. A match alone cannot prove device success.",
             "sequence_cancel" => "Cancel one run. Poll until RX is saved. Cannot undo TX.",

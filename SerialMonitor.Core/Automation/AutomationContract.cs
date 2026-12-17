@@ -10,6 +10,7 @@ public static class AutomationContract
         "terminal-and-hex", "live-serial-configuration", "bounded-rx-capture",
         "saved-sequences", "background-sequence-runs", "serial-control-lines", "live-serial-framing",
         "capture-recovery", "scoped-capture-cancel", "session-guard", "live-capture-pages",
-        "modbus-rtu", "sequence-rx-check", "automation-reports", "busy-reason"
+        "modbus-rtu", "sequence-rx-check", "automation-reports", "busy-reason",
+        "serial-tabs", "sequence-inheritance-guard"
     });
 }

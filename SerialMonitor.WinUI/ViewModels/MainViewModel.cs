@@ -933,7 +933,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         RefreshStatusBar();
 
         _ = RefreshPortsAsync();
-        StartAutomation();
     }
 
     public Task InitializeAsync()

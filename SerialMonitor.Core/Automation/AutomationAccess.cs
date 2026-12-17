@@ -4,16 +4,29 @@ public enum AutomationScope { Blocked, ReadOnly, Receive, Full }
 
 public sealed record AutomationActivity(DateTimeOffset Time, string Operation, string? Failure);
 
-public sealed class AutomationAccess
+// One live permission per window. Activity and cancellation still belong to each tab.
+public sealed class AutomationScopeState
 {
-    private readonly Queue<AutomationActivity> _recent = new();
     private volatile AutomationScope _scope = AutomationScope.Full;
-    private int _active;
 
     public AutomationScope Scope
     {
         get => _scope;
         set => _scope = Enum.IsDefined(value) ? value : AutomationScope.Blocked;
+    }
+}
+
+public sealed class AutomationAccess(AutomationScopeState permissions)
+{
+    public AutomationAccess() : this(new AutomationScopeState()) { }
+
+    private readonly Queue<AutomationActivity> _recent = new();
+    private int _active;
+
+    public AutomationScope Scope
+    {
+        get => permissions.Scope;
+        set => permissions.Scope = value;
     }
 
     public int ActiveRequests => Volatile.Read(ref _active);
@@ -50,7 +63,7 @@ public sealed class AutomationAccess
         // Both the operation and an adapter's error code may be untrusted.
         var failure = response.Success ? null : response.Error?.Code switch
         {
-            "permission_denied" or "busy" or "disconnected" or "invalid_argument" or "unknown_operation" or
+            "permission_denied" or "busy" or "port_in_use" or "disconnected" or "invalid_argument" or "unknown_operation" or
             "canceled" or "timeout" or "port_mismatch" or "port_not_found" or "session_changed" or
             "sequence_not_found" or "sequence_exists" or "profile_conflict" or "persistence_failed" or
             "session_mismatch" or "configure_error" or "connect_failed" or "run_not_found" or

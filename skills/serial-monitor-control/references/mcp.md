@@ -20,6 +20,15 @@ When the schema exposes `summary`, pass `{"summary":true}` to get versions, feat
 Compare the host tool list with `toolNames` to spot missing tools. Omit `summary`
 on older versions and whenever you need full schemas.
 
+Each serial tab has a live `instanceId`. Match the requested target using
+`serial_list_instances` and `serial_get_status`. With `serial-tabs` look for
+`tabName`, one-based `tabNumber`, `isActiveTab`, `connected` and `port`. A blocked
+or slow tab may show `statusError`. Never switch targets on an error or choose
+by focus alone. Reopening changes the ID. Access is shared across the window.
+Saving or deleting a shared sequence affects all tabs. With
+`sequence-inheritance-guard`, replacing inherited settings with a tab's effective
+values fails with `unsupported_sequence_feature`. Use the GUI or a new name.
+
 | CLI | MCP tool | Relevant arguments |
 | --- | --- | --- |
 | `describe --json` | `serial_get_capabilities` | optional `summary` (default false) |

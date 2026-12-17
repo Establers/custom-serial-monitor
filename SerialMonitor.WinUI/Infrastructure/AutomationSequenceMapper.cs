@@ -43,12 +43,23 @@ internal static class AutomationSequenceMapper
     {
         // A snapshot omits disabled rows and GUI annotations. An older client
         // also cannot express RX checks. Never erase them on a round trip.
-        foreach (var step in existing.Steps)
+        for (var index = 0; index < existing.Steps.Count; index++)
         {
+            var step = existing.Steps[index];
             EnsureSupported(step);
             if (!step.IsEnabled || !string.IsNullOrEmpty(step.Comment) ||
                 step.Kind == CommandSequenceStepKind.RxCheck && step.CaptureMs != 2000)
                 throw new AutomationException("unsupported_sequence_feature", "The existing sequence contains GUI-only metadata. Edit it in the GUI or save under another name.");
+
+            // Get resolves Global settings for the selected tab. Storing those values would
+            // silently change other tabs' bytes. Only RX can express inheritance on the wire.
+            var losesInheritance = step.Kind == CommandSequenceStepKind.Tx
+                ? step.TxMode is null || step.LineEndingMode is null
+                : step.TxMode is null && (index >= replacement.Steps.Count ||
+                    replacement.Steps[index] is not { IsRxCheck: true, TxMode: null });
+            if (losesInheritance)
+                throw new AutomationException("unsupported_sequence_feature",
+                    $"Step {index + 1} inherits its mode or line ending. Overwriting would change shared settings across tabs. Edit in the GUI or save under another name.");
         }
         if (existing.Steps.Count(step => step.Kind == CommandSequenceStepKind.RxCheck) > replacement.Steps.Count(step => step.IsRxCheck))
             throw new AutomationException("unsupported_sequence_feature", "This replacement would remove RX Check steps. Edit it in the GUI or save under another name.");

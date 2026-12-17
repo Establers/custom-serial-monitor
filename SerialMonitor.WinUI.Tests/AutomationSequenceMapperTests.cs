@@ -8,6 +8,37 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class AutomationSequenceMapperTests
 {
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(TxSendMode.Terminal, null)]
+    [InlineData(null, TxLineEndingMode.None)]
+    public void ResavingOneTabsEffectiveTxCannotFreezeAnotherTabsDefaults(TxSendMode? mode, TxLineEndingMode? ending)
+    {
+        var gui = new CommandSequence
+        {
+            Name = "Shared",
+            Steps = [new() { CommandText = "41 42", TxMode = mode, LineEndingMode = ending }]
+        };
+        var a = AutomationSequenceMapper.Snapshot(gui, TxSendMode.Terminal, TxLineEndingMode.Crlf);
+        var b = AutomationSequenceMapper.Snapshot(gui, TxSendMode.Hex, TxLineEndingMode.None);
+        Assert.NotEqual(a.Steps[0], b.Steps[0]);
+        var error = Assert.Throws<AutomationException>(() => AutomationSequenceMapper.EnsureCanOverwrite(gui, a));
+        Assert.Equal("unsupported_sequence_feature", error.Code);
+        Assert.Equal(b.Steps, AutomationSequenceMapper.Snapshot(gui, TxSendMode.Hex, TxLineEndingMode.None).Steps);
+        AutomationSequenceMapper.EnsureCanOverwrite(AutomationSequenceMapper.Create(a), b);
+    }
+
+    [Fact]
+    public void ExplicitRxCannotReplaceAnInheritedCheckButAnInheritingDefinitionCan()
+    {
+        var definition = new AutomationSequenceDefinition("Shared", 1, new[] { AutomationSequenceStep.RxCheck("Check", "41") });
+        var gui = AutomationSequenceMapper.Create(definition);
+        var resolved = AutomationSequenceMapper.Snapshot(gui, TxSendMode.Terminal, TxLineEndingMode.Crlf);
+        var error = Assert.Throws<AutomationException>(() => AutomationSequenceMapper.EnsureCanOverwrite(gui, resolved));
+        Assert.Equal("unsupported_sequence_feature", error.Code);
+        AutomationSequenceMapper.EnsureCanOverwrite(gui, definition);
+    }
+
     [Fact]
     public async Task RxPatternRoundTripsThroughGuiProfileOutsideCommandAndInheritsOnlyEnabledTx()
     {

@@ -7,7 +7,8 @@ public sealed record AutomationDeviceState(bool Connected, string Port, int Baud
     string Encoding, long SerialErrors, bool Busy, string? LastError,
     int DataBits = 8, string Parity = "None", string StopBits = "One", string Handshake = "None",
     string Mode = "terminal", int ByteTimeoutMs = 40, string? BusyReason = null, string? GuiVersion = null,
-    string? ControlApiVersion = null, IReadOnlyList<string>? SupportedFeatures = null);
+    string? ControlApiVersion = null, IReadOnlyList<string>? SupportedFeatures = null,
+    string? InstanceId = null, string? TabName = null, int? TabNumber = null, bool? IsActiveTab = null);
 
 // The WinUI adapter performs only UI-owned operations on its dispatcher. Capture,
 // persistence, paging and transport remain in background services.

@@ -55,7 +55,7 @@ public static partial class CliModbusInput
         {
             required.Add("port");
             properties["port"] = Identifier("Exact connected GUI port, e.g. COM7.");
-            properties["instanceId"] = Identifier("Choose one GUI when multiple are running.");
+            properties["instanceId"] = Identifier("Pin the target serial tab ID from serial_list_instances.");
             properties["sessionGeneration"] = new { type = "integer", minimum = 1, description = "Expected session generation from GUI status." };
             properties["requestId"] = Identifier("Unique capture correlation ID. Check retained captures if a reply is lost.");
             properties["durationMs"] = new { type = "integer", minimum = 1, maximum = 60000, @default = 2000, description = "Capture all RX for this many milliseconds after TX." };

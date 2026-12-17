@@ -39,7 +39,7 @@ public sealed class PluginControlTests
             var store = new AutomationScopeStore(file);
             store.Save(AutomationScope.Full);
             var cancellations = 0;
-            var model = new PluginControlViewModel(store, () => cancellations++);
+            var model = new PluginControlViewModel(new(store), () => cancellations++);
             await model.Loaded;
             Assert.Equal(AutomationScope.Full, model.Access.Scope);
             Assert.False(model.RetrySaveCommand.CanExecute(null));
@@ -64,7 +64,7 @@ public sealed class PluginControlTests
             Assert.Contains("저장 완료", model.Notice);
             Assert.False(model.RetrySaveCommand.CanExecute(null));
             Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, model.RetryVisibility);
-            var reopened = new PluginControlViewModel(new AutomationScopeStore(file), () => { });
+            var reopened = new PluginControlViewModel(new WindowAutomationPolicy(store), () => { });
             await reopened.Loaded;
             Assert.Equal(AutomationScope.Blocked, reopened.Access.Scope);
             Assert.False(reopened.RetrySaveCommand.CanExecute(null));
@@ -81,7 +81,7 @@ public sealed class PluginControlTests
             var file = Path.Combine(root.FullName, "access.txt");
             File.WriteAllText(file, "invalid");
             var store = new AutomationScopeStore(file);
-            var model = new PluginControlViewModel(store, () => Assert.Fail("Retry must not change access."));
+            var model = new PluginControlViewModel(new(store), () => Assert.Fail("Retry must not change access."));
             await model.Loaded;
             Assert.Equal(AutomationScope.Blocked, model.Access.Scope);
             Assert.Equal("invalid", File.ReadAllText(file));
@@ -93,10 +93,62 @@ public sealed class PluginControlTests
             Assert.Equal(AutomationScope.Blocked, model.Access.Scope);
             Assert.Equal(AutomationScope.Blocked, store.Load());
             Assert.False(model.RetrySaveCommand.CanExecute(null));
-            var reopened = new PluginControlViewModel(new AutomationScopeStore(file), () => { });
+            var reopened = new PluginControlViewModel(new WindowAutomationPolicy(store), () => { });
             await reopened.Loaded;
             Assert.Equal(AutomationScope.Blocked, reopened.Access.Scope);
             Assert.False(reopened.RetrySaveCommand.CanExecute(null));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public async Task TabsOpenedDuringAndAfterFailedSaveKeepLiveScopeAndShareRetry()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var file = Path.Combine(root.FullName, "access.txt");
+            var store = new AutomationScopeStore(file);
+            store.Save(AutomationScope.Full);
+            var window = new WindowAutomationPolicy(store);
+            int firstCanceled = 0, secondCanceled = 0;
+            var first = new PluginControlViewModel(window, () => firstCanceled++);
+            var second = new PluginControlViewModel(window, () => secondCanceled++);
+            await first.Loaded;
+            Assert.NotSame(first.Access, second.Access);
+            Assert.NotEqual(first.InstanceId, second.InstanceId);
+            PluginControlViewModel? added = null;
+            first.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(first.Notice) && !first.Ready)
+                    added ??= new PluginControlViewModel(window, () => { });
+            };
+            using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                second.ScopeIndex = (int)AutomationScope.Blocked;
+                await second.PendingSave;
+                Assert.Equal(AutomationScope.Full, store.Load());
+                Assert.NotNull(added);
+                var reopened = new PluginControlViewModel(window, () => { });
+                foreach (var tab in new[] { first, second, added, reopened })
+                {
+                    Assert.Same(window.Loaded, tab.Loaded);
+                    Assert.Equal(AutomationScope.Blocked, tab.Access.Scope);
+                    Assert.Equal("permission_denied", Assert.Throws<AutomationException>(() => tab.Access.Demand("status")).Code);
+                    Assert.True(tab.RetrySaveCommand.CanExecute(null));
+                }
+            }
+            added.RetrySaveCommand.Execute(null);
+            await first.PendingSave;
+            Assert.Equal(AutomationScope.Blocked, store.Load());
+            Assert.False(second.RetrySaveCommand.CanExecute(null));
+            first.Detach();
+            second.ScopeIndex = (int)AutomationScope.Full;
+            await second.PendingSave;
+            added.ScopeIndex = (int)AutomationScope.ReadOnly;
+            await added.PendingSave;
+            Assert.Equal(1, firstCanceled);
+            Assert.Equal(2, secondCanceled);
         }
         finally { root.Delete(true); }
     }

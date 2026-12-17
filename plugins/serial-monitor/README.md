@@ -4,7 +4,11 @@ This plugin contains the shared `serial-monitor-control` skill and a local Windo
 MCP launcher. Install the Serial Monitor application separately (1.6.0 or later).
 Keep the GUI running while using its serial tools.
 
-Plugin 1.1.1 supports launcher diagnostics with `-Mode doctor`, a per-user CLI pin and
+Plugin 1.1.2 covers targeting individual serial tabs and protecting shared sequences.
+Check the GUI and CLI for `serial-tabs` and `sequence-inheritance-guard` support.
+Use the tab's `instanceId` even when two tabs have the same label. Recheck it on reopen.
+
+Plugin 1.1.1 and later support launcher diagnostics with `-Mode doctor`, a per-user CLI pin and
 `-ReadOnly`. Use `serial_doctor` in MCP to compare GUI and CLI capabilities. Newer builds
 provide Modbus RTU, scoped capture cancellation, live pages, RX checks and JSON reports.
 See [installation](skills/serial-monitor-control/references/installation.md).

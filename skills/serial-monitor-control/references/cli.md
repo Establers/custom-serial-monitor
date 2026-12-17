@@ -62,6 +62,14 @@ before relying on a new feature. Its result describes the CLI/server, not the ve
 of a separately running GUI. For older CLIs that have no `describe`, inspect `help`
 and stay within its documented commands.
 
+`instances` lists every serial tab. With `serial-tabs`, readable tabs include
+`tabName`, one-based `tabNumber`, `isActiveTab`, `connected`, `port`, `baudRate` and
+`mode`. A disconnected tab can still have a selected port. Blocked or slow tabs
+may have `statusError` and older versions may only show IDs and pipe details.
+Names can be empty or duplicated and tabs can move. Recheck `status --instance`
+and pin that ID. A reopened tab has a new ID. On `port_in_use`, check the owning
+tab's status instead of changing its connection.
+
 COM7 and `status` are syntax examples, not a device specification. Use actual target
 values and documented commands. `connect` reuses a matching connection and rejects
 replacing another target. `disconnect` explicitly closes the GUI's connection.
@@ -276,9 +284,11 @@ Omit `expect` if the protocol does not define a reliable literal response.
 ```
 
 `list` returns metadata pages with `hasMore`/`nextOffset` (limit 1..100, default 100).
-`get` returns a complete definition or rejects oversized legacy definitions; it
-never truncates one. `save` rejects an existing name unless `--overwrite true` is
-provided. Successful registration/deletion returns `persisted: true` after the
+`get` returns enabled steps with the selected tab's defaults resolved. It omits
+GUI annotations and rejects oversized definitions. Saving or deleting affects
+every tab in the window. Replacement requires `--overwrite true` and may be
+rejected by `sequence-inheritance-guard` to preserve Global settings.
+Successful registration/deletion returns `persisted: true` after the
 profile save. Registration itself grants no permission to run unrelated commands.
 
 `run` returns a background `runId` promptly. **An accepted run continues after its
@@ -383,7 +393,7 @@ and read that file in bounded pieces. A lost/truncated result never justifies re
 | `busy` | Inspect/wait for current work within task scope. |
 | `gui_connect_timeout` | The selected GUI pipe could not be reached before the connection deadline; this call did not submit a request. Re-discover the intended GUI and inspect its state; do not replay a different uncertain TX. |
 | `profile_conflict` | Another window changed the same sequence, or a safe comparison baseline is unavailable. Preserve the file, review/reload the latest profile and resolve the conflict. Do not blindly overwrite, retry or disconnect an active device to reload. |
-| `unsupported_sequence_feature` | The endpoint cannot represent this definition or safely overwrite it. Use GUI JSON import/export; do not strip checks or turn patterns into TX. |
+| `unsupported_sequence_feature` | A shared definition may inherit mode or line ending per tab. Get resolves those values. Edit Global settings in the GUI or save a new name. Never remove checks or turn patterns into TX. |
 | `canceled`, `disconnected`, `rx_gap`, `size_limit`, `write_error` | Inspect partial data/sendStatus. Product judgement may be uncertain. |
 | `capture_not_found` | Retained capture expired or belongs to another instance; use a returned file path if available. |
 

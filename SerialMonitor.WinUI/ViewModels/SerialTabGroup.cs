@@ -11,6 +11,7 @@ internal enum LibraryPart { Rules = 1, Commands = 2, Sequences = 4, All = 7 }
 internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library)
 {
     private bool _publishing;
+    private readonly WindowAutomationPolicy _automationPolicy = new(AutomationScopeStore.Default);
     private readonly TaskCompletionSource _exitSave = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _remaining;
     public ProfileService Profiles => profiles;
@@ -30,12 +31,9 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
     {
         vm.SerialTab = tab;
         vm.TabGroup = this;
-        if (Active?.PluginControl is { Ready: true } control) vm.PluginControl.ApplyWindowScope(control.Access.Scope);
-        vm.PluginControl.OnScopeChanged = scope =>
-        {
-            foreach (var peer in Tabs.Where(t => t != vm)) peer.PluginControl.ApplyWindowScope(scope);
-        };
         Tabs.Add(vm);
+        // Publish the pipe only after the tab has joined this window's live policy.
+        vm.StartAutomation(_automationPolicy);
         vm.PropertyChanged += DisplayChanged;
         vm.PropertyChanged += PortChanged;
         if (vm.Sensor is { } sensor)
@@ -48,7 +46,7 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
 
     public void Detach(MainViewModel vm)
     {
-        vm.PluginControl.OnScopeChanged = null;
+        vm.PluginControl.Detach();
         vm.PropertyChanged -= DisplayChanged;
         vm.PropertyChanged -= PortChanged;
         Tabs.Remove(vm);
