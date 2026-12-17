@@ -91,7 +91,7 @@ internal sealed partial class RemoteFileBrowser
             }
             sender.DropCompleted += Finish;
             staging = null;
-            Message($"↓ {entry.Name}");
+            Message($"{UiText.Get("SftpReadyToDrag", "Ready to copy")} · {entry.Name}");
         }
         catch (Exception ex)
         {

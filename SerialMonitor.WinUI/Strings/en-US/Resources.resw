@@ -2275,6 +2275,15 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpCopy" xml:space="preserve"><value>Copy path</value></data>
   <data name="SftpEmpty" xml:space="preserve"><value>Empty directory</value></data>
   <data name="SftpWorking" xml:space="preserve"><value>Accessing remote files…</value></data>
+  <data name="SftpCheckingDestination" xml:space="preserve"><value>Checking existing file…</value></data>
+  <data name="SftpVerifyingRemote" xml:space="preserve"><value>Verifying remote file integrity…</value></data>
+  <data name="SftpVerifyingLocal" xml:space="preserve"><value>Verifying local file integrity…</value></data>
+  <data name="SftpSaving" xml:space="preserve"><value>Saving file…</value></data>
+  <data name="SftpUploading" xml:space="preserve"><value>Uploading…</value></data>
+  <data name="SftpDownloading" xml:space="preserve"><value>Downloading…</value></data>
+  <data name="SftpUploaded" xml:space="preserve"><value>Upload complete</value></data>
+  <data name="SftpDownloaded" xml:space="preserve"><value>Download complete</value></data>
+  <data name="SftpReadyToDrag" xml:space="preserve"><value>Ready to copy</value></data>
   <data name="SftpCancelled" xml:space="preserve"><value>Cancelled</value></data>
   <data name="SftpOverwritePrompt" xml:space="preserve"><value>Replace the existing file?</value></data>
   <data name="SftpOverwrite" xml:space="preserve"><value>Replace</value></data>

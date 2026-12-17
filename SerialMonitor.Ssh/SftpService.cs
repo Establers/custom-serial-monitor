@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
 using Renci.SshNet;
 using Renci.SshNet.Sftp;
@@ -35,7 +34,6 @@ public sealed partial class SshSession
 
 public sealed record RemoteEntry(string Name, string Path, bool Directory, bool File, long Length);
 public sealed record RemoteFolder(string Path, IReadOnlyList<RemoteEntry> Entries);
-public readonly record struct TransferProgress(long Bytes, long Length, double BytesPerSecond);
 
 public sealed class SftpService : IDisposable
 {
@@ -125,12 +123,13 @@ public sealed class SftpService : IDisposable
         byte[]? originalDigest = null;
         if (original is not null)
         {
-            originalDigest = await RemoteDigestAsync(original, token).ConfigureAwait(false);
+            originalDigest = await RemoteDigestAsync(original, TransferStage.CheckingDestination, progress, token).ConfigureAwait(false);
             await CheckMetadataAsync(original, token).ConfigureAwait(false);
             if (!await overwrite(target).ConfigureAwait(false)) return false;
         }
 
         await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
+        var length = input.Length;
         var pending = Child(directory, $".sm-{Guid.NewGuid():N}.part");
         var owned = false;
         try
@@ -139,20 +138,22 @@ public sealed class SftpService : IDisposable
             {
                 owned = true;
                 _client.ChangePermissions(pending, 600);
-                await CopyAsync(input, output, input.Length, progress, token).ConfigureAwait(false);
+                await TransferStream.CopyAsync(input, output, length, progress, token).ConfigureAwait(false);
             }
             token.ThrowIfCancellationRequested();
             if (original is not null)
             {
-                await VerifyRemoteAsync(original, originalDigest!, token).ConfigureAwait(false);
+                await VerifyRemoteAsync(original, originalDigest!, progress, token).ConfigureAwait(false);
                 _client.ChangePermissions(pending, Permissions(original));
-                await CheckMetadataAsync(original, token).ConfigureAwait(false);
             }
+            progress(new(0, 0, 0, TransferStage.Saving));
+            if (original is not null) await CheckMetadataAsync(original, token).ConfigureAwait(false);
             // SFTP v3 rename must not overwrite. For a confirmed replacement
             // require POSIX rename; never delete the original as a fallback.
             token.ThrowIfCancellationRequested();
             _client.RenameFile(pending, target, isPosix: original is not null);
             owned = false;
+            progress(new(length, length, 0, TransferStage.Completed));
             return true;
         }
         finally
@@ -178,7 +179,7 @@ public sealed class SftpService : IDisposable
         Action<TransferProgress> progress, CancellationToken token)
     {
         if (!IsLocalName(entry.Name) || !entry.File) throw new ArgumentException("Invalid Windows file name or type.");
-        var destination = await DownloadDestination.ConfirmAsync(Path.Combine(directory, entry.Name), overwrite, token)
+        var destination = await DownloadDestination.ConfirmAsync(Path.Combine(directory, entry.Name), overwrite, token, progress)
             .ConfigureAwait(false);
         if (destination is null) return false;
         var file = await FindAsync(entry.Path, token).ConfigureAwait(false);
@@ -192,11 +193,12 @@ public sealed class SftpService : IDisposable
             await using (var output = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
             {
                 owned = true;
-                await CopyAsync(input, output, file.Length, progress, token, digest).ConfigureAwait(false);
+                await TransferStream.CopyAsync(input, output, file.Length, progress, token, digest).ConfigureAwait(false);
             }
-            await VerifyRemoteAsync(file, digest.GetHashAndReset(), token).ConfigureAwait(false);
-            await destination.PublishAsync(pending, token).ConfigureAwait(false);
+            await VerifyRemoteAsync(file, digest.GetHashAndReset(), progress, token).ConfigureAwait(false);
+            await destination.PublishAsync(pending, token, progress).ConfigureAwait(false);
             owned = false;
+            progress(new(file.Length, file.Length, 0, TransferStage.Completed));
             return true;
         }
         finally { if (owned) File.Delete(pending); }
@@ -215,48 +217,22 @@ public sealed class SftpService : IDisposable
             throw new IOException("Remote file changed during transfer.");
     }
 
-    private async Task<byte[]> RemoteDigestAsync(ISftpFile file, CancellationToken token)
+    private async Task<byte[]> RemoteDigestAsync(ISftpFile file, TransferStage stage, Action<TransferProgress> progress,
+        CancellationToken token)
     {
         await using var input = await _client.OpenAsync(file.FullName, FileMode.Open, FileAccess.Read, token).ConfigureAwait(false);
-        using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        await CopyAsync(input, Stream.Null, file.Length, null, token, digest).ConfigureAwait(false);
-        return digest.GetHashAndReset();
+        return await TransferStream.DigestAsync(input, file.Length, stage, progress, token).ConfigureAwait(false);
     }
 
-    private async Task VerifyRemoteAsync(ISftpFile file, byte[] expected, CancellationToken token)
+    private async Task VerifyRemoteAsync(ISftpFile file, byte[] expected, Action<TransferProgress> progress,
+        CancellationToken token)
     {
         // SFTP v3 timestamps have one-second resolution. Reopen the path so a
         // same-size rewrite or replacement cannot silently mix two versions.
         await CheckMetadataAsync(file, token).ConfigureAwait(false);
-        var current = await RemoteDigestAsync(file, token).ConfigureAwait(false);
+        var current = await RemoteDigestAsync(file, TransferStage.VerifyingRemote, progress, token).ConfigureAwait(false);
         if (!current.AsSpan().SequenceEqual(expected))
             throw new IOException("Remote file contents changed during transfer.");
         await CheckMetadataAsync(file, token).ConfigureAwait(false);
-    }
-
-    private static async Task CopyAsync(Stream input, Stream output, long length, Action<TransferProgress>? progress,
-        CancellationToken token, IncrementalHash? digest = null)
-    {
-        var clock = Stopwatch.StartNew();
-        var buffer = new byte[65536];
-        long total = 0, next = 0;
-        while (true)
-        {
-            var count = await input.ReadAsync(buffer, token).ConfigureAwait(false);
-            if (count == 0) break;
-            total += count;
-            if (total > length) throw new IOException("Source grew during transfer.");
-            digest?.AppendData(buffer, 0, count);
-            await output.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
-            if (progress is not null && clock.ElapsedMilliseconds >= next)
-            {
-                progress(new(total, length, total / Math.Max(clock.Elapsed.TotalSeconds, .001)));
-                next = clock.ElapsedMilliseconds + 100;
-            }
-            token.ThrowIfCancellationRequested();
-        }
-        if (total != length) throw new EndOfStreamException("Source ended during transfer.");
-        await output.FlushAsync(token).ConfigureAwait(false);
-        progress?.Invoke(new(total, length, total / Math.Max(clock.Elapsed.TotalSeconds, .001)));
     }
 }

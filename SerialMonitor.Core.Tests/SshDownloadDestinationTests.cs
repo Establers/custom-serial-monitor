@@ -25,10 +25,10 @@ public sealed partial class SshSessionTests
         {
             if (editDuringPrompt) Edit();
             return Task.FromResult(true);
-        }, Token);
+        }, Token, Ignore);
         Assert.NotNull(destination);
         if (!editDuringPrompt) Edit();
-        await Assert.ThrowsAsync<IOException>(() => destination.PublishAsync(pending, Token));
+        await Assert.ThrowsAsync<IOException>(() => destination.PublishAsync(pending, Token, Ignore));
         Assert.Equal("edit", await File.ReadAllTextAsync(path, Token));
     }
 
@@ -41,14 +41,14 @@ public sealed partial class SshSessionTests
         await File.WriteAllTextAsync(pending, "replacement", Token);
         using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             await Assert.ThrowsAnyAsync<IOException>(() => DownloadDestination.ConfirmAsync(path,
-                _ => throw new InvalidOperationException("Must not prompt before verifying"), Token));
+                _ => throw new InvalidOperationException("Must not prompt before verifying"), Token, Ignore));
 
-        var destination = await DownloadDestination.ConfirmAsync(path, Overwrite, Token);
+        var destination = await DownloadDestination.ConfirmAsync(path, Overwrite, Token, Ignore);
         Assert.NotNull(destination);
         using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-            await Assert.ThrowsAnyAsync<IOException>(() => destination.PublishAsync(pending, Token));
+            await Assert.ThrowsAnyAsync<IOException>(() => destination.PublishAsync(pending, Token, Ignore));
         Assert.Equal("original", await File.ReadAllTextAsync(path, Token));
-        await destination.PublishAsync(pending, Token);
+        await destination.PublishAsync(pending, Token, Ignore);
         Assert.Equal("replacement", await File.ReadAllTextAsync(path, Token));
     }
 
@@ -56,11 +56,11 @@ public sealed partial class SshSessionTests
     public async Task DownloadNeverOverwritesANewlyCreatedDestination()
     {
         var path = Path.Combine(_root.FullName, "new.bin");
-        var destination = await DownloadDestination.ConfirmAsync(path, SkipFile, Token);
+        var destination = await DownloadDestination.ConfirmAsync(path, SkipFile, Token, Ignore);
         Assert.NotNull(destination);
         await File.WriteAllTextAsync(path, "created after download started", Token);
         await File.WriteAllTextAsync(path + ".part", "download", Token);
-        await Assert.ThrowsAnyAsync<IOException>(() => destination.PublishAsync(path + ".part", Token));
+        await Assert.ThrowsAnyAsync<IOException>(() => destination.PublishAsync(path + ".part", Token, Ignore));
         Assert.Equal("created after download started", await File.ReadAllTextAsync(path, Token));
     }
 }

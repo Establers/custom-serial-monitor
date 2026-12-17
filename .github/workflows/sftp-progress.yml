@@ -1,0 +1,58 @@
+name: SFTP progress regression
+
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - 'SerialMonitor.WinUI/Ssh/RemoteFileBrowser.cs'
+      - 'SerialMonitor.Ssh/TransferProgress.cs'
+      - 'scripts/native-tabs-smoke/SftpProgressChecks.cs'
+      - '.github/workflows/sftp-progress.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [before, after]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      - name: Exercise the WinUI footer with sample progress
+        shell: pwsh
+        run: |
+          # Use the current probe with both app versions. Keep the checkout intact.
+          $root = $env:GITHUB_WORKSPACE
+          if ('${{ matrix.revision }}' -eq 'before') {
+            $root = Join-Path $env:RUNNER_TEMP 'previous'
+            $archive = Join-Path $env:RUNNER_TEMP 'previous.tar'
+            git archive -o $archive HEAD~1
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            New-Item -ItemType Directory -Path $root | Out-Null
+            tar -xf $archive -C $root
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          dotnet build "$root/SerialMonitor.WinUI/SerialMonitor.WinUI.csproj" -c Release -p:Platform=x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $app = Get-ChildItem "$root/SerialMonitor.WinUI/bin" -Recurse -Filter SerialMonitor.WinUI.exe | Select-Object -First 1
+          ./scripts/test_tabs_native.ps1 -AppPath $app.FullName -SftpProgress
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: sftp-progress-${{ matrix.revision }}
+          path: |
+            artifacts/tabs-native/**/sftp-progress.png
+            artifacts/tabs-native/**/result.json
+          if-no-files-found: error
+          retention-days: 7
