@@ -28,6 +28,7 @@ public static partial class StartupHook
             "Serial capture stays live while SSH is active");
         Check(!Tree(ssh).Any(x => x.GetType().Name is "PasswordBox" or "ModbusRtuView"),
             "SSH keeps neither the password control nor serial tools");
+        await CheckOverlappingSshSettingsAsync(ssh, serial);
         await InvokeAsync(host, "CloseTabAsync", ssh);
         Call(host, "Reopen");
         var reopened = Field(host, "_active");
@@ -35,5 +36,38 @@ public static partial class StartupHook
             "Reopened SSH tab is disconnected");
         await InvokeAsync(host, "CloseTabAsync", reopened);
         Check(Get(group, "Active") == model && tabs.Count == count, "Serial tab active again");
+    }
+
+    private static async Task CheckOverlappingSshSettingsAsync(object ssh, object serial)
+    {
+        // Use Apply on a disconnected tab so this exercise never opens a socket.
+        // Hold the old session's cleanup open across the dialog-to-profile handoff.
+        var first = InvokeAsync(ssh, "ShowTabSettingsAsync");
+        await Task.Delay(450);
+        var setup = Dialog(serial);
+        Set(Named(setup, "SshUser"), "Text", "first");
+        var drain = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var old = new CancellationTokenSource();
+        var connection = ssh.GetType().GetField("_connection", Members)!;
+        connection.SetValue(ssh, old);
+        ssh.GetType().GetField("_running", Members)!.SetValue(ssh, drain.Task);
+        try
+        {
+            Press(Named(setup, "SecondaryButton"));
+            await Until(() => old.IsCancellationRequested, "Old connection is closing");
+            Check(!first.IsCompleted && !(bool)Get(Named(ssh, "SshConnect"), "IsEnabled"),
+                "Reconnect stays disabled while cleanup is pending");
+            var second = InvokeAsync(ssh, "ShowTabSettingsAsync");
+            Check(second.IsCompletedSuccessfully && !(bool)Get(ssh, "HasDialog"),
+                "Tab settings cannot queue another login behind the same cleanup");
+        }
+        finally
+        {
+            connection.SetValue(ssh, null);
+            drain.TrySetResult();
+        }
+        await first;
+        Check((string)Get(Get(ssh, "Profile"), "User") == "first" &&
+            (bool)Get(Named(ssh, "SshConnect"), "IsEnabled"), "Only the confirmed login is applied");
     }
 }

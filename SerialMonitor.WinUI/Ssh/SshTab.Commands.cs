@@ -13,7 +13,8 @@ internal sealed partial class SshTab
     {
         if (_session is not { } session || HasDialog || _closed || _connection is not { } connection) return;
         var token = connection.Token;
-        var profile = Profile;
+        var profile = session.Profile;
+        if (token.IsCancellationRequested || profile.Address != Profile.Address) return;
         try
         {
             var choices = MainWindow.TabSelector("SshCommandList");
@@ -81,7 +82,7 @@ internal sealed partial class SshTab
             await ReloadAsync();
             if (token.IsCancellationRequested || _session != session) return;
             if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary ||
-                token.IsCancellationRequested || _session != session || !_terminal.Active) return;
+                token.IsCancellationRequested || _session != session || !_terminal.Active || Profile.Address != profile.Address) return;
             if (SshCommand.IsValidText(text.Text) && !session.TrySend(text.Text + "\r"))
                 ReportError(UiText.Get("SshSendFailed", "Could not queue the command."));
         }

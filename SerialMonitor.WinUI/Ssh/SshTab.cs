@@ -29,7 +29,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     private CancellationTokenSource? _connection;
     private Task _running = Task.CompletedTask;
     private SshSession? _session;
-    private bool _closed, _attempted;
+    private bool _closed, _attempted, _changingProfile;
     private string? _failure;
 
     public FrameworkElement Page => this;
@@ -38,6 +38,8 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     public string TabLabel => $"SSH · {Profile.Label}";
     public bool HasDialog => _dialogs.IsActive;
     internal SshProfile Profile { get; private set; }
+    private bool CanConfigure => !_changingProfile && (_connection is null ||
+        (_session is not null && !_connection.IsCancellationRequested));
     internal string Indicator => _failure is not null ? "SerialTabFaultStyle" : _session is not null ?
         "SerialTabConnectedStyle" : _connection is not null ? "SerialTabWaitingStyle" : "SerialTabIdleStyle";
     internal string Status => _status.Text;
@@ -78,7 +80,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
 
     private void ToggleFiles()
     {
-        if (_session is null || _closed) return;
+        if (_session is null || _closed || _connection is not { IsCancellationRequested: false }) return;
         if (_browser is not null) { _browser.Toggle(); return; }
         _browser = new(_host, this, _session);
         Grid.SetRow(_browser.Panel, 1);
@@ -116,8 +118,8 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             _connection is not null ? UiText.Get("SshConnecting", "Connecting…") :
             UiText.Get("SshDisconnected", "Disconnected")));
         _connect.Content = _attempted ? UiText.Get("SshReconnect", "Reconnect") : UiText.Get("ActionConnect", "Connect");
-        _connect.IsEnabled = _connection is null || _session is not null;
-        _commands.IsEnabled = _files.IsEnabled = _session is not null;
+        _connect.IsEnabled = CanConfigure;
+        _commands.IsEnabled = _files.IsEnabled = _session is not null && _connection is { IsCancellationRequested: false };
         _disconnect.IsEnabled = _connection is not null;
         _disconnect.Content = _connection is not null && _session is null ?
             UiText.Get("DialogCancel", "Cancel") : UiText.Get("SshDisconnect", "Disconnect");
@@ -144,7 +146,11 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
 
     public async Task ShowTabSettingsAsync()
     {
-        if (HasDialog || _closed || !_terminal.Active) return;
+        // The dialog gate alone ends before the previous SFTP client drains.
+        // Guard both entry points until this request has committed its login.
+        if (!CanConfigure || HasDialog || _closed || !_terminal.Active) return;
+        _changingProfile = true;
+        _connect.IsEnabled = false;
         try
         {
             var form = new SshConnectionForm(_host, _store, Profile);
@@ -153,14 +159,16 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             form.Changed += () => dialog.IsPrimaryButtonEnabled = dialog.IsSecondaryButtonEnabled = form.Profile.IsValid();
             var result = await ShowDialogAsync(dialog);
             var secret = form.TakeSecret();
-            if (result == ContentDialogResult.None || _closed || !form.Profile.IsValid()) return;
+            var next = form.Profile;
+            if (result == ContentDialogResult.None || _closed || !next.IsValid()) return;
             if (_connection is not null)
             {
                 _connection.Cancel();
+                _commands.IsEnabled = _files.IsEnabled = false;
                 await _running;
-                if (_closed || !_terminal.Active) return;
+                if (_closed || !_terminal.Active || _connection is not null) return;
             }
-            if (Profile.Address != form.Profile.Address)
+            if (Profile.Address != next.Address)
             {
                 // A previous shell's output must never appear under a different login.
                 _terminal.Clear();
@@ -168,12 +176,17 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
                 _hint.Visibility = Visibility.Visible;
                 _attempted = false;
             }
-            Profile = form.Profile;
+            Profile = next;
             _failure = null;
             Update();
             if (result == ContentDialogResult.Primary) Connect(secret);
         }
         catch (Exception ex) { ReportError(ex.Message); }
+        finally
+        {
+            _changingProfile = false;
+            if (!_closed) _connect.IsEnabled = CanConfigure;
+        }
     }
 
     internal void Connect(string secret)
@@ -183,10 +196,10 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _failure = null;
         _attempted = true;
         Update();
-        _running = RunAsync(secret, _connection.Token);
+        _running = RunAsync(Profile, secret, _connection.Token);
     }
 
-    private async Task RunAsync(string secret, CancellationToken token)
+    private async Task RunAsync(SshProfile profile, string secret, CancellationToken token)
     {
         try
         {
@@ -195,7 +208,6 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             await _terminal.InitializeAsync().WaitAsync(token);
             ApplyAppearance();
             var (columns, rows) = (_terminal.Columns, _terminal.Rows);
-            var profile = Profile;
             _session = await Task.Run(() => SshSession.ConnectAsync(profile, secret, _store, ConfirmKeyAsync, columns, rows, token), token);
             secret = "";
             token.ThrowIfCancellationRequested();

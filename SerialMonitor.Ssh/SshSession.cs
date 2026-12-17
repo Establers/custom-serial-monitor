@@ -18,6 +18,8 @@ public sealed partial class SshSession : IDisposable
     private readonly ManualResetEventSlim _drained = new(true);
     private volatile bool _stopping;
 
+    public SshProfile Profile => _profile;
+
     private SshSession(SshClient client, ShellStream shell, SshProfile profile, string fingerprint,
         PrivateKeyFile? key, AuthenticationMethod auth)
     {

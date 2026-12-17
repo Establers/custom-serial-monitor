@@ -192,6 +192,7 @@ public sealed partial class SshSessionTests : IDisposable
         stop.CancelAfter(TimeSpan.FromSeconds(15));
         var profile = Target with { PrivateKeyPath = useKey ? Setting("KEY") : null };
         using var session = await SshSession.ConnectAsync(profile, Setting("PASSWORD"), Store, Accept, 100, 32, stop.Token);
+        Assert.Equal(profile, session.Profile);
         using var received = new MemoryStream();
         var stage = 0;
         await session.RunAsync((bytes, token) =>
