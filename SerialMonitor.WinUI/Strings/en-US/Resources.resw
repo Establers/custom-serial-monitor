@@ -750,7 +750,7 @@
   <data name="HelpNotifyTitle" xml:space="preserve"><value>Get alerts for matching logs</value></data>
   <data name="HelpNotifyBody" xml:space="preserve"><value>Add rule → enter Keyword → check Enabled → choose Tray, Sound or Popup → Save. Set Notify cooldown to space out alerts.</value></data>
   <data name="HelpTriggerTitle" xml:space="preserve"><value>Run a sequence on incoming data</value></data>
-  <data name="HelpTriggerBody" xml:space="preserve"><value>Create a sequence with enabled steps. Add rule → enter Keyword → check Enabled → RxOnly or Both → RX trigger sequence → Save. Triggers are ignored during a run.</value></data>
+  <data name="HelpTriggerBody" xml:space="preserve"><value>Enable at least one sequence step. Save a rule with a keyword, RxOnly or Both, and an RX trigger sequence. Enable the rule in the target tab, connect the port and allow automatic sending in Tab settings. Triggers are ignored during a run.</value></data>
   <data name="HelpFilterTitle" xml:space="preserve"><value>Show only matching logs</value></data>
   <data name="HelpFilterBody" xml:space="preserve"><value>Add rule → enter Keyword → check Enabled and Filter → Save. In the log toolbar, choose Filter → select the rule → Apply. Retained lines are filtered too.</value></data>
   <data name="HelpSendStepsTitle" xml:space="preserve"><value>Send commands in order</value></data>
@@ -832,7 +832,7 @@
   <data name="HelpCannotRunTitle" xml:space="preserve"><value>Why won’t a sequence run?</value></data>
   <data name="HelpCannotRunBody" xml:space="preserve"><value>Connect a port and enable at least one step. Finish any bridge, auto read or external control operation and leave the simulator view.</value></data>
   <data name="HelpResetTitle" xml:space="preserve"><value>Does resetting the profile remove quick commands?</value></data>
-  <data name="HelpResetBody" xml:space="preserve"><value>Disconnect → Profile → Reset → Back up and reset. Quick commands, rules and sequences revert to defaults. Autosave pauses. Choose Save to confirm.</value></data>
+  <data name="HelpResetBody" xml:space="preserve"><value>Quick commands, rules and sequences are kept. Reset applies only to the current tab’s settings and rule switches. Choose Save to confirm or Load to discard the preview.</value></data>
   <data name="HelpRestoreTitle" xml:space="preserve"><value>How do I restore saved settings?</value></data>
   <data name="HelpRestoreBody" xml:space="preserve"><value>Disconnect and choose Profile → Load to reopen the last saved version. Closing without saving after a reset keeps that version.</value></data>
   <data name="HelpBackupTitle" xml:space="preserve"><value>How do I restore unsaved edits from a profile backup?</value></data>

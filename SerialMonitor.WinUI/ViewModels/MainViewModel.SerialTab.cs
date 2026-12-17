@@ -19,6 +19,7 @@ public sealed partial class MainViewModel
     }
     internal int ConnectionRevision { get; private set; }
     internal bool ResetPending => _profileReset.Pending;
+    private SerialTabSettings? _tabBeforeReset;
     private long _lastTabEventTotal;
     internal long TabEventTotal => _eventDetector.Statistics.Total;
     internal bool PortFaulted => _serialService.ConnectionState == SerialConnectionState.Faulted;
@@ -78,7 +79,9 @@ public sealed partial class MainViewModel
 
     internal SerialTabSettings SnapshotTab(AppProfile? local = null)
     {
-        if (!TabReady || (ResetPending && local is null)) return SerialTab!;
+        // Another tab's save, close or shutdown must not commit this tab's preview.
+        if (local is null && ResetPending && _tabBeforeReset is not null) return _tabBeforeReset;
+        if (!TabReady) return SerialTab!;
         var snapshot = SerialTabSettings.Capture(local ?? CreateProfileFromCurrentState(), SerialTab);
         snapshot.ProtocolRole = Protocol.SelectedViewIndex;
         snapshot.SensorProductId = Sensor?.SelectedProduct?.Id ?? Sensor?.InitialProductId;
@@ -100,15 +103,31 @@ public sealed partial class MainViewModel
         try
         {
             var tab = profile.SerialTabs?.FirstOrDefault(t => t.Id == SerialTab!.Id);
-            if (tab is not null) SerialTab = tab;
-            TabGroup.Reload(this, profile);
-            ApplyProfile(SerialTab!.Expand(profile));
+            SerialTab = tab ?? _tabBeforeReset ?? SerialTab;
+            // Discarding one tab's reset must not undo unsaved edits made in its peers.
+            if (!ResetPending) TabGroup.Reload(this, profile);
+            ApplyProfile(SerialTab!.Expand(TabGroup.Library));
             Protocol.SelectedViewIndex = SerialTab.ProtocolRole;
             if (Sensor is not null) Sensor.InitialProductId = SerialTab.SensorProductId;
+            _tabBeforeReset = null;
         }
         finally { TabReady = true; }
         WindowAlias = SerialTab!.Alias;
         TabGroup.SynchronizeDisplay(this);
+    }
+
+    private void PreviewTabReset(AppProfile defaults)
+    {
+        if (SerialTab is null || TabGroup is null) { ApplyProfile(defaults); return; }
+        _tabBeforeReset = SerialTab;
+        // Reset the local choices to the shared defaults, keeping a separate working
+        // copy so changing a switch cannot mutate the pre-reset profile.
+        defaults.LogRules = TabGroup.Library.LogRules;
+        SerialTab = SerialTabSettings.Capture(defaults, _tabBeforeReset);
+        TabReady = false;
+        try { ApplyProfile(SerialTab.Expand(TabGroup.Library)); }
+        finally { TabReady = true; }
+        TabGroup.Rebalance();
     }
 
     internal void UpdateRuleOptionsInTab(LogRule rule)

@@ -3,7 +3,7 @@ using System.Reflection;
 using System.Text.Json;
 
 // Runs in a separate app process, with a disposable profile and MOCK only.
-public static class StartupHook
+public static partial class StartupHook
 {
     private static string Output => Environment.GetEnvironmentVariable("SERIAL_TABS_TEST_RESULT")!;
     private static readonly List<string> Checks = new();
@@ -310,6 +310,12 @@ public static class StartupHook
             Check(path.StartsWith(Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests"), StringComparison.OrdinalIgnoreCase),
                 "Temporary test profile");
             await Until(() => (bool)Field(window, "_isXtermReady"), "First terminal ready");
+            if (Environment.GetEnvironmentVariable("SERIAL_TABS_PROFILE_CHECKS") == "1")
+            {
+                await CheckTabProfilesAsync(host, window, a, path);
+                Finish();
+                return;
+            }
             Set(Get(a, "SerialTab"), "Alias", "메인보드");
             var log = Path.Combine(Path.GetDirectoryName(Output)!, "logs");
             Directory.CreateDirectory(log);

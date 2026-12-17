@@ -5,6 +5,20 @@ namespace SerialMonitor.WinUI.Models;
 // Connection handles, running jobs, TX drafts and automatic send permissions never enter a profile.
 public sealed record SerialTabSettings
 {
+    public SerialTabSettings() { }
+
+    // Early tab profiles stored the complete choice as a disabled list alone.
+    // An empty RuleOptions object in newer profiles means the tab knew no rules.
+    private readonly bool _legacyDisabledList;
+
+    [System.Text.Json.Serialization.JsonConstructor]
+    internal SerialTabSettings(Dictionary<Guid, TabRuleOptions>? ruleOptions, HashSet<Guid>? disabledRules)
+    {
+        _legacyDisabledList = ruleOptions is null && disabledRules is not null;
+        RuleOptions = ruleOptions ?? [];
+        DisabledRules = disabledRules ?? [];
+    }
+
     public Guid Id { get; set; } = Guid.NewGuid();
     public string? SensorProductId { get; set; }
     public int ProtocolRole { get; set; }
@@ -111,9 +125,11 @@ public sealed record SerialTabSettings
     internal List<LogRule> Rules(IEnumerable<LogRule> rules) => rules.Select(rule =>
     {
         var copy = rule.Clone();
-        // Older profiles contain only DisabledRules. Use the shared values for the other switches.
-        copy.Enabled = !DisabledRules.Contains(rule.TabRuleId);
-        if (RuleOptions.TryGetValue(rule.TabRuleId, out var options)) options.Apply(copy);
+        // A rule added while this tab was closed has no local choice yet. In particular,
+        // never enable an imported trigger just because it is absent from DisabledRules.
+        var known = RuleOptions.TryGetValue(rule.TabRuleId, out var options);
+        copy.Enabled = !DisabledRules.Contains(rule.TabRuleId) && (known || _legacyDisabledList || rule.Enabled);
+        if (known) options.Apply(copy);
         return copy;
     }).ToList();
 

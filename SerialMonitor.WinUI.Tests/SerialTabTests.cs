@@ -143,6 +143,8 @@ public sealed class SerialTabTests
         profile.SavedCommands = [new TxCommand("Test", "ping")];
         profile.CommandSequences = [new() { Name = "Boot" }];
         var rule = profile.LogRules[0];
+        // In this format the shared value could come from a different tab.
+        profile.LogRules[1].Enabled = false;
         var json = $$"""
             { "DisabledRules": ["{{rule.TabRuleId}}"], "HiddenSequences": ["Boot"],
               "HiddenCommands": ["{{profile.SavedCommands[0].LibraryId}}"] }
@@ -150,9 +152,33 @@ public sealed class SerialTabTests
         var tab = System.Text.Json.JsonSerializer.Deserialize<SerialTabSettings>(json)!;
         var restored = tab.Expand(profile);
         Assert.False(restored.LogRules[0].Enabled);
+        Assert.True(restored.LogRules[1].Enabled);
         Assert.Equal(TabRuleOptions.From(rule), TabRuleOptions.From(restored.LogRules[0]));
         Assert.Equal("Boot", Assert.Single(restored.CommandSequences).Name);
         Assert.Equal("ping", Assert.Single(restored.SavedCommands).CommandText);
+    }
+
+    [Fact]
+    public void ReopeningUsesDefaultsOnlyForRulesWithoutLocalChoices()
+    {
+        var profile = new ProfileService().CreateDefaultProfile();
+        var existing = profile.LogRules[0];
+        existing.Enabled = false;
+        var tab = SerialTabSettings.Capture(profile);
+        tab.DisabledRules.Remove(existing.TabRuleId); // explicitly enabled here
+        var trigger = new LogRule { Name = "Boot", Keyword = "ready", TriggerSequenceName = "Init" };
+        var imported = Assert.Single(LogRuleTransfer.PrepareImport(profile.LogRules, new[] { trigger }).Added);
+        profile.LogRules.Add(imported);
+        profile.LogRules.Add(new LogRule { Name = "Status", Keyword = "status" });
+
+        var restored = tab.Expand(profile).LogRules;
+        Assert.True(restored[0].Enabled);
+        Assert.False(restored[^2].Enabled);
+        Assert.True(restored[^1].Enabled);
+        Assert.False(existing.Enabled);
+        var empty = System.Text.Json.JsonSerializer.Deserialize<SerialTabSettings>(
+            """{"DisabledRules":[],"RuleOptions":{}}""")!;
+        Assert.False(empty.Expand(profile).LogRules[^2].Enabled);
     }
 
     [Fact]

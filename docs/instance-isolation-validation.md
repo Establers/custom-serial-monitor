@@ -22,6 +22,19 @@ TX and search recall are saved by tab ID. Two windows restoring the same ID merg
 
 ## Automated checks
 
+After building the Release solution, run the two WinUI checks from the repository root.
+Each run uses a temporary profile. The first uses MOCK for concurrent recording and
+tab switching. The second exercises reset, shared edits, reopen and a simulated
+failure during shutdown while a sequence deletion is pending.
+
+```powershell
+$app = 'SerialMonitor.WinUI/bin/x64/Release/net11.0-windows10.0.19041.0/win10-x64/SerialMonitor.WinUI.exe'
+./scripts/test_tabs_native.ps1 -AppPath $app
+./scripts/test_tabs_native.ps1 -AppPath $app -ProfileChecks
+```
+
+For service and browser isolation checks, run these commands.
+
 ```powershell
 dotnet test SerialMonitor.WinUI/SerialMonitor.WinUI.sln -c Debug -p:Platform=x64
 node scripts/test_xterm_theme_isolation.cjs

@@ -72,7 +72,7 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
 
     private void DisplayChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (_publishing || sender is not MainViewModel { TabReady: true, ResetPending: false } vm ||
+        if (_publishing || sender is not MainViewModel { TabReady: true } vm ||
             vm.IsShuttingDown || args.PropertyName is not (nameof(vm.SelectedAppTheme) or
             nameof(vm.SelectedXtermFontOption) or nameof(vm.XtermFontSize) or nameof(vm.SelectedTimestampDisplayFormatOption)
             or nameof(vm.ShowTimestampInLogView) or nameof(vm.ShowRxTxDirectionPrefixInLogView)
@@ -87,7 +87,7 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
         try
         {
             SerialTabSettings.CopyCommonSettings(vm.DisplayPreferences, Library.UiSettings);
-            foreach (var target in Tabs.Where(t => t != vm && t.TabReady && !t.IsShuttingDown && !t.ResetPending))
+            foreach (var target in Tabs.Where(t => t != vm && t.TabReady && !t.IsShuttingDown))
                 target.ApplyCommonDisplay(vm);
             Rebalance();
         }
@@ -113,7 +113,10 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
 
     public void Publish(MainViewModel sender, LibraryPart part)
     {
-        if (_publishing || !sender.TabReady || sender.IsShuttingDown || sender.ResetPending) return;
+        // A reset previews only tab settings. The shared library stays live in every tab.
+        // Automation may finish a durable sequence write while the window is closing.
+        if (_publishing || !sender.TabReady || !Tabs.Contains(sender) ||
+            (sender.IsShuttingDown && part != LibraryPart.Sequences)) return;
         if (part == LibraryPart.Commands)
             Library.SavedCommands = sender.Commands.SavedCommands.Select(MainViewModel.CloneTxCommand).ToList();
         if (part == LibraryPart.Sequences)
@@ -172,7 +175,7 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
                     foreach (var removed in tab.RuleOptions.Keys.Where(id => !ruleIds.Contains(id)).ToArray())
                         tab.RuleOptions.Remove(removed);
                 }
-                if (target != source && target.TabReady && !target.ResetPending)
+                if (target != source && target.TabReady)
                     target.ApplyTabLibrary(Library, part);
             }
         }
@@ -203,9 +206,16 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
         {
             try
             {
-                var source = Tabs.FirstOrDefault(t => !t.ResetPending);
+                var source = Tabs.FirstOrDefault(t => t.TabReady && !t.ResetPending);
                 if (source is not null)
-                    await profiles.SaveAsync(profiles.DefaultProfilePath, Compose(source, source.CreateProfileFromCurrentState()), token);
+                {
+                    var snapshot = Compose(source, source.CreateProfileFromCurrentState());
+                    // Closing peers stop refreshing their bound collections. Use the last
+                    // committed sequence definitions and their matching rule references.
+                    snapshot.CommandSequences = Library.CommandSequences.Select(MainViewModel.CloneCommandSequence).ToList();
+                    snapshot.LogRules = Library.LogRules.Select(rule => rule.Clone()).ToList();
+                    await profiles.SaveAsync(profiles.DefaultProfilePath, snapshot, token);
+                }
                 _exitSave.TrySetResult();
             }
             catch (Exception ex) { _exitSave.TrySetException(ex); }

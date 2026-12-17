@@ -4273,15 +4273,22 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             // Persist preferences before disconnect/flush can consume the shutdown timeout.
             try
             {
-                if (_startupProfileTask is not null)
-                    await _startupProfileTask.WaitAsync(shutdownCancellation.Token);
-                if (_backgroundImageImportTask is not null)
-                    await _backgroundImageImportTask.WaitAsync(shutdownCancellation.Token);
+                try
+                {
+                    if (_startupProfileTask is not null)
+                        await _startupProfileTask.WaitAsync(shutdownCancellation.Token);
+                    if (_backgroundImageImportTask is not null)
+                        await _backgroundImageImportTask.WaitAsync(shutdownCancellation.Token);
+                }
+                finally
+                {
+                    // A failed prerequisite must not strand the other tabs at the exit barrier.
+                    if (TabGroup is not null)
+                        await TabGroup.ShutdownSaveAsync(this, shutdownCancellation.Token);
+                }
                 if (TabGroup is null)
                     await _profileReset.SaveAsync(() => _profileService.SaveAsync(CurrentProfilePath,
                         CreateProfileFromCurrentState(), shutdownCancellation.Token).WaitAsync(shutdownCancellation.Token));
-                else
-                    await TabGroup.ShutdownSaveAsync(this, shutdownCancellation.Token);
                 RefreshProfileProperties();
             }
             catch (Exception ex)
@@ -4910,6 +4917,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             if (resetPreview && SerialTab is not null)
             {
                 SerialTab.CaptureRuleOptions(LogRules);
+                _tabBeforeReset = null;
             }
             OnPropertyChanged(nameof(ProfileResetNotice));
             RefreshProfileProperties();
@@ -4982,17 +4990,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             await _profileReset.BeginAsync(CurrentProfilePath, ApplicationSnapshot(), _settingsValidationCancellation.Token);
             if (IsShuttingDown) return;
             OnPropertyChanged(nameof(ProfileResetNotice));
-            var defaults = _profileService.CreateDefaultProfile();
-            if (TabGroup is not null && SerialTab is not null)
-            {
-                // A tab reset never deletes library entries belonging to other tabs.
-                var preview = SerialTabSettings.Capture(defaults);
-                preview.Id = SerialTab.Id;
-                preview.Alias = SerialTab.Alias;
-                defaults = preview.Expand(TabGroup.Library);
-            }
-            ApplyProfile(defaults);
-            TabGroup?.Rebalance();
+            PreviewTabReset(_profileService.CreateDefaultProfile());
             RecordSettingsApplyStatus(UiText.Get("ResetPreview", "Preview defaults"),
                 UiText.Get("ResetUnsaved", "Pending save"));
             RefreshProfileProperties();

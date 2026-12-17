@@ -749,7 +749,7 @@
   <data name="HelpNotifyTitle" xml:space="preserve"><value>특정 로그가 오면 알림 받기</value></data>
   <data name="HelpNotifyBody" xml:space="preserve"><value>룰 추가 → 키워드 입력 → 사용 선택 → 알림에서 트레이·소리·팝업 선택 → 저장. 반복 알림은 알림 간격으로 조절하세요.</value></data>
   <data name="HelpTriggerTitle" xml:space="preserve"><value>수신 로그로 시퀀스 실행하기</value></data>
-  <data name="HelpTriggerBody" xml:space="preserve"><value>시퀀스에서 단계를 하나 이상 켜세요. 룰 추가 → 키워드 입력 → 사용 선택 → RxOnly 또는 Both → RX 일치 시 실행할 시퀀스 선택 → 저장. 실행 중에는 새 요청을 건너뜁니다.</value></data>
+  <data name="HelpTriggerBody" xml:space="preserve"><value>시퀀스에서 단계를 하나 이상 켜세요. 룰에 키워드와 실행할 시퀀스를 지정하고 RxOnly 또는 Both로 저장하세요. 해당 탭에서 룰을 켠 뒤 포트를 연결하고 탭 설정에서 자동 송신을 허용하세요. 실행 중에는 새 요청을 건너뜁니다.</value></data>
   <data name="HelpFilterTitle" xml:space="preserve"><value>일치하는 로그만 보기</value></data>
   <data name="HelpFilterBody" xml:space="preserve"><value>룰 추가 → 키워드 입력 → 사용·필터 선택 → 저장. 상단 필터에서 룰 선택 → 적용. 보관 중인 로그에도 적용됩니다.</value></data>
   <data name="HelpSendStepsTitle" xml:space="preserve"><value>여러 명령을 순서대로 전송하기</value></data>
@@ -831,7 +831,7 @@
   <data name="HelpCannotRunTitle" xml:space="preserve"><value>시퀀스가 실행되지 않아요.</value></data>
   <data name="HelpCannotRunBody" xml:space="preserve"><value>포트를 연결하고 사용할 단계를 하나 이상 체크하세요. 브리지·자동 읽기·외부 제어를 종료하고 장치 시뮬레이터가 선택돼 있다면 다른 보기로 바꾸세요.</value></data>
   <data name="HelpResetTitle" xml:space="preserve"><value>프로필을 초기화하면 저장 명령도 사라지나요?</value></data>
-  <data name="HelpResetBody" xml:space="preserve"><value>연결 해제 → 프로필 → 초기화 → 백업 후 초기화. 빠른 명령·룰·시퀀스도 기본값으로 바뀝니다. 자동 저장은 멈추며 저장을 눌러야 확정됩니다.</value></data>
+  <data name="HelpResetBody" xml:space="preserve"><value>빠른 명령·룰·시퀀스 목록은 유지됩니다. 현재 탭의 설정과 룰 체크 상태만 초기화합니다. 저장을 눌러 확정하거나 불러오기로 미리보기를 취소하세요.</value></data>
   <data name="HelpRestoreTitle" xml:space="preserve"><value>기존 설정을 복구하려면 어떻게 하나요?</value></data>
   <data name="HelpRestoreBody" xml:space="preserve"><value>연결을 해제하고 프로필 → 불러오기를 누르면 마지막 저장본을 엽니다. 초기화 후 저장 없이 종료해도 이전 저장본은 유지됩니다.</value></data>
   <data name="HelpBackupTitle" xml:space="preserve"><value>초기화 직전의 프로필 백업은 어떻게 복구하나요?</value></data>
