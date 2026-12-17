@@ -29,10 +29,15 @@
                               IsHitTestVisible="False" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </Grid>
                 <ListView x:Name="Commands" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="False">
+                    <!-- Filtering replaces the results as the user types. Never leave outgoing action buttons on screen. -->
+                    <ListView.ItemContainerTransitions>
+                        <TransitionCollection />
+                    </ListView.ItemContainerTransitions>
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
                             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                             <Setter Property="Padding" Value="0" />
+                            <Setter Property="ContentTransitions"><Setter.Value><TransitionCollection /></Setter.Value></Setter>
                         </Style>
                     </ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
@@ -88,8 +93,12 @@
                     <Button x:Name="DeleteCommand" Style="{StaticResource CompactActionButtonStyle}" Click="DeleteClick" />
                 </StackPanel>
             </ScrollViewer>
-            <TextBlock x:Name="Notice" Grid.Row="2" Visibility="Collapsed" FontSize="12" TextWrapping="Wrap"
-                       AutomationProperties.LiveSetting="Polite" />
+            <Grid Grid.Row="2">
+                <TextBlock x:Name="Summary" FontSize="12" TextTrimming="CharacterEllipsis"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock x:Name="Notice" Visibility="Collapsed" FontSize="12" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite" />
+            </Grid>
         </Grid>
     </Border>
 </UserControl>

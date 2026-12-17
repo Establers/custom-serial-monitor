@@ -54,17 +54,30 @@ public static partial class StartupHook
         bool EditorReady() => Visible(Control("Editor")) && Tree(panel).Any(node =>
             node.GetType().Name == "Button" && (string)Get(node, "Name") == "SaveCommand" &&
             (double)Get(node, "ActualWidth") > 0);
-        object? RowButton(string name, string text) => Tree(panel).FirstOrDefault(node =>
-            node.GetType().Name == "Button" && (string)Get(node, "Name") == name &&
-            Get(node, "DataContext") is { } command && command.GetType().Name == "SshCommand" &&
-            (string)Get(command, "Text") == text &&
-            (double)Get(node, "ActualWidth") > 0);
+        object? RowButton(string name, string text)
+        {
+            var list = Control("Commands");
+            if (Call(list, "ContainerFromIndex", 0) is not { } row) return null;
+            return Tree(row).FirstOrDefault(node =>
+                node.GetType().Name == "Button" && (string)Get(node, "Name") == name &&
+                Get(node, "DataContext") is { } command && command.GetType().Name == "SshCommand" &&
+                (string)Get(command, "Text") == text && (bool)Get(node, "IsLoaded") &&
+                (double)Get(node, "ActualWidth") > 0);
+        }
         bool Enabled(string name) => (bool)Get(Control(name), "IsEnabled");
         void TypeText(string name, string value) => Set(Control(name), "Text", value);
         string[] Lines() => (Get(Control("Commands"), "ItemsSource") as IEnumerable)?.Cast<object>()
             .Select(command => (string)Get(command, "Text")).ToArray() ?? [];
         await Until(() => Lines().Length == 5 && !(bool)Get(tab, "HasDialog"), "Five commands, no modal dialog");
         await CaptureElementAsync(panel, "ssh-commands.png");
+        Press(RowButton("EditCommand", "uptime")!);
+        await Until(EditorReady, "Separate editor");
+        Check(!Enabled("SaveCommand") && (string)Get(Control("CommandText"), "Text") == "uptime", "Original command in editor");
+        TypeText("CommandText", "uptime -p");
+        await Until(() => Enabled("SaveCommand"), "Edit can be saved");
+        await CaptureElementAsync(panel, "ssh-commands-edit.png");
+        Press(Control("CancelEdit"));
+        await Until(() => Visible(Control("Browse")) && Lines().Contains("uptime"), "Cancel leaves the command unchanged");
         TypeText("Search", "no matches");
         await Until(() => Lines().Length == 0 && Visible(Control("Empty")), "No-match hint");
         TypeText("Search", " STATUS ");
@@ -72,17 +85,22 @@ public static partial class StartupHook
         TypeText("Search", "UPTIME");
         await Until(() => Lines().SequenceEqual(["uptime"]) && RowButton("RunCommand", "uptime") is not null, "Command text search");
         Check(Input() == "", "Opening and searching sent nothing");
-        Press(RowButton("RunCommand", "uptime")!);
-        await Until(() => Input() == "uptime\r", "Exactly one line from one click");
+        var listHeight = (double)Get(Control("Commands"), "ActualHeight");
+        var expected = "";
+        for (var i = 1; i <= 5; i++)
+        {
+            expected += "uptime\r";
+            Press(RowButton("RunCommand", "uptime")!);
+            await Until(() => Get(Control("Summary"), "Text") is string feedback &&
+                feedback.Contains("Device status") && feedback.Contains(i.ToString()), $"Click {i} accepted by the current row");
+            await Until(() => Input() == expected, $"Exactly {i} lines delivered after {i} clicks");
+        }
+        Check((double)Get(Control("Commands"), "ActualHeight") == listHeight, "Repeat feedback does not move the list");
         Check(Visible(panel) && Lines().Length == 1, "List stays open and filtered");
-        Press(RowButton("RunCommand", "uptime")!);
-        await Until(() => Input() == "uptime\ruptime\r", "Repeat without reopening");
         Press(RowButton("EditCommand", "uptime")!);
-        await Until(EditorReady, "Separate editor");
-        Check(!Enabled("SaveCommand") && (string)Get(Control("CommandText"), "Text") == "uptime", "Original command in editor");
+        await Until(EditorReady, "Edit after repeated runs");
         TypeText("CommandText", "uptime -p");
         await Until(() => Enabled("SaveCommand"), "Edit can be saved");
-        await CaptureElementAsync(panel, "ssh-commands-edit.png");
         Press(Control("SaveCommand"));
         await Until(() => Lines().Contains("uptime -p") && Visible(Control("Browse")), "Edited command reloaded");
         Press(Control("AddCommand"));
@@ -103,13 +121,13 @@ public static partial class StartupHook
         await Task.Delay(450);
         Confirm(Dialog(serial));
         await Until(() => Visible(Control("Browse")) && Lines().Length == 0, "Confirmed delete");
-        Check(Input() == "uptime\ruptime\r", "Editing, saving and deleting sent nothing");
+        Check(Input() == expected, "Editing, saving and deleting sent nothing");
         Press(Control("AddCommand"));
         await Until(EditorReady, "One-time command form");
         TypeText("CommandText", "whoami");
         await Until(() => Enabled("RunOnce") && !Enabled("SaveCommand"), "One-time command needs no name");
         Press(Control("RunOnce"));
-        await Until(() => Input() == "uptime\ruptime\rwhoami\r", "One-time send");
+        await Until(() => Input() == expected + "whoami\r", "One-time send");
         TypeText("Search", "");
         await Until(() => Lines().Length == 5 && !Lines().Contains("whoami"), "One-time command not saved");
         Press(Field(tab, "_files"));

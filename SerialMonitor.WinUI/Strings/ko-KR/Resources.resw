@@ -2297,6 +2297,7 @@
   <data name="SshCommandEmpty" xml:space="preserve"><value>추가를 눌러 자주 쓰는 명령을 저장하세요.</value></data>
   <data name="SshCommandNoMatches" xml:space="preserve"><value>검색 결과가 없습니다.</value></data>
   <data name="SshCommandSent" xml:space="preserve"><value>명령을 전송했습니다.</value></data>
+  <data name="SshCommandRepeat" xml:space="preserve"><value>{0}회 전송 · {1}</value></data>
   <data name="SshCommandNew" xml:space="preserve"><value>명령 추가</value></data>
   <data name="SshCommandEditor" xml:space="preserve"><value>명령 편집</value></data>
   <data name="SshCommandCopy" xml:space="preserve"><value>사본 저장</value></data>

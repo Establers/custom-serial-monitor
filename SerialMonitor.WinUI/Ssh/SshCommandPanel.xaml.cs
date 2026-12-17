@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using SerialMonitor.Ssh;
 using SerialMonitor.WinUI.Infrastructure;
 
@@ -14,6 +15,8 @@ public sealed partial class SshCommandPanel : UserControl
     private readonly CancellationToken _token;
     private IReadOnlyList<SshCommand> _items = [];
     private SshCommand? _original;
+    private SshCommand? _lastSent;
+    private int _repeats;
     private bool _busy;
 
     internal SshCommandPanel(SshTab tab, SshProfileStore store, SshSession session, CancellationToken token)
@@ -62,6 +65,9 @@ public sealed partial class SshCommandPanel : UserControl
             item.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
             item.Text.Contains(term, StringComparison.OrdinalIgnoreCase)).ToArray();
         Commands.ItemsSource = matches;
+        _lastSent = null;
+        var count = term.Length == 0 ? $"{_items.Count}" : $"{matches.Count} / {_items.Count}";
+        Summary.Text = $"{UiText.Get("SshSavedCommands", "Saved commands")} · {count}";
         Empty.Visibility = matches.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Text = _items.Count == 0
             ? UiText.Get("SshCommandEmpty", "Use Add to save a command for this login.")
@@ -72,24 +78,45 @@ public sealed partial class SshCommandPanel : UserControl
     {
         Notice.Text = text;
         Notice.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        Summary.Visibility = text.Length == 0 && Browse.Visibility == Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private SshCommand? CurrentRow(object sender)
+    {
+        if (_busy || Browse.Visibility != Visibility.Visible ||
+            sender is not Button { IsLoaded: true, DataContext: SshCommand command } button) return null;
+        // A recycled or outgoing row must never run a command from the previous search.
+        for (DependencyObject? node = button; node is not null && node != Commands; node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is not ListViewItem row) continue;
+            var index = Commands.IndexFromContainer(row);
+            return index >= 0 && index < Commands.Items.Count && Commands.Items[index] is SshCommand current &&
+                current == command ? command : null;
+        }
+        return null;
     }
 
     private void RunClick(object sender, RoutedEventArgs e)
     {
-        if (!_busy && Browse.Visibility == Visibility.Visible && sender is Button { DataContext: SshCommand command })
-            Send(command.Text);
+        if (CurrentRow(sender) is not { } command || !Send(command.Text)) return;
+        _repeats = command == _lastSent ? _repeats + 1 : 1;
+        _lastSent = command;
+        Summary.Text = UiText.Format("SshCommandRepeat", "Sent ×{0} · {1}", _repeats, command.Name);
     }
 
     private void RunOnceClick(object sender, RoutedEventArgs e)
     {
-        if (!_busy && Editor.Visibility == Visibility.Visible && Send(CommandText.Text)) ShowList();
+        if (_busy || Editor.Visibility != Visibility.Visible || !Send(CommandText.Text)) return;
+        ShowList();
+        _lastSent = null;
+        Summary.Text = UiText.Get("SshCommandSent", "Command sent.");
     }
 
     private bool Send(string text)
     {
         var sent = !_token.IsCancellationRequested && _tab.SendCommand(_session, text);
-        Message(sent ? UiText.Get("SshCommandSent", "Command sent.") :
-            UiText.Get("SshSendFailed", "Could not queue the command."));
+        Message(sent ? "" : UiText.Get("SshSendFailed", "Could not queue the command."));
         return sent;
     }
 
@@ -97,7 +124,7 @@ public sealed partial class SshCommandPanel : UserControl
 
     private void EditClick(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { DataContext: SshCommand command }) Edit(command);
+        if (CurrentRow(sender) is { } command) Edit(command);
     }
 
     private void Edit(SshCommand? command)
@@ -130,7 +157,6 @@ public sealed partial class SshCommandPanel : UserControl
 
     private void CancelClick(object sender, RoutedEventArgs e)
     {
-        Message("");
         ShowList();
         Search.Focus(FocusState.Programmatic);
     }
@@ -142,6 +168,7 @@ public sealed partial class SshCommandPanel : UserControl
         Heading.Text = UiText.Get("SshCommands", "Quick commands");
         Editor.Visibility = Visibility.Collapsed;
         AddCommand.Visibility = Browse.Visibility = Visibility.Visible;
+        Message("");
     }
 
     private async void SaveClick(object sender, RoutedEventArgs e)

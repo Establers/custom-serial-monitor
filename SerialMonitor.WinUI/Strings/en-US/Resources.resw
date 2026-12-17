@@ -2298,6 +2298,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshCommandEmpty" xml:space="preserve"><value>Use Add to save a command for this login.</value></data>
   <data name="SshCommandNoMatches" xml:space="preserve"><value>No matching commands.</value></data>
   <data name="SshCommandSent" xml:space="preserve"><value>Command sent.</value></data>
+  <data name="SshCommandRepeat" xml:space="preserve"><value>Sent ×{0} · {1}</value></data>
   <data name="SshCommandNew" xml:space="preserve"><value>Add command</value></data>
   <data name="SshCommandEditor" xml:space="preserve"><value>Edit command</value></data>
   <data name="SshCommandCopy" xml:space="preserve"><value>Save copy</value></data>
