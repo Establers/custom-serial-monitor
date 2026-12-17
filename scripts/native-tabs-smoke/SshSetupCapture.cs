@@ -3,6 +3,7 @@ public static partial class StartupHook
     // Render only the dialog in a disposable test profile. No network login or desktop capture.
     private static async Task CaptureSshSetupAsync(object host, object serial, bool current)
     {
+        await CaptureSshTerminalAsync(host, current);
         if (current)
         {
             var store = Field(host, "_sshProfiles");

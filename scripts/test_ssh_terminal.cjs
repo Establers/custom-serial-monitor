@@ -39,7 +39,17 @@ const { chromium } = require('playwright');
     }
     await page.goto(url('ssh.html'));
     await page.waitForFunction(() => messages.some(m => m.type === 'ready'));
+    await send({ type: 'settings', light: false });
     await send({ type: 'start', session: 1 });
+    const checkDefaults = async () => {
+      const font = await page.evaluate(() => ({
+        name: terminal.options.fontFamily, size: terminal.options.fontSize,
+        loaded: document.fonts.check('14px "JetBrains Mono Bundled"')
+      }));
+      assert.ok(font.name.startsWith('"JetBrains Mono Bundled"') && font.loaded);
+      assert.equal(font.size, 14);
+    };
+    await checkDefaults();
     await page.keyboard.type('ls');
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Control+c');
@@ -62,6 +72,8 @@ const { chromium } = require('playwright');
       m.cols < size.cols && m.rows < size.rows && m.cols === terminal.cols && m.rows === terminal.rows), previous);
     await send({ type: 'settings', light: true, fontFamily: 'monospace', fontSize: 15 });
     assert.equal(await page.evaluate(() => terminal.options.theme.background), '#ffffff');
+    assert.equal(await page.evaluate(() => terminal.options.fontFamily), 'monospace');
+    assert.equal(await page.evaluate(() => terminal.options.fontSize), 15);
     await send({ type: 'stop', session: 1 });
     await page.keyboard.type('ignore');
     assert.equal(await snapshot(), '보드 OK');
@@ -74,10 +86,11 @@ const { chromium } = require('playwright');
     assert.equal(await snapshot(), 'new');
     assert.equal(await page.evaluate(() => messages.filter(m => m.type === 'input').length), 4);
     assert.equal(await page.evaluate(() => typeof window.serialMonitorAppendLog), 'undefined');
+    await send({ type: 'settings', light: false });
+    await send({ type: 'start', session: 3 });
+    await checkDefaults();
     if (process.env.SM_CAPTURE) {
       await page.setViewportSize({ width: 900, height: 460 });
-      await send({ type: 'settings', light: false, fontFamily: '"JetBrains Mono Bundled", monospace', fontSize: 14 });
-      await send({ type: 'start', session: 3 });
       await output('root@board:~# systemctl status myapp\r\n\x1b[32m●\x1b[0m myapp.service - Device Application\r\n' +
         '     Loaded: loaded (/etc/systemd/system/myapp.service; enabled)\r\n' +
         '     Active: \x1b[32mactive (running)\x1b[0m\r\n\r\nroot@board:~# ls\r\n' +

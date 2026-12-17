@@ -98,9 +98,16 @@ internal sealed class SshTerminal(SerialTabWindow host, Action<string> shortcut,
     internal void Apply(UiSettings ui)
     {
         if (!_startup.Ready) return;
-        var font = MainViewModel.CreateXtermFontOptions().FirstOrDefault(f => f.Family == ui.XtermFontFamily);
-        Post(new { type = "settings", fontSize = ui.XtermFontSize, fontFamily = font?.CssFontFamily ?? "monospace",
-            light = View.ActualTheme == ElementTheme.Light });
+        var light = View.ActualTheme == ElementTheme.Light;
+        // Leave the stock serial profile unchanged. With its default pair, the
+        // SSH renderer uses its bundled font. Honor customized pairs together.
+        if (ui.XtermFontFamily == XtermFontFamily.Consolas && ui.XtermFontSize == UiSettings.DefaultXtermFontSize)
+            Post(new { type = "settings", light });
+        else
+        {
+            var font = MainViewModel.CreateXtermFontOptions().FirstOrDefault(f => f.Family == ui.XtermFontFamily);
+            Post(new { type = "settings", light, fontSize = ui.XtermFontSize, fontFamily = font?.CssFontFamily ?? "monospace" });
+        }
         if (Active && View.Visibility == Visibility.Visible)
         {
             Post(new { type = "focus" });

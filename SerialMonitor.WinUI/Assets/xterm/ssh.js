@@ -6,7 +6,8 @@ const surface = document.getElementById('terminal');
 let session = 0;
 let terminal;
 let fit;
-let settings = { fontFamily: 'Consolas, monospace', fontSize: 13, light: false };
+const defaults = { fontFamily: '"JetBrains Mono Bundled", Consolas, "Cascadia Mono", monospace', fontSize: 14, light: false };
+let settings = defaults;
 const post = (type, fields) => host.postMessage({ type, session, ...fields });
 const resize = () => {
   if (surface.clientWidth && surface.clientHeight) fit.fit();
@@ -28,6 +29,7 @@ function create(id) {
   terminal?.dispose();
   session = id;
   terminal = new Terminal({
+    fontFamily: settings.fontFamily, fontSize: settings.fontSize,
     disableStdin: !id, scrollback: 5000, convertEol: false, cursorBlink: true,
     minimumContrastRatio: 4.5, linkHandler: { activate() {} }
   });
@@ -55,7 +57,7 @@ function create(id) {
 
 host.addEventListener('message', ({ data }) => {
   if (data.type === 'settings') {
-    settings = data;
+    settings = { ...defaults, ...data };
     configure();
   } else if (data.type === 'clear' && !session) {
     create(0);
@@ -78,6 +80,14 @@ host.addEventListener('message', ({ data }) => {
   }
 });
 
-create(0);
-new ResizeObserver(resize).observe(surface);
-post('ready');
+// Load the bundled face before xterm measures cells for the first PTY.
+// A missing font still leaves a usable terminal with the system fallback.
+async function initialize() {
+  try {
+    await document.fonts.load('14px "JetBrains Mono Bundled"');
+  } catch { /* Use the CSS fallback stack. */ }
+  create(0);
+  new ResizeObserver(resize).observe(surface);
+  post('ready');
+}
+initialize();

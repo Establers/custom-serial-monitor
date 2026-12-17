@@ -19,6 +19,11 @@ public static partial class StartupHook
         encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
             (uint)(int)Get(bitmap, "PixelWidth"), (uint)(int)Get(bitmap, "PixelHeight"), 96, 96, pixels);
         await encoder.FlushAsync();
+        await WritePngAsync(stream, fileName);
+    }
+
+    private static async Task WritePngAsync(InMemoryRandomAccessStream stream, string fileName)
+    {
         stream.Seek(0);
         using var encoded = new DataReader(stream);
         await encoded.LoadAsync((uint)stream.Size);

@@ -5,6 +5,9 @@ on:
     branches: [codex/ssh-sftp-tabs]
     paths:
       - 'SerialMonitor.WinUI/Ssh/SshConnectionForm*.cs'
+      - 'SerialMonitor.WinUI/Ssh/SshTerminal.cs'
+      - 'SerialMonitor.WinUI/Assets/xterm/ssh.*'
+      - 'scripts/native-tabs-smoke/SshTerminalCapture.cs'
       - 'SerialMonitor.WinUI/SerialTabWindow.Setup.cs'
       - 'scripts/native-tabs-smoke/SshSetup*.cs'
       - 'scripts/native-tabs-smoke/SshTabChecks.cs'
