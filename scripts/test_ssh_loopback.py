@@ -1,4 +1,5 @@
 """Run opt-in transport tests against an ephemeral SSH server. Requires asyncssh and bcrypt."""
+import argparse
 import asyncio
 import os
 from pathlib import Path
@@ -8,7 +9,7 @@ import tempfile
 import asyncssh
 
 
-async def main():
+async def main(project):
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         password = secrets.token_hex()
@@ -59,11 +60,13 @@ async def main():
                        SM_TEST_SSH_PASSWORD=password, SM_TEST_SSH_KEY=str(key_path),
                        SM_TEST_SSH_PIN=host_key.get_fingerprint())
             test = await asyncio.create_subprocess_exec(
-                'dotnet', 'test', 'SerialMonitor.Core.Tests', '-c', 'Release',
-                '--filter', 'FullyQualifiedName~Ssh', env=env,
+                'dotnet', 'test', project, '-c', 'Release',
+                '--filter', 'FullyQualifiedName~.Ssh', env=env,
                 cwd=Path(__file__).resolve().parents[1])
             return await test.wait()
 
 
 if __name__ == '__main__':
-    raise SystemExit(asyncio.run(main()))
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--project', default='SerialMonitor.Core.Tests')
+    raise SystemExit(asyncio.run(main(parser.parse_args().project)))

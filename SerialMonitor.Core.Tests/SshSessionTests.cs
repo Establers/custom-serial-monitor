@@ -89,6 +89,34 @@ public sealed partial class SshSessionTests : IDisposable
     }
 
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task LoopbackSlowRendererDrainsLargeBurstInOrder()
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        stop.CancelAfter(TimeSpan.FromSeconds(20));
+        using var session = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, stop.Token);
+        const int expected = 2 * 1024 * 1024;
+        var bytes = 0;
+        var ready = false;
+        await session.RunAsync(async (output, token) =>
+        {
+            if (!ready)
+            {
+                if (output.Span.Contains((byte)'\n'))
+                {
+                    ready = true;
+                    Assert.True(session.TrySend("flood"));
+                }
+                return;
+            }
+            Assert.False(output.Span.ContainsAnyExcept((byte)'x'));
+            bytes += output.Length;
+            await Task.Delay(5, token);
+            if (bytes == expected) Assert.True(session.TrySend("exit\r"));
+        }, stop.Token);
+        Assert.Equal(expected, bytes);
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task LoopbackStalledRendererCanBeCancelledWhileSftpIsResponsive()
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
@@ -108,6 +136,7 @@ public sealed partial class SshSessionTests : IDisposable
         stop.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => console.WaitAsync(TimeSpan.FromSeconds(5), Token));
         Assert.False(session.TrySend("stale"));
+        Assert.False(session.Resize(120, 55));
     }
 
     [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
@@ -143,5 +172,6 @@ public sealed partial class SshSessionTests : IDisposable
             return Task.CompletedTask;
         }, stop.Token);
         Assert.Equal(3, stage);
+        Assert.False(session.TrySend("stale"));
     }
 }

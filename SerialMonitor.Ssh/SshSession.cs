@@ -84,8 +84,8 @@ public sealed partial class SshSession : IDisposable
 
     private static uint Columns(int value) => (uint)Math.Clamp(value, 2, 1000);
     private static uint Rows(int value) => (uint)Math.Clamp(value, 1, 500);
-    public bool Resize(int columns, int rows) => _input.Writer.TryWrite((null, Columns(columns), Rows(rows)));
-    public bool TrySend(string data) => data.Length <= 65536 && _input.Writer.TryWrite((data, 0, 0));
+    public bool Resize(int columns, int rows) => !_stopping && _input.Writer.TryWrite((null, Columns(columns), Rows(rows)));
+    public bool TrySend(string data) => !_stopping && data.Length <= 65536 && _input.Writer.TryWrite((data, 0, 0));
 
     // ShellStream keeps its own growable buffer. Apply backpressure to this
     // connection's receive thread only, never to the UI, SFTP, or serial RX.
@@ -109,11 +109,16 @@ public sealed partial class SshSession : IDisposable
     public async Task RunAsync(Func<ReadOnlyMemory<byte>, CancellationToken, Task> render, CancellationToken token)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
-        using var registration = stop.Token.Register(Stop);
         var receive = ReceiveAsync(render, stop.Token);
         var send = SendAsync(stop.Token);
         var completed = await Task.WhenAny(receive, send).ConfigureAwait(false);
+        // Cancellation callbacks can complete both tasks inline before an
+        // earlier registration has run. Close admission here, unconditionally.
+        Stop();
         stop.Cancel();
+        // Release a synchronous PTY flush and stop incoming data even when
+        // the separate SFTP client still needs time to clean up a partial file.
+        _shell.Dispose();
         try { await Task.WhenAll(receive, send).ConfigureAwait(false); }
         catch (OperationCanceledException) when (!token.IsCancellationRequested && completed.IsCompletedSuccessfully) { }
     }
@@ -153,9 +158,15 @@ public sealed partial class SshSession : IDisposable
     {
         Stop();
         _shell.DataReceived -= OnData;
-        _shell.Dispose();
-        _client.Dispose();
-        _auth.Dispose();
-        _key?.Dispose();
+        try { _shell.Dispose(); }
+        finally
+        {
+            try { _client.Dispose(); }
+            finally
+            {
+                _auth.Dispose();
+                _key?.Dispose();
+            }
+        }
     }
 }
