@@ -18,7 +18,6 @@ internal sealed partial class SerialTabWindow : Window
 {
     private readonly Grid _layout = new();
     private readonly Grid _pages = new();
-    private readonly TextBlock _settingsCaption = new();
     private readonly TabView _strip = new()
     {
         TabWidthMode = TabViewWidthMode.SizeToContent,
@@ -49,17 +48,13 @@ internal sealed partial class SerialTabWindow : Window
         stripRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         stripRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         stripRow.Children.Add(_strip);
-        var settingsText = UiText.Get("SerialTabSettingsLabel", "Tab settings");
-        var settingsLabel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
-        settingsLabel.Children.Add(new FontIcon { Glyph = "\uE713", FontSize = 13 });
-        _settingsCaption.Text = settingsText;
-        settingsLabel.Children.Add(_settingsCaption);
         var settings = new Button
         {
-            Name = "TabItemsButton", Content = settingsLabel, Margin = new Thickness(4, 2, 5, 0),
+            Name = "TabItemsButton", Content = new FontIcon { Glyph = "\uE713", FontSize = 13 },
+            Margin = new Thickness(4, 2, 5, 0),
             Style = (Style)Application.Current.Resources["CompactActionButtonStyle"]
         };
-        AutomationProperties.SetName(settings, settingsText);
+        AutomationProperties.SetName(settings, UiText.Get("SerialTabSettingsLabel", "Tab settings"));
         AppToolTipService.SetToolTip(settings, UiText.Get("SerialTabSettingsTip", "Change port, baud rate and RX / TX mode"));
         settings.Click += async (_, _) =>
         {
@@ -122,8 +117,6 @@ internal sealed partial class SerialTabWindow : Window
     private void SizeHeaders()
     {
         if (_items.Count == 0 || _strip.ActualWidth <= 0) return;
-        _settingsCaption.Visibility = _items.Count >= 4 && _layout.ActualWidth < 930
-            ? Visibility.Collapsed : Visibility.Visible;
         // Reserve space for the add button and each native tab's padding/close button.
         // Below the minimum, leave horizontal navigation to TabView.
         var width = Math.Clamp(Math.Floor((_strip.ActualWidth - 48) / _items.Count) - 52, 124, 190);
