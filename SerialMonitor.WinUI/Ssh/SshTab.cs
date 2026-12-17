@@ -23,6 +23,9 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     private readonly Button _connect = SshUi.Button(UiText.Get("ActionConnect", "Connect"), "SshConnect");
     private readonly Button _disconnect = SshUi.Button(UiText.Get("SshDisconnect", "Disconnect"), "SshDisconnect");
     private readonly SshTerminal _terminal;
+    private readonly Button _files = SshUi.Button(UiText.Get("SftpFiles", "Files"), "SftpFiles");
+    private RemoteFileBrowser? _browser;
+    private readonly Grid _layout = new() { Padding = new Thickness(4), RowSpacing = 4, ColumnSpacing = 4 };
     private CancellationTokenSource? _connection;
     private Task _running = Task.CompletedTask;
     private SshSession? _session;
@@ -51,11 +54,17 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         }), Fail);
         _connect.Click += async (_, _) => await ShowTabSettingsAsync();
         _disconnect.Click += (_, _) => _connection?.Cancel();
-        var toolbar = SshUi.WithActions(_address, _status, _connect, _disconnect);
-        var layout = new Grid { Padding = new Thickness(4), RowSpacing = 4 };
+        _files.Click += (_, _) => ToggleFiles();
+        var toolbar = SshUi.WithActions(_address, _status, _connect, _files, _disconnect);
+        var layout = _layout;
+        layout.ColumnDefinitions.Add(new ColumnDefinition());
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition());
-        layout.Children.Add(new Border { Style = SshUi.Style("CompactToolbarBorderStyle"), Child = toolbar });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var bar = new Border { Style = SshUi.Style("CompactToolbarBorderStyle"), Child = toolbar };
+        Grid.SetColumnSpan(bar, 2);
+        layout.Children.Add(bar);
         Grid.SetRow(_terminal.View, 1);
         _terminal.View.Visibility = Visibility.Collapsed;
         layout.Children.Add(_terminal.View);
@@ -66,7 +75,22 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         Update();
     }
 
-    public IReadOnlyList<string> ActiveJobs() => _connection is null ? [] : ["SSH"];
+    private void ToggleFiles()
+    {
+        if (_session is null || _closed) return;
+        if (_browser is not null) { _browser.Toggle(); return; }
+        _browser = new(_host, this, _session);
+        Grid.SetRow(_browser.Panel, 1);
+        Grid.SetColumn(_browser.Panel, 1);
+        Grid.SetRow(_browser.Footer, 2);
+        Grid.SetColumnSpan(_browser.Footer, 2);
+        _layout.Children.Add(_browser.Panel);
+        _layout.Children.Add(_browser.Footer);
+        _browser.Open();
+    }
+
+    public IReadOnlyList<string> ActiveJobs() => _connection is null ? [] :
+        _browser?.Transferring == true ? ["SSH", "SFTP"] : ["SSH"];
     public void ReportError(string message)
     {
         _status.Text = message;
@@ -92,6 +116,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             UiText.Get("SshDisconnected", "Disconnected")));
         _connect.Content = _attempted ? UiText.Get("SshReconnect", "Reconnect") : UiText.Get("ActionConnect", "Connect");
         _connect.IsEnabled = _connection is null || _session is not null;
+        _files.IsEnabled = _session is not null;
         _disconnect.IsEnabled = _connection is not null;
         _disconnect.Content = _connection is not null && _session is null ?
             UiText.Get("DialogCancel", "Cancel") : UiText.Get("SshDisconnect", "Disconnect");
@@ -177,6 +202,14 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             _session = null;
             try { _terminal.Stop(); }
             catch (Exception ex) { _failure ??= ex.Message; }
+            if (_browser is { } browser)
+            {
+                _browser = null;
+                _layout.Children.Remove(browser.Panel);
+                _layout.Children.Remove(browser.Footer);
+                try { await browser.StopAsync(); }
+                catch (Exception ex) { _failure ??= ex.Message; }
+            }
             try { if (session is not null) await Task.Run(session.Dispose); }
             catch (Exception ex) { _failure ??= ex.Message; }
             _connection?.Dispose();
