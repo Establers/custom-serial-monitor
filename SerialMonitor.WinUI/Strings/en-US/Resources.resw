@@ -2190,7 +2190,21 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SerialTabModbus" xml:space="preserve"><value>Modbus read groups and commands</value></data>
   <data name="SerialTabKeep" xml:space="preserve"><value>Keep current settings</value></data>
   <data name="SerialTabSaveTemplate" xml:space="preserve"><value>Save this tab as the shared template</value></data>
-  <data name="SerialTabApplyTemplate" xml:space="preserve"><value>Replace this tab’s settings with the shared template</value></data>
+  <data name="SerialTabApplyTemplate" xml:space="preserve"><value>Apply shared template contents</value></data>
+  <data name="TabProductMissing" xml:space="preserve"><value>Saved product missing. Select a simulator product.</value></data>
+  <data name="TabTemplateInvalid" xml:space="preserve"><value>Check the read settings and commands before copying.</value></data>
+  <data name="TabReplaceGroups" xml:space="preserve"><value>Replace read groups ({0} → {1})</value></data>
+  <data name="TabKeepGroups" xml:space="preserve"><value>Keep current read groups</value></data>
+  <data name="TabReplaceCommands" xml:space="preserve"><value>Replace commands ({0} → {1})</value></data>
+  <data name="TabTemplateRemoved" xml:space="preserve"><value>To be replaced</value></data>
+  <data name="TabTemplateIncoming" xml:space="preserve"><value>New settings</value></data>
+  <data name="TabKeepCommands" xml:space="preserve"><value>Keep current commands</value></data>
+  <data name="TabTemplateCount" xml:space="preserve"><value>Save {0} read groups and {1} commands</value></data>
+  <data name="TabTemplateRange" xml:space="preserve"><value>ID {0} · Addresses {1}–{2} · {3}</value></data>
+  <data name="TabExitFailed" xml:space="preserve"><value>Couldn’t save tab settings</value></data>
+  <data name="TabExitMessage" xml:space="preserve"><value>Connections are closed. Exiting now will discard changes since the last save.</value></data>
+  <data name="TabExitRetry" xml:space="preserve"><value>Retry save</value></data>
+  <data name="TabExitDiscard" xml:space="preserve"><value>Exit without saving</value></data>
   <data name="SerialTabApply" xml:space="preserve"><value>Apply</value></data>
   <data name="SerialTabSettingsTip" xml:space="preserve"><value>Change port, baud rate, UART format and RX / TX mode</value></data>
   <data name="TabPortLabel" xml:space="preserve"><value>Port</value></data>

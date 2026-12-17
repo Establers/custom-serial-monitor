@@ -100,9 +100,18 @@ public sealed partial class ProtocolView : UserControl
     private void Tabs_VisibilityChanged(DependencyObject sender, DependencyProperty property) => UpdateVisibility();
     private void Host_Changed(AppWindow sender, AppWindowChangedEventArgs args) => UpdateVisibility();
 
+    private bool _pageActive = true;
+
+    internal void SetPageActive(bool active)
+    {
+        _pageActive = active;
+        if (_attachedModel is not null) UpdateVisibility();
+    }
+
     private void UpdateVisibility()
     {
-        var visible = (_tabs is null || (_tabs.Visibility == Visibility.Visible && ReferenceEquals(_tabs.SelectedItem, _tab))) &&
+        var visible = _pageActive &&
+                      (_tabs is null || (_tabs.Visibility == Visibility.Visible && ReferenceEquals(_tabs.SelectedItem, _tab))) &&
                       _host?.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized };
         if (Model is { } model)
         {

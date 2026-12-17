@@ -46,7 +46,7 @@ public sealed partial class MainWindow : UserControl
     private static readonly string AppIconPath =
         Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon", "SerialMonitor.ico");
 
-    private readonly MainViewModel _viewModel;
+    private MainViewModel _viewModel;
     private (CommandSequence Sequence, CommandSequenceStep Step, int OriginalIndex)? _sequenceStepDrag;
     private readonly Task _xtermInitializationTask;
     private readonly SerialTabWindow _host;
@@ -56,8 +56,8 @@ public sealed partial class MainWindow : UserControl
     internal bool HasDialog => _dialogGate?.IsActive == true;
     private readonly WindowsTrayNotifier _trayNotifier = new();
     private readonly Microsoft.UI.System.ThemeSettings _themeSettings;
-    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _eventPopupTimer;
-    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _trayIconTimer;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _eventPopupTimer;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _trayIconTimer;
     private readonly SemaphoreSlim _xtermAppendGate = new(1, 1);
     private readonly CancellationTokenSource _xtermSearchCancellation = new();
     private readonly LatestRequestAsyncOperation<XtermSearchRequest> _xtermSearchOperation;
@@ -227,6 +227,7 @@ public sealed partial class MainWindow : UserControl
     internal void SetTabVisibility(bool active)
     {
         _backgroundTab = !active;
+        if (ProtocolTabViewItem.Content is Views.ProtocolView protocol) protocol.SetPageActive(active);
         UpdateEventStatisticsVisibility();
         if (!active) InterruptInspectorInteraction();
         Visibility = active ? Visibility.Visible : Visibility.Collapsed;
@@ -250,6 +251,7 @@ public sealed partial class MainWindow : UserControl
         DisableShutdownInput(Root);
         UpdateLogNavigationActivity();
         _xtermSearchCancellation.Cancel();
+        CancelPendingXtermAppendAcknowledgements();
         await ShutdownAndCloseAsync();
     }
 
@@ -358,18 +360,21 @@ public sealed partial class MainWindow : UserControl
     private void ReleaseTab()
     {
         _inspectorLayoutLifetime.Cancel();
-        _terminalOutputTimer?.Stop();
+        ReleaseTimer(ref _terminalOutputTimer, OnTerminalOutputTick);
         _sequenceResultsWindow?.Close();
         DisposeLogNavigationUi();
         _updates.Dispose();
-        _logRestoreProgressTimer?.Stop();
+        ReleaseTimer(ref _logRestoreProgressTimer, OnLogRestoreProgressTick);
         _logRestoreProgress = null;
         _xtermSearchCancellation.Cancel();
         CancelPendingXtermAppendAcknowledgements();
         AppWindow.Changed -= OnAppWindowChanged;
         _host.Activated -= OnWindowActivated;
         Root.ActualThemeChanged -= OnRootActualThemeChanged;
+        Root.PreviewKeyDown -= Root_PreviewSavedCommandKeyDown;
+        Root.LayoutUpdated -= BackgroundLayout_Updated;
         _themeSettings.Changed -= OnThemeSettingsChanged;
+        _viewModel.ConfirmProfileResetAsync = null;
         _viewModel.Log.TextBatchAppended -= OnLogTextBatchAppended;
         _viewModel.Log.TextCleared -= OnLogTextCleared;
         _viewModel.Log.TextRebuilt -= OnLogTextRebuilt;
@@ -380,17 +385,34 @@ public sealed partial class MainWindow : UserControl
         _viewModel.TxSent -= OnTxSent;
         _viewModel.ViewPauseDrainRequested -= DrainXtermForViewPauseAsync;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-        XtermLogWebView.NavigationCompleted -= OnXtermNavigationCompleted;
-        if (XtermLogWebView.CoreWebView2 is not null)
-        {
-            XtermLogWebView.CoreWebView2.WebMessageReceived -= OnXtermWebMessageReceived;
-        }
 
-        _eventPopupTimer.Stop();
-        _eventPopupTimer.Tick -= OnEventPopupTimerTick;
-        _trayIconTimer.Stop();
-        _trayIconTimer.Tick -= OnTrayIconTimerTick;
+        ReleaseTimer(ref _eventPopupTimer, OnEventPopupTimerTick);
+        ReleaseTimer(ref _trayIconTimer, OnTrayIconTimerTick);
         _trayNotifier.Dispose();
+    }
+
+    private static void ReleaseTimer(ref Microsoft.UI.Dispatching.DispatcherQueueTimer? timer,
+        Windows.Foundation.TypedEventHandler<Microsoft.UI.Dispatching.DispatcherQueueTimer, object> handler)
+    {
+        if (timer is null) return;
+        timer.Stop();
+        timer.Tick -= handler;
+        timer = null;
+    }
+
+    internal void UnloadTab()
+    {
+        // Use the XAML compiler's unload path to disconnect named elements as well
+        // as the visual tree. Only individual tab closes need this final step.
+        Bindings.StopTracking();
+        Root.DataContext = null;
+        ClearSuspendedXtermBatches();
+        lock (_xtermLiveAppendQueueGate) _xtermLiveAppendQueue.Clear();
+        _cachedCuteBackgroundImage = null;
+        UnloadObject(Root);
+        // Native XAML can keep a detached control alive. Its disposed session,
+        // including the retained log, must not share that lifetime.
+        _viewModel = null!;
     }
 
     private void OnEventNotificationRequested(object? sender, EventNotificationRequest request)
@@ -408,14 +430,15 @@ public sealed partial class MainWindow : UserControl
         if (request.ShowTray)
         {
             var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(_host);
-            if (_trayNotifier.Show(windowHandle, $"[{_viewModel.TabLabel}] {request.Title}", request.Message))
+            if (_trayIconTimer is not null &&
+                _trayNotifier.Show(windowHandle, $"[{_viewModel.TabLabel}] {request.Title}", request.Message))
             {
                 _trayIconTimer.Stop();
                 _trayIconTimer.Start();
             }
         }
 
-        if (request.ShowPopup)
+        if (request.ShowPopup && _eventPopupTimer is not null)
         {
             EventNotificationInfoBar.Title = request.Title;
             EventNotificationInfoBar.Message = request.Message;
@@ -430,7 +453,7 @@ public sealed partial class MainWindow : UserControl
         object args)
     {
         sender.Stop();
-        EventNotificationInfoBar.IsOpen = false;
+        if (!IsClosingOrClosed) EventNotificationInfoBar.IsOpen = false;
     }
 
     private void OnTrayIconTimerTick(
@@ -988,6 +1011,7 @@ public sealed partial class MainWindow : UserControl
                     var appendCompleted = await AppendLogBatchToXtermAsync(
                         queuedBatch.Value.Batch,
                         queuedBatch.Value.Generation);
+                    if (IsClosingOrClosed) return;
                     if (!appendCompleted)
                     {
                         BeginXtermAppendRecovery(queuedBatch.Value);
@@ -996,7 +1020,7 @@ public sealed partial class MainWindow : UserControl
                 }
                 finally
                 {
-                    if (!_xtermAppendRecoveryPending)
+                    if (!IsClosingOrClosed && !_xtermAppendRecoveryPending)
                     {
                         CompleteLiveXtermBatch(queuedBatch.Value.Batch);
                     }
@@ -1005,6 +1029,7 @@ public sealed partial class MainWindow : UserControl
         }
         catch (Exception ex)
         {
+            if (IsClosingOrClosed) return;
             _viewModel.RecordXtermAppendError($"xterm append pump failed: {ex.Message}");
             MarkXtermFullRerenderNeeded("xterm append pump failed");
         }
@@ -1620,7 +1645,7 @@ public sealed partial class MainWindow : UserControl
         {
             _logRestoreProgressTimer = DispatcherQueue.CreateTimer();
             _logRestoreProgressTimer.Interval = TimeSpan.FromMilliseconds(500);
-            _logRestoreProgressTimer.Tick += async (_, _) => await UpdateLogRestoreProgressAsync();
+            _logRestoreProgressTimer.Tick += OnLogRestoreProgressTick;
         }
         _logRestoreProgressTimer.Start();
 
@@ -2204,21 +2229,32 @@ public sealed partial class MainWindow : UserControl
         }
         catch (Exception ex)
         {
-            _viewModel.RecordXtermAppendError($"xterm WebView2 init failed: {ex.Message}");
+            if (!IsClosingOrClosed) _viewModel.RecordXtermAppendError($"xterm WebView2 init failed: {ex.Message}");
         }
     }
+
+    private async void OnLogRestoreProgressTick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+        => await UpdateLogRestoreProgressAsync();
 
     private async Task CloseXtermWebViewAsync()
     {
         try { await _xtermInitializationTask.WaitAsync(TimeSpan.FromSeconds(3)); }
         catch (TimeoutException) { }
         _isXtermReady = false;
-        try { XtermLogWebView.Close(); }
+        try
+        {
+            XtermLogWebView.NavigationCompleted -= OnXtermNavigationCompleted;
+            if (XtermLogWebView.CoreWebView2 is { } core)
+                core.WebMessageReceived -= OnXtermWebMessageReceived;
+            _xtermBackground.Release();
+            XtermLogWebView.Close();
+        }
         catch (Exception ex) { RuntimeDiagnostics.RecordError("MainWindow.CloseXtermWebViewAsync", ex); }
     }
 
     private async void OnXtermNavigationCompleted(WebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
     {
+        if (IsClosingOrClosed) return;
         FailPendingXtermAppendAcknowledgements();
         if (!args.IsSuccess)
         {
@@ -3289,7 +3325,7 @@ public sealed partial class MainWindow : UserControl
         }
         catch (Exception ex)
         {
-            _viewModel.RecordXtermAppendError($"xterm append failed: {ex.Message}");
+            if (!IsClosingOrClosed) _viewModel.RecordXtermAppendError($"xterm append failed: {ex.Message}");
             return false;
         }
         finally
@@ -3316,6 +3352,7 @@ public sealed partial class MainWindow : UserControl
 
     private void UpdateXtermAppendBackpressure()
     {
+        if (IsClosingOrClosed) return;
         if (!DispatcherQueue.HasThreadAccess)
         {
             DispatcherQueue.TryEnqueue(UpdateXtermAppendBackpressure);
@@ -3367,8 +3404,10 @@ public sealed partial class MainWindow : UserControl
 
     private async Task<string> ExecuteXtermScriptAsync(string script)
     {
+        var lifetime = _xtermSearchCancellation.Token;
+        lifetime.ThrowIfCancellationRequested();
         using var timeout = new CancellationTokenSource(XtermScriptExecutionTimeout);
-        return await XtermLogWebView.ExecuteScriptAsync(script).AsTask(timeout.Token);
+        return await XtermLogWebView.ExecuteScriptAsync(script).AsTask(timeout.Token).WaitAsync(lifetime);
     }
 
     private async Task<bool> ReplaceXtermLogAsync(LogViewModel.XtermSnapshot snapshot, int totalChars,

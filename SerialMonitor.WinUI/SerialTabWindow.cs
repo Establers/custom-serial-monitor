@@ -442,8 +442,10 @@ internal sealed partial class SerialTabWindow : Window
             _closed.AddLast(settings);
             if (_closed.Count > 10) _closed.RemoveFirst();
             if (_active is not null) _strip.SelectedItem = _items[_active];
-            if (!string.IsNullOrEmpty(view.Model.ShutdownFileFlushError))
-                _active?.Model.ReportDialogError(view.Model.ShutdownFileFlushError);
+            var failure = new[] { view.Model.ShutdownFileFlushError, view.Model.ShutdownDisconnectError,
+                view.Model.ShutdownProfileSaveError }.FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
+            if (failure is not null) _active?.Model.ReportDialogError($"[{view.Model.TabLabel}] {failure}");
+            view.UnloadTab();
         }
         catch (Exception ex) { Report(ex); }
         finally { _strip.IsEnabled = true; _closing = false; }
@@ -468,6 +470,7 @@ internal sealed partial class SerialTabWindow : Window
             _layout.IsHitTestVisible = false;
             AppWindow.Hide();
             await Task.WhenAll(_items.Keys.Select(t => t.ShutdownTabAsync()));
+            if (_group.ExitSaveError is not null) await ResolveExitSaveFailureAsync();
             await ReleaseEnvironmentAsync();
             foreach (var view in _items.Keys) view.ReleaseHeader();
             _allowClose = true;
@@ -476,6 +479,32 @@ internal sealed partial class SerialTabWindow : Window
         }
         catch (Exception ex) { Report(ex); }
         finally { _closing = false; }
+    }
+
+    private async Task ResolveExitSaveFailureAsync()
+    {
+        _strip.IsEnabled = false;
+        _layout.IsHitTestVisible = true;
+        AppWindow.Show();
+        while (_group.ExitSaveError is { } error)
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = _layout.XamlRoot,
+                RequestedTheme = _layout.RequestedTheme,
+                Title = UiText.Get("TabExitFailed", "Couldn’t save tab settings"),
+                Content = UiText.Get("TabExitMessage", "Connections are closed. Exiting now will discard changes since the last save.")
+                    + Environment.NewLine + Environment.NewLine + error,
+                PrimaryButtonText = _group.CanRetryExitSave ? UiText.Get("TabExitRetry", "Retry save") : "",
+                SecondaryButtonText = UiText.Get("TabExitDiscard", "Exit without saving"),
+                DefaultButton = _group.CanRetryExitSave ? ContentDialogButton.Primary : ContentDialogButton.None
+            };
+            // Escape must not silently discard the only remaining snapshot.
+            dialog.Closing += (_, args) => args.Cancel = args.Result == ContentDialogResult.None;
+            if (await dialog.ShowAsync() == ContentDialogResult.Secondary) break;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            await _group.RetryExitSaveAsync(timeout.Token);
+        }
     }
 
     private void Report(Exception ex)

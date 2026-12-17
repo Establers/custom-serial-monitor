@@ -84,7 +84,7 @@ public sealed partial class MainViewModel
         if (!TabReady) return SerialTab!;
         var snapshot = SerialTabSettings.Capture(local ?? CreateProfileFromCurrentState(), SerialTab);
         snapshot.ProtocolRole = Protocol.SelectedViewIndex;
-        snapshot.SensorProductId = Sensor?.SelectedProduct?.Id ?? Sensor?.InitialProductId;
+        snapshot.SensorProductId = Sensor?.ProfileProductId;
         return snapshot;
     }
 
@@ -187,16 +187,13 @@ public sealed partial class MainViewModel
         NotifyBackgroundPresetPropertiesChanged();
     }
 
-    internal ModbusTemplate ExportModbusTemplate() => new()
+    internal bool ImportModbusTemplate(ModbusTemplate template)
     {
-        Groups = Modbus?.CreatePersistablePollingSettingsSnapshot()?.Clone(),
-        Commands = Modbus?.CreatePersistableCommandSettingsSnapshot()?.Clone()
-    };
-
-    internal void ImportModbusTemplate(ModbusTemplate template)
-    {
-        if (IsModbusBusy || IsAutomationBusy || IsShuttingDown) return;
-        Modbus?.ApplySavedPollingSettings(template.Groups?.Clone());
-        Modbus?.ApplySavedCommandSettings(template.Commands?.Clone());
+        if (Modbus is not { IsSettingsEnabled: true } monitor || IsModbusBusy || IsAutomationBusy ||
+            IsShuttingDown || !template.IsUsable()) return false;
+        // Both sections have been validated. Missing sections leave the peer's settings intact.
+        if (template.GroupCount > 0) monitor.ApplySavedPollingSettings(template.Groups);
+        if (template.CommandCount > 0) monitor.ApplySavedCommandSettings(template.Commands);
+        return true;
     }
 }

@@ -104,6 +104,29 @@ public sealed class ModbusDeviceLibraryTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() => Library.SaveAsync(Json, outside, default));
     }
 
+    [Fact] public async Task ProfileSelectionAppliesBeforeDuringAndAfterLoadingProducts()
+    {
+        var copy = await Library.SaveAsync(Json, null, TestContext.Current.CancellationToken);
+        var model = Model();
+        model.InitialProductId = copy.Id;
+        await model.InitializeLibraryAsync();
+        Assert.Equal(copy.Id, model.SelectedProduct?.Id);
+        model.InitialProductId = "ee071";
+        Assert.True(model.SelectedProduct?.IsBuiltIn);
+        var loading = model.ReloadLibraryAsync();
+        model.InitialProductId = copy.Id;
+        await loading;
+        Assert.Equal(copy.Id, model.SelectedProduct?.Id);
+        model.InitialProductId = "not-installed";
+        Assert.Null(model.SelectedProduct);
+        Assert.Equal("not-installed", model.ProfileProductId);
+        Assert.False(model.StartCommand.CanExecute(null));
+        Assert.NotEmpty(model.Feedback);
+        model.SelectedProduct = model.Products.First(p => p.IsBuiltIn);
+        Assert.Empty(model.Feedback);
+        Assert.Equal("ee071", model.ProfileProductId);
+    }
+
     [Fact] public async Task ProductListSelectsBuiltInAndDuplicatesIntoEditablePersistentCopy()
     {
         var model = Model(); await model.InitializeLibraryAsync();

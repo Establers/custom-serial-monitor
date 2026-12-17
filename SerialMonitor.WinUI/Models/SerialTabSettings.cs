@@ -171,4 +171,18 @@ public sealed class ModbusTemplate
 {
     public ModbusPollingSettings? Groups { get; set; }
     public ModbusCommandSettings? Commands { get; set; }
+
+    internal int GroupCount => Groups?.Groups?.Count ?? 0;
+    internal int CommandCount => Commands?.Commands?.Count ?? 0;
+
+    internal bool IsUsable()
+    {
+        try
+        {
+            Groups?.Validate();
+            Commands?.Validate();
+            return GroupCount > 0 || CommandCount > 0;
+        }
+        catch (ArgumentException) { return false; }
+    }
 }

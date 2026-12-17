@@ -92,6 +92,13 @@ public sealed partial class MainWindow
 
         CheckBox? arm = null;
         ComboBox? templates = null;
+        var shared = group.Library.SharedModbusTemplate;
+        var preview = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.WrapWholeWords };
+        preview.Name = "TabTemplatePreview";
+        preview.Visibility = Visibility.Collapsed;
+        ModbusTemplate? draft = null;
+        var modbusRevision = vm.Modbus?.SettingsRevision;
+        var commandRevision = vm.Modbus?.CommandSettingsRevision;
         if (!creating)
         {
             if (vm.IsConnected && vm.CommandSequences.Count > 0)
@@ -109,11 +116,12 @@ public sealed partial class MainWindow
             templates = TabSelector("TabModbusTemplate");
             templates.Items.Add(UiText.Get("SerialTabKeep", "Keep current settings"));
             templates.Items.Add(UiText.Get("SerialTabSaveTemplate", "Save this tab as the shared template"));
-            if (group.Library.SharedModbusTemplate is not null)
-                templates.Items.Add(UiText.Get("SerialTabApplyTemplate", "Replace this tab’s settings with the shared template"));
+            if (shared?.IsUsable() == true)
+                templates.Items.Add(UiText.Get("SerialTabApplyTemplate", "Apply shared template contents"));
             templates.SelectedIndex = 0;
             templates.IsEnabled = !vm.IsModbusBusy && !vm.IsAutomationBusy;
             form.Children.Add(CreateDialogField(UiText.Get("SerialTabModbus", "Modbus read groups and commands"), templates));
+            form.Children.Add(preview);
         }
 
         var apply = creating ? UiText.Get("TabCreateOnly", "Create tab") : UiText.Get("SerialTabApply", "Apply");
@@ -135,8 +143,31 @@ public sealed partial class MainWindow
             var issue = canConnect ? vm.PortSetupError(selected, creating) : null;
             error.Text = issue ?? "";
             error.Visibility = issue is null ? Visibility.Collapsed : Visibility.Visible;
-            dialog.IsPrimaryButtonEnabled = !canConnect || selected is not null && issue is null;
+            var templateReady = templates?.SelectedIndex is not > 0 || draft is not null;
+            dialog.IsPrimaryButtonEnabled = templateReady && (!canConnect || selected is not null && issue is null);
+            dialog.IsSecondaryButtonEnabled = templateReady;
         }
+        if (templates is not null)
+            templates.SelectionChanged += (_, _) =>
+            {
+                var importing = templates.SelectedIndex == 2;
+                draft = null;
+                preview.Visibility = templates.SelectedIndex > 0 ? Visibility.Visible : Visibility.Collapsed;
+                if (templates.SelectedIndex > 0 && vm.Modbus is { } monitor)
+                {
+                    ModbusTemplate? current;
+                    try { current = monitor.CreateTabTemplate(); }
+                    catch (ArgumentException) { current = null; }
+                    draft = importing ? shared : current;
+                    if (draft?.IsUsable() != true) draft = null;
+                    preview.Text = draft is null
+                        ? UiText.Get("TabTemplateInvalid", "Check the read settings and commands before copying.")
+                        : TabModbusPreview.Describe(draft, importing ? current : shared, importing,
+                            monitor.PollingGroupsVisibility == Visibility.Collapsed ? 1 : monitor.PollingGroups.Count,
+                            monitor.CommandChoices.Count);
+                }
+                UpdateDraft();
+            };
         port.SelectionChanged += (_, _) => UpdateDraft();
         mode.SelectionChanged += (_, _) => UpdateDraft();
         void OnStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
@@ -172,24 +203,27 @@ public sealed partial class MainWindow
             pending.Display.ShowMockTestPort = vm.ShowMockTestPort;
             return result == ContentDialogResult.Primary ? TabSetupAction.Connect : TabSetupAction.Apply;
         }
+        bool TemplateChanged() => templates?.SelectedIndex > 0 &&
+            (draft is null || vm.IsModbusBusy || vm.IsAutomationBusy ||
+             modbusRevision != vm.Modbus?.SettingsRevision || commandRevision != vm.Modbus?.CommandSettingsRevision ||
+             !ReferenceEquals(shared, group.Library.SharedModbusTemplate));
         if (group.Revision != revision || group.SequenceWritePending || connection != vm.ConnectionRevision ||
             initialPort != vm.SelectedPort || initialMode != vm.SelectedRxDisplayMode || initialSerial != vm.SerialConfiguration ||
             (canConnect && !vm.CanEditConnectionSettings) || (selectedMode != initialMode && !vm.CanChangeTerminalMode) ||
             (selectedSerial != initialSerial && !vm.CanEditSerialParameters) ||
-            (templates?.SelectedIndex > 0 && (vm.IsModbusBusy || vm.IsAutomationBusy)))
+            TemplateChanged())
         {
             vm.ReportDialogError(UiText.Get("TabSettingsChanged", "Settings changed. Reopen tab settings."));
             return TabSetupAction.Cancel;
         }
         if (!await vm.ApplyTabConfigurationAsync(selectedSerial)) return TabSetupAction.Cancel;
         if (IsClosingOrClosed || vm.IsShuttingDown || connection != vm.ConnectionRevision ||
-            group.Revision != revision || group.SequenceWritePending) return TabSetupAction.Cancel;
+            group.Revision != revision || group.SequenceWritePending || TemplateChanged()) return TabSetupAction.Cancel;
+        if (templates?.SelectedIndex == 1) group.Library.SharedModbusTemplate = draft;
+        if (templates?.SelectedIndex == 2 && !vm.ImportModbusTemplate(draft!)) return TabSetupAction.Cancel;
         if (canConnect && selectedPort is not null) vm.SelectedPort = selectedPort;
         if (selectedMode != initialMode) vm.SelectedRxDisplayMode = selectedMode;
         if (arm is not null) vm.AutoTriggersArmed = vm.IsConnected && arm.IsChecked == true;
-        if (templates?.SelectedIndex == 1) group.Library.SharedModbusTemplate = vm.ExportModbusTemplate();
-        if (templates?.SelectedIndex == 2 && group.Library.SharedModbusTemplate is { } template)
-            vm.ImportModbusTemplate(template);
         return canConnect && result == ContentDialogResult.Primary ? TabSetupAction.Connect : TabSetupAction.Apply;
     }
 }

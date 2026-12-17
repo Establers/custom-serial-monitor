@@ -20,6 +20,8 @@ public sealed class XtermBackgroundBridge
 
     public void Reset() => _lastPayload = null;
 
+    internal void Release() => _owner = null;
+
     public async Task InitializeAsync(CoreWebView2 webView, string profilePath, string bundledFolder,
         CancellationToken cancellationToken)
     {

@@ -34,6 +34,7 @@ public sealed partial class MainWindow
             restoreLog = !enabled && _displayedDirectInputSessionId != 0;
             var result = await ExecuteXtermScriptAsync(
                 $"window.serialMonitorSetDirectInput && window.serialMonitorSetDirectInput({(enabled ? "true" : "false")}, {sessionId}, {(_viewModel.TerminalDirectInputLocalEcho ? "true" : "false")}, {(_viewModel.IsTerminalDirectInputLocked ? "true" : "false")}, {GetTerminalConsoleSettingsJson()});");
+            if (IsClosingOrClosed) return;
             if (TryParseScriptBoolean(result) != true)
                 throw new InvalidOperationException("xterm rejected the direct input state.");
             _displayedDirectInputSessionId = enabled ? sessionId : 0;
@@ -54,6 +55,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex)
         {
+            if (IsClosingOrClosed) return;
             _viewModel.IsTerminalDirectInputEnabled = false;
             _viewModel.RecordXtermLayoutError($"xterm direct input update failed: {ex.Message}");
         }

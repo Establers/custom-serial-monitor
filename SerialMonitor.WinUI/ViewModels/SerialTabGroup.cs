@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
 
@@ -14,6 +15,10 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
     private readonly WindowAutomationPolicy _automationPolicy = new(AutomationScopeStore.Default);
     private readonly TaskCompletionSource _exitSave = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _remaining;
+    private readonly Queue<string> _failedShutdownRecords = new();
+    private AppProfile? _pendingExitSave;
+    public string? ExitSaveError { get; private set; }
+    public bool CanRetryExitSave => _pendingExitSave is not null;
     public ProfileService Profiles => profiles;
     public AppProfile Library { get; private set; } = library;
     public List<MainViewModel> Tabs { get; } = [];
@@ -196,6 +201,41 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
 
     public void BeginExit() => _remaining = Tabs.Count;
 
+    internal void RecordShutdown(string record, bool failed)
+    {
+        // The diagnostic writer coalesces pending writes. Each write must stand on its own.
+        if (failed)
+        {
+            _failedShutdownRecords.Enqueue(record);
+            if (_failedShutdownRecords.Count > 10) _failedShutdownRecords.Dequeue();
+        }
+        var records = _failedShutdownRecords.Reverse();
+        RuntimeDiagnostics.RecordShutdown(string.Join(Environment.NewLine, failed ? records : records.Prepend(record)));
+    }
+
+    private async Task SaveExitSnapshotAsync(CancellationToken token)
+    {
+        if (_pendingExitSave is null) return;
+        await profiles.SaveAsync(profiles.DefaultProfilePath, _pendingExitSave, token);
+        _pendingExitSave = null;
+        ExitSaveError = null;
+    }
+
+    public async Task RetryExitSaveAsync(CancellationToken token)
+    {
+        try
+        {
+            await SaveExitSnapshotAsync(token);
+            RecordShutdown($"Profile save succeeded on retry at {DateTimeOffset.Now:O}", false);
+        }
+        catch (Exception ex)
+        {
+            ExitSaveError = ex.Message;
+            RuntimeDiagnostics.RecordError("SerialTabGroup.RetryExitSave", ex);
+            RecordShutdown($"Profile save retry failed at {DateTimeOffset.Now:O}: {ex.Message}", true);
+        }
+    }
+
     public async Task ShutdownSaveAsync(MainViewModel sender, CancellationToken token)
     {
         if (_remaining == 0 || !Tabs.Contains(sender)) return; // Closing an individual tab.
@@ -212,11 +252,16 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
                     // committed sequence definitions and their matching rule references.
                     snapshot.CommandSequences = Library.CommandSequences.Select(MainViewModel.CloneCommandSequence).ToList();
                     snapshot.LogRules = Library.LogRules.Select(rule => rule.Clone()).ToList();
-                    await profiles.SaveAsync(profiles.DefaultProfilePath, snapshot, token);
+                    _pendingExitSave = snapshot;
+                    await SaveExitSnapshotAsync(token);
                 }
                 _exitSave.TrySetResult();
             }
-            catch (Exception ex) { _exitSave.TrySetException(ex); }
+            catch (Exception ex)
+            {
+                ExitSaveError = ex.Message;
+                _exitSave.TrySetException(ex);
+            }
         }
         await _exitSave.Task.WaitAsync(token);
     }

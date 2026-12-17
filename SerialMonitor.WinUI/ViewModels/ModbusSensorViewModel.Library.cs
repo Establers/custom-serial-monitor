@@ -9,7 +9,33 @@ public sealed partial class ModbusSensorViewModel
 {
     private readonly IModbusDeviceLibrary _library;
     private Task? _initialization;
-    internal string? InitialProductId { get; set; }
+    private string? _requestedProductId;
+    private bool _restorePending;
+    private static string MissingProductMessage =>
+        Infrastructure.UiText.Get("TabProductMissing", "Saved product missing. Select a simulator product.");
+
+    internal string? InitialProductId
+    {
+        get => _requestedProductId;
+        set
+        {
+            _requestedProductId = value;
+            _restorePending = true;
+            if (CanManage && (_initialization is not null || Products.Count > 0))
+                RestoreSelection();
+        }
+    }
+    internal string? ProfileProductId => _restorePending ? _requestedProductId : SelectedProduct?.Id;
+
+    private void RestoreSelection()
+    {
+        var product = _requestedProductId is null ? Products.FirstOrDefault()
+            : Products.FirstOrDefault(p => p.Id == _requestedProductId);
+        SelectedProduct = product;
+        _restorePending = product is null && _requestedProductId is not null;
+        if (_restorePending) Feedback = MissingProductMessage;
+        else if (Feedback == MissingProductMessage) Feedback = "";
+    }
     internal event Action? LibraryChanged;
     private bool _libraryBusy;
     private ModbusDevicePreset? _selectedProduct;
@@ -38,6 +64,8 @@ public sealed partial class ModbusSensorViewModel
         set
         {
             if (!CanManage || ReferenceEquals(_selectedProduct, value)) return;
+            if (_restorePending && Feedback == MissingProductMessage) Feedback = "";
+            _restorePending = false;
             _selectedProduct = value; OnPropertyChanged();
             Json = value?.Json ?? "";
             if (value is not null) Validate();
@@ -50,15 +78,16 @@ public sealed partial class ModbusSensorViewModel
     public async Task ReloadLibraryAsync()
     {
         if (!CanManage) return;
-        var selectedId = SelectedProduct?.Id ?? InitialProductId;
+        var selectedId = SelectedProduct?.Id;
         _libraryBusy = true; RefreshManagement(); Refresh();
         try
         {
             var result = await _library.LoadAsync(CancellationToken.None);
             Products.Clear(); foreach (var item in result.Items) Products.Add(item);
             _libraryBusy = false;
-            SelectedProduct = Products.FirstOrDefault(p => p.Id == selectedId) ?? Products.FirstOrDefault();
             Feedback = result.Warning;
+            if (_restorePending) RestoreSelection();
+            else SelectedProduct = Products.FirstOrDefault(p => p.Id == selectedId) ?? Products.FirstOrDefault();
         }
         catch (Exception ex) { Feedback = "제품 목록을 불러오지 못했어요: " + ex.Message; }
         finally { _libraryBusy = false; RefreshManagement(); Refresh(); }

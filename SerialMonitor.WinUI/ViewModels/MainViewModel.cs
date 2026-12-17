@@ -134,8 +134,12 @@ public readonly record struct VisibleLogFilterKey(
     LogRuleMatchMode Mode,
     HighlightMatchDirection MatchDirection,
     bool CaseSensitive,
-    bool UseRegex = false)
+    bool UseRegex = false,
+    Guid TabRuleId = default)
 {
+    internal static VisibleLogFilterKey ForTabRule(Guid id) =>
+        new(string.Empty, string.Empty, default, default, false, TabRuleId: id);
+
     public static VisibleLogFilterKey All { get; } = new(
         "__all",
         string.Empty,
@@ -4358,7 +4362,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     new InvalidOperationException(_shutdownCleanupResult));
             }
 
-            RuntimeDiagnostics.RecordShutdown(BuildShutdownRecord(cleanupErrors));
+            var record = BuildShutdownRecord(cleanupErrors);
+            if (TabGroup is { } group) group.RecordShutdown(record, cleanupErrors.Count > 0);
+            else RuntimeDiagnostics.RecordShutdown(record);
             NotifyShutdownPropertiesChanged();
             SetStatus(_shutdownCleanupResult);
             RefreshStatusBar();
@@ -4520,6 +4526,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private string BuildShutdownRecord(IReadOnlyCollection<string> cleanupErrors)
     {
         var builder = new StringBuilder();
+        if (SerialTab is { } tab) builder.AppendLine($"Tab: {TabLabel} ({tab.Id})");
         builder.AppendLine($"Shutdown start: {LastShutdownStartTimeText}");
         builder.AppendLine($"Shutdown completed: {LastShutdownCompletedTimeText}");
         builder.AppendLine($"Result: {ShutdownCleanupResult}");
@@ -9438,7 +9445,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     ? rule.Keyword.Trim()
                     : rule.Name.Trim();
                 var option = new VisibleLogFilterOption(
-                    BuildViewFilterKey(rule),
+                    SerialTab is not null && rule.TabRuleId != Guid.Empty
+                        ? VisibleLogFilterKey.ForTabRule(rule.TabRuleId)
+                        : BuildViewFilterKey(rule),
                     displayName,
                     CreateHighlightRuleFromLogRule(rule));
                 option.IsCheckedChanged += OnVisibleLogFilterOptionCheckedChanged;

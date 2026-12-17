@@ -1,10 +1,15 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$AppPath,
+    [switch]$LifecycleChecks,
     [switch]$ProfileChecks,
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts/tabs-native')
 )
 $ErrorActionPreference = 'Stop'
+if ($LifecycleChecks) {
+    if ($ProfileChecks) { throw 'Run lifecycle and profile checks separately.' }
+    $ProfileChecks = $true
+}
 $app = (Resolve-Path -LiteralPath $AppPath).Path
 $hook = Join-Path $PSScriptRoot 'native-tabs-smoke'
 dotnet build (Join-Path $hook 'NativeTabsHook.csproj') -c Release --nologo
@@ -19,6 +24,7 @@ $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
 $start.WorkingDirectory = Split-Path -Parent $app
 $start.Environment['DOTNET_STARTUP_HOOKS'] = Join-Path $hook 'bin/Release/net11.0-windows10.0.19041.0/NativeTabsHook.dll'
 $start.Environment['SERIAL_TABS_TEST_RESULT'] = $result
+$start.Environment['SERIAL_TABS_LIFECYCLE_CHECKS'] = [int]$LifecycleChecks.IsPresent
 $start.Environment['SERIAL_TABS_PROFILE_CHECKS'] = [int]$ProfileChecks.IsPresent
 $start.Environment['SERIAL_MONITOR_LAYOUT_PATH'] = Join-Path $directory 'inspector-layout.json'
 $process = [Diagnostics.Process]::Start($start)

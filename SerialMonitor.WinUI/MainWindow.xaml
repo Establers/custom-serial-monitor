@@ -5,7 +5,7 @@
     xmlns:infra="using:SerialMonitor.WinUI.Infrastructure"
     xmlns:views="using:SerialMonitor.WinUI.Views">
 
-    <Grid x:Name="Root"
+    <Grid x:Name="Root" x:Load="True"
           Background="{ThemeResource AppBackgroundBrush}"
           Padding="4"
           RowSpacing="4"

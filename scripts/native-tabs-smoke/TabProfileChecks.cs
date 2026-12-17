@@ -6,6 +6,12 @@ public static partial class StartupHook
     // A separate run keeps deliberate shutdown failures out of the normal recording smoke test.
     private static async Task CheckTabProfilesAsync(object host, object window, object a, string path)
     {
+        if (Environment.GetEnvironmentVariable("SERIAL_TABS_LIFECYCLE_CHECKS") == "1")
+        {
+            await CheckTabLifecycleAsync(host, window, a, path);
+            return;
+        }
+
         var group = Get(a, "TabGroup");
         var second = Call(host, "OpenTab", Call(group, "NewTab"))!;
         var b = Field(second, "_viewModel");

@@ -130,6 +130,24 @@ public sealed partial class ModbusRtuViewModel
         return _pollingSettings.Clone();
     }
 
+    internal ModbusTemplate CreateTabTemplate()
+    {
+        // Never substitute the last valid target for an invalid draft, or change
+        // the live selection while the user is still previewing the template.
+        var groups = _pollingSettings?.Clone();
+        if (groups is null)
+        {
+            var single = new ModbusPollingGroup { Name = P("DefaultGroup", "Group 1"), Settings = CreateSettingsSnapshot() };
+            groups = new() { Groups = [single], SelectedGroupId = single.Id };
+        }
+        else if (SelectedPollingGroup?.Definition is { } selected &&
+                 groups.Groups?.FirstOrDefault(g => g?.Id == selected.Id) is { } draft)
+        {
+            draft.Settings = CreateSettingsSnapshot();
+        }
+        return new() { Groups = groups, Commands = CreatePersistableCommandSettingsSnapshot() };
+    }
+
     private void CaptureSelectedGroupDraft(bool strict)
     {
         if (_loadingPollingGroup || IsBusy || SelectedPollingGroup?.Definition is not { } group) return;
