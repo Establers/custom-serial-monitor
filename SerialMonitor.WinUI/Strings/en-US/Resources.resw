@@ -2171,6 +2171,14 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="HelpKeyNewSerialTab" xml:space="preserve"><value>Open a new serial tab</value></data>
   <data name="HelpKeyReopenSerialTab" xml:space="preserve"><value>Reopen the last closed serial tab</value></data>
   <data name="SerialTabSettingsLabel" xml:space="preserve"><value>Tab settings</value></data>
+  <data name="TabLogSaving" xml:space="preserve"><value>Saving</value></data>
+  <data name="TabLogWaiting" xml:space="preserve"><value>Pending</value></data>
+  <data name="TabLogPaused" xml:space="preserve"><value>Paused</value></data>
+  <data name="TabLogWarning" xml:space="preserve"><value>Log warning</value></data>
+  <data name="TabLogError" xml:space="preserve"><value>Log error</value></data>
+  <data name="TabLogStarting" xml:space="preserve"><value>Starting</value></data>
+  <data name="TabLogStopping" xml:space="preserve"><value>Stopping</value></data>
+  <data name="CancelPendingLogSaving" xml:space="preserve"><value>Cancel pending logging</value></data>
   <data name="UnreadTabEvents" xml:space="preserve"><value> · {0:N0} new events</value></data>
   <data name="OpenLogSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Find in logs</value></data>
   <data name="OpenLogSearch.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Find in logs (Ctrl+F)</value></data>

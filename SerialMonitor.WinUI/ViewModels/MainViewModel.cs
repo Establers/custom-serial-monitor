@@ -2365,13 +2365,15 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public bool FileLoggingActive => FileLoggingEnabled && _fileLogWriter.State == FileLogWriterState.Running &&
         !string.IsNullOrWhiteSpace(_fileLogWriter.CurrentLogFilePath) && !(IsLogRenderingPaused && !FileLoggingWhileViewPaused);
 
-    private string FileLoggingStatus => FileLogStatus.Describe(FileLoggingEnabled, _fileLogWriter.State,
+    internal string FileLoggingStatus => FileLogStatus.Describe(FileLoggingEnabled, _fileLogWriter.State,
         !string.IsNullOrWhiteSpace(_fileLogWriter.CurrentLogFilePath), !string.IsNullOrWhiteSpace(_fileLogWriter.LastFileError),
         IsLogRenderingPaused && !FileLoggingWhileViewPaused);
 
-    public string FileLoggingToggleText => FileLoggingEnabled
-        ? UiText.Get("StopLogSaving", "Stop Logging")
-        : UiText.Get("StartLogSaving", "Start Logging");
+    public string FileLoggingToggleText => !FileLoggingEnabled
+        ? UiText.Get("StartLogSaving", "Start Logging")
+        : FileLoggingStatus == "WAITING"
+            ? UiText.Get("CancelPendingLogSaving", "Cancel pending logging")
+            : UiText.Get("StopLogSaving", "Stop Logging");
 
     public string FileLoggingMainStatusText => $"Log Save: {FileLoggingStatus}";
 
@@ -13262,10 +13264,13 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         return
             $"{HealthStateText} | " +
-            CreateResourceStatusText() + " | " +
             $"RX {_logPipeline.ParsedLineCount:N0} l / {_serialService.ReceivedByteCount:N0} B | " +
-            $"DRV F/P/O/RX {_serialService.SerialFrameErrorCount:N0}/{_serialService.SerialParityErrorCount:N0}/{_serialService.SerialOverrunErrorCount:N0}/{_serialService.SerialRxOverErrorCount:N0} | " +
+            $"Drop RX/F/UI {RecordedRxDropCount:N0}/{_fileLogWriter.DroppedLineCount:N0}/{RecordedUiDropCount:N0} | " +
+            $"Lost F {_fileLogWriter.AbandonedLineCount:N0} | " +
+            $"PS {TotalViewPauseOmittedLineCount:N0} | " +
             $"Events {_eventDetector.Statistics.Total:N0} | " +
+            CreateResourceStatusText() + " | " +
+            $"DRV F/P/O/RX {_serialService.SerialFrameErrorCount:N0}/{_serialService.SerialParityErrorCount:N0}/{_serialService.SerialOverrunErrorCount:N0}/{_serialService.SerialRxOverErrorCount:N0} | " +
             CreateLogFileStatusText();
     }
 
@@ -13283,10 +13288,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
         return $"{diskText} | Session {sessionText} | Mem {memoryText} | " +
                $"UI {Log.TotalRetainedLineCount:N0}/{Log.Capacity:N0} | " +
-               $"Q F/E/U {_fileLogWriter.PendingRequestCount:N0}/{_eventDetector.PendingInputLineCount:N0}/{TotalPendingUiCount:N0} | " +
-               $"Drop RX/F/UI {RecordedRxDropCount:N0}/{_fileLogWriter.DroppedLineCount:N0}/{RecordedUiDropCount:N0} | " +
-               $"Lost F {_fileLogWriter.AbandonedLineCount:N0} | " +
-               $"PS {TotalViewPauseOmittedLineCount:N0}";
+               $"Q F/E/U {_fileLogWriter.PendingRequestCount:N0}/{_eventDetector.PendingInputLineCount:N0}/{TotalPendingUiCount:N0}";
     }
 
     private string CreateLogFileStatusText()

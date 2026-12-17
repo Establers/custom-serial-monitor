@@ -18,6 +18,7 @@ internal sealed partial class SerialTabWindow : Window
 {
     private readonly Grid _layout = new();
     private readonly Grid _pages = new();
+    private readonly TextBlock _settingsCaption = new();
     private readonly TabView _strip = new()
     {
         TabWidthMode = TabViewWidthMode.SizeToContent,
@@ -51,7 +52,8 @@ internal sealed partial class SerialTabWindow : Window
         var settingsText = UiText.Get("SerialTabSettingsLabel", "Tab settings");
         var settingsLabel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
         settingsLabel.Children.Add(new FontIcon { Glyph = "\uE713", FontSize = 13 });
-        settingsLabel.Children.Add(new TextBlock { Text = settingsText });
+        _settingsCaption.Text = settingsText;
+        settingsLabel.Children.Add(_settingsCaption);
         var settings = new Button
         {
             Name = "TabItemsButton", Content = settingsLabel, Margin = new Thickness(4, 2, 5, 0),
@@ -71,6 +73,7 @@ internal sealed partial class SerialTabWindow : Window
         Content = _layout;
         AppWindow.Resize(new SizeInt32(1200, 800));
         AppWindow.Closing += WindowClosing;
+        _strip.SizeChanged += (_, _) => SizeHeaders();
         _strip.AddTabButtonClick += (_, _) => AddNew();
         _strip.TabCloseRequested += async (_, e) => { if (e.Tab.Tag is MainWindow view) await CloseTabAsync(view); };
         _strip.TabDragCompleted += (_, _) => UpdateOrder();
@@ -116,6 +119,34 @@ internal sealed partial class SerialTabWindow : Window
         _group.Rebalance();
     }
 
+    private void SizeHeaders()
+    {
+        if (_items.Count == 0 || _strip.ActualWidth <= 0) return;
+        _settingsCaption.Visibility = _items.Count >= 4 && _layout.ActualWidth < 930
+            ? Visibility.Collapsed : Visibility.Visible;
+        // Reserve space for the add button and each native tab's padding/close button.
+        // Below the minimum, leave horizontal navigation to TabView.
+        var width = Math.Clamp(Math.Floor((_strip.ActualWidth - 48) / _items.Count) - 52, 124, 190);
+        foreach (var (page, item) in _items)
+        {
+            if (item.Header is not Grid header || header.MaxWidth == width) continue;
+            header.MaxWidth = width;
+            page.RefreshHeader();
+        }
+    }
+
+    private static (string Label, string Style) LogIndicator(string status) => status switch
+    {
+        "ON" => (UiText.Get("TabLogSaving", "Saving"), "SerialTabSavingStyle"),
+        "WAITING" => (UiText.Get("TabLogWaiting", "Pending"), "SerialTabAttentionStyle"),
+        "PAUSED" => (UiText.Get("TabLogPaused", "Paused"), "SerialTabAttentionStyle"),
+        "WARN" => (UiText.Get("TabLogWarning", "Log warning"), "SerialTabAttentionStyle"),
+        "FAULT" => (UiText.Get("TabLogError", "Log error"), "SerialTabErrorStyle"),
+        "STARTING" => (UiText.Get("TabLogStarting", "Starting"), "SerialTabSavingStyle"),
+        "STOPPING" => (UiText.Get("TabLogStopping", "Stopping"), "SerialTabSavingStyle"),
+        _ => ("", "SerialTabSavingStyle")
+    };
+
     private MainWindow AddPage(SerialTabSettings tab)
     {
         var view = new MainWindow(this, _group, tab);
@@ -124,10 +155,12 @@ internal sealed partial class SerialTabWindow : Window
         var dot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
         var alias = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
         var port = new TextBlock();
-        var badge = new TextBlock { Style = (Style)Application.Current.Resources["SerialTabActivityStyle"], VerticalAlignment = VerticalAlignment.Center };
-        // Only the optional alias may be ellipsized. Keep the port and REC visible.
+        var logging = new TextBlock { Name = "TabLogStatus" };
+        var saveIcon = new FontIcon { Glyph = "\uE74E", FontSize = 12, Margin = new Thickness(5, 0, 0, 0) };
+        var events = new TextBlock { Name = "TabUnreadEvents", Style = (Style)Application.Current.Resources["SerialTabUnreadStyle"] };
+        // Only the optional alias may be ellipsized. Keep the port and status visible.
         var header = new Grid { MaxWidth = 190 };
-        foreach (var element in new FrameworkElement[] { dot, alias, port, badge })
+        foreach (var element in new FrameworkElement[] { dot, alias, port, logging, saveIcon, events })
         {
             Grid.SetColumn(element, header.ColumnDefinitions.Count);
             header.ColumnDefinitions.Add(new ColumnDefinition
@@ -138,31 +171,56 @@ internal sealed partial class SerialTabWindow : Window
         }
         item.Header = header;
         long seen = 0;
+        string? previousTitle = null;
+        string? previousStyle = null;
+        string? previousStatus = null;
         void Update()
         {
             var total = vm.TabEventTotal;
             if (_active == view || total < seen) seen = total;
             var style = vm.IsAutoReconnectRunning || vm.IsBusy ? "SerialTabWaitingStyle" :
                 vm.IsConnected ? "SerialTabConnectedStyle" : vm.PortFaulted ? "SerialTabFaultStyle" : "SerialTabIdleStyle";
-            dot.Style = (Style)Application.Current.Resources[style];
-            alias.Text = string.IsNullOrEmpty(vm.TabPort) ? vm.TabLabel : vm.SerialTab!.Alias;
-            port.Text = string.IsNullOrEmpty(alias.Text) || string.IsNullOrEmpty(vm.TabPort)
-                ? vm.TabPort : " · " + vm.TabPort;
+            if (previousStyle != style)
+            {
+                previousStyle = style;
+                dot.Style = (Style)Application.Current.Resources[style];
+            }
+            var status = vm.FileLoggingStatus;
+            if (previousStatus != status)
+            {
+                previousStatus = status;
+                var indicator = LogIndicator(status);
+                logging.Text = indicator.Label;
+                logging.Style = (Style)Application.Current.Resources[indicator.Style];
+            }
+            var compactSave = status == "ON" && header.MaxWidth < 150;
+            saveIcon.Visibility = compactSave ? Visibility.Visible : Visibility.Collapsed;
+            logging.Visibility = compactSave || logging.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            var label = vm.TabLabel;
+            var windowTitle = $"{label} - Serial Monitor";
+            if (_active == view && Title != windowTitle) Title = windowTitle;
             var unread = total - seen;
-            var count = unread > 999 ? "999+" : unread > 0 ? unread.ToString() : "";
-            badge.Text = (vm.FileLoggingEnabled ? "  REC" : "") + (count.Length > 0 ? "  " + count : "");
-            var title = $"{vm.TabLabel} · {vm.ConnectionStateText}" + (vm.FileLoggingEnabled ? " · REC" : "") +
+            var title = $"{label} · {vm.ConnectionStateText}" + (logging.Text.Length > 0 ? " · " + logging.Text : "") +
                 (unread > 0 ? UiText.Format("UnreadTabEvents", " · {0:N0} new events", unread) : "");
+            if (title == previousTitle) return;
+            previousTitle = title;
+            var aliasText = vm.SerialTab!.Alias;
+            alias.Text = string.IsNullOrEmpty(vm.TabPort) ? label :
+                string.IsNullOrEmpty(aliasText) ? "" : aliasText + " ·";
+            port.Text = vm.TabPort;
+            port.Margin = new Thickness(alias.Text.Length > 0 && port.Text.Length > 0 ? 4 : 0, 0, 0, 0);
+            events.Text = unread > 999 ? "999+" : unread > 0 ? $"+{unread}" : "";
+            events.Visibility = unread > 0 ? Visibility.Visible : Visibility.Collapsed;
             AppToolTipService.SetToolTip(item, title);
             AutomationProperties.SetName(item, title);
-            if (_active == view) Title = $"{vm.TabLabel} - Serial Monitor";
         }
         view.RefreshHeader = Update;
         vm.PropertyChanged += HeaderChanged;
         void HeaderChanged(object? sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName is nameof(vm.SelectedActualPortName) or nameof(vm.ConnectionStateText)
-                or nameof(vm.IsConnected) or nameof(vm.FileLoggingEnabled) or nameof(vm.IsAutoReconnectRunning)
+                or nameof(vm.IsConnected) or nameof(vm.FileLoggingMainStatusText) or nameof(vm.IsAutoReconnectRunning)
+                or nameof(vm.OpeningSerialPort)
                 or nameof(vm.IsBusy) or nameof(vm.TabEventTotal)) Update();
         }
         Update();
@@ -205,6 +263,7 @@ internal sealed partial class SerialTabWindow : Window
         view.SetTabVisibility(false);
         _pages.Children.Add(view);
         _strip.TabItems.Add(item);
+        SizeHeaders();
         return view;
     }
 
@@ -374,6 +433,7 @@ internal sealed partial class SerialTabWindow : Window
             item.ContextFlyout = null;
             _pages.Children.Remove(view);
             _items.Remove(view);
+            SizeHeaders();
             if (wasActive)
             {
                 _active = null;

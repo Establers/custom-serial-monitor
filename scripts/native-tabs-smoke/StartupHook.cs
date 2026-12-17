@@ -293,6 +293,72 @@ public static partial class StartupHook
             Get(Get(model, "Commands"), "CurrentCommandText").ToString() == "my draft", "Panel preserves selection and unsent command");
     }
 
+    private static string LogIndicator(object host, object page)
+    {
+        var item = ((IDictionary)Field(host, "_items"))[page]!;
+        return (string)Get(Named(Get(item, "Header"), "TabLogStatus"), "Text");
+    }
+
+    private static async Task CheckLiveTabRestoreAsync(object host, object first, object second)
+    {
+        // The inactive page may still owe its initial WebView snapshot.
+        Call(host, "Select", second);
+        var peer = Field(second, "_viewModel");
+        await Until(() => (bool)Field(second, "_isXtermReady") && !(bool)Get(peer, "XtermNeedsFullRerenderAfterRestore") &&
+            !(bool)Field(second, "_fullXtermRerenderRunning"), "Peer has an initial snapshot");
+        Call(host, "Select", first);
+        var pages = new[] { first, second };
+        foreach (var page in pages)
+        {
+            var model = Field(page, "_viewModel");
+            Check((string)Get(model, "SelectedActualPortName") == "MOCK", "Stress only simulated ports");
+            Set(model, "SelectedMockStressLinesPerSecond", 3000);
+            Set(model, "SelectedMockStressBurstSize", 150);
+            await InvokeAsync(model, "StartMockStressAsync");
+        }
+
+        // Cross the restore overlay threshold while the other tab keeps writing.
+        await Until(() => (int)Get(Field(second, "_viewModel"), "SuspendedXtermPendingLineCount") > 4500,
+            "Buffered enough hidden lines for a multi-batch restore");
+        for (var i = 0; i < 12; i++)
+        {
+            Call(host, "Cycle", false);
+            await Task.Delay(120);
+        }
+        foreach (var page in pages) await InvokeAsync(Field(page, "_viewModel"), "StopMockStressAsync");
+
+        // A successful host counter alone cannot detect gaps inside xterm's buffer.
+        foreach (var page in pages)
+        {
+            Call(host, "Select", page);
+            var model = Field(page, "_viewModel");
+            var generated = (long)Get(model, "MockGeneratedLineCount");
+            var web = Get(Field(page, "XtermLogWebView"), "CoreWebView2");
+            var result = "";
+            for (var retry = 0; retry < 60; retry++)
+            {
+                await Task.Delay(100);
+                result = await ((Windows.Foundation.IAsyncOperation<string>)Call(web, "ExecuteScriptAsync", """
+                    (() => {
+                        const lines = terminal.buffer.active;
+                        let count = 0;
+                        for (let i = 0; i < lines.length; i++) {
+                            const match = lines.getLine(i).translateToString(true).match(/\b(\d{6,}) (?:INFO|WARN|FAULT|ERROR) /);
+                            if (match && Number(match[1]) !== ++count) return [count, Number(match[1])];
+                        }
+                        return count;
+                    })()
+                    """)!).AsTask();
+                if (long.TryParse(result, out var displayed) && displayed == generated) break;
+            }
+            Check(generated > 4500 && long.TryParse(result, out var count) && count == generated,
+                $"Terminal displays all {generated} MOCK lines in order, result {result}");
+            Check((long)Get(model, "XtermAppendErrorCount") == 0 &&
+                (long)Get(model, "MockMissingSequenceCount") == 0, "No startup or tab-switch append errors");
+        }
+        Call(host, "Select", first);
+    }
+
     private static async Task Capture(string name)
     {
         if (Environment.GetEnvironmentVariable("SERIAL_TABS_CAPTURE") != name) return;
@@ -321,12 +387,23 @@ public static partial class StartupHook
             Directory.CreateDirectory(log);
             await InvokeAsync(a, "SetLogSaveDirectoryFromPickerAsync", log);
             Check((string)Get(a, "LogSaveDirectory") == log, "Isolated file destination");
+            await InvokeAsync(a, "ToggleFileLoggingAsync");
+            var pending = LogIndicator(host, window);
+            Check(pending.Length > 0 && (string)Get(a, "FileLoggingStatus") == "WAITING", "Armed before connecting");
             await ConnectMock(a);
             Call(Get(a, "Commands"), "AddToHistory", "first only", null);
             Set(Get(a, "Commands"), "CurrentCommandText", "my draft");
             Check((bool)Call(a, "AddCommandSequence", Sequence(a, "PING"))!, "Add shared sequence");
-            await InvokeAsync(a, "ToggleFileLoggingAsync");
             await Until(() => (bool)Get(a, "FileLoggingActive"), "File recording");
+            var saving = LogIndicator(host, window);
+            Check(saving.Length > 0 && saving != pending, "Saving indicator replaces waiting");
+            Set(a, "FileLoggingWhileViewPaused", false);
+            await InvokeAsync(a, "ToggleLogRenderingPauseAsync");
+            var paused = LogIndicator(host, window);
+            Check(paused.Length > 0 && paused != pending && paused != saving, "File pause is distinct from saving");
+            Set(a, "FileLoggingWhileViewPaused", true);
+            Check(LogIndicator(host, window) == saving, "Pausing only the view still shows saving");
+            await InvokeAsync(a, "ToggleLogRenderingPauseAsync");
             Call(Get(a, "RunCommandSequenceCommand"), "Execute", new object?[] { null });
             await Until(() => (bool)Get(a, "IsSequenceRunning"), "Running before clone");
             Call(host, "AddNew");
@@ -366,6 +443,8 @@ public static partial class StartupHook
                 "New connection uses chosen settings");
             var serial = Field(idle, "_serialService");
             Check(HasFormat(Get(serial, "AppliedConfiguration"), true), "First connection already uses the requested UART format");
+            await Until(() => (bool)Field(third, "_isXtermReady"), "New tab terminal ready");
+            Check((long)Get(idle, "XtermAppendErrorCount") == 0, "Immediate connection avoids premature append errors");
             var connection = (int)Get(idle, "ConnectionRevision");
             var serialOptions = InvokeAsync(third, "ShowTabSettingsAsync");
             await Task.Delay(480);
@@ -390,6 +469,7 @@ public static partial class StartupHook
             Check((long)Get(Get(a, "Log"), "RetainedMemoryByteLimit") == 256L * 1024 * 1024 / 3, "One screen log budget");
             var prior = (long)Get(Get(b, "Log"), "DisplayedLineCount");
             await Until(() => (long)Get(Get(b, "Log"), "DisplayedLineCount") > prior, "Hidden tab keeps receiving");
+            await CheckLiveTabRestoreAsync(host, window, second);
             var rules = (IList)Get(a, "LogRules");
             var peerRule = ((IList)Get(b, "LogRules"))[0]!;
             var switches = new[] { "Enabled", "UseForEvent", "UseForHighlight", "UseAsViewFilter", "CaseSensitive" };

@@ -92,7 +92,7 @@ public sealed partial class MainWindow : UserControl
     private bool _isVisualAppendSuspendedForMinimize;
     private bool _xtermNeedsFullRerenderAfterRestore;
     private bool _restoreRerenderQueued;
-    private bool _restoreDeltaCatchUpQueued;
+    private string? _pendingDeltaCatchUpReason;
     private int _restoreRerenderRetryCount;
     private string _pendingXtermFullRerenderReason = "full re-render";
     private long _xtermSyncedThroughDisplayedLineCount;
@@ -909,10 +909,14 @@ public sealed partial class MainWindow : UserControl
     private void RouteLiveXtermBatch(LogTextBatch batch)
     {
         if (_viewModel.IsTerminalDirectInputEnabled || _displayedDirectInputSessionId != 0) return;
+        if (IsClosingOrClosed) return;
+        // A new WebView cannot acknowledge writes yet. Keep its first lines in
+        // the same bounded queue as a background tab until navigation completes.
+
         var route = XtermAppendRoutingPolicy.GetRoute(
             batch.EndDisplayedLineCount,
             Interlocked.Read(ref _xtermSyncedThroughDisplayedLineCount),
-            IsXtermVisualAppendSuspended(),
+            !_isXtermReady || IsXtermVisualAppendSuspended() || _pendingDeltaCatchUpReason is not null,
             XtermRecoveryPolicy.WouldOverflow(
                 Interlocked.Read(ref _pendingLiveXtermCharacters), batch.AppendedText.Length,
                 Volatile.Read(ref _pendingLiveXtermLines), batch.LineCount, _viewModel.MaxVisibleLogLines),
@@ -1025,6 +1029,10 @@ public sealed partial class MainWindow : UserControl
             if (restartPump)
             {
                 _ = RunLiveXtermAppendPumpAsync();
+            }
+            else if (_pendingDeltaCatchUpReason is not null)
+            {
+                _ = RestoreQueuedXtermDeltaAsync();
             }
         }
     }
@@ -1382,6 +1390,7 @@ public sealed partial class MainWindow : UserControl
 
     private void MarkXtermClearNeededAfterRestore()
     {
+        Interlocked.Increment(ref _xtermRenderGeneration);
         lock (_suspendedXtermBatchGate)
         {
             _suspendedXtermBatches.Clear();
@@ -1399,7 +1408,7 @@ public sealed partial class MainWindow : UserControl
 
     private void EnqueueSuspendedXtermBatch(LogTextBatch batch)
     {
-        if (batch.LineCount <= 0 || string.IsNullOrEmpty(batch.AppendedText))
+        if (!batch.IsPrefixTrimOnly && (batch.LineCount <= 0 || string.IsNullOrEmpty(batch.AppendedText)))
         {
             return;
         }
@@ -1419,7 +1428,9 @@ public sealed partial class MainWindow : UserControl
         {
             var nextLineCount = (long)_suspendedXtermLineCount + batch.LineCount;
             var nextCharacterCount = _suspendedXtermCharacterCount + batch.AppendedText.Length;
-            if (nextLineCount > _viewModel.MaxVisibleLogLines ||
+            // Prefix-only trims have no text or line cost. Bound their count too.
+            if (_suspendedXtermBatches.Count >= _viewModel.MaxVisibleLogLines ||
+                nextLineCount > _viewModel.MaxVisibleLogLines ||
                 nextCharacterCount > XtermSuspendedBatchMaxChars)
             {
                 _suspendedXtermBatches.Clear();
@@ -1479,7 +1490,9 @@ public sealed partial class MainWindow : UserControl
             // restore time scale with batch count instead of log size. Reuse the live
             // append bounds so restore needs only a handful of acknowledged writes.
             var batches = XtermLogTextBatchCoalescer.Coalesce(
-                _suspendedXtermBatches,
+                // A live batch awaiting the append gate when the tab hid can
+                // reach this queue after a newer batch routed directly here.
+                _suspendedXtermBatches.OrderBy(batch => batch.EndDisplayedLineCount),
                 XtermLiveAppendMaxLines,
                 XtermLiveAppendMaxChars);
             _suspendedXtermBatches.Clear();
@@ -1528,23 +1541,41 @@ public sealed partial class MainWindow : UserControl
 
     private void QueueXtermDeltaCatchUpAfterRestore(string reason)
     {
-        if (_restoreDeltaCatchUpQueued || IsClosingOrClosed || !HasSuspendedXtermWork())
+        if (_pendingDeltaCatchUpReason is not null || IsClosingOrClosed || !HasSuspendedXtermWork())
         {
             return;
         }
 
-        if (!_isXtermReady)
-        {
-            MarkXtermFullRerenderNeeded("xterm not ready during restore delta catch-up");
-            return;
-        }
+        if (!_isXtermReady) return;
 
-        _restoreDeltaCatchUpQueued = true;
-        DispatcherQueue.TryEnqueue(async () =>
+        // Let older live writes finish first. New arrivals join the bounded
+        // suspended queue until the restore owns the append gate.
+        _pendingDeltaCatchUpReason = reason;
+        if (!_xtermLiveAppendPumpRunning)
+            _ = RestoreQueuedXtermDeltaAsync();
+    }
+
+    private async Task RestoreQueuedXtermDeltaAsync()
+    {
+        await Task.Yield();
+        await _xtermAppendGate.WaitAsync();
+        try
         {
-            _restoreDeltaCatchUpQueued = false;
+            if (_pendingDeltaCatchUpReason is not { } reason) return;
+            _pendingDeltaCatchUpReason = null;
+            // Even the first await (painting the overlay) must be ordered
+            // before newer writes can advance the rendered sequence.
             await AppendSuspendedXtermDeltaAfterRestoreAsync(reason);
-        });
+        }
+        catch (Exception ex)
+        {
+            _viewModel.RecordXtermAppendError($"restore delta append failed: {ex.Message}");
+            MarkXtermFullRerenderNeeded("restore delta append failed");
+        }
+        finally
+        {
+            _xtermAppendGate.Release();
+        }
     }
 
     private static bool ShouldShowLogRestoreOverlay(bool isFullRender, int lineCount)
@@ -1726,7 +1757,10 @@ public sealed partial class MainWindow : UserControl
             return;
         }
 
-        var showRestoreOverlay = ShouldShowLogRestoreOverlay(isFullRender: false, drained.LineCount);
+        // A brief switch usually needs only one or two acknowledged writes.
+        // Avoid flashing an overlay and delaying those writes for a paint cycle.
+        var showRestoreOverlay = drained.Batches.Length > 2 &&
+            ShouldShowLogRestoreOverlay(isFullRender: false, drained.LineCount);
         if (showRestoreOverlay)
         {
             await ShowLogRestoreOverlayAsync(
@@ -1743,7 +1777,6 @@ public sealed partial class MainWindow : UserControl
             _xtermSyncedThroughDisplayedLineCount,
             Math.Max(0, _viewModel.Log.DisplayedLineCount - _xtermSyncedThroughDisplayedLineCount));
 
-        await _xtermAppendGate.WaitAsync();
         try
         {
             if (restoreXtermGeneration != Interlocked.Read(ref _xtermRenderGeneration))
@@ -1759,19 +1792,20 @@ public sealed partial class MainWindow : UserControl
 
             if (!await WaitForXtermAppendQueueIdleAsync(TimeSpan.FromSeconds(5)))
             {
-                RequeueSuspendedXtermBatches(drained.Batches, drained.ClearRequested);
-                MarkXtermFullRerenderNeeded("restore delta append queue did not become idle");
+                if (restoreXtermGeneration != Interlocked.Read(ref _xtermRenderGeneration) || IsClosingOrClosed) return;
+                if (IsXtermVisualAppendSuspended())
+                    RequeueSuspendedXtermBatches(drained.Batches, drained.ClearRequested);
+                else
+                    MarkXtermFullRerenderNeeded("restore delta append queue did not become idle");
                 return;
             }
             await SyncXtermScrollbackSizeAsync();
 
+            if (restoreXtermGeneration != Interlocked.Read(ref _xtermRenderGeneration)) return;
             if (drained.ClearRequested)
             {
-                Interlocked.Increment(ref _xtermRenderGeneration);
+                // The clear boundary was captured when the tab was hidden.
                 await ExecuteXtermScriptAsync("window.serialMonitorClear && window.serialMonitorClear();");
-                _xtermSyncedThroughDisplayedLineCount = drained.Batches.Length == 0
-                    ? _viewModel.Log.DisplayedLineCount
-                    : 0;
             }
 
             foreach (var batch in drained.Batches)
@@ -1822,7 +1856,11 @@ public sealed partial class MainWindow : UserControl
 
             if (!await WaitForXtermAppendQueueIdleAsync(TimeSpan.FromSeconds(30)))
             {
-                MarkXtermFullRerenderNeeded("restore delta append completion timed out");
+                // Every batch above has been acknowledged. Switching away
+                // cancels the idle check, it does not invalidate those writes.
+                if (!IsXtermVisualAppendSuspended() && !IsClosingOrClosed &&
+                    restoreXtermGeneration == Interlocked.Read(ref _xtermRenderGeneration))
+                    MarkXtermFullRerenderNeeded("restore delta append completion timed out");
                 return;
             }
 
@@ -1843,20 +1881,12 @@ public sealed partial class MainWindow : UserControl
                 DateTimeOffset.Now - restoreStartedAt,
                 "delta append");
         }
-        catch (Exception ex)
-        {
-            RequeueSuspendedXtermBatches(drained.Batches, drained.ClearRequested);
-            _viewModel.RecordXtermAppendError($"restore delta append failed: {ex.Message}");
-            MarkXtermFullRerenderNeeded("restore delta append failed");
-        }
         finally
         {
             if (showRestoreOverlay)
             {
                 await HideLogRestoreOverlayAsync();
             }
-
-            _xtermAppendGate.Release();
         }
     }
 
@@ -1891,7 +1921,8 @@ public sealed partial class MainWindow : UserControl
                 _suspendedXtermCharacterCount += batch.AppendedText.Length;
             }
 
-            if (_suspendedXtermLineCount > _viewModel.MaxVisibleLogLines ||
+            if (_suspendedXtermBatches.Count > _viewModel.MaxVisibleLogLines ||
+                _suspendedXtermLineCount > _viewModel.MaxVisibleLogLines ||
                 _suspendedXtermCharacterCount > XtermSuspendedBatchMaxChars)
             {
                 _suspendedXtermBatches.Clear();
@@ -1928,6 +1959,8 @@ public sealed partial class MainWindow : UserControl
         var normalizedReason = NormalizeFullXtermRerenderReason(reason);
         if (!_isXtermReady)
         {
+            if (HasSuspendedXtermWork() || _viewModel.Log.CurrentVisibleLineCount > 0)
+                MarkXtermFullRerenderNeeded(normalizedReason);
             _viewModel.RecordFullXtermRerenderCanceled(
                 normalizedReason,
                 "xterm is not ready");
@@ -2194,7 +2227,13 @@ public sealed partial class MainWindow : UserControl
             return;
         }
 
+        // Only the first, empty browser can consume startup deltas. Reloads,
+        // pre-existing history and changed filters still need a fresh snapshot.
+        var initialDelta = !_isXtermReady && !_xtermNeedsFullRerenderAfterRestore &&
+            (HasSuspendedXtermWork() || _viewModel.Log.CurrentVisibleLineCount == 0);
         _isXtermReady = true;
+        if (initialDelta && !IsXtermVisualAppendSuspended())
+            QueueXtermDeltaCatchUpAfterRestore("xterm ready");
         _xtermBackground.Reset();
         _viewModel.SetXtermReady(true);
         UpdateLogNavigationActivity();
@@ -2207,6 +2246,7 @@ public sealed partial class MainWindow : UserControl
         await SyncXtermCommandShortcutsAsync();
         await SyncXtermDirectInputAsync();
         QueueXtermFit();
+        if (initialDelta) return;
         if (_xtermNeedsFullRerenderAfterRestore)
         {
             QueueXtermFullRerenderAfterRestore("xterm ready");
@@ -3046,6 +3086,12 @@ public sealed partial class MainWindow : UserControl
             var snapshot = _viewModel.Log.CaptureXtermSnapshot();
             var currentVisibleLineCount = _viewModel.Log.CurrentVisibleLineCount;
             var displayedLineCount = _viewModel.Log.DisplayedLineCount;
+            // Only discard work covered by this snapshot. The tab can be hidden
+            // again while WebView2 parses it, queuing newer deltas or a rebuild.
+            ClearSuspendedXtermBatches();
+            _xtermNeedsFullRerenderAfterRestore = false;
+            _pendingXtermFullRerenderReason = "full re-render";
+            _viewModel.SetXtermNeedsFullRerenderAfterRestore(false);
             // The bulk-replace bridge does not scroll between transport chunks.
             suppressedIntermediateAutoScrollCount = 0;
 
@@ -3089,6 +3135,8 @@ public sealed partial class MainWindow : UserControl
 
             if (!await WaitForXtermAppendQueueIdleAsync(TimeSpan.FromSeconds(30)))
             {
+                if (!IsClosingOrClosed && xtermRenderGeneration == Interlocked.Read(ref _xtermRenderGeneration))
+                    MarkXtermFullRerenderNeeded("xterm full re-render completion interrupted");
                 _viewModel.RecordFullXtermRerenderEndedAfterError(
                     "timeout",
                     "xterm full re-render completion timed out",
@@ -3108,9 +3156,9 @@ public sealed partial class MainWindow : UserControl
             }
 
             _xtermSyncedThroughDisplayedLineCount = displayedLineCount;
-            ClearSuspendedXtermBatches();
             CompleteLiveXtermBatchesCoveredBySnapshot(displayedLineCount);
-            _viewModel.RecordRenderedSequenceState(displayedLineCount, pendingDeltaLineCount: 0);
+            _viewModel.RecordRenderedSequenceState(displayedLineCount,
+                Math.Max(0, _viewModel.Log.DisplayedLineCount - displayedLineCount));
 
             if (shouldScrollToBottomAfterRender)
             {
@@ -3135,12 +3183,7 @@ public sealed partial class MainWindow : UserControl
                 clearCount,
                 visibilityToggleCount);
 
-            // Every successful snapshot resolves a pending restore, regardless
-            // of which recovery path requested it.
-            _xtermNeedsFullRerenderAfterRestore = false;
-            _pendingXtermFullRerenderReason = "full re-render";
             _restoreRerenderRetryCount = 0;
-            _viewModel.SetXtermNeedsFullRerenderAfterRestore(false);
             if (isRestoreRender)
             {
                 _viewModel.RecordRestoreRenderCompleted(

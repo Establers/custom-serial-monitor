@@ -27,7 +27,7 @@ try {
     if (!(Test-Path -LiteralPath $result)) { throw "Missing report (exit $($process.ExitCode)): $result" }
     $report = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
     if ($report.error) { throw $report.error }
-    $minimum = if ($ProfileChecks) { 20 } else { 113 }
+    $minimum = if ($ProfileChecks) { 20 } else { 127 }
     if ($process.ExitCode -ne 0 -or $report.checks.Count -lt $minimum) { throw "Incomplete checks: $result" }
     Write-Output "PASS: $($report.checks.Count) native tab checks. Report: $result"
 } finally {
