@@ -4,6 +4,7 @@ namespace SerialMonitor.WinUI.Services;
 
 public sealed class WindowsTrayNotifier : IDisposable
 {
+    internal const uint CallbackMessage = 0x8000 + 487;
     private const uint NimAdd = 0x00000000;
     private const uint NimModify = 0x00000001;
     private const uint NimDelete = 0x00000002;
@@ -18,7 +19,8 @@ public sealed class WindowsTrayNotifier : IDisposable
     private const uint ImageIcon = 1;
     private const uint LrLoadFromFile = 0x00000010;
     private const uint LrDefaultSize = 0x00000040;
-    private const uint IconId = 1;
+    private static int _nextIcon;
+    internal uint IconId { get; } = (uint)Interlocked.Increment(ref _nextIcon);
     private static readonly string AppIconPath =
         Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon", "SerialMonitor.ico");
 
@@ -39,7 +41,8 @@ public sealed class WindowsTrayNotifier : IDisposable
             RemoveIcon();
             _windowHandle = windowHandle;
             var addData = CreateData(windowHandle);
-            addData.uFlags = NifIcon | NifTip;
+            addData.uFlags = NifIcon | NifTip | 1; // NIF_MESSAGE
+            addData.uCallbackMessage = CallbackMessage;
             addData.hIcon = GetAppIcon();
             addData.szTip = "Serial Monitor";
             if (!Shell_NotifyIcon(NimAdd, ref addData))
@@ -98,7 +101,7 @@ public sealed class WindowsTrayNotifier : IDisposable
         _windowHandle = IntPtr.Zero;
     }
 
-    private static NotifyIconData CreateData(IntPtr windowHandle)
+    private NotifyIconData CreateData(IntPtr windowHandle)
     {
         return new NotifyIconData
         {

@@ -1227,12 +1227,20 @@
       return true;
     }
 
-    function postInspectorTabShortcut(event) {
+    function postSerialTabShortcut(event) {
+      const action = window.serialMonitorShortcuts.matches('NewSerialTab', event) ? 'new' :
+        window.serialMonitorShortcuts.matches('ReopenSerialTab', event) ? 'reopen' : null;
+      if (action) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (!event.repeat) window.chrome?.webview?.postMessage({ type: 'serialTab', action });
+        return true;
+      }
       const previous = window.serialMonitorShortcuts.matches('PreviousTab', event);
       if (!previous && !window.serialMonitorShortcuts.matches('NextTab', event)) return false;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (!event.repeat) window.chrome?.webview?.postMessage({ type: 'inspectorTab', previous });
+      if (!event.repeat) window.chrome?.webview?.postMessage({ type: 'serialTab', previous });
       return true;
     }
 
@@ -2502,7 +2510,7 @@
         return true;
       }
 
-      if (postInspectorTabShortcut(event) || postNavigationShortcut(event)) return false;
+      if (postSerialTabShortcut(event) || postNavigationShortcut(event)) return false;
 
       const isCopyShortcut = window.serialMonitorShortcuts.matches('Copy', event);
       if (isCopyShortcut) {
@@ -2538,7 +2546,7 @@
     });
 
     document.addEventListener('keydown', event => {
-      if (postInspectorTabShortcut(event) || postNavigationShortcut(event)) return;
+      if (postSerialTabShortcut(event) || postNavigationShortcut(event)) return;
       if (postAutoScrollToggleShortcut(event, 'xterm-keydown')) {
         return;
       }

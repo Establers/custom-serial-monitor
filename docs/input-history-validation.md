@@ -1,4 +1,12 @@
-# TX and search recall history by COM port
+# TX and search recall history
+
+Each [serial tab](serial-tabs.md) keeps up to 100 commands, 50 searches and the last search text under its own ID. Changing the port in that tab keeps the history. Switching tabs preserves the unsent text in the original tab. New and duplicated tabs start with empty histories. Reopening a closed tab restores its history without sending anything.
+
+`SerialTabTests` covers duplicate names, migration backup, independent recall and concurrent saves. The native tab check in `scripts/test_tabs_native.ps1` verifies actual MOCK transmissions, port changes, drafts, reopen and shutdown snapshots.
+
+## Previous per-port format and compatibility tests
+
+The following describes the older profile format and the single-session code path still used in the migration tests.
 
 Both histories use the actual COM identifier, with case/whitespace/numeric aliases
 normalized (`com007` and `COM7` share history). A new port has empty TX/search recall

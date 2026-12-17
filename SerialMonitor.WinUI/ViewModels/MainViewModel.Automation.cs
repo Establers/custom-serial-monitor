@@ -44,7 +44,7 @@ public sealed partial class MainViewModel
         }, () => IsAutomationBusy);
         try
         {
-            var instanceId = RuntimeInstanceStorage.Current.InstanceId;
+            var instanceId = PluginControl.InstanceId;
             _captures = new RxCaptureService(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "SerialMonitor", "automation", "captures", instanceId));
             _serialService.CaptureBytesReceived += OnCaptureBytes;

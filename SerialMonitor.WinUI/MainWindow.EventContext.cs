@@ -25,7 +25,7 @@ public sealed partial class MainWindow
         var refresh = new Button { Content = UiText.Get("EventContextRefresh", "Refresh") };
         refresh.Click += async (_, _) => await _viewModel.RefreshCurrentEventContextAsync();
         save.Click += async (_, _) => await _viewModel.ExportSelectedEventContextAsync(name => LogExportFilePicker.PickAsync(
-            WinRT.Interop.WindowNative.GetWindowHandle(this), name, UiText.Get("EventContextExport", "Export full context"),
+            WinRT.Interop.WindowNative.GetWindowHandle(_host), name, UiText.Get("EventContextExport", "Export full context"),
             "Serial log", UiText.Get("LogHistoryExportAction", "Export")));
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         actions.Children.Add(previous); actions.Children.Add(next); actions.Children.Add(refresh); actions.Children.Add(copy); actions.Children.Add(save);

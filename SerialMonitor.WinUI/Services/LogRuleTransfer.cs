@@ -18,7 +18,7 @@ internal static class LogRuleTransfer
 
     internal static string Encode(IEnumerable<LogRule> rules, CancellationToken cancellationToken = default)
     {
-        var snapshot = rules.Take(MaxRules + 1).Select(r => r.Clone()).ToArray();
+        var snapshot = rules.Take(MaxRules + 1).Select(TransferCopy).ToArray();
         Validate(snapshot, cancellationToken);
         var text = Prefix + Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(snapshot, Options));
         if (text.Length > MaxTextLength) throw new FormatException("Rule text is too large. Export fewer rules.");
@@ -84,10 +84,19 @@ internal static class LogRuleTransfer
             }
             if (!keys.Add(Key(rule))) { duplicates++; continue; }
             if (!string.IsNullOrWhiteSpace(rule.TriggerSequenceName)) disabledTriggers++;
+            rule.TabRuleId = Guid.NewGuid();
             added.Add(rule);
         }
         return (added, duplicates, disabledTriggers);
     }
 
-    private static string Key(LogRule rule) => JsonSerializer.Serialize(rule, Options);
+    // A local tab selection key is not part of the portable SMRULES:1 format.
+    private static LogRule TransferCopy(LogRule rule)
+    {
+        var copy = rule.Clone();
+        copy.TabRuleId = Guid.Empty;
+        return copy;
+    }
+
+    private static string Key(LogRule rule) => JsonSerializer.Serialize(TransferCopy(rule), Options);
 }

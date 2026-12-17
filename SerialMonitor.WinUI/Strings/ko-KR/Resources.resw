@@ -799,11 +799,11 @@
   <data name="HelpKeyCommandSubmit" xml:space="preserve"><value>TX 명령 또는 명령 기록에서 선택한 항목 전송</value></data>
   <data name="HelpKeyHistoryPrevious" xml:space="preserve"><value>TX·로그 검색창에서 이전 / 다음 기록 불러오기</value></data>
   <data name="HelpKeyConsoleEnter" xml:space="preserve"><value>콘솔 입력에서 설정한 줄 끝 / 삭제 문자 전송</value></data>
-  <data name="HelpKeyNextTab" xml:space="preserve"><value>다음 탭으로 이동</value></data>
-  <data name="HelpKeyPreviousTab" xml:space="preserve"><value>이전 탭으로 이동</value></data>
+  <data name="HelpKeyNextTab" xml:space="preserve"><value>다음 포트 탭으로 이동</value></data>
+  <data name="HelpKeyPreviousTab" xml:space="preserve"><value>이전 포트 탭으로 이동</value></data>
   <data name="HelpKeyTextNavigation" xml:space="preserve"><value>Protocol 패킷 목록에서 탐색하면 자동 스크롤이 꺼집니다.</value></data>
   <data name="HelpKeyApply" xml:space="preserve"><value>HEX 타임아웃 또는 Protocol 필터 입력값 적용</value></data>
-  <data name="HelpKeyEditorConfirm" xml:space="preserve"><value>포트 이름 적용 / 취소. 패널 손잡이에서 위치 메뉴 열기 / 드래그 취소</value></data>
+  <data name="HelpKeyEditorConfirm" xml:space="preserve"><value>탭 이름 적용 / 취소. 패널 손잡이에서 위치 메뉴 열기 / 드래그 취소</value></data>
   <data name="HelpKeyCustomTitle" xml:space="preserve"><value>사용자 지정</value></data>
   <data name="HelpKeyCustomBody" xml:space="preserve"><value>빠른 명령에 단일 키, Ctrl+숫자, Alt+문자·숫자 중 빈 키를 지정하세요. Esc로 지정 취소.</value></data>
   <data name="HelpQuestionsTitle" xml:space="preserve"><value>자주 묻는 질문 및 문제 해결</value></data>
@@ -2179,4 +2179,6 @@
   <data name="SequenceActivityReconnect" xml:space="preserve"><value>재연결 대기</value></data>
   <data name="SequenceActivityDone" xml:space="preserve"><value>완료</value></data>
   <data name="SequenceActivityResultError" xml:space="preserve"><value>결과 기록 실패</value></data>
+  <data name="HelpKeyNewSerialTab" xml:space="preserve"><value>새 포트 탭 열기</value></data>
+  <data name="HelpKeyReopenSerialTab" xml:space="preserve"><value>닫은 포트 탭 다시 열기</value></data>
 </root>

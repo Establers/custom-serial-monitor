@@ -1,14 +1,9 @@
-<Window
+<UserControl
     x:Class="SerialMonitor.WinUI.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:infra="using:SerialMonitor.WinUI.Infrastructure"
-    xmlns:views="using:SerialMonitor.WinUI.Views"
-    Title="Serial Monitor">
-
-    <Window.SystemBackdrop>
-        <MicaBackdrop Kind="BaseAlt" />
-    </Window.SystemBackdrop>
+    xmlns:views="using:SerialMonitor.WinUI.Views">
 
     <Grid x:Name="Root"
           Background="{ThemeResource AppBackgroundBrush}"
@@ -884,51 +879,9 @@
                           UseLayoutRounding="False"
                           Glyph="&#xE76C;" />
             </Button>
-            <Button x:Name="PortAliasButton"
-                    Grid.Column="4"
-                    Margin="8,0,0,0"
-                    MinWidth="80"
-                    MaxWidth="160"
-                    IsEnabled="{Binding CanEdit}"
-                    infra:AppToolTipService.ToolTip="{Binding ToolTip}"
-                    AutomationProperties.Name="{Binding ToolTip}">
-                <Button.Content>
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                        <TextBlock Text="{Binding ButtonText}"
-                                   MaxWidth="125"
-                                   TextTrimming="CharacterEllipsis"
-                                   VerticalAlignment="Center" />
-                        <FontIcon Grid.Column="1"
-                                  FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                  FontSize="11" Glyph="&#xE70F;" />
-                    </Grid>
-                </Button.Content>
-                <Button.Flyout>
-                    <Flyout x:Name="PortAliasFlyout"
-                            Placement="BottomEdgeAlignedRight"
-                            Opening="PortAliasFlyout_Opening"
-                            Closed="PortAliasFlyout_Closed"
-                            Opened="PortAliasFlyout_Opened">
-                        <StackPanel x:Name="PortAliasEditor" Width="260" Spacing="8" KeyDown="PortAliasEditor_KeyDown">
-                            <TextBlock Text="{Binding EditingPortText}" FontWeight="SemiBold" />
-                            <TextBox x:Uid="PortAliasInput" x:Name="PortAliasTextBox"
-                                     Text="{Binding DraftAlias, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                     MaxLength="64" IsEnabled="{Binding CanApply}"
-                                     PlaceholderText="e.g. Main board" />
-                            <TextBlock x:Uid="PortAliasHint"
-                                       Text="Remembered for this port. Leave empty to remove the name."
-                                       TextWrapping="Wrap" FontSize="12"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap"
-                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                       Visibility="{Binding ErrorVisibility}" />
-                            <Button x:Uid="PortAliasApply" Content="Apply"
-                                    HorizontalAlignment="Right" IsEnabled="{Binding CanApply}"
-                                    Click="PortAliasApplyButton_Click" />
-                        </StackPanel>
-                    </Flyout>
-                </Button.Flyout>
-            </Button>
+            <Button x:Name="TabItemsButton" Grid.Column="4" Margin="8,0,0,0"
+                    Content="탭 설정" Click="TabItemsButton_Click"
+                    infra:AppToolTipService.ToolTip="이 탭에서 사용할 룰, 명령, 시퀀스 선택" />
             </Grid>
         </Border>
 
@@ -3649,4 +3602,4 @@
                  IsClosable="True"
                  Severity="Warning" />
     </Grid>
-</Window>
+</UserControl>

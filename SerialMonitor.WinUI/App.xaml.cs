@@ -5,7 +5,8 @@ namespace SerialMonitor.WinUI;
 
 public partial class App : Application
 {
-    private Window? _window;
+    private SerialTabWindow? _host;
+    private MainWindow? _window;
 
     public App()
     {
@@ -16,12 +17,13 @@ public partial class App : Application
         InitializeComponent();
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         try
         {
-            _window = new MainWindow();
-            _window.Activate();
+            _host = new SerialTabWindow(view => _window = view);
+            await _host.OpenAsync();
+            _host.Activate();
         }
         catch (Exception ex)
         {

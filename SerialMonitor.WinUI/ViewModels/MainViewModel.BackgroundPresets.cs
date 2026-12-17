@@ -134,7 +134,7 @@ public sealed partial class MainViewModel
             // Replacing a slot can keep the same managed filename.
             if (string.Equals(previousPath, CuteBackgroundImagePath, StringComparison.Ordinal)) InvalidateBackgroundImage();
             RecordSettingsChange("Background preset image", SettingsApplyBehavior.Immediate, $"preset {presetNumber}");
-            await _profileService.SaveAsync(CurrentProfilePath, CreateProfileFromCurrentState(), token);
+            await _profileService.SaveAsync(CurrentProfilePath, ApplicationSnapshot(), token);
             SetStatus(UiText.Format("BackgroundPresetSaved", "Background preset {0} saved. The original image can be deleted.", presetNumber));
         }
         catch (OperationCanceledException) when (_settingsValidationCancellation.IsCancellationRequested) { }

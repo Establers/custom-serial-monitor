@@ -800,11 +800,11 @@
   <data name="HelpKeyCommandSubmit" xml:space="preserve"><value>Send the TX command or the selected Command history entry</value></data>
   <data name="HelpKeyHistoryPrevious" xml:space="preserve"><value>Recall the previous / next entry in TX or log search</value></data>
   <data name="HelpKeyConsoleEnter" xml:space="preserve"><value>In Console input, send the configured line ending / erase character</value></data>
-  <data name="HelpKeyNextTab" xml:space="preserve"><value>Move to the next tab</value></data>
-  <data name="HelpKeyPreviousTab" xml:space="preserve"><value>Move to the previous tab</value></data>
+  <data name="HelpKeyNextTab" xml:space="preserve"><value>Move to the next serial tab</value></data>
+  <data name="HelpKeyPreviousTab" xml:space="preserve"><value>Move to the previous serial tab</value></data>
   <data name="HelpKeyTextNavigation" xml:space="preserve"><value>Navigating the Protocol packet list turns off Follow.</value></data>
   <data name="HelpKeyApply" xml:space="preserve"><value>Apply the HEX timeout or a Protocol filter from its input field</value></data>
-  <data name="HelpKeyEditorConfirm" xml:space="preserve"><value>Apply / cancel a port name. On the panel handle, open the dock menu / cancel dragging.</value></data>
+  <data name="HelpKeyEditorConfirm" xml:space="preserve"><value>Apply / cancel a tab name. On the panel handle, open the dock menu / cancel dragging.</value></data>
   <data name="HelpKeyCustomTitle" xml:space="preserve"><value>Custom</value></data>
   <data name="HelpKeyCustomBody" xml:space="preserve"><value>Assign a free key, Ctrl+digit or Alt+letter/digit to a quick command. Escape cancels recording.</value></data>
   <data name="HelpQuestionsTitle" xml:space="preserve"><value>FAQ and troubleshooting</value></data>
@@ -2180,4 +2180,6 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SequenceActivityReconnect" xml:space="preserve"><value>Waiting for reconnect</value></data>
   <data name="SequenceActivityDone" xml:space="preserve"><value>Completed</value></data>
   <data name="SequenceActivityResultError" xml:space="preserve"><value>Result recording failed</value></data>
+  <data name="HelpKeyNewSerialTab" xml:space="preserve"><value>Open a new serial tab</value></data>
+  <data name="HelpKeyReopenSerialTab" xml:space="preserve"><value>Reopen the last closed serial tab</value></data>
 </root>

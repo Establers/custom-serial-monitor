@@ -22,7 +22,7 @@ using Windows.Storage.Pickers;
 
 namespace SerialMonitor.WinUI;
 
-public sealed partial class MainWindow : Window
+public sealed partial class MainWindow : UserControl
 {
     private static string LineEndingHelpText => UiText.Get(
         "LineEndingHelpText",
@@ -49,8 +49,11 @@ public sealed partial class MainWindow : Window
     private readonly MainViewModel _viewModel;
     private (CommandSequence Sequence, CommandSequenceStep Step, int OriginalIndex)? _sequenceStepDrag;
     private readonly Task _xtermInitializationTask;
-    private CoreWebView2Environment? _xtermEnvironment;
-    private readonly TaskCompletionSource _xtermBrowserExited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly SerialTabWindow _host;
+    private bool _backgroundTab;
+    internal MainViewModel Model => _viewModel;
+    public AppWindow AppWindow => _host.AppWindow;
+    internal bool HasDialog => _dialogGate?.IsActive == true;
     private readonly WindowsTrayNotifier _trayNotifier = new();
     private readonly Microsoft.UI.System.ThemeSettings _themeSettings;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _eventPopupTimer;
@@ -138,15 +141,16 @@ public sealed partial class MainWindow : Window
 
     private readonly SerialMonitor.WinUI.ViewModels.UpdateViewModel _updates = UpdatePreview.CreateViewModel();
 
-    public MainWindow()
+    internal MainWindow(SerialTabWindow host, SerialTabGroup group, SerialTabSettings tab)
     {
+        _host = host;
         InitializeComponent();
         Root.PreviewKeyDown += Root_PreviewSavedCommandKeyDown;
         UpdateAboutPanel.DataContext = _updates;
         UpdateStatusButton.DataContext = _updates;
 #if DEBUG
         if (Environment.GetCommandLineArgs().Any(a => a.StartsWith("--update-preview=", StringComparison.Ordinal)))
-            Title = "Serial Monitor - Update preview";
+            _host.Title = "Serial Monitor - Update preview";
 #endif
         _xtermSearchOperation = new LatestRequestAsyncOperation<XtermSearchRequest>(
             SearchXtermAsync,
@@ -176,12 +180,13 @@ public sealed partial class MainWindow : Window
             new EventDetector { CaptureEventDetails = false },
             new SerialBridgeService(),
             new BridgeLogProcessor(),
-            new ProfileService(),
+            group.Profiles,
             dispatcherQueue);
+        group.Attach(_viewModel, tab);
+        _viewModel.WindowAlias = tab.Alias;
 
         _viewModel.ConfirmProfileResetAsync = ConfirmProfileResetAsync;
         Root.DataContext = _viewModel;
-        InitializePortAliasUi();
         InitializeLogNavigationUi();
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.Log.TextBatchAppended += OnLogTextBatchAppended;
@@ -193,10 +198,8 @@ public sealed partial class MainWindow : Window
         _viewModel.EventNotificationRequested += OnEventNotificationRequested;
         _viewModel.TxSent += OnTxSent;
         _viewModel.ViewPauseDrainRequested += DrainXtermForViewPauseAsync;
-        AppWindow.Closing += OnAppWindowClosing;
         AppWindow.Changed += OnAppWindowChanged;
-        Activated += OnWindowActivated;
-        Closed += OnClosed;
+        _host.Activated += OnWindowActivated;
         Root.ActualThemeChanged += OnRootActualThemeChanged;
         _themeSettings.Changed += OnThemeSettingsChanged;
         ApplyTitleBarTheme();
@@ -204,7 +207,7 @@ public sealed partial class MainWindow : Window
         UpdateCuteBackgroundImage();
         _xtermInitializationTask = InitializeXtermWebViewAsync();
 
-        AppWindow.Resize(new SizeInt32(1200, 800));
+        _ = _viewModel.InitializeAsync();
     }
 
     private void ApplyAppIcon()
@@ -222,18 +225,16 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    internal void SetTabVisibility(bool active)
     {
-        if (_closeAllowed)
-        {
-            return;
-        }
-
-        args.Cancel = true;
-        BeginShutdown();
+        _backgroundTab = !active;
+        if (!active) InterruptInspectorInteraction();
+        Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        UpdateWindowMinimizedState(IsAppWindowCurrentlyMinimized());
+        if (active) ApplyTitleBarTheme();
     }
 
-    private void BeginShutdown()
+    internal async Task ShutdownTabAsync()
     {
         if (_closeCleanupStarted)
         {
@@ -244,16 +245,12 @@ public sealed partial class MainWindow : Window
         _backgroundCheck?.Cancel();
         CancelInspectorDockDrag();
         FinishInspectorResize(InspectorResizeHandle, releasePointerCapture: true);
-        // Hiding keeps the window/dispatcher alive until RX drain, file flush,
-        // profile persistence and WebView cleanup have finished.
-        HideWindowForShutdown(AppWindow);
         if (_sequenceResultsWindow is { } resultsWindow)
             HideWindowForShutdown(resultsWindow.AppWindow);
         DisableShutdownInput(Root);
         UpdateLogNavigationActivity();
-        _portAlias.Dispose();
         _xtermSearchCancellation.Cancel();
-        _ = ShutdownAndCloseAsync();
+        await ShutdownAndCloseAsync();
     }
 
     private static void HideWindowForShutdown(AppWindow window)
@@ -298,7 +295,7 @@ public sealed partial class MainWindow : Window
             await CloseXtermWebViewAsync();
             await RuntimeDiagnostics.FlushAsync(TimeSpan.FromSeconds(1));
             _closeAllowed = true;
-            Close();
+            ReleaseTab();
         }
     }
 
@@ -321,7 +318,7 @@ public sealed partial class MainWindow : Window
 
     private bool IsAppWindowCurrentlyMinimized()
     {
-        return AppWindow.Presenter is OverlappedPresenter presenter &&
+        return _backgroundTab || AppWindow.Presenter is OverlappedPresenter presenter &&
             presenter.State == OverlappedPresenterState.Minimized;
     }
 
@@ -358,22 +355,19 @@ public sealed partial class MainWindow : Window
         QueueXtermDeltaCatchUpAfterRestore("window restored");
     }
 
-    private void OnClosed(object sender, WindowEventArgs args)
+    private void ReleaseTab()
     {
         _inspectorLayoutLifetime.Cancel();
         _terminalOutputTimer?.Stop();
         _sequenceResultsWindow?.Close();
         DisposeLogNavigationUi();
-        _portAlias.PropertyChanged -= OnPortAliasPropertyChanged;
-        _portAlias.Dispose();
         _updates.Dispose();
         _logRestoreProgressTimer?.Stop();
         _logRestoreProgress = null;
         _xtermSearchCancellation.Cancel();
         CancelPendingXtermAppendAcknowledgements();
-        AppWindow.Closing -= OnAppWindowClosing;
         AppWindow.Changed -= OnAppWindowChanged;
-        Activated -= OnWindowActivated;
+        _host.Activated -= OnWindowActivated;
         Root.ActualThemeChanged -= OnRootActualThemeChanged;
         _themeSettings.Changed -= OnThemeSettingsChanged;
         _viewModel.Log.TextBatchAppended -= OnLogTextBatchAppended;
@@ -413,8 +407,8 @@ public sealed partial class MainWindow : Window
 
         if (request.ShowTray)
         {
-            var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
-            if (_trayNotifier.Show(windowHandle, request.Title, request.Message))
+            var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(_host);
+            if (_trayNotifier.Show(windowHandle, $"[{_viewModel.TabLabel}] {request.Title}", request.Message))
             {
                 _trayIconTimer.Stop();
                 _trayIconTimer.Start();
@@ -524,8 +518,9 @@ public sealed partial class MainWindow : Window
 
     private async void Root_Loaded(object sender, RoutedEventArgs args)
     {
+        Root.Loaded -= Root_Loaded;
         _ = _updates.InitializeAsync();
-        await Task.WhenAll(_viewModel.InitializeAsync(), _portAlias.InitializeAsync(), InitializeInspectorLayoutAsync());
+        await Task.WhenAll(_viewModel.InitializeAsync(), InitializeInspectorLayoutAsync());
         if (IsClosingOrClosed) return;
         ApplySelectedTheme();
         ApplyTitleBarTheme();
@@ -557,6 +552,7 @@ public sealed partial class MainWindow : Window
             AppTheme.Light => ElementTheme.Light,
             _ => ElementTheme.Default
         };
+        _host.ApplyTheme(this, Root.RequestedTheme);
         ApplyTitleBarTheme();
         ApplyXtermDefaultBackgroundColor();
         _ = SyncXtermColorSchemeAsync();
@@ -634,7 +630,7 @@ public sealed partial class MainWindow : Window
             Root.ActualTheme == ElementTheme.Dark
             ? 1
             : 0;
-        var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(_host);
         var attributeSize = Marshal.SizeOf<int>();
         var result = DwmSetWindowAttribute(
             windowHandle,
@@ -2145,18 +2141,8 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            await RuntimeInstanceStorage.Current.PrepareWebViewDirectoryAsync(CancellationToken.None);
+            var environment = await _host.WebEnvironment;
             if (IsClosingOrClosed) return;
-            var environment = await CoreWebView2Environment.CreateWithOptionsAsync(
-                null, RuntimeInstanceStorage.Current.WebViewUserDataFolder,
-                new CoreWebView2EnvironmentOptions { ExclusiveUserDataFolderAccess = true });
-            if (IsClosingOrClosed) return;
-            // Environment/registry overrides must never silently reintroduce a shared profile.
-            if (!string.Equals(Path.GetFullPath(environment.UserDataFolder).TrimEnd(Path.DirectorySeparatorChar),
-                RuntimeInstanceStorage.Current.WebViewUserDataFolder, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("WebView2 did not use this instance's isolated user data folder.");
-            _xtermEnvironment = environment;
-            environment.BrowserProcessExited += OnXtermBrowserProcessExited;
             await XtermLogWebView.EnsureCoreWebView2Async(environment);
             if (IsClosingOrClosed) return;
             XtermLogWebView.CoreWebView2.WebMessageReceived += OnXtermWebMessageReceived;
@@ -2192,44 +2178,13 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void OnXtermBrowserProcessExited(CoreWebView2Environment sender, CoreWebView2BrowserProcessExitedEventArgs args) =>
-        _xtermBrowserExited.TrySetResult();
-
     private async Task CloseXtermWebViewAsync()
     {
-        var browserExited = false;
-        try
-        {
-            // Keep the dispatcher responsive while a late initialization completes.
-            await _xtermInitializationTask.WaitAsync(TimeSpan.FromSeconds(3));
-            _isXtermReady = false;
-            XtermLogWebView.Close();
-            if (_xtermEnvironment is null)
-                browserExited = true;
-            else
-            {
-                await _xtermBrowserExited.Task.WaitAsync(TimeSpan.FromSeconds(2));
-                browserExited = true;
-            }
-        }
-        catch (TimeoutException) { } // Startup cleanup will remove this instance's abandoned cache.
-        catch (Exception ex)
-        {
-            RuntimeDiagnostics.RecordError("MainWindow.CloseXtermWebViewAsync", ex);
-        }
-        finally
-        {
-            if (_xtermEnvironment is not null)
-                _xtermEnvironment.BrowserProcessExited -= OnXtermBrowserProcessExited;
-            try
-            {
-                await RuntimeInstanceStorage.Current.ReleaseWebViewDirectoryAsync(browserExited).WaitAsync(TimeSpan.FromSeconds(2));
-            }
-            catch (Exception ex)
-            {
-                RuntimeDiagnostics.RecordError("MainWindow.CloseXtermWebViewAsync.Cleanup", ex);
-            }
-        }
+        try { await _xtermInitializationTask.WaitAsync(TimeSpan.FromSeconds(3)); }
+        catch (TimeoutException) { }
+        _isXtermReady = false;
+        try { XtermLogWebView.Close(); }
+        catch (Exception ex) { RuntimeDiagnostics.RecordError("MainWindow.CloseXtermWebViewAsync", ex); }
     }
 
     private async void OnXtermNavigationCompleted(WebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
@@ -2290,8 +2245,6 @@ public sealed partial class MainWindow : Window
         {
             UpdateConnectionStateColor();
         }
-        if (args.PropertyName == nameof(MainViewModel.SelectedActualPortName) && !IsClosingOrClosed)
-            UpdatePortAliasSelection();
         if (args.PropertyName == nameof(MainViewModel.SelectedAppTheme))
         {
             ApplySelectedTheme();
@@ -2707,6 +2660,9 @@ public sealed partial class MainWindow : Window
             }
 
             var messageType = typeElement.GetString();
+            if (_backgroundTab && messageType is "terminalInput" or "shortcut" or "markerShortcut" or
+                "serialTab" or "openLogNavigation" or "contextMenuAction") return;
+
             if (string.Equals(messageType, "xtermBackgroundError", StringComparison.Ordinal))
             {
                 if (args.Source.StartsWith("https://serialmonitor.local/", StringComparison.OrdinalIgnoreCase))
@@ -2796,11 +2752,13 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            if (string.Equals(messageType, "inspectorTab", StringComparison.Ordinal))
+            if (string.Equals(messageType, "serialTab", StringComparison.Ordinal))
             {
-                if (root.TryGetProperty("previous", out var previous) &&
+                if (root.TryGetProperty("action", out var tabAction))
+                    _host.TerminalTabCommand(this, tabAction.GetString());
+                else if (root.TryGetProperty("previous", out var previous) &&
                     previous.ValueKind is JsonValueKind.True or JsonValueKind.False)
-                    MoveInspectorTab(previous.GetBoolean());
+                    MoveSerialTab(previous.GetBoolean());
                 return;
             }
 
@@ -4395,7 +4353,7 @@ public sealed partial class MainWindow : Window
     private async void SaveLogHistory_Click(object sender, RoutedEventArgs args)
     {
         await _viewModel.ExportLogHistoryAsync(suggestedName => LogExportFilePicker.PickAsync(
-            WinRT.Interop.WindowNative.GetWindowHandle(this),
+            WinRT.Interop.WindowNative.GetWindowHandle(_host),
             suggestedName,
             UiText.Get("LogHistoryPickerTitle", "Export logs"),
             UiText.Get("LogHistoryFileType", "Serial log"),
@@ -4412,7 +4370,7 @@ public sealed partial class MainWindow : Window
             };
             picker.FileTypeFilter.Add("*");
 
-            var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(_host);
             WinRT.Interop.InitializeWithWindow.Initialize(picker, windowHandle);
 
             var folder = await picker.PickSingleFolderAsync();
@@ -4437,7 +4395,7 @@ public sealed partial class MainWindow : Window
             foreach (var extension in BackgroundImageStore.Extensions)
                 picker.FileTypeFilter.Add(extension);
 
-            var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(_host);
             WinRT.Interop.InitializeWithWindow.Initialize(picker, windowHandle);
 
             var file = await picker.PickSingleFileAsync();
@@ -4535,8 +4493,9 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var rule = await ShowLogRuleDialogAsync(UiText.Get("RuleEditTitle", "Edit log rule"), CloneLogRule(_viewModel.SelectedLogRule));
-        if (rule is not null)
+        var target = _viewModel.SelectedLogRule;
+        var rule = await ShowLogRuleDialogAsync(UiText.Get("RuleEditTitle", "Edit log rule"), CloneLogRule(target));
+        if (rule is not null && target == _viewModel.SelectedLogRule)
         {
             _viewModel.ReplaceSelectedLogRule(rule);
         }
@@ -4549,12 +4508,13 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        var target = _viewModel.SelectedLogRule;
         if (await ConfirmDeleteAsync(
                 UiText.Get("RuleDeleteTitle", "Delete log rule"),
                 UiText.Format(
                     "DeleteLogRuleConfirmation",
                     "Delete log rule '{0}'?",
-                    _viewModel.SelectedLogRule.Name)))
+                    target.Name)) && target == _viewModel.SelectedLogRule)
         {
             _viewModel.DeleteSelectedLogRule();
         }
@@ -4657,6 +4617,11 @@ public sealed partial class MainWindow : Window
             }
 
             _viewModel.SelectedLogRule = rule;
+            if (sender is CheckBox { Tag: "Enabled" } && _viewModel.SerialTab is not null)
+            {
+                _viewModel.SetRuleEnabledInTab(rule);
+                return;
+            }
             _viewModel.ApplyLogRuleChangesFromUi($"Updated log rule: {rule.Name}");
         }
     }
@@ -4851,7 +4816,7 @@ public sealed partial class MainWindow : Window
         {
             var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
             picker.FileTypeFilter.Add(".json");
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(_host));
             var files = await picker.PickMultipleFilesAsync();
             await _viewModel.LoadCommandSequenceFilesAsync(files.Select(file => file.Path).ToArray());
         }
@@ -4872,7 +4837,7 @@ public sealed partial class MainWindow : Window
                 DefaultFileExtension = ".json"
             };
             picker.FileTypeChoices.Add("Sequence JSON", new List<string> { ".json" });
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(_host));
             var file = await picker.PickSaveFileAsync();
             if (file is not null) await _viewModel.ExportCommandSequenceFileAsync(file.Path, snapshot);
         }
@@ -4904,7 +4869,11 @@ public sealed partial class MainWindow : Window
             int.TryParse(textBox.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var repeatCount) &&
             repeatCount is >= CommandSequence.MinRepeatCount and <= CommandSequence.MaxRepeatCount)
         {
-            sequence.RepeatCount = repeatCount;
+            if (sequence.RepeatCount != repeatCount)
+            {
+                sequence.RepeatCount = repeatCount;
+                _viewModel.TabGroup?.Publish(_viewModel, LibraryPart.Sequences);
+            }
         }
     }
 
@@ -4989,6 +4958,8 @@ public sealed partial class MainWindow : Window
         var source = new CommandSequenceStep { Kind = kind, DelayAfterMs = kind == CommandSequenceStepKind.RxCheck ? 1000 : 300 };
         var dialog = new SerialMonitor.WinUI.Views.SequenceStepDialog(source,
             _viewModel.GetSequenceStepInputMode(), _viewModel.SelectedTxSendMode) { XamlRoot = Root.XamlRoot };
+        dialog.Title = SharedEditTitle(dialog.Title?.ToString() ?? "시퀀스 단계",
+            v => v.CommandSequences.Any(c => c.Name == _viewModel.SelectedCommandSequenceName));
         if (await ShowWindowDialogAsync(dialog) == ContentDialogResult.Primary && dialog.Result is { } step)
             _viewModel.AddCommandSequenceStep(target, step);
     }
@@ -5123,7 +5094,7 @@ public sealed partial class MainWindow : Window
         var dialog = new Views.LogRuleDialog(source, _viewModel.HighlightColorPresets, _viewModel.CommandSequences)
         {
             XamlRoot = Root.XamlRoot,
-            Title = title
+            Title = SharedEditTitle(title, v => v.LogRules.Any(r => r.TabRuleId == source.TabRuleId && r.Enabled))
         };
         return await ShowWindowDialogAsync(dialog) == ContentDialogResult.Primary ? dialog.Rule : null;
     }
@@ -5305,7 +5276,7 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
-            Title = title,
+            Title = SharedEditTitle(title, v => v.Commands.SavedCommands.Any(c => c.LibraryId == source.LibraryId)),
             Content = panel,
             PrimaryButtonText = UiText.Get("DialogSave", "Save"),
             CloseButtonText = UiText.Get("DialogCancel", "Cancel"),
@@ -5363,7 +5334,7 @@ public sealed partial class MainWindow : Window
 
     private Task<ContentDialogResult> ShowWindowDialogAsync(ContentDialog dialog)
     {
-        if (IsClosingOrClosed) return Task.FromResult(ContentDialogResult.None);
+        if (_backgroundTab || IsClosingOrClosed) return Task.FromResult(ContentDialogResult.None);
         _dialogGate ??= new DialogGate(ex =>
         {
             RuntimeDiagnostics.RecordError("MainWindow.ShowWindowDialogAsync", ex);
@@ -5389,7 +5360,7 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
-            Title = title,
+            Title = SharedEditTitle(title, v => v.CommandSequences.Any(c => c.Name == source.Name)),
             Content = panel,
             PrimaryButtonText = UiText.Get("DialogSave", "Save"),
             CloseButtonText = UiText.Get("DialogCancel", "Cancel"),
@@ -5421,6 +5392,8 @@ public sealed partial class MainWindow : Window
     {
         var dialog = new SerialMonitor.WinUI.Views.SequenceStepDialog(source,
             _viewModel.GetSequenceStepInputMode(_viewModel.SelectedCommandSequenceStep), _viewModel.SelectedTxSendMode) { XamlRoot = Root.XamlRoot };
+        dialog.Title = SharedEditTitle(dialog.Title?.ToString() ?? "시퀀스 단계",
+            v => v.CommandSequences.Any(c => c.Name == _viewModel.SelectedCommandSequenceName));
         return await ShowWindowDialogAsync(dialog) == ContentDialogResult.Primary ? dialog.Result : null;
     }
 
@@ -5463,7 +5436,7 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
-            Title = title,
+            Title = SharedEditTitle(title, _ => true),
             Content = new TextBlock
             {
                 Text = message,

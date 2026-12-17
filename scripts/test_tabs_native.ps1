@@ -1,0 +1,32 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)][string]$AppPath,
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts/tabs-native')
+)
+$ErrorActionPreference = 'Stop'
+$app = (Resolve-Path -LiteralPath $AppPath).Path
+$hook = Join-Path $PSScriptRoot 'native-tabs-smoke'
+dotnet build (Join-Path $hook 'NativeTabsHook.csproj') -c Release --nologo
+if ($LASTEXITCODE -ne 0) { throw 'Tab test hook build failed.' }
+
+$directory = Join-Path ([IO.Path]::GetFullPath($OutputDirectory)) ([guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $directory -Force | Out-Null
+$result = Join-Path $directory 'result.json'
+$start = [Diagnostics.ProcessStartInfo]::new($app)
+$start.UseShellExecute = $false
+$start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
+$start.WorkingDirectory = Split-Path -Parent $app
+$start.Environment['DOTNET_STARTUP_HOOKS'] = Join-Path $hook 'bin/Release/net11.0-windows10.0.19041.0/NativeTabsHook.dll'
+$start.Environment['SERIAL_TABS_TEST_RESULT'] = $result
+$process = [Diagnostics.Process]::Start($start)
+try {
+    if (!$process.WaitForExit(90000)) { throw "Native tab test timed out: $result" }
+    if (!(Test-Path -LiteralPath $result)) { throw "Missing report (exit $($process.ExitCode)): $result" }
+    $report = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
+    if ($report.error) { throw $report.error }
+    if ($process.ExitCode -ne 0 -or $report.checks.Count -lt 30) { throw "Incomplete checks: $result" }
+    Write-Output "PASS: $($report.checks.Count) native tab checks. Report: $result"
+} finally {
+    if (!$process.HasExited) { Stop-Process -InputObject $process -Force }
+    $process.Dispose()
+}

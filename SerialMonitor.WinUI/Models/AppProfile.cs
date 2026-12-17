@@ -4,6 +4,10 @@ public sealed class AppProfile
 {
     public int ProfileSchemaVersion { get; set; } = 1;
 
+    public List<SerialTabSettings>? SerialTabs { get; set; }
+    public Guid SelectedSerialTabId { get; set; }
+    public ModbusTemplate? SharedModbusTemplate { get; set; }
+
     public string Name { get; set; } = "Default";
 
     public string CurrentSessionName { get; set; } = string.Empty;

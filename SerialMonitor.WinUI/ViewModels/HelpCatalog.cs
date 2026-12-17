@@ -71,7 +71,7 @@ internal sealed class HelpCatalog
             new("Ctrl+V / Shift+Insert", Text("KeyPaste")),
             new("Shift+PageUp / Shift+PageDown", Text("KeyPage")),
             Key(CommandSubmit), Key(HistoryPrevious, HistoryNext), Key(ConsoleEnter, ConsoleBackspace),
-            Key(NextTab), Key(PreviousTab), Key(TextNavigation),
+            Key(NextTab), Key(PreviousTab), Key(NewSerialTab), Key(ReopenSerialTab), Key(TextNavigation),
             Key(EditorConfirm, EditorCancel),
             new(string.Join(" / ", AppShortcuts.Catalog.Gestures(EditorConfirm)), Text("KeyApply")),
             new(Text("KeyCustomTitle"), Text("KeyCustomBody"))

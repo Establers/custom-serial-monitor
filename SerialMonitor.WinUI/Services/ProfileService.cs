@@ -30,6 +30,7 @@ public sealed class ProfileService : IProfileService
 
     private readonly SemaphoreSlim _ioGate = new(1, 1);
     private readonly IBackgroundImageStore _backgroundImages = new BackgroundImageStore();
+    private readonly Dictionary<string, Dictionary<string, InstanceInputHistory>> _tabHistories = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Dictionary<string, InstanceInputHistory>> _historyBaselines = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, IReadOnlyDictionary<string, string>> _sequenceBaselines = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _sequenceBaselineOrder = [];
@@ -61,7 +62,7 @@ public sealed class ProfileService : IProfileService
         Options.Converters.Add(new JsonStringEnumConverter());
     }
 
-    public string DefaultProfilePath { get; } =
+    public string DefaultProfilePath { get; internal init; } =
         Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "SerialMonitor",
@@ -236,11 +237,11 @@ public sealed class ProfileService : IProfileService
             },
             SavedCommands = new List<TxCommand>
             {
-                new("ps", "ps"),
-                new("meminfo", "meminfo"),
-                new("top", "top"),
-                new("top off", "top -t 1"),
-                new("reboot", "reboot")
+                new("ps", "ps") { LibraryId = new("48e908e0-943f-41b1-a4a5-70c06700c101") },
+                new("meminfo", "meminfo") { LibraryId = new("48e908e0-943f-41b1-a4a5-70c06700c102") },
+                new("top", "top") { LibraryId = new("48e908e0-943f-41b1-a4a5-70c06700c103") },
+                new("top off", "top -t 1") { LibraryId = new("48e908e0-943f-41b1-a4a5-70c06700c104") },
+                new("reboot", "reboot") { LibraryId = new("48e908e0-943f-41b1-a4a5-70c06700c105") }
             },
             CommandHistory = new List<CommandHistoryEntry>(),
             CommandSequences = new List<CommandSequence>()
@@ -265,8 +266,10 @@ public sealed class ProfileService : IProfileService
                 _failedLoadDiskHashes.Remove(path);
                 var profile = await LoadCoreAsync(path, requireExisting, cancellationToken);
                 ProfileInputHistory.Apply(profile);
+                NormalizeSerialTabs(profile);
                 RememberSequenceBaseline(path, ProfileSequenceMerge.Snapshot(profile.CommandSequences));
                 _historyBaselines[path] = ProfileInputHistory.CapturePorts(profile);
+                _tabHistories[path] = CaptureTabHistories(profile);
                 var imageWarnings = new List<string>();
                 var importedImages = await PreserveBackgroundImagesAsync(path, profile.UiSettings, cancellationToken, imageWarnings);
                 // Commit a successful legacy-image migration immediately so deleting
@@ -489,6 +492,8 @@ public sealed class ProfileService : IProfileService
             var localBaseline = ProfileSequenceMerge.Snapshot(local);
             var diskProfile = await ReadCurrentProfileAsync(path, cancellationToken);
             var needsHistoryBackup = diskProfile is { PortHistoryMigrationVersion: < 1 };
+            var migrateTabs = diskProfile is { SerialTabs: null } && normalized.SerialTabs is { Count: > 0 };
+            var tabHistories = CaptureTabHistories(normalized);
             var disk = diskProfile?.CommandSequences ?? [];
             var hasBaseline = _sequenceBaselines.TryGetValue(path, out var baseline);
             if (!hasBaseline && File.Exists(path))
@@ -507,6 +512,12 @@ public sealed class ProfileService : IProfileService
                     throw new ProfileConflictException("Sequence '" + requiredSequenceName + "' changed in another application instance. Reload the profile before explicitly saving it; no profile changes were written.");
             }
             var persisted = ProfileForPersistence(normalized, merged);
+            if (persisted.SerialTabs is { Count: > 0 } tabs)
+            {
+                var histories = ProfileInputHistory.Merge(_tabHistories.GetValueOrDefault(path), tabHistories,
+                    CaptureTabHistories(diskProfile));
+                persisted.SerialTabs = tabs.Select(t => t with { History = histories[t.Id.ToString("N")] }).ToList();
+            }
             if (diskProfile is not null) ProfileInputHistory.Prepare(diskProfile);
             _historyBaselines.TryGetValue(path, out var historyBaseline);
             persisted.PortHistories = ProfileInputHistory.Merge(historyBaseline, localHistories, diskProfile?.PortHistories);
@@ -535,7 +546,8 @@ public sealed class ProfileService : IProfileService
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            if (needsHistoryBackup) await BackupBeforePortHistoryMigrationAsync(path, cancellationToken);
+            if (needsHistoryBackup) await BackupBeforeMigrationAsync(path, "port-history", cancellationToken);
+            if (migrateTabs) await BackupBeforeMigrationAsync(path, "tabs", cancellationToken);
             await ProfileFileCommit.CommitAsync(tempPath, path, backupPath, cancellationToken);
 
             // The GUI still owns its submitted local list. Remembering the merged
@@ -543,6 +555,7 @@ public sealed class ProfileService : IProfileService
             // remote additions (or a resurrection of remote deletions).
             RememberSequenceBaseline(path, localBaseline);
             _historyBaselines[path] = localHistories;
+            _tabHistories[path] = tabHistories;
             _failedLoadDiskHashes.Remove(path);
             LastError = null;
             LastStatus = UiText.Format("ProfileStatusSaved", "Profile saved: {0}", Path.GetFileName(path));
@@ -619,11 +632,19 @@ public sealed class ProfileService : IProfileService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    private static async Task BackupBeforePortHistoryMigrationAsync(string path, CancellationToken token)
+    private static Dictionary<string, InstanceInputHistory> CaptureTabHistories(AppProfile? profile)
+    {
+        var result = new Dictionary<string, InstanceInputHistory>(StringComparer.OrdinalIgnoreCase);
+        foreach (var tab in profile?.SerialTabs ?? [])
+            if (tab?.History is { } history) result[tab.Id.ToString("N")] = ProfileInputHistory.Snapshot(history);
+        return result;
+    }
+
+    private static async Task BackupBeforeMigrationAsync(string path, string feature, CancellationToken token)
     {
         var original = await File.ReadAllBytesAsync(path, token);
         var hash = Convert.ToHexString(SHA256.HashData(original));
-        var backup = path + ".before-port-history-" + hash[..16] + ".json";
+        var backup = path + ".before-" + feature + "-" + hash[..16] + ".json";
         if (File.Exists(backup)) return;
         var temporary = backup + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -638,6 +659,8 @@ public sealed class ProfileService : IProfileService
     private static AppProfile ProfileForPersistence(AppProfile profile, List<CommandSequence> sequences) => new()
     {
         ProfileSchemaVersion = profile.ProfileSchemaVersion, Name = profile.Name,
+        SerialTabs = profile.SerialTabs, SelectedSerialTabId = profile.SelectedSerialTabId,
+        SharedModbusTemplate = profile.SharedModbusTemplate,
         CurrentSessionName = profile.CurrentSessionName, SerialSettings = profile.SerialSettings,
         LastSuccessfulSerialSettings = profile.LastSuccessfulSerialSettings, LogSettings = profile.LogSettings,
         UiSettings = profile.UiSettings, EventContextSettings = profile.EventContextSettings,
@@ -649,6 +672,44 @@ public sealed class ProfileService : IProfileService
         EventRules = profile.EventRules, HighlightRules = profile.HighlightRules,
         SavedCommands = profile.SavedCommands, CommandHistory = profile.CommandHistory, CommandSequences = sequences
     };
+
+    private void NormalizeSerialTabs(AppProfile profile)
+    {
+        var keys = new HashSet<Guid>();
+        foreach (var rule in profile.LogRules)
+            if (rule.TabRuleId == Guid.Empty || !keys.Add(rule.TabRuleId)) keys.Add(rule.TabRuleId = Guid.NewGuid());
+        keys.Clear();
+        foreach (var command in profile.SavedCommands)
+            if (command.LibraryId == Guid.Empty || !keys.Add(command.LibraryId)) keys.Add(command.LibraryId = Guid.NewGuid());
+        if (profile.SerialTabs is not { Count: > 0 } tabs) return;
+        keys.Clear();
+        var result = new List<SerialTabSettings>();
+        var tabValidator = new ProfileService();
+        foreach (var tab in tabs)
+        {
+            if (tab is null) continue;
+            tab.Normalize();
+            if (!keys.Add(tab.Id)) keys.Add(tab.Id = Guid.NewGuid());
+            // Reuse the single-session validators, including bridge and Modbus safety defaults.
+            var emptyPort = string.IsNullOrWhiteSpace(tab.Serial?.PortName);
+            tab.Display ??= new();
+            SerialTabSettings.CopyCommonSettings(profile.UiSettings, tab.Display);
+            var local = tabValidator.NormalizeProfile(new AppProfile
+            {
+                SerialSettings = tab.Serial ?? new(), LastSuccessfulSerialSettings = tab.LastConnection,
+                UiSettings = tab.Display, LogSettings = tab.Log, CurrentSessionName = tab.FileName,
+                EventContextSettings = tab.Context, BridgeSettings = tab.Bridge,
+                ModbusMonitorProducts = tab.Products, ModbusSettings = tab.Monitor,
+                ModbusPolling = tab.Polling, ModbusCommands = tab.Writes
+            }, out _);
+            var normalized = SerialTabSettings.Capture(local, tab);
+            if (emptyPort) normalized.Serial.PortName = "";
+            normalized.History = tab.History;
+            normalized.DisabledRules = tab.DisabledRules;
+            result.Add(normalized);
+        }
+        profile.SerialTabs = result;
+    }
 
     private AppProfile NormalizeProfile(AppProfile? profile, out string? warning)
     {

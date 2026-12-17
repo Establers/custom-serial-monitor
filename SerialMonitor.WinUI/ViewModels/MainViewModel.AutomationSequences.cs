@@ -60,6 +60,8 @@ public sealed partial class MainViewModel
                 if (!args.TryGetProperty("sequence", out var input))
                     throw new AutomationException("invalid_argument", "sequence is required.");
                 var definition = AutomationSequenceValidation.Parse(input);
+                if (IsHiddenSequence(definition.Name))
+                    throw new AutomationException("sequence_exists", "A shared sequence with this name is hidden in this tab.");
                 var replacement = AutomationSequenceMapper.Create(definition);
                 if (definition.Steps.Any(step => step.IsRxCheck && step.TxMode is null))
                     AutomationSequenceValidation.Validate(AutomationSequenceMapper.Snapshot(replacement, SelectedTxSendMode, SelectedTxLineEnding));
@@ -110,6 +112,8 @@ public sealed partial class MainViewModel
 
     private void EnsureAutomationSequenceReservation()
     {
+        if (TabGroup?.SequenceWritePending == true)
+            throw new AutomationException("busy", "Another tab is saving the shared sequence library.");
         if (!IsAutomationBusy) throw new AutomationException("busy", "No control reservation.");
         if (_profileReset.Pending)
             throw new AutomationException("busy", "Profile reset pending. Use Save or Load in Settings first.");
@@ -127,6 +131,11 @@ public sealed partial class MainViewModel
     {
         try
         {
+            if (TabGroup is not null)
+            {
+                TabGroup.SetSequenceWritePending(true);
+                profile = TabGroup.Compose(this, profile);
+            }
             await Task.Run(() => _profileService.SaveSequenceChangeAsync(CurrentProfilePath, profile, sequenceName, token), token);
             RefreshProfileProperties();
         }
@@ -143,6 +152,7 @@ public sealed partial class MainViewModel
             RecordSequenceError("AI/CLI sequence save failed: " + ex.Message);
             throw new AutomationException("persistence_failed", "Profile save failed; GUI sequences were not changed. " + ex.Message);
         }
+        finally { TabGroup?.SetSequenceWritePending(false); }
     }
 
     private void ApplyAutomationSequenceProgress(JsonElement args)

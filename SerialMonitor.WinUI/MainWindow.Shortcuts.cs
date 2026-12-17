@@ -7,25 +7,15 @@ namespace SerialMonitor.WinUI;
 
 public sealed partial class MainWindow
 {
-    private void MoveInspectorTab(bool previous)
+    private void MoveSerialTab(bool previous)
     {
         if (IsClosingOrClosed || _dialogGate?.IsActive == true) return;
-        var index = InspectorTabNavigation.Move(InspectorTabView.SelectedIndex, InspectorTabView.TabItems.Count, previous);
-        if (index < 0) return;
-        if (_isInspectorCollapsed) ToggleInspectorCollapsed();
-        InspectorTabView.SelectedIndex = index;
+        if (!_backgroundTab) _host.Cycle(previous);
     }
 
     private async void Root_PreviewSavedCommandKeyDown(object sender, KeyRoutedEventArgs args)
     {
         if (IsClosingOrClosed || args.Handled || HasAncestor<ContentDialog>(args.OriginalSource)) return;
-        var previous = AppShortcuts.Matches(AppShortcutAction.PreviousTab, args.Key);
-        if (previous || AppShortcuts.Matches(AppShortcutAction.NextTab, args.Key))
-        {
-            args.Handled = true;
-            if (!args.KeyStatus.WasKeyDown) MoveInspectorTab(previous);
-            return;
-        }
         if (IsWebViewSource(args.OriginalSource)) return;
 
         // Function keys work while composing TX/search text. Printable keys

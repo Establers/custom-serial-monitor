@@ -25,21 +25,28 @@ for (const imeState of [{ isComposing: true }, { keyCode: 229 }]) {
 const html = fs.readFileSync(path.join(root, 'SerialMonitor.WinUI/Assets/xterm/index.html'), 'utf8');
 const messages = [];
 context.window = { serialMonitorShortcuts: catalog, chrome: { webview: { postMessage: m => messages.push(m) } } };
-vm.runInContext(html.match(/function postInspectorTabShortcut\(event\) \{[\s\S]*?\n    \}/)[0], context);
+vm.runInContext(html.match(/function postSerialTabShortcut\(event\) \{[\s\S]*?\n    \}/)[0], context);
 for (const previous of [false, true]) {
   const event = eventFor(previous ? 'Ctrl+Shift+Tab' : 'Ctrl+Tab');
   let prevented = 0, stopped = 0;
   event.preventDefault = () => ++prevented;
   event.stopImmediatePropagation = () => ++stopped;
-  assert.equal(context.postInspectorTabShortcut(event), true);
-  assert.equal(context.postInspectorTabShortcut({ ...event, repeat: true }), true);
+  assert.equal(context.postSerialTabShortcut(event), true);
+  assert.equal(context.postSerialTabShortcut({ ...event, repeat: true }), true);
   assert.equal(prevented, 2);
   assert.equal(stopped, 2);
   assert.equal(messages.length, 1);
-  assert.deepEqual({ ...messages.pop() }, { type: 'inspectorTab', previous });
+  assert.deepEqual({ ...messages.pop() }, { type: 'serialTab', previous });
+}
+for (const [gesture, action] of [['Ctrl+T', 'new'], ['Ctrl+Shift+T', 'reopen']]) {
+  const event = { ...eventFor(gesture), preventDefault() {}, stopImmediatePropagation() {} };
+  assert.equal(context.postSerialTabShortcut(event), true);
+  assert.equal(context.postSerialTabShortcut({ ...event, repeat: true }), true);
+  assert.equal(messages.length, 1);
+  assert.deepEqual({ ...messages.pop() }, { type: 'serialTab', action });
 }
 for (const text of ['Tab', 'Shift+Tab', 'Alt+Tab', 'Ctrl+Alt+Tab'])
-  assert.equal(context.postInspectorTabShortcut(eventFor(text)), false);
+  assert.equal(context.postSerialTabShortcut(eventFor(text)), false);
 
 // WinUI records number-row keys as VirtualKey.NumberN even when the layout
 // produces punctuation or accented letters. Leave modified keys unchanged.

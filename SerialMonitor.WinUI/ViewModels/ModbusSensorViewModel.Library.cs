@@ -9,6 +9,8 @@ public sealed partial class ModbusSensorViewModel
 {
     private readonly IModbusDeviceLibrary _library;
     private Task? _initialization;
+    internal string? InitialProductId { get; set; }
+    internal event Action? LibraryChanged;
     private bool _libraryBusy;
     private ModbusDevicePreset? _selectedProduct;
     private string _feedback = "";
@@ -48,7 +50,7 @@ public sealed partial class ModbusSensorViewModel
     public async Task ReloadLibraryAsync()
     {
         if (!CanManage) return;
-        var selectedId = SelectedProduct?.Id;
+        var selectedId = SelectedProduct?.Id ?? InitialProductId;
         _libraryBusy = true; RefreshManagement(); Refresh();
         try
         {
@@ -75,6 +77,7 @@ public sealed partial class ModbusSensorViewModel
         try
         {
             var saved = await _library.SaveAsync(await prepare(), previous, token);
+            LibraryChanged?.Invoke();
             var index = previous is null ? -1 : Products.IndexOf(previous);
             if (index >= 0) Products[index] = saved; else Products.Add(saved);
             _libraryBusy = false; SelectedProduct = saved;
@@ -93,6 +96,7 @@ public sealed partial class ModbusSensorViewModel
         try
         {
             await _library.DeleteAsync(product, CancellationToken.None);
+            LibraryChanged?.Invoke();
             Products.Remove(product); _libraryBusy = false; SelectedProduct = Products.FirstOrDefault();
             Feedback = $"‘{product.Definition.Name}’을 목록에서 삭제했어요.";
         }

@@ -1245,7 +1245,14 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public bool HasSelectedCommandSequence => SelectedCommandSequence is not null;
 
-    public bool CanEditCommandSequences => !IsSequenceRunning && !IsBusy && !IsAutomationBusy;
+    public bool CanEditCommandSequences => !IsSequenceRunning && !IsBusy && !IsAutomationBusy &&
+        TabGroup?.SequenceWritePending != true;
+    internal void RefreshSharedSequenceEditing()
+    {
+        OnPropertyChanged(nameof(CanEditCommandSequences));
+        OnPropertyChanged(nameof(CanEditSelectedCommandSequence));
+        OnPropertyChanged(nameof(CanEditSelectedCommandSequenceStep));
+    }
 
     public bool CanEditSelectedCommandSequence => CanEditCommandSequences && HasSelectedCommandSequence;
 
@@ -1566,7 +1573,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public bool IsManualTxBusy => IsBridgeActive && ManualTxState != ManualTxState.Idle;
 
-    private bool IsShuttingDown => Volatile.Read(ref _shutdownStarted) != 0;
+    internal bool IsShuttingDown => Volatile.Read(ref _shutdownStarted) != 0;
 
     public bool CanSendManualTx => Protocol?.SelectedViewIndex is not 4 && !IsShuttingDown && IsConnected && !IsBusy && !IsModbusBusy && !IsManualTxBusy && !IsAutomationBusy && !SequenceLocksInput && !_serialControlLineBusy && !_serialConfigurationBusy;
 
@@ -1668,6 +1675,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             var displayValue = NormalizePortSelectorValue(value, ShowMockTestPort);
             if (SetProperty(ref _selectedPort, displayValue))
             {
+                AutoTriggersArmed = false;
                 _currentSerialSettings.PortName = GetActualPortName(displayValue) ?? string.Empty;
                 if (!_suppressSettingsApplyRecording && !IsConnected && !IsAutoReconnectRunning)
                     SwitchPortInputHistory(GetActualPortName(displayValue));
@@ -2631,6 +2639,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             if (SetProperty(ref _isConnected, value))
             {
+                ConnectionRevision++;
+                if (!value) AutoTriggersArmed = false;
                 if (!value && !IsAutoReconnectRunning)
                     SwitchPortInputHistory(GetActualPortName(SelectedPort));
                 OnPropertyChanged(nameof(ConnectionButtonText));
@@ -2702,7 +2712,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         !IsAutomationBusy &&
         !IsBusy &&
         !IsAutoReconnectRunning &&
-        SelectedPortAvailable &&
+        SelectedPortAvailable && OtherPortOwner is null &&
         BaudRates.Contains(SelectedBaudRate);
 
     public int AutoReconnectAttemptCount => Volatile.Read(ref _autoReconnectAttemptCount);
@@ -3150,6 +3160,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         get
         {
+            if (!IsConnected && OtherPortOwner is { } owner) return $"{SelectedPort} · {owner.TabLabel} 탭에서 사용 중";
             if (IsAutoReconnectRunning) return $"{SelectedPort} · {AutoReconnectStatusText}";
             if (string.IsNullOrWhiteSpace(SelectedPort)) return UiText.Get("PortSelectionHint", "Select a port to connect");
             var state = _serialService.ConnectionState switch
@@ -4266,8 +4277,11 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     await _startupProfileTask.WaitAsync(shutdownCancellation.Token);
                 if (_backgroundImageImportTask is not null)
                     await _backgroundImageImportTask.WaitAsync(shutdownCancellation.Token);
-                await _profileReset.SaveAsync(() => _profileService.SaveAsync(CurrentProfilePath,
-                    CreateProfileFromCurrentState(), shutdownCancellation.Token).WaitAsync(shutdownCancellation.Token));
+                if (TabGroup is null)
+                    await _profileReset.SaveAsync(() => _profileService.SaveAsync(CurrentProfilePath,
+                        CreateProfileFromCurrentState(), shutdownCancellation.Token).WaitAsync(shutdownCancellation.Token));
+                else
+                    await TabGroup.ShutdownSaveAsync(this, shutdownCancellation.Token);
                 RefreshProfileProperties();
             }
             catch (Exception ex)
@@ -4828,12 +4842,20 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         RunOnUiThread(() => IsBusy = true);
         try
         {
-            var profile = await _profileService.LoadAsync(CurrentProfilePath, CancellationToken.None);
+            var profile = TabGroup is null
+                ? await _profileService.LoadAsync(CurrentProfilePath, CancellationToken.None)
+                : SerialTab!.Expand(TabGroup.Library);
             RunOnUiThread(() =>
             {
                 if (!IsConnected)
                 {
                     ApplyProfile(profile);
+                    if (SerialTab is not null)
+                    {
+                        Protocol.SelectedViewIndex = SerialTab.ProtocolRole;
+                        if (Sensor is not null) Sensor.InitialProductId = SerialTab.SensorProductId;
+                        TabReady = true;
+                    }
                 }
 
                 RefreshProfileProperties();
@@ -4878,11 +4900,16 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         NotifyCommandStates();
         try
         {
+            var resetPreview = ResetPending;
             if (!await _profileReset.SaveAsync(() => _profileService.SaveAsync(CurrentProfilePath,
-                    CreateProfileFromCurrentState(), CancellationToken.None), explicitSave))
+                    ApplicationSnapshot(), CancellationToken.None), explicitSave))
             {
                 SetStatus(ProfileResetNotice);
                 return;
+            }
+            if (resetPreview && SerialTab is not null)
+            {
+                SerialTab.DisabledRules = LogRules.Where(r => !r.Enabled).Select(r => r.TabRuleId).ToHashSet();
             }
             OnPropertyChanged(nameof(ProfileResetNotice));
             RefreshProfileProperties();
@@ -4905,7 +4932,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private async Task LoadProfileAsync()
     {
-        if (IsAutomationBusy || IsBusy || _isProfileSaveActive)
+        if (IsAutomationBusy || IsBusy || _isProfileSaveActive || TabGroup?.SequenceWritePending == true)
         {
             SetStatus("Wait for the current operation before loading a profile.");
             return;
@@ -4919,7 +4946,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         IsBusy = true;
         try
         {
-            await _profileReset.LoadAsync(_profileService, CurrentProfilePath, ApplyProfile, CancellationToken.None);
+            await _profileReset.LoadAsync(_profileService, CurrentProfilePath, LoadTabOrProfile, CancellationToken.None);
             OnPropertyChanged(nameof(ProfileResetNotice));
             RecordSettingsApplyStatus(
                 UiText.Get("LoadSettingsTitle", "Profile load"),
@@ -4951,10 +4978,23 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         try
         {
             if (!await confirm() || IsShuttingDown || IsConnected || IsAutomationBusy) return;
-            await _profileReset.BeginAsync(CurrentProfilePath, CreateProfileFromCurrentState(), _settingsValidationCancellation.Token);
+            if (SerialTab is not null) SerialTab = SnapshotTab();
+            await _profileReset.BeginAsync(CurrentProfilePath, ApplicationSnapshot(), _settingsValidationCancellation.Token);
             if (IsShuttingDown) return;
             OnPropertyChanged(nameof(ProfileResetNotice));
-            ApplyProfile(_profileService.CreateDefaultProfile());
+            var defaults = _profileService.CreateDefaultProfile();
+            if (TabGroup is not null && SerialTab is not null)
+            {
+                // A tab reset never deletes library entries belonging to other tabs.
+                var preview = SerialTabSettings.Capture(defaults);
+                preview.HiddenCommands = [.. SerialTab.HiddenCommands];
+                preview.HiddenSequences = [.. SerialTab.HiddenSequences];
+                preview.Id = SerialTab.Id;
+                preview.Alias = SerialTab.Alias;
+                defaults = preview.Expand(TabGroup.Library);
+            }
+            ApplyProfile(defaults);
+            TabGroup?.Rebalance();
             RecordSettingsApplyStatus(UiText.Get("ResetPreview", "Preview defaults"),
                 UiText.Get("ResetUnsaved", "Pending save"));
             RefreshProfileProperties();
@@ -6189,6 +6229,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
         try
         {
+            EnsurePortAvailable(virtualPort);
             _bridgeLogProcessor.ResetStream();
             await _bridgeService.StartAsync(
                 _currentBridgeSettings.Clone(),
@@ -6484,6 +6525,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         var openingPort = false;
         try
         {
+            EnsurePortAvailable(settings.PortName);
+            OpeningSerialPort = settings.PortName;
             if (_connectionCancellation is not null && !IsConnected)
             {
                 await DisconnectCoreAsync(CancellationToken.None, updateBusy: false);
@@ -6563,6 +6606,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
         finally
         {
+            OpeningSerialPort = null;
             IsBusy = false;
         }
     }
@@ -7244,7 +7288,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private void QueueTriggeredSequence(DetectedEvent detectedEvent)
     {
-        if (!DetectedEventRoutingPolicy.ShouldQueueTriggeredSequence(
+        if ((SerialTab is not null && !AutoTriggersArmed) ||
+            !DetectedEventRoutingPolicy.ShouldQueueTriggeredSequence(
                 detectedEvent,
                 Volatile.Read(ref _isSequenceRunning)) ||
             !_triggeredSequenceGate.TryEnter())
@@ -7275,11 +7320,12 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         try
         {
-            if (IsSequenceRunning)
+            if (IsSequenceRunning || (SerialTab is not null && !AutoTriggersArmed))
             {
                 return;
             }
 
+            if (IsHiddenSequence(sequenceName)) return;
             var sequence = CommandSequences.FirstOrDefault(candidate =>
                 string.Equals(candidate.Name, sequenceName, StringComparison.OrdinalIgnoreCase));
             if (sequence is null)
@@ -7895,7 +7941,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         string.Equals(shortcut, shortcutText, StringComparison.OrdinalIgnoreCase)) == 1;
 
     public TxCommand? GetSavedCommandShortcutConflict(string shortcutText, TxCommand? editingCommand) =>
-        Commands.SavedCommands.FirstOrDefault(command => !ReferenceEquals(command, editingCommand) &&
+        (TabGroup?.Library.SavedCommands.AsEnumerable() ?? Commands.SavedCommands).FirstOrDefault(command =>
+            command.LibraryId != editingCommand?.LibraryId &&
             TryNormalizeSavedCommandShortcut(command.OptionalShortcut, out var shortcut, out _) &&
             string.Equals(shortcut, shortcutText, StringComparison.OrdinalIgnoreCase));
 
@@ -8503,6 +8550,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             return false;
         }
 
+        normalized.TabRuleId = LogRules[index].TabRuleId;
         LogRules[index] = normalized;
         SelectedLogRule = normalized;
         ApplyLogRuleChanges($"Updated log rule: {normalized.Name}");
@@ -8567,6 +8615,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             return false;
         }
 
+        normalized.TabRuleId = LogRules[index].TabRuleId;
         LogRules[index] = normalized;
         SelectedLogRule = normalized;
         var selectedColor = isBackground ? normalized.BackgroundColor ?? "(none)" : normalized.ForegroundColor;
@@ -8774,6 +8823,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             RecordCommandEditError(error);
             return false;
         }
+        normalized.LibraryId = source.LibraryId;
         Commands.SavedCommands[index] = normalized;
         SelectedSavedCommand = normalized;
         ApplySavedCommandChanges($"Updated saved command: {normalized.Name}");
@@ -8818,6 +8868,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             ICommandSequenceFileService service = new CommandSequenceFileService();
             var loaded = await Task.Run(() => service.LoadAsync(paths, cancellationToken), cancellationToken);
             var names = new HashSet<string>(CommandSequences.Select(sequence => sequence.Name), StringComparer.OrdinalIgnoreCase);
+            if (SerialTab is not null) names.UnionWith(SerialTab.HiddenSequences);
             // Loaded objects are already validated, normalized and numbered on the worker.
             // Check every name before publishing anything to the bound collections.
             foreach (var sequence in loaded)
@@ -8867,7 +8918,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             return false;
         }
 
-        if (CommandSequences.Any(existing =>
+        if (IsHiddenSequence(normalized.Name) || CommandSequences.Any(existing =>
                 string.Equals(existing.Name, normalized.Name, StringComparison.OrdinalIgnoreCase)))
         {
             RecordSequenceError($"A sequence named '{normalized.Name}' already exists.");
@@ -8900,7 +8951,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             return false;
         }
 
-        if (CommandSequences.Any(existing =>
+        if (IsHiddenSequence(normalized.Name) || CommandSequences.Any(existing =>
                 !ReferenceEquals(existing, SelectedCommandSequence) &&
                 string.Equals(existing.Name, normalized.Name, StringComparison.OrdinalIgnoreCase)))
         {
@@ -8917,6 +8968,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
         var previousName = SelectedCommandSequence.Name;
         CommandSequences[index] = normalized;
+        if (!ResetPending) TabGroup?.RenameSequence(previousName, normalized.Name);
         UpdateRuleSequenceReferences(previousName, normalized.Name);
         SelectedCommandSequence = normalized;
         SelectedCommandSequenceStep = normalized.Steps.FirstOrDefault();
@@ -9332,8 +9384,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         NotifyRuleEditorStateChanged();
     }
 
-    private void ApplyLogRuleChanges(string status)
+    private void ApplyLogRuleChanges(string status, bool publish = true)
     {
+        if (publish) TabGroup?.Publish(this, LibraryPart.Rules);
         ClearPendingEventNotifications();
         _bridgeLogProcessor.ResetStream();
         RebuildProjectedRulesFromLogRules();
@@ -9660,6 +9713,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private void ApplySavedCommandChanges(string status)
     {
+        TabGroup?.Publish(this, LibraryPart.Commands);
         RecordCommandEditStatus(status);
         NotifyCommandEditorStateChanged();
         NotifyCommandStates();
@@ -9667,6 +9721,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private void ApplyCommandSequenceChanges(string status)
     {
+        TabGroup?.Publish(this, LibraryPart.Sequences);
         RefreshSelectedCommandSequenceStepNumbers();
         RecordSequenceStatus(status);
         NotifyCommandSequenceStateChanged();
@@ -12203,7 +12258,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         return settings;
     }
 
-    private AppProfile CreateProfileFromCurrentState()
+    internal AppProfile CreateProfileFromCurrentState()
     {
         CaptureCurrentPortInputHistory();
         var serialSettings = CreateCurrentSettings();
@@ -12725,16 +12780,17 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         };
     }
 
-    private static TxCommand CloneTxCommand(TxCommand command)
+    internal static TxCommand CloneTxCommand(TxCommand command)
     {
         return new TxCommand(command.Name, command.CommandText)
         {
             LineEndingMode = command.LineEndingMode,
+            LibraryId = command.LibraryId,
             OptionalShortcut = command.OptionalShortcut
         };
     }
 
-    private static CommandSequence CloneCommandSequence(CommandSequence sequence)
+    internal static CommandSequence CloneCommandSequence(CommandSequence sequence)
     {
         return new CommandSequence
         {
@@ -13093,6 +13149,11 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             NotifyBridgePropertiesChanged();
         }
 
+        if (_lastTabEventTotal != TabEventTotal)
+        {
+            _lastTabEventTotal = TabEventTotal;
+            OnPropertyChanged(nameof(TabEventTotal));
+        }
         RefreshEventStatistics();
         RefreshSerialBusUtilizationMeasurement();
         if (IsMockStressRunning)

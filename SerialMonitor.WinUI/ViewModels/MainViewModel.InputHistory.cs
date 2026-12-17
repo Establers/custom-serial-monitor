@@ -42,7 +42,7 @@ public sealed partial class MainViewModel
 
     private void SwitchPortInputHistory(string? port)
     {
-        if (!_portInputHistoryReady ||
+        if (SerialTab is not null || !_portInputHistoryReady ||
             string.Equals(_portInputHistories.ActivePort, ProfileInputHistory.PortKey(port), StringComparison.Ordinal)) return;
         CaptureCurrentPortInputHistory();
         ApplyPortInputHistory(_portInputHistories.SwitchTo(port));

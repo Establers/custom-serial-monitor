@@ -10,6 +10,9 @@ public enum LogRuleMatchMode
 
 public sealed class LogRule
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Guid TabRuleId { get; set; } = Guid.NewGuid();
+
     public string Name { get; set; } = string.Empty;
 
     public string Keyword { get; set; } = string.Empty;
@@ -68,6 +71,7 @@ public sealed class LogRule
     {
         return new LogRule
         {
+            TabRuleId = TabRuleId,
             Name = Name,
             Keyword = Keyword,
             Enabled = Enabled,

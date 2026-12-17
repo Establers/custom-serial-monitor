@@ -1,0 +1,259 @@
+using System.Collections;
+using System.Reflection;
+using System.Text.Json;
+
+// Runs in a separate app process, with a disposable profile and MOCK only.
+public static class StartupHook
+{
+    private static string Output => Environment.GetEnvironmentVariable("SERIAL_TABS_TEST_RESULT")!;
+    private static readonly List<string> Checks = new();
+    private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+    private static object Field(object target, string name) => target.GetType().GetField(name, Members)!.GetValue(target)!;
+    private static object Get(object target, string name) => target.GetType().GetProperty(name, Members)!.GetValue(target)!;
+    private static void Set(object target, string name, object value) => target.GetType().GetProperty(name, Members)!.SetValue(target, value);
+    private static object? Call(object target, string name, params object?[] args) => target.GetType().GetMethods(Members).Single(m => m.Name == name && m.GetParameters().Length == args.Length).Invoke(target, args);
+    private static Task InvokeAsync(object target, string name, params object?[] args) => (Task)Call(target, name, args)!;
+    private static void Check(bool condition, string name)
+    {
+        if (!condition) throw new InvalidOperationException(name);
+        Checks.Add(name);
+    }
+
+    public static void Initialize()
+    {
+        AppContext.SetSwitch("SerialMonitor.UseTemporaryRuntimeStorage", true);
+        _ = Task.Run(AttachAsync);
+    }
+
+    private static async Task AttachAsync()
+    {
+        try
+        {
+            for (var attempt = 0; attempt < 300; attempt++)
+            {
+                var type = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("Microsoft.UI.Xaml.Application")).FirstOrDefault(t => t is not null);
+                var app = type?.GetProperty("Current", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+                var window = app?.GetType().GetField("_window", Members)?.GetValue(app);
+                if (window is not null)
+                {
+                    var queue = Get(window, "DispatcherQueue");
+                    var enqueue = queue.GetType().GetMethods().Single(m => m.Name == "TryEnqueue" && m.GetParameters().Length == 1);
+                    Action callback = () => _ = RunAsync(window);
+                    enqueue.Invoke(queue, [Delegate.CreateDelegate(enqueue.GetParameters()[0].ParameterType, callback.Target, callback.Method)]);
+                    return;
+                }
+                await Task.Delay(100);
+            }
+            throw new TimeoutException("Application did not start");
+        }
+        catch (Exception error) { Finish(error); }
+    }
+
+    private static void Finish(Exception? error = null)
+    {
+        File.WriteAllText(Output, JsonSerializer.Serialize(new { checks = Checks, error = error?.ToString() }, new JsonSerializerOptions { WriteIndented = true }));
+        Environment.Exit(error is null ? 0 : 2);
+    }
+
+    private static async Task Until(Func<bool> condition, string message)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            if (condition()) { Checks.Add(message); return; }
+            await Task.Delay(50);
+        }
+        throw new TimeoutException(message);
+    }
+
+    private static async Task ConnectMock(object model)
+    {
+        Set(model, "ShowMockTestPort", true);
+        await (Task)model.GetType().GetMethod("RefreshPortsAsync", Type.EmptyTypes)!.Invoke(model, null)!;
+        Set(model, "SelectedPort", "MOCK");
+        Check((string)Get(model, "SelectedActualPortName") == "MOCK", "MOCK only");
+        Call(Get(model, "ConnectCommand"), "Execute", new object?[] { null });
+        await Until(() => (bool)Get(model, "IsConnected"), "Connected to MOCK");
+    }
+
+    private static object Sequence(object model, string text)
+    {
+        object New(string type) => Activator.CreateInstance(model.GetType().Assembly.GetType("SerialMonitor.WinUI.Models." + type)!)!;
+        var sequence = New("CommandSequence");
+        Set(sequence, "Name", "UART test");
+        Set(sequence, "RepeatCount", 100);
+        var step = New("CommandSequenceStep");
+        Set(step, "CommandText", text);
+        Set(step, "DelayAfterMs", 500);
+        ((IList)Get(sequence, "Steps")).Add(step);
+        return sequence;
+    }
+
+    private static Type Xaml(string type) => AppDomain.CurrentDomain.GetAssemblies()
+        .Select(a => a.GetType("Microsoft.UI.Xaml." + type)).First(t => t is not null)!;
+
+    private static IEnumerable<object> Tree(object node)
+    {
+        yield return node;
+        var visual = Xaml("Media.VisualTreeHelper");
+        var count = (int)visual.GetMethod("GetChildrenCount")!.Invoke(null, [node])!;
+        for (var i = 0; i < count; i++)
+        {
+            var child = visual.GetMethod("GetChild")!.Invoke(null, [node, i])!;
+            foreach (var nested in Tree(child)) yield return nested;
+        }
+    }
+
+    private static object Dialog(object window)
+    {
+        var root = Get(Field(window, "Root"), "XamlRoot");
+        var popups = (IEnumerable)Xaml("Media.VisualTreeHelper").GetMethod("GetOpenPopupsForXamlRoot")!.Invoke(null, [root])!;
+        return popups.Cast<object>().SelectMany(p => Tree(Get(p, "Child")))
+            .First(node => Xaml("Controls.ContentDialog").IsInstanceOfType(node));
+    }
+
+    private static void Confirm(object dialog)
+    {
+        var button = Tree(dialog).First(node => node.GetType().Name == "Button" && Get(node, "Name").ToString() == "PrimaryButton");
+        var peer = Activator.CreateInstance(Xaml("Automation.Peers.ButtonAutomationPeer"), button)!;
+        Call(peer, "Invoke");
+    }
+
+    private static async Task Capture(string name)
+    {
+        if (Environment.GetEnvironmentVariable("SERIAL_TABS_CAPTURE") != name) return;
+        File.WriteAllText(Output + ".ready", name);
+        await Task.Delay(1500);
+    }
+
+    private static async Task RunAsync(object window)
+    {
+        try
+        {
+            var host = Field(window, "_host");
+            var a = Field(window, "_viewModel");
+            var path = (string)Get(a, "CurrentProfilePath");
+            Check(path.StartsWith(Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests"), StringComparison.OrdinalIgnoreCase),
+                "Temporary test profile");
+            await Until(() => (bool)Field(window, "_isXtermReady"), "First terminal ready");
+            Set(Get(a, "SerialTab"), "Alias", "메인보드");
+            var log = Path.Combine(Path.GetDirectoryName(Output)!, "logs");
+            Directory.CreateDirectory(log);
+            await InvokeAsync(a, "SetLogSaveDirectoryFromPickerAsync", log);
+            Check((string)Get(a, "LogSaveDirectory") == log, "Isolated file destination");
+            await ConnectMock(a);
+            Call(Get(a, "Commands"), "AddToHistory", "first only", null);
+            Set(Get(a, "Commands"), "CurrentCommandText", "my draft");
+            Check((bool)Call(a, "AddCommandSequence", Sequence(a, "PING"))!, "Add shared sequence");
+            await InvokeAsync(a, "ToggleFileLoggingAsync");
+            await Until(() => (bool)Get(a, "FileLoggingActive"), "File recording");
+            Call(Get(a, "RunCommandSequenceCommand"), "Execute", new object?[] { null });
+            await Until(() => (bool)Get(a, "IsSequenceRunning"), "Running before clone");
+            Call(host, "Duplicate", window);
+            var second = Field(host, "_active");
+            var b = Field(second, "_viewModel");
+            Check(a != b && Get(a, "TabGroup") == Get(b, "TabGroup"), "Separate sessions in one window");
+            Check(Get(Get(a, "PluginControl"), "InstanceId").ToString() != Get(Get(b, "PluginControl"), "InstanceId").ToString(),
+                "Distinct automation targets");
+            Check(!(bool)Get(b, "FileLoggingEnabled") && !(bool)Get(b, "IsSequenceRunning") && !(bool)Get(b, "IsConnected"),
+                "Duplicate starts stopped");
+            Check(((ICollection)Get(Get(b, "Commands"), "CommandHistory")).Count == 0, "Duplicate starts with empty history");
+            Check(Get(Get(a, "SerialTab"), "Id").ToString() != Get(Get(b, "SerialTab"), "Id").ToString(), "Duplicate alias with distinct identity");
+            Set(Get(b, "SerialTab"), "Alias", "센서");
+            await ConnectMock(b);
+            Set(Get(b, "Commands"), "CurrentCommandText", "other draft");
+            var target = ((IEnumerable)Get(b, "CommandSequences")).Cast<object>().Single(s => Get(s, "Name").ToString() == "UART test");
+            Set(b, "SelectedCommandSequence", target);
+            Set(a, "AutoTriggersArmed", true);
+            Check((bool)Call(b, "ReplaceSelectedCommandSequence", target, Sequence(b, "UPDATED"))!, "Edit during another tab's run");
+            Check(!(bool)Get(a, "AutoTriggersArmed"), "Shared edit disarms later triggered sends");
+            var updated = ((IEnumerable)Get(a, "CommandSequences")).Cast<object>().Single(s => Get(s, "Name").ToString() == "UART test");
+            Check((string)Get(((IList)Get(updated, "Steps"))[0]!, "CommandText") == "UPDATED", "Next run uses edited steps");
+            Call(host, "AddNew");
+            var third = Field(host, "_active");
+            // Simulate the interval before the driver opens. Never request a physical connection.
+            var idle = Field(third, "_viewModel");
+            var group = Get(a, "TabGroup");
+            Set(idle, "OpeningSerialPort", "COM251");
+            Check(ReferenceEquals(Call(group, "PortOwner", a, "com0251"), idle), "In-progress open reserves the port");
+            Set(idle, "OpeningSerialPort", null!);
+            Check(Call(group, "PortOwner", a, "COM251") is null, "Failed open releases the port");
+            Call(host, "Cycle", false);
+            Check(Field(host, "_active") == window, "Upper tabs wrap");
+            await Task.Delay(3000);
+            Check((long)Get(Get(a, "Log"), "RetainedMemoryByteLimit") == 256L * 1024 * 1024 / 3, "One screen log budget");
+            var prior = (long)Get(Get(b, "Log"), "DisplayedLineCount");
+            await Until(() => (long)Get(Get(b, "Log"), "DisplayedLineCount") > prior, "Hidden tab keeps receiving");
+            var rules = (IList)Get(a, "LogRules");
+            Set(rules[0]!, "Enabled", false);
+            Call(a, "SetRuleEnabledInTab", rules[0]);
+            Check((bool)Get(((IList)Get(b, "LogRules"))[0]!, "Enabled"), "Rule switches are local");
+            Set(b, "SelectedAppTheme", Get(a, "SelectedAppTheme"));
+            Set(a, "XtermFontSize", 14);
+            Check((int)Get(b, "XtermFontSize") == 14, "Shared font");
+            Set(a, "XtermFontSize", 13);
+            Check((bool)Get(a, "IsSequenceRunning") && (bool)Get(a, "FileLoggingActive"), "Background sequence and file recording");
+            Check(Get(Get(a, "Commands"), "CurrentCommandText").ToString() == "my draft", "Draft preserved");
+            await Capture("tabs");
+            var closing = InvokeAsync(host, "CloseTabAsync", window);
+            await Task.Delay(500);
+            var dialog = Dialog(window);
+            var message = Get(dialog, "Content").ToString()!;
+            Check(message.Contains("시퀀스") && message.Contains("파일 기록"), "Close lists running work");
+            await Capture("close");
+            Call(dialog, "Hide");
+            await closing;
+            Check((bool)Get(a, "IsConnected") && (bool)Get(a, "IsSequenceRunning") && (bool)Get(a, "FileLoggingActive"), "Cancel leaves tasks intact");
+            closing = InvokeAsync(host, "CloseTabAsync", window);
+            await Task.Delay(500);
+            Confirm(Dialog(window));
+            await closing;
+            Check(!(bool)Get(a, "IsConnected") && !(bool)Get(a, "IsSequenceRunning") && !(bool)Get(a, "FileLoggingActive"), "Confirmed tab shutdown");
+            Check((bool)Get(b, "IsConnected") && (string)Get(Get(b, "Commands"), "CurrentCommandText") == "other draft", "Other connection and draft intact");
+            var writer = Field(a, "_fileLogWriter");
+            Check((long)Get(writer, "DurableLineCount") > 0 && Equals(Get(writer, "AcceptedLineCount"), Get(writer, "DurableLineCount")), "All accepted lines flushed");
+            var captured = string.Join("", Directory.GetFiles(log, "*", SearchOption.AllDirectories).Select(File.ReadAllText));
+            Check(captured.Contains("PING") && !captured.Contains("UPDATED"), "In-flight execution kept original payload");
+            Call(host, "Reopen");
+            var reopened = Field(host, "_active");
+            var c = Field(reopened, "_viewModel");
+            Check(!(bool)Get(c, "IsConnected") && !(bool)Get(c, "IsSequenceRunning") && !(bool)Get(c, "FileLoggingEnabled"), "Reopen inactive");
+            Check(((ICollection)Get(Get(c, "Commands"), "CommandHistory")).Count > 0, "Reopen history");
+            Set(c, "SelectedPort", "COM251");
+            Check(((ICollection)Get(Get(c, "Commands"), "CommandHistory")).Count > 0, "Port switch retains tab history");
+            await Until(() => (bool)Field(reopened, "_isXtermReady") && (double)Get(Field(reopened, "Root"), "ActualHeight") > 0,
+                "Reopened tab is rendered");
+            var options = InvokeAsync(reopened, "ShowItemsAsync");
+            await Task.Delay(500);
+            await Capture("options");
+            var settingsDialog = Dialog(reopened);
+            var panel = Get(Get(settingsDialog, "Content"), "Content");
+            object Option(string label) => ((IEnumerable)Get(panel, "Children")).Cast<object>().Single(item =>
+                item.GetType().Name == "CheckBox" && Get(item, "Content").ToString() == label);
+            Set(Option("UART test"), "IsChecked", false);
+            Set(Option("ps"), "IsChecked", false);
+            Confirm(settingsDialog);
+            await options;
+            Check(((IList)Get(c, "CommandSequences")).Count == 0 && ((IList)Get(b, "CommandSequences")).Count == 1,
+                "Unchecking a sequence only hides it in this tab");
+            await InvokeAsync(host, "CloseTabAsync", third);
+            await InvokeAsync(c, "SaveProfileAsync", true);
+            using var json = JsonDocument.Parse(File.ReadAllBytes(path));
+            Check(json.RootElement.GetProperty("SerialTabs").GetArrayLength() == 2, "Profile saves two tabs");
+            Check(json.RootElement.GetProperty("SavedCommands")[0].GetProperty("Name").GetString() == "ps" &&
+                json.RootElement.GetProperty("SerialTabs")[1].GetProperty("HiddenCommands").GetArrayLength() == 1,
+                "Hiding a command keeps its position in the library");
+            await InvokeAsync(b, "DisconnectAsync", CancellationToken.None);
+            await InvokeAsync(host, "ShutdownWindowAsync");
+            Check((bool)Field(host, "_allowClose"), "Application shutdown completed");
+            using var saved = JsonDocument.Parse(File.ReadAllBytes(path));
+            var tabs = saved.RootElement.GetProperty("SerialTabs");
+            Check(tabs.GetArrayLength() == 2, "Window close retains tabs");
+            Check(tabs[1].GetProperty("Id").GetGuid() == saved.RootElement.GetProperty("SelectedSerialTabId").GetGuid(), "Selected tab persists");
+            Check(tabs[1].GetProperty("HiddenSequences")[0].GetString() == "UART test" &&
+                saved.RootElement.GetProperty("CommandSequences").GetArrayLength() == 1, "Selection saved without deleting sequence");
+            Check(tabs[1].GetProperty("History").GetProperty("CommandHistory").GetArrayLength() != 0, "Input history persists");
+            Finish();
+        }
+        catch (Exception ex) { Finish(ex); }
+    }
+}

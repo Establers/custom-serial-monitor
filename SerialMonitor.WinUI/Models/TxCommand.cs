@@ -12,6 +12,8 @@ public sealed class TxCommand
         CommandText = commandText;
     }
 
+    public Guid LibraryId { get; set; } = Guid.NewGuid();
+
     public string Name { get; set; } = string.Empty;
 
     public string CommandText { get; set; } = string.Empty;

@@ -19,7 +19,8 @@ public sealed class PluginControlViewModel : ViewModelBase
     internal AutomationAccess Access { get; } = new() { Scope = AutomationScope.Blocked };
     internal Task Loaded { get; }
     internal Task PendingSave { get; private set; } = Task.CompletedTask;
-    public string InstanceId => RuntimeInstanceStorage.Current.InstanceId;
+    // Fresh on every open, including reopening the same persisted tab.
+    public string InstanceId { get; } = $"instance-{Environment.ProcessId}-{Guid.NewGuid():N}";
     public string Notice { get => _notice; private set => SetProperty(ref _notice, value); }
     public string Activity { get => _activity; private set => SetProperty(ref _activity, value); }
     public string History { get => _history; private set => SetProperty(ref _history, value); }
@@ -48,6 +49,20 @@ public sealed class PluginControlViewModel : ViewModelBase
         "모두 차단", "읽기 전용", "조회 및 수신 캡처", "전체 제어"
     };
 
+    internal Action<AutomationScope>? OnScopeChanged { get; set; }
+    private bool _inheritedScope;
+
+    internal void ApplyWindowScope(AutomationScope scope)
+    {
+        _inheritedScope = true;
+        var previous = Access.Scope;
+        Access.Scope = scope;
+        if (scope < previous) _cancel();
+        OnPropertyChanged(nameof(ScopeIndex));
+        OnPropertyChanged(nameof(Description));
+        Notice = $"현재 창 · {Scopes[(int)scope]}";
+    }
+
     public int ScopeIndex
     {
         get => (int)Access.Scope;
@@ -65,6 +80,7 @@ public sealed class PluginControlViewModel : ViewModelBase
             OnPropertyChanged();
             OnPropertyChanged(nameof(Description));
             if (Access.Scope < previous) _cancel();
+            OnScopeChanged?.Invoke(Access.Scope);
             SaveCurrentScope();
         }
     }
@@ -89,7 +105,8 @@ public sealed class PluginControlViewModel : ViewModelBase
     {
         try
         {
-            Access.Scope = await Task.Run(_store.Load);
+            var scope = await Task.Run(_store.Load);
+            if (!_inheritedScope) Access.Scope = scope;
             Notice = $"현재 창 · {Scopes[ScopeIndex]}  /  새 창 · 같은 권한 적용";
         }
         catch (Exception ex)

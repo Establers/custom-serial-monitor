@@ -8,7 +8,9 @@ Codex·Claude Code·Copilot별 설치·업데이트 명령을 복사할 수 있�
 
 GUI가 COM 포트를 소유합니다. `serialctl`과 MCP 서버는 같은 Windows 사용자의
 Named Pipe로 실행 중인 GUI에 요청하며 COM 포트를 별도로 열지 않습니다.
-여러 GUI가 켜져 있으면 `instanceId`로 대상을 선택합니다.
+원하는 탭의 **Plugin**에서 `instanceId`를 복사해 대상을 지정합니다. 한 창에서도 각 시리얼 탭이 별도 인스턴스로 표시됩니다.
+탭을 전환해도 지정한 대상은 바뀌지 않습니다. 탭을 닫았다가 열면 ID를 다시 확인하세요.
+외부 제어 허용 범위는 같은 창에서 공유합니다. 연결, 캡처, 실행과 중지는 선택한 인스턴스에서 처리합니다.
 알 수 없는 인자·중복 인자·잘못된 자료형과 명령에 맞지 않는 CLI 옵션은 실행 전에 거절합니다.
 `instanceId:null`은 유효하지 않으며 MCP 시작 시 지정한 대상을 해제하지 않습니다.
 `--`로 시작하는 명령 문자열은 `--text=VALUE` 또는 `--text-file`로 전달합니다.
@@ -137,7 +139,7 @@ CLI의 `connect`를 사용합니다. 포터블/설치 배포에는 `tools\serial
 개발 중에는 `dotnet build SerialMonitor.Cli\SerialMonitor.Cli.csproj -c Debug` 후
 `SerialMonitor.Cli\bin\Debug\net11.0\serialctl.exe`를 사용합니다(.NET 11 Runtime 필요).
 배포 도구는 self-contained 단일 EXE입니다. 모든 데이터 명령은 JSON을 출력합니다.
-여러 GUI가 켜져 있으면 `--instance instance-<pid>-<launch-id>`를 추가합니다.
+탭이나 창이 여러 개라면 `--instance instance-<pid>-<tab-session-id>`를 추가합니다.
 
 `connect`는 GUI의 현재 data bits/parity/stop bits/handshake를 사용합니다. 다른 포트나
 baud로 이미 연결되어 있으면 교체하지 않고 `already_connected`를 반환합니다. 실제

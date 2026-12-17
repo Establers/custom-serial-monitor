@@ -18,7 +18,12 @@ public sealed partial class LogViewModel
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(budgetMiB, UiSettings.MinLogMemoryBudgetMiB);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(budgetMiB, UiSettings.MaxLogMemoryBudgetMiB);
-        var bytes = budgetMiB * 1024L * 1024;
+        SetRetainedByteLimit(budgetMiB * 1024L * 1024);
+    }
+
+    internal void SetRetainedByteLimit(long bytes)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bytes);
         if (_memoryPolicy.RetainedBytes == bytes) return;
         var shrinking = bytes < _memoryPolicy.RetainedBytes;
         _memoryPolicy = _memoryPolicy with { RetainedBytes = bytes };
