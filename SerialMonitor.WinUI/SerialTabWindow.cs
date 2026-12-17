@@ -16,6 +16,7 @@ namespace SerialMonitor.WinUI;
 
 internal sealed partial class SerialTabWindow : Window
 {
+    private const double CompactTabWidth = 100;
     private readonly Grid _layout = new();
     private readonly Grid _pages = new();
     private readonly TextBlock _settingsCaption = new();
@@ -144,7 +145,7 @@ internal sealed partial class SerialTabWindow : Window
         var width = Math.Clamp(Math.Floor((_strip.ActualWidth - 48) / _items.Count) - 52, 124, 190);
         foreach (var (page, item) in _items)
         {
-            if (item.Header is not Grid header || header.MaxWidth == width) continue;
+            if (page is SshTab || item.Header is not Grid header || header.MaxWidth == width) continue;
             header.MaxWidth = width;
             page.RefreshHeader();
         }
@@ -162,14 +163,26 @@ internal sealed partial class SerialTabWindow : Window
         _ => ("", "SerialTabSavingStyle")
     };
 
+    private static TabViewItem ConnectionTabItem(IConnectionTab view) => new()
+    {
+        Tag = view, IsClosable = true, MinWidth = CompactTabWidth,
+        // A serial tab can also carry a port, logging warnings and unread events.
+        MaxWidth = view is SshTab ? CompactTabWidth : double.PositiveInfinity
+    };
+
+    private static TextBlock TabCaption() => new()
+    {
+        TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = Microsoft.UI.Text.FontWeights.Normal
+    };
+
     private MainWindow AddPage(SerialTabSettings tab)
     {
         var view = new MainWindow(this, _group, tab);
         var vm = view.Model;
-        var item = new TabViewItem { Tag = view, IsClosable = true };
+        var item = ConnectionTabItem(view);
         var dot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
-        var alias = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
-        var port = new TextBlock();
+        var alias = TabCaption();
+        var port = new TextBlock { FontWeight = Microsoft.UI.Text.FontWeights.Normal };
         var logging = new TextBlock { Name = "TabLogStatus" };
         var saveIcon = new FontIcon { Glyph = "\uE74E", FontSize = 12, Margin = new Thickness(5, 0, 0, 0) };
         var events = new TextBlock { Name = "TabUnreadEvents", Style = (Style)Application.Current.Resources["SerialTabUnreadStyle"] };
@@ -461,6 +474,7 @@ internal sealed partial class SerialTabWindow : Window
             item.ContextFlyout = null;
             _pages.Children.Remove(view.Page);
             _items.Remove(view);
+            if (view is SshTab) RefreshSshHeaders();
             SizeHeaders();
             if (wasActive)
             {

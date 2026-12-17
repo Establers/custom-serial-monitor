@@ -35,7 +35,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     public FrameworkElement Page => this;
     public Action RefreshHeader { get; set; } = static () => { };
     public Action ReleaseHeader { get; set; } = static () => { };
-    public string TabLabel => $"SSH · {Profile.Label}";
+    public string TabLabel => $"SSH · {(Profile.Name.Length == 0 ? Profile.DisplayAddress() : Profile.Name)}";
     public bool HasDialog => _dialogs.IsActive;
     internal SshProfile Profile { get; private set; }
     private bool CanConfigure => !_changingProfile && (_connection is null ||
@@ -123,14 +123,14 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     {
         if (!(Profile with { Name = name }).IsValid()) return;
         Profile = Profile with { Name = name };
-        RefreshHeader();
+        _host.RefreshSshHeaders();
     }
 
     private void Update()
     {
         if (_closed) return;
-        _address.Text = Profile.Address;
-        AppToolTipService.SetToolTip(_address, Profile.Address);
+        _address.Text = Profile.DisplayAddress();
+        AppToolTipService.SetToolTip(_address, _address.Text);
         _status.MaxWidth = 320;
         _status.TextTrimming = TextTrimming.CharacterEllipsis;
         ReportError(_failure ?? (_session is not null ? UiText.Get("SshConnected", "Connected") :
@@ -199,6 +199,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             Profile = next;
             _failure = null;
             Update();
+            _host.RefreshSshHeaders();
             if (result == ContentDialogResult.Primary) Connect(secret);
         }
         catch (Exception ex) { ReportError(ex.Message); }

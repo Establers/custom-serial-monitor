@@ -31,7 +31,7 @@ internal sealed partial class SshTab
                 Text = UiText.Get("SshCommandNote", "Commands are stored as plain text. Do not save secrets.")
             };
             var form = new StackPanel { MinWidth = 340, Spacing = 8 };
-            form.Children.Add(new TextBlock { Text = profile.Address, TextWrapping = TextWrapping.Wrap });
+            form.Children.Add(new TextBlock { Text = profile.DisplayAddress(), TextWrapping = TextWrapping.Wrap });
             form.Children.Add(SshUi.WithActions(choices, remove));
             form.Children.Add(MainWindow.CreateDialogField(UiText.Get("DialogName", "Name"), SshUi.WithActions(name, save)));
             form.Children.Add(MainWindow.CreateDialogField(UiText.Get("SshCommandLine", "Command"), text));

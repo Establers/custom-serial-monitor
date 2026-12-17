@@ -15,8 +15,12 @@ public static partial class StartupHook
         Call(host, "AddNew");
         await Task.Delay(450);
         var setup = Dialog(serial);
+        var surface = Named(setup, "BackgroundElement");
+        var serialWidth = (double)Get(surface, "ActualWidth");
         Set(Named(setup, "NewSshTab"), "IsChecked", true);
         await Task.Delay(200);
+        Check(serialWidth is > 0 and <= 361 && Math.Abs((double)Get(surface, "ActualWidth") - serialWidth) < 1,
+            "Switching to SSH keeps the compact serial setup width");
         Check(!(bool)Get(setup, "IsPrimaryButtonEnabled") && !(bool)Get(setup, "IsSecondaryButtonEnabled"),
             "SSH requires host and user");
         await CheckSshLoginFormAsync(setup);
@@ -24,6 +28,11 @@ public static partial class StartupHook
         Press(Named(setup, "SecondaryButton"));
         await Until(() => Field(host, "_active") != serial, "SSH created without connecting");
         var ssh = Field(host, "_active");
+        var items = (IDictionary)Field(host, "_items");
+        var sshItem = items[ssh]!;
+        await Until(() => (double)Get(sshItem, "ActualWidth") > 0, "SSH tab arranged");
+        Check(Math.Abs((double)Get(sshItem, "ActualWidth") - (double)Get(items[serial]!, "MinWidth")) < 1,
+            "A long SSH name fits the base COM tab width");
         Check(ssh.GetType().Name == "SshTab" && tabs.Count == count && Get(group, "Active") is null,
             "SSH has no serial automation target or log allocation");
         Check((bool)Get(model, "FileLoggingActive") && (bool)Get(model, "IsConnected"),

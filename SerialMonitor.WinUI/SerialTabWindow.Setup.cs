@@ -57,6 +57,8 @@ internal sealed partial class SerialTabWindow
         fields.Children.Add(error);
         var dialog = Dialog(_layout, UiText.Get("TabNewConnection", "New tab"), Scroll(_layout, panel),
             UiText.Get("ActionConnect", "Connect"));
+        // Keep the same footprint when switching protocols or wrapping a validation message.
+        dialog.Resources["ContentDialogMinWidth"] = dialog.Resources["ContentDialogMaxWidth"] = 360d;
         dialog.SecondaryButtonText = UiText.Get("TabCreateOnly", "Create tab");
         SshConnectionForm? ssh = null;
         void Update()
@@ -154,22 +156,28 @@ internal sealed partial class SerialTabWindow
         await OpenSerialAsync(draft, connect);
     }
 
+    internal void RefreshSshHeaders()
+    {
+        foreach (var tab in _items.Keys.OfType<SshTab>()) tab.RefreshHeader();
+    }
+
     private void OpenSsh(SshProfile profile, string? secret)
     {
         var view = new SshTab(this, _sshProfiles, profile, () => _group.Library.UiSettings);
-        var item = new TabViewItem { Tag = view, IsClosable = true };
+        var item = ConnectionTabItem(view);
         var dot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 6, 0) };
-        var caption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
+        var caption = TabCaption();
         var header = WithActions(dot, caption);
+        header.ColumnSpacing = 0;
         header.ColumnDefinitions[0].Width = GridLength.Auto;
         header.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
-        header.MaxWidth = 190;
         item.Header = header;
         view.RefreshHeader = () =>
         {
             dot.Style = SshUi.Style(view.Indicator);
-            caption.Text = view.TabLabel;
-            var title = $"{view.TabLabel} · {view.Profile.Address} · {view.Status}";
+            caption.Text = SshTabText.Caption(view.Profile, _items.Keys.OfType<SshTab>().Select(t => t.Profile));
+            var address = view.Profile.Name.Length == 0 ? "" : $" · {view.Profile.DisplayAddress()}";
+            var title = $"{view.TabLabel}{address} · {view.Status}";
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, title);
             AppToolTipService.SetToolTip(item, title);
             if (ReferenceEquals(_active, view)) Title = $"{view.TabLabel} - Serial Monitor";
@@ -182,6 +190,7 @@ internal sealed partial class SerialTabWindow
             if (await ConfirmAsync(UiText.Get("TabRename", "Rename tab"), name, UiText.Get("SerialTabApply", "Apply")))
                 view.Rename(name.Text.Trim());
         }, () => { if (!Blocked) OpenSsh(view.Profile, null); });
+        RefreshSshHeaders();
         Select(view);
         if (secret is not null) view.Connect(secret);
     }
