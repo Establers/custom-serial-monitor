@@ -149,6 +149,43 @@ public sealed partial class SshSessionTests
         Assert.Empty(directory.GetFiles("*.part"));
     }
 
+    [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LoopbackDownloadPreservesLocalEditsWithIdenticalMetadata(bool editDuringPrompt)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        using var sftp = await ssh.OpenFilesAsync(token);
+        var name = Guid.NewGuid().ToString("N") + ".bin";
+        await File.WriteAllBytesAsync(Path.Combine(Setting("ROOT"), "files", name), new byte[1024 * 1024], token);
+        var entry = Assert.Single((await sftp.ListAsync(null, token)).Entries, e => e.Name == name);
+        var directory = _root.CreateSubdirectory("destination");
+        var target = Path.Combine(directory.FullName, name);
+        await File.WriteAllTextAsync(target, "keep", token);
+        var modified = File.GetLastWriteTimeUtc(target);
+        var edited = false;
+        void Edit()
+        {
+            File.WriteAllText(target, "edit");
+            File.SetLastWriteTimeUtc(target, modified);
+            edited = true;
+        }
+
+        await Assert.ThrowsAsync<IOException>(() => sftp.DownloadAsync(entry, directory.FullName, path =>
+        {
+            Assert.Equal(target, path);
+            if (editDuringPrompt) Edit();
+            return Task.FromResult(true);
+        }, _ => { if (!edited) Edit(); }, token));
+        Assert.True(edited);
+        Assert.Equal("edit", await File.ReadAllTextAsync(target, token));
+        Assert.Equal(modified, File.GetLastWriteTimeUtc(target));
+        Assert.Single(directory.GetFiles());
+    }
+
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task LoopbackSftpRoundTripCancellationAndConcurrentConsole()
     {

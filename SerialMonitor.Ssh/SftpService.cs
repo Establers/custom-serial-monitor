@@ -178,15 +178,9 @@ public sealed class SftpService : IDisposable
         Action<TransferProgress> progress, CancellationToken token)
     {
         if (!IsLocalName(entry.Name) || !entry.File) throw new ArgumentException("Invalid Windows file name or type.");
-        var target = Path.Combine(directory, entry.Name);
-        var original = new FileInfo(target);
-        var replace = original.Exists;
-        if (replace)
-        {
-            if (original.Attributes.HasFlag(FileAttributes.ReparsePoint))
-                throw new IOException("Cannot replace a link or reparse point.");
-            if (!await overwrite(target).ConfigureAwait(false)) return false;
-        }
+        var destination = await DownloadDestination.ConfirmAsync(Path.Combine(directory, entry.Name), overwrite, token)
+            .ConfigureAwait(false);
+        if (destination is null) return false;
         var file = await FindAsync(entry.Path, token).ConfigureAwait(false);
         if (file is not { IsRegularFile: true }) throw new IOException("Source is not a regular file.");
         var pending = Path.Combine(directory, $".sm-{Guid.NewGuid():N}.part");
@@ -201,17 +195,7 @@ public sealed class SftpService : IDisposable
                 await CopyAsync(input, output, file.Length, progress, token, digest).ConfigureAwait(false);
             }
             await VerifyRemoteAsync(file, digest.GetHashAndReset(), token).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
-            if (replace)
-            {
-                // FileInfo retains the metadata from before the confirmation.
-                // Do not overwrite a newer local edit made during the transfer.
-                var current = new FileInfo(target);
-                if (!current.Exists || current.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
-                    current.Length != original.Length || current.LastWriteTimeUtc != original.LastWriteTimeUtc)
-                    throw new IOException("Destination changed during download.");
-            }
-            File.Move(pending, target, replace);
+            await destination.PublishAsync(pending, token).ConfigureAwait(false);
             owned = false;
             return true;
         }
