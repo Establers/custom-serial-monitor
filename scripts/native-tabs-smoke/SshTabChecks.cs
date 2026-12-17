@@ -8,6 +8,10 @@ public static partial class StartupHook
         var group = Get(model, "TabGroup");
         var tabs = (IList)Get(group, "Tabs");
         var count = tabs.Count;
+        var store = Field(host, "_sshProfiles");
+        var profileType = store.GetType().Assembly.GetType("SerialMonitor.Ssh.SshProfile")!;
+        var login = Activator.CreateInstance(profileType, "Recent board", "board.invalid", 2222, "test", null)!;
+        await InvokeAsync(store, "RememberConnectionAsync", login, CancellationToken.None);
         Call(host, "AddNew");
         await Task.Delay(450);
         var setup = Dialog(serial);
@@ -15,9 +19,7 @@ public static partial class StartupHook
         await Task.Delay(200);
         Check(!(bool)Get(setup, "IsPrimaryButtonEnabled") && !(bool)Get(setup, "IsSecondaryButtonEnabled"),
             "SSH requires host and user");
-        Set(Named(setup, "SshHost"), "Text", "board.invalid");
-        Set(Named(setup, "SshUser"), "Text", "test");
-        await Until(() => (bool)Get(setup, "IsSecondaryButtonEnabled"), "SSH draft ready");
+        await CheckSshLoginFormAsync(setup);
         Set(Named(setup, "SshSecret"), "Password", "do-not-retain");
         Press(Named(setup, "SecondaryButton"));
         await Until(() => Field(host, "_active") != serial, "SSH created without connecting");
@@ -37,6 +39,52 @@ public static partial class StartupHook
             "Reopened SSH tab is disconnected");
         await InvokeAsync(host, "CloseTabAsync", reopened);
         Check(Get(group, "Active") == model && tabs.Count == count, "Serial tab active again");
+    }
+
+    private static async Task CheckSshLoginFormAsync(object setup)
+    {
+        var secret = Named(setup, "SshSecret");
+        var host = Named(setup, "SshHost");
+        var user = Named(setup, "SshUser");
+        var method = Named(setup, "SshMethod");
+        var recent = Named(setup, "SshRecent");
+        await Until(() => (bool)Get(recent, "IsEnabled") && (double)Get(secret, "ActualHeight") > 0,
+            "Recent logins and compact login form ready");
+        Check((double)Get(secret, "ActualHeight") == (double)Get(host, "ActualHeight") &&
+            Math.Abs((double)Get(secret, "ActualWidth") - (double)Get(user, "ActualWidth")) < 1 &&
+            (double)Get(secret, "FontSize") == (double)Get(host, "FontSize") &&
+            (string)Get(secret, "PasswordChar") == "•" && Get(secret, "Header") is null,
+            "Password uses the same compact field size as user, a separate label and a small mask");
+        Check((bool)Get(Named(setup, "SshFavorites"), "IsEnabled") && (string)Get(host, "Text") == "" &&
+            (string)Get(user, "Text") == "", "SSH shows history and favorites without preselecting a login");
+        Set(secret, "Password", "earlier-password");
+        Press(recent);
+        var menu = Get(recent, "Flyout");
+        var items = (IEnumerable)Get(menu, "Items");
+        await Until(() => (bool)Get(menu, "IsOpen") && items.Cast<object>().Any(), "Recent login menu opened");
+        var item = items.Cast<object>().First();
+        Check(((string)Get(item, "Text")).Contains("test@board.invalid:2222"), "Recent login shows the account and endpoint");
+        Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), item)!, "Invoke");
+        await Until(() => (bool)Get(setup, "IsSecondaryButtonEnabled") && !(bool)Get(menu, "IsOpen"),
+            "Recent login fills a draft");
+        Check((string)Get(secret, "Password") == "" && (string)Get(host, "Text") == "board.invalid" &&
+            (string)Get(user, "Text") == "test" && (string)Get(Named(setup, "SshPort"), "Text") == "2222",
+            "Loading a recent login clears the previous password");
+        Set(secret, "Password", "example");
+        Set(method, "SelectedIndex", 1);
+        await Until(() => !(bool)Get(setup, "IsSecondaryButtonEnabled") && (string)Get(secret, "Password") == "",
+            "Key authentication needs a file and clears the password");
+        Set(Named(setup, "SshKeyPath"), "Text", Path.Combine(Path.GetTempPath(), "id_ed25519"));
+        await Until(() => (bool)Get(setup, "IsSecondaryButtonEnabled"), "Private key draft ready");
+        Set(secret, "Password", "passphrase");
+        Set(method, "SelectedIndex", 0);
+        await Until(() => (string)Get(secret, "Password") == "" && (bool)Get(setup, "IsSecondaryButtonEnabled"),
+            "Password mode clears the key passphrase");
+        Set(secret, "Password", "old-login");
+        Set(Named(setup, "NewSerialTab"), "IsChecked", true);
+        await Until(() => (string)Get(secret, "Password") == "", "Serial mode clears the SSH password");
+        Set(Named(setup, "NewSshTab"), "IsChecked", true);
+        await Until(() => (bool)Get(setup, "IsPrimaryButtonEnabled"), "SSH draft restored without the password");
     }
 
     private static async Task CheckSshRendererRecoveryAsync(object ssh)

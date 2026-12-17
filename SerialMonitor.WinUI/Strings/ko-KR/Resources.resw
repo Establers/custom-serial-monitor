@@ -2249,17 +2249,13 @@
   <data name="SshTrust" xml:space="preserve"><value>신뢰하고 연결</value></data>
   <data name="SshSave" xml:space="preserve"><value>저장</value></data>
   <data name="SshRemove" xml:space="preserve"><value>제거</value></data>
-  <data name="SshFavorite" xml:space="preserve"><value>접속 즐겨찾기</value></data>
   <data name="SshPassword" xml:space="preserve"><value>비밀번호</value></data>
   <data name="SshPrivateKey" xml:space="preserve"><value>개인키</value></data>
   <data name="SshBrowse" xml:space="preserve"><value>찾기</value></data>
-  <data name="SshKeyFile" xml:space="preserve"><value>개인키 파일</value></data>
   <data name="SshPassphrase" xml:space="preserve"><value>개인키 암호 (선택)</value></data>
   <data name="SshHost" xml:space="preserve"><value>호스트</value></data>
   <data name="SshUser" xml:space="preserve"><value>사용자</value></data>
   <data name="SshAuth" xml:space="preserve"><value>인증 방식</value></data>
-  <data name="SshNoSecrets" xml:space="preserve"><value>비밀번호와 개인키 암호는 저장하지 않습니다.</value></data>
-  <data name="SshSaved" xml:space="preserve"><value>즐겨찾기에 저장했습니다.</value></data>
   <data name="SshQueueFull" xml:space="preserve"><value>입력 한도를 초과해 연결을 중지했습니다.</value></data>
   <data name="TabSerial" xml:space="preserve"><value>시리얼</value></data>
   <data name="TabRename" xml:space="preserve"><value>탭 이름 변경</value></data>
@@ -2288,5 +2284,28 @@
   <data name="SshCommandLine" xml:space="preserve"><value>보낼 명령</value></data>
   <data name="SshRun" xml:space="preserve"><value>명령 전송</value></data>
   <data name="SshSendFailed" xml:space="preserve"><value>명령을 전송 대기열에 넣지 못했습니다.</value></data>
-  <data name="SshRequired" xml:space="preserve"><value>호스트, 포트(1~65535), 사용자를 확인하세요. 개인키 인증은 키 파일을 선택하세요.</value></data>
+  <data name="SshRecentWriteFailed" xml:space="preserve"><value>연결됐지만 최근 접속을 저장하지 못했습니다.</value></data>
+  <data name="SshRecent" xml:space="preserve"><value>최근 접속</value></data>
+  <data name="SshFavorites" xml:space="preserve"><value>즐겨찾기</value></data>
+  <data name="SshClearRecent" xml:space="preserve"><value>최근 접속 기록 지우기</value></data>
+  <data name="SshRecentEmpty" xml:space="preserve"><value>아직 연결한 장비가 없습니다.</value></data>
+  <data name="SshFavoritesEmpty" xml:space="preserve"><value>저장한 즐겨찾기가 없습니다.</value></data>
+  <data name="SshUnfavorite" xml:space="preserve"><value>즐겨찾기 해제</value></data>
+  <data name="SshUpdateFavorite" xml:space="preserve"><value>즐겨찾기 갱신</value></data>
+  <data name="SshAddFavorite" xml:space="preserve"><value>즐겨찾기 추가</value></data>
+  <data name="SshHostHint" xml:space="preserve"><value>IP 주소 또는 호스트 이름</value></data>
+  <data name="SshUserHint" xml:space="preserve"><value>로그인 계정</value></data>
+  <data name="SshNameHint" xml:space="preserve"><value>비우면 접속 주소 표시</value></data>
+  <data name="SshKeyHint" xml:space="preserve"><value>id_ed25519 또는 id_rsa 파일 선택</value></data>
+  <data name="SshKeyFileTypes" xml:space="preserve"><value>개인키 파일 (Ed25519, RSA 등)</value></data>
+  <data name="SshNameOptional" xml:space="preserve"><value>탭 이름 (선택)</value></data>
+  <data name="SshNeedLogin" xml:space="preserve"><value>호스트와 사용자를 입력하세요.</value></data>
+  <data name="SshCheckHost" xml:space="preserve"><value>IP 주소나 호스트 이름을 입력하세요.</value></data>
+  <data name="SshCheckPort" xml:space="preserve"><value>포트는 1~65535 사이로 입력하세요.</value></data>
+  <data name="SshCheckUser" xml:space="preserve"><value>공백 없이 사용자 이름을 입력하세요.</value></data>
+  <data name="SshCheckKey" xml:space="preserve"><value>개인키 파일을 선택하세요.</value></data>
+  <data name="SshCheckName" xml:space="preserve"><value>탭 이름은 한 줄로 입력하세요.</value></data>
+  <data name="SshKeyPrivacy" xml:space="preserve"><value>개인키 암호는 저장하지 않습니다.</value></data>
+  <data name="SshPasswordPrivacy" xml:space="preserve"><value>비밀번호는 저장하지 않습니다.</value></data>
+  <data name="SshPublicKeyHint" xml:space="preserve"><value>공개키(.pub)와 짝이 되는 개인키를 선택하세요.</value></data>
 </root>

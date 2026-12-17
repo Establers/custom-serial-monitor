@@ -26,7 +26,13 @@ internal sealed partial class SerialTabWindow
             Style = SshUi.Style("CompactModeRadioButtonStyle"), IsChecked = true
         };
         var sshButton = new RadioButton { Name = "NewSshTab", Content = "SSH", Style = SshUi.Style("CompactModeRadioButtonStyle") };
-        panel.Children.Add(MainWindow.TabFieldPair(serialButton, sshButton));
+        serialButton.HorizontalAlignment = sshButton.HorizontalAlignment = HorizontalAlignment.Stretch;
+        var modes = MainWindow.TabFieldPair(serialButton, sshButton);
+        modes.ColumnSpacing = 4;
+        modes.Width = 120;
+        modes.HorizontalAlignment = HorizontalAlignment.Left;
+        var shortcuts = new ContentPresenter { VerticalAlignment = VerticalAlignment.Center };
+        panel.Children.Add(WithActions(modes, shortcuts));
 
         var fields = new StackPanel { Spacing = 8 };
         panel.Children.Add(fields);
@@ -61,14 +67,19 @@ internal sealed partial class SerialTabWindow
                 {
                     ssh = new SshConnectionForm(this, _sshProfiles);
                     ssh.Changed += Update;
+                    shortcuts.Content = ssh.Shortcuts;
                     panel.Children.Add(ssh.Panel);
                 }
                 fields.Visibility = Visibility.Collapsed;
-                ssh.Panel.Visibility = Visibility.Visible;
+                shortcuts.Visibility = ssh.Panel.Visibility = Visibility.Visible;
                 dialog.IsPrimaryButtonEnabled = dialog.IsSecondaryButtonEnabled = ssh.Profile.IsValid();
                 return;
             }
-            if (ssh is not null) ssh.Panel.Visibility = Visibility.Collapsed;
+            if (ssh is not null && ssh.Panel.Visibility == Visibility.Visible)
+            {
+                ssh.ClearSecret();
+                shortcuts.Visibility = ssh.Panel.Visibility = Visibility.Collapsed;
+            }
             fields.Visibility = Visibility.Visible;
             var issue = serial?.PortSetupError(port.SelectedItem as string, true);
             error.Text = issue ?? "";

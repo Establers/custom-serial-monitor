@@ -2250,17 +2250,13 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshTrust" xml:space="preserve"><value>Trust and connect</value></data>
   <data name="SshSave" xml:space="preserve"><value>Save</value></data>
   <data name="SshRemove" xml:space="preserve"><value>Remove</value></data>
-  <data name="SshFavorite" xml:space="preserve"><value>Connection favorites</value></data>
   <data name="SshPassword" xml:space="preserve"><value>Password</value></data>
   <data name="SshPrivateKey" xml:space="preserve"><value>Private key</value></data>
   <data name="SshBrowse" xml:space="preserve"><value>Browse</value></data>
-  <data name="SshKeyFile" xml:space="preserve"><value>Private key file</value></data>
   <data name="SshPassphrase" xml:space="preserve"><value>Passphrase (optional)</value></data>
   <data name="SshHost" xml:space="preserve"><value>Host</value></data>
   <data name="SshUser" xml:space="preserve"><value>User</value></data>
   <data name="SshAuth" xml:space="preserve"><value>Authentication</value></data>
-  <data name="SshNoSecrets" xml:space="preserve"><value>Passwords and passphrases are never saved.</value></data>
-  <data name="SshSaved" xml:space="preserve"><value>Added to favorites.</value></data>
   <data name="SshQueueFull" xml:space="preserve"><value>Input limit reached. Connection stopped.</value></data>
   <data name="TabSerial" xml:space="preserve"><value>Serial</value></data>
   <data name="TabRename" xml:space="preserve"><value>Rename tab</value></data>
@@ -2289,5 +2285,28 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshCommandLine" xml:space="preserve"><value>Command</value></data>
   <data name="SshRun" xml:space="preserve"><value>Send command</value></data>
   <data name="SshSendFailed" xml:space="preserve"><value>Could not queue the command.</value></data>
-  <data name="SshRequired" xml:space="preserve"><value>Check the host, port (1–65535), user and private key path if selected.</value></data>
+  <data name="SshRecentWriteFailed" xml:space="preserve"><value>Connected. Could not save recent connection.</value></data>
+  <data name="SshRecent" xml:space="preserve"><value>Recent</value></data>
+  <data name="SshFavorites" xml:space="preserve"><value>Favorites</value></data>
+  <data name="SshClearRecent" xml:space="preserve"><value>Clear recent connections</value></data>
+  <data name="SshRecentEmpty" xml:space="preserve"><value>No successful connections yet.</value></data>
+  <data name="SshFavoritesEmpty" xml:space="preserve"><value>No saved favorites.</value></data>
+  <data name="SshUnfavorite" xml:space="preserve"><value>Remove favorite</value></data>
+  <data name="SshUpdateFavorite" xml:space="preserve"><value>Update favorite</value></data>
+  <data name="SshAddFavorite" xml:space="preserve"><value>Add favorite</value></data>
+  <data name="SshHostHint" xml:space="preserve"><value>IP address or host name</value></data>
+  <data name="SshUserHint" xml:space="preserve"><value>Login account</value></data>
+  <data name="SshNameHint" xml:space="preserve"><value>Use connection address</value></data>
+  <data name="SshKeyHint" xml:space="preserve"><value>Choose id_ed25519 or id_rsa</value></data>
+  <data name="SshKeyFileTypes" xml:space="preserve"><value>Private key file (Ed25519, RSA, …)</value></data>
+  <data name="SshNameOptional" xml:space="preserve"><value>Tab name (optional)</value></data>
+  <data name="SshNeedLogin" xml:space="preserve"><value>Enter a host and user.</value></data>
+  <data name="SshCheckHost" xml:space="preserve"><value>Enter an IP address or host name.</value></data>
+  <data name="SshCheckPort" xml:space="preserve"><value>Enter a port from 1 to 65535.</value></data>
+  <data name="SshCheckUser" xml:space="preserve"><value>Enter a user name without spaces.</value></data>
+  <data name="SshCheckKey" xml:space="preserve"><value>Choose your private key file.</value></data>
+  <data name="SshCheckName" xml:space="preserve"><value>Use a single line for the tab name.</value></data>
+  <data name="SshKeyPrivacy" xml:space="preserve"><value>The passphrase is never saved.</value></data>
+  <data name="SshPasswordPrivacy" xml:space="preserve"><value>The password is never saved.</value></data>
+  <data name="SshPublicKeyHint" xml:space="preserve"><value>Select the private key that matches this .pub file.</value></data>
 </root>

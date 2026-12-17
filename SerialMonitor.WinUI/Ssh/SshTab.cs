@@ -173,6 +173,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         try
         {
             var form = new SshConnectionForm(_host, _store, Profile);
+            form.Panel.Children.Insert(0, form.Shortcuts);
             var dialog = SshUi.Dialog(this, TabLabel, SshUi.Scroll(this, form.Panel), _connect.Content.ToString()!);
             dialog.SecondaryButtonText = _connection is null ? UiText.Get("SerialTabApply", "Apply") : "";
             form.Changed += () => dialog.IsPrimaryButtonEnabled = dialog.IsSecondaryButtonEnabled = form.Profile.IsValid();
@@ -232,6 +233,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             token.ThrowIfCancellationRequested();
             _terminal.Start(_session);
             Update();
+            _ = RememberConnectionAsync(_session);
             await Task.Run(() => _session.RunAsync(_terminal.RenderAsync, token), token);
         }
         catch (Exception) when (token.IsCancellationRequested) { }
@@ -255,6 +257,19 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             _connection?.Dispose();
             _connection = null;
             Update();
+        }
+    }
+
+    // Start recording only after the verified, authenticated shell is attached.
+    // A slow or unwritable history file must not hold up terminal input/output.
+    private async Task RememberConnectionAsync(SshSession session)
+    {
+        try { await Task.Run(() => _store.RememberConnectionAsync(session.Profile, CancellationToken.None)); }
+        catch (Exception ex)
+        {
+            RuntimeDiagnostics.RecordError("SSH.Recent", ex);
+            if (!_closed && _session == session)
+                ReportError(UiText.Get("SshRecentWriteFailed", "Connected. Could not save recent connection."));
         }
     }
 

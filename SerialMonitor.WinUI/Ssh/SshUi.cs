@@ -18,6 +18,16 @@ internal static class SshUi
         Style = Style("CompactFormTextBoxStyle"), IsSpellCheckEnabled = false, IsTextPredictionEnabled = false
     };
 
+    internal static PasswordBox PasswordInput(string name)
+    {
+        var input = new PasswordBox { Name = name, MaxLength = 4096 };
+        // The native template gives its inner border a separate minimum of
+        // 32 DIPs. Override that resource only inside this compact control.
+        input.Resources["TextControlThemeMinHeight"] = Application.Current.Resources["CompactFormFieldHeight"];
+        input.Style = Style("CompactFormPasswordBoxStyle");
+        return input;
+    }
+
     internal static Grid WithActions(FrameworkElement main, params FrameworkElement[] actions)
     {
         var row = new Grid { ColumnSpacing = 4 };

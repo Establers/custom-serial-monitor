@@ -521,12 +521,13 @@
         </Grid>
     </ControlTemplate>
 
+    <x:Double x:Key="CompactFormFieldHeight">24</x:Double>
     <Style x:Key="CompactTextBoxStyle"
            TargetType="TextBox">
         <Setter Property="Height"
-                Value="24" />
+                Value="{StaticResource CompactFormFieldHeight}" />
         <Setter Property="MinHeight"
-                Value="24" />
+                Value="{StaticResource CompactFormFieldHeight}" />
         <Setter Property="Padding"
                 Value="5,3,5,0" />
         <Setter Property="FontSize"
@@ -555,6 +556,21 @@
         <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
 
+    <!-- Keep WinUI's native peek button and protected text editing. The caption
+         lives in the same external label row as other compact form fields. -->
+    <Style x:Key="CompactFormPasswordBoxStyle" TargetType="PasswordBox" BasedOn="{StaticResource DefaultPasswordBoxStyle}">
+        <Setter Property="Height" Value="{StaticResource CompactFormFieldHeight}" />
+        <Setter Property="MinHeight" Value="{StaticResource CompactFormFieldHeight}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="4,3,4,0" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="PasswordChar" Value="&#x2022;" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
     <!-- Native TextBox adds its 1-DIP border to the content inset. Keep
          headers and vertical spacing while matching the selector's 5 DIP. -->
     <Style x:Key="DialogFieldTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
@@ -564,9 +580,9 @@
     <Style x:Key="CompactComboBoxStyle"
            TargetType="ComboBox">
         <Setter Property="Height"
-                Value="24" />
+                Value="{StaticResource CompactFormFieldHeight}" />
         <Setter Property="MinHeight"
-                Value="24" />
+                Value="{StaticResource CompactFormFieldHeight}" />
         <Setter Property="Padding"
                 Value="5,0" />
         <Setter Property="FontSize"
