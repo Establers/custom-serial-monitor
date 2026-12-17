@@ -14,9 +14,10 @@ public static partial class StartupHook
         await Task.Delay(600);
         var dialog = Dialog(serial);
         Set(dialog, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
+        var surface = Named(dialog, "BackgroundElement");
+        var serialWidth = (double)Get(surface, "ActualWidth");
         Set(Named(dialog, "NewSshTab"), "IsChecked", true);
         await Task.Delay(300);
-        var surface = Named(dialog, "BackgroundElement");
         var secret = Named(dialog, "SshSecret");
         var method = Named(dialog, "SshMethod");
         Check(!(bool)Get(dialog, "IsPrimaryButtonEnabled"), "Empty login cannot connect");
@@ -33,6 +34,11 @@ public static partial class StartupHook
         await CaptureElementAsync(surface, "ssh-key.png");
         if (!current) return;
 
+        var width = (double)Get(surface, "ActualWidth");
+        Check(serialWidth is > 0 and <= 361 && Math.Abs(serialWidth - width) < 1, "Switching protocols keeps the compact dialog width");
+        double Width(string name) => (double)Get(Named(dialog, name), "ActualWidth");
+        Check(Width("SshHost") + Width("SshPort") + 10 <= width - 24, "Host and port fit inside the dialog");
+        Check(Width("SshKeyPath") + Width("SshBrowse") + 4 <= width - 24, "Key file and browse button fit inside the dialog");
         Set(method, "SelectedIndex", 0);
         foreach (var field in new[] { "SshName", "SshUser", "SshHost", "SshKeyPath" })
             Set(Named(dialog, field), "Text", "");

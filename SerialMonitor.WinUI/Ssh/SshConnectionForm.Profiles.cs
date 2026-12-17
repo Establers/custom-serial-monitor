@@ -65,7 +65,8 @@ internal sealed partial class SshConnectionForm
         menu.Items.Clear();
         void Add(SshProfile profile, string? time = null)
         {
-            var text = profile.Name.Length == 0 ? profile.Address : $"{profile.Name} · {profile.Address}";
+            var address = profile.DisplayAddress();
+            var text = profile.Name.Length == 0 ? address : $"{profile.Name} · {address}";
             var item = new MenuFlyoutItem { Text = time is null ? text : $"{text}   {time}" };
             AppToolTipService.SetToolTip(item, item.Text);
             item.Click += (_, _) =>

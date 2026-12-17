@@ -22,7 +22,7 @@ internal sealed partial class SshConnectionForm
         Name = "SshNotice", FontSize = 12, Opacity = 0.85, TextWrapping = TextWrapping.WrapWholeWords,
         VerticalAlignment = VerticalAlignment.Center
     };
-    internal StackPanel Panel { get; } = new() { Spacing = 8 };
+    internal StackPanel Panel { get; } = new() { MinWidth = 320, Spacing = 8 };
     internal event Action? Changed;
 
     internal SshProfile Profile => new(_name.Text.Trim(), _host.Text.Trim(),
@@ -40,12 +40,10 @@ internal sealed partial class SshConnectionForm
     internal SshConnectionForm(Window window, SshProfileStore store, SshProfile? initial = null)
     {
         _store = store;
-        // Keep the two-column form stable as the validation hint changes.
-        Panel.MinWidth = Math.Clamp(window.Content.XamlRoot.Size.Width - 72, 320, 448);
         ConfigureShortcuts();
         _host.PlaceholderText = UiText.Get("SshHostHint", "IP address or host name");
         _user.PlaceholderText = UiText.Get("SshUserHint", "Login account");
-        _name.PlaceholderText = UiText.Get("SshNameHint", "Use connection address");
+        _name.PlaceholderText = UiText.Get("SshNameHint", "Use short host name");
         _port.Width = 82;
         var address = WithActions(MainWindow.CreateDialogField(UiText.Get("SshHost", "Host"), _host),
             MainWindow.CreateDialogField(UiText.Get("TabPortLabel", "Port"), _port));
