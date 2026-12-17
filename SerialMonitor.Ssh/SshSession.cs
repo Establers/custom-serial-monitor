@@ -58,8 +58,7 @@ public sealed partial class SshSession : IDisposable
                 try
                 {
                     await client.ConnectAsync(token).ConfigureAwait(false);
-                    token.ThrowIfCancellationRequested();
-                    var shell = client.CreateShellStream("xterm-256color", Columns(columns), Rows(rows), 0, 0, 32768);
+                    var shell = await OpenShellAsync(client, columns, rows, token).ConfigureAwait(false);
                     return new(client, shell, profile, pin!, key, auth);
                 }
                 catch
@@ -78,6 +77,32 @@ public sealed partial class SshSession : IDisposable
         {
             auth.Dispose();
             key?.Dispose();
+            throw;
+        }
+    }
+
+    private static async Task<ShellStream> OpenShellAsync(SshClient client, int columns, int rows, CancellationToken token)
+    {
+        // SSH.NET opens the channel and requests the PTY synchronously. Interrupt
+        // that wait off the cancelling thread, then join the disconnect before
+        // disposing the client or handing a live shell to the caller.
+        Task disconnect = Task.CompletedTask;
+        ShellStream? shell = null;
+        try
+        {
+            try
+            {
+                using var registration = token.Register(() => disconnect = Task.Run(client.Disconnect));
+                token.ThrowIfCancellationRequested();
+                shell = client.CreateShellStream("xterm-256color", Columns(columns), Rows(rows), 0, 0, 32768);
+            }
+            finally { await disconnect.ConfigureAwait(false); }
+            token.ThrowIfCancellationRequested();
+            return shell;
+        }
+        catch
+        {
+            shell?.Dispose();
             throw;
         }
     }

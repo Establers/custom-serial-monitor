@@ -75,6 +75,28 @@ public sealed partial class SshSessionTests : IDisposable
     private const string Skip = "Run scripts/test_ssh_loopback.py to provide an isolated SSH server.";
 
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task LoopbackCancellationInterruptsChannelOpenAndClosesTheTransport()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var slow = Target with { Port = int.Parse(Setting("SLOW_PORT")) };
+        var pending = SshSession.ConnectAsync(slow, Setting("PASSWORD"), Store, Accept, 80, 24, cancel.Token);
+        while (!File.Exists(Path.Combine(Setting("ROOT"), "opening")))
+        {
+            if (pending.IsCompleted) await pending;
+            await Task.Delay(10, timeout.Token);
+        }
+        cancel.Cancel();
+        timeout.CancelAfter(TimeSpan.FromSeconds(4));
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            pending.WaitAsync(TimeSpan.FromSeconds(3), timeout.Token));
+        Assert.Equal(cancel.Token, error.CancellationToken);
+        while (!File.Exists(Path.Combine(Setting("ROOT"), "disconnected")))
+            await Task.Delay(10, timeout.Token);
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task LoopbackRejectsChangedKeyAndWrongPassword()
     {
         Assert.True(await Store.VerifyAsync(Target, "previous", Accept, Token));

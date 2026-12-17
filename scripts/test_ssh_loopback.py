@@ -34,6 +34,16 @@ async def main(project, serial_rounds):
             def validate_public_key(self, username, key):
                 return username == 'test' and key == user_key.convert_to_public()
 
+        class SlowServer(Server):
+            async def session_requested(self):
+                (root / 'opening').touch()
+                await asyncio.sleep(8)
+                return asyncssh.SSHServerSession()
+
+            def connection_lost(self, exc):
+                if (root / 'opening').exists():
+                    (root / 'disconnected').touch()
+
         async def echo(process):
             # Never execute commands from a test client.
             process.stdout.write(f'{process.term_type} {process.term_size[:2]}\n'.encode())
@@ -62,8 +72,12 @@ async def main(project, serial_rounds):
             Server, '127.0.0.1', 0, server_host_keys=[host_key],
             encoding=None, line_editor=False, process_factory=echo,
             sftp_factory=lambda channel: asyncssh.SFTPServer(channel, chroot=str(files))
-        ) as listener:
+        ) as listener, await asyncssh.create_server(
+            SlowServer, '127.0.0.1', 0, server_host_keys=[host_key]
+        ) as slow:
             env = dict(os.environ, SM_TEST_SSH_PORT=str(listener.get_port()),
+                       SM_TEST_SSH_SLOW_PORT=str(slow.get_port()),
+                       SM_TEST_SSH_ROOT=str(root),
                        SM_TEST_SSH_PASSWORD=password, SM_TEST_SSH_KEY=str(key_path),
                        SM_TEST_SSH_PIN=host_key.get_fingerprint(),
                        SM_TEST_SSH_SERIAL_ROUNDS=str(serial_rounds))
