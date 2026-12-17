@@ -1,6 +1,6 @@
 # Serial control lines
 
-Settings → Serial places DTR/RTS output controls beside the existing Lines setting.
+Open **Settings → Serial control lines** to change the DTR and RTS outputs.
 CTS, DSR, DCD and RI input states appear immediately underneath. DCD is Windows
 RLSD; RI is RING. An additional RTS TX Toggle option selects driver-controlled
 RTS during transmission, as in Tera Term's RTS Toggle mode.
@@ -32,8 +32,9 @@ RTS during transmission, as in Tera Term's RTS Toggle mode.
 
 ## Live serial settings and automation
 
-Baud, data bits, parity, stop bits and handshake can be changed in the GUI while
-connected. GUI and `serial_configure` share the same driver transaction: drain
+Open **Tab settings** to set the baud rate. Expand **UART format** to change
+data bits, parity, stop bits and flow control. While connected, choose **Apply**
+to update the port. The GUI and `serial_configure` use the same driver transaction to drain
 accepted TX using the previous framing, update the existing handle, verify the
 driver's readback, and restore the previous DCB on failure. An unverified restore
 faults the connection. Neither path reopens the port or purges buffered RX/TX.

@@ -74,6 +74,7 @@ public sealed partial class MainWindow
         var mode = TabSelector("TabMode");
         mode.IsEnabled = creating || vm.CanChangeTerminalMode;
         mode.ItemTemplate = (DataTemplate)Root.Resources["DisplayModeComboBoxItemTemplate"];
+        AppToolTipService.SetToolTip(mode, UiText.Get("TabModeTip", "Terminal sends and receives text. HEX sends and displays exact bytes."));
         mode.ItemsSource = vm.RxDisplayModes;
         mode.SelectedItem = pending?.Display.RxDisplayMode ?? initialMode;
         form.Children.Add(CreateDialogField(UiText.Get("TabPortLabel", "Port"), port));

@@ -389,7 +389,7 @@
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi124.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Configure serial, display, and profile options.</value>
+    <value>Configure reception, control lines, display and profiles. Use Tab settings for the port, baud rate, UART format and mode.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi126.Text" xml:space="preserve">
@@ -397,11 +397,7 @@
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi126.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Baud, data bits, parity, stop bits, handshake, manual DTR/RTS and RTS TX Toggle apply to the current connection when enabled. RX ending and encoding apply on the next connection. Terminal / HEX mode, HEX timeout, TX ending, and disconnect confirmation apply immediately.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
-  <data name="StaticUi139.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Changes RX display and TX input together. Terminal uses text; HEX displays and sends exact bytes.</value>
+    <value>Manual DTR/RTS and RTS TX Toggle changes apply to the connected device immediately.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi142.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -443,11 +439,6 @@
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="LogViewOptions.Text" xml:space="preserve"><value>Log view</value></data>
-  <data name="StaticUi163.Content" xml:space="preserve"><value>Auto-scroll</value></data>
-  <data name="StaticUi163.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Applies immediately to xterm visual scrolling.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
   <data name="StaticUi166.Content" xml:space="preserve"><value>Show timestamps</value></data>
   <data name="StaticUi166.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Show or hide timestamps in the main xterm display. Log files still keep timestamps.</value>
@@ -592,7 +583,7 @@
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi261.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Currently applied HEX idle-grouping timeout. Change it in Settings &gt; Serial.</value>
+    <value>Change the HEX timeout in Settings under Receive and connection.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="LineEndingHelpText" xml:space="preserve">
@@ -729,8 +720,8 @@
   <data name="HelpKeyColumn.Text" xml:space="preserve"><value>Shortcut</value></data>
   <data name="HelpActionColumn.Text" xml:space="preserve"><value>Action</value></data>
   <data name="HelpQuickStartTitle" xml:space="preserve"><value>Quick start</value></data>
-  <data name="HelpStart1" xml:space="preserve"><value>Choose Terminal for text or HEX for bytes.</value></data>
-  <data name="HelpStart2" xml:space="preserve"><value>Select the device’s COM port and Baud rate.</value></data>
+  <data name="HelpStart1" xml:space="preserve"><value>In Tab settings, choose Terminal for text or HEX for bytes.</value></data>
+  <data name="HelpStart2" xml:space="preserve"><value>Match the COM port, baud rate and UART format to the device.</value></data>
   <data name="HelpStart3" xml:space="preserve"><value>Click Connect to see incoming data.</value></data>
   <data name="HelpStart4" xml:space="preserve"><value>Type a command in TX. In Terminal, set Ending. Press Enter.</value></data>
   <data name="HelpStart5" xml:space="preserve"><value>Click Start Logging to save new entries to a file.</value></data>
@@ -743,11 +734,11 @@
   <data name="HelpFeatureRules" xml:space="preserve"><value>Add rule → set Mode and Keyword → check Enabled and choose Event, Highlight or Filter → Save.</value></data>
   <data name="HelpFeatureBridge" xml:space="preserve"><value>Connect the device → choose one end of a virtual port pair → Start bridge. Open the other end in the external app.</value></data>
   <data name="HelpFeatureLog" xml:space="preserve"><value>Choose the save folder, file name and whether to split files by size.</value></data>
-  <data name="HelpFeatureSettings" xml:space="preserve"><value>Adjust serial and display settings. Choose Profile → Save to keep them.</value></data>
+  <data name="HelpFeatureSettings" xml:space="preserve"><value>Adjust reception, control lines and display. Choose Profile → Save to keep your changes.</value></data>
   <data name="HelpFeaturePlugin" xml:space="preserve"><value>Choose an AI client in 빠른 시작 (Quick start). Check CLI and AI permissions under 연결 상태와 외부 제어.</value></data>
   <data name="HelpTasksTitle" xml:space="preserve"><value>Common tasks</value></data>
   <data name="HelpSendHexTitle" xml:space="preserve"><value>Send HEX bytes</value></data>
-  <data name="HelpSendHexBody" xml:space="preserve"><value>Choose HEX → enter byte pairs in TX (e.g. 41 42 0D) → Enter. No line ending is added.</value></data>
+  <data name="HelpSendHexBody" xml:space="preserve"><value>Select HEX in Tab settings and apply. Enter byte pairs in TX (e.g. 41 42 0D) and press Enter. No line ending is added.</value></data>
   <data name="HelpQuickCommandTitle" xml:space="preserve"><value>Save a quick command</value></data>
   <data name="HelpQuickCommandBody" xml:space="preserve"><value>Quick CMD → + → enter a name and command → Save. You can also assign a shortcut.</value></data>
   <data name="HelpConsoleTitle" xml:space="preserve"><value>Type directly into the terminal</value></data>
@@ -815,7 +806,7 @@
   <data name="HelpNoRxTitle" xml:space="preserve"><value>Connected but no data?</value></data>
   <data name="HelpNoRxBody" xml:space="preserve"><value>If paused, choose Resume Live. Select Filter → All logs → Apply. Check whether the device needs a request to send data.</value></data>
   <data name="HelpEncodingTitle" xml:space="preserve"><value>Why is received text garbled?</value></data>
-  <data name="HelpEncodingBody" xml:space="preserve"><value>Match Baud, Data bits, Parity and Stop bits to the device. In Terminal, check Encoding too.</value></data>
+  <data name="HelpEncodingBody" xml:space="preserve"><value>Check the baud rate, data bits, parity and stop bits in Tab settings. For Terminal, also check Encoding in Settings.</value></data>
   <data name="HelpNoReplyTitle" xml:space="preserve"><value>Why is there no reply after sending?</value></data>
   <data name="HelpNoReplyBody" xml:space="preserve"><value>Check the mode and command format. Match Ending in Terminal or include every required byte in HEX.</value></data>
   <data name="HelpEndingsTitle" xml:space="preserve"><value>What are CR, LF and CRLF?</value></data>
@@ -1245,8 +1236,9 @@ Review commands and Terminal/HEX mode before running.</value></data>
     <value>File rotation</value>
   </data>
   <data name="FormSerialBehavior.Text" xml:space="preserve">
-    <value>Data and connection behavior</value>
+    <value>Receive and connection</value>
   </data>
+  <data name="FormSerialBehavior.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>RX ending and encoding apply on the next connection. Set the TX ending beside the command input.</value></data>
   <data name="FormBridgeTitle.Text" xml:space="preserve">
     <value>Serial bridge</value>
   </data>
@@ -1391,7 +1383,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
 <data name="ModbusMonitorGuideModesTitle" xml:space="preserve"><value>Choose a view</value></data>
 <data name="ModbusMonitorGuideModesHelp" xml:space="preserve"><value>Choose Device monitoring &amp; control to read or change values, or Packet analysis to inspect the original RX/TX packets.</value></data>
 <data name="ModbusMonitorGuideStartTitle" xml:space="preserve"><value>Read device values</value></data>
-<data name="ModbusMonitorGuideConnectStep" xml:space="preserve"><value>1. Set parity in Settings, then choose the COM port and baud rate in Tab settings and connect.</value></data>
+<data name="ModbusMonitorGuideConnectStep" xml:space="preserve"><value>1. In Tab settings, select the COM port and baud rate, check parity under UART format and connect.</value></data>
 <data name="ModbusMonitorGuideSetupStep" xml:space="preserve"><value>2. Enter the ID, data area, start address and count in Read settings. Example: ID 1 / 03 Holding registers / address 0 / count 10 → addresses 0–9.</value></data>
 <data name="ModbusMonitorGuideReadStep" xml:space="preserve"><value>3. Read current values to check the device. Start automatic reading to keep updating. Stopping leaves the last values in the table.</value></data>
 <data name="ModbusMonitorGuideGroupsTitle" xml:space="preserve"><value>Read separate areas or multiple devices</value></data>
@@ -1442,7 +1434,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
 <data name="ModbusMonitorReadComplete" xml:space="preserve"><value>Read complete</value></data>
 <data name="ModbusMonitorLastAge" xml:space="preserve"><value>Last response {0:N0} s ago</value></data>
 <data name="ModbusMonitorNeedConnection" xml:space="preserve"><value>Connect a COM port at the top</value></data>
-<data name="ModbusMonitorNeedEightBits" xml:space="preserve"><value>Modbus RTU requires 8 data bits. Disconnect, change the serial setting and reconnect.</value></data>
+<data name="ModbusMonitorNeedEightBits" xml:space="preserve"><value>Modbus RTU requires 8 data bits. In Tab settings, open UART format and set Data bits to 8.</value></data>
 <data name="ModbusMonitorDisableDirectInput" xml:space="preserve"><value>Switch to log view before starting Modbus RTU.</value></data>
 <data name="ModbusMonitorOtherOwner" xml:space="preserve"><value>Stop the sequence, automation or bridge using this connection before starting Modbus.</value></data>
 <data name="ModbusMonitorWait" xml:space="preserve"><value>Wait for the current connection, driver or settings operation to finish.</value></data>
@@ -1959,14 +1951,10 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="LabelLogFileName.Text" xml:space="preserve"><value>Log file name</value></data>
   <data name="LabelSize.Text" xml:space="preserve"><value>Size</value></data>
   <data name="LabelSizeRotation.Content" xml:space="preserve"><value>Size rotation</value></data>
-  <data name="LabelSerial.Text" xml:space="preserve"><value>Serial</value></data>
-  <data name="LabelDataBits.Text" xml:space="preserve"><value>Data bits</value></data>
-  <data name="LabelParity.Text" xml:space="preserve"><value>Parity</value></data>
-  <data name="LabelStopBits.Text" xml:space="preserve"><value>Stop bits</value></data>
-  <data name="LabelHandshake.Text" xml:space="preserve"><value>Handshake</value></data>
-  <data name="LabelLines.Text" xml:space="preserve"><value>Lines</value></data>
+  <data name="SerialControlLines.Text" xml:space="preserve"><value>Serial control lines</value></data>
+  <data name="LabelLines.Text" xml:space="preserve"><value>Outputs</value></data>
   <data name="LabelRxEnding.Text" xml:space="preserve"><value>RX ending</value></data>
-  <data name="LabelTxEnding.Text" xml:space="preserve"><value>TX ending</value></data>
+  <data name="TxEnding.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>TX ending</value></data>
   <data name="LabelEncoding.Text" xml:space="preserve"><value>Encoding</value></data>
   <data name="LabelHexTimeout.Text" xml:space="preserve"><value>HEX timeout</value></data>
   <data name="StaticUi144.Content" xml:space="preserve"><value>Set</value></data>
@@ -2200,6 +2188,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="TabPortLabel" xml:space="preserve"><value>Port</value></data>
   <data name="TabChoosePort" xml:space="preserve"><value>Choose a port</value></data>
   <data name="TabModeLabel" xml:space="preserve"><value>RX / TX mode</value></data>
+  <data name="TabModeTip" xml:space="preserve"><value>Terminal sends and receives text. HEX sends and displays exact bytes.</value></data>
   <data name="TabBaudLabel" xml:space="preserve"><value>Baud rate (bps)</value></data>
   <data name="TabModeReset" xml:space="preserve"><value>Changing mode clears the log view and results. Saved logs are kept.</value></data>
   <data name="TabCreateOnly" xml:space="preserve"><value>Create only</value></data>

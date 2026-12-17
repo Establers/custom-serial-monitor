@@ -172,6 +172,41 @@ public static class StartupHook
         Call(peer, "Invoke");
     }
 
+    private static async Task CheckSettings(object window, object model)
+    {
+        var inspector = Field(window, "InspectorTabView");
+        var previous = Get(inspector, "SelectedItem");
+        Set(inspector, "SelectedItem", Field(window, "SettingsTabViewItem"));
+        var form = Field(window, "SettingsFormScrollViewer");
+        await Until(() => (double)Get(form, "ViewportHeight") > 0, "Settings panel is visible");
+        var controls = Tree(form).ToArray();
+        var selectors = controls.Where(n => n.GetType().Name == "ComboBox").ToArray();
+        bool Offers(string source) => selectors.Any(n => ReferenceEquals(Get(n, "ItemsSource"), Get(model, source)));
+        Check(Offers("RxLineEndingModes") && Offers("RxEncodingModes"), "RX ending and encoding remain in Settings");
+        Check(!new[] { "BaudRates", "DataBitOptions", "ParityModes", "StopBitsModes", "HandshakeModes",
+            "RxDisplayModes", "TxLineEndingModes" }.Any(Offers), "No duplicate UART, mode or TX selectors in Settings");
+        foreach (var line in new[] { "Dtr", "Rts" })
+        {
+            var label = Get(model, line + "ControlText");
+            var output = controls.Single(n => n.GetType().Name == "CheckBox" && Equals(Get(n, "Content"), label));
+            var original = (bool)Get(output, "IsChecked");
+            Set(output, "IsChecked", !original);
+            Check((bool)Get(model, line + "Enable") != original, $"{line} still controls the disconnected tab");
+            Set(output, "IsChecked", original);
+        }
+        var ending = Tree(Field(window, "TxToolbarScrollViewer")).Single(n => n.GetType().Name == "ComboBox");
+        var index = (int)Get(ending, "SelectedIndex");
+        Set(ending, "SelectedIndex", index == 0 ? 1 : 0);
+        Check(Equals(Get(model, "SelectedTxLineEnding"), Get(ending, "SelectedItem")), "TX toolbar changes the line ending");
+        Set(ending, "SelectedIndex", index);
+        var follow = Field(window, "FollowLatestLogButton");
+        var enabled = (bool)Get(follow, "IsChecked");
+        Set(follow, "IsChecked", !enabled);
+        Check((bool)Get(model, "IsAutoScrollEnabled") != enabled, "Log toolbar toggles auto-scroll");
+        Set(follow, "IsChecked", enabled);
+        Set(inspector, "SelectedItem", previous);
+    }
+
     private static async Task CheckToolbars(object host, object window, object model)
     {
         object Control(string name) => Field(window, name);
@@ -337,6 +372,7 @@ public static class StartupHook
             Check(HasFormat(Get(serial, "AppliedConfiguration"), false) && (int)Get(idle, "SelectedBaudRate") == 115200 &&
                 (int)Get(idle, "ConnectionRevision") == connection, "Apply speed and framing together without reconnecting");
             await InvokeAsync(idle, "DisconnectAsync", CancellationToken.None);
+            await CheckSettings(third, idle);
             var group = Get(a, "TabGroup");
             Set(idle, "OpeningSerialPort", "COM251");
             Check(ReferenceEquals(Call(group, "PortOwner", a, "com0251"), idle), "In-progress open reserves the port");

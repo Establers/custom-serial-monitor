@@ -25,7 +25,7 @@ try {
     if (!(Test-Path -LiteralPath $result)) { throw "Missing report (exit $($process.ExitCode)): $result" }
     $report = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
     if ($report.error) { throw $report.error }
-    if ($process.ExitCode -ne 0 -or $report.checks.Count -lt 106) { throw "Incomplete checks: $result" }
+    if ($process.ExitCode -ne 0 -or $report.checks.Count -lt 113) { throw "Incomplete checks: $result" }
     Write-Output "PASS: $($report.checks.Count) native tab checks. Report: $result"
 } finally {
     if (!$process.HasExited) { Stop-Process -InputObject $process -Force }

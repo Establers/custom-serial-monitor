@@ -815,7 +815,7 @@
                                        MinWidth="{Binding HexGroupTimeoutHeaderMinWidth}"
                                        MaxLines="1"
                                        TextTrimming="None"
-                                       infra:AppToolTipService.ToolTip="Currently applied HEX idle-grouping timeout. Change it in Settings > Serial." />
+                                       infra:AppToolTipService.ToolTip="Change the HEX timeout in Settings under Receive and connection." />
                             <TextBlock Grid.Column="2"
                                        Text="{Binding SerialBusUtilizationHeaderText}"
                                        Style="{StaticResource CompactLabelTextStyle}"
@@ -1328,7 +1328,8 @@
                                 <TextBlock x:Uid="LabelEnding" Grid.Column="2"
                                            Text="Ending"
                                            Style="{StaticResource CompactLabelTextStyle}" />
-                                <ComboBox Grid.Column="3"
+                                <ComboBox x:Uid="TxEnding" Grid.Column="3"
+                                          AutomationProperties.Name="TX ending"
                                           ItemsSource="{Binding TxLineEndingModes}"
                                           SelectedItem="{Binding SelectedTxLineEnding, Mode=TwoWay}"
                                           IsEnabled="{Binding IsTxLineEndingEffective}"
@@ -2671,7 +2672,7 @@
                     <TabViewItem x:Name="SettingsTabViewItem" x:Uid="StaticUi124"
                                  Header="Settings"
                                  IsClosable="False"
-                                 infra:AppToolTipService.ToolTip="Configure serial, display, and profile options.">
+                                 infra:AppToolTipService.ToolTip="Configure reception, control lines, display and profiles. Use Tab settings for the port, baud rate, UART format and mode.">
                         <ScrollViewer x:Name="SettingsFormScrollViewer"
                                       Padding="0"
                                       HorizontalScrollMode="Enabled"
@@ -2681,147 +2682,10 @@
                                         Width="{Binding ViewportWidth, ElementName=SettingsFormScrollViewer}">
                                 <Border Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
-                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                            <TextBlock x:Uid="LabelSerial" Text="Serial" Style="{StaticResource FormCardTitleTextStyle}" />
-                                            <TextBlock x:Uid="StaticUi126"
-                                                       Text="Changes apply live"
-                                                       Style="{StaticResource FormHintTextStyle}"
-                                                       infra:AppToolTipService.ToolTip="Baud, data bits, parity, stop bits, handshake, manual DTR/RTS and RTS TX Toggle apply to the current connection when enabled. RX ending and encoding apply on the next connection. Terminal / HEX mode, HEX timeout, TX ending, automatic reconnect, and disconnect confirmation apply immediately."
-                                                       Grid.Column="1" Visibility="{x:Bind _viewModel.IsConnected, Mode=OneWay}" />
-                                        </Grid>
-                                        <Grid ColumnSpacing="6">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="96" />
-                                                <ColumnDefinition Width="*" MaxWidth="220" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Baud" Style="{StaticResource FormLabelTextStyle}" />
-                                            <ComboBox Grid.Column="1"
-                                                      ItemsSource="{Binding BaudRates}"
-                                                      SelectedItem="{Binding SelectedBaudRate, Mode=TwoWay}"
-                                                      IsEnabled="{Binding CanEditSerialParameters}"
-                                                      Style="{StaticResource FormComboBoxStyle}" />
-                                        </Grid>
-                                        <Grid ColumnSpacing="6">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="96" />
-                                                <ColumnDefinition Width="*" MaxWidth="220" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Uid="LabelDataBits" Text="Data bits" Style="{StaticResource FormLabelTextStyle}" />
-                                            <ComboBox Grid.Column="1"
-                                                      ItemsSource="{Binding DataBitOptions}"
-                                                      SelectedItem="{Binding SelectedDataBits, Mode=TwoWay}"
-                                                      IsEnabled="{Binding CanEditSerialParameters}"
-                                                      Style="{StaticResource FormComboBoxStyle}" />
-                                        </Grid>
-                                        <Grid ColumnSpacing="6">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="96" />
-                                                <ColumnDefinition Width="*" MaxWidth="220" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Uid="LabelParity" Text="Parity" Style="{StaticResource FormLabelTextStyle}" />
-                                            <ComboBox Grid.Column="1"
-                                                      ItemsSource="{Binding ParityModes}"
-                                                      SelectedItem="{Binding SelectedParity, Mode=TwoWay}"
-                                                      IsEnabled="{Binding CanEditSerialParameters}"
-                                                      Style="{StaticResource FormComboBoxStyle}" />
-                                        </Grid>
-                                        <Grid ColumnSpacing="6">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="96" />
-                                                <ColumnDefinition Width="*" MaxWidth="220" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Uid="LabelStopBits" Text="Stop bits" Style="{StaticResource FormLabelTextStyle}" />
-                                            <ComboBox Grid.Column="1"
-                                                      ItemsSource="{Binding StopBitsModes}"
-                                                      SelectedItem="{Binding SelectedStopBits, Mode=TwoWay}"
-                                                      IsEnabled="{Binding CanEditSerialParameters}"
-                                                      Style="{StaticResource FormComboBoxStyle}" />
-                                        </Grid>
-                                        <Grid ColumnSpacing="6">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="96" />
-                                                <ColumnDefinition Width="*" MaxWidth="220" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Uid="LabelHandshake" Text="Handshake" Style="{StaticResource FormLabelTextStyle}" />
-                                            <ComboBox Grid.Column="1"
-                                                      ItemsSource="{Binding HandshakeModes}"
-                                                      SelectedItem="{Binding SelectedHandshake, Mode=TwoWay}"
-                                                      IsEnabled="{Binding CanEditSerialParameters}"
-                                                      Style="{StaticResource FormComboBoxStyle}" />
-                                        </Grid>
-                                        <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
-                                            <TextBlock x:Uid="LabelLines" Text="Lines" Style="{StaticResource FormLabelTextStyle}" />
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                                                <CheckBox Content="{Binding DtrControlText}"
-                                                          IsChecked="{Binding DtrControlChecked, Mode=TwoWay}"
-                                                          IsEnabled="{Binding CanEditDtrControl}"
-                                                          infra:AppToolTipService.ToolTip="{Binding DtrControlToolTip}"
-                                                          HorizontalAlignment="Stretch"
-                                                          HorizontalContentAlignment="Stretch"
-                                                          ContentTemplate="{StaticResource FormCheckBoxContentTemplate}"
-                                                          Style="{StaticResource FormCheckBoxStyle}" />
-                                                <CheckBox Content="{Binding RtsControlText}"
-                                                          IsChecked="{Binding RtsControlChecked, Mode=TwoWay}"
-                                                          IsEnabled="{Binding CanEditRtsControl}"
-                                                          infra:AppToolTipService.ToolTip="{Binding RtsControlToolTip}"
-                                                          HorizontalAlignment="Stretch"
-                                                          HorizontalContentAlignment="Stretch"
-                                                          ContentTemplate="{StaticResource FormCheckBoxContentTemplate}"
-                                                          Style="{StaticResource FormCheckBoxStyle}" />
-                                            </StackPanel>
-                                        </Grid>
-                                        <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
-                                            <TextBlock x:Uid="SerialLinesInputs"
-                                                       Text="Input control lines"
-                                                       Style="{StaticResource FormLabelTextStyle}" />
-                                            <StackPanel Grid.Column="1"
-                                                        Orientation="Horizontal"
-                                                        Spacing="10"
-                                                        infra:AppToolTipService.ToolTip="{Binding SerialInputToolTip}">
-                                                <TextBlock Text="{Binding CtsStatusText}"
-                                                           infra:AppToolTipService.ToolTip="{Binding CtsToolTip}"
-                                                           FontSize="11"
-                                                           VerticalAlignment="Center" />
-                                                <TextBlock Text="{Binding DsrStatusText}"
-                                                           infra:AppToolTipService.ToolTip="{Binding DsrToolTip}"
-                                                           FontSize="11"
-                                                           VerticalAlignment="Center" />
-                                                <TextBlock Text="{Binding DcdStatusText}"
-                                                           infra:AppToolTipService.ToolTip="{Binding DcdToolTip}"
-                                                           FontSize="11"
-                                                           VerticalAlignment="Center" />
-                                                <TextBlock Text="{Binding RiStatusText}"
-                                                           infra:AppToolTipService.ToolTip="{Binding RiToolTip}"
-                                                           FontSize="11"
-                                                           VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Grid>
-                                        <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
-                                            <TextBlock Text="RS-485 / RTS" Style="{StaticResource FormLabelTextStyle}" />
-                                            <CheckBox Grid.Column="1"
-                                                      x:Uid="SerialLinesRtsToggle"
-                                                      Content="RTS TX Toggle"
-                                                      IsChecked="{Binding RtsToggleOnTransmit, Mode=TwoWay}"
-                                                      IsEnabled="{Binding CanEditRtsToggle}"
-                                                      infra:AppToolTipService.ToolTip="{Binding RtsToggleToolTip}"
-                                                      HorizontalAlignment="Stretch"
-                                                      HorizontalContentAlignment="Stretch"
-                                                      ContentTemplate="{StaticResource FormCheckBoxContentTemplate}"
-                                                      Style="{StaticResource FormCheckBoxStyle}" />
-                                        </Grid>
-                                        <TextBlock Text="{Binding SerialControlLineHint}"
-                                                   FontSize="11"
-                                                   Opacity="0.8"
-                                                   TextWrapping="Wrap"
-                                                   Margin="0,0,0,4"
-                                                   infra:AppToolTipService.ToolTip="{Binding SerialControlLineHint}" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Style="{StaticResource FormCardBorderStyle}">
-                                    <StackPanel Spacing="4">
-                                        <TextBlock Text="Data and connection behavior"
+                                        <TextBlock Text="Receive and connection"
                                                    Style="{StaticResource FormCardTitleTextStyle}"
-                                                   x:Uid="FormSerialBehavior" />
+                                                   x:Uid="FormSerialBehavior"
+                                                   infra:AppToolTipService.ToolTip="RX ending and encoding apply on the next connection. Set the TX ending beside the command input." />
                                         <Grid ColumnSpacing="6">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="96" />
@@ -2839,40 +2703,12 @@
                                                 <ColumnDefinition Width="96" />
                                                 <ColumnDefinition Width="*" MaxWidth="220" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock x:Uid="LabelTxEnding" Text="TX ending" Style="{StaticResource FormLabelTextStyle}" />
-                                            <ComboBox Grid.Column="1"
-                                                      ItemsSource="{Binding TxLineEndingModes}"
-                                                      SelectedItem="{Binding SelectedTxLineEnding, Mode=TwoWay}"
-                                                      IsEnabled="{Binding IsTxLineEndingEffective}"
-                                                      infra:AppToolTipService.ToolTip="{Binding TxLineEndingToolTip}"
-                                                      Style="{StaticResource FormComboBoxStyle}" />
-                                        </Grid>
-                                        <Grid ColumnSpacing="6">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="96" />
-                                                <ColumnDefinition Width="*" MaxWidth="220" />
-                                            </Grid.ColumnDefinitions>
                                             <TextBlock x:Uid="LabelEncoding" Text="Encoding" Style="{StaticResource FormLabelTextStyle}" />
                                             <ComboBox Grid.Column="1"
                                                       ItemsSource="{Binding RxEncodingModes}"
                                                       SelectedItem="{Binding SelectedRxEncoding, Mode=TwoWay}"
                                                       IsEnabled="{Binding CanEditConnectionSettings}"
                                                       Style="{StaticResource FormComboBoxStyle}" />
-                                        </Grid>
-                                        <Grid ColumnSpacing="6">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="96" />
-                                                <ColumnDefinition Width="*" MaxWidth="220" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Uid="LabelMode" Text="Mode" Style="{StaticResource FormLabelTextStyle}" />
-                                            <ComboBox x:Uid="StaticUi139"
-                                                      Grid.Column="1"
-                                                      ItemsSource="{Binding RxDisplayModes}"
-                                                      SelectedItem="{Binding SelectedRxDisplayMode, Mode=TwoWay}"
-                                                      IsEnabled="{Binding CanChangeTerminalMode}"
-                                                      ItemTemplate="{StaticResource DisplayModeComboBoxItemTemplate}"
-                                                      Style="{StaticResource FormComboBoxStyle}"
-                                                      infra:AppToolTipService.ToolTip="Changes RX display and TX input together and clears visible logs and search results. Saved file logs are preserved; file logging continues. Terminal uses text; HEX displays and sends exact bytes." />
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
                                             <TextBlock x:Uid="LabelHexTimeout" Text="HEX timeout" Style="{StaticResource FormLabelTextStyle}"
@@ -2954,6 +2790,84 @@
                                 </Border>
                                 <Border Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                            <TextBlock x:Uid="SerialControlLines" Text="Serial control lines" Style="{StaticResource FormCardTitleTextStyle}" />
+                                            <TextBlock x:Uid="StaticUi126"
+                                                       Text="Changes apply live"
+                                                       Style="{StaticResource FormHintTextStyle}"
+                                                       infra:AppToolTipService.ToolTip="Manual DTR/RTS and RTS TX Toggle changes apply to the connected device immediately."
+                                                       Grid.Column="1" Visibility="{x:Bind _viewModel.IsConnected, Mode=OneWay}" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
+                                            <TextBlock x:Uid="LabelLines" Text="Outputs" Style="{StaticResource FormLabelTextStyle}" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                                <CheckBox Content="{Binding DtrControlText}"
+                                                          IsChecked="{Binding DtrControlChecked, Mode=TwoWay}"
+                                                          IsEnabled="{Binding CanEditDtrControl}"
+                                                          infra:AppToolTipService.ToolTip="{Binding DtrControlToolTip}"
+                                                          HorizontalAlignment="Stretch"
+                                                          HorizontalContentAlignment="Stretch"
+                                                          ContentTemplate="{StaticResource FormCheckBoxContentTemplate}"
+                                                          Style="{StaticResource FormCheckBoxStyle}" />
+                                                <CheckBox Content="{Binding RtsControlText}"
+                                                          IsChecked="{Binding RtsControlChecked, Mode=TwoWay}"
+                                                          IsEnabled="{Binding CanEditRtsControl}"
+                                                          infra:AppToolTipService.ToolTip="{Binding RtsControlToolTip}"
+                                                          HorizontalAlignment="Stretch"
+                                                          HorizontalContentAlignment="Stretch"
+                                                          ContentTemplate="{StaticResource FormCheckBoxContentTemplate}"
+                                                          Style="{StaticResource FormCheckBoxStyle}" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
+                                            <TextBlock x:Uid="SerialLinesInputs"
+                                                       Text="Input control lines"
+                                                       Style="{StaticResource FormLabelTextStyle}" />
+                                            <StackPanel Grid.Column="1"
+                                                        Orientation="Horizontal"
+                                                        Spacing="10"
+                                                        infra:AppToolTipService.ToolTip="{Binding SerialInputToolTip}">
+                                                <TextBlock Text="{Binding CtsStatusText}"
+                                                           infra:AppToolTipService.ToolTip="{Binding CtsToolTip}"
+                                                           FontSize="11"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding DsrStatusText}"
+                                                           infra:AppToolTipService.ToolTip="{Binding DsrToolTip}"
+                                                           FontSize="11"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding DcdStatusText}"
+                                                           infra:AppToolTipService.ToolTip="{Binding DcdToolTip}"
+                                                           FontSize="11"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding RiStatusText}"
+                                                           infra:AppToolTipService.ToolTip="{Binding RiToolTip}"
+                                                           FontSize="11"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
+                                            <TextBlock Text="RS-485 / RTS" Style="{StaticResource FormLabelTextStyle}" />
+                                            <CheckBox Grid.Column="1"
+                                                      x:Uid="SerialLinesRtsToggle"
+                                                      Content="RTS TX Toggle"
+                                                      IsChecked="{Binding RtsToggleOnTransmit, Mode=TwoWay}"
+                                                      IsEnabled="{Binding CanEditRtsToggle}"
+                                                      infra:AppToolTipService.ToolTip="{Binding RtsToggleToolTip}"
+                                                      HorizontalAlignment="Stretch"
+                                                      HorizontalContentAlignment="Stretch"
+                                                      ContentTemplate="{StaticResource FormCheckBoxContentTemplate}"
+                                                      Style="{StaticResource FormCheckBoxStyle}" />
+                                        </Grid>
+                                        <TextBlock Text="{Binding SerialControlLineHint}"
+                                                   FontSize="11"
+                                                   Opacity="0.8"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,0,0,4"
+                                                   infra:AppToolTipService.ToolTip="{Binding SerialControlLineHint}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource FormCardBorderStyle}">
+                                    <StackPanel Spacing="4">
                                         <TextBlock x:Uid="LabelAppearance" Text="Appearance" Style="{StaticResource FormCardTitleTextStyle}" />
                                         <Grid ColumnSpacing="6">
                                             <Grid.ColumnDefinitions>
@@ -3027,17 +2941,6 @@
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
                                             <TextBlock x:Uid="LogViewOptions" Text="Log view" Style="{StaticResource FormLabelTextStyle}" />
-                                            <CheckBox x:Uid="StaticUi163"
-                                                      Grid.Column="1"
-                                                      Content="Auto-scroll"
-                                                      IsChecked="{Binding IsAutoScrollEnabled, Mode=TwoWay}"
-                                                      infra:AppToolTipService.ToolTip="Applies immediately to xterm visual scrolling."
-                                                      HorizontalAlignment="Stretch"
-                                                      HorizontalContentAlignment="Stretch"
-                                                      ContentTemplate="{StaticResource FormCheckBoxContentTemplate}"
-                                                      Style="{StaticResource FormCheckBoxStyle}" />
-                                        </Grid>
-                                        <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
                                             <CheckBox x:Uid="StaticUi166"
                                                       Grid.Column="1"
                                                       Content="Show timestamps"
