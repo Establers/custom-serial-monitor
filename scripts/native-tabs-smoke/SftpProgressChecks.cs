@@ -1,7 +1,3 @@
-using Windows.Foundation;
-using Windows.Graphics.Imaging;
-using Windows.Storage.Streams;
-
 public static partial class StartupHook
 {
     // Exercise the app's own footer on the dispatcher. No SSH connection, desktop
@@ -36,7 +32,7 @@ public static partial class StartupHook
             var legacy = (Delegate)Call(browser, "BeginFile", "↓ " + name, operation.Token)!;
             legacy.DynamicInvoke(Activator.CreateInstance(progressType, size, size, rate));
             await Until(() => (double)Get(bar, "Value") == 100, "Legacy transfer counter");
-            await CaptureFooterAsync(footer);
+            await CaptureElementAsync(footer, "sftp-progress.png");
             return;
         }
 
@@ -54,7 +50,7 @@ public static partial class StartupHook
         Check((string)Get(label, "Text") != transferring && ((string)Get(label, "Text")).Contains(name)
             && ((string)Get(speed, "Text")).Contains("42%"), "Stage, file and verification percentage visible");
         Check((bool)Get(Field(browser, "_cancel"), "IsEnabled"), "Verification remains cancellable");
-        await CaptureFooterAsync(footer);
+        await CaptureElementAsync(footer, "sftp-progress.png");
         var remote = (string)Get(label, "Text");
         report.DynamicInvoke(Sample("VerifyingLocal", size / 2));
         await Until(() => (double)Get(bar, "Value") == 50 && (string)Get(label, "Text") != remote,
@@ -68,28 +64,5 @@ public static partial class StartupHook
         report.DynamicInvoke(Sample("Completed", size));
         await Task.Delay(200);
         Check((double)Get(bar, "Value") == 25, "Late completion cannot overwrite the next file with the same name");
-    }
-
-    private static async Task CaptureFooterAsync(object footer)
-    {
-        await Until(() => (double)Get(footer, "ActualHeight") > 0, "Footer laid out");
-        await Task.Delay(400);
-        var bitmap = Activator.CreateInstance(Xaml("Media.Imaging.RenderTargetBitmap"))!;
-        await (IAsyncAction)Call(bitmap, "RenderAsync", footer)!;
-        var buffer = await (IAsyncOperation<IBuffer>)Call(bitmap, "GetPixelsAsync")!;
-        var pixels = new byte[buffer.Length];
-        using (var reader = DataReader.FromBuffer(buffer)) reader.ReadBytes(pixels);
-        Check(pixels.Length > 0 && pixels.Max() > pixels.Min(), "Footer rendered");
-        using var stream = new InMemoryRandomAccessStream();
-        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
-        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
-            (uint)(int)Get(bitmap, "PixelWidth"), (uint)(int)Get(bitmap, "PixelHeight"), 96, 96, pixels);
-        await encoder.FlushAsync();
-        stream.Seek(0);
-        using var encoded = new DataReader(stream);
-        await encoded.LoadAsync((uint)stream.Size);
-        var png = new byte[stream.Size];
-        encoded.ReadBytes(png);
-        await File.WriteAllBytesAsync(Path.Combine(Path.GetDirectoryName(Output)!, "sftp-progress.png"), png);
     }
 }

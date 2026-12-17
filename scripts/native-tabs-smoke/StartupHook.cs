@@ -400,6 +400,13 @@ public static partial class StartupHook
             var path = (string)Get(a, "CurrentProfilePath");
             Check(path.StartsWith(Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests"), StringComparison.OrdinalIgnoreCase),
                 "Temporary test profile");
+            if (Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_SETUP") is "Before" or "After")
+            {
+                await Until(() => (bool)Get(window, "IsLoaded"), "Window loaded");
+                await CaptureSshSetupAsync(host, window, Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_SETUP") == "After");
+                Finish();
+                return;
+            }
             if (Environment.GetEnvironmentVariable("SERIAL_TABS_SFTP_PROGRESS") == "1")
             {
                 await Until(() => (bool)Get(window, "IsLoaded"), "Window loaded");
