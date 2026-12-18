@@ -11,27 +11,65 @@
     @font-face { font-family: "JetBrains Mono Bundled"; src: url("fonts/JetBrainsMono-Bold.woff2"); font-weight: 700; }
     html, body { height: 100%; margin: 0; overflow: hidden; background: #0c0d0e; }
     #terminal { box-sizing: border-box; height: 100%; padding: 8px 4px 4px 10px; }
-    #find:not([hidden]) { display: flex; align-items: center; gap: 3px; position: absolute; z-index: 20;
-      top: 5px; right: 14px; max-width: calc(100% - 32px); padding: 5px; border-radius: 5px;
-      background: #282a2e; color: #eee; border: 1px solid #7776; box-shadow: 0 3px 12px #0003;
-      font: 12px "Segoe UI", sans-serif; }
-    #find.below:not([hidden]) { top: auto; bottom: 5px; }
-    #find.light { background: #fafafa; color: #222; }
-    #find input, #find button { border: 1px solid transparent; background: transparent; border-radius: 3px;
-      padding: 4px 6px; color: inherit; font: inherit; }
-    #find input { width: 165px; min-width: 35px; background: #8882; border-bottom-color: #929292; }
-    #find input:focus { outline: none; border-bottom-color: #459fe3; }
-    #find button:hover, #find [aria-pressed=true] { background: #579ce448; }
-    #count { padding: 0 4px; font-variant-numeric: tabular-nums; }
+    #find {
+      --field: #0d1117;
+      --focus: #3484c6;
+      --muted: #aab3bf;
+      --hover: #ffffff16;
+      --pressed: #234365;
+      position: absolute; z-index: 20; top: 4px; right: 14px;
+      box-sizing: border-box; width: min(300px, 100% - 18px); padding: 3px 4px;
+      align-items: center; border-radius: 6px;
+      background: #15191f; color: #dae1e9; box-shadow: 0 2px 6px #0003;
+      font: 11px/16px "Segoe UI", sans-serif;
+    }
+    #find:not([hidden]) { display: flex; }
+    #find.below { top: auto; bottom: 4px; }
+    #find.light {
+      --field: #fff;
+      --focus: #2675b7;
+      --muted: #505b69;
+      --hover: #132c4512;
+      --pressed: #cfe7ff;
+      background: #f3f5f8; color: #242d38; box-shadow: 0 2px 6px #132c4526;
+    }
+    #find .field {
+      display: flex; align-items: center; flex: 1; min-width: 0; padding: 1px;
+      border: 1px solid transparent; border-radius: 3px; background: var(--field);
+    }
+    #find .field:focus-within { border-color: var(--focus); }
+    #find input, #find button { border: 0; background: transparent; font: inherit; color: inherit; }
+    #query { flex: 1; min-width: 0; padding: 0 4px; outline: none; }
+    #query::placeholder { color: var(--muted); }
+    #find button {
+      display: grid; place-items: center; flex: none; width: 22px; height: 24px; padding: 0;
+      color: var(--muted); border-radius: 3px;
+    }
+    #find button:hover { color: inherit; background: var(--hover); }
+    #find button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+    #find .field button { height: 20px; }
+    #find button[aria-pressed=true] { color: inherit; background: var(--pressed); }
+    #find svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.3; fill: none; }
+    #count { min-width: 6ch; padding: 0 6px; font-variant-numeric: tabular-nums; }
   </style>
 </head>
 <body>
   <div id="terminal"></div>
   <div id="find" role="search" hidden>
-    <input id="query" maxlength="256" autocomplete="off" spellcheck="false">
-    <button id="matchCase" aria-pressed="false">Aa</button>
+    <div class="field">
+      <input id="query" maxlength="256" autocomplete="off" spellcheck="false">
+      <button id="matchCase" aria-pressed="false">Aa</button>
+    </div>
     <span id="count" aria-live="polite"></span>
-    <button id="previous">↑</button><button id="next">↓</button><button id="close">×</button>
+    <button id="previous">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8 8 2l6 6M8 2v12"/></svg>
+    </button>
+    <button id="next">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8l6 6 6-6M8 14V2"/></svg>
+    </button>
+    <button id="close">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l12 12M14 2 2 14"/></svg>
+    </button>
   </div>
   <script src="xterm.js"></script>
   <script src="xterm-addon-search.js"></script>

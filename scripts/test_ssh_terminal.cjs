@@ -250,6 +250,48 @@ const { chromium } = require('playwright');
     assert.equal(await result(), '1/500', 'Exactly 500 case-sensitive results');
     await page.locator('#query').fill('absent');
     assert.equal(await result(), '0/0');
+    await page.keyboard.press('Escape');
+
+    await page.setViewportSize({ width: 682, height: 150 });
+    await send({ type: 'start', session: 8 });
+    await output('root@board:~# journalctl -u sensor -n 5\r\n' +
+      '14:26:00 INFO  sensor service started\r\n14:26:01 WARN  i2c retry\r\n' +
+      '14:26:03 ERROR sensor timeout\r\n14:26:04 DEBUG bus reset\r\n14:26:05 OK    sensor ready\r\nroot@board:~# ', 80, 8);
+    await page.waitForFunction(() => messages.some(m => m.sequence === 80));
+    await send({ type: 'find' });
+    if (await page.locator('#matchCase').getAttribute('aria-pressed') === 'true') await page.click('#matchCase');
+    await page.mouse.move(0, 0);
+    await page.locator('#query').fill('sensor');
+    async function checkFindBar(theme) {
+      await page.waitForFunction(() => document.querySelectorAll('.xterm-find-result-decoration').length >= 4);
+      if (process.env.SM_CAPTURE)
+        await page.screenshot({ path: path.join(process.env.SM_CAPTURE, 'ssh-find-' + theme + '.png') });
+      assert.equal(await result(), '1/4');
+      const box = await searchBox();
+      assert.ok(box.height <= 32 && box.width <= 310, 'Use a compact search bar');
+      assert.ok(await page.evaluate(() => [...document.querySelectorAll('.xterm-find-result-decoration')].every(hit => {
+        const style = getComputedStyle(hit);
+        return style.outlineStyle === 'none' && style.borderStyle === 'none';
+      })), 'Active and other search results use a fill without an outline');
+    }
+    await checkFindBar('dark');
+    await send({ ...standard, light: true });
+    await page.waitForFunction(() => document.querySelector('#find').classList.contains('light'));
+    await checkFindBar('light');
+    const wideCols = await page.evaluate(() => terminal.cols);
+    await page.setViewportSize({ width: 260, height: 150 });
+    await page.waitForFunction(cols => terminal.cols < cols, wideCols);
+    assert.ok(await page.evaluate(() => {
+      const bar = document.querySelector('#find');
+      return bar.scrollWidth <= bar.clientWidth && bar.getBoundingClientRect().left >= 0 &&
+        document.querySelector('#query').clientWidth >= 70;
+    }), 'The query and navigation controls fit a narrow terminal');
+    await page.click('#next');
+    assert.equal(await result(), '2/4');
+    await page.click('#previous');
+    assert.equal(await result(), '1/4');
+    await page.click('#close');
+    assert.equal(await page.locator('#find').isVisible(), false);
     assert.deepEqual(errors, []);
     console.log('PASS SSH input, clipboard shortcuts, paste framing and limits, tabs, UTF-8, resize, theme, reconnect and search counts');
   } finally { await browser.close(); }

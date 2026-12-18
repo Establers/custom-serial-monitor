@@ -12,8 +12,10 @@ function sshSearch(term) {
   term.loadAddon(addon);
   const lifecycle = new AbortController();
   const listen = (el, name, action) => el.addEventListener(name, action, { signal: lifecycle.signal });
-  const decorations = { matchBackground: '#785200', matchBorder: '#edb740',
-    activeMatchBackground: '#2664a4', activeMatchBorder: '#85c2ff' };
+  let decorations;
+  const searchOptions = incremental => ({
+    incremental, caseSensitive: match.getAttribute('aria-pressed') === 'true', decorations
+  });
   // xterm reports only decorated hits. Beyond that limit, keep one running
   // count per logical line, never a second history or a marker for every hit.
   let totals;
@@ -36,7 +38,9 @@ function sshSearch(term) {
   }
   addon.onDidChangeResults(({ resultIndex, resultCount }) => {
     const selection = term.getSelectionPosition();
-    if (query.value && resultCount === highlightLimit) {
+    // After a resize xterm can select the new cell before its decorations
+    // reflow. Keep the position visible while it refreshes the old index.
+    if (query.value && (resultCount === highlightLimit || (selection && resultIndex < 0))) {
       const buffer = term.buffer.active;
       const sensitive = match.getAttribute('aria-pressed') === 'true';
       if (!totals || totals.query !== query.value || totals.sensitive !== sensitive || totals.buffer !== buffer)
@@ -57,7 +61,7 @@ function sshSearch(term) {
   }
   function find(reverse = false, incremental = false) {
     if (!query.value) return clearResults();
-    const options = { incremental, caseSensitive: match.getAttribute('aria-pressed') === 'true', decorations };
+    const options = searchOptions(incremental);
     const found = reverse ? addon.findPrevious(query.value, options) : addon.findNext(query.value, options);
     if (!found) count.textContent = '0/0';
     query.focus();
@@ -150,7 +154,16 @@ function sshSearch(term) {
   term.onScroll(schedule);
   term.onResize(schedule);
   function configure(options) {
-    bar.classList.toggle('light', options.light);
+    const themeChanged = bar.classList.contains('light') !== !!options.light;
+    bar.classList.toggle('light', !!options.light);
+    decorations = options.light
+      ? { matchBackground: '#f9e5b9', activeMatchBackground: '#b4d8fa' }
+      : { matchBackground: '#584322', activeMatchBackground: '#234f7c' };
+    if (themeChanged && !bar.hidden && query.value) {
+      // Repaint from the current selection without advancing or taking focus.
+      addon.clearDecorations();
+      addon.findNext(query.value, searchOptions(true), { noScroll: true });
+    }
     query.placeholder = options.findText || 'Find';
     query.setAttribute('aria-label', query.placeholder);
     for (const id of ['matchCase', 'next', 'previous', 'close']) {
