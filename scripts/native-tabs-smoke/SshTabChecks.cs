@@ -29,10 +29,9 @@ public static partial class StartupHook
         await Until(() => Field(host, "_active") != serial, "SSH created without connecting");
         var ssh = Field(host, "_active");
         var items = (IDictionary)Field(host, "_items");
-        var sshItem = items[ssh]!;
-        await Until(() => (double)Get(sshItem, "ActualWidth") > 0, "SSH tab arranged");
-        Check(Math.Abs((double)Get(sshItem, "ActualWidth") - (double)Get(items[serial]!, "MinWidth")) < 1,
-            "A long SSH name fits the base COM tab width");
+        var strip = Field(host, "_strip");
+        var serialItem = items[serial]!;
+        await CheckTabWidthsAsync(strip, serialItem, items[ssh]!);
         Check(ssh.GetType().Name == "SshTab" && tabs.Count == count && Get(group, "Active") is null,
             "SSH has no serial automation target or log allocation");
         Check((bool)Get(model, "FileLoggingActive") && (bool)Get(model, "IsConnected"),
@@ -46,8 +45,34 @@ public static partial class StartupHook
         var reopened = Field(host, "_active");
         Check(Get(reopened, "Profile").Equals(Get(ssh, "Profile")) && Field(reopened, "_connection") is null,
             "Reopened SSH tab is disconnected");
+        var fullWidth = (double)Get(serialItem, "ActualWidth");
+        var limit = (double)Get(strip, "MaxWidth");
+        Set(strip, "MaxWidth", 210d);
+        await Until(() => (double)Get(serialItem, "ActualWidth") < fullWidth, "Two tabs overflow the strip");
         await InvokeAsync(host, "CloseTabAsync", reopened);
+        await Until(() => Math.Abs((double)Get(serialItem, "ActualWidth") - fullWidth) < 1,
+            "Closing the overflow tab releases the scroll buttons' space");
+        Set(strip, "MaxWidth", limit);
         Check(Get(group, "Active") == model && tabs.Count == count, "Serial tab active again");
+    }
+
+    private static async Task CheckTabWidthsAsync(object strip, object serial, object ssh)
+    {
+        double Width(object item) => (double)Get(item, "ActualWidth");
+        bool EqualWidths() => Math.Abs(Width(serial) - Width(ssh)) < 1;
+
+        await Until(() => Width(ssh) > 0, "SSH tab arranged");
+        var fullWidth = Width(serial);
+        Check(EqualWidths() && fullWidth is > 100 and <= 140,
+            "Recording serial and long SSH tabs share the compact width");
+
+        var limit = (double)Get(strip, "MaxWidth");
+        Set(strip, "MaxWidth", 300d);
+        await Until(() => Width(serial) > 0 && Width(serial) < fullWidth && EqualWidths(),
+            "Both tabs shrink equally when space runs out");
+        Set(strip, "MaxWidth", limit);
+        await Until(() => Math.Abs(Width(serial) - fullWidth) < 1 && EqualWidths(),
+            "Both tabs regain their original width when space returns");
     }
 
     private static async Task CheckSshLoginFormAsync(object setup)

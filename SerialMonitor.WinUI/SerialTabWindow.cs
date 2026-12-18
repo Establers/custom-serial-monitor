@@ -16,12 +16,11 @@ namespace SerialMonitor.WinUI;
 
 internal sealed partial class SerialTabWindow : Window
 {
-    private const double CompactTabWidth = 100;
     private readonly Grid _layout = new();
     private readonly Grid _pages = new();
     private readonly TabView _strip = new()
     {
-        TabWidthMode = TabViewWidthMode.SizeToContent,
+        TabWidthMode = TabViewWidthMode.Equal,
         Padding = new Thickness(0, 2, 0, 0),
         CanReorderTabs = true,
         CanDragTabs = true,
@@ -84,7 +83,6 @@ internal sealed partial class SerialTabWindow : Window
         Content = _layout;
         AppWindow.Resize(new SizeInt32(1200, 800));
         AppWindow.Closing += WindowClosing;
-        _strip.SizeChanged += (_, _) => SizeHeaders();
         _strip.AddTabButtonClick += (_, _) => AddNew();
         _strip.TabCloseRequested += async (_, e) => { if (e.Tab.Tag is IConnectionTab view) await CloseTabAsync(view); };
         _strip.TabDragCompleted += (_, _) => UpdateOrder();
@@ -131,18 +129,6 @@ internal sealed partial class SerialTabWindow : Window
         _group.Rebalance();
     }
 
-    private void SizeHeaders()
-    {
-        if (_items.Count == 0 || _strip.ActualWidth <= 0) return;
-        // Reserve space for the add button and each native tab's padding/close button.
-        // Below the minimum, leave horizontal navigation to TabView.
-        var width = Math.Clamp(Math.Floor((_strip.ActualWidth - 48) / _items.Count) - 52, 124, 190);
-        foreach (var item in _items.Values)
-        {
-            if (item.Tag is not SshTab && item.Header is Grid header && header.MaxWidth != width) header.MaxWidth = width;
-        }
-    }
-
     private static string LogStatusLabel(string status) => status switch
     {
         "ON" => UiText.Get("TabLogSaving", "Saving"),
@@ -157,9 +143,7 @@ internal sealed partial class SerialTabWindow : Window
 
     private static TabViewItem ConnectionTabItem(IConnectionTab view) => new()
     {
-        Tag = view, IsClosable = true, MinWidth = CompactTabWidth,
-        // Keep room for the serial port and the recording icon.
-        MaxWidth = view is SshTab ? CompactTabWidth : double.PositiveInfinity
+        Tag = view, IsClosable = true
     };
 
     private static TextBlock TabCaption() => new()
@@ -177,7 +161,7 @@ internal sealed partial class SerialTabWindow : Window
         var port = new TextBlock { FontWeight = Microsoft.UI.Text.FontWeights.Normal };
         var logging = new FontIcon { Name = "TabLogStatus", Style = (Style)Application.Current.Resources["SerialTabRecordingStyle"] };
         // Only the optional alias may be ellipsized. Keep the port and status visible.
-        var header = new Grid { MaxWidth = 190 };
+        var header = new Grid();
         foreach (var element in new FrameworkElement[] { dot, alias, port, logging })
         {
             Grid.SetColumn(element, header.ColumnDefinitions.Count);
@@ -218,7 +202,7 @@ internal sealed partial class SerialTabWindow : Window
             alias.Text = string.IsNullOrEmpty(vm.TabPort) ? label :
                 string.IsNullOrEmpty(aliasText) ? "" : aliasText + " ·";
             port.Text = vm.TabPort;
-            port.Margin = new Thickness(alias.Text.Length > 0 && port.Text.Length > 0 ? 4 : 0, 0, 0, 0);
+            alias.Margin = new Thickness(0, 0, alias.Text.Length > 0 && port.Text.Length > 0 ? 4 : 0, 0);
             AppToolTipService.SetToolTip(item, title);
             AutomationProperties.SetName(item, title);
         }
@@ -279,7 +263,6 @@ internal sealed partial class SerialTabWindow : Window
         view.SetTabVisibility(false);
         _pages.Children.Add(view.Page);
         _strip.TabItems.Add(item);
-        SizeHeaders();
     }
 
     private bool Blocked => _closing || _active?.HasDialog == true;
@@ -447,14 +430,21 @@ internal sealed partial class SerialTabWindow : Window
             if (serial is not null) _group.Detach(serial.Model);
             var index = _strip.TabItems.IndexOf(_items[view]);
             var item = _items[view];
+            var atMinimumWidth = item.ActualWidth <= (double)Application.Current.Resources["TabViewItemMinWidth"];
             _strip.TabItems.RemoveAt(index);
+            if (atMinimumWidth)
+            {
+                // WinUI can keep reserving space for both scroll buttons after overflow ends.
+                // Recalculate equal widths before the next layout, without waiting for a resize.
+                _strip.TabWidthMode = TabViewWidthMode.SizeToContent;
+                _strip.TabWidthMode = TabViewWidthMode.Equal;
+            }
             item.Tag = null;
             item.Header = null;
             item.ContextFlyout = null;
             _pages.Children.Remove(view.Page);
             _items.Remove(view);
             if (view is SshTab) RefreshSshHeaders();
-            SizeHeaders();
             if (wasActive)
             {
                 _active = null;
