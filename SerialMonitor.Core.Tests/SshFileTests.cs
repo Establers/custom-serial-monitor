@@ -434,7 +434,8 @@ public sealed partial class SshSessionTests
         Assert.True(await sftp.DownloadAsync(remote, destination, Overwrite, Ignore, token));
         Assert.Equal(data, await File.ReadAllBytesAsync(local, token));
         Assert.True(await sftp.UploadAsync(input, folder.Path, Overwrite, Ignore, token));
-        await sftp.RenameAsync(remote, "after.bin", token);
+        var uploaded = Assert.Single((await sftp.ListAsync(folder.Path, token)).Entries);
+        await sftp.RenameAsync(uploaded, "after.bin", token);
         var renamed = Assert.Single((await sftp.ListAsync(folder.Path, token)).Entries);
         Assert.Equal("after.bin", renamed.Name);
         Assert.Equal(1024 * 1024, renamed.Length);

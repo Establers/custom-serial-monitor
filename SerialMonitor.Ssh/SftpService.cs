@@ -157,9 +157,12 @@ public sealed partial class SftpService : IDisposable
 
     public async Task RenameAsync(RemoteEntry entry, string name, CancellationToken token)
     {
-        var target = Child(entry.Path[..(entry.Path.LastIndexOf('/') + 1)], name);
+        var parent = ParentOf(entry.Path);
+        var target = Child(parent, name);
+        await CheckDirectoryAsync(parent, token).ConfigureAwait(false);
         if (await FindAsync(target, token).ConfigureAwait(false) is not null) throw new IOException("Destination already exists.");
         var file = await FindAsync(entry.Path, token).ConfigureAwait(false) ?? throw new FileNotFoundException(entry.Path);
+        CheckSelection(entry, file);
         token.ThrowIfCancellationRequested();
         file.MoveTo(target);
     }

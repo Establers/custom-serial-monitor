@@ -88,6 +88,30 @@ public sealed partial class SshSessionTests
     }
 
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task RenameRefusesARotatedLogUntilReselected()
+    {
+        var token = Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        using var files = await ssh.OpenFilesAsync(token);
+        var root = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "rotate"));
+        var path = Path.Combine(root.FullName, "device.log");
+        var target = Path.Combine(root.FullName, "archive.log");
+        await File.WriteAllTextAsync(path, "original", token);
+        var selected = Assert.Single((await files.ListAsync("/rotate", token)).Entries);
+        File.Move(path, path + ".1");
+        await File.WriteAllTextAsync(path, "new log after rotation", token);
+
+        await Assert.ThrowsAsync<IOException>(() => files.RenameAsync(selected, "archive.log", token));
+        Assert.False(File.Exists(target));
+        Assert.Equal("new log after rotation", await File.ReadAllTextAsync(path, token));
+        var fresh = (await files.ListAsync("/rotate", token)).Entries.Single(e => e.Name == "device.log");
+        await Assert.ThrowsAsync<IOException>(() => files.RenameAsync(fresh, "device.log.1", token));
+        await files.RenameAsync(fresh, "archive.log", token);
+        Assert.Equal("new log after rotation", await File.ReadAllTextAsync(target, token));
+        Assert.Equal("original", await File.ReadAllTextAsync(path + ".1", token));
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task ReplacedDirectoryIsNotDeletedUsingOldSelection()
     {
         var token = Token;
