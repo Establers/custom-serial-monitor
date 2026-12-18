@@ -11,7 +11,7 @@ using SerialMonitor.WinUI.ViewModels;
 namespace SerialMonitor.WinUI;
 
 internal sealed class SshTerminal(SerialTabWindow host, Func<UiSettings> preferences,
-    Action<string> shortcut, Func<SshSession, string, Task> paste, Action<string> report, Action<Exception> fail)
+    Action<string> shortcut, Action<SshSession, string> paste, Action<string> report, Action<Exception> fail)
 {
     private const string Url = "https://ssh.serialmonitor.local/ssh.html";
     private static readonly IReadOnlyList<XtermFontOption> Fonts = MainViewModel.CreateXtermFontOptions();
@@ -100,7 +100,7 @@ internal sealed class SshTerminal(SerialTabWindow host, Func<UiSettings> prefere
                     report(UiText.Format("SshPasteLimit", "Paste up to {0:N0} characters at a time.", SshSession.MaxPasteLength));
                     break;
                 case "paste" when Active && _session is not null:
-                    _ = paste(_session, data.GetProperty("data").GetString()!);
+                    paste(_session, data.GetProperty("data").GetString()!);
                     break;
                 case "input" when Active && _session is not null:
                     if (!_session.TrySend(data.GetProperty("data").GetString()!))

@@ -4,10 +4,11 @@ using Windows.Foundation;
 public static partial class StartupHook
 {
     // Drive the real WebView listener without reading or replacing the user's clipboard.
-    private static async Task CheckSshPasteAsync(object tab, object serial, Func<string> input)
+    private static async Task CheckSshPasteAsync(object tab, Func<string> input)
     {
         var web = Get(Get(Field(tab, "_terminal"), "View"), "CoreWebView2");
-        async Task Paste(string text)
+        var expected = input();
+        async Task CheckPaste(string text, string transmitted, string label)
         {
             var script = $$"""
                 (() => {
@@ -19,38 +20,15 @@ public static partial class StartupHook
                 })()
                 """;
             await (IAsyncOperation<string>)Call(web, "ExecuteScriptAsync", script)!;
+            expected += transmitted;
+            await Until(() => input() == expected && !(bool)Get(tab, "HasDialog"), label);
         }
 
-        var expected = input();
-        async Task Answer(bool accept)
-        {
-            await Until(() => (bool)Get(tab, "HasDialog"), "Confirm SSH paste");
-            await Task.Delay(450);
-            var dialog = Dialog(serial);
-            Check(input() == expected && Get(dialog, "DefaultButton").ToString() == "Primary",
-                "Multiline paste waits for confirmation with Paste as the default");
-            if (accept)
-            {
-                await CaptureElementAsync(Named(dialog, "BackgroundElement"), "ssh-paste.png");
-                PostSetupKey(13, 0x1c); // Enter
-            }
-            else PostSetupKey(27, 1); // Escape
-            await Until(() => !(bool)Get(tab, "HasDialog"), "Paste prompt closed");
-        }
-
-        await Paste("cancel\n");
-        await Answer(false);
-        await Paste("한글");
-        expected += "한글";
-        await Until(() => input() == expected, "Esc cancels a trailing newline and a short paste sends immediately");
-        await Paste("uname -s\r\nuptime");
-        await Answer(true);
-        expected += "uname -s\ruptime";
-        await Until(() => input() == expected, "Enter confirms the paste without sending an extra Enter");
+        await CheckPaste("한글", "한글", "A short paste sends immediately");
+        await CheckPaste("one\n", "one\r", "A trailing newline sends once without a prompt");
+        await CheckPaste("uname -s\r\nuptime", "uname -s\ruptime",
+            "Multiline paste sends without a prompt or an extra Enter");
         var large = new string('x', 65535) + "😀";
-        await Paste(large);
-        expected += large;
-        await Until(() => input() == expected && !(bool)Get(tab, "HasDialog"),
-            "A long single line arrives intact without a prompt");
+        await CheckPaste(large, large, "A long single line arrives intact without a prompt");
     }
 }
