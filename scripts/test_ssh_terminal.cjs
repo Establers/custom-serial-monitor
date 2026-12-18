@@ -203,7 +203,54 @@ const { chromium } = require('playwright');
     await send({ type: 'clear' });
     assert.equal(await page.locator('#query').inputValue(), '', 'Changing the login clears the previous query');
     assert.equal(await page.locator('#find').isVisible(), false);
+    await page.setViewportSize({ width: 682, height: 260 });
+    await send({ type: 'start', session: 6 });
+    const width = await page.evaluate(() => terminal.cols);
+    await output(Array.from({ length: 610 }, (_, i) =>
+      i === 0 ? 'uart0   RX   frame=0001'.padEnd(width - 9) + 'TIMEOUT\r\n' :
+      'uart' + (i % 4) + '   TIMEOUT   RX   frame=' + String(i + 1).padStart(4, '0') + '\r\n').join(''), 60, 6);
+    await page.waitForFunction(() => messages.some(m => m.sequence === 60));
+    await page.keyboard.press('Control+Shift+f');
+    await page.locator('#query').fill('TIMEOUT');
+    const result = () => page.locator('#count').textContent();
+    const first = await result();
+    const searchBox = () => page.locator('#find').boundingBox();
+    assert.ok((await searchBox()).y > 130, 'Top-right hit should be visible above the search box');
+    if (process.env.SM_CAPTURE)
+      await page.screenshot({ path: path.join(process.env.SM_CAPTURE, 'ssh-count.png') });
+    await page.keyboard.press('Shift+Enter');
+    const last = await result();
+    assert.ok((await searchBox()).y < 130, 'Search box returns to the top for an unobstructed hit');
+    if (process.env.SM_CAPTURE)
+      await page.screenshot({ path: path.join(process.env.SM_CAPTURE, 'ssh-last.png') });
+    assert.deepEqual([first, last], ['1/610', '610/610']);
+    assert.ok(await page.evaluate(() => terminal.markers.length <= 501), 'Count without decorating every result');
+    await page.keyboard.press('Enter');
+    assert.equal(await result(), '1/610');
+    await output('TIMEOUT  보드 TIMEOUT  timeout\r\n', 61, 6);
+    await page.waitForFunction(() => document.querySelector('#count').textContent.endsWith('/612'));
+    await page.click('#matchCase');
+    assert.equal(await result(), '1/613');
+    await page.keyboard.press('Shift+Enter');
+    assert.equal(await result(), '613/613');
+    await page.keyboard.press('Shift+Enter');
+    assert.equal(await result(), '612/613');
+    await page.keyboard.press('Shift+Enter');
+    assert.equal(await result(), '611/613');
+    await page.keyboard.press('Escape');
+
+    await send({ type: 'start', session: 7 });
+    const columns = await page.evaluate(() => terminal.cols);
+    await output('PING\r\n'.repeat(500) + '.'.repeat(columns - 2) + 'ping\r\n', 70, 7);
+    await page.waitForFunction(() => messages.some(m => m.sequence === 70));
+    await send({ type: 'find' });
+    await page.locator('#query').fill('PING');
+    assert.equal(await result(), '1/501', 'Include a match spanning wrapped rows');
+    await page.click('#matchCase');
+    assert.equal(await result(), '1/500', 'Exactly 500 case-sensitive results');
+    await page.locator('#query').fill('absent');
+    assert.equal(await result(), '0/0');
     assert.deepEqual(errors, []);
-    console.log('PASS SSH input, clipboard shortcuts, paste framing and limits, tabs, UTF-8, resize, theme and reconnect');
+    console.log('PASS SSH input, clipboard shortcuts, paste framing and limits, tabs, UTF-8, resize, theme, reconnect and search counts');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

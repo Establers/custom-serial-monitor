@@ -7,32 +7,64 @@ function sshSearch(term) {
   const query = document.getElementById('query');
   const count = document.getElementById('count');
   const match = document.getElementById('matchCase');
-  const addon = new SearchAddon.SearchAddon({ highlightLimit: 500 });
+  const highlightLimit = 500;
+  const addon = new SearchAddon.SearchAddon({ highlightLimit });
   term.loadAddon(addon);
   const lifecycle = new AbortController();
   const listen = (el, name, action) => el.addEventListener(name, action, { signal: lifecycle.signal });
   const decorations = { matchBackground: '#785200', matchBorder: '#edb740',
     activeMatchBackground: '#2664a4', activeMatchBorder: '#85c2ff' };
+  // xterm reports only decorated hits. Beyond that limit, keep one running
+  // count per logical line, never a second history or a marker for every hit.
+  let totals;
+  const invalidate = () => { totals = undefined; };
+  term.onWriteParsed(invalidate);
+  term.onResize(invalidate);
+  // Leave the search box in its usual corner unless it covers the active hit.
+  function coversHit(selection) {
+    if (!selection) return false;
+    const { start, end } = selection;
+    const row = start.y - term.buffer.active.viewportY;
+    const screen = term.element.querySelector('.xterm-screen')?.getBoundingClientRect();
+    if (!screen || row < 0 || row >= term.rows) return false;
+    const box = bar.getBoundingClientRect();
+    const right = start.y === end.y ? screen.left + end.x * screen.width / term.cols : screen.right;
+    const top = screen.top + row * screen.height / term.rows;
+    const bottom = screen.top + (end.y - term.buffer.active.viewportY + 1) * screen.height / term.rows;
+    const edge = Math.min(box.top, window.innerHeight - box.bottom) + box.height;
+    return right > box.left && top < edge && bottom < window.innerHeight - edge;
+  }
   addon.onDidChangeResults(({ resultIndex, resultCount }) => {
+    const selection = term.getSelectionPosition();
+    if (query.value && resultCount === highlightLimit) {
+      const buffer = term.buffer.active;
+      const sensitive = match.getAttribute('aria-pressed') === 'true';
+      if (!totals || totals.query !== query.value || totals.sensitive !== sensitive || totals.buffer !== buffer)
+        totals = sshMatchCounts(buffer, query.value, sensitive);
+      resultCount = totals.count;
+      if (resultIndex < 0) resultIndex = totals.indexOf(selection?.start);
+    } else invalidate();
     count.textContent = !query.value ? '' : resultIndex < 0 && resultCount > 0 ? String(resultCount) :
       String(resultIndex + 1) + '/' + resultCount;
+    bar.classList.toggle('below', resultCount > 0 && coversHit(selection));
   });
+  function clearResults() {
+    bar.classList.remove('below');
+    invalidate();
+    addon.clearDecorations();
+    term.clearSelection();
+    count.textContent = '';
+  }
   function find(reverse = false, incremental = false) {
-    if (!query.value) {
-      addon.clearDecorations();
-      term.clearSelection();
-      count.textContent = '';
-      return;
-    }
+    if (!query.value) return clearResults();
     const options = { incremental, caseSensitive: match.getAttribute('aria-pressed') === 'true', decorations };
     const found = reverse ? addon.findPrevious(query.value, options) : addon.findNext(query.value, options);
     if (!found) count.textContent = '0/0';
     query.focus();
   }
   function close() {
+    clearResults();
     bar.hidden = true;
-    addon.clearDecorations();
-    term.clearSelection();
     term.focus();
   }
   function open() {
@@ -55,8 +87,7 @@ function sshSearch(term) {
     e.preventDefault();
   });
   listen(match, 'click', () => {
-    addon.clearDecorations();
-    term.clearSelection();
+    clearResults();
     match.setAttribute('aria-pressed', String(match.getAttribute('aria-pressed') !== 'true'));
     find(false, true);
   });
@@ -146,6 +177,7 @@ function sshSearch(term) {
   const editing = () => !bar.hidden && bar.contains(document.activeElement);
   return { open, configure, editing, dispose(keepInput) {
     lifecycle.abort();
+    bar.classList.remove('below');
     clearTimeout(timer);
     clear();
     count.textContent = '';
@@ -154,4 +186,50 @@ function sshSearch(term) {
       query.value = '';
     }
   } };
+}
+
+function sshMatchCounts(buffer, query, sensitive) {
+  const fold = text => sensitive ? text : text.toLowerCase();
+  const needle = fold(query);
+  const before = new Uint32Array(buffer.length);
+  let count = 0;
+
+  // Search soft-wrapped rows as one line, just like xterm. A wide glyph
+  // wrapped at the right edge may leave an empty padding cell behind.
+  function scan(row, stop) {
+    let text = '', offset = Infinity;
+    do {
+      const line = buffer.getLine(row);
+      const next = buffer.getLine(row + 1);
+      if (row === stop?.y) offset = text.length + line.translateToString(false, 0, stop.x).length;
+      let part = line.translateToString(!next?.isWrapped);
+      if (next?.isWrapped && next.getCell(0)?.getWidth() === 2) {
+        const last = line.getCell(line.length - 1);
+        if (last?.getCode() === 0 && last.getWidth() === 1) part = part.slice(0, -1);
+      }
+      text += part;
+      row++;
+    } while (buffer.getLine(row)?.isWrapped);
+    const haystack = fold(text);
+    let hits = 0;
+    for (let i = haystack.indexOf(needle); i >= 0; i = haystack.indexOf(needle, i + 1)) {
+      if (i >= offset) break;
+      hits++;
+    }
+    return { row, hits };
+  }
+
+  for (let row = 0; row < buffer.length;) {
+    before[row] = count;
+    const line = scan(row);
+    count += line.hits;
+    row = line.row;
+  }
+  function indexOf(start) {
+    if (!start || start.y >= buffer.length) return -1;
+    let row = start.y;
+    while (row > 0 && buffer.getLine(row).isWrapped) row--;
+    return before[row] + scan(row, start).hits;
+  }
+  return { buffer, query, sensitive, count, indexOf };
 }
