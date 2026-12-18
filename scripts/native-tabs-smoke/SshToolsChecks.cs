@@ -109,7 +109,14 @@ public static partial class StartupHook
         await InvokeAsync(browser, "Navigate", "/device", false);
         await Task.Delay(300);
         await CaptureElementAsync(panel, "sftp-device.png");
-        var folder = Call(Field(browser, "_list"), "ContainerFromIndex", 0)!;
+        var files = Field(browser, "_list");
+        var parent = Field(browser, "_parent");
+        var hint = Field(browser, "_dragHint");
+        Check(Get(hint, "Visibility").ToString() == "Collapsed" && (double)Get(Get(hint, "Parent"), "ActualHeight") == 0,
+            "No item count or reserved footer space while browsing");
+        Check(Get(parent, "Visibility").ToString() == "Visible" && (string)Get(parent, "Content") == "../",
+            "Subdirectories show a parent link");
+        var folder = Call(files, "ContainerFromIndex", 0)!;
         Check(Tree(folder).Any(node => node.GetType().Name == "FontIcon" && (string)Get(node, "Glyph") == "\uE76C"),
             "Remote folders use the explorer chevron");
         Check(Tree(panel).Count(node => node.GetType().Name == "TextBox") == 1,
@@ -120,19 +127,34 @@ public static partial class StartupHook
         await CaptureElementAsync(panel, "sftp-light.png");
         Set(panel, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Default"));
         Set(panel, "Height", double.NaN);
+        Call(files, "SelectAll");
+        Check(Get(hint, "Visibility").ToString() == "Visible", "Multiple selection still has feedback");
+        var selection = (Array)Call(browser, "Selection")!;
+        Check(selection.Length == 10 && selection.Cast<object>().All(item => (string)Get(item, "Name") != ".."),
+            "Select all excludes parent navigation");
+        Set(Field(browser, "_path"), "Text", "/draft");
+        await Until(() => !(bool)Get(parent, "IsEnabled"), "Draft path blocks parent navigation");
+        Set(Field(browser, "_path"), "Text", "/device");
+
         // A direct jump makes the previous location different from the parent.
         string CurrentPath() => (string)Get(Field(browser, "_path"), "Text");
+        async Task BackTo(string expected)
+        {
+            Check((bool)Call(parent, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"))!, "Focus parent link");
+            PostSetupKey(0x5D, 0x5D);
+            await Until(() => OpenMenu(files) is not null, "Open the navigation context menu");
+            var back = Named(OpenMenu(files)!, "SftpBack");
+            Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), back)!, "Invoke");
+            await Until(() => CurrentPath() == expected && OpenMenu(files) is null, "History returns to " + expected);
+        }
         await InvokeAsync(browser, "Navigate", "/device/logs/board-a", false);
         var getName = Xaml("Automation.AutomationProperties").GetMethod("GetName")!;
-        string Label(string name) => (string)getName.Invoke(null, [Field(browser, name)])!;
-        Check(Label("_up").EndsWith("/device/logs") && Label("_back").EndsWith("/device"),
-            "Navigation buttons describe their different destinations");
-        Press(Field(browser, "_up"));
-        await Until(() => CurrentPath() == "/device/logs", "Up opens the parent directory");
-        Press(Field(browser, "_back"));
-        await Until(() => CurrentPath() == "/device/logs/board-a", "Back returns to the previous directory");
-        Press(Field(browser, "_back"));
-        await Until(() => CurrentPath() == "/device", "Back follows history across a direct jump");
+        Check(((string)getName.Invoke(null, [parent])!).EndsWith("/device/logs"),
+            "Parent link announces its destination after a direct jump");
+        Press(parent);
+        await Until(() => CurrentPath() == "/device/logs", "Parent link goes up one level");
+        await BackTo("/device/logs/board-a");
+        await BackTo("/device");
         device.MoveTo(Path.Combine(root, "sample-device"));
         await InvokeAsync(browser, "Navigate", "/", false);
     }

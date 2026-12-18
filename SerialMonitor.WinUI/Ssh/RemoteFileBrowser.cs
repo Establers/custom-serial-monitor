@@ -18,8 +18,7 @@ internal sealed partial class RemoteFileBrowser
     private readonly SshTab _tab;
     private readonly DispatcherQueue _queue;
     private readonly SshSession _session;
-    private readonly Button _back = IconButton("SftpBack", "Previous location", "\uE72B");
-    private readonly Button _up = IconButton("SftpParent", "Parent folder", "\uE74A");
+    private readonly Button _parent = Button("../", "SftpParent");
     private readonly Button _refresh = IconButton("SftpRefresh", "Refresh", "\uE72C");
     private readonly TextBox _path = Input("RemotePath", max: 4096);
     private readonly ListView _list = new()
@@ -63,24 +62,29 @@ internal sealed partial class RemoteFileBrowser
         AutomationProperties.SetName(_list, title);
         AutomationProperties.SetName(_path, UiText.Get("SftpPath", "Remote path"));
         var navigation = WithActions(_path, _refresh, close);
-        var previous = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, Children = { _back, _up } };
-        var row = WithActions(previous, navigation);
-        row.ColumnDefinitions[0].Width = GridLength.Auto;
-        row.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
-        var grid = new Grid { RowSpacing = 6, Padding = new Thickness(7, 6, 7, 5) };
+        navigation.Margin = new Thickness(0, 0, 0, 6);
+        var grid = new Grid { Padding = new Thickness(7, 6, 7, 5) };
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition());
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.Children.Add(row);
+        grid.Children.Add(navigation);
+
+        // Navigation stays outside the selectable, draggable remote entries.
+        _parent.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _parent.HorizontalContentAlignment = HorizontalAlignment.Left;
+        _parent.FontFamily = new FontFamily("Consolas");
+        _parent.FontSize = 14;
+        Grid.SetRow(_parent, 1);
+        grid.Children.Add(_parent);
         _list.Margin = new Thickness(-6, 0, -6, 0);
-        Grid.SetRow(_list, 1);
-        Grid.SetRow(_empty, 1);
+        Grid.SetRow(_list, 2);
+        Grid.SetRow(_empty, 2);
         grid.Children.Add(_list);
         grid.Children.Add(_empty);
         var status = WithActions(_dragHint, _cancelBrowse);
         status.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        status.MinHeight = (double)Application.Current.Resources["CompactFormFieldHeight"];
-        Grid.SetRow(status, 2);
+        Grid.SetRow(status, 3);
         grid.Children.Add(status);
         Panel.Child = grid;
         _list.PreviewKeyDown += FileKeys;
@@ -89,8 +93,7 @@ internal sealed partial class RemoteFileBrowser
         progress.ColumnSpacing = 12;
         Footer.Child = progress;
         close.Click += (_, _) => Toggle();
-        _back.Click += (_, _) => { if (_history.Count > 0) _ = Navigate(_history[^1], back: true); };
-        _up.Click += (_, _) => { if (_folder is not null) _ = Navigate(_folder.Path.TrimEnd('/') + "/.."); };
+        _parent.Click += (_, _) => _ = Navigate("..");
         _refresh.Click += (_, _) => _ = Navigate(_path.Text.Length > 0 ? _path.Text : _folder?.Path);
         _path.TextChanged += (_, _) => UpdateButtons();
         _path.KeyDown += (_, e) =>
@@ -104,6 +107,7 @@ internal sealed partial class RemoteFileBrowser
         {
             if (!Busy && EntryAt(e.OriginalSource) is { Directory: true } directory) _ = Navigate(directory.Path);
         };
+        _parent.ContextRequested += Context;
         _list.ContextRequested += Context;
         status.ContextRequested += Context;
         EnableDrag();
@@ -140,24 +144,21 @@ internal sealed partial class RemoteFileBrowser
 
     private void UpdateButtons()
     {
-        _back.IsEnabled = !Busy && _history.Count > 0;
-        _up.IsEnabled = !Busy && _folder is { Path: not "/" };
         _refresh.IsEnabled = _path.IsEnabled = !Busy;
         // A typed path is only a draft until navigation succeeds. Never act
         // on the previous directory while the address bar shows another one.
         _list.IsEnabled = ShowingCurrentPath;
         var stale = _folder is not null && _list.ItemsSource is null;
+        _parent.Visibility = !stale && _folder is { Path: not "/" } ? Visibility.Visible : Visibility.Collapsed;
+        _parent.IsEnabled = !Busy && ShowingCurrentPath;
         _empty.Visibility = !Busy && (stale || (ShowingCurrentPath && _list.Items.Count == 0))
             ? Visibility.Visible : Visibility.Collapsed;
         if (_empty.Visibility == Visibility.Visible)
             _empty.Text = stale ? UiText.Get("SftpRefreshNeeded", "Refresh to reload files.") : UiText.Get("SftpEmpty", "Empty directory");
-        if (_drag is null)
-        {
-            _dragHint.Text = _list.SelectedItems.Count > 0
-                ? UiText.Format("SftpSelection", "{0} selected", _list.SelectedItems.Count)
-                : UiText.Format("SftpItems", "{0} items", _list.Items.Count);
-        }
-        _dragHint.Visibility = !Busy && ShowingCurrentPath ? Visibility.Visible : Visibility.Collapsed;
+        if (_drag is null && _list.SelectedItems.Count > 1)
+            _dragHint.Text = UiText.Format("SftpSelection", "{0} selected", _list.SelectedItems.Count);
+        _dragHint.Visibility = !Busy && ShowingCurrentPath && (_drag is not null || _list.SelectedItems.Count > 1)
+            ? Visibility.Visible : Visibility.Collapsed;
         _cancel.Content = Busy ? UiText.Get("DialogCancel", "Cancel") : "×";
         _progress.Visibility = _speed.Visibility = Transferring ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -185,12 +186,11 @@ internal sealed partial class RemoteFileBrowser
         }
         _folder = folder;
         _path.Text = folder.Path;
-        // Show the destination before navigating. History and parent can differ after a path jump.
-        var backLabel = UiText.Get("SftpBack", "Previous location");
-        LabelIcon(_back, _history.Count == 0 ? backLabel : $"{backLabel} · {_history[^1]}");
-        var parentLabel = UiText.Get("SftpParent", "Parent folder");
-        var parent = folder.Path[..Math.Max(1, folder.Path.LastIndexOf('/'))];
-        LabelIcon(_up, folder.Path == "/" ? parentLabel : $"{parentLabel} · {parent}");
+        if (folder.Path != "/")
+        {
+            var parent = folder.Path[..Math.Max(1, folder.Path.LastIndexOf('/'))];
+            LabelIcon(_parent, $"{UiText.Get("SftpParent", "Parent folder")} · {parent}");
+        }
         ApplySort();
     }
 

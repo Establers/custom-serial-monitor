@@ -51,7 +51,6 @@ internal sealed partial class RemoteFileBrowser
     {
         if (!Current(_folder) || _drag is not null) return;
         var pointer = e.TryGetPosition(_list, out var position);
-        var selected = _list.SelectedItem as FileRow;
         if (pointer)
         {
             var entry = sender == _list ? EntryAt(e.OriginalSource) : null;
@@ -59,6 +58,7 @@ internal sealed partial class RemoteFileBrowser
         }
         else
         {
+            var selected = sender == _list ? _list.SelectedItem as FileRow : null;
             var menu = CreateMenu(selected?.Entry);
             if (selected is not null && _list.ContainerFromItem(selected) is FrameworkElement row) menu.ShowAt(row);
             else menu.ShowAt(_list, new Windows.Foundation.Point(0, 0));
@@ -70,7 +70,7 @@ internal sealed partial class RemoteFileBrowser
     {
         var folder = _folder;
         var menu = new MenuFlyout();
-        void Add(IList<MenuFlyoutItemBase> items, string key, string text, Func<Task> action, string? shortcut = null)
+        MenuFlyoutItem Add(IList<MenuFlyoutItemBase> items, string key, string text, Func<Task> action, string? shortcut = null)
         {
             var item = new MenuFlyoutItem
             {
@@ -78,6 +78,7 @@ internal sealed partial class RemoteFileBrowser
             };
             item.Click += async (_, _) => { if (Current(folder)) await FileActionAsync(action); };
             items.Add(item);
+            return item;
         }
 
         void DirectoryActions(IList<MenuFlyoutItemBase> items)
@@ -122,6 +123,13 @@ internal sealed partial class RemoteFileBrowser
             items.Add(new MenuFlyoutSeparator());
         }
         items.Add(SortMenu(folder));
+        if (_history.Count > 0)
+        {
+            var previous = _history[^1];
+            items.Add(new MenuFlyoutSeparator());
+            var back = Add(items, "SftpBack", "Previous location", () => Navigate(previous, back: true));
+            AppToolTipService.SetToolTip(back, previous);
+        }
         return menu;
     }
 
@@ -201,6 +209,7 @@ internal sealed partial class RemoteFileBrowser
         var data = await PrepareClipboardAsync(entries, move);
         if (_closed) return;
         Clipboard.SetContent(data);
+        _dragHint.Visibility = Visibility.Visible;
         _dragHint.Text = move ? UiText.Format("SftpCutCount", "{0} cut", entries.Length)
             : UiText.Format("SftpCopyCount", "{0} copied", entries.Length);
     }

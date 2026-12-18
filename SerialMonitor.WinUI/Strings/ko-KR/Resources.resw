@@ -2377,7 +2377,6 @@
   <data name="SftpNoPaste" xml:space="preserve"><value>이 탭이나 탐색기에서 먼저 복사하세요.</value></data>
   <data name="SftpSkipped" xml:space="preserve"><value>{0}개 건너뜀</value></data>
   <data name="SftpPath" xml:space="preserve"><value>원격 경로</value></data>
-  <data name="SftpItems" xml:space="preserve"><value>항목 {0}개</value></data>
   <data name="SftpCurrent" xml:space="preserve"><value>현재 폴더</value></data>
   <data name="SftpRefreshNeeded" xml:space="preserve"><value>새로 고침으로 목록을 다시 불러오세요.</value></data>
 </root>

@@ -216,8 +216,7 @@ public static partial class StartupHook
             Check(HasAction(menu, "SftpDownload") && HasAction(menu, "SftpRename"),
                 "Single file or folder exposes download and rename");
         }
-        CheckIcon(Field(browser, "_up"), "\uE74A");
-        CheckIcon(Field(browser, "_back"), "\uE72B");
+        Check(!Visible(Field(browser, "_parent")), "The root has no parent link");
         CheckIcon(Field(browser, "_refresh"), "\uE72C");
         var footer = Get(browser, "Footer");
         var terminal = Get(Field(tab, "_terminal"), "View");
@@ -228,9 +227,12 @@ public static partial class StartupHook
         await Until(() => Visible(Field(browser, "_empty")) && (double)Get(Field(browser, "_empty"), "ActualWidth") > 0,
             "Empty directory hint is in the file panel");
         Check(!Visible(footer) && (double)Get(terminal, "ActualHeight") == height, "Empty folder keeps the terminal height");
-        Press(Field(browser, "_back"));
-        await Until(() => Shows(1, "device.json") && !Visible(Field(browser, "_empty")), "Back restores the file list");
-        Check(!Visible(footer) && (double)Get(terminal, "ActualHeight") == height, "Back keeps the terminal height");
+        Check(Visible(Field(browser, "_parent")) && ((Array)Get(files, "ItemsSource")).Length == 0,
+            "Empty directory keeps parent navigation separate from file entries");
+        Press(Field(browser, "_parent"));
+        await Until(() => Shows(1, "device.json") && !Visible(Field(browser, "_empty")) &&
+            !Visible(Field(browser, "_parent")), "Parent restores root without a parent link");
+        Check(!Visible(footer) && (double)Get(terminal, "ActualHeight") == height, "Parent keeps the terminal height");
         var cancelBrowse = Field(browser, "_cancelBrowse");
         Func<CancellationToken, Task> slowRead = token => Task.Delay(5000, token);
         var pending = InvokeAsync(browser, "RunAsync", slowRead, false);
