@@ -50,7 +50,24 @@ git diff --cached
 | JS·PowerShell·플러그인 | 해당 스크립트·패키지 검증; 연결되는 앱 동작도 영향에 따라 확인 |
 | 시리얼 수신·로그·취소·큐 | 관련 회귀 검사, 경계·오류·취소·메모리 제한 확인; 실제 장치·장기 시험 실행 여부 구분 |
 
-전체 솔루션을 확인할 때는 저장소 루트에서 다음 명령을 사용한다.
+### 빌드 및 테스트 위치
+
+원본 저장소에서 `git config --local --get serialmonitor.buildRoot`로 이 PC의 빌드 위치를 확인한다.
+경로가 설정되어 있으면 별도 PowerShell 7 창에서 아래 스크립트를 먼저 실행한다.
+예를 들어 F 드라이브를 쓰려면 최초 한 번 `git config --local serialmonitor.buildRoot 'F:\SerialMonitor'`로 지정한다.
+드라이브를 사용할 수 없으면 원본 위치에 산출물을 만들지 말고 원인을 확인한다.
+
+```powershell
+.\scripts\enter_build_workspace.ps1
+```
+
+스크립트는 현재 소스와 Git에서 무시하지 않은 새 파일을 매번 별도 폴더에 복사한 뒤 그곳으로 이동한다.
+같은 셸에서 빌드·테스트와 GUI 검사를 실행하고 결과와 스크린샷도 그곳에 저장한다.
+임시 폴더와 NuGet 캐시 설정은 해당 프로세스에만 적용된다. 로컬 SDK는 빌드 위치의 `.dotnet`을 우선 사용한다.
+다른 셸에서 같은 빌드를 검사하려면 원본에서 `.\scripts\enter_build_workspace.ps1 -RunId <출력된 ID>`로 다시 들어간다.
+복사본에는 Git 이력이 없다. 편집과 Git 작업은 원본에서 하고, 소스가 바뀌면 새 복사본을 만든다.
+
+전체 솔루션은 위에서 준비한 복사본 루트에서 다음 명령으로 확인한다. 빌드 위치 설정이 없는 환경에서는 저장소 루트에서 실행한다.
 
 ```powershell
 dotnet build SerialMonitor.WinUI\SerialMonitor.WinUI.sln -c Release

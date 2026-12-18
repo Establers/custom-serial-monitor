@@ -9,6 +9,7 @@ Stability is more important than visual polish.
 ## Session Workflow and Commits (Required)
 
 - Read [the development workflow](docs/development-workflow.md) before making repository changes.
+- Check `git config --local --get serialmonitor.buildRoot` before building or testing. When set, use `scripts/enter_build_workspace.ps1` as described in the workflow. Keep build, test, and temporary outputs on the configured drive across sessions. If the drive is unavailable, stop the build and report it.
 - Treat each completed user-requested task as a commit boundary. Implement, verify, review the diff, and commit the task's changes before the final response. Do not defer completed changes to another session or a release.
 - A long session may contain multiple commits for independently complete, verified changes. Keep each commit focused and usable; do not commit per file or save broken work just to meet a quota.
 - The user's request to develop or fix something includes permission to make the corresponding local commits. Do not ask for commit confirmation unless the user explicitly requires it. An explicit request not to commit overrides this default.
