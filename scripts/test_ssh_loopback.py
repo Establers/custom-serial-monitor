@@ -32,6 +32,14 @@ async def main(project, serial_rounds, native_commands, app):
             listed = False
 
             async def scandir(self, path):
+                if path == b'/nav-denied':
+                    raise asyncssh.SFTPPermissionDenied('Directory listing denied')
+                if path == b'/nav-cancel':
+                    (root / 'nav-started').touch()
+                    for _ in range(200):
+                        if (root / 'nav-resume').exists():
+                            break
+                        await asyncio.sleep(0.02)
                 if path == b'/single-list':
                     if self.listed:
                         raise asyncssh.SFTPPermissionDenied('Unexpected directory rescan')

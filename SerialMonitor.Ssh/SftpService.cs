@@ -39,6 +39,7 @@ public sealed record RemoteFolder(string Path, IReadOnlyList<RemoteEntry> Entrie
 public sealed class SftpService : IDisposable
 {
     private readonly SftpClient _client;
+    private string? _listedDirectory;
     private Task _pendingReadClose = Task.CompletedTask;
     internal SftpService(SftpClient client) => _client = client;
     public bool Connected => _client.IsConnected && _pendingReadClose.IsCompleted;
@@ -63,17 +64,33 @@ public sealed class SftpService : IDisposable
             !(stem.Length == 4 && stem[..3] is "COM" or "LPT" && "0123456789¹²³".Contains(stem[3]));
     }
 
-    public async Task<RemoteFolder> ListAsync(string? directory, CancellationToken token)
+    public Task<RemoteFolder> ListAsync(string? directory, CancellationToken token) =>
+        ListAsync(directory, null, token);
+
+    public async Task<RemoteFolder> ListAsync(string? directory, string? displayedDirectory, CancellationToken token)
     {
-        if (directory is not null) await _client.ChangeDirectoryAsync(directory, token).ConfigureAwait(false);
-        var folder = _client.WorkingDirectory;
+        // Never change the client's working directory during a tentative read.
+        // The panel can retain its last listing across an SFTP reconnect.
+        var folder = displayedDirectory ?? _listedDirectory ?? _client.WorkingDirectory;
+        if (!string.IsNullOrEmpty(directory))
+        {
+            var path = directory.StartsWith('/') ? directory : folder.TrimEnd('/') + "/" + directory;
+            // Let the server resolve ".." and links using remote path semantics.
+            var target = await _client.GetAsync(path, token).ConfigureAwait(false);
+            if (!target.IsDirectory) throw new DirectoryNotFoundException(path);
+            folder = target.FullName;
+        }
+        if (!folder.StartsWith('/')) throw new InvalidDataException("Unexpected remote directory.");
         var entries = new List<RemoteEntry>();
         await foreach (var entry in EntriesAsync(folder, token).ConfigureAwait(false))
         {
             if (entries.Count == 10000) throw new IOException("Directory exceeds the 10,000 entry display limit.");
             entries.Add(new(entry.Name, entry.FullName, entry.IsDirectory, entry.IsRegularFile, entry.Length));
         }
-        return new(folder, entries.OrderByDescending(e => e.Directory).ThenBy(e => e.Name, StringComparer.Ordinal).ToArray());
+        var sorted = entries.OrderByDescending(e => e.Directory).ThenBy(e => e.Name, StringComparer.Ordinal).ToArray();
+        token.ThrowIfCancellationRequested();
+        _listedDirectory = folder;
+        return new(folder, sorted);
     }
 
     private async IAsyncEnumerable<ISftpFile> EntriesAsync(string folder,

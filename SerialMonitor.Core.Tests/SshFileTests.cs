@@ -53,6 +53,43 @@ public sealed partial class SshSessionTests
     private static Task<bool> SkipFile(string _) => Task.FromResult(false);
     private static void Ignore(TransferProgress _) { }
 
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task FailedAndCancelledListingsKeepTheLastSuccessfulDirectory()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        using var sftp = await ssh.OpenFilesAsync(token);
+        var root = Setting("ROOT");
+        foreach (var name in new[] { "nav-ok", "nav-denied", "nav-cancel" })
+            Directory.CreateDirectory(Path.Combine(root, "files", name, "leaf"));
+
+        var visible = await sftp.ListAsync("/nav-ok", token);
+        await Assert.ThrowsAsync<Renci.SshNet.Common.SftpPermissionDeniedException>(
+            () => sftp.ListAsync("/nav-denied", token));
+        Assert.Equal("/nav-ok/leaf", (await sftp.ListAsync("leaf", token)).Path);
+        Assert.Equal(visible.Path, (await sftp.ListAsync("..", token)).Path);
+
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var listing = sftp.ListAsync("/nav-cancel", cancel.Token);
+        try
+        {
+            while (!File.Exists(Path.Combine(root, "nav-started")) && !listing.IsCompleted)
+                await Task.Delay(20, token);
+            Assert.False(listing.IsCompleted);
+            cancel.Cancel();
+        }
+        finally { File.WriteAllText(Path.Combine(root, "nav-resume"), ""); }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => listing);
+        Assert.Equal(visible.Path, (await sftp.ListAsync(null, token)).Path);
+        Assert.Equal("/nav-ok/leaf", (await sftp.ListAsync("leaf", token)).Path);
+
+        using var reconnected = await ssh.OpenFilesAsync(token);
+        Assert.Equal("/nav-ok/leaf", (await reconnected.ListAsync("leaf", visible.Path, token)).Path);
+        Assert.Equal("/nav-ok", (await reconnected.ListAsync("/nav-ok", visible.Path, token)).Path);
+    }
+
     [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
     [InlineData("slow-copy.bin", TransferStage.Transferring)]
     [InlineData("slow-verify.bin", TransferStage.VerifyingRemote)]

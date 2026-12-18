@@ -247,7 +247,8 @@ internal sealed partial class RemoteFileBrowser
 
     private async Task ListAsync(string? target, bool back, CancellationToken token)
     {
-        var folder = await Task.Run(() => _files!.ListAsync(target, token), token);
+        var displayedDirectory = _folder?.Path;
+        var folder = await Task.Run(() => _files!.ListAsync(target, displayedDirectory, token), token);
         token.ThrowIfCancellationRequested();
         if (back) _history.RemoveAt(_history.Count - 1);
         else if (_folder is not null && folder.Path != _folder.Path)
