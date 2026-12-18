@@ -152,6 +152,18 @@ public static partial class StartupHook
         Check(!(bool)Call(tab, "SendCommand", session, "hidden")!, "Hidden panel cannot send");
         var browser = Field(tab, "_browser");
         await Until(() => Field(browser, "_folder") is not null, "SFTP works on the same connection");
+        var files = Field(browser, "_list");
+        object? FileRow(int index) => Call(files, "ContainerFromIndex", index);
+        bool Shows(int index, string text) => FileRow(index) is { } row && Tree(row).Any(node =>
+            node.GetType().Name == "TextBlock" && (string)Get(node, "Text") == text && (double)Get(node, "ActualWidth") > 0);
+        await Until(() => Shows(0, "logs") && Shows(1, "device.json") && Shows(1, "2 B"),
+            "SFTP shows the folder, file name and separate file size");
+        Check((double)Get(FileRow(0)!, "MinHeight") == 22 && (double)Get(FileRow(1)!, "MinHeight") == 22,
+            "Folders and files share the compact row height");
+        Set(files, "SelectedIndex", 0);
+        Check(!(bool)Get(Field(browser, "_download"), "IsEnabled"), "Folder cannot be downloaded");
+        Set(files, "SelectedIndex", 1);
+        Check((bool)Get(Field(browser, "_download"), "IsEnabled"), "File can be downloaded");
         Press(toggle);
         await Until(() => Visible(panel) && !Visible(Get(browser, "Panel")), "Commands replace files");
         Check(!(bool)Call(tab, "SendCommand", session, "uptime\rreboot")!, "Multiline command rejected");

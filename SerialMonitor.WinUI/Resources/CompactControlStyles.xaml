@@ -36,6 +36,53 @@
         <Setter Property="Fill" Value="{ThemeResource ErrorTextBrush}" />
     </Style>
 
+    <Style x:Key="CompactFileListItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+        <Setter Property="MinHeight" Value="22" />
+        <Setter Property="Padding" Value="8,0,12,0" />
+    </Style>
+    <DataTemplate x:Key="CompactFileListItemTemplate">
+        <Grid ColumnDefinitions="14,*,Auto" ColumnSpacing="5" VerticalAlignment="Center"
+              infra:AppToolTipService.ToolTip="{Binding Name}">
+            <FontIcon Style="{Binding IconStyle}" FontSize="11" AutomationProperties.AccessibilityView="Raw" />
+            <TextBlock Grid.Column="1" Text="{Binding Name}" FontFamily="Segoe UI" FontSize="12"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="2" Text="{Binding SizeText}" FontFamily="Segoe UI" FontSize="11"
+                       VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Grid>
+    </DataTemplate>
+    <Style x:Key="FileListFolderIcon" TargetType="FontIcon">
+        <Setter Property="Glyph" Value="&#xE76C;" />
+    </Style>
+    <Style x:Key="FileListLinkIcon" TargetType="FontIcon">
+        <Setter Property="Glyph" Value="&#xE71B;" />
+    </Style>
+    <Style x:Key="FileListDocumentIcon" TargetType="FontIcon">
+        <Setter Property="Glyph" Value="&#xE8E4;" />
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style x:Key="FileListCodeIcon" TargetType="FontIcon">
+        <Setter Property="Glyph" Value="&#xE943;" />
+        <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+    </Style>
+    <Style x:Key="FileListSettingsIcon" TargetType="FontIcon">
+        <Setter Property="Glyph" Value="&#xE713;" />
+        <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+    </Style>
+    <Style x:Key="FileListScriptIcon" TargetType="FontIcon">
+        <Setter Property="FontFamily" Value="Consolas" />
+        <Setter Property="Glyph" Value="$" />
+        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+    </Style>
+    <Style x:Key="FileListTableIcon" TargetType="FontIcon">
+        <Setter Property="FontFamily" Value="Segoe UI Symbol" />
+        <Setter Property="Glyph" Value="&#x25A6;" />
+        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+    </Style>
+    <Style x:Key="FileListMarkdownIcon" TargetType="FontIcon">
+        <Setter Property="Glyph" Value="&#xE946;" />
+        <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+    </Style>
+
     <Style x:Key="CompactToolbarBorderStyle" TargetType="Border">
         <Setter Property="Background" Value="{ThemeResource CompactSurfaceBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource AppSurfaceBorderBrush}" />

@@ -24,7 +24,13 @@ internal sealed partial class RemoteFileBrowser
     private readonly Button _up = Button("↑");
     private readonly Button _refresh = Button("↻");
     private readonly TextBox _path = Input("RemotePath", max: 4096);
-    private readonly ListView _list = new() { Name = "RemoteFiles", SelectionMode = ListViewSelectionMode.Single };
+    private readonly ListView _list = new()
+    {
+        Name = "RemoteFiles",
+        SelectionMode = ListViewSelectionMode.Single,
+        ItemContainerStyle = Style("CompactFileListItemStyle"),
+        ItemTemplate = (DataTemplate)Application.Current.Resources["CompactFileListItemTemplate"]
+    };
     private readonly Button _upload = Button(UiText.Get("SftpUpload", "Upload"), "SftpUpload");
     private readonly Button _download = Button(UiText.Get("SftpDownload", "Download"), "SftpDownload");
     private readonly Button _cancel = Button(UiText.Get("DialogCancel", "Cancel"), "SftpCancel");
@@ -228,9 +234,31 @@ internal sealed partial class RemoteFileBrowser
         }
         _folder = folder;
         _path.Text = folder.Path;
-        _list.ItemsSource = folder.Entries.Select(e => e.Directory ? $"📁  {e.Name}" :
-            e.File ? $"📄  {e.Name}     {Size(e.Length)}" : $"↗  {e.Name}").ToArray();
+        _list.ItemsSource = folder.Entries.Select(entry => new FileRow(entry)).ToArray();
         Message(folder.Entries.Count == 0 ? UiText.Get("SftpEmpty", "Empty directory") : "");
+    }
+
+    private sealed record FileRow(RemoteEntry Entry)
+    {
+        public string Name => Entry.Name;
+        public string SizeText => Entry.File ? Size(Entry.Length) : "";
+        public Style IconStyle => Style(IconKey());
+        public override string ToString() => Name;
+
+        private string IconKey()
+        {
+            if (Entry.Directory) return "FileListFolderIcon";
+            if (!Entry.File) return "FileListLinkIcon";
+            return Path.GetExtension(Name).ToLowerInvariant() switch
+            {
+                ".sh" or ".bash" or ".ps1" => "FileListScriptIcon",
+                ".csv" or ".tsv" => "FileListTableIcon",
+                ".md" => "FileListMarkdownIcon",
+                ".conf" or ".cfg" or ".ini" or ".toml" or ".yaml" or ".yml" => "FileListSettingsIcon",
+                ".json" or ".py" or ".js" or ".c" or ".h" or ".cpp" or ".cs" => "FileListCodeIcon",
+                _ => "FileListDocumentIcon"
+            };
+        }
     }
 
     private Task RunAsync(Func<CancellationToken, Task> work, bool transfer = false)

@@ -23,6 +23,8 @@ async def main(project, serial_rounds, native_commands, app):
         files = root / 'files'
         files.mkdir()
         (files / 'logs').mkdir()
+        if native_commands:
+            (files / 'device.json').write_bytes(b'{}')
 
         class Server(asyncssh.SSHServer):
             def password_auth_supported(self):
