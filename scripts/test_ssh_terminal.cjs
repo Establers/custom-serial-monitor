@@ -176,12 +176,33 @@ const { chromium } = require('playwright');
     await page.locator('#query').fill('보드');
     await page.waitForFunction(() => terminal.getSelection() === '보드');
     await send({ type: 'start', session: 5 });
-    assert.equal(await page.locator('#query').inputValue(), '');
-    assert.equal(await page.locator('#find').isVisible(), false);
+    if (process.env.SM_CAPTURE) {
+      await output('root@board:~# ', 49, 5);
+      await page.waitForFunction(() => messages.some(m => m.sequence === 49));
+      await page.screenshot({ path: path.join(process.env.SM_CAPTURE, 'ssh-reconnect.png') });
+    }
+    await page.keyboard.type(' data');
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await clipboardMessages(), [], 'Reconnect must not forward search input to the new shell');
+    assert.equal(await page.locator('#query').inputValue(), '보드 data');
+    await send({ type: 'focus' });
+    await page.keyboard.type('tab');
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await clipboardMessages(), [], 'Returning to the tab must keep search focus');
+    assert.equal(await page.locator('#query').inputValue(), '보드 datatab');
+    await page.keyboard.press('Escape');
+    await send({ type: 'focus' });
+    await page.keyboard.type('q');
+    assert.deepEqual(await clipboardMessages(), [{ type: 'input', session: 5, data: 'q' }]);
     await send(standard);
     await output('ERROR', 50, 5);
     await page.waitForFunction(() => messages.some(m => m.sequence === 50));
     assert.equal(await page.evaluate(() => terminal.markers.length), 0);
+    await send({ type: 'find' });
+    await send({ type: 'stop', session: 5 });
+    await send({ type: 'clear' });
+    assert.equal(await page.locator('#query').inputValue(), '', 'Changing the login clears the previous query');
+    assert.equal(await page.locator('#find').isVisible(), false);
     assert.deepEqual(errors, []);
     console.log('PASS SSH input, clipboard shortcuts, paste framing and limits, tabs, UTF-8, resize, theme and reconnect');
   } finally { await browser.close(); }

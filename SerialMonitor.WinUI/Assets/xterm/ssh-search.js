@@ -143,11 +143,15 @@ function sshSearch(term) {
     pattern = words.length ? new RegExp(words.join('|'), 'gi') : null;
     schedule();
   }
-  return { open, configure, dispose() {
+  const editing = () => !bar.hidden && bar.contains(document.activeElement);
+  return { open, configure, editing, dispose(keepInput) {
     lifecycle.abort();
     clearTimeout(timer);
     clear();
-    bar.hidden = true;
-    query.value = count.textContent = '';
+    count.textContent = '';
+    if (!keepInput) {
+      bar.hidden = true;
+      query.value = '';
+    }
   } };
 }

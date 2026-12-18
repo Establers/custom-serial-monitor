@@ -43,7 +43,9 @@ function configure() {
 }
 
 function create(id) {
-  tools?.dispose();
+  // The search controls live outside xterm. Keep the active editor through
+  // a reconnect, but never carry its text across an explicit login clear.
+  tools?.dispose(id !== 0 && tools.editing());
   terminal?.dispose();
   session = id;
   terminal = new Terminal({
@@ -119,10 +121,10 @@ host.addEventListener('message', ({ data }) => {
     create(0);
   } else if (data.type === 'start') {
     create(data.session);
-    terminal.focus();
+    if (!tools.editing()) terminal.focus();
   } else if (data.type === 'focus') {
     resize();
-    terminal.focus();
+    if (!tools.editing()) terminal.focus();
   } else if (data.session === session && session) {
     if (data.type === 'stop') {
       session = 0;
