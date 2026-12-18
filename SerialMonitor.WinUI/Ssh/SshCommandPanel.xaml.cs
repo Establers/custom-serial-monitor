@@ -33,10 +33,10 @@ public sealed partial class SshCommandPanel : UserControl
         Search.PlaceholderText = UiText.Get("SshCommandSearch", "Search by name or command");
         AutomationProperties.SetName(Search, Search.PlaceholderText);
         AutomationProperties.SetName(Commands, UiText.Get("SshSavedCommands", "Saved commands"));
-        NameLabel.Text = UiText.Get("DialogName", "Name");
-        LineLabel.Text = UiText.Get("SshCommandLine", "Command");
-        AutomationProperties.SetLabeledBy(CommandName, NameLabel);
-        AutomationProperties.SetLabeledBy(CommandText, LineLabel);
+        CommandNameLabel.Text = UiText.Get("DialogName", "Name");
+        CommandTextLabel.Text = UiText.Get("SshCommandLine", "Command");
+        AutomationProperties.SetLabeledBy(CommandName, CommandNameLabel);
+        AutomationProperties.SetLabeledBy(CommandText, CommandTextLabel);
         Duplicate.Text = UiText.Get("SshCommandDuplicate", "This name is already in use.");
         Note.Text = UiText.Get("SshCommandNote", "Commands are stored as plain text. Do not save secrets.");
         CancelEdit.Content = UiText.Get("DialogCancel", "Cancel");

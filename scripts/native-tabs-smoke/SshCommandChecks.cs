@@ -111,6 +111,10 @@ public static partial class StartupHook
         TypeText("CommandText", "uptime -p");
         await Until(() => Enabled("SaveCommand"), "Edit can be saved");
         await CaptureElementAsync(panel, "ssh-commands-edit.png");
+        CheckConnectionRows(panel, panel, "CommandName", "CommandText");
+        var lineHeight = (double)Get(Control("CommandText"), "ActualHeight");
+        TypeText("CommandText", "journalctl -u myapp.service --since yesterday --no-pager --output short-iso");
+        await Until(() => (double)Get(Control("CommandText"), "ActualHeight") > lineHeight, "Long commands wrap in the editor");
         Press(Control("CancelEdit"));
         await Until(() => Visible(Control("Browse")) && Lines().Contains("uptime"), "Cancel leaves the command unchanged");
         TypeText("Search", "no matches");
@@ -145,6 +149,8 @@ public static partial class StartupHook
         Check(!Enabled("SaveCommand"), "A command needs a name before saving");
         TypeText("CommandName", "Device status");
         await Until(() => Visible(Control("Duplicate")) && !Enabled("SaveCommand"), "Duplicate name blocked");
+        Call(panel, "UpdateLayout");
+        CheckConnectionRows(panel, panel, "CommandName", "CommandText");
         TypeText("CommandName", "Host name");
         await Until(() => Enabled("SaveCommand"), "New name accepted");
         Press(Control("SaveCommand"));
