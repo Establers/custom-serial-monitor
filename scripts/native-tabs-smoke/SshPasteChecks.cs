@@ -27,22 +27,30 @@ public static partial class StartupHook
             await Until(() => (bool)Get(tab, "HasDialog"), "Confirm SSH paste");
             await Task.Delay(450);
             var dialog = Dialog(serial);
-            Check(input() == expected && Get(dialog, "DefaultButton").ToString() == "Close",
-                "Paste waits for explicit confirmation");
-            if (accept) Confirm(dialog);
-            else Call(dialog, "Hide");
+            Check(input() == expected && Get(dialog, "DefaultButton").ToString() == "Primary",
+                "Multiline paste waits for confirmation with Paste as the default");
+            if (accept)
+            {
+                await CaptureElementAsync(Named(dialog, "BackgroundElement"), "ssh-paste.png");
+                PostSetupKey(13, 0x1c); // Enter
+            }
+            else PostSetupKey(27, 1); // Escape
             await Until(() => !(bool)Get(tab, "HasDialog"), "Paste prompt closed");
         }
 
-        await Paste("first\r\nsecond");
+        await Paste("cancel\n");
         await Answer(false);
         await Paste("한글");
         expected += "한글";
-        await Until(() => input() == expected, "Cancel sends nothing and a short paste needs no confirmation");
+        await Until(() => input() == expected, "Esc cancels a trailing newline and a short paste sends immediately");
+        await Paste("uname -s\r\nuptime");
+        await Answer(true);
+        expected += "uname -s\ruptime";
+        await Until(() => input() == expected, "Enter confirms the paste without sending an extra Enter");
         var large = new string('x', 65535) + "😀";
         await Paste(large);
-        await Answer(true);
         expected += large;
-        await Until(() => input() == expected, "Large SSH paste arrives intact without an extra Enter");
+        await Until(() => input() == expected && !(bool)Get(tab, "HasDialog"),
+            "A long single line arrives intact without a prompt");
     }
 }

@@ -56,17 +56,15 @@ internal sealed partial class SshTab
         if (!CanSendInput(session) || data.Length == 0) return;
         try
         {
-            var length = SshSession.PasteLength(data);
-            var multiline = data.AsSpan().ContainsAny('\r', '\n');
-            if (multiline || length > 5 * 1024)
+            if (data.AsSpan().ContainsAny('\r', '\n'))
             {
-                var message = UiText.Format("SshPasteTarget", "Send {1:N0} characters to {0}?", Profile.DisplayAddress(), length)
-                    + "\n\n" + (multiline
-                        ? UiText.Get("SshPasteLines", "Line breaks may run commands immediately.")
-                        : UiText.Get("SshPasteLarge", "The remote terminal may take time to process this text."));
+                var message = UiText.Format("SshPasteTarget", "Send {1:N0} characters to {0}?",
+                    Profile.DisplayAddress(), SshSession.PasteLength(data))
+                    + "\n\n" + UiText.Get("SshPasteLines", "Line breaks may run commands immediately.");
                 var dialog = SshUi.Dialog(this, UiText.Get("SshPasteTitle", "Paste into SSH"),
                     new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
-                    UiText.Get("SshPaste", "Paste"));
+                    UiText.Get("SshPaste", "Paste (Enter)"));
+                dialog.DefaultButton = ContentDialogButton.Primary;
                 var result = await ShowDialogAsync(dialog);
                 // The original connection may have ended while the prompt was open.
                 if (!CanSendInput(session)) return;
