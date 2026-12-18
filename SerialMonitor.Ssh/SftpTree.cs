@@ -31,16 +31,12 @@ public sealed partial class SftpService
             throw new IOException($"Directory changed or is a link: {path}");
     }
 
-    private async Task<ISftpFile> CheckEntryAsync(RemoteEntry entry, CancellationToken token)
+    private static void CheckSelection(RemoteEntry entry, ISftpFile item)
     {
-        var path = Child(ParentOf(entry.Path), entry.Name);
-        if (path != entry.Path) throw new IOException("Invalid remote path.");
-        var item = await FindAsync(path, token).ConfigureAwait(false) ?? throw new FileNotFoundException(path);
-        // Compare the metadata the user actually selected. Type alone cannot
-        // distinguish a replacement directory from the one in the listing.
+        // Compare the path and metadata the user actually selected. Also
+        // reject redirects when a point lookup canonicalizes a symbolic link.
         if (Describe(item) != entry)
-            throw new IOException($"Remote item changed. Refresh and select it again: {path}");
-        return item;
+            throw new IOException($"Remote item changed. Refresh and select it again: {entry.Path}");
     }
 
     public async Task CreateFolderAsync(string parent, string name, CancellationToken token)
@@ -141,27 +137,53 @@ public sealed partial class SftpService
         return result;
     }
 
-    // A move is a single non-overwriting server rename. Never emulate a failed
-    // rename by copying and deleting the original.
-    public async Task PasteAsync(RemoteEntry entry, string directory, bool move,
+    public Task PasteAsync(RemoteEntry entry, string directory, bool move,
+        Action<string, TransferProgress> progress, CancellationToken token) =>
+        PasteAsync([entry], directory, move, progress, token);
+
+    public async Task PasteAsync(IReadOnlyList<RemoteEntry> entries, string directory, bool move,
         Action<string, TransferProgress> progress, CancellationToken token)
     {
-        await CheckDirectoryAsync(directory, token).ConfigureAwait(false);
-        var source = await CheckEntryAsync(entry, token).ConfigureAwait(false);
-        var target = Child(directory, entry.Name);
-        if (entry.Directory && target.StartsWith(entry.Path + "/", StringComparison.Ordinal))
-            throw new IOException("Cannot paste a folder inside itself.");
-        if (target == entry.Path)
+        var plan = new List<(RemoteEntry Entry, string Target)>();
+        var targets = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in entries)
         {
-            if (move) return;
-            var suffix = entry.Directory ? "" : Path.GetExtension(entry.Name);
-            target = Child(directory, entry.Name[..^suffix.Length] + " (copy)" + suffix);
+            token.ThrowIfCancellationRequested();
+            if ((!entry.File && !entry.Directory) || Child(ParentOf(entry.Path), entry.Name) != entry.Path)
+                throw new IOException($"Invalid paste source: {entry.Path}");
+            var target = Child(directory, entry.Name);
+            if (entry.Directory && target.StartsWith(entry.Path + "/", StringComparison.Ordinal))
+                throw new IOException("Cannot paste a folder inside itself.");
+            if (target == entry.Path)
+            {
+                if (move) continue;
+                var suffix = entry.Directory ? "" : Path.GetExtension(entry.Name);
+                target = Child(directory, entry.Name[..^suffix.Length] + " (copy)" + suffix);
+            }
+            if (!targets.Add(target)) throw new IOException($"Duplicate destination: {target}");
+            plan.Add((entry, target));
         }
-        if (await FindAsync(target, token).ConfigureAwait(false) is not null)
-            throw new IOException($"Already exists: {target}");
-        token.ThrowIfCancellationRequested();
-        if (move) source.MoveTo(target);
-        else await CopyItemAsync(entry, target, 0, progress, token).ConfigureAwait(false);
+        if (plan.Count == 0) return;
+
+        // A single pass catches existing names (including dangling links)
+        // before the first change, without caching the whole directory.
+        await CheckDirectoryAsync(directory, token).ConfigureAwait(false);
+        await foreach (var item in EntriesAsync(directory, strict: false, token).ConfigureAwait(false))
+            if (targets.Contains(item.FullName)) throw new IOException($"Already exists: {item.FullName}");
+
+        foreach (var (entry, target) in plan)
+        {
+            token.ThrowIfCancellationRequested();
+            // Recheck each source at use time, even after a long preceding copy.
+            await CheckDirectoryAsync(directory, token).ConfigureAwait(false);
+            var source = await _client.GetAsync(entry.Path, token).ConfigureAwait(false);
+            CheckSelection(entry, source);
+            token.ThrowIfCancellationRequested();
+            // A late collision must fail the standard non-overwriting rename.
+            // Never emulate a failed move by copying and deleting the original.
+            if (move) source.MoveTo(target);
+            else await CopyItemAsync(entry, target, 0, progress, token).ConfigureAwait(false);
+        }
     }
 
     private async Task CopyItemAsync(RemoteEntry entry, string target, int depth,
@@ -214,7 +236,8 @@ public sealed partial class SftpService
     public async Task DeleteTreeAsync(RemoteEntry entry, CancellationToken token)
     {
         await CheckDirectoryAsync(ParentOf(entry.Path), token).ConfigureAwait(false);
-        var item = await CheckEntryAsync(entry, token).ConfigureAwait(false);
+        var item = await FindAsync(entry.Path, token).ConfigureAwait(false) ?? throw new FileNotFoundException(entry.Path);
+        CheckSelection(entry, item);
         await DeleteItemAsync(item, 0, token).ConfigureAwait(false);
     }
 

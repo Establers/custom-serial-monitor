@@ -252,12 +252,8 @@ internal sealed partial class RemoteFileBrowser
         {
             if (!Current(folder) || _clipboard != items) return;
             if (items.Move) _clipboard = null;
-            await ChangeAsync(async token =>
-            {
-                var report = BatchProgress(true, token);
-                foreach (var entry in items.Entries)
-                    await _files!.PasteAsync(entry, folder.Path, items.Move, report, token);
-            }, transfer: true);
+            await ChangeAsync(token => _files!.PasteAsync(items.Entries, folder.Path, items.Move,
+                BatchProgress(true, token), token), transfer: true);
         }
         else if (data.Contains(StandardDataFormats.StorageItems))
         {

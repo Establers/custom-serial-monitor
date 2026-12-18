@@ -191,6 +191,8 @@ public sealed partial class SshSessionTests
 
         var alias = entries.Single(e => e.Name == "alias.txt");
         await Assert.ThrowsAsync<IOException>(() => sftp.DownloadAsync(alias, _root.FullName, SkipFile, Ignore, token));
+        await Assert.ThrowsAsync<IOException>(() => sftp.PasteAsync(alias, "/logs", true, (_, _) => { }, token));
+        Assert.True(File.Exists(Path.Combine(directory.FullName, alias.Name)));
         Assert.False(File.Exists(Path.Combine(_root.FullName, alias.Name)));
     }
 

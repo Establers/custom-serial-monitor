@@ -30,6 +30,64 @@ public sealed partial class SshSessionTests
     }
 
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task MovingFiftyFilesDoesNotRescanDirectoriesForEachFile()
+    {
+        var token = Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        using var files = await ssh.OpenFilesAsync(token);
+        var root = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "bulk"));
+        var from = root.CreateSubdirectory("from");
+        var to = root.CreateSubdirectory("to");
+        for (var i = 0; i < 50; i++)
+            await File.WriteAllTextAsync(Path.Combine(from.FullName, $"{i}.txt"), i.ToString(), token);
+        var entries = (await files.ListAsync("/bulk/from", token)).Entries;
+        var log = Path.Combine(Setting("ROOT"), "bulk-listings");
+        await File.WriteAllTextAsync(log, "", token); // Exclude the initial selection.
+
+        await files.PasteAsync(entries, "/bulk/to", true, (_, _) => { }, token);
+
+        Assert.Empty(from.GetFiles());
+        Assert.Equal(50, to.GetFiles().Length);
+        var reads = await File.ReadAllLinesAsync(log, token);
+        var source = reads.Count(path => path == "/bulk/from");
+        var destination = reads.Count(path => path == "/bulk/to");
+        Assert.True(source == 0 && destination == 1, $"Directory listings: source {source}, destination {destination}");
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task BatchMoveProtectsExistingAndLateTargetsAndChecksSelectedMetadata()
+    {
+        var token = Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        using var files = await ssh.OpenFilesAsync(token);
+        var root = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "collision"));
+        var from = root.CreateSubdirectory("from");
+        var to = root.CreateSubdirectory("to");
+        var first = Path.Combine(from.FullName, "a.txt");
+        var second = Path.Combine(from.FullName, "b.txt");
+        var conflict = Path.Combine(to.FullName, "b.txt");
+        await File.WriteAllTextAsync(first, "first", token);
+        await File.WriteAllTextAsync(second, "second", token);
+        var entries = (await files.ListAsync("/collision/from", token)).Entries;
+        Task Move() => files.PasteAsync(entries, "/collision/to", true, (_, _) => { }, token);
+
+        await File.WriteAllTextAsync(conflict, "existing", token);
+        await Assert.ThrowsAsync<IOException>(Move);
+        Assert.True(File.Exists(first));
+        Assert.Equal("existing", await File.ReadAllTextAsync(conflict, token));
+        File.Delete(conflict);
+        await File.WriteAllTextAsync(first, "replacement", token);
+        await Assert.ThrowsAsync<IOException>(Move);
+        Assert.True(File.Exists(first));
+
+        entries = (await files.ListAsync("/collision/from", token)).Entries;
+        await Assert.ThrowsAnyAsync<Renci.SshNet.Common.SshException>(Move);
+        Assert.Equal("replacement", await File.ReadAllTextAsync(Path.Combine(to.FullName, "a.txt"), token));
+        Assert.Equal("late", await File.ReadAllTextAsync(conflict, token));
+        Assert.Equal("second", await File.ReadAllTextAsync(second, token));
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task ReplacedDirectoryIsNotDeletedUsingOldSelection()
     {
         var token = Token;

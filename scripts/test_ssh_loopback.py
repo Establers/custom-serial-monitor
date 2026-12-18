@@ -32,6 +32,9 @@ async def main(project, serial_rounds, native_commands, app):
             listed = False
 
             async def scandir(self, path):
+                if path in (b'/bulk/from', b'/bulk/to'):
+                    with (root / 'bulk-listings').open('ab') as log:
+                        log.write(path + b'\n')
                 if path == b'/nav-denied':
                     raise asyncssh.SFTPPermissionDenied('Directory listing denied')
                 if path == b'/nav-cancel':
@@ -46,6 +49,12 @@ async def main(project, serial_rounds, native_commands, app):
                     self.listed = True
                 async for entry in super().scandir(path):
                     yield entry
+
+            def rename(self, oldpath, newpath):
+                # Another writer claims the second target after the preflight.
+                if newpath == b'/collision/to/a.txt':
+                    (files / 'collision/to/b.txt').write_bytes(b'late')
+                return super().rename(oldpath, newpath)
 
             def realpath(self, path):
                 # Model a final component replaced with a link, also on Windows.
