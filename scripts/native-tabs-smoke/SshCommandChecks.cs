@@ -73,13 +73,12 @@ public static partial class StartupHook
         await Until(() => Field(tab, "_commandPanel") is not null, "Quick commands opened");
         var panel = Field(tab, "_commandPanel");
         object Control(string name) => panel.GetType().GetField(name, Members)?.GetValue(panel) ?? Named(panel, name);
-        void CheckIcon(string name, string glyph)
+        void CheckIcon(object button, string glyph)
         {
-            var button = Control(name);
             var getName = Xaml("Automation.AutomationProperties").GetMethod("GetName")!;
             Check(Visible(button) && Get(button, "Content") is { } icon && icon.GetType().Name == "FontIcon" &&
                 (string)Get(icon, "Glyph") == glyph && getName.Invoke(null, [button]) is string { Length: > 0 },
-                $"{name} is a labelled icon button");
+                $"{Get(button, "Name")} is a labelled icon button");
         }
         // A ScrollViewer becomes Visible before its template attaches the editor.
         // Wait for a real layout pass before interacting with those buttons.
@@ -101,11 +100,11 @@ public static partial class StartupHook
         string[] Lines() => (Get(Control("Commands"), "ItemsSource") as IEnumerable)?.Cast<object>()
             .Select(command => (string)Get(command, "Text")).ToArray() ?? [];
         await Until(() => Lines().Length == 5 && !(bool)Get(tab, "HasDialog"), "Five commands, no modal dialog");
-        CheckIcon("AddCommand", "\uE710");
+        CheckIcon(Control("AddCommand"), "\uE710");
         await CaptureElementAsync(panel, "ssh-commands.png");
         Press(RowButton("EditCommand", "uptime")!);
         await Until(EditorReady, "Separate editor");
-        CheckIcon("DeleteCommand", "\uE74D");
+        CheckIcon(Control("DeleteCommand"), "\uE74D");
         Check(Get(Control("DeleteCommand"), "Parent") == Get(Control("SaveCommand"), "Parent") &&
             Call(panel, "FindName", "RunOnce") is null, "Delete shares the save row and the editor cannot run commands");
         Check(!Enabled("SaveCommand") && (string)Get(Control("CommandText"), "Text") == "uptime", "Original command in editor");
@@ -180,6 +179,29 @@ public static partial class StartupHook
         Check(!(bool)Get(Field(browser, "_download"), "IsEnabled"), "Folder cannot be downloaded");
         Set(files, "SelectedIndex", 1);
         Check((bool)Get(Field(browser, "_download"), "IsEnabled"), "File can be downloaded");
+        CheckIcon(Field(browser, "_upload"), "\uE74A");
+        CheckIcon(Field(browser, "_download"), "\uE74B");
+        var footer = Get(browser, "Footer");
+        var terminal = Get(Field(tab, "_terminal"), "View");
+        var height = (double)Get(terminal, "ActualHeight");
+        var reading = InvokeAsync(browser, "Navigate", "/logs", false);
+        Check(!Visible(footer), "Opening a directory does not insert a footer");
+        await reading;
+        await Until(() => Visible(Field(browser, "_empty")) && (double)Get(Field(browser, "_empty"), "ActualWidth") > 0,
+            "Empty directory hint is in the file panel");
+        Check(!Visible(footer) && (double)Get(terminal, "ActualHeight") == height, "Empty folder keeps the terminal height");
+        Press(Field(browser, "_back"));
+        await Until(() => Shows(1, "device.json") && !Visible(Field(browser, "_empty")), "Back restores the file list");
+        Check(!Visible(footer) && (double)Get(terminal, "ActualHeight") == height, "Back keeps the terminal height");
+        var cancelBrowse = Field(browser, "_cancelBrowse");
+        Func<CancellationToken, Task> slowRead = token => Task.Delay(5000, token);
+        var pending = InvokeAsync(browser, "RunAsync", slowRead, false);
+        Check(!Visible(cancelBrowse), "Quick reads do not flash a cancel button");
+        await Until(() => Visible(cancelBrowse), "Slow reads can be cancelled from the panel");
+        Check(!Visible(footer) && (double)Get(terminal, "ActualHeight") == height, "Slow read keeps the terminal height");
+        Press(cancelBrowse);
+        await pending;
+        Check(!Visible(cancelBrowse) && (bool)Get(Field(browser, "_refresh"), "IsEnabled"), "Cancel restores navigation");
         Press(toggle);
         await Until(() => Visible(panel) && !Visible(Get(browser, "Panel")), "Commands replace files");
         Check(!(bool)Call(tab, "SendCommand", session, "uptime\rreboot")!, "Multiline command rejected");

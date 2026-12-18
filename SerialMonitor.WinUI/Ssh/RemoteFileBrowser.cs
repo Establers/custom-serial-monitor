@@ -1,5 +1,6 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -31,8 +32,13 @@ internal sealed partial class RemoteFileBrowser
         ItemContainerStyle = Style("CompactFileListItemStyle"),
         ItemTemplate = (DataTemplate)Application.Current.Resources["CompactFileListItemTemplate"]
     };
-    private readonly Button _upload = Button(UiText.Get("SftpUpload", "Upload"), "SftpUpload");
-    private readonly Button _download = Button(UiText.Get("SftpDownload", "Download"), "SftpDownload");
+    private readonly Button _upload = TransferButton("SftpUpload", "Upload", "\uE74A");
+    private readonly Button _download = TransferButton("SftpDownload", "Download", "\uE74B");
+    private readonly Button _cancelBrowse = Button(UiText.Get("DialogCancel", "Cancel"), "SftpCancelBrowse");
+    private readonly TextBlock _empty = new()
+    {
+        Text = UiText.Get("SftpEmpty", "Empty directory"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center
+    };
     private readonly Button _cancel = Button(UiText.Get("DialogCancel", "Cancel"), "SftpCancel");
     private readonly TextBlock _message = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 100, VerticalAlignment = VerticalAlignment.Center };
@@ -58,8 +64,8 @@ internal sealed partial class RemoteFileBrowser
         AppToolTipService.SetToolTip(_back, UiText.Get("SftpBack", "Back"));
         AppToolTipService.SetToolTip(_up, UiText.Get("SftpParent", "Parent directory"));
         AppToolTipService.SetToolTip(_refresh, UiText.Get("SftpRefresh", "Reload directory"));
-        var title = new TextBlock { Text = UiText.Get("SftpTitle", "Remote files"), VerticalAlignment = VerticalAlignment.Center };
-        var navigation = WithActions(_path, _refresh);
+        AutomationProperties.SetName(Panel, UiText.Get("SftpTitle", "Remote files"));
+        var navigation = WithActions(_path, _refresh, close);
         var previous = new StackPanel { Orientation = Orientation.Horizontal, Children = { _back, _up } };
         var row = WithActions(previous, navigation);
         row.ColumnDefinitions[0].Width = GridLength.Auto;
@@ -71,10 +77,13 @@ internal sealed partial class RemoteFileBrowser
             grid.RowDefinitions.Add(new RowDefinition { Height = fill ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
             grid.Children.Add(element);
         }
-        Add(WithActions(title, close));
         Add(row);
         Add(_list, true);
-        Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { _upload, _download } });
+        Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 6,
+            Children = { _upload, _download, _cancelBrowse, _empty }
+        });
         Panel.Child = grid;
         var progress = WithActions(_message, _progress, _speed, _cancel);
         progress.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
@@ -119,12 +128,24 @@ internal sealed partial class RemoteFileBrowser
             }
             catch (Exception ex) { Message(ex.Message); }
         };
+        _cancelBrowse.Visibility = Visibility.Collapsed;
+        _cancelBrowse.Click += (_, _) => _operation?.Cancel();
         _cancel.Click += (_, _) =>
         {
             if (Busy) _operation!.Cancel();
             else Footer.Visibility = Visibility.Collapsed;
         };
         UpdateButtons();
+    }
+
+    private static Button TransferButton(string name, string fallback, string glyph)
+    {
+        var button = Button("", name);
+        button.Content = new FontIcon { Glyph = glyph, FontSize = 14 };
+        var label = UiText.Get(name, fallback);
+        AutomationProperties.SetName(button, label);
+        AppToolTipService.SetToolTip(button, label);
+        return button;
     }
 
     internal void Open() => _ = Navigate(null);
@@ -159,6 +180,7 @@ internal sealed partial class RemoteFileBrowser
         _list.IsEnabled = ShowingCurrentPath;
         _upload.IsEnabled = !Busy && ShowingCurrentPath;
         _download.IsEnabled = !Busy && ShowingCurrentPath && Selected is { File: true };
+        _empty.Visibility = !Busy && ShowingCurrentPath && _folder?.Entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         _cancel.Content = Busy ? UiText.Get("DialogCancel", "Cancel") : "×";
         _progress.Visibility = _speed.Visibility = Transferring ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -235,7 +257,6 @@ internal sealed partial class RemoteFileBrowser
         _folder = folder;
         _path.Text = folder.Path;
         _list.ItemsSource = folder.Entries.Select(entry => new FileRow(entry)).ToArray();
-        Message(folder.Entries.Count == 0 ? UiText.Get("SftpEmpty", "Empty directory") : "");
     }
 
     private sealed record FileRow(RemoteEntry Entry)
@@ -270,14 +291,28 @@ internal sealed partial class RemoteFileBrowser
         _progress.IsIndeterminate = transfer;
         _progress.Value = 0;
         _speed.Text = "";
-        Message(UiText.Get("SftpWorking", "Accessing remote files…"));
+        // The shared footer resizes the SSH terminal. Keep directory reads inside the panel.
+        Message(transfer ? UiText.Get("SftpWorking", "Accessing remote files…") : "");
         return _work = ExecuteAsync(work, _operation.Token);
     }
 
     private async Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken token)
     {
+        DispatcherQueueTimer? showCancel = null;
         try
         {
+            if (!Transferring)
+            {
+                // Fast directory changes should not flash a cancel button.
+                showCancel = _queue.CreateTimer();
+                showCancel.IsRepeating = false;
+                showCancel.Interval = TimeSpan.FromMilliseconds(400);
+                showCancel.Tick += (_, _) =>
+                {
+                    if (!_closed && _operation?.Token == token) _cancelBrowse.Visibility = Visibility.Visible;
+                };
+                showCancel.Start();
+            }
             if (_files?.Connected != true)
             {
                 var previous = _files;
@@ -296,6 +331,8 @@ internal sealed partial class RemoteFileBrowser
         catch (Exception ex) { Message("SFTP · " + ex.Message); }
         finally
         {
+            showCancel?.Stop();
+            _cancelBrowse.Visibility = Visibility.Collapsed;
             _operation?.Dispose();
             _operation = null;
             Transferring = false;
