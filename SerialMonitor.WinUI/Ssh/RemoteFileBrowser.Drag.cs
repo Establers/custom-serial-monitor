@@ -109,7 +109,7 @@ internal sealed partial class RemoteFileBrowser
         try
         {
             _dragHint.Text = $"Esc {UiText.Get("DialogCancel", "Cancel")}    ·    ↓  {entry.Name}";
-            var source = new SftpFileDrag(entry, () => PrepareCopyAsync(entry, folder));
+            await using var source = new SftpFileDrag(entry, () => PrepareCopyAsync(entry, folder, drag.Token));
             var image = ReferenceEquals(row.Content, _previewRow) ? _preview : null;
             var result = await source.StartAsync(image, drag.Token);
             if (_closed || Busy || !ShowingCurrentPath || !ReferenceEquals(folder, _folder)) return;
@@ -130,16 +130,16 @@ internal sealed partial class RemoteFileBrowser
     }
 
     // GetData is synchronous. Only the drag STA waits for the verified file.
-    private Task<string> PrepareCopyAsync(RemoteEntry entry, RemoteFolder folder)
+    private Task<DragDownload> PrepareCopyAsync(RemoteEntry entry, RemoteFolder folder, CancellationToken drag)
     {
         if (_queue.HasThreadAccess) throw new InvalidOperationException("Synchronous file extraction is unavailable.");
-        var ready = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ready = new TaskCompletionSource<DragDownload>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (!_queue.TryEnqueue(async () =>
         {
             try
             {
-                if (!_closed && !Busy && ShowingCurrentPath && ReferenceEquals(folder, _folder))
-                    await RunAsync(token => DownloadForDropAsync(entry, ready, token), transfer: true);
+                if (!drag.IsCancellationRequested && !_closed && !Busy && ShowingCurrentPath && ReferenceEquals(folder, _folder))
+                    await RunAsync(token => DownloadForDropAsync(entry, ready, token, drag), transfer: true);
             }
             catch (Exception ex) { Message("SFTP · " + ex.Message); }
             finally { ready.TrySetCanceled(); }
@@ -147,19 +147,19 @@ internal sealed partial class RemoteFileBrowser
         return ready.Task;
     }
 
-    private async Task DownloadForDropAsync(RemoteEntry entry, TaskCompletionSource<string> ready, CancellationToken token)
+    private async Task DownloadForDropAsync(RemoteEntry entry, TaskCompletionSource<DragDownload> ready,
+        CancellationToken operation, CancellationToken drag)
     {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(operation, drag);
+        var token = linked.Token;
         var report = BeginFile(entry.Name, false, token);
         var staging = await Task.Run(() => DragDownload.PrepareAsync(_files!, entry, report, token), token);
-        _ = ReleaseAsync(staging);
-        token.ThrowIfCancellationRequested();
-        ready.TrySetResult(staging.FilePath);
+        // Ownership moves to the drag only when the verified file is published.
+        if (token.IsCancellationRequested || !ready.TrySetResult(staging))
+        {
+            await staging.ReleaseAsync();
+            throw new OperationCanceledException(token);
+        }
         Message($"{UiText.Get("SftpDragSending", "Handing off file…")} · {entry.Name}");
-    }
-
-    private static async Task ReleaseAsync(DragDownload staging)
-    {
-        await Task.Delay(TimeSpan.FromMinutes(2)).ConfigureAwait(false);
-        staging.Release();
     }
 }

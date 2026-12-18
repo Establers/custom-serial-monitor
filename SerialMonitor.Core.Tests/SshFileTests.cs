@@ -49,6 +49,24 @@ public sealed partial class SshSessionTests
         Assert.False(File.Exists(second.FilePath));
     }
 
+    [Fact]
+    public async Task DragReleaseRetriesWhenTheLastReaderClosesLate()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var copy = new DragDownload(_root.FullName, "locked.txt");
+        File.WriteAllText(copy.FilePath, "ready");
+        Task<bool> cleanup;
+        using (var reader = File.OpenRead(copy.FilePath))
+        {
+            cleanup = copy.ReleaseAsync();
+            await Task.Delay(150, Token);
+            Assert.False(cleanup.IsCompleted);
+            Assert.True(File.Exists(copy.FilePath));
+        }
+        Assert.True(await cleanup.WaitAsync(TimeSpan.FromSeconds(6), Token));
+        Assert.False(Directory.Exists(copy.Folder));
+    }
+
     private static Task<bool> Overwrite(string _) => Task.FromResult(true);
     private static Task<bool> SkipFile(string _) => Task.FromResult(false);
     private static void Ignore(TransferProgress _) { }
@@ -194,6 +212,14 @@ public sealed partial class SshSessionTests
         {
             Assert.Contains(TransferStage.VerifyingRemote, stages);
             Assert.Equal(TransferStage.Completed, stages[^1]);
+            // A later drag may sweep old folders while Explorer is still
+            // waiting for an overwrite decision on this one.
+            if (OperatingSystem.IsWindows())
+            {
+                Directory.SetLastWriteTimeUtc(verified.Folder, DateTime.UtcNow.AddDays(-2));
+                var next = new DragDownload(Path.GetDirectoryName(verified.Folder)!, name);
+                next.Release();
+            }
             Assert.Equal("ready", await File.ReadAllTextAsync(verified.FilePath, token));
         }
         finally { verified.Release(); }

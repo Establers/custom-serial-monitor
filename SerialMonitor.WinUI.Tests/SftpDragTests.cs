@@ -47,14 +47,15 @@ public sealed class SftpDragTests
     }
 
     [Fact]
-    public void DroppingSuppliesIndependentStreamsFromOneVerifiedDownload()
+    public async Task DroppingSuppliesIndependentStreamsUntilExtractionEnds()
     {
-        var path = Path.GetTempFileName();
+        var root = Directory.CreateTempSubdirectory();
         try
         {
-            File.WriteAllBytes(path, [7, 11, 19]);
+            var copy = new DragDownload(root.FullName, FileEntry.Name);
+            File.WriteAllBytes(copy.FilePath, [7, 11, 19]);
             var requests = 0;
-            var drag = new SftpFileDrag(FileEntry, () => { requests++; return Task.FromResult(path); });
+            var drag = new SftpFileDrag(FileEntry, () => { requests++; return Task.FromResult(copy); });
             var wrongIndex = Format("FileContents", TYMED.TYMED_ISTREAM, 1);
             var contents = Format("FileContents", TYMED.TYMED_ISTREAM, 0);
             Assert.Equal(0x40100, drag.QueryContinueDrag(false, 0));
@@ -65,7 +66,7 @@ public sealed class SftpDragTests
             Assert.Equal(SftpDropResult.NotCopied, drag.Result(true));
             Assert.Throws<COMException>(() => drag.GetData(ref wrongIndex, out _));
             Assert.Equal(0, requests);
-            for (int i = 0; i < 2; i++)
+            void ReadStream()
             {
                 drag.GetData(ref contents, out var medium);
                 try
@@ -82,11 +83,64 @@ public sealed class SftpDragTests
                 }
                 finally { ReleaseStgMedium(ref medium); }
             }
+            ReadStream();
+            // Simulate an overwrite prompt lasting longer than two minutes.
+            var elapsed = 0;
+            Assert.True(SftpFileDrag.WaitForExtraction(() => elapsed < 150_000, milliseconds =>
+            {
+                elapsed += milliseconds;
+                if (elapsed == 150_000) ReadStream();
+                return false;
+            }));
+            Assert.Equal(150_000, elapsed);
             Assert.Equal(1, requests);
             Assert.Equal(SftpDropResult.NotCopied, drag.Result(false));
             Assert.Equal(SftpDropResult.HandedOff, drag.Result(true));
+            await drag.DisposeAsync();
+            Assert.False(Directory.Exists(copy.Folder));
+            Assert.Throws<COMException>(() => drag.GetData(ref contents, out _));
         }
-        finally { File.Delete(path); }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public void UnresponsiveExtractionCanBeCancelled()
+    {
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        Assert.False(SftpFileDrag.WaitForExtraction(() => true, cancel.Token.WaitHandle.WaitOne));
+    }
+
+    [Fact]
+    public async Task EndingExtractionDuringARequestCleansUpALateDownload()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ready = new TaskCompletionSource<DragDownload>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var drag = new SftpFileDrag(FileEntry, () => { started.SetResult(); return ready.Task; });
+        drag.QueryContinueDrag(false, 0);
+        try
+        {
+            var request = Task.Run(() =>
+            {
+                var contents = Format("FileContents", TYMED.TYMED_ISTREAM, 0);
+                drag.GetData(ref contents, out var medium);
+                ReleaseStgMedium(ref medium);
+            }, TestContext.Current.CancellationToken);
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            var cleanup = drag.DisposeAsync();
+            var copy = new DragDownload(root.FullName, FileEntry.Name);
+            File.WriteAllBytes(copy.FilePath, [1, 2, 3]);
+            ready.SetResult(copy);
+            await cleanup;
+            Assert.False(Directory.Exists(copy.Folder));
+            await Assert.ThrowsAsync<COMException>(() => request);
+        }
+        finally
+        {
+            ready.TrySetCanceled(TestContext.Current.CancellationToken);
+            root.Delete(true);
+        }
     }
 
     [Fact]
@@ -96,7 +150,7 @@ public sealed class SftpDragTests
         var drag = new SftpFileDrag(FileEntry, () =>
         {
             attempts++;
-            return Task.FromException<string>(new IOException("Verification failed"));
+            return Task.FromException<DragDownload>(new IOException("Verification failed"));
         });
         var contents = Format("FileContents", TYMED.TYMED_ISTREAM, 0);
         Assert.Equal(0x40100, drag.QueryContinueDrag(false, 0));
@@ -108,7 +162,7 @@ public sealed class SftpDragTests
 
     [Fact]
     public void InvalidNameCannotBeOfferedToTheShell() =>
-        Assert.Throws<ArgumentException>(() => new SftpFileDrag(FileEntry with { Name = "../bad" }, () => Task.FromResult("")));
+        Assert.Throws<ArgumentException>(() => new SftpFileDrag(FileEntry with { Name = "../bad" }, () => throw new InvalidOperationException()));
 
     private static FORMATETC Format(string name, TYMED type, int index) => new()
     {

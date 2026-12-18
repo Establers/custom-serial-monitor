@@ -5,6 +5,7 @@ namespace SerialMonitor.Ssh;
 public sealed class DragDownload
 {
     private readonly string _root;
+    private FileStream? _lease;
     public string Folder { get; }
     public string FilePath { get; }
 
@@ -29,6 +30,9 @@ public sealed class DragDownload
                 || new FileInfo(copy.FilePath).Length != entry.Length)
                 throw new IOException("Remote file changed. Refresh the file list.");
             token.ThrowIfCancellationRequested();
+            // Allow shell readers, but keep the abandoned-folder sweep in
+            // another window or process from deleting an active Windows copy.
+            copy._lease = File.OpenRead(copy.FilePath);
             return copy;
         }
         catch { copy.Release(); throw; }
@@ -48,16 +52,38 @@ public sealed class DragDownload
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private static void Remove(string directory)
+    private static bool Remove(string directory)
     {
         try
         {
-            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) return;
+            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) return false;
             foreach (var file in Directory.EnumerateFiles(directory)) File.Delete(file);
             Directory.Delete(directory);
+            return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is DirectoryNotFoundException or FileNotFoundException)
+        {
+            return !Directory.Exists(directory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    public void Release() => Remove(Folder);
+    public void Release()
+    {
+        _lease?.Dispose();
+        Remove(Folder);
+    }
+
+    // Explorer may report completion just before closing its last handle.
+    // Retry off the UI thread, leaving persistent locks for the next sweep.
+    public Task<bool> ReleaseAsync() => Task.Run(async () =>
+    {
+        _lease?.Dispose();
+        for (var delay = 100; delay <= 1600; delay *= 2)
+        {
+            if (Remove(Folder)) return true;
+            await Task.Delay(delay).ConfigureAwait(false);
+        }
+        return Remove(Folder);
+    });
 }

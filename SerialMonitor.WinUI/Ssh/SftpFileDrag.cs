@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using SerialMonitor.Ssh;
+using SerialMonitor.WinUI.Infrastructure;
 
 namespace SerialMonitor.WinUI;
 
@@ -9,19 +10,20 @@ internal enum SftpDropResult { Cancelled, NotCopied, DownloadFailed, HandedOff }
 // FileGroupDescriptorW is cheap to inspect as often as a drop target likes.
 // Even a target probing FileContents cannot start SFTP while the button is down.
 [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
-internal sealed class SftpFileDrag : IDataObject, IDropSource
+internal sealed class SftpFileDrag : IDataObject, IDropSource, IAsyncDisposable
 {
     private const int InvalidFormat = unchecked((int)0x80040064);
     private const int Drop = 0x40100, Cancel = 0x40101, DefaultCursors = 0x40102;
     private static readonly FORMATETC Descriptor = Format("FileGroupDescriptorW", TYMED.TYMED_HGLOBAL, -1);
     private static readonly FORMATETC Contents = Format("FileContents", TYMED.TYMED_ISTREAM, 0);
     private readonly RemoteEntry _entry;
-    private readonly Lazy<Task<string>> _download;
+    private readonly Lock _gate = new();
+    private readonly Lazy<Task<DragDownload>> _download;
     private volatile bool _released;
     private volatile bool _requested, _supplied, _cancelled;
     private CancellationToken _cancel;
 
-    internal SftpFileDrag(RemoteEntry entry, Func<Task<string>> download)
+    internal SftpFileDrag(RemoteEntry entry, Func<Task<DragDownload>> download)
     {
         if (!entry.File || !SftpService.IsLocalName(entry.Name) || entry.Length < 0)
             throw new ArgumentException("Invalid Windows file name or type.");
@@ -70,24 +72,45 @@ internal sealed class SftpFileDrag : IDataObject, IDropSource
                 if (!pointer.Start(_cancel)) return Result(false);
                 var result = DoDragDrop(data, this, 1 /* COPY */, out var effect);
                 Marshal.ThrowExceptionForHR(result);
-                if (result != Drop || (effect & 1) == 0)
-                {
-                    _released = false;
-                    return Result(false);
-                }
+                if (result != Drop || (effect & 1) == 0) return Result(false);
                 // Some targets return from Drop before requesting the stream.
                 // Keep the STA servicing COM calls until extraction finishes.
-                if (_released && asyncCopy.InOperation())
-                {
-                    var deadline = Environment.TickCount64 + 120_000;
-                    while (Environment.TickCount64 < deadline && asyncCopy.InOperation() && !_cancel.WaitHandle.WaitOne(100)) { }
-                    if (asyncCopy.InOperation()) return Result(false);
-                }
+                if (_released && !WaitForExtraction(asyncCopy.InOperation, _cancel.WaitHandle.WaitOne))
+                    return Result(false);
                 return Result(true);
             }
-            finally { Marshal.ReleaseComObject(data); }
+            finally
+            {
+                _released = false;
+                Marshal.ReleaseComObject(data);
+            }
         }
         finally { OleUninitialize(); }
+    }
+
+    internal static bool WaitForExtraction(Func<bool> inOperation, Func<int, bool> waitForCancellation)
+    {
+        while (inOperation())
+            if (waitForCancellation(100)) return false;
+        return true;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        // A target can stop extraction while another call is waiting for
+        // verification. Close admission before taking ownership of its result.
+        Task<DragDownload> pending;
+        lock (_gate)
+        {
+            _released = false;
+            if (!_download.IsValueCreated) return;
+            pending = _download.Value;
+        }
+        DragDownload copy;
+        try { copy = await pending.ConfigureAwait(false); }
+        catch when (pending.IsCanceled || pending.IsFaulted) { return; } // Already reported by the transfer.
+        if (!await copy.ReleaseAsync().ConfigureAwait(false))
+            RuntimeDiagnostics.RecordError("SFTP.DragCleanup", new IOException("Temporary drag file is still in use."));
     }
 
     public int QueryContinueDrag(bool escape, uint buttons)
@@ -132,12 +155,18 @@ internal sealed class SftpFileDrag : IDataObject, IDropSource
             return;
         }
 
-        if (!_released || format.lindex != 0) throw new COMException(null, InvalidFormat);
         // Publish the shared task before the STA waits. COM can re-enter GetData
         // while waiting, and each reader needs its own seek position.
-        _requested = true;
-        var path = _download.Value.GetAwaiter().GetResult();
-        SHCreateStreamOnFileEx(path, 0x20 /* READ | SHARE_DENY_WRITE */, 0, false, 0, out var stream);
+        Task<DragDownload> pending;
+        lock (_gate)
+        {
+            if (!_released || _cancel.IsCancellationRequested || format.lindex != 0) throw new COMException(null, InvalidFormat);
+            _requested = true;
+            pending = _download.Value;
+        }
+        var copy = pending.GetAwaiter().GetResult();
+        if (!_released || _cancel.IsCancellationRequested) throw new COMException(null, InvalidFormat);
+        SHCreateStreamOnFileEx(copy.FilePath, 0x20 /* READ | SHARE_DENY_WRITE */, 0, false, 0, out var stream);
         medium = new() { tymed = Contents.tymed, unionmember = stream };
         _supplied = true;
     }
