@@ -73,6 +73,14 @@ public static partial class StartupHook
         await Until(() => Field(tab, "_commandPanel") is not null, "Quick commands opened");
         var panel = Field(tab, "_commandPanel");
         object Control(string name) => panel.GetType().GetField(name, Members)?.GetValue(panel) ?? Named(panel, name);
+        void CheckIcon(string name, string glyph)
+        {
+            var button = Control(name);
+            var getName = Xaml("Automation.AutomationProperties").GetMethod("GetName")!;
+            Check(Visible(button) && Get(button, "Content") is { } icon && icon.GetType().Name == "FontIcon" &&
+                (string)Get(icon, "Glyph") == glyph && getName.Invoke(null, [button]) is string { Length: > 0 },
+                $"{name} is a labelled icon button");
+        }
         // A ScrollViewer becomes Visible before its template attaches the editor.
         // Wait for a real layout pass before interacting with those buttons.
         bool EditorReady() => Visible(Control("Editor")) && Tree(panel).Any(node =>
@@ -93,9 +101,13 @@ public static partial class StartupHook
         string[] Lines() => (Get(Control("Commands"), "ItemsSource") as IEnumerable)?.Cast<object>()
             .Select(command => (string)Get(command, "Text")).ToArray() ?? [];
         await Until(() => Lines().Length == 5 && !(bool)Get(tab, "HasDialog"), "Five commands, no modal dialog");
+        CheckIcon("AddCommand", "\uE710");
         await CaptureElementAsync(panel, "ssh-commands.png");
         Press(RowButton("EditCommand", "uptime")!);
         await Until(EditorReady, "Separate editor");
+        CheckIcon("DeleteCommand", "\uE74D");
+        Check(Get(Control("DeleteCommand"), "Parent") == Get(Control("SaveCommand"), "Parent") &&
+            Call(panel, "FindName", "RunOnce") is null, "Delete shares the save row and the editor cannot run commands");
         Check(!Enabled("SaveCommand") && (string)Get(Control("CommandText"), "Text") == "uptime", "Original command in editor");
         TypeText("CommandText", "uptime -p");
         await Until(() => Enabled("SaveCommand"), "Edit can be saved");
@@ -129,8 +141,10 @@ public static partial class StartupHook
         await Until(() => Lines().Contains("uptime -p") && Visible(Control("Browse")), "Edited command reloaded");
         Press(Control("AddCommand"));
         await Until(EditorReady, "Blank command form");
-        TypeText("CommandName", "Device status");
+        Check(!Visible(Control("DeleteCommand")), "New commands have no delete action");
         TypeText("CommandText", "hostname");
+        Check(!Enabled("SaveCommand"), "A command needs a name before saving");
+        TypeText("CommandName", "Device status");
         await Until(() => Visible(Control("Duplicate")) && !Enabled("SaveCommand"), "Duplicate name blocked");
         TypeText("CommandName", "Host name");
         await Until(() => Enabled("SaveCommand"), "New name accepted");
@@ -146,14 +160,8 @@ public static partial class StartupHook
         Confirm(Dialog(serial));
         await Until(() => Visible(Control("Browse")) && Lines().Length == 0, "Confirmed delete");
         Check(Input() == expected, "Editing, saving and deleting sent nothing");
-        Press(Control("AddCommand"));
-        await Until(EditorReady, "One-time command form");
-        TypeText("CommandText", "whoami");
-        await Until(() => Enabled("RunOnce") && !Enabled("SaveCommand"), "One-time command needs no name");
-        Press(Control("RunOnce"));
-        await Until(() => Input() == expected + "whoami\r", "One-time send");
         TypeText("Search", "");
-        await Until(() => Lines().Length == 5 && !Lines().Contains("whoami"), "One-time command not saved");
+        await Until(() => Lines().Length == 5 && !Lines().Contains("hostname"), "Only the confirmed command was deleted");
         Press(Field(tab, "_files"));
         await Until(() => !Visible(panel) && Field(tab, "_browser") is not null, "File panel replaces commands");
         var session = Field(tab, "_session");

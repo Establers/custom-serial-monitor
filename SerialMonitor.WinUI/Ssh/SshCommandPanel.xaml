@@ -8,11 +8,8 @@
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Padding="9,8">
             <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="2">
                 <TextBlock x:Name="Heading" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <Button x:Name="AddCommand" Grid.Column="1" Click="AddClick" Style="{StaticResource CompactDialogButtonStyle}">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <FontIcon Glyph="&#xE710;" FontSize="11" />
-                        <TextBlock x:Uid="SshCommandAdd" FontSize="12" />
-                    </StackPanel>
+                <Button x:Name="AddCommand" Grid.Column="1" Click="AddClick" Style="{StaticResource CompactActionButtonStyle}">
+                    <FontIcon Glyph="&#xE710;" FontSize="12" />
                 </Button>
                 <Button x:Name="HideCommands" Grid.Column="2" Click="HideClick" Style="{StaticResource CompactActionButtonStyle}">
                     <FontIcon Glyph="&#xE711;" FontSize="11" />
@@ -86,11 +83,12 @@
                         <TextBlock x:Name="Note" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                        <Button x:Name="RunOnce" Style="{StaticResource CompactActionButtonStyle}" Click="RunOnceClick" />
+                        <Button x:Name="DeleteCommand" HorizontalAlignment="Left" Style="{StaticResource CompactActionButtonStyle}" Click="DeleteClick">
+                            <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                        </Button>
                         <Button x:Name="CancelEdit" Grid.Column="1" Style="{StaticResource CompactDialogButtonStyle}" Click="CancelClick" />
                         <Button x:Name="SaveCommand" Grid.Column="2" Style="{StaticResource CompactDialogPrimaryButtonStyle}" Click="SaveClick" />
                     </Grid>
-                    <Button x:Name="DeleteCommand" Style="{StaticResource CompactActionButtonStyle}" Click="DeleteClick" />
                 </StackPanel>
             </ScrollViewer>
             <Grid Grid.Row="2">

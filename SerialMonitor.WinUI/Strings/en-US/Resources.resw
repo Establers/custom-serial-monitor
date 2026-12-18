@@ -2287,14 +2287,12 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpFileOnly" xml:space="preserve"><value>Drop local files only.</value></data>
   <data name="SshCommands" xml:space="preserve"><value>Quick commands</value></data>
   <data name="SshSavedCommands" xml:space="preserve"><value>Saved commands</value></data>
-  <data name="SshCommandAdd.Text" xml:space="preserve"><value>Add</value></data>
   <data name="SshCommandEdit.Text" xml:space="preserve"><value>Edit</value></data>
   <data name="SshCommandRun.Text" xml:space="preserve"><value>Run</value></data>
   <data name="SshCommandHide" xml:space="preserve"><value>Hide quick commands</value></data>
   <data name="SshCommandSearch" xml:space="preserve"><value>Search by name or command</value></data>
-  <data name="SshCommandEmpty" xml:space="preserve"><value>Use Add to save a command for this login.</value></data>
+  <data name="SshCommandEmpty" xml:space="preserve"><value>Select + to save a command for this login.</value></data>
   <data name="SshCommandNoMatches" xml:space="preserve"><value>No matching commands.</value></data>
-  <data name="SshCommandSent" xml:space="preserve"><value>Command sent.</value></data>
   <data name="SshCommandRepeat" xml:space="preserve"><value>Sent ×{0} · {1}</value></data>
   <data name="SshCommandNew" xml:space="preserve"><value>Add command</value></data>
   <data name="SshCommandEditor" xml:space="preserve"><value>Edit command</value></data>
@@ -2305,7 +2303,6 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshCommandDeletePrompt" xml:space="preserve"><value>Delete this saved command?</value></data>
   <data name="SshCommandNote" xml:space="preserve"><value>Commands are stored as plain text. Do not save secrets.</value></data>
   <data name="SshCommandLine" xml:space="preserve"><value>Command</value></data>
-  <data name="SshRun" xml:space="preserve"><value>Run once</value></data>
   <data name="SshSendFailed" xml:space="preserve"><value>Could not queue the command.</value></data>
   <data name="SshRecentWriteFailed" xml:space="preserve"><value>Connected. Could not save recent connection.</value></data>
   <data name="SshRecent" xml:space="preserve"><value>Recent</value></data>
