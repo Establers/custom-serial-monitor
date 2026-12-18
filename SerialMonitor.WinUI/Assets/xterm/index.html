@@ -43,11 +43,6 @@
       --overlay-detail: #c8cdd2;
       --card-background: #16181a;
       --card-border: #3a3d42;
-      --menu-background: #18191a;
-      --menu-hover: #2d2f31;
-      --menu-disabled: #6b6d70;
-      --menu-separator: #303234;
-      --menu-shadow: rgba(0, 0, 0, 0.45);
       --selection-hint-background: #25282c;
       --selection-hint-foreground: #f3f3f3;
       --selection-hint-border: #555a61;
@@ -65,11 +60,6 @@
       --overlay-detail: #5d5d5d;
       --card-background: #ffffff;
       --card-border: #c7c7c7;
-      --menu-background: #ffffff;
-      --menu-hover: #e9e9e9;
-      --menu-disabled: #8a8a8a;
-      --menu-separator: #d6d6d6;
-      --menu-shadow: rgba(0, 0, 0, 0.20);
       --selection-hint-background: #f7f7f7;
       --selection-hint-foreground: #1b1b1b;
       --selection-hint-border: #a8a8a8;
@@ -88,11 +78,6 @@
         --overlay-detail: CanvasText;
         --card-background: Canvas;
         --card-border: CanvasText;
-        --menu-background: Canvas;
-        --menu-hover: Highlight;
-        --menu-disabled: GrayText;
-        --menu-separator: CanvasText;
-        --menu-shadow: none;
         --selection-hint-background: Canvas;
         --selection-hint-foreground: CanvasText;
         --selection-hint-border: CanvasText;
@@ -104,14 +89,8 @@
       #terminal,
       .xterm,
       #restoreOverlay,
-      #contextMenu,
-      #contextMenu button,
       #hexSelectionHint {
         forced-color-adjust: none;
-      }
-
-      #contextMenu button:hover:not(:disabled) {
-        color: HighlightText;
       }
     }
 
@@ -122,6 +101,7 @@
       margin: 0;
       overflow: hidden;
       background: var(--page-background);
+      color: var(--page-foreground);
     }
 
     body {
@@ -244,71 +224,6 @@
 
     #restoreOverlayProgress { width: 220px; height: 6px; }
 
-    #contextMenu {
-      position: fixed;
-      z-index: 10000;
-      display: none;
-      box-sizing: border-box;
-      width: max-content;
-      max-width: calc(100vw - 4px);
-      max-height: calc(100vh - 4px);
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      scrollbar-width: thin;
-      padding: 3px 4px;
-      border: 1px solid var(--card-border);
-      border-radius: 6px;
-      background: var(--menu-background);
-      box-shadow: 0 4px 16px var(--menu-shadow);
-      font: 13px/18px "Segoe UI", sans-serif;
-      color: var(--page-foreground);
-      user-select: none;
-    }
-
-    #contextMenu button {
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 20px;
-      width: 100%;
-      min-height: 24px;
-      margin: 0;
-      padding: 2px 10px 2px 20px;
-      border: 0;
-      border-radius: 4px;
-      background: transparent;
-      color: var(--page-foreground);
-      font: inherit;
-      text-align: left;
-    }
-
-    #contextMenu button:hover:not(:disabled) {
-      background: var(--menu-hover);
-    }
-
-    #contextMenu button:disabled {
-      color: var(--menu-disabled);
-    }
-
-    #contextMenu .menu-check {
-      position: absolute;
-      left: 4px;
-    }
-
-    #contextMenu kbd,
-    #contextMenu .menu-state {
-      font: inherit;
-      font-size: 12px;
-      opacity: 0.8;
-    }
-
-    #contextMenu .separator {
-      height: 1px;
-      margin: 3px -4px;
-      background: var(--menu-separator);
-    }
-
     #hexSelectionHint {
       position: fixed;
       z-index: 15000;
@@ -339,26 +254,6 @@
       <div id="restoreOverlayDetail">Preparing log view</div>
       <progress id="restoreOverlayProgress" max="100" aria-label="Restore progress"></progress>
     </div>
-  </div>
-  <div id="contextMenu" role="menu" aria-hidden="true">
-    <button type="button" data-action="copy" data-requires-selection="true">Copy<kbd data-shortcut="Copy"></kbd></button>
-    <button type="button" data-action="copyAllVisible">Copy all visible</button>
-    <button type="button" data-action="copySinceLastTx" title="Copy visible log region starting at the most recent TX">Copy since last TX</button>
-    <button type="button" data-action="copySinceLastMark" title="Copy visible log region starting at the most recent MARK">Copy since last MARK</button>
-    <div class="separator"></div>
-    <button id="autoScrollMenuItem"
-            type="button"
-            role="menuitemcheckbox"
-            aria-checked="true"
-            data-action="toggleAutoScroll">
-      <span class="menu-check" aria-hidden="true">&#x2713;</span>
-      <span>Auto Scroll</span>
-      <span class="menu-state" aria-hidden="true">ON</span>
-    </button>
-    <div class="separator"></div>
-    <button type="button" data-action="clear">Clear screen</button>
-    <button type="button" data-action="quickMarker">Quick marker<kbd data-shortcut="Marker"></kbd></button>
-    <button type="button" data-action="searchSelected" data-requires-selection="true">Search selected text</button>
   </div>
   <div id="hexSelectionHint" aria-hidden="true"></div>
   <script src="./app-shortcuts.json.js"></script>
@@ -744,7 +639,6 @@
     let replaceWriting = false;
     let replaceOperationId = 0;
     let autoScrollEnabled = true;
-    let contextMenuSelection = '';
     let hexSelectionHintEnabled = false;
     let pointerSelectionGesture = false;
     let selectionPointerX = 0;
@@ -753,12 +647,7 @@
     let hexSelectionHintUpdateFrame = 0;
     let forcePendingHexSelectionHintUpdate = false;
     const maxLiveHexSelectionRows = 2000;
-    const contextMenu = document.getElementById('contextMenu');
-    for (const hint of contextMenu.querySelectorAll('kbd')) {
-      const shortcut = window.serialMonitorShortcutDefinitions.find(item => item.action === hint.dataset.shortcut);
-      hint.textContent = shortcut?.gestures[0] ?? '';
-    }
-    const autoScrollMenuItem = document.getElementById('autoScrollMenuItem');
+    const contextMenu = { id: 0, selection: '' };
     const terminalElement = document.getElementById('terminal');
     const hexSelectionHint = document.getElementById('hexSelectionHint');
     const restoreOverlay = document.getElementById('restoreOverlay');
@@ -1292,34 +1181,29 @@
       return true;
     }
 
-    function postContextMenuAction(action) {
-      if (!window.chrome || !window.chrome.webview) {
-        return;
-      }
-
+    // WinUI owns the popup. Keep the selection here until its matching menu closes,
+    // so opening or cancelling a menu never copies a large selection across the bridge.
+    window.chrome?.webview?.addEventListener?.('message', ({ data }) => {
+      if (data?.type !== 'contextMenuResult' || data.id !== contextMenu.id) return;
+      const action = data.action;
+      const selectedText = contextMenu.selection;
+      clearContextMenu();
+      if (!action) return;
+      if (action === 'toggleAutoScroll') window.serialMonitorSetAutoScrollEnabled(!autoScrollEnabled);
       window.chrome.webview.postMessage({
-        type: 'contextMenuAction',
-        action,
-        // Keep the menu-open snapshot for Copy/Search only. Other actions do
-        // not consume selection text and must not transfer a large log copy.
-        ...((action === 'copy' || action === 'searchSelected')
-          ? { selectedText: contextMenuSelection } : {}),
+        type: 'contextMenuAction', action,
+        ...((action === 'copy' || action === 'searchSelected') ? { selectedText } : {}),
         source: 'xterm-context-menu'
       });
-    }
+    });
 
-    function hideContextMenu() {
-      contextMenuSelection = '';
-      contextMenu.style.display = 'none';
-      contextMenu.setAttribute('aria-hidden', 'true');
+    function clearContextMenu() {
+      contextMenu.id++;
+      contextMenu.selection = '';
     }
 
     window.serialMonitorSetAutoScrollEnabled = function (enabled) {
-      const isEnabled = !!enabled;
-      autoScrollEnabled = isEnabled;
-      autoScrollMenuItem.setAttribute('aria-checked', String(isEnabled));
-      autoScrollMenuItem.querySelector('.menu-check').textContent = isEnabled ? '\u2713' : '';
-      autoScrollMenuItem.querySelector('.menu-state').textContent = isEnabled ? 'ON' : 'OFF';
+      autoScrollEnabled = !!enabled;
       return true;
     };
 
@@ -1569,22 +1453,12 @@
       event.stopPropagation();
       hideHexSelectionHint();
 
-      contextMenuSelection = terminal.getSelection() || '';
-      const hasSelection = contextMenuSelection.length > 0;
-      for (const button of contextMenu.querySelectorAll('button[data-requires-selection="true"]')) {
-        button.disabled = !hasSelection;
-      }
-
-      contextMenu.style.display = 'block';
-      contextMenu.scrollTop = 0;
-      contextMenu.setAttribute('aria-hidden', 'false');
-
-      const width = contextMenu.offsetWidth;
-      const height = contextMenu.offsetHeight;
-      const left = Math.min(event.clientX, Math.max(0, window.innerWidth - width - 2));
-      const top = Math.min(event.clientY, Math.max(0, window.innerHeight - height - 2));
-      contextMenu.style.left = `${Math.max(0, left)}px`;
-      contextMenu.style.top = `${Math.max(0, top)}px`;
+      contextMenu.selection = terminal.getSelection() || '';
+      window.chrome?.webview?.postMessage({
+        type: 'contextMenuRequested', id: ++contextMenu.id,
+        hasSelection: contextMenu.selection.length > 0,
+        x: event.clientX * devicePixelRatio, y: event.clientY * devicePixelRatio
+      });
     }
 
     window.serialMonitorAppendLog = function (text, autoScroll, requestId) {
@@ -1738,7 +1612,7 @@
 
     window.serialMonitorClear = function () {
       navigationReplacing = false;
-      hideContextMenu();
+      clearContextMenu();
       hideHexSelectionHint();
       pointerSelectionGesture = false;
       appendQueue.length = 0;
@@ -2650,35 +2524,7 @@
       hideHexSelectionHint();
     }, true);
 
-    contextMenu.addEventListener('pointerdown', event => {
-      event.stopPropagation();
-    });
-
-    contextMenu.addEventListener('click', event => {
-      const button = event.target.closest('button[data-action]');
-      if (!button || button.disabled) {
-        return;
-      }
-
-      const action = button.getAttribute('data-action');
-      if (action === 'toggleAutoScroll') {
-        // Apply locally before crossing the WebView bridge so an in-flight
-        // terminal.write callback cannot perform one final stale scroll.
-        window.serialMonitorSetAutoScrollEnabled(!autoScrollEnabled);
-      }
-      postContextMenuAction(action);
-      hideContextMenu();
-    });
-
-    document.addEventListener('pointerdown', event => {
-      if (!contextMenu.contains(event.target)) {
-        hideContextMenu();
-      }
-    }, true);
-
-    document.addEventListener('scroll', event => {
-      if (event.target === contextMenu) return;
-      hideContextMenu();
+    document.addEventListener('scroll', () => {
       // Live appends and drag auto-scroll can raise captured scroll events.
       // Keep an active selection hint alive and recalculate its endpoints;
       // preserve the previous hide-on-scroll behavior after the drag ends.
@@ -2689,7 +2535,6 @@
       }
     }, true);
     window.addEventListener('blur', () => {
-      hideContextMenu();
       hideHexSelectionHint();
       pointerSelectionGesture = false;
     });

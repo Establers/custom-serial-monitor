@@ -35,7 +35,7 @@ const { chromium } = require('playwright');
           selection: terminal.getSelection(), viewport,
           logicalText: position ? readLogicalLine(startRow).logicalText.replace(/\uE000/g, ' ').trimEnd() : '',
           visible: !!position && position.start.y >= viewport && position.start.y < viewport + terminal.rows,
-          following: document.getElementById('autoScrollMenuItem').getAttribute('aria-checked') === 'true'
+          following: autoScrollEnabled
         };
       };
 

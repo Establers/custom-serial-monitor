@@ -68,7 +68,7 @@ internal sealed class SshTerminal(SerialTabWindow host,
 
     private void ContextMenuRequested(CoreWebView2 sender, CoreWebView2ContextMenuRequestedEventArgs args)
     {
-        if (Active && CanReuse && View.IsLoaded) _menu.Show(View, args);
+        if (Active && CanReuse && View.IsLoaded) _menu.Show(View, args, () => Post(new { type = "selectAll" }));
         else args.Handled = true;
     }
 

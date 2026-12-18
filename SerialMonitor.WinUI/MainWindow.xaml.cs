@@ -223,6 +223,7 @@ public sealed partial class MainWindow : UserControl
     internal void SetTabVisibility(bool active)
     {
         _backgroundTab = !active;
+        if (!active) _logMenu?.Hide();
         if (ProtocolTabViewItem.Content is Views.ProtocolView protocol) protocol.SetPageActive(active);
         UpdateEventStatisticsVisibility();
         if (!active) InterruptInspectorInteraction();
@@ -239,6 +240,7 @@ public sealed partial class MainWindow : UserControl
         }
 
         _closeCleanupStarted = true;
+        _logMenu?.Hide();
         _backgroundCheck?.Cancel();
         CancelInspectorDockDrag();
         FinishInspectorResize(InspectorResizeHandle, releasePointerCapture: true);
@@ -2743,7 +2745,7 @@ public sealed partial class MainWindow : UserControl
 
             var messageType = typeElement.GetString();
             if (_backgroundTab && messageType is "terminalInput" or "shortcut" or "markerShortcut" or
-                "serialTab" or "openLogNavigation" or "contextMenuAction") return;
+                "serialTab" or "openLogNavigation" or "contextMenuRequested" or "contextMenuAction") return;
 
             if (string.Equals(messageType, "xtermBackgroundError", StringComparison.Ordinal))
             {
@@ -2883,6 +2885,11 @@ public sealed partial class MainWindow : UserControl
                 return;
             }
 
+            if (messageType == "contextMenuRequested" && args.Source.StartsWith("https://serialmonitor.local/", StringComparison.Ordinal))
+            {
+                ShowLogMenu(root);
+                return;
+            }
             if (string.Equals(messageType, "contextMenuAction", StringComparison.Ordinal))
             {
                 var action = root.TryGetProperty("action", out var actionElement)

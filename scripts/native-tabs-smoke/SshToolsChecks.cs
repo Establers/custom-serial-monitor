@@ -40,7 +40,6 @@ public static partial class StartupHook
         await (IAsyncAction)capture.Invoke(web, [format, stream])!;
         await WritePngAsync(stream, "ssh-sample.png");
         await CheckSshMenuAsync(Get(Field(tab, "_terminal"), "View"), Script);
-        await Script("document.getElementById('close').click()");
         var originalSize = (int)Get(Field(serial, "_viewModel"), "XtermFontSize");
         Press(Field(Field(tab, "_host"), "_tabSettings"));
         await Until(() => (bool)Get(tab, "HasDialog"), "The selected SSH tab opens its settings from the shared gear");
@@ -84,15 +83,58 @@ public static partial class StartupHook
     {
         var rows = ((IEnumerable)Get(presenter, "Items")).Cast<object>()
             .Where(row => row.GetType().Name != "MenuFlyoutSeparator").ToArray();
-        Check(rows.Length > 0 && rows.All(row => (double)Get(row, "ActualHeight") is >= 23 and <= 26 &&
+        Check((double)Get(presenter, "ActualWidth") >= 207 && rows.Length > 0 &&
+            rows.All(row => (double)Get(row, "ActualHeight") is >= 23 and <= 26 && (double)Get(row, "FontSize") == 13 &&
             !(bool)Get(Named(row, "TextBlock"), "IsTextTrimmed")), name + " uses compact, readable menu rows");
     }
 
-    // Right-click inside this WebView only. Select All exercises the browser command
-    // round trip without touching the system clipboard or writing to the PTY.
-    private static async Task CheckSshMenuAsync(object view, Func<string, Task<string>> script)
+    // Right-click inside the test WebView only. No desktop mouse or clipboard access.
+    private static async Task<object> WebMenuAsync(object view, double x, double y)
     {
         var web = Get(view, "CoreWebView2");
+        foreach (var type in new[] { "mousePressed", "mouseReleased" })
+            await (IAsyncOperation<string>)Call(web, "CallDevToolsProtocolMethodAsync", "Input.dispatchMouseEvent",
+                JsonSerializer.Serialize(new { type, x, y, button = "right", clickCount = 1 }))!;
+        return await WaitForMenuAsync(view, "Terminal context menu opened");
+    }
+
+    private static async Task CheckLogMenuAsync(object view, object model)
+    {
+        var enabled = (bool)Get(model, "IsAutoScrollEnabled");
+        foreach (var expected in new[] { enabled, !enabled })
+        {
+            var menu = await WebMenuAsync(view, 80, 45);
+            CheckMenuRows(menu, "Serial log");
+            var copy = ActionNamed(menu, "copy")!;
+            var marker = ActionNamed(menu, "quickMarker")!;
+            Check((string)Get(copy, "KeyboardAcceleratorTextOverride") == "Ctrl+C" &&
+                (string)Get(marker, "KeyboardAcceleratorTextOverride") == "Ctrl+M", "Log menu shows shortcut hints");
+            Check(!(bool)Get(copy, "IsEnabled") && !(bool)Get(ActionNamed(menu, "searchSelected")!, "IsEnabled"),
+                "Copy and search require a selection");
+            var follow = ActionNamed(menu, "toggleAutoScroll")!;
+            Check((bool)Get(follow, "IsChecked") == expected, "Native menu follows auto-scroll state");
+            Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), follow)!, "Invoke");
+            await Until(() => OpenMenu(view) is null && (bool)Get(model, "IsAutoScrollEnabled") != expected,
+                "Log menu round trip toggles auto-scroll");
+        }
+    }
+
+    private static async Task CheckSshMenuAsync(object view, Func<string, Task<string>> script)
+    {
+        async Task SelectAll(double x, double y, string test, string message)
+        {
+            var presenter = await WebMenuAsync(view, x, y);
+            CheckMenuRows(presenter, "SSH");
+            var actions = ((IEnumerable)Get(presenter, "Items")).Cast<object>().Select(item => (string)Get(item, "Name"));
+            Check(actions.SequenceEqual(["copy", "paste", "selectAll"]), "Only terminal actions in SSH menu");
+            var all = ActionNamed(presenter, "selectAll")!;
+            Check(string.IsNullOrEmpty((string)Get(all, "KeyboardAcceleratorTextOverride")), "Ctrl+A stays with the shell");
+            Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), all)!, "Invoke");
+            await Until(() => OpenMenu(view) is null, "SSH menu dismissed");
+            for (var i = 0; i < 40 && await script(test) != "true"; i++) await Task.Delay(50);
+            Check(await script(test) == "true", message);
+        }
+
         var point = JsonSerializer.Deserialize<double[]>(await script("""
             (() => {
               const input = document.getElementById('query');
@@ -102,26 +144,14 @@ public static partial class StartupHook
               return [rect.left + 6, rect.top + 5];
             })()
             """))!;
-        foreach (var type in new[] { "mousePressed", "mouseReleased" })
-            await (IAsyncOperation<string>)Call(web, "CallDevToolsProtocolMethodAsync", "Input.dispatchMouseEvent",
-                JsonSerializer.Serialize(new { type, x = point[0], y = point[1], button = "right", clickCount = 1 }))!;
-        var presenter = await WaitForMenuAsync(view, "SSH edit menu opened");
-        CheckMenuRows(presenter, "SSH");
-        var selectAll = ((IEnumerable)Get(presenter, "Items")).Cast<object>().Single(row =>
-            row.GetType().Name == "MenuFlyoutItem" && (string)Get(row, "KeyboardAcceleratorTextOverride") == "Ctrl+A");
-        Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), selectAll)!, "Invoke");
-        await Until(() => OpenMenu(view) is null, "SSH menu dismissed");
-        const string selection = """
+        await SelectAll(point[0], point[1], """
             (input => input.value.length > 0 && input.selectionStart === 0 && input.selectionEnd === input.value.length)
               (document.getElementById('query'))
-            """;
-        var selected = await script(selection);
-        for (var i = 0; selected != "true" && i < 40; i++)
-        {
-            await Task.Delay(50);
-            selected = await script(selection);
-        }
-        Check(selected == "true", "WinUI returns the selected command to WebView2");
+            """, "Select all in the search field selects the query");
+        await script("document.getElementById('close').click(); terminal.clearSelection()");
+        await SelectAll(116, 58, """
+            terminal.getSelection().includes('journalctl -u sensor') && terminal.getSelection().includes('sensor ready')
+            """, "Select all in the terminal selects the output from an empty selection");
     }
 
     private static async Task CheckItemMenuAsync(object browser, object files)

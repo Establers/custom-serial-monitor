@@ -2380,4 +2380,14 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpPath" xml:space="preserve"><value>Remote path</value></data>
   <data name="SftpCurrent" xml:space="preserve"><value>Current folder</value></data>
   <data name="SftpRefreshNeeded" xml:space="preserve"><value>Refresh to reload files.</value></data>
+  <data name="TerminalCopy" xml:space="preserve"><value>Copy</value></data>
+  <data name="TerminalPaste" xml:space="preserve"><value>Paste</value></data>
+  <data name="TerminalSelectAll" xml:space="preserve"><value>Select all</value></data>
+  <data name="LogCopyVisible" xml:space="preserve"><value>Copy all visible</value></data>
+  <data name="LogCopyFromTx" xml:space="preserve"><value>Copy since last TX</value></data>
+  <data name="LogCopyFromMark" xml:space="preserve"><value>Copy since last MARK</value></data>
+  <data name="LogAutoScroll" xml:space="preserve"><value>Auto scroll</value></data>
+  <data name="LogMenuClear" xml:space="preserve"><value>Clear screen</value></data>
+  <data name="LogMenuMarker" xml:space="preserve"><value>Quick marker</value></data>
+  <data name="LogSearchSelected" xml:space="preserve"><value>Search selected text</value></data>
 </root>

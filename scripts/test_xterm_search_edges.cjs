@@ -69,7 +69,7 @@ const { chromium } = require('playwright');
       };
       window.serialMonitorSetAutoScrollEnabled(true);
       const foundWhileFollowing = request(40, 'packet 40 target', 'target');
-      const followingAfterFound = document.getElementById('autoScrollMenuItem').getAttribute('aria-checked');
+      const followingAfterFound = autoScrollEnabled;
       const viewportAfterFound = terminal.buffer.active.viewportY;
       window.serialMonitorAppendLog(line(101), true, 101);
       await waitForIdle();
@@ -78,7 +78,7 @@ const { chromium } = require('playwright');
       // A failed jump must not unexpectedly turn following off.
       window.serialMonitorSetAutoScrollEnabled(true);
       const missing = request(999, 'packet 999 target', 'target');
-      const followingAfterMissing = document.getElementById('autoScrollMenuItem').getAttribute('aria-checked');
+      const followingAfterMissing = autoScrollEnabled;
       return {
         matches, edgeFound, edgeContext, foundWhileFollowing, followingAfterFound,
         viewportAfterFound, viewportAfterAppend, selectionAfterAppend, missing, followingAfterMissing
@@ -92,11 +92,11 @@ const { chromium } = require('playwright');
     assert.ok(result.edgeContext.before >= 3, 'A result near the edge should reveal preceding logs');
     assert.ok(result.edgeContext.after >= 3, 'A result near the edge should reveal following logs');
     assert.equal(result.foundWhileFollowing.found, true);
-    assert.equal(result.followingAfterFound, 'false', 'A successful jump must stop following new RX');
+    assert.equal(result.followingAfterFound, false, 'A successful jump must stop following new RX');
     assert.equal(result.viewportAfterAppend, result.viewportAfterFound, 'RX must preserve the selected search location');
     assert.equal(result.selectionAfterAppend, 'target');
     assert.equal(result.missing.found, false);
-    assert.equal(result.followingAfterMissing, 'true');
+    assert.equal(result.followingAfterMissing, true);
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ ...result, errors }, null, 2));
   } finally {

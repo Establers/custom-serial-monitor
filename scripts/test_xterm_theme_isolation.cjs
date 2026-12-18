@@ -15,7 +15,7 @@ async function readTheme(page) {
     background: terminal.options.theme.background,
     foreground: terminal.options.theme.foreground,
     pageBackground: getComputedStyle(document.body).backgroundColor,
-    pageForeground: getComputedStyle(document.getElementById('contextMenu')).color
+    pageForeground: getComputedStyle(document.body).color
   }));
 }
 

@@ -673,12 +673,89 @@
                 Value="Center" />
     </Style>
 
-    <!-- Keep the selected value and the dropdown aligned at the same left inset. -->
+    <!-- Both dropdowns and command menus reserve the same gutter for a check. -->
+    <x:Double x:Key="CompactMenuFontSize">13</x:Double>
+    <x:Double x:Key="CompactMenuCheckWidth">16</x:Double>
+    <CornerRadius x:Key="CompactMenuCornerRadius">6</CornerRadius>
+    <Thickness x:Key="CompactMenuRowMargin">4,0</Thickness>
     <Thickness x:Key="ComboBoxPadding">5,5,0,7</Thickness>
-    <Thickness x:Key="ComboBoxItemThemePadding">5,0,11,1</Thickness>
+    <Thickness x:Key="ComboBoxItemThemePadding">5,2,10,2</Thickness>
     <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
         <Setter Property="MinHeight" Value="{StaticResource CompactFormFieldHeight}" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{StaticResource CompactMenuFontSize}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBoxItem">
+                    <Grid x:Name="LayoutRoot" Margin="{StaticResource CompactMenuRowMargin}" Padding="{TemplateBinding Padding}"
+                          Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"
+                          ColumnDefinitions="Auto,*" Control.IsTemplateFocusTarget="True">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundPointerOver}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPointerOver}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundPressed}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPressed}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundDisabled}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundDisabled}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Selected">
+                                    <VisualState.Setters>
+                                        <Setter Target="CheckGlyph.Opacity" Value="1" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="SelectedUnfocused">
+                                    <VisualState.Setters>
+                                        <Setter Target="CheckGlyph.Opacity" Value="1" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="SelectedPointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="CheckGlyph.Opacity" Value="1" />
+                                        <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundPointerOver}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPointerOver}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="SelectedPressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="CheckGlyph.Opacity" Value="1" />
+                                        <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundPressed}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPressed}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="SelectedDisabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="CheckGlyph.Opacity" Value="1" />
+                                        <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundDisabled}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundDisabled}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <FontIcon x:Name="CheckGlyph" Width="{StaticResource CompactMenuCheckWidth}" Glyph="&#xE73E;"
+                                  FontSize="12" Opacity="0" Foreground="{Binding Foreground, ElementName=ContentPresenter}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                        <ContentPresenter x:Name="ContentPresenter" Grid.Column="1" Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}" ContentTransitions="{TemplateBinding ContentTransitions}"
+                                          Foreground="{TemplateBinding Foreground}" FontSize="{StaticResource CompactMenuFontSize}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- The compact template already provides a 1-DIP inset around the text viewport. -->
@@ -722,6 +799,7 @@
 
     <Style x:Key="CompactComboBoxStyle"
            TargetType="ComboBox">
+        <Setter Property="infra:CompactDropDown.Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}" />
         <Setter Property="Height"
                 Value="{StaticResource CompactFormFieldHeight}" />
         <Setter Property="MinHeight"
@@ -1116,8 +1194,9 @@
     <!-- WinUI's narrow state animates padding over style setters. Share the same
          minimum row size across mouse, keyboard and programmatically opened menus. -->
     <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
+        <Setter Property="MinWidth" Value="208" />
         <Setter Property="Padding" Value="0,4" />
-        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="CornerRadius" Value="{StaticResource CompactMenuCornerRadius}" />
         <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}" />
     </Style>
     <Style TargetType="MenuFlyoutSeparator">
@@ -1127,7 +1206,7 @@
 
     <ControlTemplate x:Key="CompactMenuFlyoutItemTemplate" TargetType="MenuFlyoutItem">
         <Grid x:Name="LayoutRoot" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"
-              Margin="4,0" Padding="10,2" ColumnDefinitions="Auto,Auto,*,Auto" Control.IsTemplateFocusTarget="True">
+              Margin="{StaticResource CompactMenuRowMargin}" Padding="5,2,10,2" ColumnDefinitions="Auto,Auto,*,Auto" Control.IsTemplateFocusTarget="True">
             <VisualStateManager.VisualStateGroups>
                 <VisualStateGroup x:Name="CommonStates">
                     <VisualState x:Name="Normal" />
@@ -1155,44 +1234,33 @@
                 </VisualStateGroup>
                 <VisualStateGroup x:Name="CheckPlaceholderStates">
                     <VisualState x:Name="NoPlaceholder" />
-                    <VisualState x:Name="CheckPlaceholder">
-                        <VisualState.Setters>
-                            <Setter Target="CheckSpace.Visibility" Value="Visible" />
-                        </VisualState.Setters>
-                    </VisualState>
+                    <VisualState x:Name="CheckPlaceholder" />
                     <VisualState x:Name="IconPlaceholder">
                         <VisualState.Setters>
+                            <Setter Target="CheckSpace.Visibility" Value="Collapsed" />
                             <Setter Target="IconRoot.Visibility" Value="Visible" />
                         </VisualState.Setters>
                     </VisualState>
                     <VisualState x:Name="CheckAndIconPlaceholder">
                         <VisualState.Setters>
-                            <Setter Target="CheckSpace.Visibility" Value="Visible" />
                             <Setter Target="IconRoot.Visibility" Value="Visible" />
                         </VisualState.Setters>
                     </VisualState>
                 </VisualStateGroup>
                 <VisualStateGroup x:Name="CheckStates">
-                    <VisualState x:Name="Unchecked">
-                        <VisualState.Setters>
-                            <Setter Target="CheckSpace.Visibility" Value="Visible" />
-                        </VisualState.Setters>
-                    </VisualState>
+                    <VisualState x:Name="Unchecked" />
                     <VisualState x:Name="Checked">
                         <VisualState.Setters>
-                            <Setter Target="CheckSpace.Visibility" Value="Visible" />
                             <Setter Target="CheckGlyph.Opacity" Value="1" />
                         </VisualState.Setters>
                     </VisualState>
                     <VisualState x:Name="UncheckedWithIcon">
                         <VisualState.Setters>
-                            <Setter Target="CheckSpace.Visibility" Value="Visible" />
                             <Setter Target="IconRoot.Visibility" Value="Visible" />
                         </VisualState.Setters>
                     </VisualState>
                     <VisualState x:Name="CheckedWithIcon">
                         <VisualState.Setters>
-                            <Setter Target="CheckSpace.Visibility" Value="Visible" />
                             <Setter Target="IconRoot.Visibility" Value="Visible" />
                             <Setter Target="CheckGlyph.Opacity" Value="1" />
                         </VisualState.Setters>
@@ -1207,7 +1275,7 @@
                     </VisualState>
                 </VisualStateGroup>
             </VisualStateManager.VisualStateGroups>
-            <Grid x:Name="CheckSpace" Width="20" Visibility="Collapsed">
+            <Grid x:Name="CheckSpace" Width="{StaticResource CompactMenuCheckWidth}">
                 <FontIcon x:Name="CheckGlyph" Glyph="&#xE73E;" FontSize="12" Opacity="0" HorizontalAlignment="Left"
                           Foreground="{Binding Foreground, ElementName=TextBlock}" />
             </Grid>
@@ -1226,7 +1294,7 @@
 
     <ControlTemplate x:Key="CompactMenuFlyoutSubItemTemplate" TargetType="MenuFlyoutSubItem">
         <Grid x:Name="LayoutRoot" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"
-              Margin="4,0" Padding="10,2" ColumnDefinitions="Auto,Auto,*,Auto" Control.IsTemplateFocusTarget="True">
+              Margin="{StaticResource CompactMenuRowMargin}" Padding="5,2,10,2" ColumnDefinitions="Auto,Auto,*,Auto" Control.IsTemplateFocusTarget="True">
             <VisualStateManager.VisualStateGroups>
                 <VisualStateGroup x:Name="CommonStates">
                     <VisualState x:Name="Normal" />
@@ -1261,25 +1329,21 @@
                 </VisualStateGroup>
                 <VisualStateGroup x:Name="CheckPlaceholderStates">
                     <VisualState x:Name="NoPlaceholder" />
-                    <VisualState x:Name="CheckPlaceholder">
-                        <VisualState.Setters>
-                            <Setter Target="CheckSpace.Visibility" Value="Visible" />
-                        </VisualState.Setters>
-                    </VisualState>
+                    <VisualState x:Name="CheckPlaceholder" />
                     <VisualState x:Name="IconPlaceholder">
                         <VisualState.Setters>
+                            <Setter Target="CheckSpace.Visibility" Value="Collapsed" />
                             <Setter Target="IconRoot.Visibility" Value="Visible" />
                         </VisualState.Setters>
                     </VisualState>
                     <VisualState x:Name="CheckAndIconPlaceholder">
                         <VisualState.Setters>
-                            <Setter Target="CheckSpace.Visibility" Value="Visible" />
                             <Setter Target="IconRoot.Visibility" Value="Visible" />
                         </VisualState.Setters>
                     </VisualState>
                 </VisualStateGroup>
             </VisualStateManager.VisualStateGroups>
-            <Border x:Name="CheckSpace" Width="20" Visibility="Collapsed" />
+            <Border x:Name="CheckSpace" Width="{StaticResource CompactMenuCheckWidth}" />
             <Viewbox x:Name="IconRoot" Grid.Column="1" Width="16" Height="16" Margin="0,0,6,0" Visibility="Collapsed">
                 <ContentPresenter x:Name="IconContent" Content="{TemplateBinding Icon}" Foreground="{Binding Foreground, ElementName=TextBlock}" />
             </Viewbox>
@@ -1292,7 +1356,7 @@
     </ControlTemplate>
 
     <Style x:Key="CompactMenuItemStyle" TargetType="MenuFlyoutItem" BasedOn="{StaticResource DefaultMenuFlyoutItemStyle}">
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{StaticResource CompactMenuFontSize}" />
         <Setter Property="MinHeight" Value="{StaticResource CompactFormFieldHeight}" />
         <Setter Property="Template" Value="{StaticResource CompactMenuFlyoutItemTemplate}" />
     </Style>
@@ -1300,7 +1364,7 @@
     <Style TargetType="ToggleMenuFlyoutItem" BasedOn="{StaticResource CompactMenuItemStyle}" />
     <Style TargetType="RadioMenuFlyoutItem" BasedOn="{StaticResource CompactMenuItemStyle}" />
     <Style TargetType="MenuFlyoutSubItem" BasedOn="{StaticResource DefaultMenuFlyoutSubItemStyle}">
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{StaticResource CompactMenuFontSize}" />
         <Setter Property="MinHeight" Value="{StaticResource CompactFormFieldHeight}" />
         <Setter Property="Template" Value="{StaticResource CompactMenuFlyoutSubItemTemplate}" />
     </Style>

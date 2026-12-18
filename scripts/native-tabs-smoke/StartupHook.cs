@@ -268,6 +268,22 @@ public static partial class StartupHook
         CheckMenuRows(presenter, "Serial console");
         Call(Get(console, "Flyout"), "Hide");
         await Until(() => OpenMenu(console) is null, "Console settings closed");
+        var ending = Tree(Control("TxToolbarScrollViewer")).Single(n => n.GetType().Name == "ComboBox");
+        Set(ending, "IsDropDownOpen", true);
+        var popups = Xaml("Media.VisualTreeHelper").GetMethod("GetOpenPopupsForXamlRoot")!;
+        object[] DropdownRows() => ((IEnumerable)popups.Invoke(null, [root])!).Cast<object>()
+            .SelectMany(p => Tree(Get(p, "Child"))).Where(n => n.GetType().Name == "ComboBoxItem").ToArray();
+        await Until(() => DropdownRows().Any(row => (double)Get(row, "ActualHeight") > 0), "TX endings opened");
+        var edge = Call(Tree(ending).Skip(1).First(), "FindName", "PopupBorder")!;
+        Check(Get(edge, "Background").GetType().Name == "SolidColorBrush" &&
+            Equals(Get(edge, "CornerRadius"), Get(presenter, "CornerRadius")), "TX dropdown matches menu surface");
+        var rows = DropdownRows();
+        Check(rows.All(row => (double)Get(row, "ActualHeight") is >= 23 and <= 26) &&
+            rows.Count(row => (double)Get(Named(row, "CheckGlyph"), "Opacity") == 1) == 1,
+            "TX dropdown uses compact menu rows and marks the selected value");
+        Set(ending, "IsDropDownOpen", false);
+        await Until(() => DropdownRows().Length == 0, "TX endings closed");
+        await CheckLogMenuAsync(Control("XtermLogWebView"), model);
         Call(host, "Cycle", true);
         var idlePage = Field(host, "_active");
         var idle = Field(idlePage, "_viewModel");

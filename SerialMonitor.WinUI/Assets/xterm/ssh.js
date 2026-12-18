@@ -117,6 +117,10 @@ host.addEventListener('message', ({ data }) => {
     applySettings(data);
   } else if (data.type === 'find') {
     tools?.open();
+  } else if (data.type === 'selectAll') {
+    const input = document.getElementById('query');
+    if (document.activeElement === input) input.select();
+    else terminal.selectAll();
   } else if (data.type === 'clear' && !session) {
     create(0);
   } else if (data.type === 'start') {

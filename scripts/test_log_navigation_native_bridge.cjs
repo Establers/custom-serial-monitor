@@ -43,14 +43,14 @@ const { chromium } = require('playwright');
       await idle();
       const before = {
         viewportY: terminal.buffer.active.viewportY,
-        autoScroll: document.getElementById('autoScrollMenuItem').getAttribute('aria-checked'),
+        autoScroll: autoScrollEnabled,
         selection: terminal.getSelection(),
         messages: window.navigationMessages.length
       };
       const preview = window.serialMonitorResolveNavigation('10:01:40');
       const afterPreview = {
         viewportY: terminal.buffer.active.viewportY,
-        autoScroll: document.getElementById('autoScrollMenuItem').getAttribute('aria-checked'),
+        autoScroll: autoScrollEnabled,
         selection: terminal.getSelection(),
         messages: window.navigationMessages.length
       };
@@ -60,7 +60,7 @@ const { chromium } = require('playwright');
       const readOnlyBackState = window.serialMonitorGetNavigationSnapshot().canGoBack;
       const jump = window.serialMonitorNavigate('10:01:40');
       const jumpViewport = terminal.buffer.active.viewportY;
-      const followingAfterJump = document.getElementById('autoScrollMenuItem').getAttribute('aria-checked');
+      const followingAfterJump = autoScrollEnabled;
       window.serialMonitorAppendLog(line(701), true, 2);
       await idle();
       const viewportAfterRx = terminal.buffer.active.viewportY;
@@ -105,7 +105,7 @@ const { chromium } = require('playwright');
     assert.ok(result.zoom.histogramEndTime <= result.snapshot.endTime);
     assert.ok(result.zoom.histogramEndTime - result.zoom.histogramStartTime < result.snapshot.endTime - result.snapshot.startTime);
     assert.equal(result.jump.id, '100');
-    assert.equal(result.followingAfterJump, 'false');
+    assert.equal(result.followingAfterJump, false);
     assert.equal(result.viewportAfterRx, result.jumpViewport, 'New RX preserves the inspected location');
     assert.equal(result.back.ok, true);
     assert.equal(result.backViewport, result.before.viewportY);
