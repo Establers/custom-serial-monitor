@@ -699,11 +699,24 @@ public sealed partial class SerialService : ISerialService
             {
                 DisposeWriteGate();
             }
-            else if (Volatile.Read(ref _currentReceiveSession) is null)
+            else
             {
-                SetConnectionState(SerialConnectionState.Disconnected);
+                SetDisconnectedIfStillRetired(session);
             }
         }
+    }
+
+    private void SetDisconnectedIfStillRetired(ReceiveSession session)
+    {
+        // Reconnect can start as soon as the driver close completes. Check
+        // ownership under the same lock that publishes the new connection.
+        lock (_stateGate)
+        {
+            if (Volatile.Read(ref _currentReceiveSession) is not null ||
+                Interlocked.Read(ref _receiveGeneration) != session.Generation) return;
+            _connectionState = SerialConnectionState.Disconnected;
+        }
+        RaiseStatusChanged();
     }
 
     private Task StartPortClose(SerialPortStream? serialPort)

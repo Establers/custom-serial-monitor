@@ -6,6 +6,40 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class SerialDriverTeardownTests
 {
+    [Fact]
+    public async Task RetiredSessionCannotDisconnectAReopenWhilePublishingItsLastState()
+    {
+        await using var serial = new SerialService();
+        var sessionType = typeof(SerialService).GetNestedType("ReceiveSession", BindingFlags.NonPublic)!;
+        var old = Activator.CreateInstance(sessionType, 1L, true, CancellationToken.None)!;
+        Set(serial, "_receiveGeneration", 1L);
+        Set(serial, "_pendingReceiveTeardown", Task.CompletedTask);
+        var finish = typeof(SerialService).GetMethod("FinishTimedOutReceiveTeardownAsync",
+            BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var returned = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var retiring = new Thread(() =>
+        {
+            try { returned.SetResult((Task)finish.Invoke(serial, [old, Task.CompletedTask])!); }
+            catch (Exception ex) { returned.SetException(ex); }
+        }) { IsBackground = true };
+
+        Task reopen;
+        lock (Get(serial, "_stateGate")!)
+        {
+            retiring.Start();
+            // Stop the old callback just before its state write. The gate is
+            // reentrant, so MOCK can open a new session on this thread first.
+            Assert.True(SpinWait.SpinUntil(() => Get(serial, "_pendingReceiveTeardown") is null &&
+                (retiring.ThreadState & ThreadState.WaitSleepJoin) != 0, TimeSpan.FromSeconds(3)));
+            reopen = serial.ConnectAsync(new() { PortName = "MOCK" }, new(), TestContext.Current.CancellationToken);
+            Assert.True(serial.IsConnected);
+        }
+        await reopen;
+        await returned.Task.Unwrap().WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        Assert.Equal(2, serial.ReceiveSessionGeneration);
+        Assert.True(serial.IsConnected);
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(true, true)]
