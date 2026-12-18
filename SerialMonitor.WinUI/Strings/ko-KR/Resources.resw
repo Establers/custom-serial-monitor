@@ -783,8 +783,8 @@
   <data name="HelpKeyFocusNext" xml:space="preserve"><value>시간 이동에서 초 입력 후 이동 버튼 선택</value></data>
   <data name="HelpKeyMarker" xml:space="preserve"><value>로그에 빠른 마커 추가 (입력창 밖에서)</value></data>
   <data name="HelpKeyAutoScroll" xml:space="preserve"><value>로그 보기에서 자동 스크롤 켜기·끄기</value></data>
-  <data name="HelpKeyCopy" xml:space="preserve"><value>선택한 로그 복사. 콘솔 입력에서 선택 없이 Ctrl+C를 누르면 장치로 전송됩니다.</value></data>
-  <data name="HelpKeyPaste" xml:space="preserve"><value>입력창에 붙여넣기. 콘솔 입력에서는 붙여넣은 내용이 바로 전송됩니다.</value></data>
+  <data name="HelpKeyCopy" xml:space="preserve"><value>선택한 텍스트를 복사합니다. SSH에서는 Ctrl+Shift+C도 됩니다. 선택 없이 Ctrl+C를 누르면 콘솔 입력과 SSH에서 장치로 전송됩니다.</value></data>
+  <data name="HelpKeyPaste" xml:space="preserve"><value>시리얼 콘솔 입력에서는 바로 전송합니다. SSH에서는 줄바꿈이 있거나 5,120자를 넘으면 먼저 확인합니다.</value></data>
   <data name="HelpKeyPage" xml:space="preserve"><value>터미널 로그를 한 화면씩 위 / 아래로 이동</value></data>
   <data name="HelpKeyCommandSubmit" xml:space="preserve"><value>TX 명령 또는 명령 기록에서 선택한 항목 전송</value></data>
   <data name="HelpKeyHistoryPrevious" xml:space="preserve"><value>TX·로그 검색창에서 이전 / 다음 기록 불러오기</value></data>
@@ -2254,6 +2254,13 @@
   <data name="SshUser" xml:space="preserve"><value>사용자</value></data>
   <data name="SshAuth" xml:space="preserve"><value>인증 방식</value></data>
   <data name="SshQueueFull" xml:space="preserve"><value>입력 한도를 초과해 연결을 중지했습니다.</value></data>
+  <data name="SshPasteTitle" xml:space="preserve"><value>SSH에 붙여넣기</value></data>
+  <data name="SshPasteTarget" xml:space="preserve"><value>{0}에 {1:N0}자를 보낼까요?</value></data>
+  <data name="SshPasteLines" xml:space="preserve"><value>줄바꿈이 있어 명령이 바로 실행될 수 있습니다.</value></data>
+  <data name="SshPasteLarge" xml:space="preserve"><value>텍스트가 길어 원격 터미널에서 처리하는 데 시간이 걸릴 수 있습니다.</value></data>
+  <data name="SshPaste" xml:space="preserve"><value>붙여넣기</value></data>
+  <data name="SshPasteBusy" xml:space="preserve"><value>붙여넣지 못했습니다. 이전 입력이 끝난 뒤 다시 시도하세요.</value></data>
+  <data name="SshPasteLimit" xml:space="preserve"><value>한 번에 {0:N0}자까지 붙여넣을 수 있습니다.</value></data>
   <data name="TabSerial" xml:space="preserve"><value>시리얼</value></data>
   <data name="TabRename" xml:space="preserve"><value>탭 이름 변경</value></data>
   <data name="SshReady" xml:space="preserve"><value>연결을 누르면 SSH 콘솔이 열립니다.</value></data>

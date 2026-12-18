@@ -149,6 +149,37 @@ public sealed partial class SshSessionTests : IDisposable
     }
 
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task LoopbackPasteIsBoundedAndDoesNotInterleaveOrDisconnect()
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        stop.CancelAfter(TimeSpan.FromSeconds(20));
+        using var session = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, stop.Token);
+        var text = new string('a', 65535) + "😀";
+        var framed = "\x1b[200~" + text + "\r한글\x1b[201~";
+        Assert.False(session.TryPaste(new string('x', SshSession.MaxPasteLength + 1)));
+        Assert.True(session.TryPaste(framed));
+        Assert.False(session.TryPaste(text)); // Only one large paste can be pending.
+        Assert.True(session.TrySend("!"));
+        var expected = Encoding.UTF8.GetBytes("xterm-256color (80, 24)\n" + framed + "!" + text);
+        var count = 0;
+        var queued = false;
+        await session.RunAsync((bytes, token) =>
+        {
+            Assert.True(bytes.Span.SequenceEqual(expected.AsSpan(count, bytes.Length)));
+            count += bytes.Length;
+            if (!queued && count >= expected.Length - Encoding.UTF8.GetByteCount(text))
+            {
+                queued = true;
+                Assert.True(session.TryPaste(text));
+            }
+            if (count == expected.Length) Assert.True(session.TrySend("exit\r"));
+            return Task.CompletedTask;
+        }, stop.Token);
+        Assert.Equal(expected.Length, count);
+        Assert.False(session.TryPaste(text));
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task LoopbackSlowRendererDrainsLargeBurstInOrder()
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);

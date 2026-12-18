@@ -66,9 +66,7 @@ internal sealed class HelpCatalog
             Key(SearchFocus), Key(SearchSubmitNext, SearchSubmitPrevious), Key(SearchNext),
             Key(SearchPrevious), Key(SearchCase), Key(SearchWord), Key(SearchRegex),
             Key(SearchCancel), Key(ListActivate), Key(GoTo), Key(FocusNext, EditorConfirm),
-            Key(Marker), Key(AutoScroll), Key(Copy),
-            // Native text editing and xterm paging are handled by the controls themselves.
-            new("Ctrl+V / Shift+Insert", Text("KeyPaste")),
+            Key(Marker), Key(AutoScroll), Key(Copy), Key(Paste),
             new("Shift+PageUp / Shift+PageDown", Text("KeyPage")),
             Key(CommandSubmit), Key(HistoryPrevious, HistoryNext), Key(ConsoleEnter, ConsoleBackspace),
             Key(NextTab), Key(PreviousTab), Key(NewSerialTab), Key(ReopenSerialTab), Key(TextNavigation),

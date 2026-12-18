@@ -11,12 +11,13 @@ using SerialMonitor.WinUI.ViewModels;
 namespace SerialMonitor.WinUI;
 
 internal sealed class SshTerminal(SerialTabWindow host, Func<UiSettings> preferences,
-    Action<string> shortcut, Action<Exception> fail)
+    Action<string> shortcut, Func<SshSession, string, Task> paste, Action<string> report, Action<Exception> fail)
 {
     private const string Url = "https://ssh.serialmonitor.local/ssh.html";
     private static readonly IReadOnlyList<XtermFontOption> Fonts = MainViewModel.CreateXtermFontOptions();
     private readonly DispatcherQueue _queue = host.DispatcherQueue;
     private readonly SshTerminalStartup _startup = new();
+    private readonly ClipboardCopySession _copy = new();
     private TaskCompletionSource? _ack;
     private CoreWebView2? _core;
     private SshSession? _session;
@@ -25,7 +26,15 @@ internal sealed class SshTerminal(SerialTabWindow host, Func<UiSettings> prefere
     internal WebView2 View { get; } = new() { Name = "SshTerminal" };
     internal int Columns { get; private set; } = 100;
     internal int Rows { get; private set; } = 32;
-    internal bool Active { get; set; }
+    internal bool Active
+    {
+        get;
+        set
+        {
+            field = value;
+            if (!value) _copy.Cancel();
+        }
+    }
 
     internal bool CanReuse => _startup.CanReuse;
     internal Task InitializeAsync() => _startup.InitializeAsync(LoadAsync, TimeSpan.FromSeconds(20));
@@ -84,6 +93,15 @@ internal sealed class SshTerminal(SerialTabWindow host, Func<UiSettings> prefere
                 case "rendered" when data.GetProperty("sequence").GetInt32() == _sequence:
                     _ack?.TrySetResult();
                     break;
+                case "copy" when Active:
+                    _ = CopyAsync(data.GetProperty("data").GetString()!);
+                    break;
+                case "pasteTooLarge" when Active && _session is not null:
+                    report(UiText.Format("SshPasteLimit", "Paste up to {0:N0} characters at a time.", SshSession.MaxPasteLength));
+                    break;
+                case "paste" when Active && _session is not null:
+                    _ = paste(_session, data.GetProperty("data").GetString()!);
+                    break;
                 case "input" when Active && _session is not null:
                     if (!_session.TrySend(data.GetProperty("data").GetString()!))
                         fail(new IOException(UiText.Get("SshQueueFull", "Input limit reached. Connection stopped.")));
@@ -94,6 +112,19 @@ internal sealed class SshTerminal(SerialTabWindow host, Func<UiSettings> prefere
             }
         }
         catch (Exception ex) { fail(ex); }
+    }
+
+    private async Task CopyAsync(string text)
+    {
+        using var request = _copy.TryBegin(text);
+        if (request is null) return;
+        try { await ClipboardTextCopy.CopyAsync(text, request.Token); }
+        catch (OperationCanceledException) when (request.Token.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            if (_copy.IsCurrent(request)) report(UiText.Get("SequenceTipsCopyFailed", "Could not copy. Please try again."));
+        }
+        finally { _copy.Complete(request); }
     }
 
     private void Post(object message)
@@ -110,7 +141,7 @@ internal sealed class SshTerminal(SerialTabWindow host, Func<UiSettings> prefere
         return new
         {
             type = "settings", light = View.ActualTheme == ElementTheme.Light,
-            fontSize = ui.XtermFontSize, fontFamily = font.CssFontFamily
+            fontSize = ui.XtermFontSize, fontFamily = font.CssFontFamily, maxPasteLength = SshSession.MaxPasteLength
         };
     }
 
@@ -133,6 +164,7 @@ internal sealed class SshTerminal(SerialTabWindow host, Func<UiSettings> prefere
 
     internal void Start(SshSession session)
     {
+        _copy.Cancel();
         _session = session;
         Post(new { type = "start", session = ++_generation });
     }
@@ -169,6 +201,7 @@ internal sealed class SshTerminal(SerialTabWindow host, Func<UiSettings> prefere
     {
         if (_closed) return;
         _closed = true;
+        _copy.Cancel();
         _startup.Retire();
         _ack?.TrySetCanceled();
         try

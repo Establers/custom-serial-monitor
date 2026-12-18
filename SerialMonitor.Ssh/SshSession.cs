@@ -7,6 +7,9 @@ namespace SerialMonitor.Ssh;
 
 public sealed partial class SshSession : IDisposable
 {
+    private const int MaxInputLength = 65536;
+    public const int MaxPasteLength = 1024 * 1024;
+    private int _largePastePending;
     private readonly SshClient _client;
     private readonly ShellStream _shell;
     private readonly SshProfile _profile;
@@ -112,7 +115,24 @@ public sealed partial class SshSession : IDisposable
     private static uint Columns(int value) => (uint)Math.Clamp(value, 2, 1000);
     private static uint Rows(int value) => (uint)Math.Clamp(value, 1, 500);
     public bool Resize(int columns, int rows) => !_stopping && _input.Writer.TryWrite((null, Columns(columns), Rows(rows)));
-    public bool TrySend(string data) => !_stopping && data.Length <= 65536 && _input.Writer.TryWrite((data, 0, 0));
+    public bool TrySend(string data) => !_stopping && data.Length <= MaxInputLength && _input.Writer.TryWrite((data, 0, 0));
+
+    // Keep a paste in one queue entry so later keystrokes cannot split it. Only
+    // one oversized entry may be queued or in flight, even with a stalled PTY.
+    public bool TryPaste(string data)
+    {
+        if (data.Length <= MaxInputLength) return TrySend(data);
+        if (_stopping || PasteLength(data) > MaxPasteLength ||
+            Interlocked.CompareExchange(ref _largePastePending, 1, 0) != 0) return false;
+        if (_input.Writer.TryWrite((data, 0, 0))) return true;
+        Volatile.Write(ref _largePastePending, 0);
+        return false;
+    }
+
+    // xterm may wrap the normalized text in two six-character control sequences.
+    public static int PasteLength(string data) =>
+        data.StartsWith("\x1b[200~", StringComparison.Ordinal) && data.EndsWith("\x1b[201~", StringComparison.Ordinal)
+            ? data.Length - 12 : data.Length;
 
     // ShellStream keeps its own growable buffer. Apply backpressure to this
     // connection's receive thread only, never to the UI, SFTP, or serial RX.
@@ -179,8 +199,22 @@ public sealed partial class SshSession : IDisposable
             if (input.Text is null) _shell.ChangeWindowSize(input.Columns, input.Rows, 0, 0);
             else
             {
-                await _shell.WriteAsync(Encoding.UTF8.GetBytes(input.Text), token).ConfigureAwait(false);
-                _shell.Flush();
+                try
+                {
+                    var bytes = Encoding.UTF8.GetBytes(input.Text);
+                    const int blockSize = 32768;
+                    for (var offset = 0; offset < bytes.Length; offset += blockSize)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var count = Math.Min(blockSize, bytes.Length - offset);
+                        await _shell.WriteAsync(bytes.AsMemory(offset, count), token).ConfigureAwait(false);
+                    }
+                    _shell.Flush();
+                }
+                finally
+                {
+                    if (input.Text.Length > MaxInputLength) Volatile.Write(ref _largePastePending, 0);
+                }
             }
         }
     }

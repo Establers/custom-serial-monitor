@@ -38,7 +38,8 @@ const { chromium } = require('playwright');
       await page.screenshot({ path: path.join(process.env.SM_CAPTURE, 'serial-before.png') });
     }
     await page.goto(url('ssh.html'));
-    const standard = { type: 'settings', light: false, fontFamily: 'Consolas, "Cascadia Mono", monospace', fontSize: 13 };
+    const standard = { type: 'settings', light: false, fontFamily: 'Consolas, "Cascadia Mono", monospace',
+      fontSize: 13, maxPasteLength: 1024 * 1024 };
     const custom = { ...standard, light: true, fontFamily: '"JetBrains Mono Bundled", Consolas, monospace', fontSize: 14 };
     const checkFont = async expected => {
       await page.waitForFunction(({ fontFamily, fontSize }) =>
@@ -69,6 +70,40 @@ const { chromium } = require('playwright');
     await output(text.subarray(1), 2);
     await page.waitForFunction(() => messages.some(m => m.sequence === 2));
     assert.equal(await snapshot(), '보드 OK');
+    const clipboardMessages = () => page.evaluate(() =>
+      messages.splice(0).filter(m => ['copy', 'paste', 'input', 'pasteTooLarge'].includes(m.type)));
+    const paste = text => page.evaluate(value => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', value);
+      terminal.textarea.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    }, text);
+    await clipboardMessages();
+    await page.evaluate(() => terminal.select(0, 0, 7));
+    for (const key of ['Control+c', 'Control+Shift+c', 'Control+Insert']) {
+      await page.keyboard.press(key);
+      assert.deepEqual(await clipboardMessages(), [{ type: 'copy', session: 1, data: '보드 OK' }], key);
+    }
+    await page.evaluate(() => terminal.clearSelection());
+    await page.keyboard.press('Control+c');
+    assert.deepEqual(await clipboardMessages(), [{ type: 'input', session: 1, data: '\x03' }]);
+    // Synthetic keys exercise xterm without reading the desktop clipboard.
+    for (const [key, keyCode, ctrlKey, shiftKey] of [
+      ['v', 86, true, false], ['V', 86, true, true], ['Insert', 45, false, true]
+    ]) {
+      const allowed = await page.evaluate(options => terminal.textarea.dispatchEvent(new KeyboardEvent('keydown',
+        { ...options, bubbles: true, cancelable: true })), { key, keyCode, ctrlKey, shiftKey });
+      assert.ok(allowed, 'WebView must receive the paste shortcut');
+      assert.deepEqual(await clipboardMessages(), [], 'No control byte before the paste event');
+    }
+    await paste('한글 😀\r\nnext\n');
+    assert.deepEqual(await clipboardMessages(), [{ type: 'paste', session: 1, data: '한글 😀\rnext\r' }]);
+    await output('\x1b[?2004h', 12);
+    await page.waitForFunction(() => messages.some(m => m.sequence === 12));
+    const long = 'a'.repeat(65535) + '😀';
+    await paste(long);
+    assert.deepEqual(await clipboardMessages(), [{ type: 'paste', session: 1, data: '\x1b[200~' + long + '\x1b[201~' }]);
+    await paste('x'.repeat(1024 * 1024 + 1));
+    assert.deepEqual(await clipboardMessages(), [{ type: 'pasteTooLarge', session: 1 }]);
     const previous = await page.evaluate(() => ({ cols: terminal.cols, rows: terminal.rows }));
     await page.setViewportSize({ width: 710, height: 410 });
     await page.waitForFunction(size => messages.some(m => m.type === 'resize' && m.session === 1 &&
@@ -80,6 +115,11 @@ const { chromium } = require('playwright');
     assert.equal(await snapshot(), '보드 OK');
     await send({ type: 'stop', session: 1 });
     await page.keyboard.type('ignore');
+    await paste('stale');
+    assert.deepEqual(await clipboardMessages(), []);
+    await page.evaluate(() => terminal.select(0, 0, 7));
+    await page.keyboard.press('Control+Shift+c');
+    assert.deepEqual(await clipboardMessages(), [{ type: 'copy', session: 0, data: '보드 OK' }]);
     assert.equal(await snapshot(), '보드 OK');
     await send({ type: 'clear' });
     assert.equal(await snapshot(), '');
@@ -88,7 +128,7 @@ const { chromium } = require('playwright');
     await output('new', 4, 2);
     await page.waitForFunction(() => messages.some(m => m.sequence === 4));
     assert.equal(await snapshot(), 'new');
-    assert.equal(await page.evaluate(() => messages.filter(m => m.type === 'input').length), 4);
+    assert.deepEqual(await clipboardMessages(), []);
     assert.equal(await page.evaluate(() => typeof window.serialMonitorAppendLog), 'undefined');
     await checkFont(custom);
     await send(standard);
@@ -106,6 +146,6 @@ const { chromium } = require('playwright');
       await page.screenshot({ path: path.join(process.env.SM_CAPTURE, 'ssh-after.png') });
     }
     assert.deepEqual(errors, []);
-    console.log('PASS SSH terminal input, tab shortcuts, split UTF-8, PTY resize, theme, isolation and reconnect');
+    console.log('PASS SSH input, clipboard shortcuts, paste framing and limits, tabs, UTF-8, resize, theme and reconnect');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

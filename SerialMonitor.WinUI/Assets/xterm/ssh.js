@@ -7,7 +7,23 @@ let session = 0;
 let terminal;
 let fit;
 let settings;
+let pasting = false;
 const post = (type, fields) => host.postMessage({ type, session, ...fields });
+
+// Capture keyboard and menu pastes before xterm's own listener. Its paste API
+// still normalizes newlines and adds bracketed paste markers exactly once.
+surface.addEventListener('paste', event => {
+  event.preventDefault();
+  event.stopPropagation();
+  if (!session) return;
+  const text = event.clipboardData?.getData('text/plain');
+  if (!text) return;
+  if (text.length > settings.maxPasteLength) return post('pasteTooLarge');
+  pasting = true;
+  try { terminal.paste(text); }
+  finally { pasting = false; }
+}, true);
+
 const resize = () => {
   if (surface.clientWidth && surface.clientHeight) fit.fit();
 };
@@ -37,7 +53,7 @@ function create(id) {
   terminal.open(surface);
   terminal.onResize(({ cols, rows }) => post('resize', { cols, rows }));
   terminal.onData(data => {
-    if (session === id && id) post('input', { data });
+    if (session === id && id) post(pasting ? 'paste' : 'input', { data });
   });
   terminal.attachCustomKeyEventHandler(event => {
     const matches = action => serialMonitorShortcuts.matches(action, event);
@@ -47,8 +63,14 @@ function create(id) {
       if (event.type === 'keydown' && !event.repeat) post('shortcut', { action });
       return false;
     }
-    // Ctrl+C with no selection must reach the PTY (SIGINT).
-    return !(matches('Copy') && terminal.hasSelection());
+    // Leave paste to WebView2 instead of sending Ctrl+V (0x16) to the PTY.
+    if (matches('Paste')) return false;
+    if (matches('Copy') && terminal.hasSelection()) {
+      event.preventDefault();
+      if (event.type === 'keydown' && !event.repeat) post('copy', { data: terminal.getSelection() });
+      return false;
+    }
+    return true; // Ctrl+C with no selection must reach the PTY (SIGINT).
   });
   configure();
   post('resize', { cols: terminal.cols, rows: terminal.rows });

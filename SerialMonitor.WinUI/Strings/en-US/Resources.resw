@@ -784,8 +784,8 @@
   <data name="HelpKeyFocusNext" xml:space="preserve"><value>Focus Go after entering seconds</value></data>
   <data name="HelpKeyMarker" xml:space="preserve"><value>Add a quick marker outside text fields</value></data>
   <data name="HelpKeyAutoScroll" xml:space="preserve"><value>In Log view, toggle auto-scroll</value></data>
-  <data name="HelpKeyCopy" xml:space="preserve"><value>Copy selected log text. In Console input, Ctrl+C with no selection goes to the device.</value></data>
-  <data name="HelpKeyPaste" xml:space="preserve"><value>Paste into a text field. Pasting in Console input sends the text immediately.</value></data>
+  <data name="HelpKeyCopy" xml:space="preserve"><value>Copy selected text. SSH also accepts Ctrl+Shift+C. With no selection, Console input and SSH send Ctrl+C to the device.</value></data>
+  <data name="HelpKeyPaste" xml:space="preserve"><value>Serial Console input sends pasted text immediately. SSH asks first if the text contains line breaks or exceeds 5,120 characters.</value></data>
   <data name="HelpKeyPage" xml:space="preserve"><value>Scroll the terminal up / down one page</value></data>
   <data name="HelpKeyCommandSubmit" xml:space="preserve"><value>Send the TX command or the selected Command history entry</value></data>
   <data name="HelpKeyHistoryPrevious" xml:space="preserve"><value>Recall the previous / next entry in TX or log search</value></data>
@@ -2255,6 +2255,13 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshUser" xml:space="preserve"><value>User</value></data>
   <data name="SshAuth" xml:space="preserve"><value>Authentication</value></data>
   <data name="SshQueueFull" xml:space="preserve"><value>Input limit reached. Connection stopped.</value></data>
+  <data name="SshPasteTitle" xml:space="preserve"><value>Paste into SSH</value></data>
+  <data name="SshPasteTarget" xml:space="preserve"><value>Send {1:N0} characters to {0}?</value></data>
+  <data name="SshPasteLines" xml:space="preserve"><value>Line breaks may run commands immediately.</value></data>
+  <data name="SshPasteLarge" xml:space="preserve"><value>The remote terminal may take time to process this text.</value></data>
+  <data name="SshPaste" xml:space="preserve"><value>Paste</value></data>
+  <data name="SshPasteBusy" xml:space="preserve"><value>Paste skipped. Wait for the previous input to finish.</value></data>
+  <data name="SshPasteLimit" xml:space="preserve"><value>Paste up to {0:N0} characters at a time.</value></data>
   <data name="TabSerial" xml:space="preserve"><value>Serial</value></data>
   <data name="TabRename" xml:space="preserve"><value>Rename tab</value></data>
   <data name="SshReady" xml:space="preserve"><value>Select Connect to open the SSH console.</value></data>
