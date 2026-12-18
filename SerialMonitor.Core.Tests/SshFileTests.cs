@@ -53,6 +53,64 @@ public sealed partial class SshSessionTests
     private static Task<bool> SkipFile(string _) => Task.FromResult(false);
     private static void Ignore(TransferProgress _) { }
 
+    [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
+    [InlineData("slow-copy.bin", TransferStage.Transferring)]
+    [InlineData("slow-verify.bin", TransferStage.VerifyingRemote)]
+    public async Task CancelDownloadDoesNotWaitForRemoteClose(string name, TransferStage stage)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        using var sftp = await ssh.OpenFilesAsync(token);
+        var root = Setting("ROOT");
+        await File.WriteAllTextAsync(Path.Combine(root, "files", name), "remote", token);
+        var entry = (await sftp.ListAsync("/", token)).Entries.Single(e => e.Name == name);
+        var dest = _root.CreateSubdirectory("out");
+        var local = Path.Combine(dest.FullName, name);
+        await File.WriteAllTextAsync(local, "keep", token);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var progress = new List<TransferProgress>();
+        var download = sftp.DownloadAsync(entry, dest.FullName, Overwrite, progress.Add, cancel.Token);
+        bool stoppedBeforeReply;
+        try
+        {
+            while (!File.Exists(Path.Combine(root, name + ".closing")) && !download.IsCompleted)
+                await Task.Delay(20, token);
+            Assert.False(download.IsCompleted);
+            cancel.Cancel();
+            stoppedBeforeReply = await Task.WhenAny(download, Task.Delay(2000, token)) == download;
+        }
+        finally { File.WriteAllText(Path.Combine(root, name + ".release"), ""); }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => download);
+        Assert.True(stoppedBeforeReply, "Cancellation waited for the SFTP CLOSE reply.");
+        Assert.Equal(stage, progress[^1].Stage);
+        Assert.Equal(99, progress[^1].Percent);
+        Assert.Equal("keep", await File.ReadAllTextAsync(local, token));
+        Assert.Single(dest.GetFiles());
+        Assert.True(await sftp.DownloadAsync(entry, dest.FullName, Overwrite, Ignore, token));
+        Assert.Equal("remote", await File.ReadAllTextAsync(local, token));
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task FailedVerificationCloseDoesNotPublishTheDownload()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        using var sftp = await ssh.OpenFilesAsync(token);
+        const string name = "failed-verify.bin";
+        await File.WriteAllTextAsync(Path.Combine(Setting("ROOT"), "files", name), "remote", token);
+        var entry = (await sftp.ListAsync("/", token)).Entries.Single(e => e.Name == name);
+        var dest = _root.CreateSubdirectory("out");
+        var progress = new List<TransferProgress>();
+        await Assert.ThrowsAsync<Renci.SshNet.Common.SftpPermissionDeniedException>(() =>
+            sftp.DownloadAsync(entry, dest.FullName, SkipFile, progress.Add, token));
+        Assert.Equal(TransferStage.VerifyingRemote, progress[^1].Stage);
+        Assert.Empty(dest.GetFiles());
+    }
+
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task DragCopyVerifiesTinyFileWithoutRescanningOrFollowingRedirectedPaths()
     {

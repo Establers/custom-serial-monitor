@@ -39,8 +39,9 @@ public sealed record RemoteFolder(string Path, IReadOnlyList<RemoteEntry> Entrie
 public sealed class SftpService : IDisposable
 {
     private readonly SftpClient _client;
+    private Task _pendingReadClose = Task.CompletedTask;
     internal SftpService(SftpClient client) => _client = client;
-    public bool Connected => _client.IsConnected;
+    public bool Connected => _client.IsConnected && _pendingReadClose.IsCompleted;
     public void Dispose() => _client.Dispose();
 
     public static string Child(string folder, string name)
@@ -212,12 +213,14 @@ public sealed class SftpService : IDisposable
         try
         {
             using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            await using (var input = await _client.OpenAsync(entry.Path, FileMode.Open, FileAccess.Read, token).ConfigureAwait(false))
-            await using (var output = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
+            var input = await OpenReadAsync(entry.Path, token).ConfigureAwait(false);
+            try
             {
+                await using var output = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true);
                 owned = true;
                 await TransferStream.CopyAsync(input, output, file.Length, progress, token, digest).ConfigureAwait(false);
             }
+            finally { await CloseReadAsync(input, token).ConfigureAwait(false); }
             await VerifyRemoteAsync(file, digest.GetHashAndReset(), progress, token).ConfigureAwait(false);
             await destination.PublishAsync(pending, token, progress).ConfigureAwait(false);
             owned = false;
@@ -240,11 +243,40 @@ public sealed class SftpService : IDisposable
             throw new IOException("Remote file changed during transfer.");
     }
 
+    private async Task<SftpFileStream> OpenReadAsync(string path, CancellationToken token)
+    {
+        // The browser reconnects if this channel is still draining. A direct
+        // caller reusing the service must not pile up unfinished CLOSE requests.
+        await _pendingReadClose.WaitAsync(token).ConfigureAwait(false);
+        return await _client.OpenAsync(path, FileMode.Open, FileAccess.Read, token).ConfigureAwait(false);
+    }
+
+    private async Task CloseReadAsync(SftpFileStream input, CancellationToken token)
+    {
+        // SSH.NET has no cancellation token for CLOSE. Only a cancelled reader
+        // may stop waiting for its reply. Writes and successful reads must
+        // propagate close failures before a file can be published.
+        var close = input.DisposeAsync().AsTask();
+        try { await close.WaitAsync(token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            _pendingReadClose = ObserveCancelledCloseAsync(close);
+            throw;
+        }
+    }
+
+    private static async Task ObserveCancelledCloseAsync(Task close)
+    {
+        // The server may reply after cancellation or the browser may disconnect.
+        await close.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
     private async Task<byte[]> RemoteDigestAsync(ISftpFile file, TransferStage stage, Action<TransferProgress> progress,
         CancellationToken token)
     {
-        await using var input = await _client.OpenAsync(file.FullName, FileMode.Open, FileAccess.Read, token).ConfigureAwait(false);
-        return await TransferStream.DigestAsync(input, file.Length, stage, progress, token).ConfigureAwait(false);
+        var input = await OpenReadAsync(file.FullName, token).ConfigureAwait(false);
+        try { return await TransferStream.DigestAsync(input, file.Length, stage, progress, token).ConfigureAwait(false); }
+        finally { await CloseReadAsync(input, token).ConfigureAwait(false); }
     }
 
     private async Task VerifyRemoteAsync(ISftpFile file, byte[] expected, Action<TransferProgress> progress,

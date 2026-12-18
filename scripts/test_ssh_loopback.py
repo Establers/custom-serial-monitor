@@ -45,6 +45,24 @@ async def main(project, serial_rounds, native_commands, app):
                     return b'/single-list/tiny.txt'
                 return super().realpath(path)
 
+            slow_closes = 0
+
+            async def close(self, file_obj):
+                name = Path(os.fsdecode(file_obj.name)).name
+                super().close(file_obj)
+                if name not in ('slow-copy.bin', 'slow-verify.bin', 'failed-verify.bin'):
+                    return
+                self.slow_closes += 1
+                if self.slow_closes == (1 if name == 'slow-copy.bin' else 2):
+                    if name == 'failed-verify.bin':
+                        raise asyncssh.SFTPPermissionDenied('Verification close rejected')
+                    # The bytes arrived, but the client has no CLOSE reply yet.
+                    (root / (name + '.closing')).touch()
+                    for _ in range(500):
+                        if (root / (name + '.release')).exists():
+                            break
+                        await asyncio.sleep(0.02)
+
         class Server(asyncssh.SSHServer):
             def password_auth_supported(self):
                 return True
