@@ -14,7 +14,10 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     private readonly SshProfileStore _store;
     private readonly DialogGate _dialogs;
     private readonly TextBlock _address = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
+    private readonly TextBlock _status = new()
+    {
+        VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 320
+    };
     private readonly TextBlock _hint = new()
     {
         Text = UiText.Get("SshReady", "Select Connect to open the SSH console."),
@@ -54,6 +57,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _disconnect.Click += (_, _) => _connection?.Cancel();
         _files.Click += (_, _) => ToggleFiles();
         _commands.Click += async (_, _) => await ToggleCommandsAsync();
+        _address.FontSize = _status.FontSize = _connect.FontSize;
         var toolbar = SshUi.WithActions(_address, _status, _connect, _commands, _files, _disconnect);
         var layout = _layout;
         layout.ColumnDefinitions.Add(new ColumnDefinition());
@@ -114,9 +118,12 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
 
     public IReadOnlyList<string> ActiveJobs() => _connection is null ? [] :
         _browser?.Transferring == true ? ["SSH", "SFTP"] : ["SSH"];
-    public void ReportError(string message)
+    public void ReportError(string message) => SetStatus(message);
+
+    private void SetStatus(string message, bool showInToolbar = true)
     {
         _status.Text = message;
+        _status.Visibility = showInToolbar ? Visibility.Visible : Visibility.Collapsed;
         AppToolTipService.SetToolTip(_status, message);
     }
 
@@ -132,11 +139,10 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         if (_closed) return;
         _address.Text = Profile.DisplayAddress();
         AppToolTipService.SetToolTip(_address, _address.Text);
-        _status.MaxWidth = 320;
-        _status.TextTrimming = TextTrimming.CharacterEllipsis;
-        ReportError(_failure ?? (_session is not null ? UiText.Get("SshConnected", "Connected") :
-            _connection is not null ? UiText.Get("SshConnecting", "Connecting…") :
-            UiText.Get("SshDisconnected", "Disconnected")));
+        if (_failure is not null) ReportError(_failure);
+        else if (_session is not null) SetStatus(UiText.Get("SshConnected", "Connected"), showInToolbar: false);
+        else SetStatus(_connection is not null ? UiText.Get("SshConnecting", "Connecting…") :
+            UiText.Get("SshDisconnected", "Disconnected"));
         _connect.Content = _attempted ? UiText.Get("SshReconnect", "Reconnect") : UiText.Get("ActionConnect", "Connect");
         _connect.IsEnabled = CanConfigure;
         _commands.IsEnabled = _files.IsEnabled = _session is not null && _connection is { IsCancellationRequested: false };

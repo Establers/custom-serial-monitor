@@ -40,10 +40,12 @@ public static partial class StartupHook
         // that cold start against the time allowed to present the host key.
         await InvokeAsync(tab, "InitializeTerminalAsync");
         Check(!(bool)Get(toggle, "IsEnabled"), "Terminal ready but unauthenticated");
+        bool Visible(object element) => Get(element, "Visibility").ToString() == "Visible";
         bool WhileConnecting(bool ready) => Field(tab, "_connection") is not null
             ? ready : throw new InvalidOperationException("Loopback SSH stopped: " + Get(tab, "Status"));
         Call(tab, "Connect", Setting("PASSWORD"));
         await Until(() => WhileConnecting((bool)Get(tab, "HasDialog")), "SSH host key prompt");
+        if (current) Check(Visible(Field(tab, "_status")), "Connecting status visible");
         await Task.Delay(500);
         var prompt = Dialog(serial);
         Check(((string)Get(Get(prompt, "Content"), "Text")).Contains(Setting("PIN")), "Loopback fingerprint matches");
@@ -61,10 +63,16 @@ public static partial class StartupHook
             return;
         }
 
+        var status = Field(tab, "_status");
+        var buttonSize = (double)Get(Field(tab, "_connect"), "FontSize");
+        Check((double)Get(Field(tab, "_address"), "FontSize") == buttonSize && (double)Get(status, "FontSize") == buttonSize,
+            "SSH address and status match the reconnect button text size");
+        Check(!Visible(status) && !string.IsNullOrWhiteSpace((string)Get(tab, "Status")),
+            "Connected status retained for the tab without duplicating it in the toolbar");
+
         await Until(() => Field(tab, "_commandPanel") is not null, "Quick commands opened");
         var panel = Field(tab, "_commandPanel");
         object Control(string name) => panel.GetType().GetField(name, Members)?.GetValue(panel) ?? Named(panel, name);
-        bool Visible(object element) => Get(element, "Visibility").ToString() == "Visible";
         // A ScrollViewer becomes Visible before its template attaches the editor.
         // Wait for a real layout pass before interacting with those buttons.
         bool EditorReady() => Visible(Control("Editor")) && Tree(panel).Any(node =>
@@ -167,8 +175,11 @@ public static partial class StartupHook
         Press(toggle);
         await Until(() => Visible(panel) && !Visible(Get(browser, "Panel")), "Commands replace files");
         Check(!(bool)Call(tab, "SendCommand", session, "uptime\rreboot")!, "Multiline command rejected");
+        Call(tab, "ReportError", "Test warning");
+        Check(Visible(status) && (string)Get(status, "Text") == "Test warning", "Warnings visible while connected");
         Press(Field(tab, "_disconnect"));
         await Until(() => Field(tab, "_connection") is null, "Disconnected");
+        Check(Visible(status) && (string)Get(status, "Text") != "Test warning", "Disconnected status visible");
         Check(Field(tab, "_commandPanel") is null && !(bool)Call(tab, "SendCommand", session, "stale")!,
             "Disconnected panel removed and stale send blocked");
     }
