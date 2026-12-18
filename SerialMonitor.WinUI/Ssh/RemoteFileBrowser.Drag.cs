@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using SerialMonitor.Ssh;
 using SerialMonitor.WinUI.Infrastructure;
 using Windows.ApplicationModel.DataTransfer;
@@ -16,6 +17,8 @@ internal sealed partial class RemoteFileBrowser
         MaxWidth = 220, VerticalAlignment = VerticalAlignment.Center
     };
     private CancellationTokenSource? _drag;
+    private FileRow? _previewRow;
+    private ShellDragImage? _preview;
 
     private void EnableDrag()
     {
@@ -39,10 +42,32 @@ internal sealed partial class RemoteFileBrowser
         {
             var item = args.ItemContainer;
             item.DragStarting -= StartDownload;
+            item.PointerEntered -= PreparePreview;
             item.CanDrag = !args.InRecycleQueue && _folder is { } folder &&
                 args.ItemIndex < folder.Entries.Count && folder.Entries[(int)args.ItemIndex].File;
-            if (item.CanDrag) item.DragStarting += StartDownload;
+            if (!item.CanDrag) return;
+            item.PointerEntered += PreparePreview;
+            item.DragStarting += StartDownload;
         };
+    }
+
+    // Rendering a row can take longer than a quick drag. Cache only the last
+    // hovered row, never wait for a bitmap before handing the mouse to OLE.
+    private async void PreparePreview(object sender, PointerRoutedEventArgs args)
+    {
+        if (sender is not ListViewItem { Content: FileRow row } item || Busy || _closed || _drag is not null) return;
+        if (ReferenceEquals(row, _previewRow) && _preview is not null) return;
+        _previewRow = row;
+        _preview = null;
+        try
+        {
+            await Task.Delay(50);
+            if (_closed || _drag is not null || !ReferenceEquals(row, _previewRow) ||
+                !item.IsLoaded || !ReferenceEquals(row, item.Content)) return;
+            var image = await ShellDragImage.CaptureAsync(item);
+            if (ReferenceEquals(row, _previewRow) && ReferenceEquals(row, item.Content)) _preview = image;
+        }
+        catch (Exception ex) { RuntimeDiagnostics.RecordError("SFTP.DragPreview", ex); }
     }
 
     private bool CanUpload(DataPackageView data) => _drag is null && !Busy && !_closed && ShowingCurrentPath &&
@@ -84,10 +109,17 @@ internal sealed partial class RemoteFileBrowser
         try
         {
             _dragHint.Text = $"Esc {UiText.Get("DialogCancel", "Cancel")}    ·    ↓  {entry.Name}";
-            var source = new SftpFileDrag(entry, () => PrepareCopy(entry, folder));
-            var image = await ShellDragImage.CaptureAsync(row);
-            if (!_closed && !Busy && ShowingCurrentPath && ReferenceEquals(folder, _folder))
-                await source.StartAsync(image, drag.Token);
+            var source = new SftpFileDrag(entry, () => PrepareCopyAsync(entry, folder));
+            var image = ReferenceEquals(row.Content, _previewRow) ? _preview : null;
+            var result = await source.StartAsync(image, drag.Token);
+            if (_closed || Busy || !ShowingCurrentPath || !ReferenceEquals(folder, _folder)) return;
+            // Download failures already have a specific error in the footer.
+            if (result == SftpDropResult.HandedOff)
+                Message($"{UiText.Get("SftpDragSent", "File handed off")} · {entry.Name}");
+            else if (result == SftpDropResult.NotCopied)
+                Message(UiText.Get("SftpDragMissed", "Copy not confirmed. Check the folder or use ↓ to download."));
+            else if (result == SftpDropResult.Cancelled)
+                Message(UiText.Get("SftpCancelled", "Cancelled"));
         }
         catch (Exception ex) { Message("SFTP · " + ex.Message); }
         finally
@@ -98,7 +130,7 @@ internal sealed partial class RemoteFileBrowser
     }
 
     // GetData is synchronous. Only the drag STA waits for the verified file.
-    private string PrepareCopy(RemoteEntry entry, RemoteFolder folder)
+    private Task<string> PrepareCopyAsync(RemoteEntry entry, RemoteFolder folder)
     {
         if (_queue.HasThreadAccess) throw new InvalidOperationException("Synchronous file extraction is unavailable.");
         var ready = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -112,7 +144,7 @@ internal sealed partial class RemoteFileBrowser
             catch (Exception ex) { Message("SFTP · " + ex.Message); }
             finally { ready.TrySetCanceled(); }
         })) throw new OperationCanceledException();
-        return ready.Task.GetAwaiter().GetResult();
+        return ready.Task;
     }
 
     private async Task DownloadForDropAsync(RemoteEntry entry, TaskCompletionSource<string> ready, CancellationToken token)
@@ -122,7 +154,7 @@ internal sealed partial class RemoteFileBrowser
         _ = ReleaseAsync(staging);
         token.ThrowIfCancellationRequested();
         ready.TrySetResult(staging.FilePath);
-        Message($"{UiText.Get("SftpDragVerified", "Verified for copying")} · {entry.Name}");
+        Message($"{UiText.Get("SftpDragSending", "Handing off file…")} · {entry.Name}");
     }
 
     private static async Task ReleaseAsync(DragDownload staging)

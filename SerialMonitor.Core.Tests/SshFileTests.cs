@@ -54,6 +54,34 @@ public sealed partial class SshSessionTests
     private static void Ignore(TransferProgress _) { }
 
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task DragCopyVerifiesTinyFileWithoutRescanningOrFollowingRedirectedPaths()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        using var sftp = await ssh.OpenFilesAsync(token);
+        var directory = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "single-list"));
+        await File.WriteAllTextAsync(Path.Combine(directory.FullName, "tiny.txt"), "ready", token);
+        await File.WriteAllTextAsync(Path.Combine(directory.FullName, "alias.txt"), "ready", token);
+        var entries = (await sftp.ListAsync("/single-list", token)).Entries;
+        var stages = new List<TransferStage>();
+        var copy = await DragDownload.PrepareAsync(sftp, entries.Single(e => e.Name == "tiny.txt"),
+            p => stages.Add(p.Stage), token);
+        try
+        {
+            Assert.Equal("ready", await File.ReadAllTextAsync(copy.FilePath, token));
+            Assert.Contains(TransferStage.VerifyingRemote, stages);
+            Assert.Equal(TransferStage.Completed, stages[^1]);
+        }
+        finally { copy.Release(); }
+
+        var alias = entries.Single(e => e.Name == "alias.txt");
+        await Assert.ThrowsAsync<IOException>(() => sftp.DownloadAsync(alias, _root.FullName, SkipFile, Ignore, token));
+        Assert.False(File.Exists(Path.Combine(_root.FullName, alias.Name)));
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task DragCopyVerifiesBeforeHandoffAndRejectsAStaleDisplayedSize()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);

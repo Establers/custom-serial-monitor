@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Renci.SshNet;
+using Renci.SshNet.Common;
 using Renci.SshNet.Sftp;
 
 namespace SerialMonitor.Ssh;
@@ -85,16 +86,39 @@ public sealed class SftpService : IDisposable
         }
     }
 
+    private static string ParentOf(string path)
+    {
+        var slash = path.LastIndexOf('/');
+        if (slash < 0) throw new ArgumentException(nameof(path));
+        var parent = slash == 0 ? "/" : path[..slash];
+        if (Child(parent, path[(slash + 1)..]) != path) throw new ArgumentException(nameof(path));
+        return parent;
+    }
+
     // Use the actual directory entry for delete and rename. A canonical
     // path lookup on the final component can follow a symbolic link.
     private async Task<ISftpFile?> FindAsync(string path, CancellationToken token)
     {
-        var slash = path.LastIndexOf('/');
-        var parent = slash == 0 ? "/" : path[..slash];
-        if (Child(parent, path[(slash + 1)..]) != path) throw new ArgumentException(nameof(path));
+        var parent = ParentOf(path);
         await foreach (var file in EntriesAsync(parent, token).ConfigureAwait(false))
             if (file.FullName == path) return file;
         return null;
+    }
+
+    // Recheck one known file without paging through its directory on each pass.
+    // SSH.NET canonicalizes before LSTAT. Reject both redirects and links
+    // returned by servers that leave the final component unresolved.
+    private async Task<ISftpFile> ReadRegularFileAsync(string path, CancellationToken token)
+    {
+        ParentOf(path);
+        try
+        {
+            var file = await _client.GetAsync(path, token).ConfigureAwait(false);
+            if (file.FullName != path || !file.IsRegularFile)
+                throw new IOException("Remote file changed or is not a regular file.");
+            return file;
+        }
+        catch (SftpPathNotFoundException ex) { throw new FileNotFoundException("Remote file not found.", path, ex); }
     }
 
     public async Task DeleteAsync(RemoteEntry entry, CancellationToken token)
@@ -182,8 +206,7 @@ public sealed class SftpService : IDisposable
         var destination = await DownloadDestination.ConfirmAsync(Path.Combine(directory, entry.Name), overwrite, token, progress)
             .ConfigureAwait(false);
         if (destination is null) return false;
-        var file = await FindAsync(entry.Path, token).ConfigureAwait(false);
-        if (file is not { IsRegularFile: true }) throw new IOException("Source is not a regular file.");
+        var file = await ReadRegularFileAsync(entry.Path, token).ConfigureAwait(false);
         var pending = Path.Combine(directory, $".sm-{Guid.NewGuid():N}.part");
         var owned = false;
         try
@@ -206,8 +229,8 @@ public sealed class SftpService : IDisposable
 
     private async Task CheckMetadataAsync(ISftpFile expected, CancellationToken token)
     {
-        var current = await FindAsync(expected.FullName, token).ConfigureAwait(false);
-        if (current is not { IsRegularFile: true } || current.Length != expected.Length ||
+        var current = await ReadRegularFileAsync(expected.FullName, token).ConfigureAwait(false);
+        if (current.Length != expected.Length ||
             current.LastWriteTimeUtc != expected.LastWriteTimeUtc ||
             current.UserId != expected.UserId || current.GroupId != expected.GroupId ||
             Permissions(current) != Permissions(expected) ||

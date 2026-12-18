@@ -4,6 +4,8 @@ using SerialMonitor.Ssh;
 
 namespace SerialMonitor.WinUI;
 
+internal enum SftpDropResult { Cancelled, NotCopied, DownloadFailed, HandedOff }
+
 // FileGroupDescriptorW is cheap to inspect as often as a drop target likes.
 // Even a target probing FileContents cannot start SFTP while the button is down.
 [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
@@ -14,11 +16,12 @@ internal sealed class SftpFileDrag : IDataObject, IDropSource
     private static readonly FORMATETC Descriptor = Format("FileGroupDescriptorW", TYMED.TYMED_HGLOBAL, -1);
     private static readonly FORMATETC Contents = Format("FileContents", TYMED.TYMED_ISTREAM, 0);
     private readonly RemoteEntry _entry;
-    private readonly Lazy<string> _download;
+    private readonly Lazy<Task<string>> _download;
     private volatile bool _released;
+    private volatile bool _requested, _supplied, _cancelled;
     private CancellationToken _cancel;
 
-    internal SftpFileDrag(RemoteEntry entry, Func<string> download)
+    internal SftpFileDrag(RemoteEntry entry, Func<Task<string>> download)
     {
         if (!entry.File || !SftpService.IsLocalName(entry.Name) || entry.Length < 0)
             throw new ArgumentException("Invalid Windows file name or type.");
@@ -26,15 +29,23 @@ internal sealed class SftpFileDrag : IDataObject, IDropSource
         _download = new(download);
     }
 
-    internal Task StartAsync(ShellDragImage? preview, CancellationToken cancel)
+    internal SftpDropResult Result(bool accepted)
+    {
+        if (_requested && (!_download.IsValueCreated || !_download.Value.IsCompletedSuccessfully))
+            return SftpDropResult.DownloadFailed;
+        if (_cancelled || _cancel.IsCancellationRequested) return SftpDropResult.Cancelled;
+        return accepted && _supplied ? SftpDropResult.HandedOff : SftpDropResult.NotCopied;
+    }
+
+    internal Task<SftpDropResult> StartAsync(ShellDragImage? preview, CancellationToken cancel)
     {
         // WinUI owns its input queue. Run the modal OLE loop and synchronous
         // IDataObject requests on their own STA, including for slow servers.
         _cancel = cancel;
-        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finished = new TaskCompletionSource<SftpDropResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
-            try { Start(preview); finished.TrySetResult(); }
+            try { finished.TrySetResult(Start(preview)); }
             catch (Exception ex) { finished.TrySetException(ex); }
         }) { IsBackground = true, Name = "SFTP drag" };
         thread.SetApartmentState(ApartmentState.STA);
@@ -42,7 +53,7 @@ internal sealed class SftpFileDrag : IDataObject, IDropSource
         return finished.Task;
     }
 
-    private void Start(ShellDragImage? preview)
+    private SftpDropResult Start(ShellDragImage? preview)
     {
         Marshal.ThrowExceptionForHR(OleInitialize(0));
         try
@@ -56,17 +67,23 @@ internal sealed class SftpFileDrag : IDataObject, IDropSource
                 asyncCopy.SetAsyncMode(true);
                 preview?.Attach(data);
                 using var pointer = new ShellDragPointer();
-                if (!pointer.Start(_cancel)) return;
+                if (!pointer.Start(_cancel)) return Result(false);
                 var result = DoDragDrop(data, this, 1 /* COPY */, out var effect);
-                if (result != Drop || effect == 0) _released = false;
                 Marshal.ThrowExceptionForHR(result);
+                if (result != Drop || (effect & 1) == 0)
+                {
+                    _released = false;
+                    return Result(false);
+                }
                 // Some targets return from Drop before requesting the stream.
                 // Keep the STA servicing COM calls until extraction finishes.
                 if (_released && asyncCopy.InOperation())
                 {
                     var deadline = Environment.TickCount64 + 120_000;
                     while (Environment.TickCount64 < deadline && asyncCopy.InOperation() && !_cancel.WaitHandle.WaitOne(100)) { }
+                    if (asyncCopy.InOperation()) return Result(false);
                 }
+                return Result(true);
             }
             finally { Marshal.ReleaseComObject(data); }
         }
@@ -75,7 +92,11 @@ internal sealed class SftpFileDrag : IDataObject, IDropSource
 
     public int QueryContinueDrag(bool escape, uint buttons)
     {
-        if (escape || (buttons & 2) != 0 || _cancel.IsCancellationRequested) return Cancel;
+        if (escape || (buttons & 2) != 0 || _cancel.IsCancellationRequested)
+        {
+            _cancelled = true;
+            return Cancel;
+        }
         if ((buttons & 1) != 0) return 0;
         _released = true;
         return Drop;
@@ -89,7 +110,12 @@ internal sealed class SftpFileDrag : IDataObject, IDropSource
         lindex = index, tymed = type
     };
 
-    public int QueryGetData(ref FORMATETC format)
+    // WinUI's data broker starts extracting on a positive readiness probe,
+    // even while crossing our own window. Explorer can still enumerate the
+    // formats and read the descriptor directly to show the copy cursor.
+    public int QueryGetData(ref FORMATETC format) => _released ? CheckFormat(format) : InvalidFormat;
+
+    private static int CheckFormat(in FORMATETC format)
     {
         if (format.dwAspect != DVASPECT.DVASPECT_CONTENT) return InvalidFormat;
         if (format.cfFormat == Descriptor.cfFormat && format.lindex == -1 && format.tymed.HasFlag(Descriptor.tymed)) return 0;
@@ -99,7 +125,7 @@ internal sealed class SftpFileDrag : IDataObject, IDropSource
 
     public void GetData(ref FORMATETC format, out STGMEDIUM medium)
     {
-        if (QueryGetData(ref format) != 0) throw new COMException(null, InvalidFormat);
+        if (CheckFormat(format) != 0) throw new COMException(null, InvalidFormat);
         if (format.cfFormat == Descriptor.cfFormat)
         {
             medium = new() { tymed = Descriptor.tymed, unionmember = Describe() };
@@ -107,9 +133,13 @@ internal sealed class SftpFileDrag : IDataObject, IDropSource
         }
 
         if (!_released || format.lindex != 0) throw new COMException(null, InvalidFormat);
-        // Multiple requests share verification but each reader needs its own seek position.
-        SHCreateStreamOnFileEx(_download.Value, 0x20 /* READ | SHARE_DENY_WRITE */, 0, false, 0, out var stream);
+        // Publish the shared task before the STA waits. COM can re-enter GetData
+        // while waiting, and each reader needs its own seek position.
+        _requested = true;
+        var path = _download.Value.GetAwaiter().GetResult();
+        SHCreateStreamOnFileEx(path, 0x20 /* READ | SHARE_DENY_WRITE */, 0, false, 0, out var stream);
         medium = new() { tymed = Contents.tymed, unionmember = stream };
+        _supplied = true;
     }
 
     private nint Describe()

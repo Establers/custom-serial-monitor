@@ -22,7 +22,8 @@ public sealed class SftpDragTests
         for (int i = 0; i < 5; i++)
         {
             Assert.Equal(0, drag.QueryContinueDrag(false, 1));
-            Assert.Equal(0, drag.QueryGetData(ref contents));
+            Assert.NotEqual(0, drag.QueryGetData(ref descriptor));
+            Assert.NotEqual(0, drag.QueryGetData(ref contents));
             drag.GetData(ref descriptor, out var medium);
             try
             {
@@ -42,6 +43,7 @@ public sealed class SftpDragTests
         Assert.Equal(0x40101, drag.QueryContinueDrag(true, 0));
         Assert.Throws<COMException>(() => drag.GetData(ref contents, out _));
         Assert.Equal(0, requests);
+        Assert.Equal(SftpDropResult.Cancelled, drag.Result(false));
     }
 
     [Fact]
@@ -52,10 +54,15 @@ public sealed class SftpDragTests
         {
             File.WriteAllBytes(path, [7, 11, 19]);
             var requests = 0;
-            var drag = new SftpFileDrag(FileEntry, () => { requests++; return path; });
+            var drag = new SftpFileDrag(FileEntry, () => { requests++; return Task.FromResult(path); });
             var wrongIndex = Format("FileContents", TYMED.TYMED_ISTREAM, 1);
             var contents = Format("FileContents", TYMED.TYMED_ISTREAM, 0);
             Assert.Equal(0x40100, drag.QueryContinueDrag(false, 0));
+            var descriptor = Format("FileGroupDescriptorW", TYMED.TYMED_HGLOBAL, -1);
+            Assert.Equal(0, drag.QueryGetData(ref descriptor));
+            Assert.Equal(0, drag.QueryGetData(ref contents));
+            Assert.NotEqual(0, drag.QueryGetData(ref wrongIndex));
+            Assert.Equal(SftpDropResult.NotCopied, drag.Result(true));
             Assert.Throws<COMException>(() => drag.GetData(ref wrongIndex, out _));
             Assert.Equal(0, requests);
             for (int i = 0; i < 2; i++)
@@ -76,6 +83,8 @@ public sealed class SftpDragTests
                 finally { ReleaseStgMedium(ref medium); }
             }
             Assert.Equal(1, requests);
+            Assert.Equal(SftpDropResult.NotCopied, drag.Result(false));
+            Assert.Equal(SftpDropResult.HandedOff, drag.Result(true));
         }
         finally { File.Delete(path); }
     }
@@ -84,17 +93,22 @@ public sealed class SftpDragTests
     public void FailedVerificationDoesNotPublishAStreamOrRetryOnRepeatedRequests()
     {
         var attempts = 0;
-        var drag = new SftpFileDrag(FileEntry, () => { attempts++; throw new IOException("Verification failed"); });
+        var drag = new SftpFileDrag(FileEntry, () =>
+        {
+            attempts++;
+            return Task.FromException<string>(new IOException("Verification failed"));
+        });
         var contents = Format("FileContents", TYMED.TYMED_ISTREAM, 0);
         Assert.Equal(0x40100, drag.QueryContinueDrag(false, 0));
         Assert.Throws<IOException>(() => drag.GetData(ref contents, out _));
         Assert.Throws<IOException>(() => drag.GetData(ref contents, out _));
         Assert.Equal(1, attempts);
+        Assert.Equal(SftpDropResult.DownloadFailed, drag.Result(false));
     }
 
     [Fact]
     public void InvalidNameCannotBeOfferedToTheShell() =>
-        Assert.Throws<ArgumentException>(() => new SftpFileDrag(FileEntry with { Name = "../bad" }, () => ""));
+        Assert.Throws<ArgumentException>(() => new SftpFileDrag(FileEntry with { Name = "../bad" }, () => Task.FromResult("")));
 
     private static FORMATETC Format(string name, TYMED type, int index) => new()
     {

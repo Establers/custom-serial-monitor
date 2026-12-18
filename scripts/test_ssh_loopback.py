@@ -26,6 +26,25 @@ async def main(project, serial_rounds, native_commands, app):
         if native_commands:
             (files / 'device.json').write_bytes(b'{}')
 
+        class Files(asyncssh.SFTPServer):
+            # Model a directory which can only be listed once. Individual
+            # file metadata and reads remain available for verification.
+            listed = False
+
+            async def scandir(self, path):
+                if path == b'/single-list':
+                    if self.listed:
+                        raise asyncssh.SFTPPermissionDenied('Unexpected directory rescan')
+                    self.listed = True
+                async for entry in super().scandir(path):
+                    yield entry
+
+            def realpath(self, path):
+                # Model a final component replaced with a link, also on Windows.
+                if path == b'/single-list/alias.txt':
+                    return b'/single-list/tiny.txt'
+                return super().realpath(path)
+
         class Server(asyncssh.SSHServer):
             def password_auth_supported(self):
                 return True
@@ -79,7 +98,7 @@ async def main(project, serial_rounds, native_commands, app):
         async with await asyncssh.create_server(
             Server, '127.0.0.1', 0, server_host_keys=[host_key],
             encoding=None, line_editor=False, process_factory=echo,
-            sftp_factory=lambda channel: asyncssh.SFTPServer(channel, chroot=str(files))
+            sftp_factory=lambda channel: Files(channel, chroot=str(files))
         ) as listener, await asyncssh.create_server(
             SlowServer, '127.0.0.1', 0, server_host_keys=[host_key]
         ) as slow:

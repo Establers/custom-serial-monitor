@@ -2283,7 +2283,9 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpUploaded" xml:space="preserve"><value>Upload complete</value></data>
   <data name="SftpDownloaded" xml:space="preserve"><value>Download complete</value></data>
   <data name="SftpDragHint" xml:space="preserve"><value>Drag to Explorer or the desktop.</value></data>
-  <data name="SftpDragVerified" xml:space="preserve"><value>Verified for copying</value></data>
+  <data name="SftpDragSending" xml:space="preserve"><value>Handing off file…</value></data>
+  <data name="SftpDragSent" xml:space="preserve"><value>File handed off</value></data>
+  <data name="SftpDragMissed" xml:space="preserve"><value>Copy not confirmed. Check the folder or use ↓ to download.</value></data>
   <data name="SftpCancelled" xml:space="preserve"><value>Cancelled</value></data>
   <data name="SftpOverwritePrompt" xml:space="preserve"><value>Replace the existing file?</value></data>
   <data name="SftpOverwrite" xml:space="preserve"><value>Replace</value></data>
