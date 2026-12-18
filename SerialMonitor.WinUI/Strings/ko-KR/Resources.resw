@@ -2260,6 +2260,7 @@
   <data name="TabRename" xml:space="preserve"><value>탭 이름 변경</value></data>
   <data name="SshReady" xml:space="preserve"><value>연결을 누르면 SSH 콘솔이 열립니다.</value></data>
   <data name="SftpFiles" xml:space="preserve"><value>파일</value></data>
+  <data name="SftpMove" xml:space="preserve"><value>이동</value></data>
   <data name="SftpUpload" xml:space="preserve"><value>업로드</value></data>
   <data name="SftpUploadFiles" xml:space="preserve"><value>파일 업로드</value></data>
   <data name="SftpDownload" xml:space="preserve"><value>다운로드</value></data>

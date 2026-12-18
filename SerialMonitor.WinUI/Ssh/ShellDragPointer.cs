@@ -11,8 +11,8 @@ internal sealed class ShellDragPointer : IDisposable
     private const int MouseMove = 0x200, LeftButtonUp = 0x202;
     private readonly uint _thread = GetCurrentThreadId();
     private readonly bool _swapped = GetSystemMetrics(23 /* SM_SWAPBUTTON */) != 0;
-    private bool PrimaryDown => MouseButtonState(_swapped ? 2 : 1) < 0;
-    private bool SecondaryDown => MouseButtonState(_swapped ? 1 : 2) < 0;
+    private bool PrimaryDown => KeyState(_swapped ? 2 : 1) < 0;
+    private bool SecondaryDown => KeyState(_swapped ? 1 : 2) < 0;
     private readonly object _gate = new();
     private Timer? _timer;
     private Point _position;
@@ -30,7 +30,9 @@ internal sealed class ShellDragPointer : IDisposable
         lock (_gate)
         {
             if (_timer is null) return;
-            if (cancel.IsCancellationRequested || !GetCursorPos(out var point) || SecondaryDown)
+            // The focused XAML element may be outside the file panel. OLE is
+            // running on another thread and does not receive its Escape key.
+            if (cancel.IsCancellationRequested || !GetCursorPos(out var point) || SecondaryDown || KeyState(0x1b) < 0)
             {
                 Send(MouseMove, 2); // Cancel instead of dropping at a stale location.
                 Dispose();
@@ -59,7 +61,7 @@ internal sealed class ShellDragPointer : IDisposable
 
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
-    [DllImport("user32.dll", EntryPoint = "GetAsyncKeyState")] private static extern short MouseButtonState(int button);
+    [DllImport("user32.dll", EntryPoint = "GetAsyncKeyState")] private static extern short KeyState(int button);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
     [DllImport("user32.dll")] private static extern bool PostThreadMessage(uint id, int message, nint buttons, nint position);
 }

@@ -4,6 +4,7 @@ param(
     [switch]$LifecycleChecks,
     [switch]$ProfileChecks,
     [switch]$SftpProgress,
+    [switch]$SftpExplorer,
     [ValidateSet("Before", "After")][string]$SshSetup,
     [ValidateSet("Before", "After")][string]$SshCommands,
     [ValidateRange(0, 86400)][int]$SoakSeconds = 0,
@@ -43,8 +44,16 @@ $start.Environment['SERIAL_TABS_PROFILE_CHECKS'] = [int]$ProfileChecks.IsPresent
 $start.Environment['SERIAL_TABS_SOAK_SECONDS'] = $SoakSeconds
 $start.Environment['SERIAL_TABS_SOAK_RATE'] = $RateMultiplier
 $start.Environment['SERIAL_MONITOR_LAYOUT_PATH'] = Join-Path $directory 'inspector-layout.json'
-$process = [Diagnostics.Process]::Start($start)
+$process = $null
+$explorer = $null
 try {
+    if ($SftpExplorer) {
+        if ($SshCommands -ne 'After') { throw 'Use scripts/test_ssh_loopback.py --native-commands After --explorer.' }
+        . (Join-Path $hook 'ExplorerWindow.ps1')
+        $explorer = Open-ExplorerFixture $env:SM_TEST_SSH_ROOT
+        $start.Environment['SERIAL_TABS_EXPLORER'] = Get-ExplorerTargets $explorer
+    }
+    $process = [Diagnostics.Process]::Start($start)
     $timeout = if ($SoakSeconds) { ($SoakSeconds + 240) * 1000 } else { 90000 }
     if (!$process.WaitForExit($timeout)) { throw "Native tab test timed out: $result" }
     if (!(Test-Path -LiteralPath $result)) { throw "Missing report (exit $($process.ExitCode)): $result" }
@@ -59,13 +68,18 @@ try {
     if ($SshSetup -and !(Test-Path -LiteralPath (Join-Path $directory 'ssh-setup.png'))) {
         throw "Missing SSH setup screenshot: $directory"
     }
-    if ($SshCommands -and !(Test-Path -LiteralPath (Join-Path $directory 'ssh-commands.png'))) {
+    if ($SshCommands -and !$SftpExplorer -and !(Test-Path -LiteralPath (Join-Path $directory 'ssh-commands.png'))) {
         throw "Missing SSH command screenshot: $directory"
     }
     $minimum = if ($SshSetup -or $SftpProgress -or $SshCommands) { 5 } elseif ($SoakSeconds) { 23 } elseif ($ProfileChecks) { 20 } else { 141 }
     if ($process.ExitCode -ne 0 -or $report.checks.Count -lt $minimum) { throw "Incomplete checks: $result" }
     Write-Output "PASS: $($report.checks.Count) native tab checks. Report: $result"
 } finally {
-    if (!$process.HasExited) { Stop-Process -InputObject $process -Force }
-    $process.Dispose()
+    if ($process) {
+        if (!$process.HasExited) { Stop-Process -InputObject $process -Force }
+        $process.Dispose()
+    }
+    if ($explorer -and $explorer.Document.Folder.Self.Path -eq (Join-Path $env:SM_TEST_SSH_ROOT 'Explorer-test')) {
+        $explorer.Quit()
+    }
 }

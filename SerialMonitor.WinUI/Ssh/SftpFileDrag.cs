@@ -5,7 +5,7 @@ using SerialMonitor.WinUI.Infrastructure;
 
 namespace SerialMonitor.WinUI;
 
-internal enum SftpDropResult { Cancelled, NotCopied, DownloadFailed, HandedOff }
+internal enum SftpDropResult { Cancelled, NotCopied, DownloadFailed, HandedOff, MoveRequested }
 
 // FileGroupDescriptorW is cheap to inspect as often as a drop target likes.
 // Even a target probing FileContents cannot start SFTP while the button is down.
@@ -45,11 +45,25 @@ internal sealed class SftpFileDrag : IDataObject, IDropSource, IAsyncDisposable
         _download = new(download);
     }
 
+    // The WinUI target and the shell STA must agree on exactly one consumer.
+    // A remote drop claims the gesture without ever creating a local copy.
+    private volatile bool _move;
+    internal bool TryAcceptMove()
+    {
+        lock (_gate)
+        {
+            if (!_released || _cancelled || _requested || _move || _cancel.IsCancellationRequested) return false;
+            _move = true;
+            return true;
+        }
+    }
+
     internal SftpDropResult Result(bool accepted)
     {
         if (_requested && (!_download.IsValueCreated || !_download.Value.IsCompletedSuccessfully))
             return SftpDropResult.DownloadFailed;
         if (_cancelled || _cancel.IsCancellationRequested) return SftpDropResult.Cancelled;
+        if (accepted && _move) return SftpDropResult.MoveRequested;
         return accepted && _supplied ? SftpDropResult.HandedOff : SftpDropResult.NotCopied;
     }
 
@@ -178,7 +192,7 @@ internal sealed class SftpFileDrag : IDataObject, IDropSource, IAsyncDisposable
         Task<DragDownload> pending;
         lock (_gate)
         {
-            if (!_released || _cancel.IsCancellationRequested || (_batch is null && format.lindex != 0)) throw new COMException(null, InvalidFormat);
+            if (!_released || _move || _cancel.IsCancellationRequested || (_batch is null && format.lindex != 0)) throw new COMException(null, InvalidFormat);
             _requested = true;
             pending = _download.Value;
         }

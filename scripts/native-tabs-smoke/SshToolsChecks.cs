@@ -138,6 +138,23 @@ public static partial class StartupHook
         Select(4, 3);
         Select(8, 1);
         object Row(int index) => Call(files, "ContainerFromIndex", index)!;
+        string? DropOn(object element, HashSet<string>? moving = null)
+        {
+            var y = (double)Get(element, "ActualHeight") - 10;
+            var point = Call(Call(element, "TransformToVisual", (object?)null)!, "TransformPoint", new Point(12, y));
+            return (string?)Call(browser, "DestinationAt", point, moving, null);
+        }
+        var moving = new HashSet<string> { "/device/config", "/device/boot.log" };
+        Check(DropOn(folder) == "/device/config" && DropOn(Row(4)) == "/device" &&
+            DropOn(files) == "/device", "Explorer uploads target the hovered directory or current folder");
+        Check(DropOn(folder, moving) is null && DropOn(Row(4), moving) is null &&
+            DropOn(files, moving) is null, "Moves reject self, file rows and empty space");
+        Check(DropOn(Row(2), moving) == "/device/logs" && DropOn(parent, moving) == "/",
+            "Moves target the hovered folder or the parent arrow");
+        Call(browser, "Highlight", Row(2));
+        await CaptureElementAsync(panel, "sftp-drop-target.png");
+        Call(browser, "Highlight", (object?)null);
+        Check((double)Get(Named(Row(2), "DropTint"), "Opacity") == 0, "Drop highlight cleared");
         var source = Row(5);
         Call(browser, "EntryAt", source);
         Check(((Array)Call(browser, "Selection")!).Length == 4, "Dragging a selected row keeps the range and separate file");
@@ -158,6 +175,9 @@ public static partial class StartupHook
         Check(Call(browser, "DragPreview", source, 4) is null, "Batch drag has no selection count preview");
         Set(panel, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Light"));
         await CaptureElementAsync(panel, "sftp-selection-light.png");
+        Call(browser, "Highlight", Row(2));
+        await CaptureElementAsync(panel, "sftp-drop-target-light.png");
+        Call(browser, "Highlight", (object?)null);
         Set(files, "SelectedIndex", -1);
         await CaptureElementAsync(panel, "sftp-light.png");
         Check(NoFileCount(), "Clearing selection keeps the footer collapsed");

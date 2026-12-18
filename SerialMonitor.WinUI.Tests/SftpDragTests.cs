@@ -44,6 +44,21 @@ public sealed class SftpDragTests
         Assert.Throws<COMException>(() => drag.GetData(ref contents, out _));
         Assert.Equal(0, requests);
         Assert.Equal(SftpDropResult.Cancelled, drag.Result(false));
+        Assert.False(drag.TryAcceptMove());
+    }
+
+    [Fact]
+    public void RemoteMoveRequiresReleaseAndAcceptanceAndExcludesShellExtraction()
+    {
+        var drag = new SftpFileDrag(FileEntry, () => throw new InvalidOperationException());
+        Assert.False(drag.TryAcceptMove());
+        Assert.Equal(0x40100, drag.QueryContinueDrag(false, 0));
+        Assert.True(drag.TryAcceptMove());
+        Assert.False(drag.TryAcceptMove());
+        var contents = Format("FileContents", TYMED.TYMED_ISTREAM, 0);
+        Assert.Throws<COMException>(() => drag.GetData(ref contents, out _));
+        Assert.Equal(SftpDropResult.NotCopied, drag.Result(false));
+        Assert.Equal(SftpDropResult.MoveRequested, drag.Result(true));
     }
 
     [Fact]
@@ -96,6 +111,7 @@ public sealed class SftpDragTests
             Assert.Equal(1, requests);
             Assert.Equal(SftpDropResult.NotCopied, drag.Result(false));
             Assert.Equal(SftpDropResult.HandedOff, drag.Result(true));
+            Assert.False(drag.TryAcceptMove());
             await drag.DisposeAsync();
             Assert.False(Directory.Exists(copy.Folder));
             Assert.Throws<COMException>(() => drag.GetData(ref contents, out _));

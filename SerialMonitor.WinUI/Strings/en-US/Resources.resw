@@ -2261,6 +2261,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="TabRename" xml:space="preserve"><value>Rename tab</value></data>
   <data name="SshReady" xml:space="preserve"><value>Select Connect to open the SSH console.</value></data>
   <data name="SftpFiles" xml:space="preserve"><value>Files</value></data>
+  <data name="SftpMove" xml:space="preserve"><value>Move</value></data>
   <data name="SftpUpload" xml:space="preserve"><value>Upload</value></data>
   <data name="SftpUploadFiles" xml:space="preserve"><value>Upload files</value></data>
   <data name="SftpDownload" xml:space="preserve"><value>Download</value></data>

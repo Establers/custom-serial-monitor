@@ -178,10 +178,12 @@ internal sealed partial class RemoteFileBrowser
         _folder = folder;
         _path.Text = folder.Path;
         var label = UiText.Get("SftpParent", "Parent folder");
-        var parent = folder.Path[..Math.Max(1, folder.Path.LastIndexOf('/'))];
+        var parent = ParentPath(folder.Path);
         LabelIcon(_parent, folder.Path == "/" ? label : $"{label} · {parent}");
         ApplySort();
     }
+
+    private static string ParentPath(string path) => path[..Math.Max(1, path.LastIndexOf('/'))];
 
     private sealed record FileRow(RemoteEntry Entry)
     {

@@ -96,8 +96,20 @@
                                     </VisualState.Setters>
                                 </VisualState>
                             </VisualStateGroup>
+                            <VisualStateGroup x:Name="DropStates">
+                                <VisualState x:Name="NoDropTarget" />
+                                <VisualState x:Name="DropTarget">
+                                    <VisualState.Setters>
+                                        <Setter Target="DropTint.Opacity" Value="1" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
                         <Border x:Name="SelectionTint" Opacity="0.12" IsHitTestVisible="False" />
+                        <Border x:Name="DropTint" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
+                                BorderThickness="1" CornerRadius="3" Opacity="0" IsHitTestVisible="False">
+                            <Border Background="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0.10" />
+                        </Border>
                         <ContentPresenter x:Name="Label" Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}"
                                           Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}"

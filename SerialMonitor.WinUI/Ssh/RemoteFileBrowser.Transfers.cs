@@ -62,9 +62,10 @@ internal sealed partial class RemoteFileBrowser
         };
     }
 
-    private Task UploadAsync(IReadOnlyList<string> paths) => RunAsync(async token =>
+    private Task UploadAsync(IReadOnlyList<string> paths) => UploadToAsync(paths, _folder!.Path);
+
+    private Task UploadToAsync(IReadOnlyList<string> paths, string directory) => RunAsync(async token =>
     {
-        var directory = _folder!.Path;
         var progress = BatchProgress(true, token);
         TransferResult result = default;
         try

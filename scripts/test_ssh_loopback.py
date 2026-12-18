@@ -9,7 +9,7 @@ import tempfile
 import asyncssh
 
 
-async def main(project, serial_rounds, native_commands, app):
+async def main(project, serial_rounds, native_commands, app, explorer):
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         password = secrets.token_hex()
@@ -146,6 +146,8 @@ async def main(project, serial_rounds, native_commands, app):
             if native_commands:
                 command = ['pwsh', '-NoProfile', '-File', 'scripts/test_tabs_native.ps1',
                            '-AppPath', app, '-SshCommands', native_commands]
+                if explorer:
+                    command.append('-SftpExplorer')
             else:
                 command = ['dotnet', 'test', project, '-c', 'Release', '--filter', 'FullyQualifiedName~.Ssh']
             test = await asyncio.create_subprocess_exec(*command, env=env,
@@ -160,10 +162,14 @@ if __name__ == '__main__':
     parser.add_argument('--app', type=Path, help='Built SerialMonitor.WinUI.exe for --native-commands.')
     parser.add_argument('--serial-rounds', type=int, default=1,
                         help='Repeat the WinUI mixed transfer test on one serial connection (1-100).')
+    parser.add_argument('--explorer', action='store_true',
+                        help='Drive the real mouse and File Explorer on an idle desktop with --native-commands After.')
     args = parser.parse_args()
+    if args.explorer and args.native_commands != 'After':
+        parser.error('--explorer requires --native-commands After')
     if not 1 <= args.serial_rounds <= 100:
         parser.error('--serial-rounds must be between 1 and 100')
     if bool(args.native_commands) != bool(args.app):
         parser.error('Provide --native-commands and --app together')
     raise SystemExit(asyncio.run(main(args.project, args.serial_rounds, args.native_commands,
-                                      args.app.resolve() if args.app else None)))
+                                      args.app.resolve() if args.app else None, args.explorer)))

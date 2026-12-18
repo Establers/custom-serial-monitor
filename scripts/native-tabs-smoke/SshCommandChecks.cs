@@ -51,6 +51,11 @@ public static partial class StartupHook
         Check(((string)Get(Get(prompt, "Content"), "Text")).Contains(Setting("PIN")), "Loopback fingerprint matches");
         Confirm(prompt);
         await Until(() => WhileConnecting((bool)Get(toggle, "IsEnabled")), "Authenticated shell ready");
+        if (current && Environment.GetEnvironmentVariable("SERIAL_TABS_EXPLORER") is { Length: > 0 } explorer)
+        {
+            await CheckExplorerAsync(tab, Setting("ROOT"), explorer);
+            return;
+        }
         Press(toggle);
         if (!current)
         {
