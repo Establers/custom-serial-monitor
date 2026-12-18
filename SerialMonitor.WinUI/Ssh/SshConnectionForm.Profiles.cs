@@ -1,5 +1,4 @@
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using SerialMonitor.Ssh;
 using SerialMonitor.WinUI.Infrastructure;
@@ -10,8 +9,8 @@ namespace SerialMonitor.WinUI;
 internal sealed partial class SshConnectionForm
 {
     private readonly Button _favorite = Button("", "SshFavoriteToggle");
-    private readonly FontIcon _star = new() { FontSize = 12 };
-    private readonly TextBlock _favoriteText = new() { FontSize = 12 };
+    private readonly FontIcon _star = new() { FontSize = 13 };
+    private readonly FontIcon _updateMark = new() { Glyph = "\uE72C", FontSize = 10 };
     private IReadOnlyList<SshProfile> _saved = [];
     private IReadOnlyList<RecentConnection> _recent = [];
     private bool _saving;
@@ -24,15 +23,14 @@ internal sealed partial class SshConnectionForm
     {
         void Add(string name, string label, string glyph, bool recent)
         {
-            var button = Button(label, name);
-            AutomationProperties.SetName(button, label);
+            var button = Button("", name);
+            LabelIcon(button, label);
             button.Content = new StackPanel
             {
                 Orientation = Orientation.Horizontal, Spacing = 5,
                 Children =
                 {
                     new FontIcon { Glyph = glyph, FontSize = 12 },
-                    new TextBlock { Text = label, FontSize = 12 },
                     new FontIcon { Glyph = "\uE70D", FontSize = 9 }
                 }
             };
@@ -45,7 +43,7 @@ internal sealed partial class SshConnectionForm
         Add("SshFavorites", UiText.Get("SshFavorites", "Favorites"), "\uE734", false);
         _favorite.Content = new StackPanel
         {
-            Orientation = Orientation.Horizontal, Spacing = 5, Children = { _star, _favoriteText }
+            Orientation = Orientation.Horizontal, Spacing = 3, Children = { _star, _updateMark }
         };
         _favorite.Click += async (_, _) =>
         {
@@ -103,10 +101,11 @@ internal sealed partial class SshConnectionForm
         var exists = _saved.Contains(profile);
         var update = !exists && _saved.Any(p => p.Address == profile.Address && p.Name == profile.Name);
         _star.Glyph = exists ? "\uE735" : "\uE734";
-        _favoriteText.Text = exists ? UiText.Get("SshUnfavorite", "Remove favorite") :
+        _updateMark.Visibility = update ? Visibility.Visible : Visibility.Collapsed;
+        var label = exists ? UiText.Get("SshUnfavorite", "Remove favorite") :
             update ? UiText.Get("SshUpdateFavorite", "Update favorite") :
             UiText.Get("SshAddFavorite", "Add favorite");
-        AutomationProperties.SetName(_favorite, _favoriteText.Text);
+        LabelIcon(_favorite, label);
         _favorite.IsEnabled = !_saving && profile.IsValid();
     }
 

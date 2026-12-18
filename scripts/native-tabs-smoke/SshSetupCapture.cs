@@ -34,10 +34,31 @@ public static partial class StartupHook
         await Until(() => (bool)Get(dialog, "IsPrimaryButtonEnabled"), "Sample login ready");
         Set(secret, "Password", "demo!");
         await CaptureElementAsync(surface, "ssh-setup.png");
+        if (current)
+        {
+            var getName = Xaml("Automation.AutomationProperties").GetMethod("GetName")!;
+            foreach (var id in new[] { "SshRecent", "SshFavorites", "SshFavoriteToggle" })
+            {
+                var button = Named(dialog, id);
+                Check(getName.Invoke(null, [button]) is string { Length: > 0 } &&
+                    !Tree(button).Any(node => node.GetType().Name == "TextBlock" && (string)Get(node, "Text") is { Length: > 0 } text &&
+                        text.Any(char.IsLetter)), id + " keeps its accessible label without inline text");
+            }
+        }
+        var favorite = current ? Named(dialog, "SshFavoriteToggle") : null;
+        bool HasIcon(string glyph) => Tree(favorite!).Any(node => node.GetType().Name == "FontIcon" && Get(node, "Visibility").ToString() == "Visible" &&
+            (string)Get(node, "Glyph") == glyph);
+        if (current)
+        {
+            Check(HasIcon("\uE734") && !HasIcon("\uE72C"), "Empty star adds a new favorite");
+            Press(favorite!);
+            await Until(() => HasIcon("\uE735"), "Filled star identifies a saved favorite");
+        }
         Set(method, "SelectedIndex", 1);
         await Until(() => !(bool)Get(dialog, "IsPrimaryButtonEnabled"), "Private key path required");
         Set(Named(dialog, "SshKeyPath"), "Text", @"C:\Users\dev\.ssh\id_ed25519");
         await Until(() => (bool)Get(dialog, "IsPrimaryButtonEnabled"), "Sample private key path ready");
+        if (current) Check(HasIcon("\uE734") && HasIcon("\uE72C"), "Refresh mark identifies favorite update");
         await CaptureElementAsync(surface, "ssh-key.png");
         if (!current) return;
 

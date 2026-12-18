@@ -102,6 +102,8 @@ public static partial class StartupHook
         await Until(() => Lines().Length == 5 && !(bool)Get(tab, "HasDialog"), "Five commands, no modal dialog");
         CheckIcon(Control("AddCommand"), "\uE710");
         await CaptureElementAsync(panel, "ssh-commands.png");
+        CheckIcon(RowButton("EditCommand", "uptime")!, "\uE70F");
+        CheckIcon(RowButton("RunCommand", "uptime")!, "\uE768");
         Press(RowButton("EditCommand", "uptime")!);
         await Until(EditorReady, "Separate editor");
         CheckIcon(Control("DeleteCommand"), "\uE74D");
@@ -182,12 +184,17 @@ public static partial class StartupHook
         Check((double)Get(FileRow(0)!, "MinHeight") == 22 && (double)Get(FileRow(1)!, "MinHeight") == 22,
             "Folders and files share the compact row height");
         await CaptureSshToolsAsync(tab, browser, serial);
-        Set(files, "SelectedIndex", 0);
-        Check((bool)Get(Field(browser, "_download"), "IsEnabled"), "Folder can be downloaded");
-        Set(files, "SelectedIndex", 1);
-        Check((bool)Get(Field(browser, "_download"), "IsEnabled"), "File can be downloaded");
-        CheckIcon(Field(browser, "_upload"), "\uE74A");
-        CheckIcon(Field(browser, "_download"), "\uE74B");
+        for (int i = 0; i < 2; i++)
+        {
+            Set(files, "SelectedIndex", i);
+            var selected = (Array)Call(browser, "Selection")!;
+            var menu = Call(browser, "CreateMenu", selected.GetValue(0))!;
+            Check(HasAction(menu, "SftpDownload") && HasAction(menu, "SftpRename"),
+                "Single file or folder exposes download and rename");
+        }
+        CheckIcon(Field(browser, "_up"), "\uE74A");
+        CheckIcon(Field(browser, "_back"), "\uE72B");
+        CheckIcon(Field(browser, "_refresh"), "\uE72C");
         var footer = Get(browser, "Footer");
         var terminal = Get(Field(tab, "_terminal"), "View");
         var height = (double)Get(terminal, "ActualHeight");

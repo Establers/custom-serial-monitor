@@ -14,12 +14,19 @@ internal sealed partial class RemoteFileBrowser
         return picker;
     }
 
-    private Task PickUploadFolderAsync() => FileActionAsync(async () =>
+    private async Task PickUploadFilesAsync()
+    {
+        var folder = _folder;
+        var items = await SshUi.OpenPicker(_host).PickMultipleFilesAsync();
+        if (items is { Count: > 0 } && Current(folder)) await UploadAsync(items.Select(item => item.Path).ToArray());
+    }
+
+    private async Task PickUploadFolderAsync()
     {
         var folder = _folder;
         if (await Picker().PickSingleFolderAsync() is { } local && Current(folder))
             await UploadAsync(new[] { local.Path });
-    });
+    }
 
     private async Task PickDownloadAsync(RemoteEntry[] entries)
     {

@@ -13,7 +13,7 @@ internal sealed partial class RemoteFileBrowser
     private readonly TextBlock _dragHint = new()
     {
         FontSize = 12, Opacity = .8, TextTrimming = TextTrimming.CharacterEllipsis,
-        MaxWidth = 162, VerticalAlignment = VerticalAlignment.Center
+        VerticalAlignment = VerticalAlignment.Center
     };
     private CancellationTokenSource? _drag;
     private FileRow? _previewRow;
@@ -117,7 +117,7 @@ internal sealed partial class RemoteFileBrowser
             if (result == SftpDropResult.HandedOff)
                 Message($"{UiText.Get("SftpDragSent", "File handed off")} · {label}");
             else if (result == SftpDropResult.NotCopied)
-                Message(UiText.Get("SftpDragMissed", "Copy not confirmed. Check the folder or use ↓ to download."));
+                Message(UiText.Get("SftpDragMissed", "Copy not confirmed. Check the destination or right-click and choose Download."));
             else if (result == SftpDropResult.Cancelled)
                 Message(UiText.Get("SftpCancelled", "Cancelled"));
         }

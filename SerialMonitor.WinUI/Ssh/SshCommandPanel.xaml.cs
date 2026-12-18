@@ -27,9 +27,9 @@ public sealed partial class SshCommandPanel : UserControl
         Heading.Text = UiText.Get("SshCommands", "Quick commands");
         Address.Text = session.Profile.DisplayAddress();
         AppToolTipService.SetToolTip(Address, Address.Text);
-        LabelIcon(AddCommand, _addTitle);
-        LabelIcon(HideCommands, UiText.Get("SshCommandHide", "Hide quick commands"));
-        LabelIcon(DeleteCommand, UiText.Get("SshCommandDelete", "Delete command"));
+        SshUi.LabelIcon(AddCommand, _addTitle);
+        SshUi.LabelIcon(HideCommands, UiText.Get("SshCommandHide", "Hide quick commands"));
+        SshUi.LabelIcon(DeleteCommand, UiText.Get("SshCommandDelete", "Delete command"));
         Search.PlaceholderText = UiText.Get("SshCommandSearch", "Search by name or command");
         AutomationProperties.SetName(Search, Search.PlaceholderText);
         AutomationProperties.SetName(Commands, UiText.Get("SshSavedCommands", "Saved commands"));
@@ -44,10 +44,13 @@ public sealed partial class SshCommandPanel : UserControl
         CommandText.TextChanged += (_, _) => UpdateDraft();
     }
 
-    private static void LabelIcon(Button button, string label)
+    private void CommandActionChanged(FrameworkElement sender, DataContextChangedEventArgs args)
     {
-        AutomationProperties.SetName(button, label);
-        AppToolTipService.SetToolTip(button, label);
+        if (sender is not Button button || args.NewValue is not SshCommand command) return;
+        var label = button.Name == "RunCommand"
+            ? $"{UiText.Get("SshCommandRun", "Run")} · {command.Text}"
+            : $"{UiText.Get("SshCommandEdit", "Edit")} · {command.Name}";
+        SshUi.LabelIcon(button, label);
     }
 
     internal async Task OpenAsync()

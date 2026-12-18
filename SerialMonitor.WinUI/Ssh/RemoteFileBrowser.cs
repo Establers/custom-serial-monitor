@@ -18,9 +18,9 @@ internal sealed partial class RemoteFileBrowser
     private readonly SshTab _tab;
     private readonly DispatcherQueue _queue;
     private readonly SshSession _session;
-    private readonly Button _back = Button("←");
-    private readonly Button _up = Button("↑");
-    private readonly Button _refresh = Button("↻");
+    private readonly Button _back = IconButton("SftpBack", "Previous location", "\uE72B");
+    private readonly Button _up = IconButton("SftpParent", "Parent folder", "\uE74A");
+    private readonly Button _refresh = IconButton("SftpRefresh", "Refresh", "\uE72C");
     private readonly TextBox _path = Input("RemotePath", max: 4096);
     private readonly ListView _list = new()
     {
@@ -31,12 +31,11 @@ internal sealed partial class RemoteFileBrowser
         ItemContainerStyle = Style("CompactFileListItemStyle"),
         ItemTemplate = (DataTemplate)Application.Current.Resources["CompactFileListItemTemplate"]
     };
-    private readonly Button _upload = TransferButton("SftpUpload", "Upload", "\uE74A");
-    private readonly Button _download = TransferButton("SftpDownload", "Download", "\uE74B");
     private readonly Button _cancelBrowse = Button(UiText.Get("DialogCancel", "Cancel"), "SftpCancelBrowse");
     private readonly TextBlock _empty = new()
     {
-        Text = UiText.Get("SftpEmpty", "Empty directory"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center
+        Text = UiText.Get("SftpEmpty", "Empty directory"), FontSize = 12, Opacity = .8,
+        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false
     };
     private readonly Button _cancel = Button(UiText.Get("DialogCancel", "Cancel"), "SftpCancel");
     private readonly TextBlock _message = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
@@ -58,47 +57,33 @@ internal sealed partial class RemoteFileBrowser
     internal RemoteFileBrowser(SerialTabWindow host, SshTab tab, SshSession session)
     {
         (_host, _tab, _session, _queue) = (host, tab, session, tab.DispatcherQueue);
-        _folderUpload.Content = new StackPanel
-        {
-            Orientation = Orientation.Horizontal, Spacing = 2,
-            Children =
-            {
-                new FontIcon { Glyph = "\uE8B7", FontSize = 13 },
-                new FontIcon { Glyph = "\uE74A", FontSize = 11 }
-            }
-        };
-        var close = Button("×");
-        AppToolTipService.SetToolTip(close, UiText.Get("SftpHide", "Hide files"));
-        AppToolTipService.SetToolTip(_back, UiText.Get("SftpBack", "Back"));
-        AppToolTipService.SetToolTip(_up, UiText.Get("SftpParent", "Parent directory"));
-        AppToolTipService.SetToolTip(_refresh, UiText.Get("SftpRefresh", "Reload directory"));
-        AutomationProperties.SetName(Panel, UiText.Get("SftpTitle", "Remote files"));
+        var close = IconButton("SftpHide", "Hide files", "\uE711");
+        var title = UiText.Get("SftpTitle", "Remote files");
+        AutomationProperties.SetName(Panel, title);
+        AutomationProperties.SetName(_list, title);
+        AutomationProperties.SetName(_path, UiText.Get("SftpPath", "Remote path"));
         var navigation = WithActions(_path, _refresh, close);
-        var previous = new StackPanel { Orientation = Orientation.Horizontal, Children = { _back, _up } };
+        var previous = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, Children = { _back, _up } };
         var row = WithActions(previous, navigation);
         row.ColumnDefinitions[0].Width = GridLength.Auto;
         row.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
-        var grid = new Grid { RowSpacing = 4, Padding = new Thickness(4) };
-        void Add(FrameworkElement element, bool fill = false)
-        {
-            Grid.SetRow(element, grid.RowDefinitions.Count);
-            grid.RowDefinitions.Add(new RowDefinition { Height = fill ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
-            grid.Children.Add(element);
-        }
-        Add(row);
-        Add(_filter);
-        Add(_list, true);
-        _filter.PlaceholderText = UiText.Get("SftpFilter", "Filter by name");
-        _filter.TextChanged += (_, _) => ApplyFilter();
-        _folderUpload.Click += async (_, _) => await PickUploadFolderAsync();
-        _newFolder.Click += async (_, _) => await FileActionAsync(NewFolderAsync);
-        _list.PreviewKeyDown += FileKeys;
-        Add(new StackPanel
-        {
-            Orientation = Orientation.Horizontal, Spacing = 6,
-            Children = { _upload, _folderUpload, _download, _newFolder, _cancelBrowse, _empty, _dragHint }
-        });
+        var grid = new Grid { RowSpacing = 6, Padding = new Thickness(7, 6, 7, 5) };
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition());
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.Children.Add(row);
+        _list.Margin = new Thickness(-6, 0, -6, 0);
+        Grid.SetRow(_list, 1);
+        Grid.SetRow(_empty, 1);
+        grid.Children.Add(_list);
+        grid.Children.Add(_empty);
+        var status = WithActions(_dragHint, _cancelBrowse);
+        status.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        status.MinHeight = (double)Application.Current.Resources["CompactFormFieldHeight"];
+        Grid.SetRow(status, 2);
+        grid.Children.Add(status);
         Panel.Child = grid;
+        _list.PreviewKeyDown += FileKeys;
         var progress = WithActions(_message, _progress, _speed, _cancel);
         progress.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
         progress.ColumnSpacing = 12;
@@ -119,15 +104,9 @@ internal sealed partial class RemoteFileBrowser
         {
             if (!Busy && EntryAt(e.OriginalSource) is { Directory: true } directory) _ = Navigate(directory.Path);
         };
-        _list.RightTapped += Context;
+        _list.ContextRequested += Context;
+        status.ContextRequested += Context;
         EnableDrag();
-        _upload.Click += async (_, _) => await FileActionAsync(async () =>
-        {
-            var folder = _folder;
-            var items = await OpenPicker(_host).PickMultipleFilesAsync();
-            if (items is { Count: > 0 } && Current(folder)) await UploadAsync(items.Select(item => item.Path).ToArray());
-        });
-        _download.Click += async (_, _) => await FileActionAsync(() => PickDownloadAsync(Selection()));
         _cancelBrowse.Visibility = Visibility.Collapsed;
         _cancelBrowse.Click += (_, _) => _operation?.Cancel();
         _cancel.Click += (_, _) =>
@@ -136,16 +115,6 @@ internal sealed partial class RemoteFileBrowser
             else Footer.Visibility = Visibility.Collapsed;
         };
         UpdateButtons();
-    }
-
-    private static Button TransferButton(string name, string fallback, string glyph)
-    {
-        var button = Button("", name);
-        button.Content = new FontIcon { Glyph = glyph, FontSize = 14 };
-        var label = UiText.Get(name, fallback);
-        AutomationProperties.SetName(button, label);
-        AppToolTipService.SetToolTip(button, label);
-        return button;
     }
 
     internal void Open() => _ = Navigate(null);
@@ -177,14 +146,14 @@ internal sealed partial class RemoteFileBrowser
         // A typed path is only a draft until navigation succeeds. Never act
         // on the previous directory while the address bar shows another one.
         _list.IsEnabled = ShowingCurrentPath;
-        _filter.IsEnabled = _upload.IsEnabled = _folderUpload.IsEnabled = _newFolder.IsEnabled = !Busy && ShowingCurrentPath;
-        _download.IsEnabled = !Busy && ShowingCurrentPath && _list.SelectedItems.Count != 0 &&
-            _list.SelectedItems.Cast<FileRow>().All(row => row.Entry.File || row.Entry.Directory);
-        _empty.Text = _folder?.Entries.Count == 0 ? UiText.Get("SftpEmpty", "Empty directory") : UiText.Get("SftpNoMatch", "No matches");
         _empty.Visibility = !Busy && ShowingCurrentPath && _list.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (_drag is null) _dragHint.Text = UiText.Format("SftpSelection", "{0} selected", _list.SelectedItems.Count);
-        _dragHint.Visibility = !Busy && ShowingCurrentPath && (_drag is not null || _list.SelectedItems.Count > 0)
-            ? Visibility.Visible : Visibility.Collapsed;
+        if (_drag is null)
+        {
+            _dragHint.Text = _list.SelectedItems.Count > 0
+                ? UiText.Format("SftpSelection", "{0} selected", _list.SelectedItems.Count)
+                : UiText.Format("SftpItems", "{0} items", _list.Items.Count);
+        }
+        _dragHint.Visibility = !Busy && ShowingCurrentPath ? Visibility.Visible : Visibility.Collapsed;
         _cancel.Content = Busy ? UiText.Get("DialogCancel", "Cancel") : "×";
         _progress.Visibility = _speed.Visibility = Transferring ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -212,13 +181,30 @@ internal sealed partial class RemoteFileBrowser
         }
         _folder = folder;
         _path.Text = folder.Path;
-        if (folder.Path != displayedDirectory) _filter.Text = "";
-        ApplyFilter();
+        // Show the destination before navigating. History and parent can differ after a path jump.
+        var backLabel = UiText.Get("SftpBack", "Previous location");
+        LabelIcon(_back, _history.Count == 0 ? backLabel : $"{backLabel} · {_history[^1]}");
+        var parentLabel = UiText.Get("SftpParent", "Parent folder");
+        var parent = folder.Path[..Math.Max(1, folder.Path.LastIndexOf('/'))];
+        LabelIcon(_up, folder.Path == "/" ? parentLabel : $"{parentLabel} · {parent}");
+        ApplySort();
     }
 
     private sealed record FileRow(RemoteEntry Entry)
     {
+        // Keep the timestamp or extension visible when the name is clipped.
+        private readonly int _split = SplitName(Entry.Name);
         public string Name => Entry.Name;
+        public string NameStart => Name[.._split];
+        public string NameEnd => Name[_split..];
+
+        private static int SplitName(string name)
+        {
+            if (name.Length <= 16) return name.Length;
+            var offsets = System.Globalization.StringInfo.ParseCombiningCharacters(name);
+            return offsets.Length > 16 ? offsets[^10] : name.Length;
+        }
+
         public string Modified => Entry.ModifiedUtc == default ? "" : Entry.ModifiedUtc.ToLocalTime().ToString("yy-MM-dd HH:mm");
         public string SizeText => Entry.File ? Size(Entry.Length) : "";
         public Style IconStyle => Style(IconKey());

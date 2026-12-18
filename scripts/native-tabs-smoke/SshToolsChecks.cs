@@ -1,3 +1,4 @@
+using System.Collections;
 using Windows.Foundation;
 using Windows.Storage.Streams;
 
@@ -15,9 +16,8 @@ public static partial class StartupHook
         Check(((Array)Call(browser, "Selection")!).Length == 2, "Extended selection includes files and folders");
         await CaptureElementAsync(bar, "ssh-tools.png");
         await CaptureElementAsync(Get(browser, "Panel"), "sftp.png");
-        Set(Field(browser, "_filter"), "Text", "JSON");
-        await Until(() => ((Array)Get(files, "ItemsSource")).Length == 1, "File name filter");
-        Set(Field(browser, "_filter"), "Text", "");
+        await CheckItemMenuAsync(browser, files);
+        await CheckFilePanelAsync(browser);
         await CheckTransfersAsync(browser, files, serial);
         await Task.Delay(250);
         await Script(@"terminal.reset();terminal.write('root@board:~# journalctl -u sensor -n 5\r\n' +
@@ -50,6 +50,90 @@ public static partial class StartupHook
             (int)Get(Field(serial, "_viewModel"), "XtermFontSize") == originalSize, "SSH size independent of serial settings");
     }
 
+    private static object? ActionNamed(object menu, string name) =>
+        ((IEnumerable)Get(menu, "Items")).Cast<object>().FirstOrDefault(x => (string)Get(x, "Name") == name);
+
+    private static bool HasAction(object menu, string name) => ActionNamed(menu, name) is not null;
+
+    private static object? OpenMenu(object files)
+    {
+        var popups = (IEnumerable)Xaml("Media.VisualTreeHelper").GetMethod("GetOpenPopupsForXamlRoot")!
+            .Invoke(null, [Get(files, "XamlRoot")])!;
+        return popups.Cast<object>().SelectMany(p => Tree(Get(p, "Child")))
+            .FirstOrDefault(node => node.GetType().Name == "MenuFlyoutPresenter");
+    }
+
+    private static async Task CheckItemMenuAsync(object browser, object files)
+    {
+        var entry = Call(browser, "EntryAt", Call(files, "ContainerFromIndex", 1));
+        var menu = Call(browser, "CreateMenu", entry)!;
+        Check(((Array)Call(browser, "Selection")!).Length == 2 && HasAction(menu, "SftpDownload") &&
+            HasAction(menu, "SftpCut") && !HasAction(menu, "SftpRename"), "Right-click keeps the multi-selection");
+        var current = ActionNamed(menu, "SftpCurrent")!;
+        Check(HasAction(current, "SftpNewFolder") && HasAction(current, "SftpUploadFiles") &&
+            HasAction(current, "SftpUploadFolder") && HasAction(current, "SftpPaste"),
+            "File rows expose current-folder actions even when the list is full");
+        Call(files, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"));
+        await Task.Delay(200);
+        PostSetupKey(0x5D, 0x5D); // Apps key, sent only to the test process.
+        await Until(() => OpenMenu(files) is not null, "Keyboard opens the file context menu");
+        var presenter = OpenMenu(files)!;
+        Check(Named(presenter, "SftpDownload") is not null && Named(presenter, "SftpCurrent") is not null,
+            "Keyboard menu targets the selection and offers the current folder");
+        await CaptureElementAsync(presenter, "sftp-item-menu.png");
+        PostSetupKey(27, 1);
+        await Until(() => OpenMenu(files) is null, "Escape closes the menu");
+    }
+
+    private static async Task CheckFilePanelAsync(object browser)
+    {
+        var root = Environment.GetEnvironmentVariable("SM_TEST_SSH_ROOT")!;
+        var device = Directory.CreateDirectory(Path.Combine(root, "files", "device"));
+        device.CreateSubdirectory("config");
+        device.CreateSubdirectory("firmware");
+        device.CreateSubdirectory("logs/board-a");
+        device.CreateSubdirectory("scripts");
+        foreach (var (name, bytes) in new[] { ("boot.log", 323),
+            ("network.ini", 372), ("sensors.json", 2180), ("startup.sh", 902),
+            ("telemetry.csv", 27988), ("uart-capture-2026-12-18-143200.log", 98762) })
+        {
+            var path = Path.Combine(device.FullName, name);
+            await File.WriteAllBytesAsync(path, new byte[bytes]);
+            File.SetLastWriteTime(path, new DateTime(2026, 12, 18, 14, 32, 0).AddMinutes(-bytes % 340));
+        }
+        foreach (var dir in device.GetDirectories())
+            dir.LastWriteTime = new DateTime(2026, 12, 18, 14, 32, 0).AddMinutes(-dir.Name.Length * 7);
+
+        var panel = Get(browser, "Panel");
+        Set(panel, "Height", 412d);
+        await InvokeAsync(browser, "Navigate", "/device", false);
+        await Task.Delay(300);
+        await CaptureElementAsync(panel, "sftp-device.png");
+        Check(Tree(panel).Count(node => node.GetType().Name == "TextBox") == 1,
+            "Only the remote path field occupies the file panel");
+        Check(Tree(panel).Any(node => node.GetType().Name == "TextBlock" && (string)Get(node, "Text") == "143200.log"),
+            "Long file name preserves its timestamp and extension");
+        Set(panel, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Light"));
+        await CaptureElementAsync(panel, "sftp-light.png");
+        Set(panel, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Default"));
+        Set(panel, "Height", double.NaN);
+        // A direct jump makes the previous location different from the parent.
+        string CurrentPath() => (string)Get(Field(browser, "_path"), "Text");
+        await InvokeAsync(browser, "Navigate", "/device/logs/board-a", false);
+        var getName = Xaml("Automation.AutomationProperties").GetMethod("GetName")!;
+        string Label(string name) => (string)getName.Invoke(null, [Field(browser, name)])!;
+        Check(Label("_up").EndsWith("/device/logs") && Label("_back").EndsWith("/device"),
+            "Navigation buttons describe their different destinations");
+        Press(Field(browser, "_up"));
+        await Until(() => CurrentPath() == "/device/logs", "Up opens the parent directory");
+        Press(Field(browser, "_back"));
+        await Until(() => CurrentPath() == "/device/logs/board-a", "Back returns to the previous directory");
+        Press(Field(browser, "_back"));
+        await Until(() => CurrentPath() == "/device", "Back follows history across a direct jump");
+        device.MoveTo(Path.Combine(root, "sample-device"));
+        await InvokeAsync(browser, "Navigate", "/", false);
+    }
+
     private static async Task CheckTransfersAsync(object browser, object files, object serial)
     {
         string root = Environment.GetEnvironmentVariable("SM_TEST_SSH_ROOT")!;
@@ -76,14 +160,26 @@ public static partial class StartupHook
         await InvokeAsync(browser, "PasteFromAsync", clipboard);
         var copy = Path.Combine(remote, "logs", "board-data");
         Check(File.Exists(Path.Combine(copy, "adc.log")), "Remote clipboard copies folder into displayed directory");
-        var create = InvokeAsync(browser, "NewFolderAsync");
+        var menu = Call(browser, "CreateMenu", (object?)null)!;
+        Check(HasAction(menu, "SftpUploadFiles") && HasAction(menu, "SftpUploadFolder") && HasAction(menu, "SftpSort") &&
+            HasAction(menu, "SftpPaste") && !HasAction(menu, "SftpDelete"), "Blank area shows folder actions only");
+        await Until(() => Call(files, "ContainerFromIndex", 0) is not null, "Folder row laid out");
+        var row = Call(files, "ContainerFromIndex", 0)!;
+        Check((bool)Call(row, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"))!, "Focus the file list");
+        Set(files, "SelectedIndex", -1);
+        await Task.Delay(180);
+        PostSetupKey(0x5D, 0x5D);
+        await Until(() => OpenMenu(files) is not null, "Folder context menu visible");
+        await CaptureElementAsync(OpenMenu(files)!, "sftp-folder-menu.png");
+        var create = Named(OpenMenu(files)!, "SftpNewFolder");
+        Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), create)!, "Invoke");
         await Task.Delay(450);
         var dialog = Dialog(serial);
         Set(Named(dialog, "RemoteName"), "Text", "archive");
         await Until(() => (bool)Get(Named(dialog, "PrimaryButton"), "IsEnabled"), "Folder name accepted");
         Confirm(dialog);
-        await create;
-        Check(Directory.Exists(Path.Combine(remote, "logs", "archive")), "Create remote folder from dialog");
+        await Until(() => !(bool)Get(browser, "Busy") && Directory.Exists(Path.Combine(remote, "logs", "archive")),
+            "Create remote folder from the context menu");
         Set(files, "SelectedIndex", 0);
         clipboard = await ClipboardView(true);
         await InvokeAsync(browser, "Navigate", "archive", false);

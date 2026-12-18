@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using SerialMonitor.WinUI.Infrastructure;
 using Windows.Storage.Pickers;
@@ -11,6 +12,20 @@ internal static class SshUi
 
     internal static Button Button(string label, string? name = null) =>
         new() { Content = label, Name = name ?? "", Style = Style("CompactActionButtonStyle") };
+
+    internal static Button IconButton(string key, string fallback, string glyph)
+    {
+        var button = Button("", key);
+        button.Content = new FontIcon { Glyph = glyph, FontSize = 14 };
+        LabelIcon(button, UiText.Get(key, fallback));
+        return button;
+    }
+
+    internal static void LabelIcon(Button button, string label)
+    {
+        AutomationProperties.SetName(button, label);
+        AppToolTipService.SetToolTip(button, label);
+    }
 
     internal static TextBox Input(string name, string value = "", int max = 256) => new()
     {

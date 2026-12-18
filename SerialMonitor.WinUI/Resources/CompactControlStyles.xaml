@@ -111,11 +111,14 @@
         </Setter>
     </Style>
     <DataTemplate x:Key="CompactFileListItemTemplate">
-        <Grid ColumnDefinitions="14,*,Auto,Auto" ColumnSpacing="5" VerticalAlignment="Center"
+        <Grid ColumnDefinitions="16,*,Auto,Auto" ColumnSpacing="5" VerticalAlignment="Center"
               infra:AppToolTipService.ToolTip="{Binding Name}">
-            <FontIcon Style="{Binding IconStyle}" FontSize="11" AutomationProperties.AccessibilityView="Raw" />
-            <TextBlock Grid.Column="1" Text="{Binding Name}" FontFamily="Segoe UI" FontSize="12"
-                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <FontIcon Style="{Binding IconStyle}" FontSize="13" AutomationProperties.AccessibilityView="Raw" />
+            <Grid Grid.Column="1" ColumnDefinitions="*,Auto" HorizontalAlignment="Left" VerticalAlignment="Center"
+                  AutomationProperties.Name="{Binding Name}">
+                <TextBlock Text="{Binding NameStart}" FontFamily="Segoe UI" FontSize="12" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="{Binding NameEnd}" FontFamily="Segoe UI" FontSize="12" />
+            </Grid>
             <TextBlock Grid.Column="2" Text="{Binding Modified}" FontFamily="Segoe UI" FontSize="11"
                        VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <TextBlock Grid.Column="3" MinWidth="54" TextAlignment="Right" Text="{Binding SizeText}" FontFamily="Segoe UI" FontSize="11"
@@ -123,7 +126,8 @@
         </Grid>
     </DataTemplate>
     <Style x:Key="FileListFolderIcon" TargetType="FontIcon">
-        <Setter Property="Glyph" Value="&#xE76C;" />
+        <Setter Property="Glyph" Value="&#xE8B7;" />
+        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
     </Style>
     <Style x:Key="FileListLinkIcon" TargetType="FontIcon">
         <Setter Property="Glyph" Value="&#xE71B;" />

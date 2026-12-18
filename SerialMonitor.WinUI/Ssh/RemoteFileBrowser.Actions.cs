@@ -11,9 +11,6 @@ namespace SerialMonitor.WinUI;
 
 internal sealed partial class RemoteFileBrowser
 {
-    private readonly TextBox _filter = Input("SftpFilter");
-    private readonly Button _newFolder = TransferButton("SftpNewFolder", "New folder", "\uE8F4");
-    private readonly Button _folderUpload = TransferButton("SftpUploadFolder", "Upload folder", "\uE8B7");
     private enum SortBy { Name, Modified, Size }
     private SortBy _sort;
     private bool _descending;
@@ -24,12 +21,10 @@ internal sealed partial class RemoteFileBrowser
     private bool Current(RemoteFolder? folder) =>
         !_closed && !Busy && ShowingCurrentPath && ReferenceEquals(folder, _folder);
 
-    private void ApplyFilter()
+    private void ApplySort()
     {
         if (_folder is null || _closed) return;
-        var query = _filter.Text.Trim();
-        var items = _folder.Entries.Where(e => e.Name.Contains(query, StringComparison.OrdinalIgnoreCase));
-        var sorted = items.OrderByDescending(e => e.Directory);
+        var sorted = _folder.Entries.OrderByDescending(e => e.Directory);
         _list.ItemsSource = (_sort switch
         {
             SortBy.Modified => _descending ? sorted.ThenByDescending(e => e.ModifiedUtc) : sorted.ThenBy(e => e.ModifiedUtc),
@@ -49,46 +44,90 @@ internal sealed partial class RemoteFileBrowser
     private void SetSort(SortBy sort, bool descending)
     {
         (_sort, _descending) = (sort, descending);
-        ApplyFilter();
+        ApplySort();
     }
 
-    private void Context(object sender, RightTappedRoutedEventArgs e)
+    private void Context(UIElement sender, ContextRequestedEventArgs e)
     {
         if (!Current(_folder) || _drag is not null) return;
-        e.Handled = true;
-        var folder = _folder;
-        var entry = EntryAt(e.OriginalSource);
-        var entries = entry is null ? Array.Empty<RemoteEntry>() : Selection();
-        var menu = new MenuFlyout();
-        void Add(string key, string text, Func<Task> action, string? shortcut = null)
+        var pointer = e.TryGetPosition(_list, out var position);
+        var selected = _list.SelectedItem as FileRow;
+        if (pointer)
         {
-            var item = new MenuFlyoutItem { Text = UiText.Get(key, text), KeyboardAcceleratorTextOverride = shortcut ?? "" };
+            var entry = sender == _list ? EntryAt(e.OriginalSource) : null;
+            CreateMenu(entry).ShowAt(_list, position);
+        }
+        else
+        {
+            var menu = CreateMenu(selected?.Entry);
+            if (selected is not null && _list.ContainerFromItem(selected) is FrameworkElement row) menu.ShowAt(row);
+            else menu.ShowAt(_list, new Windows.Foundation.Point(0, 0));
+        }
+        e.Handled = true;
+    }
+
+    private MenuFlyout CreateMenu(RemoteEntry? entry)
+    {
+        var folder = _folder;
+        var menu = new MenuFlyout();
+        void Add(IList<MenuFlyoutItemBase> items, string key, string text, Func<Task> action, string? shortcut = null)
+        {
+            var item = new MenuFlyoutItem
+            {
+                Name = key, Text = UiText.Get(key, text), KeyboardAcceleratorTextOverride = shortcut ?? ""
+            };
             item.Click += async (_, _) => { if (Current(folder)) await FileActionAsync(action); };
-            menu.Items.Add(item);
+            items.Add(item);
         }
 
+        void DirectoryActions(IList<MenuFlyoutItemBase> items)
+        {
+            Add(items, "SftpNewFolder", "New folder", NewFolderAsync);
+            Add(items, "SftpUploadFiles", "Upload files", PickUploadFilesAsync);
+            Add(items, "SftpUploadFolder", "Upload folder", PickUploadFolderAsync);
+            Add(items, "SftpPaste", "Paste here", PasteAsync, "Ctrl+V");
+        }
+
+        var items = menu.Items;
         if (entry is not null)
         {
+            var entries = Selection();
             if (entries.All(x => x.File || x.Directory))
             {
-                Add("SftpDownload", "Download", () => PickDownloadAsync(entries));
-                Add("SftpCopyItems", "Copy", () => CopyAsync(entries, false), "Ctrl+C");
-                Add("SftpCut", "Cut", () => CopyAsync(entries, true), "Ctrl+X");
+                Add(items, "SftpDownload", "Download", () => PickDownloadAsync(entries));
+                items.Add(new MenuFlyoutSeparator());
+                Add(items, "SftpCut", "Cut", () => CopyAsync(entries, true), "Ctrl+X");
+                Add(items, "SftpCopyItems", "Copy", () => CopyAsync(entries, false), "Ctrl+C");
             }
-            Add("SftpCopy", "Copy path", () =>
+            Add(items, "SftpCopy", "Copy path", () =>
             {
                 var data = new DataPackage();
                 data.SetText(string.Join(Environment.NewLine, entries.Select(x => x.Path)));
                 Clipboard.SetContent(data);
                 return Task.CompletedTask;
             });
-            if (entries.Length == 1) Add("SftpRename", "Rename", () => EditNameAsync(entry));
-            Add("SftpDelete", "Delete", () => DeleteAsync(entries), "Del");
-            menu.Items.Add(new MenuFlyoutSeparator());
+            items.Add(new MenuFlyoutSeparator());
+            if (entries.Length == 1) Add(items, "SftpRename", "Rename", () => EditNameAsync(entry));
+            Add(items, "SftpDelete", "Delete", () => DeleteAsync(entries), "Del");
+            items.Add(new MenuFlyoutSeparator());
+            // Keep folder actions reachable even when the list has no empty space.
+            var current = new MenuFlyoutSubItem { Name = "SftpCurrent", Text = UiText.Get("SftpCurrent", "Current folder") };
+            AppToolTipService.SetToolTip(current, folder!.Path);
+            DirectoryActions(current.Items);
+            items.Add(current);
         }
-        Add("SftpPaste", "Paste here", PasteAsync, "Ctrl+V");
-        Add("SftpNewFolder", "New folder", NewFolderAsync);
-        var sort = new MenuFlyoutSubItem { Text = UiText.Get("SftpSort", "Sort by") };
+        else
+        {
+            DirectoryActions(items);
+            items.Add(new MenuFlyoutSeparator());
+        }
+        items.Add(SortMenu(folder));
+        return menu;
+    }
+
+    private MenuFlyoutSubItem SortMenu(RemoteFolder? folder)
+    {
+        var sort = new MenuFlyoutSubItem { Name = "SftpSort", Text = UiText.Get("SftpSort", "Sort by") };
         void Option(string key, string text, bool selected, SortBy by, bool descending)
         {
             var item = new ToggleMenuFlyoutItem { Text = UiText.Get(key, text), IsChecked = selected };
@@ -101,8 +140,7 @@ internal sealed partial class RemoteFileBrowser
         sort.Items.Add(new MenuFlyoutSeparator());
         Option("SftpSortAsc", "Ascending", !_descending, _sort, false);
         Option("SftpSortDesc", "Descending", _descending, _sort, true);
-        menu.Items.Add(sort);
-        menu.ShowAt(_list, e.GetPosition(_list));
+        return sort;
     }
 
     private async void FileKeys(object sender, KeyRoutedEventArgs e)

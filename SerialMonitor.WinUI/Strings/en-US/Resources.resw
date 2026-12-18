@@ -2262,9 +2262,10 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshReady" xml:space="preserve"><value>Select Connect to open the SSH console.</value></data>
   <data name="SftpFiles" xml:space="preserve"><value>Files</value></data>
   <data name="SftpUpload" xml:space="preserve"><value>Upload</value></data>
+  <data name="SftpUploadFiles" xml:space="preserve"><value>Upload files</value></data>
   <data name="SftpDownload" xml:space="preserve"><value>Download</value></data>
   <data name="SftpHide" xml:space="preserve"><value>Hide files</value></data>
-  <data name="SftpBack" xml:space="preserve"><value>Back</value></data>
+  <data name="SftpBack" xml:space="preserve"><value>Previous location</value></data>
   <data name="SftpParent" xml:space="preserve"><value>Parent directory</value></data>
   <data name="SftpRefresh" xml:space="preserve"><value>Reload directory</value></data>
   <data name="SftpTitle" xml:space="preserve"><value>Remote files</value></data>
@@ -2285,15 +2286,15 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpDragHint" xml:space="preserve"><value>Drag to Explorer or the desktop.</value></data>
   <data name="SftpDragSending" xml:space="preserve"><value>Handing off file…</value></data>
   <data name="SftpDragSent" xml:space="preserve"><value>File handed off</value></data>
-  <data name="SftpDragMissed" xml:space="preserve"><value>Copy not confirmed. Check the folder or use ↓ to download.</value></data>
+  <data name="SftpDragMissed" xml:space="preserve"><value>Copy not confirmed. Check the destination or right-click and choose Download.</value></data>
   <data name="SftpCancelled" xml:space="preserve"><value>Cancelled</value></data>
   <data name="SftpOverwritePrompt" xml:space="preserve"><value>Replace the existing file?</value></data>
   <data name="SftpOverwrite" xml:space="preserve"><value>Replace</value></data>
   <data name="SftpFileOnly" xml:space="preserve"><value>Drop local files or folders.</value></data>
   <data name="SshCommands" xml:space="preserve"><value>Quick commands</value></data>
   <data name="SshSavedCommands" xml:space="preserve"><value>Saved commands</value></data>
-  <data name="SshCommandEdit.Text" xml:space="preserve"><value>Edit</value></data>
-  <data name="SshCommandRun.Text" xml:space="preserve"><value>Run</value></data>
+  <data name="SshCommandEdit" xml:space="preserve"><value>Edit</value></data>
+  <data name="SshCommandRun" xml:space="preserve"><value>Run</value></data>
   <data name="SshCommandHide" xml:space="preserve"><value>Hide quick commands</value></data>
   <data name="SshCommandSearch" xml:space="preserve"><value>Search by name or command</value></data>
   <data name="SshCommandEmpty" xml:space="preserve"><value>Select + to save a command for this login.</value></data>
@@ -2359,8 +2360,6 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshRetryTimeout" xml:space="preserve"><value>Reconnection timed out.</value></data>
   <data name="SftpNewFolder" xml:space="preserve"><value>New folder</value></data>
   <data name="SftpUploadFolder" xml:space="preserve"><value>Upload folder</value></data>
-  <data name="SftpFilter" xml:space="preserve"><value>Filter by name</value></data>
-  <data name="SftpNoMatch" xml:space="preserve"><value>No matches</value></data>
   <data name="SftpSelection" xml:space="preserve"><value>{0} selected</value></data>
   <data name="SftpCopyItems" xml:space="preserve"><value>Copy</value></data>
   <data name="SftpCut" xml:space="preserve"><value>Cut</value></data>
@@ -2378,4 +2377,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpCopyCount" xml:space="preserve"><value>{0} copied</value></data>
   <data name="SftpNoPaste" xml:space="preserve"><value>Copy items in this session or Explorer first.</value></data>
   <data name="SftpSkipped" xml:space="preserve"><value>{0} skipped</value></data>
+  <data name="SftpPath" xml:space="preserve"><value>Remote path</value></data>
+  <data name="SftpItems" xml:space="preserve"><value>{0} items</value></data>
+  <data name="SftpCurrent" xml:space="preserve"><value>Current folder</value></data>
 </root>

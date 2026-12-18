@@ -44,15 +44,13 @@
                                 <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" RowSpacing="2">
                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
                                                TextTrimming="CharacterEllipsis" infra:AppToolTipService.ToolTip="{Binding Name}" />
-                                    <Button x:Name="EditCommand" Grid.Column="1" Click="EditClick" Style="{StaticResource CompactActionButtonStyle}">
-                                        <TextBlock x:Uid="SshCommandEdit" FontSize="12" />
+                                    <Button x:Name="EditCommand" Grid.Column="1" Click="EditClick" DataContextChanged="CommandActionChanged"
+                                            Style="{StaticResource CompactActionButtonStyle}">
+                                        <FontIcon Glyph="&#xE70F;" FontSize="13" />
                                     </Button>
-                                    <Button x:Name="RunCommand" Grid.Column="2" Click="RunClick" Style="{StaticResource CompactDialogButtonStyle}"
-                                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" infra:AppToolTipService.ToolTip="{Binding Text}">
-                                        <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <FontIcon Glyph="&#xE768;" FontSize="11" />
-                                            <TextBlock x:Uid="SshCommandRun" FontSize="12" />
-                                        </StackPanel>
+                                    <Button x:Name="RunCommand" Grid.Column="2" Click="RunClick" DataContextChanged="CommandActionChanged"
+                                            Style="{StaticResource CompactActionButtonStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}">
+                                        <FontIcon Glyph="&#xE768;" FontSize="14" />
                                     </Button>
                                     <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding Text}" FontFamily="Consolas"
                                                FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
