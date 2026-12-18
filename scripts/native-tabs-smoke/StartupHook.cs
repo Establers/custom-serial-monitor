@@ -278,9 +278,14 @@ public static partial class StartupHook
         Check(Get(edge, "Background").GetType().Name == "SolidColorBrush" &&
             Equals(Get(edge, "CornerRadius"), Get(presenter, "CornerRadius")), "TX dropdown matches menu surface");
         var rows = DropdownRows();
-        Check(rows.All(row => (double)Get(row, "ActualHeight") is >= 23 and <= 26) &&
-            rows.Count(row => (double)Get(Named(row, "CheckGlyph"), "Opacity") == 1) == 1,
-            "TX dropdown uses compact menu rows and marks the selected value");
+        Check(rows.All(row => (double)Get(row, "ActualHeight") is >= 23 and <= 26 &&
+            !Tree(row).Any(node => node.GetType().Name == "FontIcon")), "TX dropdown uses compact rows without checkmarks");
+        static Windows.UI.Color RowColor(object row) =>
+            (Windows.UI.Color)Get(Get(Named(row, "LayoutRoot"), "Background"), "Color");
+        var selectedRow = rows.Single(row => (bool)Get(row, "IsSelected"));
+        var fill = RowColor(selectedRow);
+        Check(fill.A > 0 && rows.Where(row => row != selectedRow).All(row => !RowColor(row).Equals(fill)),
+            "TX dropdown highlights only the selected value");
         Set(ending, "IsDropDownOpen", false);
         await Until(() => DropdownRows().Length == 0, "TX endings closed");
         await CheckLogMenuAsync(Control("XtermLogWebView"), model);

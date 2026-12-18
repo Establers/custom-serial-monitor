@@ -673,9 +673,8 @@
                 Value="Center" />
     </Style>
 
-    <!-- Both dropdowns and command menus reserve the same gutter for a check. -->
+    <!-- Dropdowns share the menu typography and use the full row for the value. -->
     <x:Double x:Key="CompactMenuFontSize">13</x:Double>
-    <x:Double x:Key="CompactMenuCheckWidth">16</x:Double>
     <CornerRadius x:Key="CompactMenuCornerRadius">6</CornerRadius>
     <Thickness x:Key="CompactMenuRowMargin">4,0</Thickness>
     <Thickness x:Key="ComboBoxPadding">5,5,0,7</Thickness>
@@ -689,7 +688,7 @@
                 <ControlTemplate TargetType="ComboBoxItem">
                     <Grid x:Name="LayoutRoot" Margin="{StaticResource CompactMenuRowMargin}" Padding="{TemplateBinding Padding}"
                           Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"
-                          ColumnDefinitions="Auto,*" Control.IsTemplateFocusTarget="True">
+                          Control.IsTemplateFocusTarget="True">
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualState x:Name="Normal" />
@@ -713,41 +712,37 @@
                                 </VisualState>
                                 <VisualState x:Name="Selected">
                                     <VisualState.Setters>
-                                        <Setter Target="CheckGlyph.Opacity" Value="1" />
+                                        <Setter Target="LayoutRoot.Background" Value="{ThemeResource SystemControlHighlightListLowBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ComboBoxItemForegroundSelected}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="SelectedUnfocused">
                                     <VisualState.Setters>
-                                        <Setter Target="CheckGlyph.Opacity" Value="1" />
+                                        <Setter Target="LayoutRoot.Background" Value="{ThemeResource SystemControlHighlightListLowBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ComboBoxItemForegroundSelectedUnfocused}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="SelectedPointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="CheckGlyph.Opacity" Value="1" />
-                                        <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundPointerOver}" />
-                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPointerOver}" />
+                                        <Setter Target="LayoutRoot.Background" Value="{ThemeResource SystemControlHighlightListLowBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ComboBoxItemForegroundSelectedPointerOver}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="SelectedPressed">
                                     <VisualState.Setters>
-                                        <Setter Target="CheckGlyph.Opacity" Value="1" />
-                                        <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundPressed}" />
-                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPressed}" />
+                                        <Setter Target="LayoutRoot.Background" Value="{ThemeResource SystemControlHighlightListLowBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ComboBoxItemForegroundSelectedPressed}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="SelectedDisabled">
                                     <VisualState.Setters>
-                                        <Setter Target="CheckGlyph.Opacity" Value="1" />
-                                        <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundDisabled}" />
-                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundDisabled}" />
+                                        <Setter Target="LayoutRoot.Background" Value="{ThemeResource SystemControlHighlightListLowBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ComboBoxItemForegroundSelectedDisabled}" />
                                     </VisualState.Setters>
                                 </VisualState>
                             </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
-                        <FontIcon x:Name="CheckGlyph" Width="{StaticResource CompactMenuCheckWidth}" Glyph="&#xE73E;"
-                                  FontSize="12" Opacity="0" Foreground="{Binding Foreground, ElementName=ContentPresenter}"
-                                  AutomationProperties.AccessibilityView="Raw" />
-                        <ContentPresenter x:Name="ContentPresenter" Grid.Column="1" Content="{TemplateBinding Content}"
+                        <ContentPresenter x:Name="ContentPresenter" Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}" ContentTransitions="{TemplateBinding ContentTransitions}"
                                           Foreground="{TemplateBinding Foreground}" FontSize="{StaticResource CompactMenuFontSize}"
                                           HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -1191,6 +1186,7 @@
     </Style>
     <Style TargetType="ContentDialog" BasedOn="{StaticResource CompactContentDialogStyle}" />
 
+    <x:Double x:Key="CompactMenuCheckWidth">16</x:Double>
     <!-- WinUI's narrow state animates padding over style setters. Share the same
          minimum row size across mouse, keyboard and programmatically opened menus. -->
     <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
