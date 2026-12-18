@@ -131,8 +131,39 @@ public static partial class StartupHook
             "Only the remote path field occupies the file panel");
         Check(Tree(panel).Any(node => node.GetType().Name == "TextBlock" && (string)Get(node, "Text") == "143200.log"),
             "Long file name preserves its timestamp and extension");
+        void Select(int start, uint count) =>
+            Call(files, "SelectRange", Activator.CreateInstance(Xaml("Data.ItemIndexRange"), start, count)!);
+        Select(4, 3);
+        Select(8, 1);
+        object Row(int index) => Call(files, "ContainerFromIndex", index)!;
+        var source = Row(5);
+        Call(browser, "EntryAt", source);
+        Check(((Array)Call(browser, "Selection")!).Length == 4, "Dragging a selected row keeps the range and separate file");
+        await CaptureElementAsync(panel, "sftp-selection.png");
+        foreach (var index in new[] { 4, 5, 6, 7, 8 })
+        {
+            var row = Row(index);
+            var tint = Named(row, "SelectionTint");
+            Check((Get(tint, "Background") is not null) == (index != 7) &&
+                Get(tint, "ActualHeight").Equals(Get(row, "ActualHeight")) &&
+                Get(tint, "ActualWidth").Equals(Get(row, "ActualWidth")),
+                $"Selection covers full rows without filling gaps: {index}");
+        }
+        Check(!Tree(source).Any(node => node.GetType().GetProperty("Name")?.GetValue(node) as string == "Indicator"),
+            "No stripe beside a selected file");
+        var preview = Call(browser, "DragPreview", source, 4);
+        Check(preview is not null && (string)Get(hint, "Text") is { } count && count.Contains('4') &&
+            (double)Get(hint, "ActualWidth") < (double)Get(source, "ActualWidth") / 2,
+            "Multiple files share a compact selection count preview");
+        Select(9, 1);
+        await Until(() => Call(browser, "DragPreview", source, 5) is { } refreshed && refreshed != preview,
+            "Changing the selection updates the drag preview");
+        Call(files, "DeselectRange", Activator.CreateInstance(Xaml("Data.ItemIndexRange"), 9, 1u)!);
         Set(panel, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Light"));
+        await CaptureElementAsync(panel, "sftp-selection-light.png");
+        Set(files, "SelectedIndex", -1);
         await CaptureElementAsync(panel, "sftp-light.png");
+        Check(Field(browser, "_selectionPreview") is null, "Clearing selection discards pending drag previews");
         Set(panel, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Default"));
         Set(panel, "Height", double.NaN);
         Call(files, "SelectAll");

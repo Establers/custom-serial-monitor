@@ -13,11 +13,14 @@ internal sealed partial class RemoteFileBrowser
     private readonly TextBlock _dragHint = new()
     {
         FontSize = 12, Opacity = .8, TextTrimming = TextTrimming.CharacterEllipsis,
-        VerticalAlignment = VerticalAlignment.Center
+        VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left,
+        Padding = new Thickness(5, 3, 5, 3)
     };
     private CancellationTokenSource? _drag;
     private FileRow? _previewRow;
     private ShellDragImage? _preview;
+    private ShellDragImage? _selectionPreview;
+    private int _selectionVersion;
 
     private void EnableDrag()
     {
@@ -47,6 +50,25 @@ internal sealed partial class RemoteFileBrowser
             item.PointerEntered += PreparePreview;
             item.DragStarting += StartDownload;
         };
+    }
+
+    // Use the existing localized count for a batch, including off-screen
+    // entries. Never wait on rendering or capture an entire remote list.
+    private async void SelectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        UpdateButtons();
+        var version = ++_selectionVersion;
+        _selectionPreview = null;
+        if (_list.SelectedItems.Count < 2 || _drag is not null || _dragHint.Visibility != Visibility.Visible) return;
+        var label = _dragHint.Text;
+        try
+        {
+            await Task.Delay(50);
+            if (_closed || version != _selectionVersion || !_dragHint.IsLoaded || _dragHint.Text != label) return;
+            var image = await ShellDragImage.CaptureAsync(_dragHint);
+            if (!_closed && version == _selectionVersion && _dragHint.Text == label) _selectionPreview = image;
+        }
+        catch (Exception ex) { RuntimeDiagnostics.RecordError("SFTP.DragPreview", ex); }
     }
 
     // Rendering a row can take longer than a quick drag. Cache only the last
@@ -95,6 +117,12 @@ internal sealed partial class RemoteFileBrowser
         if (paths is not null) await UploadAsync(paths);
     }
 
+    private ShellDragImage? DragPreview(ListViewItem row, int count)
+    {
+        if (count > 1) return _selectionPreview;
+        return ReferenceEquals(row.Content, _previewRow) ? _preview : null;
+    }
+
     private async void StartDownload(UIElement sender, DragStartingEventArgs args)
     {
         // Keep WinUI's drag threshold, then hand the gesture to the shell.
@@ -110,8 +138,7 @@ internal sealed partial class RemoteFileBrowser
             _dragHint.Visibility = Visibility.Visible;
             _dragHint.Text = $"Esc {UiText.Get("DialogCancel", "Cancel")}    ·    ↓  {label}";
             await using var source = new SftpFileDrag(entries, () => PrepareCopyAsync(entries, folder, drag.Token));
-            var image = ReferenceEquals(row.Content, _previewRow) ? _preview : null;
-            var result = await source.StartAsync(image, drag.Token);
+            var result = await source.StartAsync(DragPreview(row, entries.Length), drag.Token);
             if (_closed || Busy || !ShowingCurrentPath || !ReferenceEquals(folder, _folder)) return;
             // Download failures already have a specific error in the footer.
             if (result == SftpDropResult.HandedOff)

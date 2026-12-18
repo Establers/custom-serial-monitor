@@ -96,7 +96,7 @@ internal sealed partial class RemoteFileBrowser
             e.Handled = true;
             _ = Navigate(_path.Text);
         };
-        _list.SelectionChanged += (_, _) => UpdateButtons();
+        _list.SelectionChanged += SelectionChanged;
         _list.DoubleTapped += (_, e) =>
         {
             if (!Busy && EntryAt(e.OriginalSource) is { Directory: true } directory) _ = Navigate(directory.Path);

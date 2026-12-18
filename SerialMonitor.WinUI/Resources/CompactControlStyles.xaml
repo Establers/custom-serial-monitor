@@ -46,7 +46,7 @@
     <Style x:Key="CompactFileListItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
         <Setter Property="MinHeight" Value="22" />
         <Setter Property="Padding" Value="14,0,12,0" />
-        <!-- WinUI's built-in selection stripe has a fixed width. Keep the full row clickable. -->
+        <!-- Adjacent selections share one continuous fill, including the pressed drag source. -->
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListViewItem">
@@ -56,35 +56,35 @@
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="Row.Background" Value="{ThemeResource ListViewItemBackgroundPointerOver}" />
+                                        <Setter Target="Root.Background" Value="{ThemeResource ListViewItemBackgroundPointerOver}" />
                                         <Setter Target="Label.Foreground" Value="{ThemeResource ListViewItemForegroundPointerOver}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <VisualState.Setters>
-                                        <Setter Target="Row.Background" Value="{ThemeResource ListViewItemBackgroundPressed}" />
+                                        <Setter Target="Root.Background" Value="{ThemeResource ListViewItemBackgroundPressed}" />
                                         <Setter Target="Label.Foreground" Value="{ThemeResource ListViewItemForegroundPressed}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Selected">
                                     <VisualState.Setters>
-                                        <Setter Target="Row.Background" Value="{ThemeResource ListViewItemBackgroundSelected}" />
+                                        <Setter Target="Root.Background" Value="{ThemeResource ListViewItemBackgroundSelected}" />
                                         <Setter Target="Label.Foreground" Value="{ThemeResource ListViewItemForegroundSelected}" />
-                                        <Setter Target="Indicator.Background" Value="{ThemeResource ListViewItemSelectionIndicatorBrush}" />
+                                        <Setter Target="SelectionTint.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="PointerOverSelected">
                                     <VisualState.Setters>
-                                        <Setter Target="Row.Background" Value="{ThemeResource ListViewItemBackgroundSelectedPointerOver}" />
+                                        <Setter Target="Root.Background" Value="{ThemeResource ListViewItemBackgroundSelected}" />
                                         <Setter Target="Label.Foreground" Value="{ThemeResource ListViewItemForegroundSelectedPointerOver}" />
-                                        <Setter Target="Indicator.Background" Value="{ThemeResource ListViewItemSelectionIndicatorPointerOverBrush}" />
+                                        <Setter Target="SelectionTint.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="PressedSelected">
                                     <VisualState.Setters>
-                                        <Setter Target="Row.Background" Value="{ThemeResource ListViewItemBackgroundSelectedPressed}" />
+                                        <Setter Target="Root.Background" Value="{ThemeResource ListViewItemBackgroundSelected}" />
                                         <Setter Target="Label.Foreground" Value="{ThemeResource ListViewItemForegroundSelectedPressed}" />
-                                        <Setter Target="Indicator.Background" Value="{ThemeResource ListViewItemSelectionIndicatorPressedBrush}" />
+                                        <Setter Target="SelectionTint.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                             </VisualStateGroup>
@@ -97,9 +97,7 @@
                                 </VisualState>
                             </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
-                        <Border x:Name="Row" Margin="4,2" CornerRadius="{ThemeResource ListViewItemCornerRadius}" />
-                        <Border x:Name="Indicator" Width="1" Height="16" Margin="6,0,0,0"
-                                HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" />
+                        <Border x:Name="SelectionTint" Opacity="0.12" IsHitTestVisible="False" />
                         <ContentPresenter x:Name="Label" Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}"
                                           Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}"
