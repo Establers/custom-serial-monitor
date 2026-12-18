@@ -2300,8 +2300,8 @@
   <data name="SshCommandConflict" xml:space="preserve"><value>다른 곳에서 명령을 변경했습니다. 취소 후 다시 열거나 사본으로 저장하세요.</value></data>
   <data name="SshCommandDelete" xml:space="preserve"><value>명령 삭제</value></data>
   <data name="SshCommandDeletePrompt" xml:space="preserve"><value>저장한 명령을 삭제할까요?</value></data>
-  <data name="SshCommandNote" xml:space="preserve"><value>명령은 일반 텍스트로 저장됩니다. 비밀번호나 토큰을 넣지 마세요.</value></data>
-  <data name="SshCommandLine" xml:space="preserve"><value>보낼 명령</value></data>
+  <data name="SshCommandNote" xml:space="preserve"><value>평문으로 저장됩니다. 비밀번호나 토큰은 넣지 마세요.</value></data>
+  <data name="SshCommandLine" xml:space="preserve"><value>명령</value></data>
   <data name="SshSendFailed" xml:space="preserve"><value>명령을 전송 대기열에 넣지 못했습니다.</value></data>
   <data name="SshRecentWriteFailed" xml:space="preserve"><value>연결됐지만 최근 접속을 저장하지 못했습니다.</value></data>
   <data name="SshRecent" xml:space="preserve"><value>최근 접속</value></data>

@@ -69,19 +69,18 @@
 
             <ScrollViewer x:Name="Editor" Grid.Row="1" Visibility="Collapsed" HorizontalContentAlignment="Stretch">
                 <StackPanel Spacing="12">
-                    <StackPanel Spacing="4">
-                        <TextBlock x:Name="NameLabel" FontSize="12" />
-                        <TextBox x:Name="CommandName" Style="{StaticResource CompactFormTextBoxStyle}" MaxLength="64"
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="4">
+                        <TextBlock x:Name="CommandNameLabel" FontSize="12" VerticalAlignment="Center" />
+                        <TextBox x:Name="CommandName" Grid.Column="1" Style="{StaticResource CompactFormTextBoxStyle}" MaxLength="64"
                                  IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
-                        <TextBlock x:Name="Duplicate" Visibility="Collapsed" FontSize="12" TextWrapping="Wrap"
-                                   Foreground="{ThemeResource SystemFillColorCautionBrush}" />
-                    </StackPanel>
-                    <StackPanel Spacing="4">
-                        <TextBlock x:Name="LineLabel" FontSize="12" />
-                        <TextBox x:Name="CommandText" FontFamily="Consolas" Style="{StaticResource CompactWrappingTextBoxStyle}"
-                                 MaxLength="2048" PlaceholderText="systemctl status myapp" />
-                        <TextBlock x:Name="Note" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                    </StackPanel>
+                        <TextBlock x:Name="Duplicate" Grid.Row="1" Grid.Column="1" Visibility="Collapsed" FontSize="12"
+                                   TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                        <TextBlock x:Name="CommandTextLabel" Grid.Row="2" FontSize="12" VerticalAlignment="Center" />
+                        <TextBox x:Name="CommandText" Grid.Row="2" Grid.Column="1" FontFamily="Consolas"
+                                 Style="{StaticResource CompactWrappingTextBoxStyle}" MaxLength="2048" PlaceholderText="systemctl status myapp" />
+                        <TextBlock x:Name="Note" Grid.Row="3" Grid.ColumnSpan="2" FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    </Grid>
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                         <Button x:Name="DeleteCommand" HorizontalAlignment="Left" Style="{StaticResource CompactActionButtonStyle}" Click="DeleteClick">
                             <FontIcon Glyph="&#xE74D;" FontSize="14" />
