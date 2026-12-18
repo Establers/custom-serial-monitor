@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Text.Json;
 using Windows.Foundation;
 using Windows.Storage.Streams;
 
@@ -38,6 +39,7 @@ public static partial class StartupHook
         using var stream = new InMemoryRandomAccessStream();
         await (IAsyncAction)capture.Invoke(web, [format, stream])!;
         await WritePngAsync(stream, "ssh-sample.png");
+        await CheckSshMenuAsync(Get(Field(tab, "_terminal"), "View"), Script);
         await Script("document.getElementById('close').click()");
         var originalSize = (int)Get(Field(serial, "_viewModel"), "XtermFontSize");
         Press(Field(Field(tab, "_host"), "_tabSettings"));
@@ -61,12 +63,65 @@ public static partial class StartupHook
 
     private static bool HasAction(object menu, string name) => ActionNamed(menu, name) is not null;
 
-    private static object? OpenMenu(object files)
+    private static object? OpenMenu(object anchor)
     {
         var popups = (IEnumerable)Xaml("Media.VisualTreeHelper").GetMethod("GetOpenPopupsForXamlRoot")!
-            .Invoke(null, [Get(files, "XamlRoot")])!;
+            .Invoke(null, [Get(anchor, "XamlRoot")])!;
         return popups.Cast<object>().SelectMany(p => Tree(Get(p, "Child")))
             .FirstOrDefault(node => node.GetType().Name == "MenuFlyoutPresenter");
+    }
+
+    // A popup can be registered before its item containers are in the visual tree.
+    private static async Task<object> WaitForMenuAsync(object anchor, string message)
+    {
+        object? presenter = null;
+        await Until(() => (presenter = OpenMenu(anchor)) is not null && (double)Get(presenter, "ActualHeight") > 0 &&
+            Tree(presenter).Any(node => node.GetType().Name == "TextBlock"), message);
+        return presenter!;
+    }
+
+    private static void CheckMenuRows(object presenter, string name)
+    {
+        var rows = ((IEnumerable)Get(presenter, "Items")).Cast<object>()
+            .Where(row => row.GetType().Name != "MenuFlyoutSeparator").ToArray();
+        Check(rows.Length > 0 && rows.All(row => (double)Get(row, "ActualHeight") is >= 23 and <= 26 &&
+            !(bool)Get(Named(row, "TextBlock"), "IsTextTrimmed")), name + " uses compact, readable menu rows");
+    }
+
+    // Right-click inside this WebView only. Select All exercises the browser command
+    // round trip without touching the system clipboard or writing to the PTY.
+    private static async Task CheckSshMenuAsync(object view, Func<string, Task<string>> script)
+    {
+        var web = Get(view, "CoreWebView2");
+        var point = JsonSerializer.Deserialize<double[]>(await script("""
+            (() => {
+              const input = document.getElementById('query');
+              input.focus();
+              input.setSelectionRange(0, 0);
+              const rect = input.getBoundingClientRect();
+              return [rect.left + 6, rect.top + 5];
+            })()
+            """))!;
+        foreach (var type in new[] { "mousePressed", "mouseReleased" })
+            await (IAsyncOperation<string>)Call(web, "CallDevToolsProtocolMethodAsync", "Input.dispatchMouseEvent",
+                JsonSerializer.Serialize(new { type, x = point[0], y = point[1], button = "right", clickCount = 1 }))!;
+        var presenter = await WaitForMenuAsync(view, "SSH edit menu opened");
+        CheckMenuRows(presenter, "SSH");
+        var selectAll = ((IEnumerable)Get(presenter, "Items")).Cast<object>().Single(row =>
+            row.GetType().Name == "MenuFlyoutItem" && (string)Get(row, "KeyboardAcceleratorTextOverride") == "Ctrl+A");
+        Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), selectAll)!, "Invoke");
+        await Until(() => OpenMenu(view) is null, "SSH menu dismissed");
+        const string selection = """
+            (input => input.value.length > 0 && input.selectionStart === 0 && input.selectionEnd === input.value.length)
+              (document.getElementById('query'))
+            """;
+        var selected = await script(selection);
+        for (var i = 0; selected != "true" && i < 40; i++)
+        {
+            await Task.Delay(50);
+            selected = await script(selection);
+        }
+        Check(selected == "true", "WinUI returns the selected command to WebView2");
     }
 
     private static async Task CheckItemMenuAsync(object browser, object files)
@@ -82,11 +137,11 @@ public static partial class StartupHook
         Call(files, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"));
         await Task.Delay(200);
         PostSetupKey(0x5D, 0x5D); // Apps key, sent only to the test process.
-        await Until(() => OpenMenu(files) is not null, "Keyboard opens the file context menu");
-        var presenter = OpenMenu(files)!;
+        var presenter = await WaitForMenuAsync(files, "Keyboard opens the file context menu");
         Check(Named(presenter, "SftpDownload") is not null && Named(presenter, "SftpCurrent") is not null,
             "Keyboard menu targets the selection and offers the current folder");
         await CaptureElementAsync(presenter, "sftp-item-menu.png");
+        CheckMenuRows(presenter, "SFTP");
         PostSetupKey(27, 1);
         await Until(() => OpenMenu(files) is null, "Escape closes the menu");
     }
@@ -198,8 +253,8 @@ public static partial class StartupHook
         {
             Check((bool)Call(parent, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"))!, "Focus parent arrow");
             PostSetupKey(0x5D, 0x5D);
-            await Until(() => OpenMenu(files) is not null, "Open the navigation context menu");
-            var back = Named(OpenMenu(files)!, "SftpBack");
+            var presenter = await WaitForMenuAsync(files, "Open the navigation context menu");
+            var back = Named(presenter, "SftpBack");
             Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), back)!, "Invoke");
             await Until(() => CurrentPath() == expected && OpenMenu(files) is null, "History returns to " + expected);
         }
@@ -250,9 +305,9 @@ public static partial class StartupHook
         Set(files, "SelectedIndex", -1);
         await Task.Delay(180);
         PostSetupKey(0x5D, 0x5D);
-        await Until(() => OpenMenu(files) is not null, "Folder context menu visible");
-        await CaptureElementAsync(OpenMenu(files)!, "sftp-folder-menu.png");
-        var create = Named(OpenMenu(files)!, "SftpNewFolder");
+        var presenter = await WaitForMenuAsync(files, "Folder context menu visible");
+        await CaptureElementAsync(presenter, "sftp-folder-menu.png");
+        var create = Named(presenter, "SftpNewFolder");
         Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), create)!, "Invoke");
         await Task.Delay(450);
         var dialog = Dialog(serial);

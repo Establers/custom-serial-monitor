@@ -69,6 +69,22 @@ const { chromium } = require('playwright');
     }
     assert.equal(result.autoScrollEnabled, false);
     assert.equal(result.retainedSelectionLength, 0);
+
+    // Keep the menu usable even when docking leaves only a few terminal rows.
+    await page.setViewportSize({ width: 360, height: 150 });
+    await page.locator('.xterm-screen').click({ button: 'right', position: { x: 315, y: 105 } });
+    const menu = page.locator('#contextMenu');
+    await menu.waitFor({ state: 'visible' });
+    assert.deepEqual(await menu.locator('kbd').allTextContents(), ['Ctrl+C', 'Ctrl+M']);
+    assert.ok(await menu.locator('button').evaluateAll(rows => rows.every(row => row.offsetHeight === 24)));
+    assert.ok(await menu.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return rect.bottom <= innerHeight && rect.right <= innerWidth && element.scrollHeight > element.clientHeight;
+    }));
+    const last = menu.locator('[data-action="searchSelected"]');
+    await last.scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    assert.ok(await last.isVisible(), 'scrolling the menu must not dismiss it');
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ ...result, errors }, null, 2));
   } finally { await browser.close(); }

@@ -18,6 +18,7 @@ internal sealed class SshTerminal(SerialTabWindow host,
     private readonly DispatcherQueue _queue = host.DispatcherQueue;
     private readonly SshTerminalStartup _startup = new();
     private readonly ClipboardCopySession _copy = new();
+    private readonly SshTerminalMenu _menu = new();
     private TaskCompletionSource? _ack;
     private CoreWebView2? _core;
     private SshSession? _session;
@@ -32,7 +33,11 @@ internal sealed class SshTerminal(SerialTabWindow host,
         set
         {
             field = value;
-            if (!value) _copy.Cancel();
+            if (!value)
+            {
+                _copy.Cancel();
+                _menu.Cancel();
+            }
         }
     }
 
@@ -56,13 +61,21 @@ internal sealed class SshTerminal(SerialTabWindow host,
         core.NewWindowRequested += (_, e) => e.Handled = true;
         core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         core.ProcessFailed += ProcessFailed;
+        core.ContextMenuRequested += ContextMenuRequested;
         core.WebMessageReceived += Message;
         View.Source = new Uri(Url);
+    }
+
+    private void ContextMenuRequested(CoreWebView2 sender, CoreWebView2ContextMenuRequestedEventArgs args)
+    {
+        if (Active && CanReuse && View.IsLoaded) _menu.Show(View, args);
+        else args.Handled = true;
     }
 
     private void ProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args)
     {
         if (!CanReuse) return;
+        _menu.Cancel();
         _startup.Retire();
         fail(new IOException("WebView2: " + args.ProcessFailedKind));
     }
@@ -181,6 +194,7 @@ internal sealed class SshTerminal(SerialTabWindow host,
 
     internal void Start(SshSession session)
     {
+        _menu.Cancel();
         _copy.Cancel();
         _session = session;
         Post(new { type = "start", session = ++_generation });
@@ -207,6 +221,7 @@ internal sealed class SshTerminal(SerialTabWindow host,
 
     internal void Stop()
     {
+        _menu.Cancel();
         _ack?.TrySetCanceled();
         _ack = null;
         if (_session is null) return;
@@ -218,6 +233,7 @@ internal sealed class SshTerminal(SerialTabWindow host,
     {
         if (_closed) return;
         _closed = true;
+        _menu.Cancel();
         _copy.Cancel();
         _startup.Retire();
         _ack?.TrySetCanceled();
@@ -226,6 +242,7 @@ internal sealed class SshTerminal(SerialTabWindow host,
             if (_core is not null)
             {
                 _core.WebMessageReceived -= Message;
+                _core.ContextMenuRequested -= ContextMenuRequested;
                 _core.ProcessFailed -= ProcessFailed;
             }
         }

@@ -261,6 +261,13 @@ public static partial class StartupHook
         }
         Check(overflows.Count == 0, "Connection and TX controls fit. " + string.Join(", ", overflows));
         await Resize(1200, 800);
+        var console = Control("TerminalDirectInputMenuButton");
+        Press(console);
+        var presenter = await WaitForMenuAsync(console, "Console settings opened");
+        await CaptureElementAsync(presenter, "serial-console-menu.png");
+        CheckMenuRows(presenter, "Serial console");
+        Call(Get(console, "Flyout"), "Hide");
+        await Until(() => OpenMenu(console) is null, "Console settings closed");
         Call(host, "Cycle", true);
         var idlePage = Field(host, "_active");
         var idle = Field(idlePage, "_viewModel");
