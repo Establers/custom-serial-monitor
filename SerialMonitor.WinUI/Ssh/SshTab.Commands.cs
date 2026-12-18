@@ -51,32 +51,10 @@ internal sealed partial class SshTab
         return true;
     }
 
-    private async Task PasteAsync(SshSession session, string data)
+    private void Paste(SshSession session, string data)
     {
         if (!CanSendInput(session) || data.Length == 0) return;
-        try
-        {
-            if (data.AsSpan().ContainsAny('\r', '\n'))
-            {
-                var message = UiText.Format("SshPasteTarget", "Send {1:N0} characters to {0}?",
-                    Profile.DisplayAddress(), SshSession.PasteLength(data))
-                    + "\n\n" + UiText.Get("SshPasteLines", "Line breaks may run commands immediately.");
-                var dialog = SshUi.Dialog(this, UiText.Get("SshPasteTitle", "Paste into SSH"),
-                    new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
-                    UiText.Get("SshPaste", "Paste (Enter)"));
-                dialog.DefaultButton = ContentDialogButton.Primary;
-                var result = await ShowDialogAsync(dialog);
-                // The original connection may have ended while the prompt was open.
-                if (!CanSendInput(session)) return;
-                _terminal.View.Focus(FocusState.Programmatic);
-                if (result != ContentDialogResult.Primary) return;
-            }
-            if (!session.TryPaste(data))
-                ReportError(UiText.Get("SshPasteBusy", "Paste skipped. Wait for the previous input to finish."));
-        }
-        catch (Exception ex)
-        {
-            if (!_closed && _session == session) ReportError(ex.Message);
-        }
+        if (!session.TryPaste(data))
+            ReportError(UiText.Get("SshPasteBusy", "Paste skipped. Wait for the previous input to finish."));
     }
 }

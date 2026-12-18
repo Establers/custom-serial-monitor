@@ -82,7 +82,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     {
         "NextTab" => "next", "PreviousTab" => "previous", "NewSerialTab" => "new",
         "ReopenSerialTab" => "reopen", _ => null
-    }), PasteAsync, ReportError, Fail);
+    }), Paste, ReportError, Fail);
 
     private Task InitializeTerminalAsync()
     {

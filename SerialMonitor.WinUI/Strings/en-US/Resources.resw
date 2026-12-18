@@ -785,7 +785,7 @@
   <data name="HelpKeyMarker" xml:space="preserve"><value>Add a quick marker outside text fields</value></data>
   <data name="HelpKeyAutoScroll" xml:space="preserve"><value>In Log view, toggle auto-scroll</value></data>
   <data name="HelpKeyCopy" xml:space="preserve"><value>Copy selected text. SSH also accepts Ctrl+Shift+C. With no selection, Console input and SSH send Ctrl+C to the device.</value></data>
-  <data name="HelpKeyPaste" xml:space="preserve"><value>Serial Console input sends pasted text immediately. SSH asks only for text with line breaks. Press Enter to paste or Esc to cancel.</value></data>
+  <data name="HelpKeyPaste" xml:space="preserve"><value>Serial Console input and SSH send pasted text immediately. Line breaks may run commands.</value></data>
   <data name="HelpKeyPage" xml:space="preserve"><value>Scroll the terminal up / down one page</value></data>
   <data name="HelpKeyCommandSubmit" xml:space="preserve"><value>Send the TX command or the selected Command history entry</value></data>
   <data name="HelpKeyHistoryPrevious" xml:space="preserve"><value>Recall the previous / next entry in TX or log search</value></data>
@@ -2255,10 +2255,6 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshUser" xml:space="preserve"><value>User</value></data>
   <data name="SshAuth" xml:space="preserve"><value>Authentication</value></data>
   <data name="SshQueueFull" xml:space="preserve"><value>Input limit reached. Connection stopped.</value></data>
-  <data name="SshPasteTitle" xml:space="preserve"><value>Paste into SSH</value></data>
-  <data name="SshPasteTarget" xml:space="preserve"><value>Send {1:N0} characters to {0}?</value></data>
-  <data name="SshPasteLines" xml:space="preserve"><value>Line breaks may run commands immediately.</value></data>
-  <data name="SshPaste" xml:space="preserve"><value>Paste (Enter)</value></data>
   <data name="SshPasteBusy" xml:space="preserve"><value>Paste skipped. Wait for the previous input to finish.</value></data>
   <data name="SshPasteLimit" xml:space="preserve"><value>Paste up to {0:N0} characters at a time.</value></data>
   <data name="TabSerial" xml:space="preserve"><value>Serial</value></data>

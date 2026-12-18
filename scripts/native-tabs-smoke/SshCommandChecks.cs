@@ -211,7 +211,7 @@ public static partial class StartupHook
         Press(toggle);
         await Until(() => Visible(panel) && !Visible(Get(browser, "Panel")), "Commands replace files");
         Check(!(bool)Call(tab, "SendCommand", session, "uptime\rreboot")!, "Multiline command rejected");
-        await CheckSshPasteAsync(tab, serial, Input);
+        await CheckSshPasteAsync(tab, Input);
         Call(tab, "ReportError", "Test warning");
         Check(Visible(status) && (string)Get(status, "Text") == "Test warning", "Warnings visible while connected");
         Press(Field(tab, "_disconnect"));
