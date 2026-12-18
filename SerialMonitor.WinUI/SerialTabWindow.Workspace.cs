@@ -236,6 +236,13 @@ internal sealed partial class SerialTabWindow
         RefreshWorkspace();
     }
 
+    internal bool ShowSplitTools(MainWindow requester)
+    {
+        if (Blocked || !SplitMode || !ReferenceEquals(_active, requester)) return false;
+        if (!_toolsOpen) ToggleTools();
+        return true;
+    }
+
     private void SizeTools()
     {
         var show = SplitMode && _active is MainWindow;

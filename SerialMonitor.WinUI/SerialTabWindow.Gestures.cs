@@ -12,7 +12,7 @@ namespace SerialMonitor.WinUI;
 internal sealed partial class SerialTabWindow
 {
     private sealed record Gesture(Pointer Pointer, Point Start, IConnectionTab? Tab, Workspace.Split? Split,
-        double Initial, bool WasOpen)
+        double Initial, bool WasOpen, double SavedToolsHeight = 0)
     {
         public bool Moved { get; set; }
     }
@@ -131,7 +131,8 @@ internal sealed partial class SerialTabWindow
             var point = e.GetCurrentPoint(_pages);
             if (!point.Properties.IsLeftButtonPressed || !_layout.CapturePointer(e.Pointer)) return;
             var s = grip.Tag as Workspace.Split;
-            _gesture = new(e.Pointer, point.Position, null, s, s?.Fraction ?? _toolsHeight, _toolsOpen);
+            _gesture = new(e.Pointer, point.Position, null, s, s?.VisibleFraction ?? _tools.ActualHeight,
+                _toolsOpen, _toolsHeight);
             e.Handled = true;
         };
         grip.KeyDown += (_, e) =>
@@ -151,7 +152,7 @@ internal sealed partial class SerialTabWindow
             if (split is not null)
             {
                 if (!e.KeyStatus.WasKeyDown) _workspace.Remember();
-                split.Resize(split.Fraction + delta * .04);
+                split.Resize(split.VisibleFraction + delta * .04);
                 ArrangeWorkspace();
             }
             else ResizeTools((_toolsOpen ? _tools.Height : 26) - delta * 30);
@@ -220,11 +221,10 @@ internal sealed partial class SerialTabWindow
         else if (gesture.Split is { } split)
         {
             if (!gesture.Moved) _workspace.Remember();
-            var length = split.Stacked ? split.Bounds.Height : split.Bounds.Width;
-            split.Resize(gesture.Initial + (split.Stacked ? dy : dx) / Math.Max(1, length - Workspace.Divider));
+            split.Resize(gesture.Initial + (split.Stacked ? dy : dx) / Math.Max(1, split.Available));
             ArrangeWorkspace();
         }
-        else ResizeTools((gesture.WasOpen ? gesture.Initial : 26) - dy);
+        else ResizeTools(gesture.Initial - dy);
         gesture.Moved = true;
     }
 
@@ -275,17 +275,18 @@ internal sealed partial class SerialTabWindow
         if (gesture.Split is not null) _workspace.Undo();
         else
         {
-            _toolsHeight = gesture.Initial;
+            _toolsHeight = gesture.SavedToolsHeight;
             _toolsOpen = gesture.WasOpen;
         }
         RefreshWorkspace();
     }
 
-    private bool CancelWorkspaceAction()
+    private void OnWorkspaceKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (_gesture is not null) EndGesture(true);
-        else if (_workspace.Zoomed && _active is not null) ToggleZoom(_active);
-        else return false;
-        return true;
+        // Let search, inspector and file drag handlers consume Escape first.
+        if (e.Handled || e.KeyStatus.WasKeyDown || !_workspace.Zoomed || _active is null ||
+            Blocked || !AppShortcuts.Matches(AppShortcutAction.EditorCancel, e.Key)) return;
+        e.Handled = true;
+        ToggleZoom(_active);
     }
 }

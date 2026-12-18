@@ -88,6 +88,80 @@ public sealed class TabWorkspaceTests
         Assert.Equal(5, copy.Panes.SelectMany(p => p.Tabs).Count());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SshExitPreservesSelectedSerialTabsEvenWithLegacyGlobalId(bool withPeer)
+    {
+        var a = _tabs[0];
+        var b = _tabs[1];
+        var c = _tabs[2];
+        var ssh = _tabs[3];
+        var source = new TabWorkspace<Tab>();
+        source.Add(a);
+        source.Add(b);
+        if (withPeer)
+        {
+            source.Add(c);
+            Assert.True(source.Move(c, source.Find(b)!, TabDrop.Right));
+        }
+        source.Select(b);
+        source.Add(ssh);
+        Assert.True(source.Move(ssh, source.Find(b)!, TabDrop.Bottom));
+        Assert.Same(ssh, source.Active);
+        var saved = source.Save(t => t == ssh ? null : t.Id);
+        Assert.Equal(b.Id, saved!.FirstSelection);
+        var restored = new TabWorkspace<Tab>();
+        restored.Add(a);
+        restored.Add(b);
+        if (withPeer) restored.Add(c);
+        restored.Select(a); // A used to be the global fallback even when B was selected.
+        restored.Restore(saved, t => t.Id);
+        Assert.Same(b, restored.Active);
+        Assert.Same(b, restored.Find(a)!.Selected);
+        Assert.Equal(withPeer ? 2 : 1, restored.Panes.Count());
+        if (withPeer) Assert.Same(c, restored.Find(c)!.Selected);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void DividerStartsAtVisibleLimitAndRoundTrips(bool stacked, bool atEnd)
+    {
+        Assert.True(Move(1, 0, stacked ? TabDrop.Bottom : TabDrop.Right));
+        var split = Assert.Single(_workspace.Dividers);
+        var size = new PaneBounds(0, 0, 1200, 800);
+        double Position() => stacked ? split.Handle.Y : split.Handle.X;
+        var limit = stacked ? 184 : 286;
+        var sign = atEnd ? -1 : 1;
+        var edge = atEnd ? (stacked ? size.Height : size.Width) - TabWorkspace<Tab>.Divider - limit : limit;
+        split.Resize(atEnd ? .95 : .05); // previously persisted or clamped by a narrower window
+        _workspace.Arrange(size);
+        Assert.Equal(edge, Position());
+        _workspace.Remember();
+        split.Resize(split.VisibleFraction + sign * 100 / split.Available);
+        _workspace.Arrange(size);
+        Assert.Equal(edge + sign * 100, Position());
+        _workspace.Undo();
+        split = Assert.Single(_workspace.Dividers);
+        _workspace.Arrange(size);
+        Assert.Equal(edge, Position());
+        split.Resize(atEnd ? 1 : 0);
+        Assert.Equal(edge / split.Available, split.Fraction, 10);
+        _workspace.Arrange(size);
+        split.Resize(split.VisibleFraction + sign * .04);
+        _workspace.Arrange(size);
+        Assert.Equal(Math.Round(edge + sign * .04 * split.Available), Position());
+        var saved = _workspace.Save(t => t.Id);
+        var restored = new TabWorkspace<Tab>();
+        foreach (var tab in _tabs) restored.Add(tab);
+        restored.Restore(saved, t => t.Id);
+        restored.Arrange(size);
+        Assert.Equal(split.Handle, Assert.Single(restored.Dividers).Handle);
+    }
+
     [Fact]
     public void InvalidLayoutCannotLoseOrDuplicateTabs()
     {

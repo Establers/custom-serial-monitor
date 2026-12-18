@@ -4208,7 +4208,12 @@ public sealed partial class MainWindow : UserControl
 
     private void UpdateStatusButton_Click(object sender, RoutedEventArgs args)
     {
-        if (_isInspectorCollapsed) ToggleInspectorCollapsed();
+        if (IsClosingOrClosed || _backgroundTab) return;
+        if (_splitMode)
+        {
+            if (!_host.ShowSplitTools(this)) return;
+        }
+        else if (_isInspectorCollapsed) ToggleInspectorCollapsed();
         InspectorTabView.SelectedItem = AboutTabViewItem;
         UpdateCheckButton.Focus(FocusState.Programmatic);
     }
@@ -4239,6 +4244,7 @@ public sealed partial class MainWindow : UserControl
     private async void Root_KeyDown(object sender, KeyRoutedEventArgs args)
     {
         if (IsClosingOrClosed) { args.Handled = true; return; }
+        if (_backgroundTab || args.Handled) return;
         if (IsWebViewSource(args.OriginalSource))
         {
             return;

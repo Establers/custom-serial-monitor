@@ -33,6 +33,11 @@ public sealed partial class MainWindow
                 Grid.SetRow(StatusFooter, 1);
                 tools.Children.Add(InspectorPanel);
                 tools.Children.Add(StatusFooter);
+                // These surfaces no longer route keys through this tab's Root.
+                InspectorPanel.PreviewKeyDown += Root_PreviewSavedCommandKeyDown;
+                InspectorPanel.KeyDown += Root_KeyDown;
+                StatusFooter.PreviewKeyDown += Root_PreviewSavedCommandKeyDown;
+                StatusFooter.KeyDown += Root_KeyDown;
                 InspectorColumn.Width = InspectorSplitterColumn.Width = new GridLength(0);
                 ContentInspectorRow.Height = ContentResizeHandleRow.Height = new GridLength(0);
                 LogColumn.Width = new GridLength(1, GridUnitType.Star);
@@ -42,6 +47,10 @@ public sealed partial class MainWindow
             else
             {
                 var parent = (Grid)InspectorPanel.Parent;
+                InspectorPanel.PreviewKeyDown -= Root_PreviewSavedCommandKeyDown;
+                InspectorPanel.KeyDown -= Root_KeyDown;
+                StatusFooter.PreviewKeyDown -= Root_PreviewSavedCommandKeyDown;
+                StatusFooter.KeyDown -= Root_KeyDown;
                 parent.Children.Remove(InspectorPanel);
                 parent.Children.Remove(StatusFooter);
                 InspectorPanel.ClearValue(DataContextProperty);

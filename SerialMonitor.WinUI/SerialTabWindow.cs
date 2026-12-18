@@ -55,6 +55,7 @@ internal sealed partial class SerialTabWindow : Window
         AppWindow.Resize(new SizeInt32(1200, 800));
         AppWindow.Closing += WindowClosing;
         _layout.PreviewKeyDown += OnShortcut;
+        _layout.KeyDown += OnWorkspaceKeyDown;
         RegisterNotifications();
     }
 
@@ -301,9 +302,10 @@ internal sealed partial class SerialTabWindow : Window
     private void OnShortcut(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
         if (Blocked || e.Handled) return;
-        if (AppShortcuts.Matches(AppShortcutAction.EditorCancel, e.Key) && CancelWorkspaceAction())
+        if (_gesture is not null && AppShortcuts.Matches(AppShortcutAction.EditorCancel, e.Key))
         {
             e.Handled = true;
+            EndGesture(true);
             return;
         }
         var previous = AppShortcuts.Matches(AppShortcutAction.PreviousTab, e.Key);

@@ -63,6 +63,13 @@ internal sealed class TabWorkspace<T> where T : class
         public Node Second { get; internal set; } = second;
         public bool Stacked { get; } = stacked;
         public double Fraction { get; private set; } = .5;
+        public double Available => Math.Max(0, (Stacked ? Bounds.Height : Bounds.Width) - Divider);
+        // Window resizing can temporarily constrain a saved ratio. Start each user
+        // adjustment from the actual divider, retaining the preference until then.
+        public double VisibleFraction => Available > 0
+            ? (Stacked ? First.Bounds.Height : First.Bounds.Width) / Available : Fraction;
+        private double FirstMinimum => Stacked ? First.Minimum.Height : First.Minimum.Width;
+        private double SecondMinimum => Stacked ? Second.Minimum.Height : Second.Minimum.Width;
         public PaneBounds Handle { get; private set; }
         internal override IEnumerable<Pane> Leaves => First.Leaves.Concat(Second.Leaves);
         internal override Node Copy() => new Split(First.Copy(), Second.Copy(), Stacked) { Fraction = Fraction };
@@ -78,15 +85,22 @@ internal sealed class TabWorkspace<T> where T : class
 
         public void Resize(double fraction)
         {
-            if (double.IsFinite(fraction)) Fraction = Math.Clamp(fraction, .05, .95);
+            if (!double.IsFinite(fraction)) return;
+            fraction = Math.Clamp(fraction, .05, .95);
+            if (Available > 0)
+            {
+                if (Available <= FirstMinimum + SecondMinimum) return;
+                fraction = Math.Clamp(fraction, FirstMinimum / Available, 1 - SecondMinimum / Available);
+            }
+            Fraction = fraction;
         }
 
         internal override void Arrange(PaneBounds b)
         {
             Bounds = b;
-            var available = Math.Max(0, (Stacked ? b.Height : b.Width) - Divider);
-            var a = Stacked ? First.Minimum.Height : First.Minimum.Width;
-            var c = Stacked ? Second.Minimum.Height : Second.Minimum.Width;
+            var available = Available;
+            var a = FirstMinimum;
+            var c = SecondMinimum;
             // A window can shrink below the combined minimum. Keep every pane reachable.
             var size = available < a + c ? available * a / (a + c) :
                 Math.Clamp(Math.Round(Fraction * available), a, available - c);
@@ -283,10 +297,12 @@ internal sealed class TabWorkspace<T> where T : class
             split.Resize(s.Fraction);
             return split;
         }
-        if (Read(settings, 0) is Split root && available.Count == 0)
+        if (Read(settings, 0) is { } root && available.Count == 0)
         {
             _root = root;
-            Select(Active);
+            // Older profiles saved with SSH active can point to a hidden tab.
+            // The global ID locates the pane. Its selected tab comes from the layout.
+            Active = Find(Active)!.Selected;
         }
     }
 }

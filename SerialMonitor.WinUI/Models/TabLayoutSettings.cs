@@ -9,4 +9,6 @@ public sealed class TabLayoutSettings
     public double Fraction { get; set; } = .5;
     public TabLayoutSettings? First { get; set; }
     public TabLayoutSettings? Second { get; set; }
+
+    internal Guid FirstSelection => First?.FirstSelection ?? SelectedId;
 }

@@ -190,8 +190,8 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
     {
         var tab = source.SerialTab!;
         snapshot.SerialTabs = Tabs.Select(vm => vm.SnapshotTab(vm == source ? snapshot : null)).ToList();
-        snapshot.SelectedSerialTabId = Active?.SerialTab?.Id ?? tab.Id;
         snapshot.TabLayout = CaptureLayout?.Invoke();
+        snapshot.SelectedSerialTabId = Active?.SerialTab?.Id ?? snapshot.TabLayout?.FirstSelection ?? tab.Id;
         snapshot.SharedModbusTemplate = Library.SharedModbusTemplate;
         snapshot.LogRules = SharedRules(snapshot.LogRules);
         // Retain pre-tab histories for migration, never replace them with a different device's TX history.

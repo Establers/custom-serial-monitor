@@ -24,6 +24,12 @@ public static partial class StartupHook
         var items = (IDictionary)Field(host, "_items");
         var pointer = Environment.GetEnvironmentVariable("SERIAL_TABS_POINTER") == "1";
         var app = Process.GetCurrentProcess().MainWindowHandle;
+        if (pointer)
+        {
+            // Keep only this disposable pointer-test window above parallel smoke
+            // runs. Each drag still checks both endpoints before pressing.
+            Check(app != 0 && SetWindowPos(app, -1, 0, 0, 0, 0, 3), "Pointer test window in front");
+        }
         var web = pages.Select(p => Get(Field(p, "XtermLogWebView"), "CoreWebView2")).ToArray();
         object Model(int i) => Field(pages[i], "_viewModel");
         int Count() => ((IList)Field(host, "_bars")).Count;
@@ -35,6 +41,7 @@ public static partial class StartupHook
         }
         await Task.Delay(600);
         Check(!(bool)Get(host, "Blocked"), "No modal window during split");
+        if (!(bool)Field(window, "_isInspectorCollapsed")) Call(window, "ToggleInspectorCollapsed");
         Move(2, 0, "Right");
         Check(Count() == 2 && Shown(0) && Shown(2), "Independent visible terminals");
         Move(3, 2, "Center");
@@ -43,7 +50,13 @@ public static partial class StartupHook
         Call(host, "Select", window);
         await Task.Delay(800);
         Check(Count() == 3 && Shown(0) && Shown(2) && Shown(4) && !Shown(1) && !Shown(3), "Three local selections");
-        if (pointer) await DragGroupAsync(app, items[pages[1]]!, pages[0], .5, .86);
+        if (pointer)
+        {
+            FocusGroupControl(Field(window, "CommandTextBox"));
+            await DragGroupAsync(app, items[pages[1]]!, window, .5, .86, cancel: true);
+            Check(Count() == 3 && Field(host, "_gesture") is null, "Escape cancels tab drag");
+            await DragGroupAsync(app, items[pages[1]]!, window, .5, .86);
+        }
         else Move(1, 0, "Bottom");
         await Until(() => Count() == 4 && Shown(1), "Fourth group");
         Move(3, 2, "Left");
@@ -67,12 +80,44 @@ public static partial class StartupHook
         if (pointer)
         {
             var grip = ((IList)Field(host, "_dividers"))[0]!;
-            var width = (double)Get(window, "ActualWidth");
-            await DragGroupAsync(app, grip, pages[2], .2, .5);
-            Check((double)Get(window, "ActualWidth") > width + 20, "Drag a divider");
+            double Width() => (double)Get(window, "ActualWidth");
+            var width = Width();
+            FocusGroupControl(grip);
+            await DragGroupAsync(app, grip, pages[2], .2, .5, cancel: true);
+            Check(Math.Abs(Width() - width) < 1 && Field(host, "_gesture") is null, "Escape restores the divider");
+            await DragGroupAsync(app, grip, window, .1, .5);
+            var minimum = Width();
+            Check(Math.Abs(minimum - 286) <= 1, "Drag to the left limit");
+            await DragGroupAsync(app, grip, pages[2], .11, .5);
+            Check(Width() > minimum + 40, "First inward drag moves the constrained divider");
+            await DragGroupAsync(app, grip, window, .1, .5);
+            FocusGroupControl(grip);
+            PostSetupKey(0x27, 0x4d);
+            await Until(() => Width() > minimum + 10, "First Right key moves the constrained divider");
         }
-        Call(host, "ToggleTools");
-        Check(Get(Field(window, "InspectorPanel"), "Visibility").ToString() == "Visible", "Shared tools shown");
+        var update = Field(window, "UpdateStatusButton");
+        Call(host, "Select", window);
+        Call(window, "UpdateStatusButton_Click", update, null);
+        Check((bool)Field(host, "_toolsOpen") && (bool)Field(window, "_isInspectorCollapsed") &&
+            Get(Field(window, "InspectorPanel"), "Visibility").ToString() == "Visible" &&
+            Get(Field(window, "InspectorTabView"), "SelectedItem") == Field(window, "AboutTabViewItem"),
+            "Update opens shared About without changing the single-pane preference");
+        if (pointer)
+        {
+            Set(update, "Visibility", Enum.Parse(Xaml("Visibility"), "Visible"));
+            await Task.Delay(350);
+            foreach (var control in new[] { Field(window, "UpdateCheckButton"), update })
+            {
+                FocusGroupControl(control);
+                await PressQuickFindAsync();
+                await Until(() => Get(Field(window, "SearchBar"), "Visibility").ToString() == "Visible" &&
+                    Get(Field(pages[2], "SearchBar"), "Visibility").ToString() == "Collapsed",
+                    "Ctrl+F from shared control searches only the active serial tab");
+                Press(Field(window, "CloseSearchButton"));
+                await Task.Delay(200);
+            }
+            await CheckShortToolsDragAsync(host, app);
+        }
         Call(host, "Select", pages[2]);
         Check(Get(Field(window, "InspectorPanel"), "Visibility").ToString() == "Collapsed" &&
             Get(Field(pages[2], "InspectorPanel"), "Visibility").ToString() == "Visible", "Tools follow selected tab");
@@ -80,7 +125,25 @@ public static partial class StartupHook
         Check(Field(host, "_active") == pages[3] && Shown(0) && Shown(1) && Shown(4), "Cycle in focused group only");
         Call(host, "ToggleZoom", pages[3]);
         Check(Shown(3) && !Shown(0) && !Shown(1) && !Shown(4), "Zoom without closing");
-        Call(host, "ToggleZoom", pages[3]);
+        if (pointer)
+        {
+            var page = pages[3];
+            Call(page, "FocusSearchBox", "group check");
+            await Until(() => Get(Field(page, "SearchTextBox"), "FocusState").ToString() != "Unfocused",
+                "Search focused in zoomed group");
+            PostSetupKey(0x1b, 1);
+            await Until(() => Get(Field(page, "SearchBar"), "Visibility").ToString() == "Collapsed",
+                "Escape dismisses search first");
+            Check((bool)Get(workspace, "Zoomed"), "Search dismissal preserves zoom");
+            FocusGroupControl(Field(page, "InspectorDockHandle"));
+            PostSetupKey(0x1b, 1);
+            await Task.Delay(200);
+            Check((bool)Get(workspace, "Zoomed"), "Inspector consumes Escape before the workspace");
+            FocusGroupControl(Field(page, "TabConnectionAction"));
+            PostSetupKey(0x1b, 1);
+            await Until(() => !(bool)Get(workspace, "Zoomed"), "Unhandled Escape restores the split");
+        }
+        else Call(host, "ToggleZoom", pages[3]);
         Check(Shown(3) && Shown(0) && Shown(1) && Shown(4), "Restore after zoom");
         await Task.Delay(300);
         if (pointer) await DragGroupAsync(app, items[pages[1]]!, pages[0], .5, .56);
@@ -95,14 +158,53 @@ public static partial class StartupHook
         foreach (var page in pages) await InvokeAsync(Field(page, "_viewModel"), "DisconnectAsync", CancellationToken.None);
         await InvokeAsync(host, "CloseTabAsync", pages[4]);
         Check(Count() == 2, "Close last tab of group");
+        Call(host, "Select", pages[1]);
+        var selected = (Guid)Get(Get(Model(1), "SerialTab"), "Id");
+        var profileType = Field(host, "_sshProfiles").GetType().Assembly.GetType("SerialMonitor.Ssh.SshProfile")!;
+        var sshProfile = Activator.CreateInstance(profileType, "Lab", "board.invalid", 2222, "test", null)!;
+        Call(host, "OpenSsh", sshProfile, null);
+        var ssh = Field(host, "_active");
+        var side = host.GetType().Assembly.GetType("SerialMonitor.WinUI.Infrastructure.TabDrop")!;
+        Call(host, "MoveTab", ssh, pages[2], Enum.Parse(side, "Right"), -1);
+        Check(Count() == 3 && Field(host, "_active") == ssh && Field(ssh, "_connection") is null,
+            "Disconnected SSH group active on exit");
         await InvokeAsync(host, "ShutdownWindowAsync");
         Check((bool)Field(host, "_allowClose"), "Grouped app shutdown");
         using var profile = JsonDocument.Parse(File.ReadAllBytes(path));
-        Check(profile.RootElement.GetProperty("TabLayout").GetProperty("First").GetProperty("TabIds").GetArrayLength() == 2,
-            "Group membership persisted");
+        var first = profile.RootElement.GetProperty("TabLayout").GetProperty("First");
+        Check(first.GetProperty("TabIds").GetArrayLength() == 2 &&
+            first.GetProperty("SelectedId").GetGuid() == selected &&
+            profile.RootElement.GetProperty("SelectedSerialTabId").GetGuid() == selected,
+            "SSH exit preserves the selected tab of the first serial group");
     }
 
-    private static async Task DragGroupAsync(nint app, object from, object to, double u, double v)
+    private static async Task CheckShortToolsDragAsync(object host, nint app)
+    {
+        var tools = Field(host, "_tools");
+        var grip = Field(host, "_toolsHandle");
+        var appWindow = Get(host, "AppWindow");
+        var size = (Windows.Graphics.SizeInt32)Get(appWindow, "Size");
+        var scale = (double)Get(Get(tools, "XamlRoot"), "RasterizationScale");
+        var preferred = (double)Field(host, "_toolsHeight");
+        double Height() => (double)Get(tools, "ActualHeight");
+        Call(appWindow, "Resize", new Windows.Graphics.SizeInt32(size.Width, (int)(360 * scale)));
+        await Until(() => Height() < preferred - 30, "Short window constrains shared tools");
+        var actual = Height();
+        FocusGroupControl(grip);
+        await DragGroupAsync(app, grip, tools, .5, .2, cancel: true);
+        Check(Math.Abs(Height() - actual) < 1 && (double)Field(host, "_toolsHeight") == preferred,
+            "Escape restores both visible and preferred tool heights");
+        await DragGroupAsync(app, grip, tools, .35, .15);
+        Check(Height() < actual - 10, "First downward drag starts at the visible tool height");
+        Call(appWindow, "Resize", size);
+        await Task.Delay(400);
+    }
+
+    private static void FocusGroupControl(object control) =>
+        Check((bool)Call(control, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"))!,
+            "Focus " + Get(control, "Name"));
+
+    private static async Task DragGroupAsync(nint app, object from, object to, double u, double v, bool cancel = false)
     {
         Point At(object control, double x, double y)
         {
@@ -116,7 +218,8 @@ public static partial class StartupHook
         }
         var start = At(from, .5, .5);
         var end = At(to, u, v);
-        Check(app != 0 && GetAncestor(WindowFromPoint(start), 2) == app && GetAncestor(WindowFromPoint(end), 2) == app,
+        // A transient tooltip can briefly cover the divider after a cancelled drag.
+        await Until(() => app != 0 && GetAncestor(WindowFromPoint(start), 2) == app && GetAncestor(WindowFromPoint(end), 2) == app,
             "Test app owns both ends of drag");
         if (!GetCursorPos(out var saved)) throw new InvalidOperationException("No cursor");
         MoveMouse(start.X, start.Y);
@@ -131,6 +234,11 @@ public static partial class StartupHook
                 MoveMouse(start.X + (end.X - start.X) * step / 12, start.Y + (end.Y - start.Y) * step / 12);
             }
             await Task.Delay(180);
+            if (cancel)
+            {
+                PostSetupKey(0x1b, 1);
+                await Task.Delay(180);
+            }
         }
         finally
         {
