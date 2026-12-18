@@ -1229,7 +1229,11 @@
                     </VisualState>
                 </VisualStateGroup>
                 <VisualStateGroup x:Name="CheckPlaceholderStates">
-                    <VisualState x:Name="NoPlaceholder" />
+                    <VisualState x:Name="NoPlaceholder">
+                        <VisualState.Setters>
+                            <Setter Target="CheckSpace.Visibility" Value="Collapsed" />
+                        </VisualState.Setters>
+                    </VisualState>
                     <VisualState x:Name="CheckPlaceholder" />
                     <VisualState x:Name="IconPlaceholder">
                         <VisualState.Setters>
@@ -1324,7 +1328,11 @@
                     </VisualState>
                 </VisualStateGroup>
                 <VisualStateGroup x:Name="CheckPlaceholderStates">
-                    <VisualState x:Name="NoPlaceholder" />
+                    <VisualState x:Name="NoPlaceholder">
+                        <VisualState.Setters>
+                            <Setter Target="CheckSpace.Visibility" Value="Collapsed" />
+                        </VisualState.Setters>
+                    </VisualState>
                     <VisualState x:Name="CheckPlaceholder" />
                     <VisualState x:Name="IconPlaceholder">
                         <VisualState.Setters>

@@ -86,6 +86,14 @@ public static partial class StartupHook
         Check((double)Get(presenter, "ActualWidth") >= 207 && rows.Length > 0 &&
             rows.All(row => (double)Get(row, "ActualHeight") is >= 23 and <= 26 && (double)Get(row, "FontSize") == 13 &&
             !(bool)Get(Named(row, "TextBlock"), "IsTextTrimmed")), name + " uses compact, readable menu rows");
+        var hasChecks = rows.Any(row => row.GetType().Name is "ToggleMenuFlyoutItem" or "RadioMenuFlyoutItem");
+        var expectedLeft = 4 + 5 + (hasChecks ? 16 : 0); // Row margin, padding and optional check column.
+        Check(rows.All(row =>
+        {
+            var transform = Call(Named(row, "TextBlock"), "TransformToVisual", row)!;
+            var origin = (Point)Call(transform, "TransformPoint", new Point())!;
+            return Math.Abs(origin.X - expectedLeft) <= 1;
+        }), name + " reserves space for checks only in menus with checkable items");
     }
 
     // Right-click inside the test WebView only. No desktop mouse or clipboard access.
