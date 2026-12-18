@@ -109,6 +109,9 @@ public static partial class StartupHook
         await InvokeAsync(browser, "Navigate", "/device", false);
         await Task.Delay(300);
         await CaptureElementAsync(panel, "sftp-device.png");
+        var folder = Call(Field(browser, "_list"), "ContainerFromIndex", 0)!;
+        Check(Tree(folder).Any(node => node.GetType().Name == "FontIcon" && (string)Get(node, "Glyph") == "\uE76C"),
+            "Remote folders use the explorer chevron");
         Check(Tree(panel).Count(node => node.GetType().Name == "TextBox") == 1,
             "Only the remote path field occupies the file panel");
         Check(Tree(panel).Any(node => node.GetType().Name == "TextBlock" && (string)Get(node, "Text") == "143200.log"),

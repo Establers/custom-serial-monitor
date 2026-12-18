@@ -126,8 +126,7 @@
         </Grid>
     </DataTemplate>
     <Style x:Key="FileListFolderIcon" TargetType="FontIcon">
-        <Setter Property="Glyph" Value="&#xE8B7;" />
-        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
+        <Setter Property="Glyph" Value="&#xE76C;" />
     </Style>
     <Style x:Key="FileListLinkIcon" TargetType="FontIcon">
         <Setter Property="Glyph" Value="&#xE71B;" />
