@@ -63,7 +63,7 @@ internal sealed class HelpCatalog
         ]);
         Shortcuts = new(Text("ShortcutsTitle"),
         [
-            Key(SearchFocus), Key(SearchSubmitNext, SearchSubmitPrevious), Key(SearchNext),
+            Key(SearchFocus), Key(SshFind), Key(SftpCut), Key(SftpDelete), Key(SearchSubmitNext, SearchSubmitPrevious), Key(SearchNext),
             Key(SearchPrevious), Key(SearchCase), Key(SearchWord), Key(SearchRegex),
             Key(SearchCancel), Key(ListActivate), Key(GoTo), Key(FocusNext, EditorConfirm),
             Key(Marker), Key(AutoScroll), Key(Copy), Key(Paste),

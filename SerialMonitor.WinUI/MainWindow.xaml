@@ -2921,7 +2921,7 @@
                                                       ItemsSource="{Binding XtermFontOptions}"
                                                       SelectedItem="{Binding SelectedXtermFontOption, Mode=TwoWay}"
                                                       Style="{StaticResource FormComboBoxStyle}"
-                                                      infra:AppToolTipService.ToolTip="Serial and SSH terminals share this font. If the selected font is unavailable, the terminal uses Consolas." />
+                                                      infra:AppToolTipService.ToolTip="Serial terminal font. Unavailable fonts fall back to Consolas." />
                                         </Grid>
                                         <Grid ColumnSpacing="6">
                                             <Grid.ColumnDefinitions>
@@ -2934,7 +2934,7 @@
                                                       ItemsSource="{Binding XtermFontSizeOptions}"
                                                       SelectedItem="{Binding XtermFontSize, Mode=TwoWay}"
                                                       Style="{StaticResource FormComboBoxStyle}"
-                                                      infra:AppToolTipService.ToolTip="Set the font size for serial and SSH terminals (10–15 px). Rows and columns adjust automatically." />
+                                                      infra:AppToolTipService.ToolTip="Serial terminal font size (10–15 px)." />
                                         </Grid>
                                     </StackPanel>
                                 </Border>

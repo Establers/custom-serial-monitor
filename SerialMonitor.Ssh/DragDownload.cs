@@ -38,6 +38,24 @@ public sealed class DragDownload
         catch { copy.Release(); throw; }
     }
 
+    public static async Task<DragDownload> PrepareTreeAsync(SftpService files, RemoteEntry[] entries,
+        Action<string, TransferProgress> progress, CancellationToken token)
+    {
+        if (entries.Length == 0) throw new ArgumentException(nameof(entries));
+        var copy = new DragDownload(Path.Combine(Path.GetTempPath(), "SerialMonitor.Sftp"), entries[0].Name);
+        try
+        {
+            copy._lease = new FileStream(Path.Combine(copy.Folder, $".lease-{Guid.NewGuid():N}"),
+                FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+            var result = await files.DownloadTreeAsync(entries, copy.Folder, _ => Task.FromResult(false), progress, token)
+                .ConfigureAwait(false);
+            if (result.Skipped != 0) throw new IOException("Cannot drag unsupported files or links.");
+            token.ThrowIfCancellationRequested();
+            return copy;
+        }
+        catch { copy.Release(); throw; }
+    }
+
     private void CleanupAbandoned()
     {
         try
@@ -57,8 +75,10 @@ public sealed class DragDownload
         try
         {
             if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) return false;
-            foreach (var file in Directory.EnumerateFiles(directory)) File.Delete(file);
-            Directory.Delete(directory);
+            // A locked lease must stop an abandoned-folder sweep before it
+            // reaches any of the selected files or nested directories.
+            foreach (var lease in Directory.EnumerateFiles(directory, ".lease-*")) File.Delete(lease);
+            Directory.Delete(directory, recursive: true);
             return true;
         }
         catch (Exception ex) when (ex is DirectoryNotFoundException or FileNotFoundException)

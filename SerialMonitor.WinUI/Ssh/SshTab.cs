@@ -2,7 +2,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using SerialMonitor.Ssh;
 using SerialMonitor.WinUI.Infrastructure;
-using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI;
 
@@ -10,7 +9,6 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
 {
     private readonly SerialTabWindow _host;
     private readonly Microsoft.UI.Dispatching.DispatcherQueue _queue;
-    private readonly Func<UiSettings> _preferences;
     private readonly SshProfileStore _store;
     private readonly DialogGate _dialogs;
     private readonly TextBlock _address = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
@@ -30,6 +28,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     private RemoteFileBrowser? _browser;
     private readonly Grid _layout = new() { Padding = new Thickness(4), RowSpacing = 4, ColumnSpacing = 4 };
     private CancellationTokenSource? _connection;
+    private CancellationTokenSource? _retry;
     private Task _running = Task.CompletedTask;
     private SshSession? _session;
     private bool _closed, _attempted, _changingProfile;
@@ -47,18 +46,19 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         "SerialTabConnectedStyle" : _connection is not null ? "SerialTabWaitingStyle" : "SerialTabIdleStyle";
     internal string Status => _status.Text;
 
-    internal SshTab(SerialTabWindow host, SshProfileStore store, SshProfile profile, Func<UiSettings> preferences)
+    internal SshTab(SerialTabWindow host, SshProfileStore store, SshProfile profile)
     {
-        (_host, _store, Profile, _preferences) = (host, store, profile, preferences);
+        (_host, _store, Profile) = (host, store, profile);
         _queue = host.DispatcherQueue;
         _dialogs = new(ex => ReportError(ex.Message));
         _terminal = CreateTerminal();
-        _connect.Click += async (_, _) => await ShowTabSettingsAsync();
+        _find.Click += (_, _) => { try { _terminal.Find(); } catch (Exception ex) { ReportError(ex.Message); } };
+        _connect.Click += async (_, _) => await ShowConnectionAsync();
         _disconnect.Click += (_, _) => _connection?.Cancel();
         _files.Click += (_, _) => ToggleFiles();
         _commands.Click += async (_, _) => await ToggleCommandsAsync();
         _address.FontSize = _status.FontSize = _connect.FontSize;
-        var toolbar = SshUi.WithActions(_address, _status, _connect, _commands, _files, _disconnect);
+        var toolbar = SshUi.WithActions(_address, _status, _find, _connect, _commands, _files, _disconnect);
         var layout = _layout;
         layout.ColumnDefinitions.Add(new ColumnDefinition());
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -78,14 +78,16 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         Update();
     }
 
-    private SshTerminal CreateTerminal() => new(_host, _preferences, action => _host.TerminalTabCommand(this, action switch
+    private SshTerminal CreateTerminal() => new(_host, action => _host.TerminalTabCommand(this, action switch
     {
         "NextTab" => "next", "PreviousTab" => "previous", "NewSerialTab" => "new",
         "ReopenSerialTab" => "reopen", _ => null
     }), Paste, ReportError, Fail);
 
-    private Task InitializeTerminalAsync()
+    private async Task InitializeTerminalAsync()
     {
+        await _host.EnsureSshSettingsAsync();
+        if (_closed) throw new OperationCanceledException();
         if (!_terminal.CanReuse)
         {
             var previous = _terminal;
@@ -98,7 +100,8 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             previous.Close();
         }
         _terminal.View.Visibility = Visibility.Visible;
-        return _terminal.InitializeAsync();
+        await _terminal.InitializeAsync();
+        _find.IsEnabled = true;
     }
 
     private void ToggleFiles()
@@ -170,7 +173,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _closed || !_terminal.Active ? Task.FromResult(ContentDialogResult.None) :
             _dialogs.ShowAsync(() => dialog.ShowAsync().AsTask());
 
-    public async Task ShowTabSettingsAsync()
+    private async Task ShowConnectionAsync()
     {
         // The dialog gate alone ends before the previous SFTP client drains.
         // Guard both entry points until this request has committed its login.
@@ -199,6 +202,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             if (Profile.Address != next.Address)
             {
                 // A previous shell's output must never appear under a different login.
+                _find.IsEnabled = false;
                 _terminal.Clear();
                 _terminal.View.Visibility = Visibility.Collapsed;
                 _hint.Visibility = Visibility.Visible;
@@ -236,42 +240,94 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             await InitializeTerminalAsync().WaitAsync(token);
             token.ThrowIfCancellationRequested();
             ApplyAppearance();
-            var (columns, rows) = (_terminal.Columns, _terminal.Rows);
-            _session = await Task.Run(() => SshSession.ConnectAsync(profile, secret, _store, ConfirmKeyAsync, columns, rows, token), token);
-            secret = "";
-            token.ThrowIfCancellationRequested();
-            _terminal.Start(_session);
-            Update();
-            _ = RememberConnectionAsync(_session);
-            await Task.Run(() => _session.RunAsync(_terminal.RenderAsync, token), token);
+            _session = await OpenAsync(null, token);
+            while (true)
+            {
+                var pin = _session.HostFingerprint;
+                var lost = false;
+                try
+                {
+                    token.ThrowIfCancellationRequested();
+                    _terminal.Start(_session);
+                    Update();
+                    _ = RememberConnectionAsync(_session);
+                    try { await Task.Run(() => _session.RunAsync(_terminal.RenderAsync, token), token); }
+                    catch (Exception ex) when (SshSession.IsNetworkError(ex) && !token.IsCancellationRequested)
+                    {
+                        if (!_host.SshSettings.Reconnect) throw;
+                        lost = true;
+                    }
+                    // A normal shell exit leaves the SSH transport open.
+                    lost |= !_session.TransportConnected;
+                }
+                finally { await EndSessionAsync(); }
+                if (!lost || !_host.SshSettings.Reconnect || token.IsCancellationRequested) break;
+
+                using var retry = CancellationTokenSource.CreateLinkedTokenSource(token);
+                _retry = retry;
+                retry.CancelAfter(TimeSpan.FromMinutes(2));
+                Update();
+                try
+                {
+                    while (_session is null)
+                    {
+                        var seconds = _host.SshSettings.RetrySeconds;
+                        SetStatus(UiText.Format("SshRetryWait", "Reconnecting in {0} s…", seconds));
+                        await Task.Delay(TimeSpan.FromSeconds(seconds), retry.Token);
+                        SetStatus(UiText.Get("SshConnecting", "Connecting…"));
+                        try { _session = await OpenAsync(pin, retry.Token); }
+                        catch (Exception ex) when (SshSession.IsNetworkError(ex)) { }
+                    }
+                }
+                catch (OperationCanceledException) when (retry.IsCancellationRequested)
+                {
+                    if (!token.IsCancellationRequested && _host.SshSettings.Reconnect)
+                        _failure = UiText.Get("SshRetryTimeout", "Reconnection timed out.");
+                    break;
+                }
+                finally { _retry = null; }
+            }
+
+            Task<SshSession> OpenAsync(string? pin, CancellationToken cancel)
+            {
+                var (columns, rows) = (_terminal.Columns, _terminal.Rows);
+                return Task.Run(() => SshSession.ConnectAsync(profile, secret, _store, ConfirmKeyAsync,
+                    columns, rows, cancel, pin), cancel);
+            }
         }
         catch (Exception) when (token.IsCancellationRequested) { }
         catch (Exception ex) { _failure = ex.Message; }
         finally
         {
-            var session = _session;
-            _session = null;
-            if (_commandPanel is not null)
-            {
-                _layout.Children.Remove(_commandPanel);
-                _commandPanel = null;
-            }
-            try { _terminal.Stop(); }
-            catch (Exception ex) { _failure ??= ex.Message; }
-            if (_browser is { } browser)
-            {
-                _browser = null;
-                _layout.Children.Remove(browser.Panel);
-                _layout.Children.Remove(browser.Footer);
-                try { await browser.StopAsync(); }
-                catch (Exception ex) { _failure ??= ex.Message; }
-            }
-            try { if (session is not null) await Task.Run(session.Dispose); }
-            catch (Exception ex) { _failure ??= ex.Message; }
+            secret = "";
             _connection?.Dispose();
             _connection = null;
             Update();
         }
+    }
+
+    private async Task EndSessionAsync()
+    {
+        var session = _session;
+        _session = null;
+        _commands.IsEnabled = _files.IsEnabled = _connect.IsEnabled = false;
+        if (_commandPanel is not null)
+        {
+            _layout.Children.Remove(_commandPanel);
+            _commandPanel = null;
+        }
+        try { _terminal.Stop(); }
+        catch (Exception ex) { _failure ??= ex.Message; }
+        if (_browser is { } browser)
+        {
+            _browser = null;
+            _layout.Children.Remove(browser.Panel);
+            _layout.Children.Remove(browser.Footer);
+            try { await browser.StopAsync(); }
+            catch (Exception ex) { _failure ??= ex.Message; }
+        }
+        try { if (session is not null) await Task.Run(session.Dispose); }
+        catch (Exception ex) { _failure ??= ex.Message; }
     }
 
     // Start recording only after the verified, authenticated shell is attached.

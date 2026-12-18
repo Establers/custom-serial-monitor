@@ -12,9 +12,8 @@ internal sealed partial class RemoteFileBrowser
 {
     private readonly TextBlock _dragHint = new()
     {
-        Text = UiText.Get("SftpDragHint", "Drag to Explorer or the desktop."),
         FontSize = 12, Opacity = .8, TextTrimming = TextTrimming.CharacterEllipsis,
-        MaxWidth = 220, VerticalAlignment = VerticalAlignment.Center
+        MaxWidth = 162, VerticalAlignment = VerticalAlignment.Center
     };
     private CancellationTokenSource? _drag;
     private FileRow? _previewRow;
@@ -43,8 +42,7 @@ internal sealed partial class RemoteFileBrowser
             var item = args.ItemContainer;
             item.DragStarting -= StartDownload;
             item.PointerEntered -= PreparePreview;
-            item.CanDrag = !args.InRecycleQueue && _folder is { } folder &&
-                args.ItemIndex < folder.Entries.Count && folder.Entries[(int)args.ItemIndex].File;
+            item.CanDrag = !args.InRecycleQueue && args.Item is FileRow { Entry.File: true } or FileRow { Entry.Directory: true };
             if (!item.CanDrag) return;
             item.PointerEntered += PreparePreview;
             item.DragStarting += StartDownload;
@@ -84,9 +82,9 @@ internal sealed partial class RemoteFileBrowser
         {
             var items = await args.DataView.GetStorageItemsAsync();
             if (Busy || _closed || !ShowingCurrentPath || !ReferenceEquals(folder, _folder)) return;
-            if (items.Count == 0 || items.Any(i => i is not StorageFile || string.IsNullOrEmpty(i.Path)))
+            if (items.Count == 0 || items.Any(i => i is not (StorageFile or StorageFolder) || string.IsNullOrEmpty(i.Path)))
             {
-                Message(UiText.Get("SftpFileOnly", "Drop local files only."));
+                Message(UiText.Get("SftpFileOnly", "Drop local files or folders."));
                 return;
             }
             paths = items.Select(i => i.Path).ToArray();
@@ -103,19 +101,21 @@ internal sealed partial class RemoteFileBrowser
         // Explorer can open a streamed StorageFile while merely hovering.
         args.Cancel = true;
         if (_drag is not null || Busy || _closed || !ShowingCurrentPath || _folder is not { } folder ||
-            sender is not ListViewItem row || EntryAt(row) is not { File: true } entry) return;
-        var hint = _dragHint.Text;
+            sender is not ListViewItem row || EntryAt(row) is not { } entry) return;
+        var entries = Selection();
+        var label = entries.Length == 1 ? entry.Name : UiText.Format("SftpSelection", "{0} selected", entries.Length);
         using var drag = _drag = new CancellationTokenSource();
         try
         {
-            _dragHint.Text = $"Esc {UiText.Get("DialogCancel", "Cancel")}    ·    ↓  {entry.Name}";
-            await using var source = new SftpFileDrag(entry, () => PrepareCopyAsync(entry, folder, drag.Token));
+            _dragHint.Visibility = Visibility.Visible;
+            _dragHint.Text = $"Esc {UiText.Get("DialogCancel", "Cancel")}    ·    ↓  {label}";
+            await using var source = new SftpFileDrag(entries, () => PrepareCopyAsync(entries, folder, drag.Token));
             var image = ReferenceEquals(row.Content, _previewRow) ? _preview : null;
             var result = await source.StartAsync(image, drag.Token);
             if (_closed || Busy || !ShowingCurrentPath || !ReferenceEquals(folder, _folder)) return;
             // Download failures already have a specific error in the footer.
             if (result == SftpDropResult.HandedOff)
-                Message($"{UiText.Get("SftpDragSent", "File handed off")} · {entry.Name}");
+                Message($"{UiText.Get("SftpDragSent", "File handed off")} · {label}");
             else if (result == SftpDropResult.NotCopied)
                 Message(UiText.Get("SftpDragMissed", "Copy not confirmed. Check the folder or use ↓ to download."));
             else if (result == SftpDropResult.Cancelled)
@@ -125,12 +125,12 @@ internal sealed partial class RemoteFileBrowser
         finally
         {
             _drag = null;
-            if (!_closed) _dragHint.Text = hint;
+            if (!_closed) UpdateButtons();
         }
     }
 
     // GetData is synchronous. Only the drag STA waits for the verified file.
-    private Task<DragDownload> PrepareCopyAsync(RemoteEntry entry, RemoteFolder folder, CancellationToken drag)
+    private Task<DragDownload> PrepareCopyAsync(RemoteEntry[] entries, RemoteFolder folder, CancellationToken drag)
     {
         if (_queue.HasThreadAccess) throw new InvalidOperationException("Synchronous file extraction is unavailable.");
         var ready = new TaskCompletionSource<DragDownload>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -139,7 +139,7 @@ internal sealed partial class RemoteFileBrowser
             try
             {
                 if (!drag.IsCancellationRequested && !_closed && !Busy && ShowingCurrentPath && ReferenceEquals(folder, _folder))
-                    await RunAsync(token => DownloadForDropAsync(entry, ready, token, drag), transfer: true);
+                    await RunAsync(token => DownloadForDropAsync(entries, ready, token, drag), transfer: true);
             }
             catch (Exception ex) { Message("SFTP · " + ex.Message); }
             finally { ready.TrySetCanceled(); }
@@ -147,19 +147,21 @@ internal sealed partial class RemoteFileBrowser
         return ready.Task;
     }
 
-    private async Task DownloadForDropAsync(RemoteEntry entry, TaskCompletionSource<DragDownload> ready,
+    private async Task DownloadForDropAsync(RemoteEntry[] entries, TaskCompletionSource<DragDownload> ready,
         CancellationToken operation, CancellationToken drag)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(operation, drag);
         var token = linked.Token;
-        var report = BeginFile(entry.Name, false, token);
-        var staging = await Task.Run(() => DragDownload.PrepareAsync(_files!, entry, report, token), token);
+        var report = BatchProgress(false, operation);
+        var staging = await Task.Run(() => entries is [{ File: true } entry]
+            ? DragDownload.PrepareAsync(_files!, entry, p => report(entry.Name, p), token)
+            : DragDownload.PrepareTreeAsync(_files!, entries, report, token), token);
         // Ownership moves to the drag only when the verified file is published.
         if (token.IsCancellationRequested || !ready.TrySetResult(staging))
         {
             await staging.ReleaseAsync();
             throw new OperationCanceledException(token);
         }
-        Message($"{UiText.Get("SftpDragSending", "Handing off file…")} · {entry.Name}");
+        Message(UiText.Get("SftpDragSending", "Handing off file…"));
     }
 }

@@ -28,8 +28,8 @@ public static partial class StartupHook
 
         async Task CheckFontAsync(string reason)
         {
-            var family = JsonSerializer.Serialize((string)Get(model, "EffectiveXtermFontCssFamily"));
-            var size = (int)Get(model, "XtermFontSize");
+            var family = JsonSerializer.Serialize("Consolas, \"Cascadia Mono\", monospace");
+            const int size = 13;
             var script = $"terminal.options.fontFamily === {family} && terminal.options.fontSize === {size}";
             for (var i = 0; i < 50; i++)
             {
@@ -43,7 +43,7 @@ public static partial class StartupHook
             throw new TimeoutException($"{reason} (expected {family} at {size}px)");
         }
 
-        if (current) await CheckFontAsync("SSH measures the first grid using the Settings font");
+        if (current) await CheckFontAsync("SSH measures the first grid using the independent SSH font");
         Call(tab, "ApplyAppearance");
 
         async Task CaptureAsync(string name)
@@ -76,26 +76,14 @@ public static partial class StartupHook
             "\u001b[94mconfig    logs\u001b[0m    app    config.json\r\nroot@board:~# ");
         if (current)
         {
-            await CheckFontAsync("SSH session uses the Settings font");
-            var original = Get(model, "SelectedXtermFontOption");
-            var size = (int)Get(model, "XtermFontSize");
-            var options = (System.Collections.IEnumerable)Get(model, "XtermFontOptions");
-            var bundled = options.Cast<object>().Single(o => Get(o, "Family").ToString() == "JetBrainsMono");
-
-            async Task ChangeAsync(object option, int pixels, string reason)
-            {
-                Call(host, "Select", serial);
-                Set(model, "SelectedXtermFontOption", option);
-                Set(model, "XtermFontSize", pixels);
-                Call(host, "Select", tab);
-                await CheckFontAsync(reason);
-            }
-
-            await ChangeAsync(original, 14, "SSH follows a size-only change");
-            await ChangeAsync(bundled, 14, "SSH follows a family-only change");
+            await CheckFontAsync("SSH session uses the independent SSH font");
+            Call(host, "Select", serial);
+            Set(model, "XtermFontSize", 15);
+            Call(host, "Select", tab);
+            await CheckFontAsync("Changing the serial font does not affect SSH");
             await Task.Delay(350);
             await CaptureAsync("ssh-custom.png");
-            await ChangeAsync(original, size, "Returning to the default restores the Settings font");
+            Set(model, "XtermFontSize", 13);
             var preserved = await (IAsyncOperation<string>)Call(web, "ExecuteScriptAsync",
                 "session === 2 && terminal.buffer.active.getLine(0).translateToString(true).includes('systemctl')")!;
             Check(preserved == "true", "Font changes preserve SSH output and session");

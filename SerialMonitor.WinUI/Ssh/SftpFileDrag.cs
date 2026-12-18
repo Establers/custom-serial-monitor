@@ -17,6 +17,11 @@ internal sealed class SftpFileDrag : IDataObject, IDropSource, IAsyncDisposable
     private static readonly FORMATETC Descriptor = Format("FileGroupDescriptorW", TYMED.TYMED_HGLOBAL, -1);
     private static readonly FORMATETC Contents = Format("FileContents", TYMED.TYMED_ISTREAM, 0);
     private readonly RemoteEntry _entry;
+    private readonly RemoteEntry[]? _batch;
+    private static readonly FORMATETC FileDrop = new()
+    {
+        cfFormat = 15, dwAspect = DVASPECT.DVASPECT_CONTENT, lindex = -1, tymed = TYMED.TYMED_HGLOBAL
+    };
     private readonly Lock _gate = new();
     private readonly Lazy<Task<DragDownload>> _download;
     private volatile bool _released;
@@ -28,6 +33,15 @@ internal sealed class SftpFileDrag : IDataObject, IDropSource, IAsyncDisposable
         if (!entry.File || !SftpService.IsLocalName(entry.Name) || entry.Length < 0)
             throw new ArgumentException("Invalid Windows file name or type.");
         _entry = entry;
+        _download = new(download);
+    }
+
+    internal SftpFileDrag(RemoteEntry[] entries, Func<Task<DragDownload>> download)
+    {
+        if (entries.Length == 0 || entries.Any(e => (!e.Directory && !e.File) || !SftpService.IsLocalName(e.Name)))
+            throw new ArgumentException("Invalid Windows file name or type.");
+        _entry = entries[0];
+        if (entries.Length > 1 || _entry.Directory) _batch = entries;
         _download = new(download);
     }
 
@@ -136,11 +150,15 @@ internal sealed class SftpFileDrag : IDataObject, IDropSource, IAsyncDisposable
     // WinUI's data broker starts extracting on a positive readiness probe,
     // even while crossing our own window. Explorer can still enumerate the
     // formats and read the descriptor directly to show the copy cursor.
-    public int QueryGetData(ref FORMATETC format) => _released ? CheckFormat(format) : InvalidFormat;
+    public int QueryGetData(ref FORMATETC format) =>
+        _released || _batch is not null ? CheckFormat(format) : InvalidFormat;
 
-    private static int CheckFormat(in FORMATETC format)
+    private int CheckFormat(in FORMATETC format)
     {
         if (format.dwAspect != DVASPECT.DVASPECT_CONTENT) return InvalidFormat;
+        if (_batch is not null)
+            return format.cfFormat == FileDrop.cfFormat && format.lindex == -1 && format.tymed.HasFlag(FileDrop.tymed)
+                ? 0 : InvalidFormat;
         if (format.cfFormat == Descriptor.cfFormat && format.lindex == -1 && format.tymed.HasFlag(Descriptor.tymed)) return 0;
         if (format.cfFormat == Contents.cfFormat && format.lindex is 0 or -1 && format.tymed.HasFlag(Contents.tymed)) return 0;
         return InvalidFormat;
@@ -160,15 +178,46 @@ internal sealed class SftpFileDrag : IDataObject, IDropSource, IAsyncDisposable
         Task<DragDownload> pending;
         lock (_gate)
         {
-            if (!_released || _cancel.IsCancellationRequested || format.lindex != 0) throw new COMException(null, InvalidFormat);
+            if (!_released || _cancel.IsCancellationRequested || (_batch is null && format.lindex != 0)) throw new COMException(null, InvalidFormat);
             _requested = true;
             pending = _download.Value;
         }
         var copy = pending.GetAwaiter().GetResult();
         if (!_released || _cancel.IsCancellationRequested) throw new COMException(null, InvalidFormat);
+        if (_batch is not null)
+        {
+            medium = new() { tymed = FileDrop.tymed, unionmember = Paths(copy.Folder, _batch) };
+            _supplied = true;
+            return;
+        }
         SHCreateStreamOnFileEx(copy.FilePath, 0x20 /* READ | SHARE_DENY_WRITE */, 0, false, 0, out var stream);
         medium = new() { tymed = Contents.tymed, unionmember = stream };
         _supplied = true;
+    }
+
+    // DROPFILES, followed by a double-NUL-terminated UTF-16 path list.
+    // Materialize the hierarchy only after release, on the drag STA.
+    private static nint Paths(string directory, RemoteEntry[] entries)
+    {
+        const int header = 20;
+        var names = string.Join('\0', entries.Select(e => Path.Combine(directory, e.Name))) + "\0\0";
+        var bytes = System.Text.Encoding.Unicode.GetBytes(names);
+        var handle = GlobalAlloc(0x42, header + bytes.Length);
+        if (handle == 0) throw new OutOfMemoryException();
+        try
+        {
+            var pointer = GlobalLock(handle);
+            if (pointer == 0) throw new OutOfMemoryException();
+            try
+            {
+                Marshal.WriteInt32(pointer, header);
+                Marshal.WriteInt32(pointer, 16, 1);
+                Marshal.Copy(bytes, 0, pointer + header, bytes.Length);
+            }
+            finally { GlobalUnlock(handle); }
+            return handle;
+        }
+        catch { GlobalFree(handle); throw; }
     }
 
     private nint Describe()
@@ -211,7 +260,8 @@ internal sealed class SftpFileDrag : IDataObject, IDropSource, IAsyncDisposable
     public IEnumFORMATETC EnumFormatEtc(DATADIR direction)
     {
         if (direction != DATADIR.DATADIR_GET) throw new NotImplementedException();
-        SHCreateStdEnumFmtEtc(2, [Descriptor, Contents], out var formats);
+        FORMATETC[] supported = _batch is null ? [Descriptor, Contents] : [FileDrop];
+        SHCreateStdEnumFmtEtc((uint)supported.Length, supported, out var formats);
         return formats;
     }
 

@@ -10,11 +10,11 @@ using SerialMonitor.WinUI.ViewModels;
 
 namespace SerialMonitor.WinUI;
 
-internal sealed class SshTerminal(SerialTabWindow host, Func<UiSettings> preferences,
+internal sealed class SshTerminal(SerialTabWindow host,
     Action<string> shortcut, Action<SshSession, string> paste, Action<string> report, Action<Exception> fail)
 {
     private const string Url = "https://ssh.serialmonitor.local/ssh.html";
-    private static readonly IReadOnlyList<XtermFontOption> Fonts = MainViewModel.CreateXtermFontOptions();
+    internal static readonly IReadOnlyList<XtermFontOption> Fonts = MainViewModel.CreateXtermFontOptions();
     private readonly DispatcherQueue _queue = host.DispatcherQueue;
     private readonly SshTerminalStartup _startup = new();
     private readonly ClipboardCopySession _copy = new();
@@ -137,12 +137,16 @@ internal sealed class SshTerminal(SerialTabWindow host, Func<UiSettings> prefere
 
     private object Appearance()
     {
-        var ui = preferences();
-        var font = Fonts.FirstOrDefault(f => f.Family == ui.XtermFontFamily) ?? Fonts[0];
+        var ui = host.SshSettings;
+        var font = Fonts.FirstOrDefault(f => f.Family.ToString() == ui.Font) ?? Fonts.First(f => f.Family == XtermFontFamily.Consolas);
         return new
         {
             type = "settings", light = View.ActualTheme == ElementTheme.Light,
-            fontSize = ui.XtermFontSize, fontFamily = font.CssFontFamily, maxPasteLength = SshSession.MaxPasteLength
+            fontSize = ui.Size, fontFamily = font.CssFontFamily, maxPasteLength = SshSession.MaxPasteLength,
+            keywords = ui.Highlight ? new[] { ui.Errors, ui.Warnings, ui.Success, ui.Debug } : [],
+            findText = UiText.Get("SshSearch", "Find in terminal"), matchCase = UiText.Get("SshMatchCase", "Match case"),
+            previous = UiText.Get("SshPreviousMatch", "Previous"), next = UiText.Get("SshNextMatch", "Next"),
+            close = UiText.Get("DialogCancel", "Cancel")
         };
     }
 
@@ -155,6 +159,13 @@ internal sealed class SshTerminal(SerialTabWindow host, Func<UiSettings> prefere
             Post(new { type = "focus" });
             View.Focus(FocusState.Programmatic);
         }
+    }
+
+    internal void Find()
+    {
+        if (!_startup.Ready || !Active) return;
+        View.Focus(FocusState.Programmatic);
+        Post(new { type = "find" });
     }
 
     internal void Clear()

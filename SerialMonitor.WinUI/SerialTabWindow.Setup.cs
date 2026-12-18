@@ -162,9 +162,31 @@ internal sealed partial class SerialTabWindow
         foreach (var tab in _items.Keys.OfType<SshTab>()) tab.RefreshHeader();
     }
 
+    private Task? _sshSettingsLoad;
+    internal SshPreferences SshSettings { get; private set; } = new();
+
+    internal Task EnsureSshSettingsAsync() => _sshSettingsLoad ??= LoadSshSettingsAsync();
+
+    private async Task LoadSshSettingsAsync()
+    {
+        try { SshSettings = await Task.Run(() => _sshProfiles.LoadPreferencesAsync(CancellationToken.None)); }
+        catch (Exception ex)
+        {
+            RuntimeDiagnostics.RecordError("SSH.Settings", ex);
+            if (_active is SshTab tab) tab.ReportError(ex.Message);
+        }
+    }
+
+    internal async Task SaveSshSettingsAsync(SshPreferences value)
+    {
+        await Task.Run(() => _sshProfiles.SavePreferencesAsync(value, CancellationToken.None));
+        SshSettings = value;
+        foreach (var tab in _items.Keys.OfType<SshTab>()) tab.SettingsChanged();
+    }
+
     private void OpenSsh(SshProfile profile, string? secret)
     {
-        var view = new SshTab(this, _sshProfiles, profile, () => _group.Library.UiSettings);
+        var view = new SshTab(this, _sshProfiles, profile);
         var item = ConnectionTabItem(view);
         var dot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 6, 0) };
         var caption = TabCaption();

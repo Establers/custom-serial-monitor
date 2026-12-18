@@ -423,11 +423,11 @@
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi152.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Serial and SSH terminals share this font. If the selected font is unavailable, the terminal uses Consolas.</value>
+    <value>Serial terminal font. Unavailable fonts fall back to Consolas.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi155.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Set the font size for serial and SSH terminals (10–15 px). Rows and columns adjust automatically.</value>
+    <value>Serial terminal font size (10–15 px).</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi160.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -2289,7 +2289,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpCancelled" xml:space="preserve"><value>Cancelled</value></data>
   <data name="SftpOverwritePrompt" xml:space="preserve"><value>Replace the existing file?</value></data>
   <data name="SftpOverwrite" xml:space="preserve"><value>Replace</value></data>
-  <data name="SftpFileOnly" xml:space="preserve"><value>Drop local files only.</value></data>
+  <data name="SftpFileOnly" xml:space="preserve"><value>Drop local files or folders.</value></data>
   <data name="SshCommands" xml:space="preserve"><value>Quick commands</value></data>
   <data name="SshSavedCommands" xml:space="preserve"><value>Saved commands</value></data>
   <data name="SshCommandEdit.Text" xml:space="preserve"><value>Edit</value></data>
@@ -2335,4 +2335,47 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshPublicKeyHint" xml:space="preserve"><value>Select the private key that matches this .pub file.</value></data>
   <data name="SshKeyFile" xml:space="preserve"><value>Key file</value></data>
   <data name="SshKeySecretHint" xml:space="preserve"><value>Only for encrypted keys</value></data>
+  <data name="HelpKeySshFind" xml:space="preserve"><value>Find text in the SSH terminal.</value></data>
+  <data name="HelpKeySftpCut" xml:space="preserve"><value>Cut selected remote files or folders.</value></data>
+  <data name="HelpKeySftpDelete" xml:space="preserve"><value>Delete selected remote files or folders.</value></data>
+  <data name="SshSettings" xml:space="preserve"><value>SSH settings</value></data>
+  <data name="SshSearch" xml:space="preserve"><value>Find in terminal</value></data>
+  <data name="SshMatchCase" xml:space="preserve"><value>Match case</value></data>
+  <data name="SshNextMatch" xml:space="preserve"><value>Next match</value></data>
+  <data name="SshPreviousMatch" xml:space="preserve"><value>Previous match</value></data>
+  <data name="SshFont" xml:space="preserve"><value>Font</value></data>
+  <data name="SshSize" xml:space="preserve"><value>Size</value></data>
+  <data name="SshHighlight" xml:space="preserve"><value>Highlight keywords</value></data>
+  <data name="SshComma" xml:space="preserve"><value>Separate with commas</value></data>
+  <data name="SshRed" xml:space="preserve"><value>Red</value></data>
+  <data name="SshAmber" xml:space="preserve"><value>Amber</value></data>
+  <data name="SshGreen" xml:space="preserve"><value>Green</value></data>
+  <data name="SshBlue" xml:space="preserve"><value>Blue</value></data>
+  <data name="SshAuto" xml:space="preserve"><value>Automatic reconnect</value></data>
+  <data name="SshRetryInterval" xml:space="preserve"><value>Retry interval</value></data>
+  <data name="SshSeconds" xml:space="preserve"><value>{0} s</value></data>
+  <data name="SshRetryHint" xml:space="preserve"><value>Retry for up to 2 minutes. Credentials stay in memory only.</value></data>
+  <data name="SshRetryWait" xml:space="preserve"><value>Reconnecting in {0} s…</value></data>
+  <data name="SshRetryTimeout" xml:space="preserve"><value>Reconnection timed out.</value></data>
+  <data name="SftpNewFolder" xml:space="preserve"><value>New folder</value></data>
+  <data name="SftpUploadFolder" xml:space="preserve"><value>Upload folder</value></data>
+  <data name="SftpFilter" xml:space="preserve"><value>Filter by name</value></data>
+  <data name="SftpNoMatch" xml:space="preserve"><value>No matches</value></data>
+  <data name="SftpSelection" xml:space="preserve"><value>{0} selected</value></data>
+  <data name="SftpCopyItems" xml:space="preserve"><value>Copy</value></data>
+  <data name="SftpCut" xml:space="preserve"><value>Cut</value></data>
+  <data name="SftpPaste" xml:space="preserve"><value>Paste here</value></data>
+  <data name="SftpSort" xml:space="preserve"><value>Sort by</value></data>
+  <data name="SftpSortName" xml:space="preserve"><value>Name</value></data>
+  <data name="SftpSortSize" xml:space="preserve"><value>Size</value></data>
+  <data name="SftpSortModified" xml:space="preserve"><value>Date modified</value></data>
+  <data name="SftpSortAsc" xml:space="preserve"><value>Ascending</value></data>
+  <data name="SftpSortDesc" xml:space="preserve"><value>Descending</value></data>
+  <data name="SftpDeleteCount" xml:space="preserve"><value>Delete {0} remote items?</value></data>
+  <data name="SftpDeleteTree" xml:space="preserve"><value>All contents will be permanently deleted.</value></data>
+  <data name="SftpUnsupported" xml:space="preserve"><value>Unsupported file type.</value></data>
+  <data name="SftpCutCount" xml:space="preserve"><value>{0} cut</value></data>
+  <data name="SftpCopyCount" xml:space="preserve"><value>{0} copied</value></data>
+  <data name="SftpNoPaste" xml:space="preserve"><value>Copy items in this session or Explorer first.</value></data>
+  <data name="SftpSkipped" xml:space="preserve"><value>{0} skipped</value></data>
 </root>

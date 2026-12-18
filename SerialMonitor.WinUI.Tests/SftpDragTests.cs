@@ -161,6 +161,46 @@ public sealed class SftpDragTests
     }
 
     [Fact]
+    public async Task MultiItemDropPublishesVerifiedPathsOnlyAfterRelease()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var copy = new DragDownload(root.FullName, FileEntry.Name);
+            File.WriteAllBytes(copy.FilePath, [1, 2, 3]);
+            var folder = Directory.CreateDirectory(Path.Combine(copy.Folder, "logs", "empty"));
+            var requests = 0;
+            var entries = new[] { FileEntry, new RemoteEntry("logs", "/logs", true, false, 0) };
+            var drag = new SftpFileDrag(entries, () => { requests++; return Task.FromResult(copy); });
+            var paths = new FORMATETC { cfFormat = 15, tymed = TYMED.TYMED_HGLOBAL,
+                lindex = -1, dwAspect = DVASPECT.DVASPECT_CONTENT };
+            Assert.Throws<COMException>(() => drag.GetData(ref paths, out _));
+            Assert.Equal(0, requests);
+            Assert.Equal(0x40100, drag.QueryContinueDrag(false, 0));
+            Assert.Equal(0, drag.QueryGetData(ref paths));
+            drag.GetData(ref paths, out var medium);
+            try
+            {
+                var pointer = GlobalLock(medium.unionmember);
+                try
+                {
+                    Assert.Equal(20, Marshal.ReadInt32(pointer));
+                    var first = pointer + 20;
+                    Assert.Equal(copy.FilePath, Marshal.PtrToStringUni(first));
+                    Assert.Equal(folder.Parent!.FullName, Marshal.PtrToStringUni(first + (copy.FilePath.Length + 1) * 2));
+                }
+                finally { GlobalUnlock(medium.unionmember); }
+            }
+            finally { ReleaseStgMedium(ref medium); }
+            Assert.Equal(1, requests);
+            Assert.Equal(SftpDropResult.HandedOff, drag.Result(true));
+            await drag.DisposeAsync();
+            Assert.False(Directory.Exists(copy.Folder));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
     public void InvalidNameCannotBeOfferedToTheShell() =>
         Assert.Throws<ArgumentException>(() => new SftpFileDrag(FileEntry with { Name = "../bad" }, () => throw new InvalidOperationException()));
 

@@ -33,10 +33,13 @@ public sealed partial class SshSession
     }
 }
 
-public sealed record RemoteEntry(string Name, string Path, bool Directory, bool File, long Length);
+public sealed record RemoteEntry(string Name, string Path, bool Directory, bool File, long Length)
+{
+    public DateTime ModifiedUtc { get; init; }
+}
 public sealed record RemoteFolder(string Path, IReadOnlyList<RemoteEntry> Entries);
 
-public sealed class SftpService : IDisposable
+public sealed partial class SftpService : IDisposable
 {
     private readonly SftpClient _client;
     private string? _listedDirectory;
@@ -85,7 +88,7 @@ public sealed class SftpService : IDisposable
         await foreach (var entry in EntriesAsync(folder, token).ConfigureAwait(false))
         {
             if (entries.Count == 10000) throw new IOException("Directory exceeds the 10,000 entry display limit.");
-            entries.Add(new(entry.Name, entry.FullName, entry.IsDirectory, entry.IsRegularFile, entry.Length));
+            entries.Add(Describe(entry));
         }
         var sorted = entries.OrderByDescending(e => e.Directory).ThenBy(e => e.Name, StringComparer.Ordinal).ToArray();
         token.ThrowIfCancellationRequested();
@@ -159,7 +162,14 @@ public sealed class SftpService : IDisposable
     {
         var target = Child(directory, Path.GetFileName(source));
         var original = await FindAsync(target, token).ConfigureAwait(false);
-        if (original is { IsRegularFile: false }) throw new IOException("Destination is not a regular file.");
+        return await UploadKnownAsync(source, directory, original, overwrite, progress, token).ConfigureAwait(false);
+    }
+
+    private async Task<bool> UploadKnownAsync(string source, string directory, ISftpFile? original,
+        Func<string, Task<bool>> overwrite, Action<TransferProgress> progress, CancellationToken token)
+    {
+        var target = Child(directory, Path.GetFileName(source));
+        if (original is { IsRegularFile: false } or { IsSymbolicLink: true }) throw new IOException("Destination is not a regular file.");
         // Capture the version being confirmed, including edits made while the
         // prompt is open. If it cannot be read, it cannot be safely replaced.
         byte[]? originalDigest = null;

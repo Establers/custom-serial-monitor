@@ -11,11 +11,30 @@
     @font-face { font-family: "JetBrains Mono Bundled"; src: url("fonts/JetBrainsMono-Bold.woff2"); font-weight: 700; }
     html, body { height: 100%; margin: 0; overflow: hidden; background: #0c0d0e; }
     #terminal { box-sizing: border-box; height: 100%; padding: 8px 4px 4px 10px; }
+    #find:not([hidden]) { display: flex; align-items: center; gap: 3px; position: absolute; z-index: 20;
+      top: 5px; right: 14px; max-width: calc(100% - 32px); padding: 5px; border-radius: 5px;
+      background: #282a2e; color: #eee; border: 1px solid #7776; box-shadow: 0 3px 12px #0003;
+      font: 12px "Segoe UI", sans-serif; }
+    #find.light { background: #fafafa; color: #222; }
+    #find input, #find button { border: 1px solid transparent; background: transparent; border-radius: 3px;
+      padding: 4px 6px; color: inherit; font: inherit; }
+    #find input { width: 165px; min-width: 35px; background: #8882; border-bottom-color: #929292; }
+    #find input:focus { outline: none; border-bottom-color: #459fe3; }
+    #find button:hover, #find [aria-pressed=true] { background: #579ce448; }
+    #count { padding: 0 4px; font-variant-numeric: tabular-nums; }
   </style>
 </head>
 <body>
   <div id="terminal"></div>
+  <div id="find" role="search" hidden>
+    <input id="query" maxlength="256" autocomplete="off" spellcheck="false">
+    <button id="matchCase" aria-pressed="false">Aa</button>
+    <span id="count" aria-live="polite"></span>
+    <button id="previous">↑</button><button id="next">↓</button><button id="close">×</button>
+  </div>
   <script src="xterm.js"></script>
+  <script src="xterm-addon-search.js"></script>
+  <script src="ssh-search.js"></script>
   <script src="xterm-addon-fit.js"></script>
   <script src="app-shortcuts.json.js"></script>
   <script src="shortcut-keys.js"></script>

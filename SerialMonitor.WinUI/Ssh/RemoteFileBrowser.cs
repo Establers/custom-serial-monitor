@@ -6,9 +6,6 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using SerialMonitor.Ssh;
 using SerialMonitor.WinUI.Infrastructure;
-using Windows.ApplicationModel.DataTransfer;
-using Windows.Storage;
-using Windows.Storage.Pickers;
 using static SerialMonitor.WinUI.SshUi;
 
 namespace SerialMonitor.WinUI;
@@ -28,7 +25,9 @@ internal sealed partial class RemoteFileBrowser
     private readonly ListView _list = new()
     {
         Name = "RemoteFiles",
-        SelectionMode = ListViewSelectionMode.Single,
+        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+        SelectionMode = ListViewSelectionMode.Extended,
+        IsMultiSelectCheckBoxEnabled = false,
         ItemContainerStyle = Style("CompactFileListItemStyle"),
         ItemTemplate = (DataTemplate)Application.Current.Resources["CompactFileListItemTemplate"]
     };
@@ -53,12 +52,21 @@ internal sealed partial class RemoteFileBrowser
     private bool Busy => _operation is not null;
     private bool ShowingCurrentPath => _folder is not null && _path.Text == _folder.Path;
     internal bool Transferring { get; private set; }
-    internal Border Panel { get; } = new() { Width = 334, Style = Style("CompactToolbarBorderStyle") };
+    internal Border Panel { get; } = new() { Width = 368, Style = Style("CompactToolbarBorderStyle") };
     internal Border Footer { get; } = new() { Style = Style("CompactToolbarBorderStyle"), Visibility = Visibility.Collapsed };
 
     internal RemoteFileBrowser(SerialTabWindow host, SshTab tab, SshSession session)
     {
         (_host, _tab, _session, _queue) = (host, tab, session, tab.DispatcherQueue);
+        _folderUpload.Content = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 2,
+            Children =
+            {
+                new FontIcon { Glyph = "\uE8B7", FontSize = 13 },
+                new FontIcon { Glyph = "\uE74A", FontSize = 11 }
+            }
+        };
         var close = Button("×");
         AppToolTipService.SetToolTip(close, UiText.Get("SftpHide", "Hide files"));
         AppToolTipService.SetToolTip(_back, UiText.Get("SftpBack", "Back"));
@@ -78,11 +86,17 @@ internal sealed partial class RemoteFileBrowser
             grid.Children.Add(element);
         }
         Add(row);
+        Add(_filter);
         Add(_list, true);
+        _filter.PlaceholderText = UiText.Get("SftpFilter", "Filter by name");
+        _filter.TextChanged += (_, _) => ApplyFilter();
+        _folderUpload.Click += async (_, _) => await PickUploadFolderAsync();
+        _newFolder.Click += async (_, _) => await FileActionAsync(NewFolderAsync);
+        _list.PreviewKeyDown += FileKeys;
         Add(new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 6,
-            Children = { _upload, _download, _cancelBrowse, _empty, _dragHint }
+            Children = { _upload, _folderUpload, _download, _newFolder, _cancelBrowse, _empty, _dragHint }
         });
         Panel.Child = grid;
         var progress = WithActions(_message, _progress, _speed, _cancel);
@@ -107,27 +121,13 @@ internal sealed partial class RemoteFileBrowser
         };
         _list.RightTapped += Context;
         EnableDrag();
-        _upload.Click += async (_, _) =>
+        _upload.Click += async (_, _) => await FileActionAsync(async () =>
         {
-            try
-            {
-                var items = await OpenPicker(_host).PickMultipleFilesAsync();
-                if (items is { Count: > 0 }) await UploadAsync(items.Select(item => item.Path).ToArray());
-            }
-            catch (Exception ex) { Message(ex.Message); }
-        };
-        _download.Click += async (_, _) =>
-        {
-            if (Selected is not { File: true } entry) return;
-            try
-            {
-                var picker = new FolderPicker();
-                picker.FileTypeFilter.Add("*");
-                WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(_host));
-                if (await picker.PickSingleFolderAsync() is { } folder) await DownloadAsync(entry, folder.Path);
-            }
-            catch (Exception ex) { Message(ex.Message); }
-        };
+            var folder = _folder;
+            var items = await OpenPicker(_host).PickMultipleFilesAsync();
+            if (items is { Count: > 0 } && Current(folder)) await UploadAsync(items.Select(item => item.Path).ToArray());
+        });
+        _download.Click += async (_, _) => await FileActionAsync(() => PickDownloadAsync(Selection()));
         _cancelBrowse.Visibility = Visibility.Collapsed;
         _cancelBrowse.Click += (_, _) => _operation?.Cancel();
         _cancel.Click += (_, _) =>
@@ -156,16 +156,15 @@ internal sealed partial class RemoteFileBrowser
         if (Panel.Visibility == Visibility.Visible && _folder is null) _ = Navigate(null);
     }
 
-    private RemoteEntry? Selected => _list.SelectedIndex >= 0 && _folder is { } folder && _list.SelectedIndex < folder.Entries.Count
-        ? folder.Entries[_list.SelectedIndex] : null;
+    private RemoteEntry[] Selection() => _list.SelectedItems.Cast<FileRow>().Select(row => row.Entry).ToArray();
 
     private RemoteEntry? EntryAt(object source)
     {
         for (var node = source as DependencyObject; node is not null && node != _list; node = VisualTreeHelper.GetParent(node))
         {
             if (node is not ListViewItem item) continue;
-            _list.SelectedIndex = _list.IndexFromContainer(item);
-            return Selected;
+            if (!item.IsSelected) _list.SelectedIndex = _list.IndexFromContainer(item);
+            return (item.Content as FileRow)?.Entry;
         }
         return null;
     }
@@ -178,10 +177,14 @@ internal sealed partial class RemoteFileBrowser
         // A typed path is only a draft until navigation succeeds. Never act
         // on the previous directory while the address bar shows another one.
         _list.IsEnabled = ShowingCurrentPath;
-        _upload.IsEnabled = !Busy && ShowingCurrentPath;
-        _download.IsEnabled = !Busy && ShowingCurrentPath && Selected is { File: true };
-        _empty.Visibility = !Busy && ShowingCurrentPath && _folder?.Entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        _dragHint.Visibility = !Busy && ShowingCurrentPath && _folder?.Entries.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _filter.IsEnabled = _upload.IsEnabled = _folderUpload.IsEnabled = _newFolder.IsEnabled = !Busy && ShowingCurrentPath;
+        _download.IsEnabled = !Busy && ShowingCurrentPath && _list.SelectedItems.Count != 0 &&
+            _list.SelectedItems.Cast<FileRow>().All(row => row.Entry.File || row.Entry.Directory);
+        _empty.Text = _folder?.Entries.Count == 0 ? UiText.Get("SftpEmpty", "Empty directory") : UiText.Get("SftpNoMatch", "No matches");
+        _empty.Visibility = !Busy && ShowingCurrentPath && _list.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_drag is null) _dragHint.Text = UiText.Format("SftpSelection", "{0} selected", _list.SelectedItems.Count);
+        _dragHint.Visibility = !Busy && ShowingCurrentPath && (_drag is not null || _list.SelectedItems.Count > 0)
+            ? Visibility.Visible : Visibility.Collapsed;
         _cancel.Content = Busy ? UiText.Get("DialogCancel", "Cancel") : "×";
         _progress.Visibility = _speed.Visibility = Transferring ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -192,55 +195,6 @@ internal sealed partial class RemoteFileBrowser
         _message.Text = message;
         AppToolTipService.SetToolTip(_message, message);
         Footer.Visibility = message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void Context(object sender, RightTappedRoutedEventArgs e)
-    {
-        if (Busy || EntryAt(e.OriginalSource) is not { } entry) return;
-        e.Handled = true;
-        var menu = new MenuFlyout();
-        void Add(string label, Func<Task> action)
-        {
-            var item = new MenuFlyoutItem { Text = label };
-            item.Click += async (_, _) =>
-            {
-                try { if (!_closed && !Busy) await action(); }
-                catch (Exception ex) { Message(ex.Message); }
-            };
-            menu.Items.Add(item);
-        }
-        var rename = UiText.Get("SftpRename", "Rename");
-        Add(rename, async () =>
-        {
-            var input = Input("RemoteName", entry.Name);
-            var dialog = Dialog(_tab, rename, input, UiText.Get("SerialTabApply", "Apply"));
-            if (await _tab.ShowDialogAsync(dialog) != ContentDialogResult.Primary || input.Text == entry.Name) return;
-            var name = input.Text;
-            await RunAsync(async token =>
-            {
-                await Task.Run(() => _files!.RenameAsync(entry, name, token), token);
-                await ListAsync(_folder?.Path, false, token);
-            });
-        });
-        var delete = UiText.Get("SftpDelete", "Delete");
-        Add(delete, async () =>
-        {
-            var dialog = Dialog(_tab, UiText.Get("SftpDeleteConfirm", "Delete this remote item?"), entry.Path, delete);
-            if (await _tab.ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
-            await RunAsync(async token =>
-            {
-                await Task.Run(() => _files!.DeleteAsync(entry, token), token);
-                await ListAsync(_folder?.Path, false, token);
-            });
-        });
-        Add(UiText.Get("SftpCopy", "Copy path"), () =>
-        {
-            var data = new DataPackage();
-            data.SetText(entry.Path);
-            Clipboard.SetContent(data);
-            return Task.CompletedTask;
-        });
-        menu.ShowAt(_list, e.GetPosition(_list));
     }
 
     private Task Navigate(string? target, bool back = false) => RunAsync(token => ListAsync(target, back, token));
@@ -258,12 +212,14 @@ internal sealed partial class RemoteFileBrowser
         }
         _folder = folder;
         _path.Text = folder.Path;
-        _list.ItemsSource = folder.Entries.Select(entry => new FileRow(entry)).ToArray();
+        if (folder.Path != displayedDirectory) _filter.Text = "";
+        ApplyFilter();
     }
 
     private sealed record FileRow(RemoteEntry Entry)
     {
         public string Name => Entry.Name;
+        public string Modified => Entry.ModifiedUtc == default ? "" : Entry.ModifiedUtc.ToLocalTime().ToString("yy-MM-dd HH:mm");
         public string SizeText => Entry.File ? Size(Entry.Length) : "";
         public Style IconStyle => Style(IconKey());
         public override string ToString() => Name;
@@ -408,34 +364,6 @@ internal sealed partial class RemoteFileBrowser
                 $"{percent}%   {Size(p.Bytes)} / {Size(p.Length)}   {Size(p.BytesPerSecond)}/s";
         });
     }
-
-    private Task UploadAsync(IReadOnlyList<string> paths) => RunAsync(async token =>
-    {
-        var directory = _folder!.Path;
-        var completed = 0;
-        foreach (var path in paths)
-        {
-            token.ThrowIfCancellationRequested();
-            var report = BeginFile(Path.GetFileName(path), true, token);
-            if (await Task.Run(() => _files!.UploadAsync(path, directory, p => ConfirmOverwriteAsync(p, token), report, token), token))
-                completed++;
-        }
-        _fileVersion++;
-        _progress.Visibility = _speed.Visibility = Visibility.Collapsed;
-        Message(UiText.Get("SftpWorking", "Accessing remote files…"));
-        await ListAsync(directory, false, token);
-        var status = completed == paths.Count ? StageLabel(TransferStage.Completed, true) + " · 100%" :
-            UiText.Get("SftpUpload", "Upload");
-        Message($"{status} · {completed}/{paths.Count}");
-    }, transfer: true);
-
-    private Task DownloadAsync(RemoteEntry entry, string directory) => RunAsync(async token =>
-    {
-        var report = BeginFile(entry.Name, false, token);
-        var saved = await Task.Run(() => _files!.DownloadAsync(entry, directory, p => ConfirmOverwriteAsync(p, token), report, token), token);
-        Message(saved ? $"{StageLabel(TransferStage.Completed, false)} · 100% · {Path.Combine(directory, entry.Name)}" :
-            UiText.Get("SftpCancelled", "Cancelled"));
-    }, transfer: true);
 
     internal async Task StopAsync()
     {

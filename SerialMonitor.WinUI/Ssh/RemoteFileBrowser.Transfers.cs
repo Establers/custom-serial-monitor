@@ -1,0 +1,99 @@
+using SerialMonitor.Ssh;
+using SerialMonitor.WinUI.Infrastructure;
+using Windows.Storage.Pickers;
+
+namespace SerialMonitor.WinUI;
+
+internal sealed partial class RemoteFileBrowser
+{
+    private FolderPicker Picker()
+    {
+        var picker = new FolderPicker();
+        picker.FileTypeFilter.Add("*");
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(_host));
+        return picker;
+    }
+
+    private Task PickUploadFolderAsync() => FileActionAsync(async () =>
+    {
+        var folder = _folder;
+        if (await Picker().PickSingleFolderAsync() is { } local && Current(folder))
+            await UploadAsync(new[] { local.Path });
+    });
+
+    private async Task PickDownloadAsync(RemoteEntry[] entries)
+    {
+        var folder = _folder;
+        if (entries.Length > 0 && await Picker().PickSingleFolderAsync() is { } local && Current(folder))
+            await DownloadAsync(entries, local.Path);
+    }
+
+    // A fast directory of tiny files must not flood the dispatcher with
+    // per-file progress messages. Only the latest pending update matters.
+    private Action<string, TransferProgress> BatchProgress(bool uploading, CancellationToken token)
+    {
+        var gate = new Lock();
+        (string Name, TransferProgress Progress)? latest = null;
+        string? current = null;
+        Action<TransferProgress>? render = null;
+        return (name, progress) =>
+        {
+            lock (gate)
+            {
+                var queued = latest.HasValue;
+                latest = (name, progress);
+                if (queued) return;
+            }
+            _queue.TryEnqueue(() =>
+            {
+                (string Name, TransferProgress Progress) value;
+                lock (gate) { value = latest!.Value; latest = null; }
+                if (_closed || token != _operation?.Token || token.IsCancellationRequested || !Transferring) return;
+                if (current != value.Name) render = BeginFile(current = value.Name, uploading, token);
+                render!(value.Progress);
+            });
+        };
+    }
+
+    private Task UploadAsync(IReadOnlyList<string> paths) => RunAsync(async token =>
+    {
+        var directory = _folder!.Path;
+        var progress = BatchProgress(true, token);
+        TransferResult result = default;
+        try
+        {
+            result = await Task.Run(async () =>
+            {
+                TransferResult total = default;
+                foreach (var path in paths)
+                    total += await _files!.UploadTreeAsync(path, directory, p => ConfirmOverwriteAsync(p, token), progress, token);
+                return total;
+            }, token);
+        }
+        finally
+        {
+            _fileVersion++;
+            Transferring = false;
+            UpdateButtons();
+            if (!token.IsCancellationRequested && _files?.Connected == true)
+                await ListAsync(directory, false, token);
+        }
+        Complete(result, true);
+    }, transfer: true);
+
+    private Task DownloadAsync(RemoteEntry[] entries, string directory) => RunAsync(async token =>
+    {
+        var progress = BatchProgress(false, token);
+        var result = await Task.Run(() => _files!.DownloadTreeAsync(entries, directory,
+            p => ConfirmOverwriteAsync(p, token), progress, token), token);
+        Complete(result, false);
+    }, transfer: true);
+
+    private void Complete(TransferResult result, bool uploading)
+    {
+        _fileVersion++;
+        var label = result.Skipped == 0 ? StageLabel(TransferStage.Completed, uploading) :
+            UiText.Format("SftpSkipped", "{0} skipped", result.Skipped);
+        Message($"{label} · {result.Completed}/{result.Completed + result.Skipped}");
+    }
+}

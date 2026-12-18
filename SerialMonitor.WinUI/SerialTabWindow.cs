@@ -18,6 +18,7 @@ internal sealed partial class SerialTabWindow : Window
 {
     private readonly Grid _layout = new();
     private readonly Grid _pages = new();
+    private readonly Button _tabSettings;
     private readonly TabView _strip = new()
     {
         TabWidthMode = TabViewWidthMode.Equal,
@@ -62,7 +63,7 @@ internal sealed partial class SerialTabWindow : Window
         stripRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         stripRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         stripRow.Children.Add(_strip);
-        var settings = new Button
+        var settings = _tabSettings = new Button
         {
             Name = "TabItemsButton", Content = new FontIcon { Glyph = "\uE713", FontSize = 13 },
             Margin = new Thickness(4, 2, 5, 0),
@@ -239,7 +240,7 @@ internal sealed partial class SerialTabWindow : Window
         }
         ActionItem("탭 이름 변경", async () => await renameTab());
         ActionItem("탭 복제", duplicate);
-        ActionItem(UiText.Get("SerialTabSettingsLabel", "Tab settings"), async () => { Select(view); await view.ShowTabSettingsAsync(); });
+        ActionItem(SettingsLabel(view), async () => { Select(view); await view.ShowTabSettingsAsync(); });
         ActionItem("닫은 탭 다시 열기", Reopen);
         ActionItem("탭 닫기", async () => await CloseTabAsync(view));
         item.ContextFlyout = menu;
@@ -328,12 +329,17 @@ internal sealed partial class SerialTabWindow : Window
         if (ReferenceEquals(_active, view)) _layout.RequestedTheme = theme;
     }
 
+    private static string SettingsLabel(IConnectionTab view) => view is SshTab ?
+        UiText.Get("SshSettings", "SSH settings") : UiText.Get("SerialTabSettingsLabel", "Tab settings");
+
     private void Select(IConnectionTab view)
     {
         if (ReferenceEquals(_active, view) || !_items.TryGetValue(view, out var item)) return;
         _active?.RefreshHeader();
         _active?.SetTabVisibility(false);
         _active = view;
+        AutomationProperties.SetName(_tabSettings, SettingsLabel(view));
+        AppToolTipService.SetToolTip(_tabSettings, SettingsLabel(view));
         var serial = view as MainWindow;
         _group.Active = serial?.Model;
         _selected(serial);

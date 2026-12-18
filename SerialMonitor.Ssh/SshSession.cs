@@ -22,6 +22,12 @@ public sealed partial class SshSession : IDisposable
     private volatile bool _stopping;
 
     public SshProfile Profile => _profile;
+    public string HostFingerprint => _fingerprint;
+    public bool TransportConnected => _client.IsConnected;
+
+    public static bool IsNetworkError(Exception error) =>
+        error is System.Net.Sockets.SocketException or SshConnectionException or SshOperationTimeoutException
+            or EndOfStreamException or IOException { InnerException: System.Net.Sockets.SocketException };
 
     private SshSession(SshClient client, ShellStream shell, SshProfile profile, string fingerprint,
         PrivateKeyFile? key, AuthenticationMethod auth)
@@ -39,7 +45,7 @@ public sealed partial class SshSession : IDisposable
     private static string Fingerprint(HostKeyEventArgs key) => $"{key.HostKeyName} SHA256:{key.FingerPrintSHA256}";
 
     public static async Task<SshSession> ConnectAsync(SshProfile profile, string secret, SshProfileStore store,
-        Func<HostKeyPrompt, CancellationToken, Task<bool>> confirm, int columns, int rows, CancellationToken token)
+        Func<HostKeyPrompt, CancellationToken, Task<bool>> confirm, int columns, int rows, CancellationToken token, string? reconnectPin = null)
     {
         if (!profile.IsValid()) throw new ArgumentException(nameof(profile));
         token.ThrowIfCancellationRequested();
@@ -49,6 +55,8 @@ public sealed partial class SshSession : IDisposable
         try
         {
             var pin = await store.PinAsync(profile, token).ConfigureAwait(false);
+            if (reconnectPin is not null && pin != reconnectPin)
+                throw new InvalidOperationException("SSH host key changed. Reconnect manually.");
             for (var attempt = 0; ; attempt++)
             {
                 var client = new SshClient(Connection(profile, auth)) { KeepAliveInterval = TimeSpan.FromSeconds(15) };
@@ -72,6 +80,8 @@ public sealed partial class SshSession : IDisposable
                     token.ThrowIfCancellationRequested();
                     // Reject before authentication. Prompt off the protocol thread, then
                     // reconnect once with the exact key that the user has verified.
+                    if (rejected is not null && reconnectPin is not null)
+                        throw new InvalidOperationException("SSH host key changed. Reconnect manually.");
                     if (attempt != 0 || rejected is null ||
                         !await store.VerifyAsync(profile, rejected, confirm, token).ConfigureAwait(false)) throw;
                     pin = rejected;

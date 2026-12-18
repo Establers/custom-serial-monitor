@@ -181,8 +181,9 @@ public static partial class StartupHook
             "SFTP shows the folder, file name and separate file size");
         Check((double)Get(FileRow(0)!, "MinHeight") == 22 && (double)Get(FileRow(1)!, "MinHeight") == 22,
             "Folders and files share the compact row height");
+        await CaptureSshToolsAsync(tab, browser, serial);
         Set(files, "SelectedIndex", 0);
-        Check(!(bool)Get(Field(browser, "_download"), "IsEnabled"), "Folder cannot be downloaded");
+        Check((bool)Get(Field(browser, "_download"), "IsEnabled"), "Folder can be downloaded");
         Set(files, "SelectedIndex", 1);
         Check((bool)Get(Field(browser, "_download"), "IsEnabled"), "File can be downloaded");
         CheckIcon(Field(browser, "_upload"), "\uE74A");
@@ -213,6 +214,9 @@ public static partial class StartupHook
         Check(!(bool)Call(tab, "SendCommand", session, "uptime\rreboot")!, "Multiline command rejected");
         await CheckSshPasteAsync(tab, Input);
         await CheckInactiveTerminalAsync(host, serial, tab, Input);
+        Check((bool)Call(session, "TrySend", "abort")!, "Request transport loss");
+        await Until(() => Field(tab, "_retry") is not null, "Lost transport enters reconnect wait");
+        await Until(() => Field(tab, "_session") is { } next && next != session, "New verified session after connection loss");
         Call(tab, "ReportError", "Test warning");
         Check(Visible(status) && (string)Get(status, "Text") == "Test warning", "Warnings visible while connected");
         Press(Field(tab, "_disconnect"));

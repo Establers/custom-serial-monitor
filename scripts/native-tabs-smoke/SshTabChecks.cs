@@ -45,6 +45,11 @@ public static partial class StartupHook
         var reopened = Field(host, "_active");
         Check(Get(reopened, "Profile").Equals(Get(ssh, "Profile")) && Field(reopened, "_connection") is null,
             "Reopened SSH tab is disconnected");
+        // Reopen attaches the page before the tab strip measures its new
+        // containers. Sample a settled baseline just as for the first pair.
+        await Until(() => (double)Get(serialItem, "ActualWidth") > 100 &&
+            Math.Abs((double)Get(items[reopened]!, "ActualWidth") - (double)Get(serialItem, "ActualWidth")) < 1,
+            "Reopened SSH and serial tabs have their full widths");
         var fullWidth = (double)Get(serialItem, "ActualWidth");
         var limit = (double)Get(strip, "MaxWidth");
         Set(strip, "MaxWidth", 210d);
@@ -144,7 +149,7 @@ public static partial class StartupHook
     {
         // Use Apply on a disconnected tab so this exercise never opens a socket.
         // Hold the old session's cleanup open across the dialog-to-profile handoff.
-        var first = InvokeAsync(ssh, "ShowTabSettingsAsync");
+        var first = InvokeAsync(ssh, "ShowConnectionAsync");
         await Task.Delay(450);
         var setup = Dialog(serial);
         Check(Get(setup, "DefaultButton").ToString() == "Primary", "Enter submits the SSH reconnect form");
@@ -160,7 +165,7 @@ public static partial class StartupHook
             await Until(() => old.IsCancellationRequested, "Old connection is closing");
             Check(!first.IsCompleted && !(bool)Get(Named(ssh, "SshConnect"), "IsEnabled"),
                 "Reconnect stays disabled while cleanup is pending");
-            var second = InvokeAsync(ssh, "ShowTabSettingsAsync");
+            var second = InvokeAsync(ssh, "ShowConnectionAsync");
             Check(second.IsCompletedSuccessfully && !(bool)Get(ssh, "HasDialog"),
                 "Tab settings cannot queue another login behind the same cleanup");
         }

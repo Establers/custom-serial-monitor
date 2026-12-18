@@ -6,6 +6,7 @@ const surface = document.getElementById('terminal');
 let session = 0;
 let terminal;
 let fit;
+let tools;
 let settings;
 let pasting = false;
 const post = (type, fields) => host.postMessage({ type, session, ...fields });
@@ -36,21 +37,24 @@ function configure() {
       red: '#d9534f', green: '#5cb85c', yellow: '#f0ad4e', blue: '#61afef', cyan: '#5bc0de' };
   document.body.style.background = theme.background;
   terminal.options = { fontSize, fontFamily, theme };
+  tools.configure(settings);
   resize();
   document.fonts.ready.then(resize);
 }
 
 function create(id) {
+  tools?.dispose();
   terminal?.dispose();
   session = id;
   terminal = new Terminal({
     fontFamily: settings.fontFamily, fontSize: settings.fontSize,
-    disableStdin: !id, scrollback: 5000, convertEol: false, cursorBlink: true,
+    allowProposedApi: true, disableStdin: !id, scrollback: 5000, convertEol: false, cursorBlink: true,
     minimumContrastRatio: 4.5, linkHandler: { activate() {} }
   });
   fit = new FitAddon.FitAddon();
   terminal.loadAddon(fit);
   terminal.open(surface);
+  tools = sshSearch(terminal);
   terminal.onResize(({ cols, rows }) => post('resize', { cols, rows }));
   // Bundled xterm fires onUserInput synchronously just before onData for
   // keyboard, IME, paste and mouse input. Replies have no such signal.
@@ -64,6 +68,11 @@ function create(id) {
     if (session === id && id) post(pasting ? 'paste' : reply ? 'reply' : 'input', { data });
   });
   terminal.attachCustomKeyEventHandler(event => {
+    if (serialMonitorShortcuts.matches('SshFind', event)) {
+      event.preventDefault();
+      if (event.type === 'keydown') tools.open();
+      return false;
+    }
     const matches = action => serialMonitorShortcuts.matches(action, event);
     const action = ['NewSerialTab', 'ReopenSerialTab', 'NextTab', 'PreviousTab'].find(matches);
     if (action) {
@@ -85,8 +94,7 @@ function create(id) {
 }
 
 async function applySettings(data) {
-  if (settings && settings.fontFamily === data.fontFamily && settings.fontSize === data.fontSize &&
-      settings.light === data.light) return;
+  if (JSON.stringify(settings) === JSON.stringify(data)) return;
   settings = data;
   // Measure the selected face before opening the PTY or refitting an existing session.
   try {
@@ -105,6 +113,8 @@ async function applySettings(data) {
 host.addEventListener('message', ({ data }) => {
   if (data.type === 'settings') {
     applySettings(data);
+  } else if (data.type === 'find') {
+    tools?.open();
   } else if (data.type === 'clear' && !session) {
     create(0);
   } else if (data.type === 'start') {
