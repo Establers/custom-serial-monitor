@@ -1,4 +1,6 @@
 globalThis.serialMonitorShortcutDefinitions = [
+  { "action": "DividerBack", "gestures": ["Left", "Up"], "resourceId": "ShortcutActionNavigation", "description": "move focused divider left or up" },
+  { "action": "DividerForward", "gestures": ["Right", "Down"], "resourceId": "ShortcutActionNavigation", "description": "move focused divider right or down" },
   { "action": "EditorConfirm", "gestures": ["Enter"], "ignoreModifiers": ["Ctrl", "Alt", "Shift"], "resourceId": "ShortcutActionConfirm", "description": "TX, search, Auto Scroll and confirmation" },
   { "action": "EditorCancel", "gestures": ["Escape"], "ignoreModifiers": ["Ctrl", "Alt", "Shift"], "resourceId": "ShortcutActionCancel", "description": "cancel" },
   { "action": "SearchCancel", "gestures": ["Escape"], "ignoreModifiers": ["Shift"], "resourceId": "ShortcutActionCancel", "description": "cancel" },

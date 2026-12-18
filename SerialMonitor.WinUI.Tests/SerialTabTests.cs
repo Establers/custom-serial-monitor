@@ -85,12 +85,22 @@ public sealed class SerialTabTests
         second.Display.SelectedBackgroundPreset = 3;
         profile.SelectedSerialTabId = first.Id;
         profile.SerialTabs = [second, first];
+        profile.TabLayout = new()
+        {
+            Stacked = true, Fraction = .4,
+            First = new() { TabIds = [second.Id], SelectedId = second.Id },
+            Second = new() { TabIds = [first.Id], SelectedId = first.Id }
+        };
         profile.SharedModbusTemplate = new() { Groups = new() { Groups = [new() { Name = "test", Settings = first.Monitor.Clone() }] } };
         try
         {
             await service.SaveAsync(path, profile, CancellationToken.None);
             var loaded = await new ProfileService().LoadExistingAsync(path, CancellationToken.None);
             Assert.Equal(first.Id, loaded.SelectedSerialTabId);
+            Assert.True(loaded.TabLayout!.Stacked);
+            Assert.Equal(.4, loaded.TabLayout.Fraction);
+            Assert.Equal(second.Id, Assert.Single(loaded.TabLayout.First!.TabIds!));
+            Assert.Equal(first.Id, loaded.TabLayout.Second!.SelectedId);
             Assert.Equal(2, loaded.SerialTabs!.Count);
             Assert.Equal(second.Id, loaded.SerialTabs[0].Id);
             Assert.Equal(3, loaded.SerialTabs[0].Display.SelectedBackgroundPreset);

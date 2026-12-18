@@ -472,6 +472,13 @@ public static partial class StartupHook
             // Start both SSH comparisons from a usable serial console on both builds.
             // Window.Loaded can still leave the first WebView2 initialization in flight.
             await Until(() => (bool)Field(window, "_isXtermReady"), "First terminal ready");
+            var grouped = Environment.GetEnvironmentVariable("SERIAL_TABS_GROUPS") == "1";
+            if (grouped && Environment.GetEnvironmentVariable("SERIAL_TABS_SOAK_SECONDS") is null or "0")
+            {
+                await CheckTabGroupsAsync(host, window, path);
+                Finish();
+                return;
+            }
             if (Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_SETUP") is "Before" or "After")
             {
                 await CaptureSshSetupAsync(host, window, Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_SETUP") == "After");
@@ -486,7 +493,7 @@ public static partial class StartupHook
             }
             if (int.TryParse(Environment.GetEnvironmentVariable("SERIAL_TABS_SOAK_SECONDS"), out var seconds) && seconds > 0)
             {
-                await RunSoakAsync(host, window, seconds, int.Parse(Environment.GetEnvironmentVariable("SERIAL_TABS_SOAK_RATE")!));
+                await RunSoakAsync(host, window, seconds, int.Parse(Environment.GetEnvironmentVariable("SERIAL_TABS_SOAK_RATE")!), grouped);
                 Finish();
                 return;
             }

@@ -16,6 +16,7 @@ public sealed partial class MainWindow
         // In HEX mode reserve space for the grouping timeout and RX bus statistics.
         var hex = _viewModel.IsHexRxViewSelected;
         var stacked = width < (hex ? 965 : 595);
+        LogActions.Visibility = _splitMode && stacked ? Visibility.Collapsed : Visibility.Visible;
         Grid.SetColumnSpan(ConnectionBar, stacked ? 2 : 1);
         Grid.SetColumn(LogActions, stacked ? 0 : 1);
         Grid.SetColumnSpan(LogActions, stacked ? 2 : 1);
@@ -35,12 +36,13 @@ public sealed partial class MainWindow
         UpdateToolbarScrollButtons(ConnectionToolbarScrollViewer);
     }
 
-    private void CommandsPanel_SizeChanged(object sender, SizeChangedEventArgs args)
+    private void CommandsPanel_SizeChanged(object sender, SizeChangedEventArgs args) => ArrangeCommands(args.NewSize.Width);
+
+    private void ArrangeCommands(double width)
     {
-        var width = args.NewSize.Width;
         if (width <= 0 || IsClosingOrClosed) return;
         // Use the actual terminal column. The inspector can be docked on either side.
-        var stacked = width < 680;
+        var stacked = _splitMode || width < 680;
         Grid.SetColumnSpan(CommandBar, stacked ? 2 : 1);
         Grid.SetRow(QuickBar, stacked ? 1 : 0);
         Grid.SetColumn(QuickBar, stacked ? 0 : 1);

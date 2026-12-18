@@ -6,6 +6,7 @@ namespace SerialMonitor.WinUI.Infrastructure;
 
 internal enum AppShortcutAction
 {
+    DividerBack, DividerForward,
     EditorConfirm, EditorCancel, SearchCancel, SearchSubmitNext, SearchSubmitPrevious,
     CommandSubmit, ListActivate, HistoryPrevious, HistoryNext, SearchFocus,
     SearchNext, SearchPrevious, SearchCase, SearchWord, SearchRegex, GoTo, Marker,

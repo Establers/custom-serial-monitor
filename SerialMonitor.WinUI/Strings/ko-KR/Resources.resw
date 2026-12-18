@@ -2413,4 +2413,21 @@
   <data name="LogMenuClear" xml:space="preserve"><value>화면 지우기</value></data>
   <data name="LogMenuMarker" xml:space="preserve"><value>빠른 마커 추가</value></data>
   <data name="LogSearchSelected" xml:space="preserve"><value>선택한 텍스트 검색</value></data>
+  <data name="GroupLayout" xml:space="preserve"><value>탭 분할 및 이동</value></data>
+  <data name="GroupRestore" xml:space="preserve"><value>분할로 돌아가기</value></data>
+  <data name="GroupZoom" xml:space="preserve"><value>그룹 확대</value></data>
+  <data name="GroupLeft" xml:space="preserve"><value>왼쪽으로 분할</value></data>
+  <data name="GroupRight" xml:space="preserve"><value>오른쪽으로 분할</value></data>
+  <data name="GroupTop" xml:space="preserve"><value>위로 분할</value></data>
+  <data name="GroupBottom" xml:space="preserve"><value>아래로 분할</value></data>
+  <data name="GroupJoin" xml:space="preserve"><value>탭으로 합치기</value></data>
+  <data name="GroupLimit" xml:space="preserve"><value>최대 4개 그룹</value></data>
+  <data name="GroupNeedTab" xml:space="preserve"><value>분할하려면 탭을 추가하세요</value></data>
+  <data name="GroupMove" xml:space="preserve"><value>그룹 {0}으로 이동 · {1}</value></data>
+  <data name="GroupHideTools" xml:space="preserve"><value>도구 패널 접기</value></data>
+  <data name="GroupTools" xml:space="preserve"><value>도구 패널 열기</value></data>
+  <data name="GroupMerge" xml:space="preserve"><value>모두 합치기</value></data>
+  <data name="GroupUndo" xml:space="preserve"><value>배치 실행 취소</value></data>
+  <data name="GroupToolGrip" xml:space="preserve"><value>끌어서 도구 패널 크기 조절 · 두 번 클릭해 접기 또는 펼치기</value></data>
+  <data name="GroupGrip" xml:space="preserve"><value>끌거나 방향키로 그룹 크기 조절</value></data>
 </root>

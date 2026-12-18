@@ -205,7 +205,7 @@ internal sealed partial class SerialTabWindow
             AppToolTipService.SetToolTip(item, title);
             if (ReferenceEquals(_active, view)) Title = $"{view.TabLabel} - Serial Monitor";
         };
-        AttachPage(view, item, header, static () => { }, async () =>
+        AttachPage(view, item, static () => { }, async () =>
         {
             if (Blocked) return;
             Select(view);

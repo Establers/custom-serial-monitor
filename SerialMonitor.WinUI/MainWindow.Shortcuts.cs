@@ -15,7 +15,7 @@ public sealed partial class MainWindow
 
     private async void Root_PreviewSavedCommandKeyDown(object sender, KeyRoutedEventArgs args)
     {
-        if (IsClosingOrClosed || args.Handled || HasAncestor<ContentDialog>(args.OriginalSource)) return;
+        if (IsClosingOrClosed || _backgroundTab || args.Handled || HasAncestor<ContentDialog>(args.OriginalSource)) return;
         if (IsWebViewSource(args.OriginalSource)) return;
 
         // Function keys work while composing TX/search text. Printable keys

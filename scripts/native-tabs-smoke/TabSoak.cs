@@ -151,9 +151,20 @@ public static partial class StartupHook
         }
     }
 
-    private static async Task RunSoakAsync(object host, object window, int seconds, int multiplier)
+    private static async Task RunSoakAsync(object host, object window, int seconds, int multiplier, bool grouped)
     {
         var tabs = await PrepareSoakAsync(host, window, multiplier);
+        if (grouped)
+        {
+            var drop = host.GetType().Assembly.GetType("SerialMonitor.WinUI.Infrastructure.TabDrop")!;
+            void Move(int i, int to, string side) =>
+                Call(host, "MoveTab", tabs[i].Page, tabs[to].Page, Enum.Parse(drop, side), -1);
+            Move(2, 0, "Right");
+            Move(1, 0, "Bottom");
+            Move(3, 2, "Bottom");
+            await Until(() => tabs.All(t => Get(t.Page, "Visibility").ToString() == "Visible" &&
+                (double)Get(Field(t.Page, "XtermLogWebView"), "ActualHeight") > 60), "All four terminals visible");
+        }
         var folder = Path.GetDirectoryName(Output)!;
         var beat = new Timing();
         var select = new Timing();
@@ -220,7 +231,8 @@ public static partial class StartupHook
             var target = tab.Generated;
             var pending = Number(tab.Model, "SuspendedXtermPendingLineCount");
             var at = elapsed.Elapsed;
-            Call(host, "Cycle", false);
+            if (grouped) Call(host, "Select", tab.Page);
+            else Call(host, "Cycle", false);
             var selectMs = (elapsed.Elapsed - at).TotalMilliseconds;
             select.Add(selectMs);
             if (Field(host, "_active") != tab.Page) throw new InvalidOperationException("Wrong active tab");
@@ -272,7 +284,7 @@ public static partial class StartupHook
         if (stalls + timeouts + screenGaps > 0) failures.Add("UI stall, stale terminal or live sequence gap");
         await File.WriteAllTextAsync(Path.Combine(folder, "soak.json"), JsonSerializer.Serialize(new
         {
-            duration, switches, timeouts, screenGaps, beat = beat.Summary(), select = select.Summary(),
+            grouped, duration, switches, timeouts, screenGaps, beat = beat.Summary(), select = select.Summary(),
             fresh = fresh.Summary(), slow, results, failures
         }, new JsonSerializerOptions { WriteIndented = true }));
         await InvokeAsync(host, "ShutdownWindowAsync");

@@ -13,7 +13,7 @@ internal interface IConnectionTab
     Action RefreshHeader { get; set; }
     Action ReleaseHeader { get; set; }
     IReadOnlyList<string> ActiveJobs();
-    void SetTabVisibility(bool active);
+    void SetTabState(bool visible, bool active);
     Task ShowTabSettingsAsync();
     Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog);
     Task ShutdownTabAsync();

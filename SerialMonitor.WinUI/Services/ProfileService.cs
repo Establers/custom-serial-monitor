@@ -660,6 +660,7 @@ public sealed class ProfileService : IProfileService
     {
         ProfileSchemaVersion = profile.ProfileSchemaVersion, Name = profile.Name,
         SerialTabs = profile.SerialTabs, SelectedSerialTabId = profile.SelectedSerialTabId,
+        TabLayout = profile.TabLayout,
         SharedModbusTemplate = profile.SharedModbusTemplate,
         CurrentSessionName = profile.CurrentSessionName, SerialSettings = profile.SerialSettings,
         LastSuccessfulSerialSettings = profile.LastSuccessfulSerialSettings, LogSettings = profile.LogSettings,

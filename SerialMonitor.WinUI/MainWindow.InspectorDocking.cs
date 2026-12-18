@@ -46,6 +46,7 @@ public sealed partial class MainWindow
     private void ApplyInspectorLayout()
     {
         if (IsClosingOrClosed) return;
+        if (_splitMode) return;
         var bottom = _inspectorDockPosition == InspectorDockPosition.Bottom;
         var left = _inspectorDockPosition == InspectorDockPosition.Left;
         var extent = _isInspectorCollapsed ? 0 :

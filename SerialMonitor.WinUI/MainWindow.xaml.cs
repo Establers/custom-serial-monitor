@@ -48,6 +48,7 @@ public sealed partial class MainWindow : UserControl
     private readonly Task _xtermInitializationTask;
     private readonly SerialTabWindow _host;
     private bool _backgroundTab;
+    private bool _tabVisible = true;
     internal MainViewModel Model => _viewModel;
     public AppWindow AppWindow => _host.AppWindow;
     internal bool HasDialog => _dialogGate?.IsActive == true;
@@ -131,7 +132,7 @@ public sealed partial class MainWindow : UserControl
     private static extern bool MessageBeep(uint type);
 
     [DllImport("user32.dll")]
-    private static extern uint GetDoubleClickTime();
+    internal static extern uint GetDoubleClickTime();
 
     private bool IsClosingOrClosed => _closeCleanupStarted || _closeAllowed;
 
@@ -220,14 +221,16 @@ public sealed partial class MainWindow : UserControl
         }
     }
 
-    internal void SetTabVisibility(bool active)
+    internal void SetTabState(bool visible, bool active)
     {
+        if (_tabVisible == visible && _backgroundTab == !active) return;
+        _tabVisible = visible;
         _backgroundTab = !active;
         if (!active) _logMenu?.Hide();
         if (ProtocolTabViewItem.Content is Views.ProtocolView protocol) protocol.SetPageActive(active);
         UpdateEventStatisticsVisibility();
         if (!active) InterruptInspectorInteraction();
-        Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         UpdateWindowMinimizedState(IsAppWindowCurrentlyMinimized());
         if (active) ApplyTitleBarTheme();
     }
@@ -318,7 +321,7 @@ public sealed partial class MainWindow : UserControl
 
     private bool IsAppWindowCurrentlyMinimized()
     {
-        return _backgroundTab || AppWindow.Presenter is OverlappedPresenter presenter &&
+        return !_tabVisible || AppWindow.Presenter is OverlappedPresenter presenter &&
             presenter.State == OverlappedPresenterState.Minimized;
     }
 
@@ -4120,7 +4123,8 @@ public sealed partial class MainWindow : UserControl
     private void UpdateEventStatisticsVisibility()
     {
         if (_viewModel is null || IsClosingOrClosed) return;
-        var visible = !_backgroundTab && !_isInspectorCollapsed && ReferenceEquals(InspectorTabView.SelectedItem, EventsTabViewItem);
+        var visible = !_backgroundTab && InspectorPanel.Visibility == Visibility.Visible &&
+            ReferenceEquals(InspectorTabView.SelectedItem, EventsTabViewItem);
         if (_viewModel.EventStatistics.IsVisible == visible) return;
         _viewModel.EventStatistics.IsVisible = visible;
         if (visible) _viewModel.RefreshEventStatistics();
@@ -5833,7 +5837,7 @@ public sealed partial class MainWindow : UserControl
 
     private void CommandTextBox_KeyDown(object sender, KeyRoutedEventArgs args)
     {
-        if (IsClosingOrClosed) { args.Handled = true; return; }
+        if (IsClosingOrClosed || _backgroundTab) { args.Handled = true; return; }
         if (AppShortcuts.Matches(AppShortcutAction.HistoryPrevious, args.Key))
         {
             args.Handled = _viewModel.NavigateCommandHistory(direction: -1);

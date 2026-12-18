@@ -2414,4 +2414,21 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="LogMenuClear" xml:space="preserve"><value>Clear screen</value></data>
   <data name="LogMenuMarker" xml:space="preserve"><value>Quick marker</value></data>
   <data name="LogSearchSelected" xml:space="preserve"><value>Search selected text</value></data>
+  <data name="GroupLayout" xml:space="preserve"><value>Split or move tabs</value></data>
+  <data name="GroupRestore" xml:space="preserve"><value>Restore groups</value></data>
+  <data name="GroupZoom" xml:space="preserve"><value>Maximize group</value></data>
+  <data name="GroupLeft" xml:space="preserve"><value>Split left</value></data>
+  <data name="GroupRight" xml:space="preserve"><value>Split right</value></data>
+  <data name="GroupTop" xml:space="preserve"><value>Split up</value></data>
+  <data name="GroupBottom" xml:space="preserve"><value>Split down</value></data>
+  <data name="GroupJoin" xml:space="preserve"><value>Move to this group</value></data>
+  <data name="GroupLimit" xml:space="preserve"><value>Maximum of four groups</value></data>
+  <data name="GroupNeedTab" xml:space="preserve"><value>Add a tab to split this group</value></data>
+  <data name="GroupMove" xml:space="preserve"><value>Move to group {0} · {1}</value></data>
+  <data name="GroupHideTools" xml:space="preserve"><value>Hide tools</value></data>
+  <data name="GroupTools" xml:space="preserve"><value>Show tools</value></data>
+  <data name="GroupMerge" xml:space="preserve"><value>Join all groups</value></data>
+  <data name="GroupUndo" xml:space="preserve"><value>Undo layout change</value></data>
+  <data name="GroupToolGrip" xml:space="preserve"><value>Drag to resize tools or double-click to toggle</value></data>
+  <data name="GroupGrip" xml:space="preserve"><value>Resize groups with the mouse or arrow keys</value></data>
 </root>

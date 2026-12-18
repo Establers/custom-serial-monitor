@@ -6,6 +6,7 @@ public sealed class AppProfile
 
     public List<SerialTabSettings>? SerialTabs { get; set; }
     public Guid SelectedSerialTabId { get; set; }
+    public TabLayoutSettings? TabLayout { get; set; }
     public ModbusTemplate? SharedModbusTemplate { get; set; }
 
     public string Name { get; set; } = "Default";

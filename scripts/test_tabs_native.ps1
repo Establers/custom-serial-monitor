@@ -3,6 +3,8 @@ param(
     [Parameter(Mandatory = $true)][string]$AppPath,
     [switch]$LifecycleChecks,
     [switch]$ProfileChecks,
+    [switch]$GroupChecks,
+    [switch]$GroupPointerChecks,
     [switch]$SftpProgress,
     [switch]$SftpExplorer,
     [ValidateSet("Before", "After")][string]$SshSetup,
@@ -12,6 +14,10 @@ param(
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts/tabs-native')
 )
 $ErrorActionPreference = 'Stop'
+if ($GroupPointerChecks) { $GroupChecks = $true }
+if ($GroupChecks -and ($LifecycleChecks -or $ProfileChecks -or ($GroupPointerChecks -and $SoakSeconds) -or $SftpProgress -or $SshSetup -or $SshCommands)) {
+    throw 'Run group checks separately.'
+}
 if ($LifecycleChecks) {
     if ($ProfileChecks) { throw 'Run lifecycle and profile checks separately.' }
     $ProfileChecks = $true
@@ -36,6 +42,8 @@ if (!$SftpProgress -and !$SshSetup -and !$SshCommands) { $start.WindowStyle = [D
 $start.WorkingDirectory = Split-Path -Parent $app
 $start.Environment['DOTNET_STARTUP_HOOKS'] = Join-Path $hook 'bin/Release/net11.0-windows10.0.19041.0/NativeTabsHook.dll'
 $start.Environment['SERIAL_TABS_TEST_RESULT'] = $result
+$start.Environment['SERIAL_TABS_GROUPS'] = [int]$GroupChecks.IsPresent
+$start.Environment['SERIAL_TABS_POINTER'] = [int]$GroupPointerChecks.IsPresent
 $start.Environment['SERIAL_TABS_SSH_SETUP'] = $SshSetup
 $start.Environment['SERIAL_TABS_SSH_COMMANDS'] = $SshCommands
 $start.Environment['SERIAL_TABS_SFTP_PROGRESS'] = [int]$SftpProgress.IsPresent
@@ -71,7 +79,7 @@ try {
     if ($SshCommands -and !$SftpExplorer -and !(Test-Path -LiteralPath (Join-Path $directory 'ssh-commands.png'))) {
         throw "Missing SSH command screenshot: $directory"
     }
-    $minimum = if ($SshSetup -or $SftpProgress -or $SshCommands) { 5 } elseif ($SoakSeconds) { 23 } elseif ($ProfileChecks) { 20 } else { 141 }
+    $minimum = if ($SshSetup -or $SftpProgress -or $SshCommands) { 5 } elseif ($SoakSeconds) { 23 } elseif ($GroupChecks) { 30 } elseif ($ProfileChecks) { 20 } else { 141 }
     if ($process.ExitCode -ne 0 -or $report.checks.Count -lt $minimum) { throw "Incomplete checks: $result" }
     Write-Output "PASS: $($report.checks.Count) native tab checks. Report: $result"
 } finally {

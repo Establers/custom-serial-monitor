@@ -12,7 +12,7 @@ public sealed partial class MainWindow : IConnectionTab
     string IConnectionTab.TabLabel => Model.TabLabel;
     bool IConnectionTab.HasDialog => HasDialog;
     IReadOnlyList<string> IConnectionTab.ActiveJobs() => Model.ActiveJobs();
-    void IConnectionTab.SetTabVisibility(bool active) => SetTabVisibility(active);
+    void IConnectionTab.SetTabState(bool visible, bool active) => SetTabState(visible, active);
     Task IConnectionTab.ShowTabSettingsAsync() => ShowTabSettingsAsync();
     Task IConnectionTab.ShutdownTabAsync() => ShutdownTabAsync();
     void IConnectionTab.ReportError(string message) => Model.ReportDialogError(message);

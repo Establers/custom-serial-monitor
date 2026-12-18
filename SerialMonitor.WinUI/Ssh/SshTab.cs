@@ -165,11 +165,13 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         RefreshHeader();
     }
 
-    public void SetTabVisibility(bool active)
+    public void SetTabState(bool visible, bool active)
     {
+        var wasVisible = Visibility == Visibility.Visible;
+        if (visible == wasVisible && active == _terminal.Active) return;
         _terminal.Active = active;
-        Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-        if (active) ApplyAppearance();
+        Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (visible && !wasVisible) ApplyAppearance();
     }
 
     private void ApplyAppearance()

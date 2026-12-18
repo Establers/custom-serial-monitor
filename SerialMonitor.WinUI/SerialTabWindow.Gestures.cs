@@ -1,0 +1,291 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using SerialMonitor.WinUI.Infrastructure;
+using Windows.Foundation;
+using Workspace = SerialMonitor.WinUI.Infrastructure.TabWorkspace<SerialMonitor.WinUI.IConnectionTab>;
+
+namespace SerialMonitor.WinUI;
+
+internal sealed partial class SerialTabWindow
+{
+    private sealed record Gesture(Pointer Pointer, Point Start, IConnectionTab? Tab, Workspace.Split? Split,
+        double Initial, bool WasOpen)
+    {
+        public bool Moved { get; set; }
+    }
+
+    private sealed record DropTarget(IConnectionTab Tab, TabDrop Side, int Index, PaneBounds Bounds);
+    private readonly Grid _preview = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+    private readonly TextBlock _previewLabel = new() { TextWrapping = TextWrapping.Wrap };
+    private Gesture? _gesture;
+    private long _lastClick;
+    private FrameworkElement? _clickedItem;
+    private Point _lastPosition;
+    private uint _lastPointer;
+
+    private void InitializeGestures()
+    {
+        var brush = AccentBrush();
+        _preview.Children.Add(new Border { Background = brush, Opacity = .28 });
+        _preview.Children.Add(new Border { BorderBrush = brush, BorderThickness = new Thickness(2) });
+        _preview.Children.Add(new Border
+        {
+            Style = (Style)Application.Current.Resources["InspectorDockTargetStyle"],
+            Width = double.NaN,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Child = _previewLabel
+        });
+        Canvas.SetZIndex(_preview, 20);
+        _pages.Children.Add(_preview);
+        _layout.PointerMoved += OnWorkspaceMove;
+        _layout.PointerReleased += OnWorkspaceRelease;
+        _layout.PointerCaptureLost += (_, e) =>
+        {
+            if (e.Pointer.PointerId == _gesture?.Pointer.PointerId) EndGesture(true);
+        };
+        _layout.PointerCanceled += (_, _) => EndGesture(true);
+    }
+
+    private Action BindGroupInput(IConnectionTab view, TabViewItem item)
+    {
+        void Activate()
+        {
+            if (!_building && !Blocked && _gesture is null && view.Page.Visibility == Visibility.Visible)
+                Select(view);
+        }
+        void Pressed(object sender, PointerRoutedEventArgs args)
+        {
+            if (Blocked || _gesture is not null) return;
+            var point = args.GetCurrentPoint(_pages);
+            if (!point.Properties.IsLeftButtonPressed) return;
+            // The close button retains its native click and automation behavior.
+            for (var node = args.OriginalSource as DependencyObject; node is not null && node != item;
+                 node = VisualTreeHelper.GetParent(node))
+                if (node is ButtonBase) return;
+            if (!_layout.CapturePointer(args.Pointer)) return;
+            _gesture = new(args.Pointer, point.Position, view, null, 0, false);
+            args.Handled = true;
+        }
+        PointerEventHandler pointer = (_, _) => Activate();
+        // Reparenting a tab header and showing a WebView can both generate a
+        // programmatic focus transition. Neither changes the user's TX target.
+        void Focused(UIElement sender, GettingFocusEventArgs args)
+        {
+            if (args.FocusState is FocusState.Pointer or FocusState.Keyboard) Activate();
+        }
+        PointerEventHandler pressed = Pressed;
+        item.AddHandler(UIElement.PointerPressedEvent, pressed, true);
+        view.Page.AddHandler(UIElement.PointerPressedEvent, pointer, true);
+        view.Page.GettingFocus += Focused;
+        return () =>
+        {
+            if (_clickedItem == item) _clickedItem = null;
+            if (_gesture?.Tab == view) EndGesture(true);
+            item.RemoveHandler(UIElement.PointerPressedEvent, pressed);
+            view.Page.RemoveHandler(UIElement.PointerPressedEvent, pointer);
+            view.Page.GettingFocus -= Focused;
+        };
+    }
+
+    private void SyncDividers()
+    {
+        var splits = _workspace.Dividers.ToArray();
+        while (_dividers.Count > splits.Length)
+        {
+            _pages.Children.Remove(_dividers[^1]);
+            _dividers.RemoveAt(_dividers.Count - 1);
+        }
+        for (var i = 0; i < splits.Length; i++)
+        {
+            if (i == _dividers.Count)
+            {
+                var grip = new ResizeHandleControl();
+                ConfigureGrip(grip);
+                Canvas.SetZIndex(grip, 2);
+                _pages.Children.Add(grip);
+                _dividers.Add(grip);
+            }
+            _dividers[i].Tag = splits[i];
+            _dividers[i].SetHorizontal(!splits[i].Stacked);
+        }
+    }
+
+    private void ConfigureGrip(ResizeHandleControl grip)
+    {
+        var tools = grip == _toolsHandle;
+        grip.IsTabStop = true;
+        grip.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        grip.VerticalContentAlignment = VerticalAlignment.Stretch;
+        var surface = new Border { Background = AccentBrush(), Opacity = .13 };
+        grip.Content = surface;
+        Label(grip, tools ? UiText.Get("GroupToolGrip", "Drag to resize tools or double-click to toggle") :
+            UiText.Get("GroupGrip", "Resize groups with the mouse or arrow keys"));
+        grip.PointerEntered += (_, _) => surface.Opacity = .8;
+        grip.PointerExited += (_, _) => surface.Opacity = .13;
+        grip.PointerPressed += (_, e) =>
+        {
+            if (Blocked || _gesture is not null) return;
+            var point = e.GetCurrentPoint(_pages);
+            if (!point.Properties.IsLeftButtonPressed || !_layout.CapturePointer(e.Pointer)) return;
+            var s = grip.Tag as Workspace.Split;
+            _gesture = new(e.Pointer, point.Position, null, s, s?.Fraction ?? _toolsHeight, _toolsOpen);
+            e.Handled = true;
+        };
+        grip.KeyDown += (_, e) =>
+        {
+            if (Blocked) return;
+            if (tools && AppShortcuts.Matches(AppShortcutAction.ListActivate, e.Key))
+            {
+                e.Handled = true;
+                if (!e.KeyStatus.WasKeyDown) ToggleTools();
+                return;
+            }
+            var split = grip.Tag as Workspace.Split;
+            var delta = AppShortcuts.Matches(AppShortcutAction.DividerBack, e.Key) ? -1 :
+                AppShortcuts.Matches(AppShortcutAction.DividerForward, e.Key) ? 1 : 0;
+            if (delta == 0) return;
+            e.Handled = true;
+            if (split is not null)
+            {
+                if (!e.KeyStatus.WasKeyDown) _workspace.Remember();
+                split.Resize(split.Fraction + delta * .04);
+                ArrangeWorkspace();
+            }
+            else ResizeTools((_toolsOpen ? _tools.Height : 26) - delta * 30);
+        };
+    }
+
+    private void ResizeTools(double height)
+    {
+        var open = height > 40;
+        if (open) _toolsHeight = Math.Clamp(height, 80, Math.Max(80, _layout.ActualHeight * .48));
+        if (open != _toolsOpen) ToggleTools();
+        else SizeTools();
+    }
+
+    private DropTarget? HitTest(IConnectionTab tab, Point point)
+    {
+        foreach (var bar in _bars)
+        {
+            if (bar.Pane is not { } pane || !pane.Bounds.Contains(point.X, point.Y)) continue;
+            var bounds = pane.Bounds;
+            var h = bar.Row.ActualHeight;
+            if (point.Y < bounds.Y + h)
+            {
+                var index = 0;
+                var x = bounds.X;
+                foreach (var peer in pane.Tabs)
+                {
+                    var item = _items[peer];
+                    var left = item.TransformToVisual(_pages).TransformPoint(default).X;
+                    x = left;
+                    if (point.X < left + item.ActualWidth / 2) break;
+                    index++;
+                    x += item.ActualWidth;
+                }
+                return new(pane.Selected, TabDrop.Center, index,
+                    new PaneBounds(Math.Clamp(x, bounds.X, Math.Max(bounds.X, bounds.X + bounds.Width - 3)), bounds.Y, 3, h));
+            }
+            var body = bounds with { Y = bounds.Y + h, Height = bounds.Height - h };
+            var side = body.Target(point.X, point.Y);
+            if (side == TabDrop.Center && pane.Tabs.Contains(tab)) return null;
+            return _workspace.CanMove(tab, pane, side)
+                ? new(pane.Selected, side, -1, side == TabDrop.Center ? bounds : bounds.Preview(side)) : null;
+        }
+        return null;
+    }
+
+    private void OnWorkspaceMove(object sender, PointerRoutedEventArgs args)
+    {
+        if (_gesture is not { } gesture || gesture.Pointer.PointerId != args.Pointer.PointerId) return;
+        var point = args.GetCurrentPoint(_pages).Position;
+        var dx = point.X - gesture.Start.X;
+        var dy = point.Y - gesture.Start.Y;
+        if (!gesture.Moved && Math.Abs(dx) < 5 && Math.Abs(dy) < 5) return;
+        if (gesture.Tab is { } tab)
+        {
+            if (_workspace.Zoomed) return;
+            var target = HitTest(tab, point);
+            _preview.Visibility = target is null ? Visibility.Collapsed : Visibility.Visible;
+            if (target is not null)
+            {
+                _previewLabel.Text = target.Index < 0 ? DropLabel(target.Side) : "";
+                _preview.Children[2].Visibility = target.Index < 0 ? Visibility.Visible : Visibility.Collapsed;
+                Place(_preview, target.Bounds);
+            }
+        }
+        else if (gesture.Split is { } split)
+        {
+            if (!gesture.Moved) _workspace.Remember();
+            var length = split.Stacked ? split.Bounds.Height : split.Bounds.Width;
+            split.Resize(gesture.Initial + (split.Stacked ? dy : dx) / Math.Max(1, length - Workspace.Divider));
+            ArrangeWorkspace();
+        }
+        else ResizeTools((gesture.WasOpen ? gesture.Initial : 26) - dy);
+        gesture.Moved = true;
+    }
+
+    private void OnWorkspaceRelease(object sender, PointerRoutedEventArgs args)
+    {
+        if (_gesture is not { } gesture || gesture.Pointer.PointerId != args.Pointer.PointerId) return;
+        var point = args.GetCurrentPoint(_pages).Position;
+        EndGesture(false);
+        args.Handled = true;
+        if (Blocked) return;
+        if (gesture.Tab is not { } tab)
+        {
+            if (!gesture.Moved && gesture.Split is null && IsDoubleClick(_toolsHandle, gesture)) ToggleTools();
+            return;
+        }
+        if (!_items.TryGetValue(tab, out var item)) return;
+        if (gesture.Moved)
+        {
+            _clickedItem = null;
+            if (HitTest(tab, point) is { } target) MoveTab(tab, target.Tab, target.Side, target.Index);
+            return;
+        }
+        Select(tab);
+        item.Focus(FocusState.Pointer);
+        if (IsDoubleClick(item, gesture)) ToggleZoom(tab);
+    }
+
+    private bool IsDoubleClick(FrameworkElement item, Gesture gesture)
+    {
+        var now = Environment.TickCount64;
+        var twice = ReferenceEquals(_clickedItem, item) && InspectorResizeInteractionPolicy.IsDoubleClick(
+            TimeSpan.FromMilliseconds(now - _lastClick), TimeSpan.FromMilliseconds(MainWindow.GetDoubleClickTime()),
+            _lastPointer, gesture.Pointer.PointerId, _lastPosition.X, _lastPosition.Y, gesture.Start.X, gesture.Start.Y, 8);
+        _lastPointer = gesture.Pointer.PointerId;
+        _lastClick = now;
+        _lastPosition = gesture.Start;
+        _clickedItem = twice ? null : item;
+        return twice;
+    }
+
+    private void EndGesture(bool cancel)
+    {
+        if (_gesture is not { } gesture) return;
+        _gesture = null;
+        _layout.ReleasePointerCapture(gesture.Pointer);
+        _preview.Visibility = Visibility.Collapsed;
+        if (!cancel || !gesture.Moved || gesture.Tab is not null) return;
+        if (gesture.Split is not null) _workspace.Undo();
+        else
+        {
+            _toolsHeight = gesture.Initial;
+            _toolsOpen = gesture.WasOpen;
+        }
+        RefreshWorkspace();
+    }
+
+    private bool CancelWorkspaceAction()
+    {
+        if (_gesture is not null) EndGesture(true);
+        else if (_workspace.Zoomed && _active is not null) ToggleZoom(_active);
+        else return false;
+        return true;
+    }
+}

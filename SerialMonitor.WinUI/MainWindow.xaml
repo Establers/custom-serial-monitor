@@ -1347,7 +1347,7 @@
                                   MinWidth="306"
                                   ColumnSpacing="4"
                                   ColumnDefinitions="Auto,*,Auto,82,Auto,Auto">
-                                <TextBlock Text="TX"
+                                <TextBlock x:Name="TxDestination" Text="TX"
                                            Style="{StaticResource CompactSectionTitleTextStyle}" />
                                 <TextBox x:Uid="LabelCommand" x:Name="CommandTextBox"
                                          Grid.Column="1"
@@ -3444,7 +3444,7 @@
             </Grid>
         </Grid>
 
-        <Border Grid.Row="2"
+        <Border x:Name="StatusFooter" Grid.Row="2"
                 MinHeight="22"
                 Style="{StaticResource CompactSurfaceBorderStyle}"
                 Padding="2">

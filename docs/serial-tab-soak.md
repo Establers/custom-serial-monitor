@@ -14,6 +14,20 @@ $app = 'SerialMonitor.WinUI/bin/x64/Release/net11.0-windows10.0.19041.0/win10-x6
 약 0.5GB의 로그를 생성한다. `-OutputDirectory`로 상위 폴더를 바꿀 수 있다. 일반 탭 검사와
 `-ProfileChecks`, `-LifecycleChecks`는 장시간 시험과 각각 따로 실행한다.
 
+## 분할 화면 검사
+
+같은 빌드에서 다음 검사를 실행한다. 포인터 검사는 실제 마우스를 움직이므로 검사 창이 가려지지 않게 둔다.
+
+```powershell
+./scripts/test_tabs_native.ps1 -AppPath $app -GroupChecks
+./scripts/test_tabs_native.ps1 -AppPath $app -GroupPointerChecks
+./scripts/test_tabs_native.ps1 -AppPath $app -GroupChecks -SoakSeconds 60
+```
+
+첫 두 검사는 탭 5개로 그룹 분할·병합, TX 초안, 화면과 연결 유지, 확대, 도구 전환과 저장을 확인한다.
+세 번째 명령은 터미널 4개를 2×2로 계속 표시하고 선택한 그룹만 바꾸며 아래의 수신·저장 검사를 실행한다.
+`soak.json`의 `grouped` 값으로 일반 전환 시험과 구별한다.
+
 ## 부하와 판정 방법
 
 | 탭 | 목표 줄/초 | 화면 보관 상한 |

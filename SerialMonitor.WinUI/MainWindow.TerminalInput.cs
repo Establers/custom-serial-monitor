@@ -77,7 +77,7 @@ public sealed partial class MainWindow
 
     private async Task FocusXtermDirectInputAsync()
     {
-        if (IsClosingOrClosed || !_isXtermReady || _terminalInputMenuOpen ||
+        if (IsClosingOrClosed || _backgroundTab || !_isXtermReady || _terminalInputMenuOpen ||
             !_viewModel.IsTerminalDirectInputEnabled ||
             _displayedDirectInputSessionId != _viewModel.TerminalDirectInputSessionId) return;
         try

@@ -18,15 +18,8 @@ internal sealed partial class SerialTabWindow : Window
 {
     private readonly Grid _layout = new();
     private readonly Grid _pages = new();
-    private readonly Button _tabSettings;
-    private readonly TabView _strip = new()
-    {
-        TabWidthMode = TabViewWidthMode.Equal,
-        Padding = new Thickness(0, 2, 0, 0),
-        CanReorderTabs = true,
-        CanDragTabs = true,
-        AllowDrop = true
-    };
+    private readonly Button _tabSettings = new();
+    private readonly TabView _strip = new();
     private readonly Dictionary<IConnectionTab, TabViewItem> _items = [];
     private readonly LinkedList<ClosedTab> _closed = new();
     private readonly Action<MainWindow?> _selected;
@@ -57,47 +50,10 @@ internal sealed partial class SerialTabWindow : Window
         _selected = selected;
         Title = "Serial Monitor";
         SystemBackdrop = new MicaBackdrop { Kind = Microsoft.UI.Composition.SystemBackdrops.MicaKind.BaseAlt };
-        _layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        _layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var stripRow = new Grid();
-        stripRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        stripRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        stripRow.Children.Add(_strip);
-        var settings = _tabSettings = new Button
-        {
-            Name = "TabItemsButton", Content = new FontIcon { Glyph = "\uE713", FontSize = 13 },
-            Margin = new Thickness(4, 2, 5, 0),
-            Style = (Style)Application.Current.Resources["CompactActionButtonStyle"]
-        };
-        var settingsText = UiText.Get("SerialTabSettingsLabel", "Tab settings");
-        AutomationProperties.SetName(settings, settingsText);
-        AppToolTipService.SetToolTip(settings, settingsText);
-        settings.Click += async (_, _) =>
-        {
-            if (!Blocked && _active is { } view) await view.ShowTabSettingsAsync();
-        };
-        Grid.SetColumn(settings, 1);
-        stripRow.Children.Add(settings);
-        _layout.Children.Add(stripRow);
-        Grid.SetRow(_pages, 1);
-        _layout.Children.Add(_pages);
+        InitializeWorkspace();
         Content = _layout;
         AppWindow.Resize(new SizeInt32(1200, 800));
         AppWindow.Closing += WindowClosing;
-        _strip.AddTabButtonClick += (_, _) => AddNew();
-        _strip.TabCloseRequested += async (_, e) => { if (e.Tab.Tag is IConnectionTab view) await CloseTabAsync(view); };
-        _strip.TabDragCompleted += (_, _) => UpdateOrder();
-        _strip.SelectionChanged += (_, _) =>
-        {
-            if (!_building && !_closing && _strip.SelectedItem is TabViewItem { Tag: IConnectionTab view })
-                Select(view);
-        };
-        stripRow.KeyDown += (_, e) =>
-        {
-            if (Blocked || e.Handled || !AppShortcuts.Matches(AppShortcutAction.SearchFocus, e.Key)) return;
-            e.Handled = true;
-            (_active as MainWindow)?.FocusSearchBox("tab strip");
-        };
         _layout.PreviewKeyDown += OnShortcut;
         RegisterNotifications();
     }
@@ -108,7 +64,7 @@ internal sealed partial class SerialTabWindow : Window
             ? new ProfileService { DefaultProfilePath = System.IO.Path.Combine(RuntimeInstanceStorage.Current.DiagnosticsDirectory, "tabs.json") }
             : new ProfileService();
         var profile = await service.LoadAsync(service.DefaultProfilePath, CancellationToken.None);
-        _group = new SerialTabGroup(service, profile);
+        _group = new SerialTabGroup(service, profile) { CaptureLayout = () => _workspace.Save(ProfileId) };
         _sshProfiles = new(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(service.DefaultProfilePath)!, "ssh"));
         if (profile.SerialTabs is not { Count: > 0 } tabs)
         {
@@ -122,11 +78,11 @@ internal sealed partial class SerialTabWindow : Window
             tabs = [first];
         }
 
-        _building = true;
         foreach (var tab in tabs) AddPage(tab);
-        _building = false;
-        Select(_items.Keys.OfType<MainWindow>().FirstOrDefault(v => v.Model.SerialTab!.Id == profile.SelectedSerialTabId)
+        _workspace.Select(_items.Keys.OfType<MainWindow>().FirstOrDefault(v => v.Model.SerialTab!.Id == profile.SelectedSerialTabId)
             ?? _items.Keys.First());
+        _workspace.Restore(profile.TabLayout, ProfileId);
+        RefreshWorkspace();
         _group.Rebalance();
     }
 
@@ -203,6 +159,7 @@ internal sealed partial class SerialTabWindow : Window
             alias.Text = string.IsNullOrEmpty(vm.TabPort) ? label :
                 string.IsNullOrEmpty(aliasText) ? "" : aliasText + " ·";
             port.Text = vm.TabPort;
+            view.UpdateTxDestination();
             alias.Margin = new Thickness(0, 0, alias.Text.Length > 0 && port.Text.Length > 0 ? 4 : 0, 0);
             AppToolTipService.SetToolTip(item, title);
             AutomationProperties.SetName(item, title);
@@ -216,21 +173,16 @@ internal sealed partial class SerialTabWindow : Window
                 or nameof(vm.IsConnected) or nameof(vm.FileLoggingMainStatusText) or nameof(vm.IsAutoReconnectRunning)
                 or nameof(vm.OpeningSerialPort) or nameof(vm.IsBusy)) Update();
         }
-        AttachPage(tabPage, item, header, () => vm.PropertyChanged -= HeaderChanged,
+        AttachPage(tabPage, item, () => vm.PropertyChanged -= HeaderChanged,
             () => RenameAsync(view), () => Duplicate(view));
         return view;
     }
 
-    private void AttachPage(IConnectionTab view, TabViewItem item, Grid header, Action unsubscribe,
+    private void AttachPage(IConnectionTab view, TabViewItem item, Action unsubscribe,
         Func<Task> renameTab, Action duplicate)
     {
         view.RefreshHeader();
-        Microsoft.UI.Xaml.Input.DoubleTappedEventHandler rename = async (_, e) =>
-        {
-            e.Handled = true;
-            await renameTab();
-        };
-        header.DoubleTapped += rename;
+        var detachInput = BindGroupInput(view, item);
         var menu = new MenuFlyout();
         void ActionItem(string label, Action action)
         {
@@ -238,6 +190,7 @@ internal sealed partial class SerialTabWindow : Window
             option.Click += (_, _) => action();
             menu.Items.Add(option);
         }
+        AddGroupMenu(menu, view);
         ActionItem("탭 이름 변경", async () => await renameTab());
         ActionItem("탭 복제", duplicate);
         ActionItem(SettingsLabel(view), async () => { Select(view); await view.ShowTabSettingsAsync(); });
@@ -255,18 +208,18 @@ internal sealed partial class SerialTabWindow : Window
         {
             unsubscribe();
             AppToolTipService.SetToolTip(item, null);
-            header.DoubleTapped -= rename;
+            detachInput();
             item.RemoveHandler(UIElement.PointerPressedEvent, close);
             view.RefreshHeader = static () => { };
             view.ReleaseHeader = static () => { };
         };
         _items.Add(view, item);
-        view.SetTabVisibility(false);
+        view.SetTabState(false, false);
         _pages.Children.Add(view.Page);
-        _strip.TabItems.Add(item);
+        _workspace.Add(view);
     }
 
-    private bool Blocked => _closing || _active?.HasDialog == true;
+    private bool Blocked => _closing || _items.Keys.Any(tab => tab.HasDialog);
     private void AddNew()
     {
         if (!Blocked) CreateTab(_group.NewTab());
@@ -318,8 +271,7 @@ internal sealed partial class SerialTabWindow : Window
 
     private void UpdateOrder()
     {
-        if (_strip.TabItems.Count != _items.Count) return;
-        var order = _strip.TabItems.Cast<TabViewItem>().Select(item => item.Tag).OfType<MainWindow>().Select(v => v.Model).ToArray();
+        var order = _workspace.Panes.SelectMany(p => p.Tabs).OfType<MainWindow>().Select(v => v.Model).ToArray();
         _group.Tabs.Clear();
         _group.Tabs.AddRange(order);
     }
@@ -334,31 +286,26 @@ internal sealed partial class SerialTabWindow : Window
 
     private void Select(IConnectionTab view)
     {
-        if (ReferenceEquals(_active, view) || !_items.TryGetValue(view, out var item)) return;
-        _active?.RefreshHeader();
-        _active?.SetTabVisibility(false);
-        _active = view;
-        AutomationProperties.SetName(_tabSettings, SettingsLabel(view));
-        AppToolTipService.SetToolTip(_tabSettings, SettingsLabel(view));
-        var serial = view as MainWindow;
-        _group.Active = serial?.Model;
-        _selected(serial);
-        _strip.SelectedItem = item;
-        view.SetTabVisibility(true);
-        if (serial is not null) ApplyTheme(serial, serial.Content is FrameworkElement root ? root.RequestedTheme : ElementTheme.Default);
-        view.RefreshHeader();
+        if (_building || !_items.ContainsKey(view) || _active == view) return;
+        _workspace.Select(view);
+        RefreshWorkspace();
     }
 
     internal void Cycle(bool previous)
     {
-        if (Blocked) return;
-        var next = InspectorTabNavigation.Move(_strip.SelectedIndex, _strip.TabItems.Count, previous);
-        if (next >= 0) _strip.SelectedIndex = next;
+        if (Blocked || _active is null || _workspace.Find(_active) is not { } pane) return;
+        var next = InspectorTabNavigation.Move(pane.Tabs.IndexOf(_active), pane.Tabs.Count, previous);
+        if (next >= 0) Select(pane.Tabs[next]);
     }
 
     private void OnShortcut(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
         if (Blocked || e.Handled) return;
+        if (AppShortcuts.Matches(AppShortcutAction.EditorCancel, e.Key) && CancelWorkspaceAction())
+        {
+            e.Handled = true;
+            return;
+        }
         var previous = AppShortcuts.Matches(AppShortcutAction.PreviousTab, e.Key);
         if (previous || AppShortcuts.Matches(AppShortcutAction.NextTab, e.Key))
         {
@@ -429,36 +376,25 @@ internal sealed partial class SerialTabWindow : Window
             if (!await ConfirmCloseAsync(new[] { view })) return;
             var serial = view as MainWindow;
             var settings = serial?.Model.SnapshotTab();
-            var wasActive = view == _active;
-            _strip.IsEnabled = false;
+            EnableStrips(false);
             await view.ShutdownTabAsync();
             view.ReleaseHeader();
-            if (serial is not null) _group.Detach(serial.Model);
-            var index = _strip.TabItems.IndexOf(_items[view]);
-            var item = _items[view];
-            var atMinimumWidth = item.ActualWidth <= (double)Application.Current.Resources["TabViewItemMinWidth"];
-            _strip.TabItems.RemoveAt(index);
-            if (atMinimumWidth)
+            if (serial is not null)
             {
-                // WinUI can keep reserving space for both scroll buttons after overflow ends.
-                // Recalculate equal widths before the next layout, without waiting for a resize.
-                _strip.TabWidthMode = TabViewWidthMode.SizeToContent;
-                _strip.TabWidthMode = TabViewWidthMode.Equal;
+                serial.SetSplitPresentation(null, false);
+                _group.Detach(serial.Model);
             }
+            var item = _items[view];
+            _workspace.Remove(view);
+            _pages.Children.Remove(view.Page);
+            _items.Remove(view);
+            RefreshWorkspace();
             item.Tag = null;
             item.Header = null;
             item.ContextFlyout = null;
-            _pages.Children.Remove(view.Page);
-            _items.Remove(view);
             if (view is SshTab) RefreshSshHeaders();
-            if (wasActive)
-            {
-                _active = null;
-                Select((IConnectionTab)((TabViewItem)_strip.TabItems[Math.Min(index, _items.Count - 1)]).Tag);
-            }
             _closed.AddLast(new ClosedTab(settings, (view as SshTab)?.Profile));
             if (_closed.Count > 10) _closed.RemoveFirst();
-            if (_active is not null) _strip.SelectedItem = _items[_active];
             if (serial is null) return;
             var failure = new[] { serial.Model.ShutdownFileFlushError, serial.Model.ShutdownDisconnectError,
                 serial.Model.ShutdownProfileSaveError }.FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
@@ -466,7 +402,7 @@ internal sealed partial class SerialTabWindow : Window
             serial.UnloadTab();
         }
         catch (Exception ex) { Report(ex); }
-        finally { _strip.IsEnabled = true; _closing = false; }
+        finally { EnableStrips(true); _closing = false; ArrangeWorkspace(); }
     }
 
     private async void WindowClosing(AppWindow sender, AppWindowClosingEventArgs e)
@@ -501,7 +437,7 @@ internal sealed partial class SerialTabWindow : Window
 
     private async Task ResolveExitSaveFailureAsync()
     {
-        _strip.IsEnabled = false;
+        EnableStrips(false);
         _layout.IsHitTestVisible = true;
         AppWindow.Show();
         while (_group.ExitSaveError is { } error)
