@@ -2285,7 +2285,8 @@
   <data name="SftpDownloading" xml:space="preserve"><value>다운로드 중…</value></data>
   <data name="SftpUploaded" xml:space="preserve"><value>업로드 완료</value></data>
   <data name="SftpDownloaded" xml:space="preserve"><value>다운로드 완료</value></data>
-  <data name="SftpReadyToDrag" xml:space="preserve"><value>복사 준비 완료</value></data>
+  <data name="SftpDragHint" xml:space="preserve"><value>탐색기나 바탕 화면에 놓아 다운로드</value></data>
+  <data name="SftpDragVerified" xml:space="preserve"><value>복사용 파일 검증 완료</value></data>
   <data name="SftpCancelled" xml:space="preserve"><value>취소했습니다.</value></data>
   <data name="SftpOverwritePrompt" xml:space="preserve"><value>같은 파일을 덮어쓸까요?</value></data>
   <data name="SftpOverwrite" xml:space="preserve"><value>덮어쓰기</value></data>

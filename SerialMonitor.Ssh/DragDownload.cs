@@ -18,6 +18,22 @@ public sealed class DragDownload
         CleanupAbandoned();
     }
 
+    public static async Task<DragDownload> PrepareAsync(SftpService files, RemoteEntry entry,
+        Action<TransferProgress> progress, CancellationToken token)
+    {
+        var copy = new DragDownload(Path.Combine(Path.GetTempPath(), "SerialMonitor.Sftp"), entry.Name);
+        try
+        {
+            // The length offered to Explorer must still match after verification.
+            if (!await files.DownloadAsync(entry, copy.Folder, _ => Task.FromResult(false), progress, token).ConfigureAwait(false)
+                || new FileInfo(copy.FilePath).Length != entry.Length)
+                throw new IOException("Remote file changed. Refresh the file list.");
+            token.ThrowIfCancellationRequested();
+            return copy;
+        }
+        catch { copy.Release(); throw; }
+    }
+
     private void CleanupAbandoned()
     {
         try

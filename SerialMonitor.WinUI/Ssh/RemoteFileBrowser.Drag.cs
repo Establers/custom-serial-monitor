@@ -9,8 +9,13 @@ namespace SerialMonitor.WinUI;
 
 internal sealed partial class RemoteFileBrowser
 {
-    private const string DragSource = "SerialMonitor.Sftp.Source";
-    private readonly string _dragId = Guid.NewGuid().ToString("N");
+    private readonly TextBlock _dragHint = new()
+    {
+        Text = UiText.Get("SftpDragHint", "Drag to Explorer or the desktop."),
+        FontSize = 12, Opacity = .8, TextTrimming = TextTrimming.CharacterEllipsis,
+        MaxWidth = 220, VerticalAlignment = VerticalAlignment.Center
+    };
+    private CancellationTokenSource? _drag;
 
     private void EnableDrag()
     {
@@ -19,11 +24,17 @@ internal sealed partial class RemoteFileBrowser
         {
             if (!CanUpload(args.DataView)) return;
             args.AcceptedOperation = DataPackageOperation.Copy;
+            args.DragUIOverride.Caption = $"{UiText.Get("SftpUpload", "Upload")} · {_folder!.Path}";
             args.Handled = true;
         };
         Panel.Drop += ReceiveDrop;
-        // Use a UIElement drag deferral. ListView.DragItemsStarting has no
-        // deferral and would expose a partially downloaded file to Explorer.
+        Panel.Unloaded += (_, _) => _drag?.Cancel();
+        Panel.PreviewKeyDown += (_, args) =>
+        {
+            if (_drag is null || !AppShortcuts.Matches(AppShortcutAction.EditorCancel, args.Key)) return;
+            _drag.Cancel();
+            args.Handled = true;
+        };
         _list.ContainerContentChanging += (_, args) =>
         {
             var item = args.ItemContainer;
@@ -34,9 +45,8 @@ internal sealed partial class RemoteFileBrowser
         };
     }
 
-    private bool CanUpload(DataPackageView data) => !Busy && !_closed && ShowingCurrentPath &&
-        data.Contains(StandardDataFormats.StorageItems) &&
-        (!data.Properties.ContainsKey(DragSource) || !Equals(data.Properties[DragSource], _dragId));
+    private bool CanUpload(DataPackageView data) => _drag is null && !Busy && !_closed && ShowingCurrentPath &&
+        data.Contains(StandardDataFormats.StorageItems);
 
     private async void ReceiveDrop(object sender, DragEventArgs args)
     {
@@ -64,51 +74,60 @@ internal sealed partial class RemoteFileBrowser
 
     private async void StartDownload(UIElement sender, DragStartingEventArgs args)
     {
-        if (Busy || _closed || EntryAt(sender) is not { File: true } entry)
-        {
-            args.Cancel = true;
-            return;
-        }
-        var deferral = args.GetDeferral();
-        DragDownload? staging = null;
+        // Keep WinUI's drag threshold, then hand the gesture to the shell.
+        // Explorer can open a streamed StorageFile while merely hovering.
+        args.Cancel = true;
+        if (_drag is not null || Busy || _closed || !ShowingCurrentPath || _folder is not { } folder ||
+            sender is not ListViewItem row || EntryAt(row) is not { File: true } entry) return;
+        var hint = _dragHint.Text;
+        using var drag = _drag = new CancellationTokenSource();
         try
         {
-            var root = Path.Combine(Path.GetTempPath(), "SerialMonitor.Sftp");
-            staging = await Task.Run(() => new DragDownload(root, entry.Name));
-            await DownloadAsync(entry, staging.Folder);
-            if (_closed || !File.Exists(staging.FilePath)) { args.Cancel = true; return; }
-            var file = await StorageFile.GetFileFromPathAsync(staging.FilePath);
-            if (_closed) { args.Cancel = true; return; }
-            args.AllowedOperations = DataPackageOperation.Copy;
-            args.Data.RequestedOperation = DataPackageOperation.Copy;
-            args.Data.Properties[DragSource] = _dragId;
-            args.Data.SetStorageItems(new IStorageItem[] { file }, readOnly: true);
-            var completed = staging;
-            void Finish(UIElement element, DropCompletedEventArgs result)
-            {
-                element.DropCompleted -= Finish;
-                _ = ReleaseAsync(completed, result.DropResult == DataPackageOperation.Copy);
-            }
-            sender.DropCompleted += Finish;
-            staging = null;
-            Message($"{UiText.Get("SftpReadyToDrag", "Ready to copy")} · {entry.Name}");
+            _dragHint.Text = $"Esc {UiText.Get("DialogCancel", "Cancel")}    ·    ↓  {entry.Name}";
+            var source = new SftpFileDrag(entry, () => PrepareCopy(entry, folder));
+            var image = await ShellDragImage.CaptureAsync(row);
+            if (!_closed && !Busy && ShowingCurrentPath && ReferenceEquals(folder, _folder))
+                await source.StartAsync(image, drag.Token);
         }
-        catch (Exception ex)
-        {
-            args.Cancel = true;
-            Message(ex.Message);
-        }
+        catch (Exception ex) { Message("SFTP · " + ex.Message); }
         finally
         {
-            deferral.Complete();
-            if (staging is not null) await Task.Run(staging.Release);
+            _drag = null;
+            if (!_closed) _dragHint.Text = hint;
         }
     }
 
-    private static async Task ReleaseAsync(DragDownload staging, bool copied)
+    // GetData is synchronous. Only the drag STA waits for the verified file.
+    private string PrepareCopy(RemoteEntry entry, RemoteFolder folder)
     {
-        // Explorer can finish a drop before its background copy has opened the source.
-        if (copied) await Task.Delay(TimeSpan.FromMinutes(2)).ConfigureAwait(false);
-        await Task.Run(staging.Release).ConfigureAwait(false);
+        if (_queue.HasThreadAccess) throw new InvalidOperationException("Synchronous file extraction is unavailable.");
+        var ready = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!_queue.TryEnqueue(async () =>
+        {
+            try
+            {
+                if (!_closed && !Busy && ShowingCurrentPath && ReferenceEquals(folder, _folder))
+                    await RunAsync(token => DownloadForDropAsync(entry, ready, token), transfer: true);
+            }
+            catch (Exception ex) { Message("SFTP · " + ex.Message); }
+            finally { ready.TrySetCanceled(); }
+        })) throw new OperationCanceledException();
+        return ready.Task.GetAwaiter().GetResult();
+    }
+
+    private async Task DownloadForDropAsync(RemoteEntry entry, TaskCompletionSource<string> ready, CancellationToken token)
+    {
+        var report = BeginFile(entry.Name, false, token);
+        var staging = await Task.Run(() => DragDownload.PrepareAsync(_files!, entry, report, token), token);
+        _ = ReleaseAsync(staging);
+        token.ThrowIfCancellationRequested();
+        ready.TrySetResult(staging.FilePath);
+        Message($"{UiText.Get("SftpDragVerified", "Verified for copying")} · {entry.Name}");
+    }
+
+    private static async Task ReleaseAsync(DragDownload staging)
+    {
+        await Task.Delay(TimeSpan.FromMinutes(2)).ConfigureAwait(false);
+        staging.Release();
     }
 }

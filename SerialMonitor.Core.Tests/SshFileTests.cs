@@ -53,6 +53,32 @@ public sealed partial class SshSessionTests
     private static Task<bool> SkipFile(string _) => Task.FromResult(false);
     private static void Ignore(TransferProgress _) { }
 
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task DragCopyVerifiesBeforeHandoffAndRejectsAStaleDisplayedSize()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        using var sftp = await ssh.OpenFilesAsync(token);
+        var name = Guid.NewGuid().ToString("N") + ".log";
+        var path = Path.Combine(Setting("ROOT"), "files", name);
+        await File.WriteAllTextAsync(path, "ready", token);
+        var entry = (await sftp.ListAsync("/", token)).Entries.Single(e => e.Name == name);
+        var stages = new List<TransferStage>();
+        var verified = await DragDownload.PrepareAsync(sftp, entry, p => stages.Add(p.Stage), token);
+        try
+        {
+            Assert.Contains(TransferStage.VerifyingRemote, stages);
+            Assert.Equal(TransferStage.Completed, stages[^1]);
+            Assert.Equal("ready", await File.ReadAllTextAsync(verified.FilePath, token));
+        }
+        finally { verified.Release(); }
+        Assert.False(Directory.Exists(verified.Folder));
+        await File.AppendAllTextAsync(path, " changed", token);
+        await Assert.ThrowsAsync<IOException>(() => DragDownload.PrepareAsync(sftp, entry, Ignore, token));
+    }
+
     [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
     [InlineData(true)]
     [InlineData(false)]

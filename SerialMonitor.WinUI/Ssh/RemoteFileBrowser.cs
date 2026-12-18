@@ -82,7 +82,7 @@ internal sealed partial class RemoteFileBrowser
         Add(new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 6,
-            Children = { _upload, _download, _cancelBrowse, _empty }
+            Children = { _upload, _download, _cancelBrowse, _empty, _dragHint }
         });
         Panel.Child = grid;
         var progress = WithActions(_message, _progress, _speed, _cancel);
@@ -181,6 +181,7 @@ internal sealed partial class RemoteFileBrowser
         _upload.IsEnabled = !Busy && ShowingCurrentPath;
         _download.IsEnabled = !Busy && ShowingCurrentPath && Selected is { File: true };
         _empty.Visibility = !Busy && ShowingCurrentPath && _folder?.Entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _dragHint.Visibility = !Busy && ShowingCurrentPath && _folder?.Entries.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _cancel.Content = Busy ? UiText.Get("DialogCancel", "Cancel") : "×";
         _progress.Visibility = _speed.Visibility = Transferring ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -438,6 +439,7 @@ internal sealed partial class RemoteFileBrowser
     internal async Task StopAsync()
     {
         _closed = true;
+        _drag?.Cancel();
         _operation?.Cancel();
         await _work;
         if (_files is not null) await Task.Run(_files.Dispose);
