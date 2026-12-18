@@ -34,7 +34,7 @@ internal sealed partial class RemoteFileBrowser
     private readonly Button _cancelBrowse = Button(UiText.Get("DialogCancel", "Cancel"), "SftpCancelBrowse");
     private readonly TextBlock _empty = new()
     {
-        Text = UiText.Get("SftpEmpty", "Empty directory"), FontSize = 12, Opacity = .8,
+        FontSize = 12, Opacity = .8,
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false
     };
     private readonly Button _cancel = Button(UiText.Get("DialogCancel", "Cancel"), "SftpCancel");
@@ -49,7 +49,7 @@ internal sealed partial class RemoteFileBrowser
     private bool _closed;
     private int _fileVersion;
     private bool Busy => _operation is not null;
-    private bool ShowingCurrentPath => _folder is not null && _path.Text == _folder.Path;
+    private bool ShowingCurrentPath => _folder is not null && _path.Text == _folder.Path && _list.ItemsSource is not null;
     internal bool Transferring { get; private set; }
     internal Border Panel { get; } = new() { Width = 368, Style = Style("CompactToolbarBorderStyle") };
     internal Border Footer { get; } = new() { Style = Style("CompactToolbarBorderStyle"), Visibility = Visibility.Collapsed };
@@ -146,7 +146,11 @@ internal sealed partial class RemoteFileBrowser
         // A typed path is only a draft until navigation succeeds. Never act
         // on the previous directory while the address bar shows another one.
         _list.IsEnabled = ShowingCurrentPath;
-        _empty.Visibility = !Busy && ShowingCurrentPath && _list.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var stale = _folder is not null && _list.ItemsSource is null;
+        _empty.Visibility = !Busy && (stale || (ShowingCurrentPath && _list.Items.Count == 0))
+            ? Visibility.Visible : Visibility.Collapsed;
+        if (_empty.Visibility == Visibility.Visible)
+            _empty.Text = stale ? UiText.Get("SftpRefreshNeeded", "Refresh to reload files.") : UiText.Get("SftpEmpty", "Empty directory");
         if (_drag is null)
         {
             _dragHint.Text = _list.SelectedItems.Count > 0

@@ -82,8 +82,7 @@ internal sealed partial class RemoteFileBrowser
             _fileVersion++;
             Transferring = false;
             UpdateButtons();
-            if (!token.IsCancellationRequested && _files?.Connected == true)
-                await ListAsync(directory, false, token);
+            await RefreshAfterChangeAsync(token);
         }
         Complete(result, true);
     }, transfer: true);

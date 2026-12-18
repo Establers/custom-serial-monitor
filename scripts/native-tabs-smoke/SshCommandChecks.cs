@@ -216,6 +216,18 @@ public static partial class StartupHook
         Press(cancelBrowse);
         await pending;
         Check(!Visible(cancelBrowse) && (bool)Get(Field(browser, "_refresh"), "IsEnabled"), "Cancel restores navigation");
+        var filePanel = Get(browser, "Panel");
+        Set(filePanel, "Height", 200d);
+        pending = InvokeAsync(browser, "ChangeAsync", slowRead, false);
+        await Until(() => Visible(cancelBrowse), "Pending change can be cancelled");
+        Press(cancelBrowse);
+        await pending;
+        await CaptureElementAsync(filePanel, "sftp-cancelled.png");
+        Check(!(bool)Get(files, "IsEnabled") && Visible(Field(browser, "_empty")),
+            "A cancelled change invalidates stale files");
+        Set(filePanel, "Height", double.NaN);
+        Press(Field(browser, "_refresh"));
+        await Until(() => (bool)Get(files, "IsEnabled") && Shows(1, "device.json"), "Refresh restores list actions");
         Press(toggle);
         await Until(() => Visible(panel) && !Visible(Get(browser, "Panel")), "Commands replace files");
         Check(!(bool)Call(tab, "SendCommand", session, "uptime\rreboot")!, "Multiline command rejected");

@@ -85,7 +85,7 @@ public sealed partial class SftpService : IDisposable
         }
         if (!folder.StartsWith('/')) throw new InvalidDataException("Unexpected remote directory.");
         var entries = new List<RemoteEntry>();
-        await foreach (var entry in EntriesAsync(folder, token).ConfigureAwait(false))
+        await foreach (var entry in EntriesAsync(folder, strict: false, token).ConfigureAwait(false))
         {
             if (entries.Count == 10000) throw new IOException("Directory exceeds the 10,000 entry display limit.");
             entries.Add(Describe(entry));
@@ -96,12 +96,19 @@ public sealed partial class SftpService : IDisposable
         return new(folder, sorted);
     }
 
-    private async IAsyncEnumerable<ISftpFile> EntriesAsync(string folder,
+    private async IAsyncEnumerable<ISftpFile> EntriesAsync(string folder, bool strict,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
     {
         await foreach (var item in _client.ListDirectoryAsync(folder, token).ConfigureAwait(false))
         {
-            if (item.Name is "." or ".." || item.Name.Any(char.IsControl) || string.IsNullOrWhiteSpace(item.Name)) continue;
+            if (item.Name is "." or "..") continue;
+            if (item.Name.Any(char.IsControl) || string.IsNullOrWhiteSpace(item.Name))
+            {
+                // A listing can omit unusable names. A recursive operation
+                // must not silently report an incomplete tree as successful.
+                if (strict) throw new IOException($"Unsupported remote name in {folder}");
+                continue;
+            }
             if (item.FullName != Child(folder, item.Name)) throw new InvalidDataException("Unexpected directory entry.");
             yield return item;
         }
@@ -121,7 +128,7 @@ public sealed partial class SftpService : IDisposable
     private async Task<ISftpFile?> FindAsync(string path, CancellationToken token)
     {
         var parent = ParentOf(path);
-        await foreach (var file in EntriesAsync(parent, token).ConfigureAwait(false))
+        await foreach (var file in EntriesAsync(parent, strict: false, token).ConfigureAwait(false))
             if (file.FullName == path) return file;
         return null;
     }

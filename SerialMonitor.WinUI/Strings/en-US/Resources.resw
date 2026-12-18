@@ -2380,4 +2380,5 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpPath" xml:space="preserve"><value>Remote path</value></data>
   <data name="SftpItems" xml:space="preserve"><value>{0} items</value></data>
   <data name="SftpCurrent" xml:space="preserve"><value>Current folder</value></data>
+  <data name="SftpRefreshNeeded" xml:space="preserve"><value>Refresh to reload files.</value></data>
 </root>

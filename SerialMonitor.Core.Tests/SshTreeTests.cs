@@ -30,6 +30,47 @@ public sealed partial class SshSessionTests
     }
 
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task ReplacedDirectoryIsNotDeletedUsingOldSelection()
+    {
+        var token = Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        using var files = await ssh.OpenFilesAsync(token);
+        var root = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "stale-delete"));
+        var logs = root.CreateSubdirectory("logs");
+        logs.LastWriteTimeUtc = DateTime.UtcNow.AddMinutes(-5);
+        var selected = Assert.Single((await files.ListAsync("/stale-delete", token)).Entries);
+        logs.MoveTo(Path.Combine(root.FullName, "old"));
+        var replacement = root.CreateSubdirectory("logs");
+        var file = Path.Combine(replacement.FullName, "new.log");
+        await File.WriteAllTextAsync(file, "keep", token);
+
+        await Assert.ThrowsAsync<IOException>(() => files.DeleteTreeAsync(selected, token));
+        Assert.Equal("keep", await File.ReadAllTextAsync(file, token));
+        var fresh = (await files.ListAsync("/stale-delete", token)).Entries.Single(e => e.Name == "logs");
+        await files.DeleteTreeAsync(fresh, token);
+        Assert.False(File.Exists(file));
+        Assert.True(Directory.Exists(logs.FullName));
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task UnrepresentableNamesNeverReportSuccessfulTreeCopyOrDownload()
+    {
+        var token = Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        using var files = await ssh.OpenFilesAsync(token);
+        var root = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "odd-names"));
+        var source = root.CreateSubdirectory("source");
+        root.CreateSubdirectory("dest");
+        foreach (var name in new[] { "ok.txt", "\u3000" })
+            await File.WriteAllTextAsync(Path.Combine(source.FullName, name), "content", token);
+        var item = (await files.ListAsync("/odd-names", token)).Entries.Single(e => e.Name == "source");
+        Assert.Single((await files.ListAsync(item.Path, token)).Entries);
+        await Assert.ThrowsAsync<IOException>(() => files.DownloadTreeAsync([item], _root.FullName, SkipFile, (_, _) => { }, token));
+        await Assert.ThrowsAsync<IOException>(() => files.PasteAsync(item, "/odd-names/dest", false, (_, _) => { }, token));
+        Assert.False(Directory.Exists(Path.Combine(root.FullName, "dest", "source")));
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task NestedBatchPreservesEmptyFoldersAndCopiesMovesAndDeletesOnlySelectedTree()
     {
         var token = Token;

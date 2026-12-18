@@ -2379,4 +2379,5 @@
   <data name="SftpPath" xml:space="preserve"><value>원격 경로</value></data>
   <data name="SftpItems" xml:space="preserve"><value>항목 {0}개</value></data>
   <data name="SftpCurrent" xml:space="preserve"><value>현재 폴더</value></data>
+  <data name="SftpRefreshNeeded" xml:space="preserve"><value>새로 고침으로 목록을 다시 불러오세요.</value></data>
 </root>

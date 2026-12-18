@@ -36,9 +36,10 @@ public sealed partial class SftpService
         var path = Child(ParentOf(entry.Path), entry.Name);
         if (path != entry.Path) throw new IOException("Invalid remote path.");
         var item = await FindAsync(path, token).ConfigureAwait(false) ?? throw new FileNotFoundException(path);
-        var actual = Describe(item);
-        if (actual.Directory != entry.Directory || actual.File != entry.File)
-            throw new IOException($"Remote item changed: {path}");
+        // Compare the metadata the user actually selected. Type alone cannot
+        // distinguish a replacement directory from the one in the listing.
+        if (Describe(item) != entry)
+            throw new IOException($"Remote item changed. Refresh and select it again: {path}");
         return item;
     }
 
@@ -55,7 +56,7 @@ public sealed partial class SftpService
     {
         await CheckDirectoryAsync(directory, token).ConfigureAwait(false);
         var entries = new List<ISftpFile>();
-        await foreach (var child in EntriesAsync(directory, token).ConfigureAwait(false))
+        await foreach (var child in EntriesAsync(directory, strict: true, token).ConfigureAwait(false))
         {
             if (entries.Count >= 10000) throw new IOException($"Over 10,000 entries: {directory}");
             entries.Add(child);

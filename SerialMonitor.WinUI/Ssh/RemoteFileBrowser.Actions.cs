@@ -262,11 +262,23 @@ internal sealed partial class RemoteFileBrowser
     private Task ChangeAsync(Func<CancellationToken, Task> change, bool transfer = false) => RunAsync(async token =>
     {
         try { await Task.Run(() => change(token), token); }
-        finally
-        {
-            if (!token.IsCancellationRequested && _files?.Connected == true)
-                await ListAsync(_folder?.Path, false, token);
-        }
+        finally { await RefreshAfterChangeAsync(token); }
         Message("");
     }, transfer);
+
+    private async Task RefreshAfterChangeAsync(CancellationToken token)
+    {
+        var previous = _folder;
+        try
+        {
+            if (!token.IsCancellationRequested && _files?.Connected == true)
+                await ListAsync(previous?.Path, false, token);
+        }
+        finally
+        {
+            // The server may already have changed some entries when a batch
+            // is cancelled or its refresh fails. Retain only the address.
+            if (!_closed && ReferenceEquals(previous, _folder)) _list.ItemsSource = null;
+        }
+    }
 }
