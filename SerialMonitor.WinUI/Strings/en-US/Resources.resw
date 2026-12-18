@@ -771,7 +771,7 @@
   <data name="HelpAiTitle" xml:space="preserve"><value>Check the connection with AI</value></data>
   <data name="HelpAiBody" xml:space="preserve"><value>Use 빠른 시작 (Quick start) to set up your client. Check access in 연결 상태와 외부 제어. Ask your AI, “Show the port and baud rate without sending data.”</value></data>
   <data name="HelpShortcutsTitle" xml:space="preserve"><value>Keyboard shortcuts</value></data>
-  <data name="HelpKeySearchFocus" xml:space="preserve"><value>Open and focus log search</value></data>
+  <data name="HelpKeySearchFocus" xml:space="preserve"><value>Search logs or SSH quick commands</value></data>
   <data name="HelpKeySearchSubmitNext" xml:space="preserve"><value>In log search, start at the first / last match</value></data>
   <data name="HelpKeySearchNext" xml:space="preserve"><value>Jump to the next match</value></data>
   <data name="HelpKeySearchPrevious" xml:space="preserve"><value>Jump to the previous match</value></data>

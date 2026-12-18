@@ -770,7 +770,7 @@
   <data name="HelpAiTitle" xml:space="preserve"><value>AI로 연결 상태 확인하기</value></data>
   <data name="HelpAiBody" xml:space="preserve"><value>빠른 시작에서 연동 후 연결 상태와 외부 제어에서 권한을 확인하세요. AI에 “전송 없이 현재 포트와 Baud를 알려줘”라고 요청하세요.</value></data>
   <data name="HelpShortcutsTitle" xml:space="preserve"><value>키보드 단축키</value></data>
-  <data name="HelpKeySearchFocus" xml:space="preserve"><value>화면 로그 검색창 열기</value></data>
+  <data name="HelpKeySearchFocus" xml:space="preserve"><value>화면 로그 또는 SSH 빠른 명령에서 검색창 열기</value></data>
   <data name="HelpKeySearchSubmitNext" xml:space="preserve"><value>로그 검색창에서 첫 결과 / 마지막 결과로 이동</value></data>
   <data name="HelpKeySearchNext" xml:space="preserve"><value>다음 검색 결과로 이동</value></data>
   <data name="HelpKeySearchPrevious" xml:space="preserve"><value>이전 검색 결과로 이동</value></data>

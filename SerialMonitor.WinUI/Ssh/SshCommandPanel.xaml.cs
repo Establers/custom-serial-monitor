@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using SerialMonitor.Ssh;
 using SerialMonitor.WinUI.Infrastructure;
@@ -56,13 +57,37 @@ public sealed partial class SshCommandPanel : UserControl
     internal async Task OpenAsync()
     {
         Visibility = Visibility.Visible;
+        CloseSearch();
         if (Editor.Visibility == Visibility.Visible) return;
-        Search.Focus(FocusState.Programmatic);
-        Search.SelectAll();
+        Focus(FocusState.Programmatic);
         await RefreshAsync();
     }
 
     private void HideClick(object sender, RoutedEventArgs e) => _tab.HideCommands();
+
+    private void SearchKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (Browse.Visibility != Visibility.Visible || e.Handled) return;
+        if (AppShortcuts.Matches(AppShortcutAction.SearchFocus, e.Key))
+        {
+            e.Handled = true;
+            SearchRow.Visibility = Visibility.Visible;
+            Search.Focus(FocusState.Programmatic);
+            Search.SelectAll();
+        }
+        else if (SearchRow.Visibility == Visibility.Visible && AppShortcuts.Matches(AppShortcutAction.SearchCancel, e.Key))
+        {
+            e.Handled = true;
+            Focus(FocusState.Programmatic);
+            CloseSearch();
+        }
+    }
+
+    private void CloseSearch()
+    {
+        SearchRow.Visibility = Visibility.Collapsed;
+        Search.Text = "";
+    }
 
     private void SearchChanged(object sender, TextChangedEventArgs e) => Filter();
 
@@ -153,11 +178,7 @@ public sealed partial class SshCommandPanel : UserControl
         SaveCommand.IsEnabled = !duplicate && draft != _original && draft.IsValid();
     }
 
-    private void CancelClick(object sender, RoutedEventArgs e)
-    {
-        ShowList();
-        Search.Focus(FocusState.Programmatic);
-    }
+    private void CancelClick(object sender, RoutedEventArgs e) => ShowList();
 
     private void ShowList()
     {
@@ -167,6 +188,9 @@ public sealed partial class SshCommandPanel : UserControl
         Editor.Visibility = Visibility.Collapsed;
         AddCommand.Visibility = Browse.Visibility = Visibility.Visible;
         Message("");
+        if (Visibility != Visibility.Visible) return;
+        if (SearchRow.Visibility == Visibility.Visible) Search.Focus(FocusState.Programmatic);
+        else Focus(FocusState.Programmatic);
     }
 
     private async void SaveClick(object sender, RoutedEventArgs e)

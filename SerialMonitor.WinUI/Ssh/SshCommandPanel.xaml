@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:infra="using:SerialMonitor.WinUI.Infrastructure"
-    Width="334">
+    Width="334" IsTabStop="True" PreviewKeyDown="SearchKeyDown">
     <Border Style="{StaticResource CompactToolbarBorderStyle}">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Padding="9,8">
             <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="2">
@@ -18,8 +18,8 @@
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
             </Grid>
 
-            <Grid x:Name="Browse" Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="5">
-                <Grid>
+            <Grid x:Name="Browse" Grid.Row="1" RowDefinitions="Auto,*">
+                <Grid x:Name="SearchRow" Visibility="Collapsed" Margin="0,0,0,5">
                     <TextBox x:Name="Search" Style="{StaticResource CompactFormTextBoxStyle}" TextChanged="SearchChanged"
                              Padding="24,3,4,0" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" MaxLength="2048" />
                     <FontIcon Glyph="&#xE721;" FontSize="12" Margin="7,0,0,0" HorizontalAlignment="Left"

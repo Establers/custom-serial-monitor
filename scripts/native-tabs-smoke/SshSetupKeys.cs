@@ -22,6 +22,28 @@ public static partial class StartupHook
             "Queued key down and up");
     }
 
+    [DllImport("user32.dll")]
+    private static extern bool GetKeyboardState([Out] byte[] state);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetKeyboardState(byte[] state);
+
+    // Only the test UI thread sees Ctrl. Never send a system-wide shortcut.
+    private static async Task PressQuickFindAsync()
+    {
+        var previous = new byte[256];
+        Check(GetKeyboardState(previous), "Read test thread keyboard state");
+        var state = (byte[])previous.Clone();
+        state[0x11] = state[0xA2] = 0x80;
+        try
+        {
+            Check(SetKeyboardState(state), "Hold Ctrl on the test thread");
+            PostSetupKey(0x46, 0x21);
+            await Task.Delay(160);
+        }
+        finally { Check(SetKeyboardState(previous), "Restore test thread keyboard state"); }
+    }
+
     private static async Task CheckSetupKeysAsync(object dialog, object method, object secret)
     {
         // Observe the real dialog result and veto closing so this test can never connect.

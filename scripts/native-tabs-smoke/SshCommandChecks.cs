@@ -102,6 +102,22 @@ public static partial class StartupHook
         await Until(() => Lines().Length == 5 && !(bool)Get(tab, "HasDialog"), "Five commands, no modal dialog");
         CheckIcon(Control("AddCommand"), "\uE710");
         await CaptureElementAsync(panel, "ssh-commands.png");
+        bool Searching() => Visible(Control("SearchRow"));
+        bool SearchFocused() => Get(Control("Search"), "FocusState").ToString() != "Unfocused";
+        Check(!Searching(), "Quick commands open without a search row");
+        var fullHeight = (double)Get(Control("Commands"), "ActualHeight");
+        await PressQuickFindAsync();
+        await Until(() => Searching() && SearchFocused(), "Ctrl+F immediately focuses command search");
+        TypeText("Search", "uptime");
+        await Until(() => Lines().Length == 1, "Filter by a command");
+        await CaptureElementAsync(panel, "ssh-commands-search.png");
+        Check((double)Get(Control("Commands"), "ActualHeight") < fullHeight, "Search only uses space while open");
+        await PressQuickFindAsync();
+        Check((int)Get(Control("Search"), "SelectionLength") == 6, "Repeated Ctrl+F selects the query");
+        PostSetupKey(27, 1);
+        await Until(() => !Searching() && Lines().Length == 5 &&
+            (double)Get(Control("Commands"), "ActualHeight") == fullHeight, "Escape restores all commands and list space");
+        await Until(() => RowButton("EditCommand", "uptime") is not null, "Restored list is interactive");
         CheckIcon(RowButton("EditCommand", "uptime")!, "\uE70F");
         CheckIcon(RowButton("RunCommand", "uptime")!, "\uE768");
         Press(RowButton("EditCommand", "uptime")!);
@@ -119,6 +135,9 @@ public static partial class StartupHook
         await Until(() => (double)Get(Control("CommandText"), "ActualHeight") > lineHeight, "Long commands wrap in the editor");
         Press(Control("CancelEdit"));
         await Until(() => Visible(Control("Browse")) && Lines().Contains("uptime"), "Cancel leaves the command unchanged");
+        Check(!Searching(), "Cancelling an edit does not open search");
+        await PressQuickFindAsync();
+        await Until(() => Searching() && SearchFocused(), "Ctrl+F works again after editing");
         TypeText("Search", "no matches");
         await Until(() => Lines().Length == 0 && Visible(Control("Empty")), "No-match hint");
         TypeText("Search", " STATUS ");
@@ -167,8 +186,13 @@ public static partial class StartupHook
         Confirm(Dialog(serial));
         await Until(() => Visible(Control("Browse")) && Lines().Length == 0, "Confirmed delete");
         Check(Input() == expected, "Editing, saving and deleting sent nothing");
-        TypeText("Search", "");
-        await Until(() => Lines().Length == 5 && !Lines().Contains("hostname"), "Only the confirmed command was deleted");
+        TypeText("Search", "uptime");
+        await Until(() => Lines().Length == 1, "Filter before switching panels");
+        Press(Control("HideCommands"));
+        await Until(() => !Visible(panel), "Close filtered command panel");
+        Press(toggle);
+        await Until(() => Visible(panel) && !Searching() && Lines().Length == 5 && !Lines().Contains("hostname"),
+            "Reopening shows the full list without search or the deleted item");
         Press(Field(tab, "_files"));
         await Until(() => !Visible(panel) && Field(tab, "_browser") is not null, "File panel replaces commands");
         var session = Field(tab, "_session");
