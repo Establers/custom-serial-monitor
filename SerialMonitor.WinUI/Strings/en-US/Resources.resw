@@ -2233,6 +2233,12 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="TabFormatSummary" xml:space="preserve"><value>UART format  {0}-{1}-{2} · Flow control {3}</value></data>
   <data name="TabNoFlow" xml:space="preserve"><value>None</value></data>
   <data name="SshDisconnect" xml:space="preserve"><value>Disconnect</value></data>
+  <data name="SshLogTitle" xml:space="preserve"><value>SSH output log</value></data>
+  <data name="SshLogDirectory" xml:space="preserve"><value>Save folder</value></data>
+  <data name="SshLogHint" xml:space="preserve"><value>Save new output from this tab to a new .log file. Echoed commands and sensitive data may be included.</value></data>
+  <data name="SshOpenLogFolder" xml:space="preserve"><value>Open SSH log folder</value></data>
+  <data name="SshLogError" xml:space="preserve"><value>SSH log error · {0}</value></data>
+  <data name="SshLogFolderFailed" xml:space="preserve"><value>Could not open the SSH log folder.</value></data>
   <data name="SshConnected" xml:space="preserve"><value>Connected</value></data>
   <data name="SshConnecting" xml:space="preserve"><value>Connecting…</value></data>
   <data name="SshDisconnected" xml:space="preserve"><value>Disconnected</value></data>

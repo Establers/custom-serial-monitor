@@ -265,6 +265,9 @@ public static partial class StartupHook
         await Until(() => Visible(panel) && !Visible(Get(browser, "Panel")), "Commands replace files");
         Check(!(bool)Call(tab, "SendCommand", session, "uptime\rreboot")!, "Multiline command rejected");
         await CheckSshPasteAsync(tab, Input);
+        var logDirectory = Path.Combine(Setting("ROOT"), "output");
+        var logFile = await StartSshLogAsync(tab, serial, logDirectory, capture: true);
+        await CheckLoggedOutputAsync(tab, logFile, "before reconnect 한글\r\n" + string.Concat(Enumerable.Repeat("ok\r\n", 5100)));
         var web = Get(terminal, "CoreWebView2");
         async Task<string> Script(string code) => await (Windows.Foundation.IAsyncOperation<string>)Call(web, "ExecuteScriptAsync", code)!;
         const string editing = "document.activeElement === document.querySelector('#query') && document.activeElement.value === 'needle'";
@@ -279,10 +282,23 @@ public static partial class StartupHook
         await Until(() => Field(tab, "_session") is { } next && next != session, "New verified session after connection loss");
         await Task.Delay(250);
         Check(await Script(editing) == "true", "Automatic reconnect preserves search focus and text");
+        await CheckLoggedOutputAsync(tab, logFile, "after reconnect");
+        var saved = ReadActiveLog(logFile);
+        Check(saved.Contains("before reconnect 한글") && !saved.Contains("abort") && !saved.Contains("uptime") &&
+            saved.Contains("\u001b[5n"),
+            "The log retains earlier output and excludes non-echoed input and history");
+        Press(Named(tab, "SshLog"));
+        await Until(() => CanOpenExclusively(logFile), "Stop logging closes the file while SSH stays connected");
+        var second = await StartSshLogAsync(tab, serial, logDirectory, capture: false);
+        await CheckLoggedOutputAsync(tab, second, "new file");
+        Check(File.ReadAllText(logFile) == saved && !ReadActiveLog(second).Contains("before reconnect"),
+            "Each start writes to a separate file");
         Call(tab, "ReportError", "Test warning");
         Check(Visible(status) && (string)Get(status, "Text") == "Test warning", "Warnings visible while connected");
         Press(Field(tab, "_disconnect"));
         await Until(() => Field(tab, "_connection") is null, "Disconnected");
+        Check(CanOpenExclusively(second) && !(bool)Get(Named(tab, "SshLog"), "IsEnabled"),
+            "Disconnect drains and closes logging");
         Check(Visible(status) && (string)Get(status, "Text") != "Test warning", "Disconnected status visible");
         Check(Field(tab, "_commandPanel") is null && !(bool)Call(tab, "SendCommand", session, "stale")!,
             "Disconnected panel removed and stale send blocked");

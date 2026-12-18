@@ -2232,6 +2232,12 @@
   <data name="TabFormatSummary" xml:space="preserve"><value>통신 형식  {0}-{1}-{2} · 흐름 제어 {3}</value></data>
   <data name="TabNoFlow" xml:space="preserve"><value>없음</value></data>
   <data name="SshDisconnect" xml:space="preserve"><value>연결 해제</value></data>
+  <data name="SshLogTitle" xml:space="preserve"><value>SSH 로그 저장</value></data>
+  <data name="SshLogDirectory" xml:space="preserve"><value>저장 폴더</value></data>
+  <data name="SshLogHint" xml:space="preserve"><value>지금부터 이 탭의 출력을 새 .log 파일에 저장합니다.&#xA;장비가 출력한 명령과 민감한 정보도 포함될 수 있습니다.</value></data>
+  <data name="SshOpenLogFolder" xml:space="preserve"><value>SSH 로그 폴더 열기</value></data>
+  <data name="SshLogError" xml:space="preserve"><value>SSH 로그 저장 오류 · {0}</value></data>
+  <data name="SshLogFolderFailed" xml:space="preserve"><value>SSH 로그 폴더를 열 수 없습니다.</value></data>
   <data name="SshConnected" xml:space="preserve"><value>연결됨</value></data>
   <data name="SshConnecting" xml:space="preserve"><value>연결 중…</value></data>
   <data name="SshDisconnected" xml:space="preserve"><value>연결 끊김</value></data>

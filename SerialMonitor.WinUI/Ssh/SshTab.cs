@@ -55,10 +55,12 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _find.Click += (_, _) => { try { _terminal.Find(); } catch (Exception ex) { ReportError(ex.Message); } };
         _connect.Click += async (_, _) => await ShowConnectionAsync();
         _disconnect.Click += (_, _) => _connection?.Cancel();
+        _log.Click += async (_, _) => await ToggleLogAsync();
+        _logFolder.Click += async (_, _) => await OpenLogFolderAsync();
         _files.Click += (_, _) => ToggleFiles();
         _commands.Click += async (_, _) => await ToggleCommandsAsync();
         _address.FontSize = _status.FontSize = _connect.FontSize;
-        var toolbar = SshUi.WithActions(_address, _status, _find, _connect, _commands, _files, _disconnect);
+        var toolbar = SshUi.WithActions(_address, _status, _find, _connect, _commands, _files, _log, _logFolder, _disconnect);
         var layout = _layout;
         layout.ColumnDefinitions.Add(new ColumnDefinition());
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -119,8 +121,14 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _browser.Open();
     }
 
-    public IReadOnlyList<string> ActiveJobs() => _connection is null ? [] :
-        _browser?.Transferring == true ? ["SSH", "SFTP"] : ["SSH"];
+    public IReadOnlyList<string> ActiveJobs()
+    {
+        var jobs = new List<string>();
+        if (_connection is not null) jobs.Add("SSH");
+        if (_browser?.Transferring == true) jobs.Add("SFTP");
+        if (_outputLog is not null) jobs.Add(UiText.Get("SshLogTitle", "SSH output log"));
+        return jobs;
+    }
     public void ReportError(string message) => SetStatus(message);
 
     private void SetStatus(string message, bool showInToolbar = true)
@@ -143,12 +151,14 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _address.Text = Profile.DisplayAddress();
         AppToolTipService.SetToolTip(_address, _address.Text);
         if (_failure is not null) ReportError(_failure);
+        else if (_logError is not null && (_session is not null || _connection is null)) ReportError(_logError);
         else if (_session is not null) SetStatus(UiText.Get("SshConnected", "Connected"), showInToolbar: false);
         else SetStatus(_connection is not null ? UiText.Get("SshConnecting", "Connecting…") :
             UiText.Get("SshDisconnected", "Disconnected"));
         _connect.Content = _attempted ? UiText.Get("SshReconnect", "Reconnect") : UiText.Get("ActionConnect", "Connect");
         _connect.IsEnabled = CanConfigure;
         _commands.IsEnabled = _files.IsEnabled = _session is not null && _connection is { IsCancellationRequested: false };
+        UpdateLogButtons();
         _disconnect.IsEnabled = _connection is not null;
         _disconnect.Content = _connection is not null && _session is null ?
             UiText.Get("DialogCancel", "Cancel") : UiText.Get("SshDisconnect", "Disconnect");
@@ -207,6 +217,8 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
                 _terminal.View.Visibility = Visibility.Collapsed;
                 _hint.Visibility = Visibility.Visible;
                 _attempted = false;
+                _lastLogPath = null;
+                _logError = null;
             }
             Profile = next;
             _failure = null;
@@ -227,6 +239,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         if (_connection is not null || _closed) return;
         _connection = new();
         _failure = null;
+        _logError = null;
         _attempted = true;
         Update();
         _running = RunAsync(Profile, secret, _connection.Token);
@@ -251,7 +264,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
                     _terminal.Start(_session);
                     Update();
                     _ = RememberConnectionAsync(_session);
-                    try { await Task.Run(() => _session.RunAsync(_terminal.RenderAsync, token), token); }
+                    try { await Task.Run(() => _session.RunAsync(ReceiveOutputAsync, token), token); }
                     catch (Exception ex) when (SshSession.IsNetworkError(ex) && !token.IsCancellationRequested)
                     {
                         if (!_host.SshSettings.Reconnect) throw;
@@ -300,6 +313,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         finally
         {
             secret = "";
+            await StopLogAsync();
             _connection?.Dispose();
             _connection = null;
             Update();
@@ -310,6 +324,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     {
         var session = _session;
         _session = null;
+        UpdateLogButtons();
         _commands.IsEnabled = _files.IsEnabled = _connect.IsEnabled = false;
         if (_commandPanel is not null)
         {
@@ -379,6 +394,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     {
         _closed = true;
         _connection?.Cancel();
+        await StopLogAsync();
         try { await _running.WaitAsync(TimeSpan.FromSeconds(5)); }
         catch (TimeoutException) { /* Cleanup continues on the connection worker. */ }
         _terminal.Close();
