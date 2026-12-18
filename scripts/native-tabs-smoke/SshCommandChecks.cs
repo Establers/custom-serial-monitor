@@ -266,7 +266,7 @@ public static partial class StartupHook
         Check(!(bool)Call(tab, "SendCommand", session, "uptime\rreboot")!, "Multiline command rejected");
         await CheckSshPasteAsync(tab, Input);
         var logDirectory = Path.Combine(Setting("ROOT"), "output");
-        var logFile = await StartSshLogAsync(tab, serial, logDirectory, capture: true);
+        var logFile = await StartSshLogAsync(tab, logDirectory, capture: true);
         await CheckLoggedOutputAsync(tab, logFile, "before reconnect 한글\r\n" + string.Concat(Enumerable.Repeat("ok\r\n", 5100)));
         var web = Get(terminal, "CoreWebView2");
         async Task<string> Script(string code) => await (Windows.Foundation.IAsyncOperation<string>)Call(web, "ExecuteScriptAsync", code)!;
@@ -289,7 +289,7 @@ public static partial class StartupHook
             "The log retains earlier output and excludes non-echoed input and history");
         Press(Named(tab, "SshLog"));
         await Until(() => CanOpenExclusively(logFile), "Stop logging closes the file while SSH stays connected");
-        var second = await StartSshLogAsync(tab, serial, logDirectory, capture: false);
+        var second = await StartSshLogAsync(tab, logDirectory, capture: false);
         await CheckLoggedOutputAsync(tab, second, "new file");
         Check(File.ReadAllText(logFile) == saved && !ReadActiveLog(second).Contains("before reconnect"),
             "Each start writes to a separate file");

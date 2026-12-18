@@ -343,13 +343,22 @@ public static partial class StartupHook
         Set(input, "Text", "789");
         await Task.Delay(80);
         Check(!Enabled(), "Non-octal digits rejected");
+        Check(Get(Named(dialog, "SftpModeError"), "Visibility").ToString() == "Visible",
+            "Invalid mode explains how to correct it");
+        Press(Named(dialog, "SftpRestoreMode"));
+        await Until(() => (string)Get(input, "Text") == "644" && !Enabled(), "Revert to the original mode");
         Set(input, "Text", "744");
         await Until(() => Enabled() && (bool)Get(Named(dialog, "Permission02"), "IsChecked"), "Owner execute follows the mode");
         Set(Named(dialog, "Permission12"), "IsChecked", true);
         Check((string)Get(input, "Text") == "754", "Group execute updates the mode");
         Set(input, "Text", "755");
         await Task.Delay(150);
+        Check((string)Get(Named(dialog, "SftpSymbolicMode"), "Text") == "rwxr-xr-x",
+            "Symbolic permissions match the proposed mode");
         await CaptureElementAsync(Named(dialog, "BackgroundElement"), "sftp-permissions.png");
+        Set(dialog, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Light"));
+        await Task.Delay(300);
+        await CaptureElementAsync(Named(dialog, "BackgroundElement"), "sftp-permissions-light.png");
         var previous = ScriptEntry();
         Confirm(dialog);
         await Until(() => !(bool)Get(browser, "Busy") && ScriptEntry() != previous &&

@@ -2234,7 +2234,10 @@
   <data name="SshDisconnect" xml:space="preserve"><value>연결 해제</value></data>
   <data name="SshLogTitle" xml:space="preserve"><value>SSH 로그 저장</value></data>
   <data name="SshLogDirectory" xml:space="preserve"><value>저장 폴더</value></data>
-  <data name="SshLogHint" xml:space="preserve"><value>지금부터 이 탭의 출력을 새 .log 파일에 저장합니다.&#xA;장비가 출력한 명령과 민감한 정보도 포함될 수 있습니다.</value></data>
+  <data name="SshLogHint" xml:space="preserve"><value>지금부터 받는 출력만 새 .log 파일에 저장합니다.&#xA;장비가 표시한 명령이나 민감한 정보도 기록됩니다.</value></data>
+  <data name="SshLogStart" xml:space="preserve"><value>저장 시작</value></data>
+  <data name="SshLogPathHint" xml:space="preserve"><value>폴더의 전체 경로를 입력하거나 찾기를 누르세요.</value></data>
+  <data name="SshLogFolderError" xml:space="preserve"><value>이 폴더에 저장할 수 없습니다. 경로와 쓰기 권한을 확인하세요.</value></data>
   <data name="SshOpenLogFolder" xml:space="preserve"><value>SSH 로그 폴더 열기</value></data>
   <data name="SshLogError" xml:space="preserve"><value>SSH 로그 저장 오류 · {0}</value></data>
   <data name="SshLogFolderFailed" xml:space="preserve"><value>SSH 로그 폴더를 열 수 없습니다.</value></data>
@@ -2277,14 +2280,18 @@
   <data name="SftpTitle" xml:space="preserve"><value>원격 파일</value></data>
   <data name="SftpRename" xml:space="preserve"><value>이름 변경</value></data>
   <data name="SftpPermissions" xml:space="preserve"><value>권한 변경</value></data>
-  <data name="SftpModeLabel" xml:space="preserve"><value>권한 (현재 {0})</value></data>
+  <data name="SftpModeLabel" xml:space="preserve"><value>현재 {0}</value></data>
+  <data name="SftpSubject" xml:space="preserve"><value>대상</value></data>
+  <data name="SftpNewMode" xml:space="preserve"><value>새 권한 (8진수)</value></data>
+  <data name="SftpRestoreMode" xml:space="preserve"><value>되돌리기</value></data>
+  <data name="SftpApplyMode" xml:space="preserve"><value>권한 적용</value></data>
   <data name="SftpOwner" xml:space="preserve"><value>소유자</value></data>
   <data name="SftpGroup" xml:space="preserve"><value>그룹</value></data>
   <data name="SftpOthers" xml:space="preserve"><value>기타 사용자</value></data>
   <data name="SftpRead" xml:space="preserve"><value>읽기</value></data>
   <data name="SftpWrite" xml:space="preserve"><value>쓰기</value></data>
   <data name="SftpExecute" xml:space="preserve"><value>실행</value></data>
-  <data name="SftpModeHint" xml:space="preserve"><value>0~7로 세 자리를 입력하거나 권한을 선택하세요.</value></data>
+  <data name="SftpModeHint" xml:space="preserve"><value>755처럼 0~7 사이의 숫자 세 자리를 입력하세요.</value></data>
   <data name="SftpModeFolder" xml:space="preserve"><value>이 폴더만 변경합니다. 실행 권한이 있어야 폴더에 들어갈 수 있습니다.</value></data>
   <data name="SftpSpecialMode" xml:space="preserve"><value>특수 권한이 있는 항목은 여기서 변경할 수 없습니다.</value></data>
   <data name="SftpDelete" xml:space="preserve"><value>삭제</value></data>

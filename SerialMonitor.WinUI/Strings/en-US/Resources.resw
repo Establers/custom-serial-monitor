@@ -2235,7 +2235,10 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshDisconnect" xml:space="preserve"><value>Disconnect</value></data>
   <data name="SshLogTitle" xml:space="preserve"><value>SSH output log</value></data>
   <data name="SshLogDirectory" xml:space="preserve"><value>Save folder</value></data>
-  <data name="SshLogHint" xml:space="preserve"><value>Save new output from this tab to a new .log file. Echoed commands and sensitive data may be included.</value></data>
+  <data name="SshLogHint" xml:space="preserve"><value>New output goes to a new .log file. It may include commands and sensitive information echoed by the device.</value></data>
+  <data name="SshLogStart" xml:space="preserve"><value>Start logging</value></data>
+  <data name="SshLogPathHint" xml:space="preserve"><value>Enter a full path or browse for a folder.</value></data>
+  <data name="SshLogFolderError" xml:space="preserve"><value>Cannot save here. Check the path and write permissions.</value></data>
   <data name="SshOpenLogFolder" xml:space="preserve"><value>Open SSH log folder</value></data>
   <data name="SshLogError" xml:space="preserve"><value>SSH log error · {0}</value></data>
   <data name="SshLogFolderFailed" xml:space="preserve"><value>Could not open the SSH log folder.</value></data>
@@ -2278,14 +2281,18 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpTitle" xml:space="preserve"><value>Remote files</value></data>
   <data name="SftpRename" xml:space="preserve"><value>Rename</value></data>
   <data name="SftpPermissions" xml:space="preserve"><value>Change permissions</value></data>
-  <data name="SftpModeLabel" xml:space="preserve"><value>Permissions (current {0})</value></data>
+  <data name="SftpModeLabel" xml:space="preserve"><value>Current {0}</value></data>
+  <data name="SftpSubject" xml:space="preserve"><value>Class</value></data>
+  <data name="SftpNewMode" xml:space="preserve"><value>New permissions (octal)</value></data>
+  <data name="SftpRestoreMode" xml:space="preserve"><value>Revert</value></data>
+  <data name="SftpApplyMode" xml:space="preserve"><value>Apply permissions</value></data>
   <data name="SftpOwner" xml:space="preserve"><value>Owner</value></data>
   <data name="SftpGroup" xml:space="preserve"><value>Group</value></data>
   <data name="SftpOthers" xml:space="preserve"><value>Others</value></data>
   <data name="SftpRead" xml:space="preserve"><value>Read</value></data>
   <data name="SftpWrite" xml:space="preserve"><value>Write</value></data>
   <data name="SftpExecute" xml:space="preserve"><value>Execute</value></data>
-  <data name="SftpModeHint" xml:space="preserve"><value>Enter three digits from 0 to 7 or use the checkboxes.</value></data>
+  <data name="SftpModeHint" xml:space="preserve"><value>Enter three digits from 0 to 7, for example 755.</value></data>
   <data name="SftpModeFolder" xml:space="preserve"><value>Only this folder changes. Execute allows entering it.</value></data>
   <data name="SftpSpecialMode" xml:space="preserve"><value>Items with special permission bits cannot be edited here.</value></data>
   <data name="SftpDelete" xml:space="preserve"><value>Delete</value></data>
