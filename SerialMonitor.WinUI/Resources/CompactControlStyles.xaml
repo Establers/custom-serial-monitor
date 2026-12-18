@@ -38,7 +38,7 @@
 
     <Style x:Key="CompactFileListItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
         <Setter Property="MinHeight" Value="22" />
-        <Setter Property="Padding" Value="8,0,12,0" />
+        <Setter Property="Padding" Value="14,0,12,0" />
     </Style>
     <DataTemplate x:Key="CompactFileListItemTemplate">
         <Grid ColumnDefinitions="14,*,Auto" ColumnSpacing="5" VerticalAlignment="Center"
