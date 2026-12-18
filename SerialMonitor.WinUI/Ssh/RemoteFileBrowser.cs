@@ -50,7 +50,7 @@ internal sealed partial class RemoteFileBrowser
     private bool Busy => _operation is not null;
     private bool ShowingCurrentPath => _folder is not null && _path.Text == _folder.Path && _list.ItemsSource is not null;
     internal bool Transferring { get; private set; }
-    internal Border Panel { get; } = new() { Width = 368, Style = Style("CompactToolbarBorderStyle") };
+    internal Border Panel { get; } = new() { Style = Style("CompactToolbarBorderStyle") };
     internal Border Footer { get; } = new() { Style = Style("CompactToolbarBorderStyle"), Visibility = Visibility.Collapsed };
 
     internal RemoteFileBrowser(SerialTabWindow host, SshTab tab, SshSession session)

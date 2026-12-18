@@ -185,7 +185,7 @@ async def main(project, serial_rounds, native_commands, app, explorer):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--project', default='SerialMonitor.Core.Tests')
-    parser.add_argument('--native-commands', choices=('Before', 'After'), help='Check the WinUI quick command UI.')
+    parser.add_argument('--native-commands', choices=('Before', 'After', 'Split'), help='Check the WinUI SSH toolbar and command panel.')
     parser.add_argument('--app', type=Path, help='Built SerialMonitor.WinUI.exe for --native-commands.')
     parser.add_argument('--serial-rounds', type=int, default=1,
                         help='Repeat the WinUI mixed transfer test on one serial connection (1-100).')

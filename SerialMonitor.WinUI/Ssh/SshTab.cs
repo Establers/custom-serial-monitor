@@ -26,7 +26,8 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     private SshTerminal _terminal;
     private readonly Button _files = SshUi.Button(UiText.Get("SftpFiles", "Files"), "SftpFiles");
     private RemoteFileBrowser? _browser;
-    private readonly Grid _layout = new() { Padding = new Thickness(4), RowSpacing = 4, ColumnSpacing = 4 };
+    private readonly Grid _layout = new() { Padding = new Thickness(4), RowSpacing = 4 };
+    private readonly Grid _body = new() { ColumnSpacing = 4 };
     private CancellationTokenSource? _connection;
     private CancellationTokenSource? _retry;
     private Task _running = Task.CompletedTask;
@@ -60,21 +61,23 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _files.Click += (_, _) => ToggleFiles();
         _commands.Click += async (_, _) => await ToggleCommandsAsync();
         _address.FontSize = _status.FontSize = _connect.FontSize;
-        var toolbar = SshUi.WithActions(_address, _status, _find, _connect, _commands, _files, _log, _logFolder, _disconnect);
+        var toolbar = new SshToolbar(_address, _status, _find, _connect, _commands, _files, _log, _logFolder, _disconnect);
         var layout = _layout;
-        layout.ColumnDefinitions.Add(new ColumnDefinition());
-        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition());
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var bar = new Border { Style = SshUi.Style("CompactToolbarBorderStyle"), Child = toolbar };
-        Grid.SetColumnSpan(bar, 2);
         layout.Children.Add(bar);
-        Grid.SetRow(_terminal.View, 1);
+        Grid.SetRow(_body, 1);
+        _body.ColumnDefinitions.Add(new ColumnDefinition());
+        _body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _body.RowDefinitions.Add(new RowDefinition());
+        _body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _body.SizeChanged += (_, _) => ArrangePanels();
         _terminal.View.Visibility = Visibility.Collapsed;
-        layout.Children.Add(_terminal.View);
-        Grid.SetRow(_hint, 1);
-        layout.Children.Add(_hint);
+        _body.Children.Add(_terminal.View);
+        _body.Children.Add(_hint);
+        layout.Children.Add(_body);
         Content = layout;
         ActualThemeChanged += (_, _) => ApplyAppearance();
         Update();
@@ -95,9 +98,8 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             var previous = _terminal;
             var replacement = CreateTerminal();
             replacement.Active = previous.Active;
-            Grid.SetRow(replacement.View, 1);
-            _layout.Children.Remove(previous.View);
-            _layout.Children.Add(replacement.View);
+            _body.Children.Remove(previous.View);
+            _body.Children.Add(replacement.View);
             _terminal = replacement;
             previous.Close();
         }
@@ -112,13 +114,32 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         if (_commandPanel is not null) _commandPanel.Visibility = Visibility.Collapsed;
         if (_browser is not null) { _browser.Toggle(); return; }
         _browser = new(_host, this, _session);
-        Grid.SetRow(_browser.Panel, 1);
-        Grid.SetColumn(_browser.Panel, 1);
         Grid.SetRow(_browser.Footer, 2);
-        Grid.SetColumnSpan(_browser.Footer, 2);
-        _layout.Children.Add(_browser.Panel);
+        _body.Children.Add(_browser.Panel);
+        ArrangePanels();
         _layout.Children.Add(_browser.Footer);
         _browser.Open();
+    }
+
+    // Reposition the live panels in place. An Auto row/column releases its
+    // space as soon as both panels collapse, including via their close buttons.
+    private void ArrangePanels()
+    {
+        if (_body.ActualWidth <= 0 || _body.ActualHeight <= 0) return;
+        if (_browser is { } browser) Place(browser.Panel, 368);
+        if (_commandPanel is not null) Place(_commandPanel, 334);
+
+        void Place(FrameworkElement panel, double sideWidth)
+        {
+            const double minimumConsoleWidth = 200;
+            var below = _body.ActualWidth < sideWidth + _body.ColumnSpacing + minimumConsoleWidth;
+            Grid.SetRow(panel, below ? 1 : 0);
+            Grid.SetColumn(panel, below ? 0 : 1);
+            Grid.SetColumnSpan(panel, below ? 2 : 1);
+            panel.Width = below ? double.NaN : sideWidth;
+            panel.Height = below ? Math.Min(_body.ActualHeight * .75, Math.Max(200, _body.ActualHeight * .5)) : double.NaN;
+            panel.Margin = below ? new Thickness(0, 4, 0, 0) : default;
+        }
     }
 
     public IReadOnlyList<string> ActiveJobs()
@@ -330,7 +351,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _commands.IsEnabled = _files.IsEnabled = _connect.IsEnabled = false;
         if (_commandPanel is not null)
         {
-            _layout.Children.Remove(_commandPanel);
+            _body.Children.Remove(_commandPanel);
             _commandPanel = null;
         }
         try { _terminal.Stop(); }
@@ -338,7 +359,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         if (_browser is { } browser)
         {
             _browser = null;
-            _layout.Children.Remove(browser.Panel);
+            _body.Children.Remove(browser.Panel);
             _layout.Children.Remove(browser.Footer);
             try { await browser.StopAsync(); }
             catch (Exception ex) { _failure ??= ex.Message; }

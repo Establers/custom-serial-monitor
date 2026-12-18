@@ -8,7 +8,7 @@ param(
     [switch]$SftpProgress,
     [switch]$SftpExplorer,
     [ValidateSet("Before", "After")][string]$SshSetup,
-    [ValidateSet("Before", "After")][string]$SshCommands,
+    [ValidateSet("Before", "After", "Split")][string]$SshCommands,
     [ValidateRange(0, 86400)][int]$SoakSeconds = 0,
     [ValidateRange(1, 10)][int]$RateMultiplier = 1,
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts/tabs-native')

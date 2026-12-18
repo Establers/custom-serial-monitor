@@ -1,0 +1,123 @@
+using Windows.Foundation;
+
+public static partial class StartupHook
+{
+    // Only the disposable loopback fixture calls this path. Keep its shell,
+    // SFTP navigation, and command draft alive through each layout transition.
+    private static async Task CheckSplitSshAsync(object host, object serial, object tab, Func<string> input, string root)
+    {
+        var session = Field(tab, "_session");
+        var terminal = Get(Field(tab, "_terminal"), "View");
+        var drop = host.GetType().Assembly.GetType("SerialMonitor.WinUI.Infrastructure.TabDrop")!;
+        var scale = (double)Get(Get(tab, "XamlRoot"), "RasterizationScale");
+        var appWindow = Get(host, "AppWindow");
+        void Resize(int width, int height) =>
+            Call(appWindow, "Resize", new Windows.Graphics.SizeInt32((int)(width * scale), (int)(height * scale)));
+        void Split(object source, object destination, string side) =>
+            Call(host, "MoveTab", source, destination, Enum.Parse(drop, side), -1);
+        double Width(object e) => (double)Get(e, "ActualWidth");
+        double Height(object e) => (double)Get(e, "ActualHeight");
+        Point Origin(object e) => (Point)Call(Call(e, "TransformToVisual", tab)!, "TransformPoint", new Point())!;
+        bool Inside(object e) => Width(e) > 0 && Height(e) > 0 && Origin(e).X >= -1 && Origin(e).Y >= -1 &&
+            Origin(e).X + Width(e) <= Width(tab) + 1 && Origin(e).Y + Height(e) <= Height(tab) + 1;
+        void CheckLayout(object panel, bool narrow)
+        {
+            Check(Inside(terminal) && Width(terminal) > 150 && Height(terminal) > 40, "Usable terminal");
+            Check(Inside(panel) && (narrow
+                ? Origin(panel).Y >= Origin(terminal).Y + Height(terminal) - 1
+                : Origin(panel).X >= Origin(terminal).X + Width(terminal) - 1), "Panel fits beside or below terminal");
+            foreach (var button in new[] { "_find", "_connect", "_commands", "_files", "_log", "_disconnect" })
+                Check(Inside(Field(tab, button)), button + " inside SSH group");
+            Check(Field(tab, "_session") == session && Get(Field(tab, "_terminal"), "View") == terminal,
+                "Retained shell and terminal");
+        }
+
+        Resize(1200, 800);
+        await ConnectMock(Field(serial, "_viewModel"));
+        Split(tab, serial, "Right");
+        var peer = Call(host, "OpenTab", Call(Field(host, "_group"), "NewTab"))!;
+        await Until(() => (bool)Field(peer, "_isXtermReady"), "Peer loaded");
+        Split(peer, tab, "Left");
+        Call(host, "Select", tab);
+        await Until(() => Width(tab) is > 260 and < 310, "Narrow SSH group");
+        Press(Field(tab, "_files"));
+        await Until(() => Field(tab, "_browser") is { } b && Field(b, "_folder") is not null, "Narrow SFTP list loaded");
+        var browser = Field(tab, "_browser");
+        var files = Get(browser, "Panel");
+        CheckLayout(files, true);
+        Check(Inside(Named(files, "SftpHide")) && Inside(Field(browser, "_refresh")), "SFTP actions accessible");
+        await CaptureElementAsync(tab, "ssh-split-files.png");
+
+        Directory.CreateDirectory(Path.Combine(root, "files", "nav-cancel"));
+        var pending = InvokeAsync(browser, "Navigate", "/nav-cancel", false);
+        await Until(() => File.Exists(Path.Combine(root, "nav-started")), "Server holds real directory read");
+        Call(host, "ToggleZoom", tab);
+        await Task.Delay(350);
+        CheckLayout(files, false);
+        Check(Math.Abs(Width(files) - 368) < 1, "Original wide file panel");
+        File.WriteAllText(Path.Combine(root, "nav-resume"), "");
+        await pending;
+        Check((string)Get(Field(browser, "_path"), "Text") == "/nav-cancel", "SFTP read survived zoom");
+        // Exercise the panel's real PreviewKeyDown route without starting a
+        // Windows Explorer drag or sending Escape outside this test process.
+        var drag = browser.GetType().GetField("_drag", Members)!;
+        using (var cancellation = new CancellationTokenSource())
+        {
+            Check(drag.GetValue(browser) is null, "No system drag active");
+            drag.SetValue(browser, cancellation);
+            try
+            {
+                FocusGroupControl(Field(browser, "_path"));
+                PostSetupKey(0x1b, 1);
+                await Until(() => cancellation.IsCancellationRequested, "Escape reaches SFTP drag cancellation");
+                Check((bool)Get(Field(host, "_workspace"), "Zoomed"), "SFTP cancellation preserves zoom");
+            }
+            finally { drag.SetValue(browser, null); }
+        }
+        Call(host, "ToggleZoom", tab);
+        await Task.Delay(350);
+        CheckLayout(files, true);
+        Press(Field(browser, "_parent"));
+        await Until(() => (string)Get(Field(browser, "_path"), "Text") == "/" && !(bool)Get(browser, "Busy"),
+            "Parent navigation after restore");
+        Press(Named(files, "SftpHide"));
+        await Until(() => Height(terminal) > Height(tab) * .7, "Terminal reclaims hidden panel space");
+
+        Call(host, "ToggleZoom", tab);
+        Press(Field(tab, "_commands"));
+        await Until(() => Field(tab, "_commandPanel") is { } p &&
+            Call(Field(p, "Commands"), "ContainerFromIndex", 0) is not null, "Command list loaded");
+        var commands = Field(tab, "_commandPanel");
+        var list = Field(commands, "Commands");
+        object RowButton(string name) => Named(Call(list, "ContainerFromIndex", 0)!, name);
+        CheckLayout(commands, false);
+        Check(Math.Abs(Width(commands) - 334) < 1, "Original wide command panel");
+        Press(RowButton("EditCommand"));
+        var editor = Field(commands, "CommandText");
+        Set(editor, "Text", "draft stays local");
+        Call(host, "ToggleZoom", tab);
+        await Task.Delay(400);
+        CheckLayout(commands, true);
+        Check((string)Get(editor, "Text") == "draft stays local" &&
+            Inside(Field(commands, "SaveCommand")) && Inside(Field(commands, "CancelEdit")), "Editor retained and usable");
+        Press(Field(commands, "CancelEdit"));
+        await Until(() => Call(list, "ContainerFromIndex", 0) is not null, "List restored");
+        await CaptureElementAsync(tab, "ssh-commands.png");
+        Check(Inside(RowButton("EditCommand")) && Inside(RowButton("RunCommand")) &&
+            Inside(Field(commands, "AddCommand")) && Inside(Field(commands, "HideCommands")), "Visible command controls");
+        Resize(1200, 430);
+        await Task.Delay(350);
+        CheckLayout(commands, true);
+        Check(Inside(RowButton("RunCommand")), "Run command fits a short narrow group");
+        Check(input() == "", "Resizing and editing did not send commands");
+        Press(RowButton("RunCommand"));
+        await Until(() => input() == "uptime\r", "One command reached the same loopback shell");
+        Press(Field(commands, "HideCommands"));
+        Check((bool)Get(Field(serial, "_viewModel"), "IsConnected"), "Serial peer retained");
+        Press(Field(tab, "_disconnect"));
+        await Until(() => Field(tab, "_connection") is null, "Disconnected from narrow group");
+        await InvokeAsync(Field(serial, "_viewModel"), "DisconnectAsync", CancellationToken.None);
+        await InvokeAsync(host, "ShutdownWindowAsync");
+        Check((bool)Field(host, "_allowClose"), "Clean split shutdown");
+    }
+}

@@ -23,14 +23,13 @@ internal sealed partial class SshTab
             return;
         }
 
-        // Files and commands share the side column. The transfer footer stays in its own row.
+        // Files and commands share one panel slot. The transfer footer stays in its own row.
         if (_browser?.Panel.Visibility == Visibility.Visible) _browser.Toggle();
         if (_commandPanel is null)
         {
             _commandPanel = new(this, _store, session, _connection!.Token);
-            Grid.SetRow(_commandPanel, 1);
-            Grid.SetColumn(_commandPanel, 1);
-            _layout.Children.Add(_commandPanel);
+            _body.Children.Add(_commandPanel);
+            ArrangePanels();
         }
         await _commandPanel.OpenAsync();
     }

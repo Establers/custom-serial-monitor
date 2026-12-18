@@ -485,9 +485,10 @@ public static partial class StartupHook
                 Finish();
                 return;
             }
-            if (Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_COMMANDS") is "Before" or "After")
+            var sshCommands = Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_COMMANDS");
+            if (sshCommands is "Before" or "After" or "Split")
             {
-                await CheckSshCommandsAsync(host, window, Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_COMMANDS") == "After");
+                await CheckSshCommandsAsync(host, window, sshCommands != "Before");
                 Finish();
                 return;
             }
