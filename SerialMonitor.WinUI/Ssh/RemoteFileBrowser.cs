@@ -18,7 +18,7 @@ internal sealed partial class RemoteFileBrowser
     private readonly SshTab _tab;
     private readonly DispatcherQueue _queue;
     private readonly SshSession _session;
-    private readonly Button _parent = Button("../", "SftpParent");
+    private readonly Button _parent = IconButton("SftpParent", "Parent folder", "\uE72B");
     private readonly Button _refresh = IconButton("SftpRefresh", "Refresh", "\uE72C");
     private readonly TextBox _path = Input("RemotePath", max: 4096);
     private readonly ListView _list = new()
@@ -61,30 +61,24 @@ internal sealed partial class RemoteFileBrowser
         AutomationProperties.SetName(Panel, title);
         AutomationProperties.SetName(_list, title);
         AutomationProperties.SetName(_path, UiText.Get("SftpPath", "Remote path"));
-        var navigation = WithActions(_path, _refresh, close);
+        var navigation = WithActions(_parent, _path, _refresh, close);
+        navigation.ColumnDefinitions[0].Width = GridLength.Auto;
+        navigation.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
         navigation.Margin = new Thickness(0, 0, 0, 6);
         var grid = new Grid { Padding = new Thickness(7, 6, 7, 5) };
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition());
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.Children.Add(navigation);
 
-        // Navigation stays outside the selectable, draggable remote entries.
-        _parent.HorizontalAlignment = HorizontalAlignment.Stretch;
-        _parent.HorizontalContentAlignment = HorizontalAlignment.Left;
-        _parent.FontFamily = new FontFamily("Consolas");
-        _parent.FontSize = 14;
-        Grid.SetRow(_parent, 1);
-        grid.Children.Add(_parent);
         _list.Margin = new Thickness(-6, 0, -6, 0);
-        Grid.SetRow(_list, 2);
-        Grid.SetRow(_empty, 2);
+        Grid.SetRow(_list, 1);
+        Grid.SetRow(_empty, 1);
         grid.Children.Add(_list);
         grid.Children.Add(_empty);
         var status = WithActions(_dragHint, _cancelBrowse);
         status.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        Grid.SetRow(status, 3);
+        Grid.SetRow(status, 2);
         grid.Children.Add(status);
         Panel.Child = grid;
         _list.PreviewKeyDown += FileKeys;
@@ -149,8 +143,7 @@ internal sealed partial class RemoteFileBrowser
         // on the previous directory while the address bar shows another one.
         _list.IsEnabled = ShowingCurrentPath;
         var stale = _folder is not null && _list.ItemsSource is null;
-        _parent.Visibility = !stale && _folder is { Path: not "/" } ? Visibility.Visible : Visibility.Collapsed;
-        _parent.IsEnabled = !Busy && ShowingCurrentPath;
+        _parent.IsEnabled = !Busy && ShowingCurrentPath && _folder is { Path: not "/" };
         _empty.Visibility = !Busy && (stale || (ShowingCurrentPath && _list.Items.Count == 0))
             ? Visibility.Visible : Visibility.Collapsed;
         if (_empty.Visibility == Visibility.Visible)
@@ -186,11 +179,9 @@ internal sealed partial class RemoteFileBrowser
         }
         _folder = folder;
         _path.Text = folder.Path;
-        if (folder.Path != "/")
-        {
-            var parent = folder.Path[..Math.Max(1, folder.Path.LastIndexOf('/'))];
-            LabelIcon(_parent, $"{UiText.Get("SftpParent", "Parent folder")} · {parent}");
-        }
+        var label = UiText.Get("SftpParent", "Parent folder");
+        var parent = folder.Path[..Math.Max(1, folder.Path.LastIndexOf('/'))];
+        LabelIcon(_parent, folder.Path == "/" ? label : $"{label} · {parent}");
         ApplySort();
     }
 

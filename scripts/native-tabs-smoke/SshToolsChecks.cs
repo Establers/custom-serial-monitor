@@ -120,8 +120,10 @@ public static partial class StartupHook
         var hint = Field(browser, "_dragHint");
         Check(Get(hint, "Visibility").ToString() == "Collapsed" && (double)Get(Get(hint, "Parent"), "ActualHeight") == 0,
             "No item count or reserved footer space while browsing");
-        Check(Get(parent, "Visibility").ToString() == "Visible" && (string)Get(parent, "Content") == "../",
-            "Subdirectories show a parent link");
+        var addressBar = Field(browser, "_path");
+        var arrow = (Point)Call(Call(parent, "TransformToVisual", addressBar)!, "TransformPoint", new Point())!;
+        Check((bool)Get(parent, "IsEnabled") && arrow.X < 0 && Math.Abs(arrow.Y) <= 1 &&
+            Get(parent, "Parent") == Get(addressBar, "Parent"), "Parent arrow sits to the left of the remote path");
         var folder = Call(files, "ContainerFromIndex", 0)!;
         Check(Tree(folder).Any(node => node.GetType().Name == "FontIcon" && (string)Get(node, "Glyph") == "\uE76C"),
             "Remote folders use the explorer chevron");
@@ -146,7 +148,7 @@ public static partial class StartupHook
         string CurrentPath() => (string)Get(Field(browser, "_path"), "Text");
         async Task BackTo(string expected)
         {
-            Check((bool)Call(parent, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"))!, "Focus parent link");
+            Check((bool)Call(parent, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"))!, "Focus parent arrow");
             PostSetupKey(0x5D, 0x5D);
             await Until(() => OpenMenu(files) is not null, "Open the navigation context menu");
             var back = Named(OpenMenu(files)!, "SftpBack");
@@ -156,9 +158,9 @@ public static partial class StartupHook
         await InvokeAsync(browser, "Navigate", "/device/logs/board-a", false);
         var getName = Xaml("Automation.AutomationProperties").GetMethod("GetName")!;
         Check(((string)getName.Invoke(null, [parent])!).EndsWith("/device/logs"),
-            "Parent link announces its destination after a direct jump");
+            "Parent arrow announces its destination after a direct jump");
         Press(parent);
-        await Until(() => CurrentPath() == "/device/logs", "Parent link goes up one level");
+        await Until(() => CurrentPath() == "/device/logs", "Parent arrow goes up one level");
         await BackTo("/device/logs/board-a");
         await BackTo("/device");
         device.MoveTo(Path.Combine(root, "sample-device"));
