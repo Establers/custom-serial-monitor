@@ -261,6 +261,8 @@ const { chromium } = require('playwright');
     await send({ type: 'find' });
     if (await page.locator('#matchCase').getAttribute('aria-pressed') === 'true') await page.click('#matchCase');
     await page.mouse.move(0, 0);
+    await page.locator('#query').fill('');
+    assert.equal((await searchBox()).height, 30, 'Empty search bar height');
     await page.locator('#query').fill('sensor');
     async function checkFindBar(theme) {
       await page.waitForFunction(() => document.querySelectorAll('.xterm-find-result-decoration').length >= 4);
@@ -268,16 +270,33 @@ const { chromium } = require('playwright');
         await page.screenshot({ path: path.join(process.env.SM_CAPTURE, 'ssh-find-' + theme + '.png') });
       assert.equal(await result(), '1/4');
       const box = await searchBox();
-      assert.ok(box.height <= 32 && box.width <= 310, 'Use a compact search bar');
+      assert.deepEqual([box.width, box.height], [300, 30], 'Keep the compact search bar size');
+      assert.ok(await page.evaluate(() => ['matchCase', 'count'].every(id =>
+        getComputedStyle(document.getElementById(id)).fontSize === '12px')), 'Search controls use 12px text');
+      const input = await page.locator('#query').evaluate(query => {
+        const field = query.parentElement;
+        const style = getComputedStyle(field);
+        return [field.offsetHeight, getComputedStyle(query).fontSize, style.borderRadius,
+          style.borderTopWidth, style.borderBottomWidth, style.borderBottomColor !== style.borderTopColor];
+      });
+      assert.deepEqual(input, [24, '12px', '4px', '1px', '2px', true], 'Match the focused WinUI compact input');
       assert.ok(await page.evaluate(() => [...document.querySelectorAll('.xterm-find-result-decoration')].every(hit => {
         const style = getComputedStyle(hit);
         return style.outlineStyle === 'none' && style.borderStyle === 'none';
       })), 'Active and other search results use a fill without an outline');
     }
     await checkFindBar('dark');
-    await send({ ...standard, light: true });
+    await send({ ...standard, light: true, findAccent: '#1267a9' });
     await page.waitForFunction(() => document.querySelector('#find').classList.contains('light'));
     await checkFindBar('light');
+    assert.equal(await page.locator('#query').evaluate(input => getComputedStyle(input.parentElement).borderBottomColor),
+      'rgb(18, 103, 169)', 'Use the host accent on the input underline');
+    await page.locator('#query').blur();
+    assert.deepEqual(await page.locator('#query').evaluate(input =>
+      [input.parentElement.offsetHeight, getComputedStyle(input.parentElement).borderBottomWidth]),
+      [24, '1px'], 'Leaving the input keeps its height');
+    assert.equal((await searchBox()).height, 30);
+    await page.locator('#query').focus();
     const wideCols = await page.evaluate(() => terminal.cols);
     await page.setViewportSize({ width: 260, height: 150 });
     await page.waitForFunction(cols => terminal.cols < cols, wideCols);

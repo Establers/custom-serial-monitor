@@ -12,7 +12,13 @@
     html, body { height: 100%; margin: 0; overflow: hidden; background: #0c0d0e; }
     #terminal { box-sizing: border-box; height: 100%; padding: 8px 4px 4px 10px; }
     #find {
-      --field: #0d1117;
+      --field: #5a5a5a;
+      --field-hover: #606060;
+      --field-active: #202020;
+      --field-text: #fff;
+      --field-edge: #616161;
+      --field-line: #d7d7d7;
+      --field-accent: #4cc2ff;
       --focus: #3484c6;
       --muted: #aab3bf;
       --hover: #ffffff16;
@@ -21,26 +27,39 @@
       box-sizing: border-box; width: min(300px, 100% - 18px); padding: 3px 4px;
       align-items: center; border-radius: 6px;
       background: #15191f; color: #dae1e9; box-shadow: 0 2px 6px #0003;
-      font: 11px/16px "Segoe UI", sans-serif;
+      font: 12px/16px "Segoe UI", sans-serif;
     }
     #find:not([hidden]) { display: flex; }
     #find.below { top: auto; bottom: 4px; }
     #find.light {
-      --field: #fff;
+      --field: #fefefe;
+      --field-hover: #fafafa;
+      --field-active: #fff;
+      --field-text: #1a1a1a;
+      --field-edge: #bfbfbf;
+      --field-line: #303030;
+      --field-accent: #005fb8;
       --focus: #2675b7;
       --muted: #505b69;
       --hover: #132c4512;
       --pressed: #cfe7ff;
       background: #f3f5f8; color: #242d38; box-shadow: 0 2px 6px #132c4526;
     }
+    /* Mirror CompactTextBoxStyle. Trade one pixel of padding for the focus
+       line so the input and Aa stay in place when focus changes. */
     #find .field {
       display: flex; align-items: center; flex: 1; min-width: 0; padding: 1px;
-      border: 1px solid transparent; border-radius: 3px; background: var(--field);
+      border: 1px solid var(--field-edge); border-bottom-color: var(--field-line);
+      border-radius: 4px; background: var(--field);
     }
-    #find .field:focus-within { border-color: var(--focus); }
+    #find .field:hover { background: var(--field-hover); }
+    #find .field:focus-within {
+      background: var(--field-active); padding-bottom: 0;
+      border-bottom: 2px solid var(--field-accent);
+    }
     #find input, #find button { border: 0; background: transparent; font: inherit; color: inherit; }
-    #query { flex: 1; min-width: 0; padding: 0 4px; outline: none; }
-    #query::placeholder { color: var(--muted); }
+    #find input { flex: 1; min-width: 0; padding: 0 4px; outline: none; color: var(--field-text); }
+    #query::placeholder { color: inherit; opacity: 0.78; }
     #find button {
       display: grid; place-items: center; flex: none; width: 22px; height: 24px; padding: 0;
       color: var(--muted); border-radius: 3px;

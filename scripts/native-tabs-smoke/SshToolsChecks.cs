@@ -29,6 +29,12 @@ public static partial class StartupHook
         await Script("document.getElementById('query').value='sensor';document.getElementById('query').dispatchEvent(new Event('input'))");
         await Task.Delay(200);
         Check(await Script("terminal.getSelection() === 'sensor'") == "true", "Matched terminal output");
+        var path = Field(browser, "_path");
+        Check(await Script("document.querySelector('#query').parentElement.offsetHeight") == Get(path, "Height").ToString() &&
+            await Script("parseFloat(getComputedStyle(document.querySelector('#query')).fontSize)") == Get(path, "FontSize").ToString(),
+            "Terminal find input uses the compact SSH text field height and font size");
+        Check(await Script("!!settings.findAccent && document.querySelector('#find').style.getPropertyValue('--field-accent') === settings.findAccent") == "true",
+            "Terminal find input uses the native accent color");
         using var stream = new InMemoryRandomAccessStream();
         await (IAsyncAction)capture.Invoke(web, [format, stream])!;
         await WritePngAsync(stream, "ssh-sample.png");

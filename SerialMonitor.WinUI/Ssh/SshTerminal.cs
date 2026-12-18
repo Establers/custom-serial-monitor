@@ -139,9 +139,14 @@ internal sealed class SshTerminal(SerialTabWindow host,
     {
         var ui = host.SshSettings;
         var font = Fonts.FirstOrDefault(f => f.Family.ToString() == ui.Font) ?? Fonts.First(f => f.Family == XtermFontFamily.Consolas);
+        var light = View.ActualTheme == ElementTheme.Light;
+        // Same theme keys as WinUI's focused TextBox underline.
+        var accentKey = light ? "SystemAccentColorDark1" : "SystemAccentColorLight2";
         return new
         {
-            type = "settings", light = View.ActualTheme == ElementTheme.Light,
+            type = "settings", light,
+            findAccent = Application.Current.Resources.TryGetValue(accentKey, out var accent) && accent is Windows.UI.Color color
+                ? $"#{color.R:X2}{color.G:X2}{color.B:X2}" : null,
             fontSize = ui.Size, fontFamily = font.CssFontFamily, maxPasteLength = SshSession.MaxPasteLength,
             keywords = ui.Highlight ? new[] { ui.Errors, ui.Warnings, ui.Success, ui.Debug } : [],
             findText = UiText.Get("SshSearch", "Find in terminal"), matchCase = UiText.Get("SshMatchCase", "Match case"),

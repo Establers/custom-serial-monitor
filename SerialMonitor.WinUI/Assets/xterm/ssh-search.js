@@ -164,6 +164,7 @@ function sshSearch(term) {
       addon.clearDecorations();
       addon.findNext(query.value, searchOptions(true), { noScroll: true });
     }
+    bar.style.setProperty('--field-accent', options.findAccent || '');
     query.placeholder = options.findText || 'Find';
     query.setAttribute('aria-label', query.placeholder);
     for (const id of ['matchCase', 'next', 'previous', 'close']) {
