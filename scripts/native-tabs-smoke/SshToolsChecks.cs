@@ -18,7 +18,7 @@ public static partial class StartupHook
         await CaptureElementAsync(bar, "ssh-tools.png");
         await CaptureElementAsync(Get(browser, "Panel"), "sftp.png");
         await CheckItemMenuAsync(browser, files);
-        await CheckFilePanelAsync(browser);
+        await CheckFilePanelAsync(browser, serial);
         await CheckTransfersAsync(browser, files, serial);
         await Task.Delay(250);
         await Script(@"terminal.reset();terminal.write('root@board:~# journalctl -u sensor -n 5\r\n' +
@@ -159,7 +159,8 @@ public static partial class StartupHook
         var entry = Call(browser, "EntryAt", Call(files, "ContainerFromIndex", 1));
         var menu = Call(browser, "CreateMenu", entry)!;
         Check(((Array)Call(browser, "Selection")!).Length == 2 && HasAction(menu, "SftpDownload") &&
-            HasAction(menu, "SftpCut") && !HasAction(menu, "SftpRename"), "Right-click keeps the multi-selection");
+            HasAction(menu, "SftpCut") && !HasAction(menu, "SftpRename") && !HasAction(menu, "SftpPermissions"),
+            "Right-click keeps the multi-selection without single-item actions");
         var current = ActionNamed(menu, "SftpCurrent")!;
         Check(HasAction(current, "SftpNewFolder") && HasAction(current, "SftpUploadFiles") &&
             HasAction(current, "SftpUploadFolder") && HasAction(current, "SftpPaste"),
@@ -174,9 +175,21 @@ public static partial class StartupHook
         CheckMenuRows(presenter, "SFTP");
         PostSetupKey(27, 1);
         await Until(() => OpenMenu(files) is null, "Escape closes the menu");
+
+        Set(files, "SelectedIndex", 1);
+        Call(files, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"));
+        await Task.Delay(200);
+        PostSetupKey(0x5D, 0x5D);
+        var single = await WaitForMenuAsync(files, "Open menu on device.json");
+        Check(HasAction(single, "SftpRename"), "Single selection exposes rename");
+        await CaptureElementAsync(single, "sftp-single-menu.png");
+        CheckMenuRows(single, "SFTP file");
+        Check(HasAction(single, "SftpPermissions"), "File menu offers permission editing");
+        PostSetupKey(27, 1);
+        await Until(() => OpenMenu(files) is null, "Single file menu closed");
     }
 
-    private static async Task CheckFilePanelAsync(object browser)
+    private static async Task CheckFilePanelAsync(object browser, object serial)
     {
         var root = Environment.GetEnvironmentVariable("SM_TEST_SSH_ROOT")!;
         var device = Directory.CreateDirectory(Path.Combine(root, "files", "device"));
@@ -276,6 +289,7 @@ public static partial class StartupHook
         Set(Field(browser, "_path"), "Text", "/draft");
         await Until(() => !(bool)Get(parent, "IsEnabled"), "Draft path blocks parent navigation");
         Set(Field(browser, "_path"), "Text", "/device");
+        await CheckPermissionsAsync(browser, files, serial);
 
         // A direct jump makes the previous location different from the parent.
         string CurrentPath() => (string)Get(Field(browser, "_path"), "Text");
@@ -298,6 +312,40 @@ public static partial class StartupHook
         await BackTo("/device");
         device.MoveTo(Path.Combine(root, "sample-device"));
         await InvokeAsync(browser, "Navigate", "/", false);
+    }
+
+    private static async Task CheckPermissionsAsync(object browser, object files, object serial)
+    {
+        Set(files, "SelectedIndex", -1);
+        Set(files, "SelectedIndex", 7);
+        object ScriptEntry() => ((Array)Get(files, "ItemsSource")).GetValue(7)!;
+        Check((string)Get(ScriptEntry(), "Name") == "startup.sh", "Editing the selected script");
+        Call(files, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"));
+        await Task.Delay(200);
+        PostSetupKey(0x5D, 0x5D);
+        var presenter = await WaitForMenuAsync(files, "Open the script menu");
+        var permission = Named(presenter, "SftpPermissions");
+        Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), permission)!, "Invoke");
+        await Until(() => (bool)Get(Field(browser, "_tab"), "HasDialog"), "Permission dialog open");
+        await Task.Delay(450);
+        var dialog = Dialog(serial);
+        var input = Named(dialog, "SftpMode");
+        bool Enabled() => (bool)Get(dialog, "IsPrimaryButtonEnabled");
+        Check((string)Get(input, "Text") == "644" && !Enabled(), "Unchanged mode cannot be submitted");
+        Set(input, "Text", "789");
+        await Task.Delay(80);
+        Check(!Enabled(), "Non-octal digits rejected");
+        Set(input, "Text", "744");
+        await Until(() => Enabled() && (bool)Get(Named(dialog, "Permission02"), "IsChecked"), "Owner execute follows the mode");
+        Set(Named(dialog, "Permission12"), "IsChecked", true);
+        Check((string)Get(input, "Text") == "754", "Group execute updates the mode");
+        Set(input, "Text", "755");
+        await Task.Delay(150);
+        await CaptureElementAsync(Named(dialog, "BackgroundElement"), "sftp-permissions.png");
+        var previous = ScriptEntry();
+        Confirm(dialog);
+        await Until(() => !(bool)Get(browser, "Busy") && ScriptEntry() != previous &&
+            (string)Get(Get(ScriptEntry(), "Entry"), "Mode") == "755", "Applied mode confirmed in a fresh listing");
     }
 
     private static async Task CheckTransfersAsync(object browser, object files, object serial)

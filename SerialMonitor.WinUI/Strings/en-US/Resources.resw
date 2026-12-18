@@ -2271,6 +2271,17 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpRefresh" xml:space="preserve"><value>Reload directory</value></data>
   <data name="SftpTitle" xml:space="preserve"><value>Remote files</value></data>
   <data name="SftpRename" xml:space="preserve"><value>Rename</value></data>
+  <data name="SftpPermissions" xml:space="preserve"><value>Change permissions</value></data>
+  <data name="SftpModeLabel" xml:space="preserve"><value>Permissions (current {0})</value></data>
+  <data name="SftpOwner" xml:space="preserve"><value>Owner</value></data>
+  <data name="SftpGroup" xml:space="preserve"><value>Group</value></data>
+  <data name="SftpOthers" xml:space="preserve"><value>Others</value></data>
+  <data name="SftpRead" xml:space="preserve"><value>Read</value></data>
+  <data name="SftpWrite" xml:space="preserve"><value>Write</value></data>
+  <data name="SftpExecute" xml:space="preserve"><value>Execute</value></data>
+  <data name="SftpModeHint" xml:space="preserve"><value>Enter three digits from 0 to 7 or use the checkboxes.</value></data>
+  <data name="SftpModeFolder" xml:space="preserve"><value>Only this folder changes. Execute allows entering it.</value></data>
+  <data name="SftpSpecialMode" xml:space="preserve"><value>Items with special permission bits cannot be edited here.</value></data>
   <data name="SftpDelete" xml:space="preserve"><value>Delete</value></data>
   <data name="SftpDeleteConfirm" xml:space="preserve"><value>Delete this remote item?</value></data>
   <data name="SftpCopy" xml:space="preserve"><value>Copy path</value></data>

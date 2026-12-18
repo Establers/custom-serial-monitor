@@ -36,6 +36,7 @@ public sealed partial class SshSession
 public sealed record RemoteEntry(string Name, string Path, bool Directory, bool File, long Length)
 {
     public DateTime ModifiedUtc { get; init; }
+    public string? Mode { get; init; }
 }
 public sealed record RemoteFolder(string Path, IReadOnlyList<RemoteEntry> Entries);
 
@@ -235,6 +236,35 @@ public sealed partial class SftpService : IDisposable
         return (short)(100 * Bits(file.OwnerCanRead, file.OwnerCanWrite, file.OwnerCanExecute) +
             10 * Bits(file.GroupCanRead, file.GroupCanWrite, file.GroupCanExecute) +
             Bits(file.OthersCanRead, file.OthersCanWrite, file.OthersCanExecute));
+    }
+
+    private static string ReadMode(ISftpFile file)
+    {
+        var attributes = file.Attributes;
+        var special = (attributes.IsUIDBitSet ? 4 : 0) | (attributes.IsGroupIDBitSet ? 2 : 0) |
+            (attributes.IsStickyBitSet ? 1 : 0);
+        return (1000 * special + Permissions(file)).ToString("D3", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    public static bool IsPermissionMode(string? text) =>
+        text is { Length: 3 } && text.All(c => c is >= '0' and <= '7');
+
+    public async Task ChangePermissionsAsync(RemoteEntry entry, string mode, CancellationToken token)
+    {
+        if (!IsPermissionMode(mode)) throw new ArgumentException("Expected three octal digits.", nameof(mode));
+        if (!(entry.File || entry.Directory) || !IsPermissionMode(entry.Mode))
+            throw new IOException("Cannot change permissions on links, special files or items with special mode bits.");
+
+        await CheckDirectoryAsync(ParentOf(entry.Path), token).ConfigureAwait(false);
+        var item = await _client.GetAsync(entry.Path, token).ConfigureAwait(false);
+        CheckSelection(entry, item);
+        token.ThrowIfCancellationRequested();
+        if (mode == entry.Mode) return;
+        // SSH.NET accepts the printed digits (e.g. 755), not the bit mask (493).
+        _client.ChangePermissions(entry.Path, short.Parse(mode, System.Globalization.CultureInfo.InvariantCulture));
+        var updated = await _client.GetAsync(entry.Path, token).ConfigureAwait(false);
+        if (Describe(updated) != (entry with { Mode = mode }))
+            throw new IOException($"Could not verify the new permissions. Refresh and check: {entry.Path}");
     }
 
     public async Task<bool> DownloadAsync(RemoteEntry entry, string directory, Func<string, Task<bool>> overwrite,

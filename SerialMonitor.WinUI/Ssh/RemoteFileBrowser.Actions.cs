@@ -108,7 +108,12 @@ internal sealed partial class RemoteFileBrowser
                 return Task.CompletedTask;
             });
             items.Add(new MenuFlyoutSeparator());
-            if (entries.Length == 1) Add(items, "SftpRename", "Rename", () => EditNameAsync(entry));
+            if (entries.Length == 1)
+            {
+                Add(items, "SftpRename", "Rename", () => EditNameAsync(entry));
+                if (entry.File || entry.Directory)
+                    Add(items, "SftpPermissions", "Change permissions", () => EditPermissionsAsync(entry));
+            }
             Add(items, "SftpDelete", "Delete", () => DeleteAsync(entries), "Del");
             items.Add(new MenuFlyoutSeparator());
             // Keep folder actions reachable even when the list has no empty space.

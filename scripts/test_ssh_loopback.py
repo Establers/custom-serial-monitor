@@ -27,6 +27,32 @@ async def main(project, serial_rounds, native_commands, app, explorer):
             (files / 'device.json').write_bytes(b'{}')
 
         class Files(asyncssh.SFTPServer):
+            # A Windows filesystem cannot represent Unix rwx bits. Keep them
+            # for the permission fixtures on this server, including READDIR.
+            modes = {b'/device/startup.sh': 0o644, b'/permissions/special': 0o4644}
+
+            def with_mode(self, path, attrs):
+                if path in self.modes or (os.name == 'nt' and path.startswith(b'/permissions/')):
+                    mode = self.modes.get(path, 0o644)
+                    attrs.permissions = (attrs.permissions & ~0o7777) | mode
+                return attrs
+
+            def lstat(self, path):
+                return self.with_mode(path, asyncssh.SFTPAttrs.from_local(super().lstat(path)))
+
+            def stat(self, path):
+                return self.with_mode(path, asyncssh.SFTPAttrs.from_local(super().stat(path)))
+
+            def setstat(self, path, attrs):
+                if path == b'/permissions/ignored':
+                    return
+                if path in self.modes or (os.name == 'nt' and path.startswith(b'/permissions/')):
+                    if attrs.permissions is None or attrs.size is not None:
+                        raise asyncssh.SFTPFailure('Expected a permission-only change')
+                    self.modes[path] = attrs.permissions & 0o7777
+                    return
+                return super().setstat(path, attrs)
+
             # Model a directory which can only be listed once. Individual
             # file metadata and reads remain available for verification.
             listed = False
@@ -48,6 +74,7 @@ async def main(project, serial_rounds, native_commands, app, explorer):
                         raise asyncssh.SFTPPermissionDenied('Unexpected directory rescan')
                     self.listed = True
                 async for entry in super().scandir(path):
+                    self.with_mode(path.rstrip(b'/') + b'/' + entry.filename, entry.attrs)
                     yield entry
 
             def rename(self, oldpath, newpath):

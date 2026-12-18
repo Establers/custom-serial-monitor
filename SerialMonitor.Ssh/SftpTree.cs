@@ -13,7 +13,11 @@ public sealed partial class SftpService
 {
     private static RemoteEntry Describe(ISftpFile item) =>
         new(item.Name, item.FullName, item.IsDirectory && !item.IsSymbolicLink,
-            item.IsRegularFile && !item.IsSymbolicLink, item.Length) { ModifiedUtc = item.LastWriteTimeUtc };
+            item.IsRegularFile && !item.IsSymbolicLink, item.Length)
+        {
+            ModifiedUtc = item.LastWriteTimeUtc,
+            Mode = ReadMode(item)
+        };
 
     private static void CheckDepth(int depth, CancellationToken token)
     {
