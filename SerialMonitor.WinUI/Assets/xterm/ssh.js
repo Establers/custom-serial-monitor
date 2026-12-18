@@ -52,8 +52,16 @@ function create(id) {
   terminal.loadAddon(fit);
   terminal.open(surface);
   terminal.onResize(({ cols, rows }) => post('resize', { cols, rows }));
+  // Bundled xterm fires onUserInput synchronously just before onData for
+  // keyboard, IME, paste and mouse input. Replies have no such signal.
+  // If the internal hook disappears, keep all input behind the active-tab gate.
+  const core = terminal._core?.coreService;
+  let userInput = false;
+  const origin = core?.onUserInput?.(() => { userInput = true; });
   terminal.onData(data => {
-    if (session === id && id) post(pasting ? 'paste' : 'input', { data });
+    const reply = origin && !userInput;
+    userInput = false;
+    if (session === id && id) post(pasting ? 'paste' : reply ? 'reply' : 'input', { data });
   });
   terminal.attachCustomKeyEventHandler(event => {
     const matches = action => serialMonitorShortcuts.matches(action, event);

@@ -102,6 +102,7 @@ internal sealed class SshTerminal(SerialTabWindow host, Func<UiSettings> prefere
                 case "paste" when Active && _session is not null:
                     paste(_session, data.GetProperty("data").GetString()!);
                     break;
+                case "reply" when _session is not null:
                 case "input" when Active && _session is not null:
                     if (!_session.TrySend(data.GetProperty("data").GetString()!))
                         fail(new IOException(UiText.Get("SshQueueFull", "Input limit reached. Connection stopped.")));

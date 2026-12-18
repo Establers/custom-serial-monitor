@@ -70,6 +70,16 @@ const { chromium } = require('playwright');
     await output(text.subarray(1), 2);
     await page.waitForFunction(() => messages.some(m => m.sequence === 2));
     assert.equal(await snapshot(), '보드 OK');
+    // A reply and a keystroke can contain identical bytes. Classify by origin.
+    await page.evaluate(() => { messages.length = 0; terminal.input('\x1b[0n'); });
+    await output('\x1b[5n\x1b[6n', 10);
+    await page.waitForFunction(() => messages.some(m => m.sequence === 10));
+    const replies = await page.evaluate(() => messages.filter(m => ['input', 'reply'].includes(m.type)));
+    assert.deepEqual(replies.map(m => m.type), ['input', 'reply', 'reply']);
+    assert.deepEqual(replies.map(m => m.session), [1, 1, 1]);
+    assert.equal(replies[0].data, '\x1b[0n');
+    assert.equal(replies[1].data, '\x1b[0n');
+    assert.match(replies[2].data, /^\x1b\[\d+;\d+R$/);
     const clipboardMessages = () => page.evaluate(() =>
       messages.splice(0).filter(m => ['copy', 'paste', 'input', 'pasteTooLarge'].includes(m.type)));
     const paste = text => page.evaluate(value => {
