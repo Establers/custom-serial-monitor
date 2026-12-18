@@ -7,6 +7,35 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class RegexLogRuleTests
 {
+    [Fact]
+    public void SharedRuleEditsReuseTheValidatedPatternButKeepMatchStateLocal()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var text = LogRuleTransfer.Encode(new[] { new LogRule { Keyword = @"device=\d+", UseRegex = true } }, token);
+        var imported = Assert.Single(LogRuleTransfer.Decode(text, token));
+        Assert.True(RuleRegex.TryCreate(imported.Keyword, false, out var validated, out _));
+        var plan = LogRuleTransfer.PrepareImport(Array.Empty<LogRule>(), new[] { imported });
+        foreach (var color in new[] { "Red", "Orange" })
+        {
+            foreach (var tab in Enumerable.Range(0, 4).Select(_ => new SerialTabSettings()))
+            {
+                var rule = Assert.Single(tab.Rules(plan.Added));
+                var highlight = Highlight(rule.Keyword);
+                highlight.ForegroundColor = color;
+                var projection = LogRuleMatcher.Compile(highlight);
+                var detection = LogRuleMatcher.Compile(new EventRule { Keyword = rule.Keyword, UseRegex = true });
+                Assert.Equal(color, projection.Rule.ForegroundColor);
+                Assert.NotSame(projection.Regex, detection.Regex);
+                Assert.Same(validated!.Engine, projection.Regex!.Engine);
+                Assert.Same(validated.Engine, detection.Regex!.Engine);
+            }
+        }
+        Assert.True(RuleRegex.TryCreate(imported.Keyword, true, out var sensitive, out _));
+        Assert.NotSame(validated!.Engine, sensitive!.Engine);
+        Assert.True(validated.IsMatch("DEVICE=42", out _));
+        Assert.False(sensitive.IsMatch("DEVICE=42", out _));
+    }
+
     private static HighlightRule Highlight(string pattern = @"^temp=\d+$") => new()
     { Name = "temperature", Keyword = pattern, UseRegex = true, ForegroundColor = "Red", UseAsViewFilter = true };
 

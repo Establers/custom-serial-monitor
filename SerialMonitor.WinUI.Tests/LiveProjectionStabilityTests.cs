@@ -13,6 +13,9 @@ public sealed class LiveProjectionStabilityTests
         Assert.False(rule!.IsMatch(new string('a', RuleRegex.MaxInputLength), out var error));
         Assert.NotNull(error);
         Assert.Empty(rule.Ranges("c"));
+        Assert.True(RuleRegex.TryCreate("a+b|c?", false, out var reapplied, out _));
+        Assert.True(reapplied!.IsMatch("c", out _));
+        Assert.Empty(rule.Ranges("c"));
         Assert.True(RuleRegex.TryCreate("c?", false, out var normal, out _));
         Assert.True(normal!.IsMatch("abc", out _));
         Assert.Equal(2, Assert.Single(normal.Ranges("abc")).Start);

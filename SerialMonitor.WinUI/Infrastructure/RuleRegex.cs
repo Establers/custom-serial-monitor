@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 
 namespace SerialMonitor.WinUI.Infrastructure;
@@ -8,7 +9,14 @@ internal sealed class RuleRegex
 {
     internal const int MaxPatternLength = 1024;
     internal const int MaxInputLength = 16_384;
-    private readonly Regex _regex;
+    // Rule clones keep the same immutable keyword across tabs and projections.
+    // Weak keys let the engine go with the last copy, even though Regex holds
+    // its pattern. A timeout disables only the wrapper that encountered it.
+    private static readonly ConditionalWeakTable<string, Compilation> Sensitive = new();
+    private static readonly ConditionalWeakTable<string, Compilation> Insensitive = new();
+    private sealed record Compilation(Regex? Engine, string? Error);
+
+    internal Regex Engine { get; }
     private string? _runtimeError;
 
     // EnumerateMatches restarts the engine timeout for each empty result.
@@ -26,7 +34,7 @@ internal sealed class RuleRegex
         return error;
     }
 
-    private RuleRegex(Regex regex) => _regex = regex;
+    private RuleRegex(Regex regex) => Engine = regex;
 
     internal static bool TryCreate(string pattern, bool caseSensitive, out RuleRegex? result, out string? error)
     {
@@ -37,17 +45,26 @@ internal sealed class RuleRegex
             error = $"Regex must contain 1–{MaxPatternLength} characters.";
             return false;
         }
+        var compiled = caseSensitive
+            ? Sensitive.GetValue(pattern, static p => Compile(p, true))
+            : Insensitive.GetValue(pattern, static p => Compile(p, false));
+        error = compiled.Error;
+        if (compiled.Engine is null) return false;
+        result = new(compiled.Engine);
+        return true;
+    }
+
+    private static Compilation Compile(string pattern, bool caseSensitive)
+    {
         try
         {
             var options = RegexOptions.NonBacktracking | RegexOptions.CultureInvariant;
             if (!caseSensitive) options |= RegexOptions.IgnoreCase;
-            result = new(new Regex(pattern, options, TimeSpan.FromMilliseconds(25)));
-            return true;
+            return new(new Regex(pattern, options, TimeSpan.FromMilliseconds(25)), null);
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
         {
-            error = "Invalid or unsupported regex: " + ex.Message;
-            return false;
+            return new(null, "Invalid or unsupported regex: " + ex.Message);
         }
     }
 
@@ -58,7 +75,7 @@ internal sealed class RuleRegex
         try
         {
             long retries = 0;
-            foreach (var match in _regex.EnumerateMatches(text))
+            foreach (var match in Engine.EnumerateMatches(text))
             {
                 if (match.Length > 0) return true;
                 if (RetryExpired(ref retries)) { error = DisableAfterTimeout(); return false; }
@@ -79,7 +96,7 @@ internal sealed class RuleRegex
         try
         {
             long retries = 0;
-            foreach (var match in _regex.EnumerateMatches(text))
+            foreach (var match in Engine.EnumerateMatches(text))
             {
                 if (match.Length > 0) ranges.Add(new(match.Index, match.Length));
                 else if (RetryExpired(ref retries)) { DisableAfterTimeout(); ranges.Clear(); break; }

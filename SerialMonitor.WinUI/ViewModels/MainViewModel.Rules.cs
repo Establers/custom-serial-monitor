@@ -8,17 +8,33 @@ public sealed partial class MainViewModel
 {
     internal void ReportRuleTransferError(Exception error) => RecordRuleEditError(error.Message);
 
-    internal bool ImportLogRules(IReadOnlyList<LogRule> rules)
+    internal async Task<bool> ImportLogRulesAsync(IReadOnlyList<LogRule> rules, CancellationToken token = default)
     {
-        // Validate and normalize the entire batch before mutating the active rules.
-        var normalized = new List<LogRule>();
-        foreach (var rule in rules)
+        // Only use a private snapshot on the worker. The dialog normally warmed
+        // the regex cache during decoding, but a cold batch must also be safe.
+        var snapshot = rules.Select(rule => rule.Clone()).ToArray();
+        var validationError = await Task.Run(() =>
         {
-            if (!TryNormalizeLogRule(rule, out var item, out var error))
+            foreach (var rule in snapshot)
             {
-                RecordRuleEditError(error);
-                return false;
+                token.ThrowIfCancellationRequested();
+                if (!LogRuleValidation.TryValidatePattern(rule, out var error)) return error;
             }
+            return null;
+        }, token);
+        token.ThrowIfCancellationRequested();
+        if (IsShuttingDown) return false;
+        if (validationError is not null)
+        {
+            RecordRuleEditError(validationError);
+            return false;
+        }
+
+        // Merge against the current library in case another tab changed it.
+        var normalized = new List<LogRule>(snapshot.Length);
+        foreach (var rule in snapshot)
+        {
+            TryNormalizeLogRule(rule, out var item, out _, validatePattern: false);
             normalized.Add(item);
         }
         var plan = LogRuleTransfer.PrepareImport(LogRules, normalized);

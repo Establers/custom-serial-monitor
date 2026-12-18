@@ -27,7 +27,7 @@ public sealed partial class MainWindow
         {
             var dialog = new LogRuleTransferDialog { XamlRoot = Root.XamlRoot };
             if (await dialog.ShowAsync() == ContentDialogResult.Primary && dialog.ImportedRules is { } rules)
-                _viewModel.ImportLogRules(rules);
+                await _viewModel.ImportLogRulesAsync(rules);
         }
         catch (Exception ex)
         {
