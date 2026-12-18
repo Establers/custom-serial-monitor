@@ -118,8 +118,10 @@ public static partial class StartupHook
         var files = Field(browser, "_list");
         var parent = Field(browser, "_parent");
         var hint = Field(browser, "_dragHint");
-        Check(Get(hint, "Visibility").ToString() == "Collapsed" && (double)Get(Get(hint, "Parent"), "ActualHeight") == 0,
-            "No item count or reserved footer space while browsing");
+        bool NoFileCount() => Get(hint, "Visibility").ToString() == "Collapsed" &&
+            (double)Get(Get(hint, "Parent"), "ActualHeight") == 0;
+        Check(NoFileCount(), "No item count or reserved footer space while browsing");
+        var listHeight = (double)Get(files, "ActualHeight");
         var addressBar = Field(browser, "_path");
         var arrow = (Point)Call(Call(parent, "TransformToVisual", addressBar)!, "TransformPoint", new Point())!;
         Check((bool)Get(parent, "IsEnabled") && arrow.X < 0 && Math.Abs(arrow.Y) <= 1 &&
@@ -151,23 +153,18 @@ public static partial class StartupHook
         }
         Check(!Tree(source).Any(node => node.GetType().GetProperty("Name")?.GetValue(node) as string == "Indicator"),
             "No stripe beside a selected file");
-        var preview = Call(browser, "DragPreview", source, 4);
-        Check(preview is not null && (string)Get(hint, "Text") is { } count && count.Contains('4') &&
-            (double)Get(hint, "ActualWidth") < (double)Get(source, "ActualWidth") / 2,
-            "Multiple files share a compact selection count preview");
-        Select(9, 1);
-        await Until(() => Call(browser, "DragPreview", source, 5) is { } refreshed && refreshed != preview,
-            "Changing the selection updates the drag preview");
-        Call(files, "DeselectRange", Activator.CreateInstance(Xaml("Data.ItemIndexRange"), 9, 1u)!);
+        Check(NoFileCount() && (double)Get(files, "ActualHeight") == listHeight,
+            "Multi-selection keeps the full list height without a selection count");
+        Check(Call(browser, "DragPreview", source, 4) is null, "Batch drag has no selection count preview");
         Set(panel, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Light"));
         await CaptureElementAsync(panel, "sftp-selection-light.png");
         Set(files, "SelectedIndex", -1);
         await CaptureElementAsync(panel, "sftp-light.png");
-        Check(Field(browser, "_selectionPreview") is null, "Clearing selection discards pending drag previews");
+        Check(NoFileCount(), "Clearing selection keeps the footer collapsed");
         Set(panel, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Default"));
         Set(panel, "Height", double.NaN);
         Call(files, "SelectAll");
-        Check(Get(hint, "Visibility").ToString() == "Visible", "Multiple selection still has feedback");
+        Check(NoFileCount(), "Select all keeps the footer collapsed");
         var selection = (Array)Call(browser, "Selection")!;
         Check(selection.Length == 10 && selection.Cast<object>().All(item => (string)Get(item, "Name") != ".."),
             "Select all excludes parent navigation");

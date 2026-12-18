@@ -96,7 +96,7 @@ internal sealed partial class RemoteFileBrowser
             e.Handled = true;
             _ = Navigate(_path.Text);
         };
-        _list.SelectionChanged += SelectionChanged;
+        _list.SelectionChanged += (_, _) => UpdateButtons();
         _list.DoubleTapped += (_, e) =>
         {
             if (!Busy && EntryAt(e.OriginalSource) is { Directory: true } directory) _ = Navigate(directory.Path);
@@ -148,9 +148,7 @@ internal sealed partial class RemoteFileBrowser
             ? Visibility.Visible : Visibility.Collapsed;
         if (_empty.Visibility == Visibility.Visible)
             _empty.Text = stale ? UiText.Get("SftpRefreshNeeded", "Refresh to reload files.") : UiText.Get("SftpEmpty", "Empty directory");
-        if (_drag is null && _list.SelectedItems.Count > 1)
-            _dragHint.Text = UiText.Format("SftpSelection", "{0} selected", _list.SelectedItems.Count);
-        _dragHint.Visibility = !Busy && ShowingCurrentPath && (_drag is not null || _list.SelectedItems.Count > 1)
+        _dragHint.Visibility = !Busy && ShowingCurrentPath && _drag is not null
             ? Visibility.Visible : Visibility.Collapsed;
         _cancel.Content = Busy ? UiText.Get("DialogCancel", "Cancel") : "×";
         _progress.Visibility = _speed.Visibility = Transferring ? Visibility.Visible : Visibility.Collapsed;

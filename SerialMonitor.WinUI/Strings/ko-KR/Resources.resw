@@ -2359,7 +2359,6 @@
   <data name="SshRetryTimeout" xml:space="preserve"><value>재연결 시간이 초과됐습니다.</value></data>
   <data name="SftpNewFolder" xml:space="preserve"><value>새 폴더</value></data>
   <data name="SftpUploadFolder" xml:space="preserve"><value>폴더 업로드</value></data>
-  <data name="SftpSelection" xml:space="preserve"><value>{0}개 선택</value></data>
   <data name="SftpCopyItems" xml:space="preserve"><value>복사</value></data>
   <data name="SftpCut" xml:space="preserve"><value>잘라내기</value></data>
   <data name="SftpPaste" xml:space="preserve"><value>여기에 붙여넣기</value></data>

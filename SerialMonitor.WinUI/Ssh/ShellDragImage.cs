@@ -6,7 +6,7 @@ using Windows.Storage.Streams;
 
 namespace SerialMonitor.WinUI;
 
-// Capture the selected row or batch count at the current DPI. The shell moves
+// Capture the selected row at the current DPI. The shell moves
 // this image across windows without keeping a XAML popup or a file handle.
 internal sealed class ShellDragImage(int width, int height, byte[] pixels)
 {

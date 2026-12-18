@@ -2360,7 +2360,6 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshRetryTimeout" xml:space="preserve"><value>Reconnection timed out.</value></data>
   <data name="SftpNewFolder" xml:space="preserve"><value>New folder</value></data>
   <data name="SftpUploadFolder" xml:space="preserve"><value>Upload folder</value></data>
-  <data name="SftpSelection" xml:space="preserve"><value>{0} selected</value></data>
   <data name="SftpCopyItems" xml:space="preserve"><value>Copy</value></data>
   <data name="SftpCut" xml:space="preserve"><value>Cut</value></data>
   <data name="SftpPaste" xml:space="preserve"><value>Paste here</value></data>
