@@ -31,6 +31,7 @@ internal readonly record struct PaneBounds(double X, double Y, double Width, dou
 internal sealed class TabWorkspace<T> where T : class
 {
     internal const int Limit = 4;
+    // The drag target straddles the shared edge and consumes no layout space.
     internal const double Divider = 6;
 
     internal abstract class Node
@@ -63,7 +64,7 @@ internal sealed class TabWorkspace<T> where T : class
         public Node Second { get; internal set; } = second;
         public bool Stacked { get; } = stacked;
         public double Fraction { get; private set; } = .5;
-        public double Available => Math.Max(0, (Stacked ? Bounds.Height : Bounds.Width) - Divider);
+        public double Available => Math.Max(0, Stacked ? Bounds.Height : Bounds.Width);
         // Window resizing can temporarily constrain a saved ratio. Start each user
         // adjustment from the actual divider, retaining the preference until then.
         public double VisibleFraction => Available > 0
@@ -79,7 +80,7 @@ internal sealed class TabWorkspace<T> where T : class
             {
                 var (w, h) = First.Minimum;
                 var (w2, h2) = Second.Minimum;
-                return Stacked ? (Math.Max(w, w2), h + h2 + Divider) : (w + w2 + Divider, Math.Max(h, h2));
+                return Stacked ? (Math.Max(w, w2), h + h2) : (w + w2, Math.Max(h, h2));
             }
         }
 
@@ -107,14 +108,14 @@ internal sealed class TabWorkspace<T> where T : class
             if (Stacked)
             {
                 First.Arrange(b with { Height = size });
-                Handle = b with { Y = b.Y + size, Height = Divider };
-                Second.Arrange(b with { Y = Handle.Y + Divider, Height = available - size });
+                Handle = b with { Y = b.Y + size - Divider / 2, Height = Divider };
+                Second.Arrange(b with { Y = b.Y + size, Height = available - size });
             }
             else
             {
                 First.Arrange(b with { Width = size });
-                Handle = b with { X = b.X + size, Width = Divider };
-                Second.Arrange(b with { X = Handle.X + Divider, Width = available - size });
+                Handle = b with { X = b.X + size - Divider / 2, Width = Divider };
+                Second.Arrange(b with { X = b.X + size, Width = available - size });
             }
         }
     }

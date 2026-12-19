@@ -133,10 +133,10 @@ public sealed class TabWorkspaceTests
         Assert.True(Move(1, 0, stacked ? TabDrop.Bottom : TabDrop.Right));
         var split = Assert.Single(_workspace.Dividers);
         var size = new PaneBounds(0, 0, 1200, 800);
-        double Position() => stacked ? split.Handle.Y : split.Handle.X;
+        double Position() => stacked ? split.Handle.Y + split.Handle.Height / 2 : split.Handle.X + split.Handle.Width / 2;
         var limit = stacked ? 184 : 286;
         var sign = atEnd ? -1 : 1;
-        var edge = atEnd ? (stacked ? size.Height : size.Width) - TabWorkspace<Tab>.Divider - limit : limit;
+        var edge = atEnd ? (stacked ? size.Height : size.Width) - limit : limit;
         split.Resize(atEnd ? .95 : .05); // previously persisted or clamped by a narrower window
         _workspace.Arrange(size);
         Assert.Equal(edge, Position());
@@ -182,6 +182,13 @@ public sealed class TabWorkspaceTests
         Four();
         foreach (var split in _workspace.Dividers) split.Resize(1.4);
         _workspace.Arrange(new(0, 0, width, height));
+        foreach (var split in _workspace.Dividers)
+        {
+            var first = split.First.Bounds;
+            var second = split.Second.Bounds;
+            if (split.Stacked) Assert.Equal(first.Y + first.Height, second.Y);
+            else Assert.Equal(first.X + first.Width, second.X);
+        }
         foreach (var p in _workspace.Panes)
         {
             var b = p.Bounds;

@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -20,6 +21,7 @@ internal sealed partial class SerialTabWindow
     private sealed record DropTarget(IConnectionTab Tab, TabDrop Side, int Index, PaneBounds Bounds);
     private readonly Grid _preview = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly TextBlock _previewLabel = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly SolidColorBrush _verticalDividerBrush = new(Microsoft.UI.Colors.Gray) { Opacity = .6 };
     private Gesture? _gesture;
     private long _lastClick;
     private FrameworkElement? _clickedItem;
@@ -104,13 +106,23 @@ internal sealed partial class SerialTabWindow
             {
                 var grip = new ResizeHandleControl();
                 ConfigureGrip(grip);
-                Canvas.SetZIndex(grip, 2);
+                // Parent splits come first and own the crossing between handles.
+                Canvas.SetZIndex(grip, Workspace.Limit + 1 - i);
                 _pages.Children.Add(grip);
                 _dividers.Add(grip);
             }
             _dividers[i].Tag = splits[i];
-            _dividers[i].SetHorizontal(!splits[i].Stacked);
+            SetGripDirection(_dividers[i], splits[i].Stacked);
         }
+    }
+
+    private void SetGripDirection(ResizeHandleControl grip, bool stacked)
+    {
+        grip.SetHorizontal(!stacked);
+        const double inset = (Workspace.Divider - 2) / 2;
+        var target = (Border)grip.Content;
+        target.Padding = stacked ? new Thickness(0, inset, 0, inset) : new Thickness(inset, 0, inset, 0);
+        ((Border)target.Child).Background = stacked ? null : _verticalDividerBrush;
     }
 
     private void ConfigureGrip(ResizeHandleControl grip)
@@ -119,12 +131,18 @@ internal sealed partial class SerialTabWindow
         grip.IsTabStop = true;
         grip.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         grip.VerticalContentAlignment = VerticalAlignment.Stretch;
-        var surface = new Border { Background = AccentBrush(), Opacity = .13 };
-        grip.Content = surface;
-        Label(grip, tools ? UiText.Get("GroupToolGrip", "Drag to resize tools or double-click to toggle") :
+        var highlight = new Border { Background = AccentBrush(), Opacity = 0 };
+        // ContentControl's default template only hit-tests the presenter, not its padding.
+        grip.Content = new Border
+        {
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            Child = new Border { Child = highlight }
+        };
+        if (tools) SetGripDirection(grip, stacked: true);
+        AutomationProperties.SetName(grip, tools ? UiText.Get("GroupToolGrip", "Drag to resize tools or double-click to toggle") :
             UiText.Get("GroupGrip", "Resize groups with the mouse or arrow keys"));
-        grip.PointerEntered += (_, _) => surface.Opacity = .8;
-        grip.PointerExited += (_, _) => surface.Opacity = .13;
+        grip.PointerEntered += (_, _) => highlight.Opacity = .8;
+        grip.PointerExited += (_, _) => highlight.Opacity = 0;
         grip.PointerPressed += (_, e) =>
         {
             if (Blocked || _gesture is not null) return;

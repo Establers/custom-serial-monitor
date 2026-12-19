@@ -30,14 +30,16 @@ internal sealed partial class SerialTabWindow
     {
         _layout.RowDefinitions.Add(new RowDefinition());
         _layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        _layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _layout.Children.Add(_pages);
         InitializeGestures();
         Grid.SetRow(_toolsHandle, 1);
-        Grid.SetRow(_tools, 2);
+        Grid.SetRow(_tools, 1);
         _tools.RowDefinitions.Add(new RowDefinition());
         _tools.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _toolsHandle.Height = Workspace.Divider;
+        _toolsHandle.VerticalAlignment = VerticalAlignment.Top;
+        _toolsHandle.Margin = new Thickness(0, -Workspace.Divider / 2, 0, 0);
+        Canvas.SetZIndex(_toolsHandle, 2);
         ConfigureGrip(_toolsHandle);
         _toolsHandle.Visibility = _tools.Visibility = Visibility.Collapsed;
         _layout.Children.Add(_toolsHandle);
@@ -56,7 +58,6 @@ internal sealed partial class SerialTabWindow
         var row = (Grid)((DataTemplate)Application.Current.Resources["ConnectionTabRowTemplate"]).LoadContent();
         var strip = _bars.Count == 0 ? _strip : new TabView();
         strip.TabWidthMode = TabViewWidthMode.Equal;
-        strip.Padding = new Thickness(0, 2, 0, 0);
         strip.CanReorderTabs = strip.CanDragTabs = strip.AllowDrop = false;
         row.Children.Add(strip);
         Button AddButton(string name, string icon, Button? existing = null)
@@ -201,6 +202,7 @@ internal sealed partial class SerialTabWindow
                 items.Insert(i, item);
             }
             bar.Strip.SelectedItem = _items[pane.Selected];
+            bar.Strip.Padding = SplitMode ? default : new Thickness(0, 2, 0, 0);
             var visible = !_workspace.Zoomed || pane.Selected == _active;
             bar.Row.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             bar.Accent.Visibility = SplitMode && _active == pane.Selected ? Visibility.Visible : Visibility.Collapsed;

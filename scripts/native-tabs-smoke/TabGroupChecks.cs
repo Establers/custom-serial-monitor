@@ -28,6 +28,14 @@ public static partial class StartupHook
             Windows.Foundation.Point Origin(object element) => (Windows.Foundation.Point)Call(
                 Call(element, "TransformToVisual", row)!, "TransformPoint", new Windows.Foundation.Point())!;
             var start = Origin(canvas);
+            if ((bool)Field(page, "_splitMode"))
+            {
+                var commands = Field(page, "CommandsPanel");
+                Check(Math.Abs(Origin(commands).X) < 1 &&
+                    Math.Abs((double)Get(commands, "ActualWidth") - (double)Get(row, "ActualWidth")) < 1 &&
+                    Math.Abs(Origin(commands).Y + (double)Get(commands, "ActualHeight") - (double)Get(page, "ActualHeight")) < 1,
+                    "Split TX reaches the pane edges");
+            }
             Check(Math.Abs(start.X) < 1 && Math.Abs(start.Y) < 1 &&
                 Math.Abs((double)Get(canvas, "ActualWidth") - (double)Get(row, "ActualWidth")) < 1 &&
                 Origin(Field(page, "MainToolbar")).Y >= (double)Get(row, "ActualHeight"),
@@ -96,6 +104,25 @@ public static partial class StartupHook
         await Task.Delay(1600);
         Check(Field(host, "_active") == window, "Focused tab stays selected while split settles");
         CheckTabBackgrounds(host);
+        void CheckGrip(object divider, bool stacked)
+        {
+            var thickness = stacked ? "ActualHeight" : "ActualWidth";
+            var target = Get(divider, "Content");
+            var line = Get(target, "Child");
+            Check(Math.Abs((double)Get(target, thickness) - 6) < 1 &&
+                Math.Abs((double)Get(line, thickness) - 2) < 1,
+                "Thin workspace divider retains its drag target");
+            Check((Get(line, "Background") is null) == stacked, "Only vertical dividers have a permanent line");
+            Check(Xaml("Controls.ToolTipService").GetMethod("GetToolTip")!.Invoke(null, [divider]) is null &&
+                Xaml("Automation.AutomationProperties").GetMethod("GetName")!.Invoke(null, [divider]) is string { Length: > 0 },
+                "Workspace divider has an accessible name without a tooltip");
+        }
+        foreach (var divider in (IList)Field(host, "_dividers"))
+            CheckGrip(divider, (bool)Get(Get(divider, "Tag"), "Stacked"));
+        CheckGrip(Field(host, "_toolsHandle"), stacked: true);
+        Check(Math.Abs((double)Get(Field(host, "_pages"), "ActualHeight") +
+            (double)Get(Field(host, "_tools"), "ActualHeight") - (double)Get(Field(host, "_layout"), "ActualHeight")) < 1,
+            "Shared tools sit flush against the groups");
         for (var i = 0; i < pages.Count; i++)
         {
             Check((bool)Get(Model(i), "IsConnected") && ReferenceEquals(web[i], Get(Field(pages[i], "XtermLogWebView"), "CoreWebView2")),
