@@ -19,6 +19,14 @@ public static partial class StartupHook
         var text = "SMRULES:1:" + Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(rules, rules.GetType())));
         foreach (var theme in new[] { "Dark", "Light" })
         {
+            var draft = New("SerialMonitor.WinUI.Models.LogRule");
+            S(draft, "Name", "온도 경고"); S(draft, "Keyword", "OVERHEAT");
+            S(draft, "UseForEvent", false); S(draft, "UseForHighlight", true); S(draft, "UseAsViewFilter", false);
+            S(draft, "ForegroundColor", "Green"); S(draft, "Priority", 10); S(draft, "MatchDirection", "RxOnly");
+            var add = New("SerialMonitor.WinUI.Views.LogRuleDialog", draft, new[] { "Default", "Green" }, sequences);
+            S(add, "Title", "룰 추가"); S(add, "RequestedTheme", theme);
+            await RuleDialog(add, "rules-add-" + theme + suffix, () => Task.CompletedTask);
+
             var editor = New("SerialMonitor.WinUI.Views.LogRuleDialog", rule,
                 new[] { "Default", "Red", "Orange", "Blue" }, sequences);
             S(editor, "Title", "Edit log rule"); S(editor, "RequestedTheme", theme);
@@ -82,6 +90,19 @@ public static partial class StartupHook
                     Issue("import did not preserve regex settings");
             });
         }
+        if (suffix == "-800x600")
+        {
+            var narrow = New("SerialMonitor.WinUI.Views.LogRuleDialog", rule, new[] { "Orange" }, sequences);
+            S(narrow, "Title", "룰 편집");
+            await RuleDialog(narrow, "rules-editor-narrow", async () =>
+            {
+                var scale = N(P(Root, "XamlRoot")!, "RasterizationScale");
+                Call(P(Host, "AppWindow")!, "Resize", new Windows.Graphics.SizeInt32((int)Math.Round(350 * scale), 600));
+                await Settle(Root);
+                var surface = Tree(narrow).First(e => P(e, "Name")?.ToString() == "BackgroundElement");
+                if (N(surface, "ActualWidth") > N(Root, "ActualWidth") + 1) Issue("rule dialog exceeds narrow host");
+            });
+        }
     }
 
     private static async Task WaitForRuleValidation(object dialog)
@@ -94,18 +115,49 @@ public static partial class StartupHook
     private static async Task RuleDialog(object dialog, string name, Func<Task> exercise)
     {
         Case = name; var before = Issues.Count;
-        S(dialog, "XamlRoot", P(Root, "XamlRoot")); Call(dialog, "ShowAsync");
+        S(dialog, "XamlRoot", P(Root, "XamlRoot"));
+        var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var openedEvent = dialog.GetType().GetEvent("Opened")!;
+        Action<object, object> onOpened = (_, _) => opened.TrySetResult();
+        var handler = Delegate.CreateDelegate(openedEvent.EventHandlerType!, onOpened.Target, onOpened.Method);
+        openedEvent.AddEventHandler(dialog, handler);
         try
         {
-            await Settle(dialog); await exercise();
+            Call(dialog, "ShowAsync");
+            await opened.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Settle(dialog);
+            await exercise();
             CheckTextAndButtons(dialog);
-            var scrolls = await CheckScrolls(dialog);
+            var formGrids = CheckFormGrids(dialog);
+            if (dialog.GetType().Name == "LogRuleDialog")
+            {
+                var viewport = Field(dialog, "EditorScroll");
+                var inputs = Tree(dialog).Where(e => e.GetType().Name is "TextBox" or "ComboBox" or "CheckBox" && Visible(e)).ToArray();
+                if (inputs.Length != 18 || formGrids.Count == 0) Issue("expected all nine rule fields and nine checkboxes");
+                foreach (var input in inputs)
+                {
+                    var bounds = (Rect)Call(Call(input, "TransformToVisual", viewport)!, "TransformBounds",
+                        new Rect(0, 0, N(input, "ActualWidth"), N(input, "ActualHeight")))!;
+                    if (bounds.Left < -1 || bounds.Right > N(viewport, "ViewportWidth") + 1)
+                        Issue($"rule control outside the editor: {P(input, "Name")}");
+                }
+            }
             var dialogFooter = await CheckDialogFooter(dialog);
+            var scrolls = await CheckScrolls(dialog);
             await CaptureDialog(dialog, name);
             var surface = Tree(dialog).First(e => P(e, "Name")?.ToString() == "BackgroundElement");
-            Results.Add(new { name, width = N(surface, "ActualWidth"), height = N(surface, "ActualHeight"), dialogFooter, scrolls, issues = Issues.Count - before });
+            var close = Tree(dialog).First(e => P(e, "Name")?.ToString() == "CloseButton");
+            var right = (Point)Call(Call(close, "TransformToVisual", surface)!, "TransformPoint", new Point(N(close, "ActualWidth"), 0))!;
+            if (Math.Abs(N(surface, "ActualWidth") - right.X - 13) > 1)
+                Issue($"rule footer right edge is at {right.X}, expected {N(surface, "ActualWidth") - 13}");
+            Results.Add(new { name, width = N(surface, "ActualWidth"), height = N(surface, "ActualHeight"), dialogFooter, formGrids, scrolls, issues = Issues.Count - before });
             Save();
         }
-        finally { Call(dialog, "Hide"); await Task.Delay(100); }
+        finally
+        {
+            openedEvent.RemoveEventHandler(dialog, handler);
+            Call(dialog, "Hide");
+            await Task.Delay(100);
+        }
     }
 }

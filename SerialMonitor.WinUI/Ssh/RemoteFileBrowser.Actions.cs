@@ -179,7 +179,8 @@ internal sealed partial class RemoteFileBrowser
         var folder = _folder!;
         var input = Input("RemoteName", entry?.Name ?? "");
         var label = entry is null ? UiText.Get("SftpNewFolder", "New folder") : UiText.Get("SftpRename", "Rename");
-        var dialog = Dialog(_tab, label, input, UiText.Get("SerialTabApply", "Apply"));
+        var field = CompactForm.Row(UiText.Get("DialogName", "Name"), input, shortLabel: true);
+        var dialog = Dialog(_tab, label, field, UiText.Get("SerialTabApply", "Apply"));
         dialog.DefaultButton = ContentDialogButton.Primary;
         void Validate() => dialog.IsPrimaryButtonEnabled = input.Text != entry?.Name &&
             !string.IsNullOrWhiteSpace(input.Text) && input.Text is not ("." or "..") &&

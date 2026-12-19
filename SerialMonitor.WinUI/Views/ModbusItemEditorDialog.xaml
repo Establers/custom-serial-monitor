@@ -2,33 +2,14 @@
     x:Class="SerialMonitor.WinUI.Views.ModbusItemEditorDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:infra="using:SerialMonitor.WinUI.Infrastructure"
     Style="{StaticResource CompactContentDialogStyle}" FontSize="12"
     Title="{Binding Title}" PrimaryButtonText="{Binding ApplyLabel}" CloseButtonText="{Binding CancelLabel}"
     DefaultButton="Primary" PrimaryButtonClick="Apply_Click"
     TitleTemplate="{StaticResource ModbusDialogTitleTemplate}">
     <ContentDialog.Resources>
         <x:Double x:Key="ComboBoxMinHeight">24</x:Double>
-        <Thickness x:Key="ComboBoxTopHeaderMargin">0,0,0,4</Thickness>
-        <Thickness x:Key="TextBoxTopHeaderMargin">0,0,0,4</Thickness>
         <x:Double x:Key="ContentDialogMaxWidth">460</x:Double>
-        <DataTemplate x:Key="FieldHeader">
-            <TextBlock Text="{Binding}" Style="{StaticResource ModbusFieldLabelStyle}" FontFamily="{ThemeResource ContentControlThemeFontFamily}" />
-        </DataTemplate>
-        <Style x:Key="ItemInput" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
-            <Setter Property="infra:TextBoxContentAlignment.IsEnabled" Value="True" />
-            <Setter Property="MinWidth" Value="0" />
-            <Setter Property="MinHeight" Value="24" />
-            <Setter Property="Padding" Value="5,2" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
-        <Style TargetType="TextBox" BasedOn="{StaticResource ItemInput}" />
-        <Style x:Key="ItemNumberInput" TargetType="TextBox" BasedOn="{StaticResource ItemInput}">
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="VerticalAlignment" Value="Top" />
-            <Setter Property="FontFamily" Value="Consolas" />
-        </Style>
+        <Style TargetType="TextBox" BasedOn="{StaticResource CompactFormTextBoxStyle}" />
         <Style TargetType="ComboBox" BasedOn="{StaticResource ModbusComboBoxStyle}" />
         <Style x:Key="ItemAction" TargetType="Button" BasedOn="{StaticResource ModbusActionButtonStyle}">
             <Setter Property="MinWidth" Value="0" />
@@ -65,31 +46,33 @@
                     <Button Grid.Column="1" Content="{Binding RemoveLabel}" Click="Remove_Click" Style="{StaticResource ItemAction}" />
                     <Button Grid.Column="3" Content="{Binding ClearLabel}" Click="Clear_Click" Style="{StaticResource ItemAction}" />
                 </Grid>
-                <Grid ColumnDefinitions="128,*" Style="{StaticResource ModbusFormGridStyle}" RowDefinitions="Auto,Auto">
-                    <TextBlock Text="{Binding AddressLabel}" Style="{StaticResource ModbusFieldLabelStyle}" />
-                    <TextBlock Text="{Binding NameLabel}" Grid.Column="1" Style="{StaticResource ModbusFieldLabelStyle}" />
-                    <TextBox Text="{Binding AddressText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ItemNumberInput}" Grid.Row="1" VerticalAlignment="Top" AutomationProperties.Name="{Binding AddressLabel}" />
-                    <TextBox Grid.Column="1" Text="{Binding NameText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Grid.Row="1" VerticalAlignment="Top" AutomationProperties.Name="{Binding NameLabel}" />
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                    <TextBlock Text="{Binding AddressLabel}" Style="{StaticResource CompactFormLabelStyle}" />
+                    <TextBox Grid.Column="1" Text="{Binding AddressText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CompactNumberInputStyle}" AutomationProperties.Name="{Binding AddressLabel}" />
+                    <TextBlock Grid.Row="1" Text="{Binding NameLabel}" Style="{StaticResource CompactFormLabelStyle}" />
+                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding NameText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding NameLabel}" />
                 </Grid>
-                <Grid ColumnDefinitions="128,*" Style="{StaticResource ModbusFormGridStyle}" RowDefinitions="Auto,Auto">
-                    <TextBlock Text="{Binding FormatLabel}" Style="{StaticResource ModbusFieldLabelStyle}" />
-                    <TextBlock Text="{Binding AccessLabel}" Grid.Column="1" Style="{StaticResource ModbusFieldLabelStyle}" />
-                    <ComboBox ItemsSource="{Binding Formats}" SelectedIndex="{Binding FormatIndex, Mode=TwoWay}" IsEnabled="{Binding IsRegister}" Grid.Row="1" VerticalAlignment="Top" AutomationProperties.Name="{Binding FormatLabel}" ToolTipService.ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}" />
-                    <ComboBox Grid.Column="1" ItemsSource="{Binding AccessOptions}" SelectedIndex="{Binding AccessIndex, Mode=TwoWay}" IsEnabled="{Binding CanChooseAccess}" Grid.Row="1" VerticalAlignment="Top" AutomationProperties.Name="{Binding AccessLabel}" ToolTipService.ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}" />
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                    <TextBlock Text="{Binding FormatLabel}" Style="{StaticResource CompactFormLabelStyle}" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding Formats}" SelectedIndex="{Binding FormatIndex, Mode=TwoWay}" IsEnabled="{Binding IsRegister}" AutomationProperties.Name="{Binding FormatLabel}" ToolTipService.ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}" />
+                    <TextBlock Grid.Row="1" Text="{Binding AccessLabel}" Style="{StaticResource CompactFormLabelStyle}" />
+                    <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding AccessOptions}" SelectedIndex="{Binding AccessIndex, Mode=TwoWay}" IsEnabled="{Binding CanChooseAccess}" AutomationProperties.Name="{Binding AccessLabel}" ToolTipService.ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}" />
                 </Grid>
-                <Grid ColumnDefinitions="128,*" Style="{StaticResource ModbusFormGridStyle}" RowDefinitions="Auto,Auto">
-                    <TextBlock Text="{Binding ScaleLabel}" Style="{StaticResource ModbusFieldLabelStyle}" />
-                    <TextBlock Text="{Binding UnitLabel}" Grid.Column="1" Style="{StaticResource ModbusFieldLabelStyle}" />
-                    <TextBox Text="{Binding ScaleText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsRegister}" Style="{StaticResource ItemNumberInput}" Grid.Row="1" VerticalAlignment="Top" AutomationProperties.Name="{Binding ScaleLabel}" />
-                    <TextBox Grid.Column="1" Text="{Binding UnitText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Grid.Row="1" VerticalAlignment="Top" AutomationProperties.Name="{Binding UnitLabel}" />
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                    <TextBlock Text="{Binding ScaleLabel}" Style="{StaticResource CompactFormLabelStyle}" />
+                    <TextBox Grid.Column="1" Text="{Binding ScaleText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsRegister}" Style="{StaticResource CompactNumberInputStyle}" AutomationProperties.Name="{Binding ScaleLabel}" />
+                    <TextBlock Grid.Row="1" Text="{Binding UnitLabel}" Style="{StaticResource CompactFormLabelStyle}" />
+                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding UnitText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding UnitLabel}" />
                 </Grid>
-                <Grid ColumnDefinitions="128,*" ColumnSpacing="8">
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                     <CheckBox Content="{Binding SwapBytesLabel}" IsChecked="{Binding SwapBytes, Mode=TwoWay}" IsEnabled="{Binding IsRegister}" Style="{StaticResource CompactCheckBoxStyle}" />
                     <CheckBox Grid.Column="1" Content="{Binding SwapWordsLabel}" IsChecked="{Binding SwapWords, Mode=TwoWay}" IsEnabled="{Binding CanSwapWords}" Style="{StaticResource CompactCheckBoxStyle}" />
                 </Grid>
-                <TextBox x:Name="ValueNamesInput" HeaderTemplate="{StaticResource FieldHeader}" Header="{Binding ValueNamesLabel}" Text="{Binding ValueNamesText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                         AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="104" FontFamily="Consolas"
-                         VerticalContentAlignment="Top" Padding="8,4,24,4" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                <Grid ColumnDefinitions="Auto,*" Style="{StaticResource CompactFormGridStyle}">
+                    <TextBlock Text="{Binding ValueNamesLabel}" Style="{StaticResource CompactFormLabelStyle}" />
+                    <TextBox Grid.Column="1" x:Name="ValueNamesInput" Text="{Binding ValueNamesText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             AcceptsReturn="True" Style="{StaticResource ModbusValueNamesInputStyle}" AutomationProperties.Name="{Binding ValueNamesLabel}" />
+                </Grid>
                 <TextBlock Text="{Binding ValueNamesHelp}" TextWrapping="Wrap" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <Button Content="{Binding SaveItemLabel}" Click="SaveItem_Click" Style="{StaticResource ItemAction}" HorizontalAlignment="Right" />
                 <TextBlock Text="{Binding DraftHelp}" Visibility="{Binding DraftHelp, Converter={StaticResource NonEmptyTextVisibility}}" TextWrapping="Wrap" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

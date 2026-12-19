@@ -17,12 +17,12 @@
     <ScrollViewer Style="{StaticResource ModbusProductDialogScrollStyle}">
         <StackPanel Style="{StaticResource ModbusProductDialogBodyStyle}">
             <TextBlock x:Uid="ModbusMonitorDefinitionsHelp" Style="{StaticResource ModbusHintStyle}" />
-            <Grid ColumnDefinitions="128,*" RowDefinitions="Auto,Auto" Style="{StaticResource ModbusFormGridStyle}">
-                <TextBlock x:Name="UnitLabel" x:Uid="ModbusMonitorDefinitionsUnit" Style="{StaticResource ModbusFieldLabelStyle}" />
-                <TextBlock x:Name="ProductLabel" x:Uid="ModbusMonitorDefinitionsProduct" Grid.Column="1" Style="{StaticResource ModbusFieldLabelStyle}" />
-                <TextBox x:Name="UnitIdBox" Grid.Row="1" Style="{StaticResource CompactTextBoxStyle}"
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                <TextBlock x:Name="UnitLabel" x:Uid="ModbusMonitorDefinitionsUnit" Style="{StaticResource CompactFormLabelStyle}" />
+                <TextBox Grid.Column="1" x:Name="UnitIdBox" Style="{StaticResource CompactFormTextBoxStyle}"
                          AutomationProperties.Name="{Binding Text, ElementName=UnitLabel}" PlaceholderText="1–247" MaxLength="3" TextChanged="UnitId_Changed" />
-                <ComboBox x:Name="ProductPicker" Grid.Row="1" Grid.Column="1" Style="{StaticResource ModbusComboBoxStyle}"
+                <TextBlock Grid.Row="1" x:Name="ProductLabel" x:Uid="ModbusMonitorDefinitionsProduct" Style="{StaticResource CompactFormLabelStyle}" />
+                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="ProductPicker" Style="{StaticResource ModbusComboBoxStyle}"
                           HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Text, ElementName=ProductLabel}"
                           SelectionChanged="Product_Changed">
                     <ComboBox.ItemTemplate>

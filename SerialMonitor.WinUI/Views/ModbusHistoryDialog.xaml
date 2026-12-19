@@ -19,11 +19,11 @@
                     </StackPanel>
                 </Border>
                 <TextBlock x:Uid="RangeHint" Style="{StaticResource ModbusHintStyle}" />
-                <Grid ColumnDefinitions="128,*" RowDefinitions="Auto,Auto" Style="{StaticResource ModbusFormGridStyle}">
-                    <TextBlock x:Name="MinLabel" x:Uid="RangeMinimum" Style="{StaticResource ModbusFieldLabelStyle}" />
-                    <TextBlock Grid.Column="1" x:Name="MaxLabel" x:Uid="RangeMaximum" Style="{StaticResource ModbusFieldLabelStyle}" />
-                    <TextBox Grid.Row="1" x:Name="Low" MaxLength="32" Style="{StaticResource CompactTextBoxStyle}" AutomationProperties.Name="{Binding Text, ElementName=MinLabel}" />
-                    <TextBox Grid.Row="1" Grid.Column="1" x:Name="High" MaxLength="32" Style="{StaticResource CompactTextBoxStyle}" AutomationProperties.Name="{Binding Text, ElementName=MaxLabel}" />
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                    <TextBlock x:Name="MinLabel" x:Uid="RangeMinimum" Style="{StaticResource CompactFormLabelStyle}" />
+                    <TextBox Grid.Column="1" x:Name="Low" MaxLength="32" Style="{StaticResource CompactFormTextBoxStyle}" AutomationProperties.Name="{Binding Text, ElementName=MinLabel}" />
+                    <TextBlock Grid.Row="1" x:Name="MaxLabel" x:Uid="RangeMaximum" Style="{StaticResource CompactFormLabelStyle}" />
+                    <TextBox Grid.Row="1" Grid.Column="1" x:Name="High" MaxLength="32" Style="{StaticResource CompactFormTextBoxStyle}" AutomationProperties.Name="{Binding Text, ElementName=MaxLabel}" />
                 </Grid>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                     <TextBlock x:Name="Feedback" TextWrapping="Wrap" />

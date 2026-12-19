@@ -643,11 +643,22 @@
     </ControlTemplate>
 
     <!-- A shared label column leaves room for the input and an optional file picker. -->
-    <Style x:Key="CompactConnectionLabelStyle" TargetType="TextBlock">
-        <Setter Property="Width" Value="92" />
+    <!-- Auto,* grids share the input edge even across separate, collapsible rows. -->
+    <Style x:Key="CompactFormGridStyle" TargetType="Grid">
+        <Setter Property="ColumnSpacing" Value="8" />
+        <Setter Property="RowSpacing" Value="4" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="Tag" Value="CompactFormGrid" />
+    </Style>
+    <Style x:Key="CompactFormLabelStyle" TargetType="TextBlock">
+        <Setter Property="Width" Value="128" />
         <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="CompactShortLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource CompactFormLabelStyle}">
+        <Setter Property="Width" Value="92" />
     </Style>
 
     <x:Double x:Key="CompactFormFieldHeight">24</x:Double>
@@ -786,10 +797,19 @@
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
 
-    <!-- Native TextBox adds its 1-DIP border to the content inset. Keep
-         headers and vertical spacing while matching the selector's 5 DIP. -->
-    <Style x:Key="DialogFieldTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
-        <Setter Property="Padding" Value="4,5,6,6" />
+    <Style x:Key="CompactNumberInputStyle" TargetType="TextBox" BasedOn="{StaticResource CompactFormTextBoxStyle}">
+        <Setter Property="FontFamily" Value="Consolas" />
+    </Style>
+    <Style x:Key="ModbusValueNamesInputStyle" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="56" />
+        <Setter Property="MaxHeight" Value="104" />
+        <Setter Property="FontFamily" Value="Consolas" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Padding" Value="8,4,24,4" />
+        <Setter Property="VerticalContentAlignment" Value="Top" />
+        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
     </Style>
 
     <Style x:Key="CompactComboBoxStyle"
@@ -813,12 +833,12 @@
 
     <!-- Keep Modbus selectors on the same 24-DIP native template as the
          toolbar. DefaultComboBoxStyle adds an oversized outer focus surface. -->
-    <Style x:Key="ModbusComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource CompactComboBoxStyle}">
+    <Style x:Key="CompactFormComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource CompactComboBoxStyle}">
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
-        <Setter Property="VerticalAlignment" Value="Top" />
         <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />
     </Style>
+    <Style x:Key="ModbusComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource CompactFormComboBoxStyle}" />
     <Style x:Key="ModbusToolbarComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource ModbusComboBoxStyle}">
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Background" Value="{ThemeResource CompactButtonBackgroundBrush}" />
@@ -884,12 +904,6 @@
     </Style>
 
     <infra:NonEmptyTextVisibilityConverter x:Key="NonEmptyTextVisibility" />
-    <Style x:Key="ModbusFormGridStyle" TargetType="Grid">
-        <Setter Property="ColumnSpacing" Value="8" />
-        <Setter Property="RowSpacing" Value="4" />
-        <Setter Property="HorizontalAlignment" Value="Stretch" />
-        <Setter Property="Tag" Value="ModbusFormGrid" />
-    </Style>
     <Style x:Key="ModbusFieldLabelStyle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="11" />
         <Setter Property="LineHeight" Value="16" />

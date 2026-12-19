@@ -124,7 +124,8 @@ public sealed partial class MainWindow : IConnectionTab
                 templates.Items.Add(UiText.Get("SerialTabApplyTemplate", "Apply shared template"));
             templates.SelectedIndex = 0;
             templates.IsEnabled = !vm.IsModbusBusy && !vm.IsAutomationBusy;
-            form.Children.Add(CreateDialogField(UiText.Get("SerialTabModbus", "Modbus read groups and commands"), templates));
+            form.Children.Add(ConnectionField(UiText.Get("SerialTabModbus", "Modbus read groups and commands"), templates));
+            AppToolTipService.SetToolTip(templates, templates.SelectedItem);
             preview.SizeChanged += (_, args) =>
             {
                 if (args.NewSize.Height > args.PreviousSize.Height)
@@ -161,6 +162,7 @@ public sealed partial class MainWindow : IConnectionTab
         if (templates is not null)
             templates.SelectionChanged += (_, _) =>
             {
+                AppToolTipService.SetToolTip(templates, templates.SelectedItem);
                 var importing = templates.SelectedIndex == 2;
                 draft = null;
                 preview.Children.Clear();
@@ -168,7 +170,7 @@ public sealed partial class MainWindow : IConnectionTab
                 if (templates.SelectedIndex > 0 && vm.Modbus is { } monitor)
                 {
                     // Measure long names against the existing form, not the dialog's maximum width.
-                    if (templates.ActualWidth > 0) preview.MaxWidth = templates.ActualWidth;
+                    if (form.ActualWidth > 0) preview.MaxWidth = form.ActualWidth - form.Padding.Right;
                     ModbusTemplate? current;
                     try { current = monitor.CreateTabTemplate(); }
                     catch (ArgumentException) { current = null; }

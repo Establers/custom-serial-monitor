@@ -31,12 +31,12 @@
              FlyoutPresenterStyle="{StaticResource CompactFlyoutPresenterStyle}">
       <StackPanel x:Name="ResponseTestPanel" Width="296" Spacing="8">
        <TextBlock Text="{Binding TestTarget}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
-       <Grid ColumnDefinitions="128,*" RowDefinitions="Auto,Auto" Style="{StaticResource ModbusFormGridStyle}">
-        <TextBlock Text="시험 종류" Style="{StaticResource ModbusFieldLabelStyle}" />
-        <TextBlock Grid.Column="1" Text="추가 지연 (ms)" Style="{StaticResource ModbusFieldLabelStyle}" />
-        <ComboBox x:Name="ResponseTestSelector" Grid.Row="1" ItemsSource="{Binding TestModes}" IsEnabled="{Binding CanEditTest}"
+       <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+        <TextBlock Text="시험 종류" Style="{StaticResource CompactFormLabelStyle}" />
+        <ComboBox Grid.Column="1" x:Name="ResponseTestSelector" ItemsSource="{Binding TestModes}" IsEnabled="{Binding CanEditTest}"
                   SelectedIndex="{Binding TestModeIndex, Mode=TwoWay}" Style="{StaticResource ModbusComboBoxStyle}" AutomationProperties.Name="시험 종류" />
-        <TextBox x:Name="ResponseTestDelay" Grid.Row="1" Grid.Column="1" IsEnabled="{Binding CanEditTestDelay}"
+        <TextBlock Grid.Row="1" Text="추가 지연 (ms)" Style="{StaticResource CompactFormLabelStyle}" />
+        <TextBox Grid.Row="1" Grid.Column="1" x:Name="ResponseTestDelay" IsEnabled="{Binding CanEditTestDelay}"
                  Text="{Binding TestDelayText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                  PlaceholderText="{Binding TestDelayPlaceholder}" InputScope="Number"
                  Style="{StaticResource CompactFormTextBoxStyle}" AutomationProperties.Name="추가 지연 (ms)" />

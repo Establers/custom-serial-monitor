@@ -57,12 +57,11 @@ public sealed partial class MainWindow
             // Do not show a canceled opening session with empty selectors.
             if (openingVersion != _navigationActivityVersion || !_isXtermReady ||
                 IsClosingOrClosed || _isWindowMinimized || _isVisualAppendSuspendedForMinimize) return;
-            var inputWidth = Math.Clamp(Root.ActualWidth - 80, 240, 280);
+            var inputWidth = Math.Clamp(Root.ActualWidth - 26, 280, 340);
             var content = new LogNavigationView
             {
                 ViewModel = model,
-                Width = inputWidth,
-                MaxWidth = 280
+                Width = inputWidth
             };
             var dialog = new LogNavigationDialog
             {

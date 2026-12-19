@@ -68,14 +68,14 @@ public sealed class ModbusCommandEditorViewModel : ViewModelBase
     public string SwapBytesLabel => M("SwapBytes", "Swap bytes");
     public string SwapWordsLabel => M("SwapWords", "Swap words (32-bit)");
     public string ValueLabel => T("Value", "Value or defined value name");
-    public string TimeoutLabel => T("ResponseTimeout", "Response timeout (100–10000 ms)");
+    public string TimeoutLabel => T("ResponseTimeout", "Response timeout");
     public string VerificationLabel => T("Verification", "Result check");
     public string StatusFunctionLabel => T("StatusFunction", "Status read function");
     public string StatusAddressLabel => T("StatusAddress", "Status address (base 0)");
     public string MaskLabel => T("Mask", "Raw mask (0x HEX accepted)");
     public string ExpectedLabel => T("Expected", "Expected masked value");
-    public string VerificationTimeoutLabel => T("VerificationTimeout", "Check timeout (100–60000 ms)");
-    public string VerificationIntervalLabel => T("VerificationInterval", "Check interval (100–60000 ms)");
+    public string VerificationTimeoutLabel => T("VerificationTimeout", "Check timeout");
+    public string VerificationIntervalLabel => T("VerificationInterval", "Check interval");
     public string ValueNamesLabel => T("ValueNames", "Value names (optional)");
     public string AdvancedLabel => T("Advanced", "Value type, scaling and communication options");
     public string WirePreviewLabel => T("WirePreview", "RTU packet details (HEX)");

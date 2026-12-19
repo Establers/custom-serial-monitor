@@ -1026,6 +1026,8 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ValidationRulePriorityRange" xml:space="preserve"><value>Priority must be a whole number between -2147483648 and 2147483647.</value></data>
   <data name="RulePriorityHint.Text" xml:space="preserve"><value>Higher values take precedence</value></data>
   <data name="RuleCooldownHint.Text" xml:space="preserve"><value>5–86,400 sec · up to 24 h</value></data>
+  <data name="RuleMatchLabel.Text" xml:space="preserve"><value>Matching</value></data>
+  <data name="RuleActionsLabel.Text" xml:space="preserve"><value>Actions</value></data>
   <data name="RuleNotificationsLabel.Text" xml:space="preserve"><value>Notifications</value></data>
   <data name="RuleTriggerSequenceHint" xml:space="preserve"><value>Run the selected command sequence when RX matches this rule. (none) disables it.</value></data>
   <data name="RuleTriggerSequenceEmptyHint" xml:space="preserve"><value>Create a sequence with steps on the Sequences tab, then select it here to run when RX matches.</value></data>
@@ -1297,7 +1299,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ModbusBuilderQuantity" xml:space="preserve"><value>Quantity</value></data>
   <data name="ModbusBuilderValues" xml:space="preserve"><value>Values, in address order</value></data>
   <data name="ModbusBuilderCoil" xml:space="preserve"><value>Coil value</value></data>
-  <data name="ModbusBuilderPreview" xml:space="preserve"><value>RTU packet · HEX (CRC included)</value></data>
+  <data name="ModbusBuilderPreview" xml:space="preserve"><value>RTU HEX (with CRC)</value></data>
   <data name="ModbusBuilderNumberHelp" xml:space="preserve"><value>Numbers: decimal or 0x HEX. Address 0 is the first item (e.g. holding register 40001).</value></data>
   <data name="ModbusBuilderUnitHelp" xml:space="preserve"><value>ID 0 broadcasts writes to all units; no response is returned. Reads require ID 1–247.</value></data>
   <data name="ModbusBuilderCoilsHelp" xml:space="preserve"><value>Enter 1–1968 coil values (0 or 1), separated by spaces or commas. Quantity and bit packing are automatic.</value></data>
@@ -1313,7 +1315,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ModbusBuilderOpenFailed" xml:space="preserve"><value>Could not open the packet builder. See Health diagnostics.</value></data>
   <data name="ModbusBuilderCustom" xml:space="preserve"><value>Custom · Function + raw data</value></data>
   <data name="ModbusBuilderReadAddress" xml:space="preserve"><value>Read start address (base 0)</value></data>
-  <data name="ModbusBuilderFifoAddress" xml:space="preserve"><value>FIFO pointer address (base 0)</value></data>
+  <data name="ModbusBuilderFifoAddress" xml:space="preserve"><value>FIFO pointer address</value></data>
   <data name="ModbusBuilderReadQuantity" xml:space="preserve"><value>Read quantity</value></data>
   <data name="ModbusBuilderUnicastHelp" xml:space="preserve"><value>This request requires Unit ID 1–247. Device support depends on the model.</value></data>
   <data name="ModbusBuilderRegisterValuesHelp" xml:space="preserve"><value>Enter 1–{0} register values, separated by spaces or commas. Write quantity and byte count are automatic.</value></data>
@@ -1329,7 +1331,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ModbusBuilderCustomHelp" xml:space="preserve"><value>Enter the function separately and data as HEX bytes without Unit ID, function or CRC. CRC is automatic; custom data semantics are not validated. Unit ID: 1–247.</value></data>
   <data name="ModbusBuilderWriteAddress" xml:space="preserve"><value>Write start address (base 0)</value></data>
   <data name="ModbusBuilderDiagnostic" xml:space="preserve"><value>Diagnostic subfunction (HEX)</value></data>
-  <data name="ModbusBuilderDiagnosticData" xml:space="preserve"><value>Diagnostic data (16-bit words)</value></data>
+  <data name="ModbusBuilderDiagnosticData" xml:space="preserve"><value>Data (16-bit words)</value></data>
   <data name="ModbusBuilderDiagnosticEchoHelp" xml:space="preserve"><value>Enter 1–125 words to loop back, separated by spaces or commas.</value></data>
   <data name="ModbusBuilderDiagnosticRestartHelp" xml:space="preserve"><value>0x0000 keeps the event log; 0xFF00 clears it during restart.</value></data>
   <data name="ModbusBuilderDiagnosticDelimiterHelp" xml:space="preserve"><value>Enter CHAR then 00 as one word, e.g. 0x0A00 for LF.</value></data>
@@ -1337,10 +1339,10 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ModbusBuilderFileRecords" xml:space="preserve"><value>File record groups</value></data>
   <data name="ModbusBuilderFileReadHelp" xml:space="preserve"><value>Each line: file, record, quantity. Example: 1, 0, 2. File: 1–65535; record: 0–9999.</value></data>
   <data name="ModbusBuilderFileWriteHelp" xml:space="preserve"><value>Each line: file, record: values. Example: 1, 0: 10 0x1234. Values are 16-bit registers, not raw bytes.</value></data>
-  <data name="ModbusBuilderDeviceAccess" xml:space="preserve"><value>Device identification access</value></data>
+  <data name="ModbusBuilderDeviceAccess" xml:space="preserve"><value>Device ID access</value></data>
   <data name="ModbusBuilderObjectId" xml:space="preserve"><value>Object ID (0–255)</value></data>
   <data name="ModbusBuilderCustomFunction" xml:space="preserve"><value>Function (1–127 or 0x01–0x7F)</value></data>
-  <data name="ModbusBuilderCustomData" xml:space="preserve"><value>Raw data · HEX (0–252 bytes)</value></data>
+  <data name="ModbusBuilderCustomData" xml:space="preserve"><value>HEX (0–252 bytes)</value></data>
   <data name="ModbusBuilderInputTooLong" xml:space="preserve"><value>Input is too long; no data has been truncated.</value></data>
   <data name="ModbusBuilderWordCountError" xml:space="preserve"><value>Enter 1–{0} values.</value></data>
   <data name="ModbusBuilderRowCountError" xml:space="preserve"><value>Enter 1–{0} record groups, one per line.</value></data>
@@ -1396,7 +1398,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
 <data name="ModbusMonitorWrite" xml:space="preserve"><value>Write to device and verify</value></data>
 <data name="ModbusMonitorWriteAddress" xml:space="preserve"><value>Write address (base 0)</value></data>
 <data name="ModbusMonitorWriteCoils" xml:space="preserve"><value>Values to write (0=OFF / 1=ON)</value></data>
-<data name="ModbusMonitorWriteRegisters" xml:space="preserve"><value>Numbers to write (0–65535 / 0x HEX)</value></data>
+<data name="ModbusMonitorWriteRegisters" xml:space="preserve"><value>Values (0–65535, 0x HEX)</value></data>
 <data name="ModbusMonitorWriteHelp" xml:space="preserve"><value>Select a row or enter an address in the read range. Separate multiple raw values with spaces or commas. Each write is read back for verification and is never retried automatically.</value></data>
 <data name="ModbusMonitorReadOnly" xml:space="preserve"><value>This data area is read-only. To write, select 01 Coils or 03 Holding registers in Read settings.</value></data>
 <data name="ModbusMonitorInvalidNumbers" xml:space="preserve"><value>Enter complete non-negative numbers. Unit ID, address and quantity also accept 0x HEX.</value></data>
@@ -1463,8 +1465,8 @@ Review commands and Terminal/HEX mode before running.</value></data>
 <data name="ModbusItemAccess" xml:space="preserve"><value>Access</value></data>
 <data name="ModbusItemSwapBytes" xml:space="preserve"><value>Swap bytes</value></data>
 <data name="ModbusItemSwapWords" xml:space="preserve"><value>Swap words (32-bit)</value></data>
-<data name="ModbusItemValueNames" xml:space="preserve"><value>Value names (one raw value = name per line)</value></data>
-<data name="ModbusItemValueNamesHelp" xml:space="preserve"><value>Example: 0=Manual, 1=Automatic on separate lines. Values refer to decoded numbers before the multiplier. Leave blank for numeric display.</value></data>
+<data name="ModbusItemValueNames" xml:space="preserve"><value>Value names</value></data>
+<data name="ModbusItemValueNamesHelp" xml:space="preserve"><value>Enter one raw value=name per line, e.g. 0=Manual and 1=Automatic. Use decoded numbers before the multiplier. Leave blank for numeric display.</value></data>
 <data name="ModbusItemUnsavedDraft" xml:space="preserve"><value>This item has unsaved edits. Add/update it before selecting another item. Apply also adds or updates the current draft.</value></data>
 <data name="ModbusItemReadOnly" xml:space="preserve"><value>Read only</value></data>
 <data name="ModbusItemReadWrite" xml:space="preserve"><value>Read / write</value></data>
@@ -1536,14 +1538,14 @@ Review commands and Terminal/HEX mode before running.</value></data>
 <data name="ModbusCommandWriteArea" xml:space="preserve"><value>Write area</value></data>
 <data name="ModbusCommandUnit" xml:space="preserve"><value>Unit</value></data>
 <data name="ModbusCommandValue" xml:space="preserve"><value>Value or defined value name</value></data>
-<data name="ModbusCommandResponseTimeout" xml:space="preserve"><value>Response timeout (100–10000 ms)</value></data>
+<data name="ModbusCommandResponseTimeout" xml:space="preserve"><value>Response timeout</value></data>
 <data name="ModbusCommandVerification" xml:space="preserve"><value>Result check</value></data>
 <data name="ModbusCommandStatusFunction" xml:space="preserve"><value>Status read function</value></data>
 <data name="ModbusCommandStatusAddress" xml:space="preserve"><value>Status address (base 0)</value></data>
-<data name="ModbusCommandMask" xml:space="preserve"><value>Raw mask (0x HEX accepted)</value></data>
-<data name="ModbusCommandExpected" xml:space="preserve"><value>Expected masked value</value></data>
-<data name="ModbusCommandVerificationTimeout" xml:space="preserve"><value>Check timeout (100–60000 ms)</value></data>
-<data name="ModbusCommandVerificationInterval" xml:space="preserve"><value>Check interval (100–60000 ms)</value></data>
+<data name="ModbusCommandMask" xml:space="preserve"><value>Raw mask (0x HEX)</value></data>
+<data name="ModbusCommandExpected" xml:space="preserve"><value>Expected after mask</value></data>
+<data name="ModbusCommandVerificationTimeout" xml:space="preserve"><value>Check timeout</value></data>
+<data name="ModbusCommandVerificationInterval" xml:space="preserve"><value>Check interval</value></data>
 <data name="ModbusCommandValueNames" xml:space="preserve"><value>Value names (optional)</value></data>
 <data name="ModbusCommandValueNamesHelp" xml:space="preserve"><value>One decoded number = name per line, before the multiplier. Example: 0=Manual and 1=Automatic on separate lines.</value></data>
 <data name="ModbusCommandUnsavedDraft" xml:space="preserve"><value>Current edits are included automatically when moving to another command or step, choosing New, or applying. Invalid edits stay here until corrected.</value></data>
@@ -1874,9 +1876,9 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ModbusReadReviewDialog.Title" xml:space="preserve"><value>Response comparison and bit history</value></data>
   <data name="ModbusReadReviewDialog.CloseButtonText" xml:space="preserve"><value>Close</value></data>
   <data name="ModbusReviewHelp.Text" xml:space="preserve"><value>Only complete items at the same addresses are compared. Measured values can differ from the manual.</value></data>
-  <data name="ModbusExampleEditor.Header" xml:space="preserve"><value>Enter a read example from the manual</value></data>
-  <data name="ModbusReviewRequest.Text" xml:space="preserve"><value>Example request HEX (FC01–04, with CRC)</value></data>
-  <data name="ModbusReviewResponse.Text" xml:space="preserve"><value>Example response HEX (with CRC)</value></data>
+  <data name="ModbusExampleEditor.Header" xml:space="preserve"><value>Manual read example (FC01–04, with CRC)</value></data>
+  <data name="ModbusReviewRequest.Text" xml:space="preserve"><value>Request HEX</value></data>
+  <data name="ModbusReviewResponse.Text" xml:space="preserve"><value>Response HEX</value></data>
   <data name="ModbusReviewCompare.Content" xml:space="preserve"><value>Compare with selected response</value></data>
   <data name="ModbusReviewExample.Text" xml:space="preserve"><value>Manual example</value></data>
   <data name="ModbusReviewReceived.Text" xml:space="preserve"><value>Selected response</value></data>
@@ -2007,11 +2009,11 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="RuleColorInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Color</value></data>
   <data name="RuleBackgroundInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Background</value></data>
   <data name="LabelPriority.Text" xml:space="preserve"><value>Priority</value></data>
-  <data name="LabelNotifyCooldownSec.Text" xml:space="preserve"><value>Notify cooldown (sec)</value></data>
+  <data name="LabelNotifyCooldownSec.Text" xml:space="preserve"><value>Alert gap (sec)</value></data>
   <data name="RulePriorityInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Priority</value></data>
-  <data name="RuleNotifyCooldownSecInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Notify cooldown (sec)</value></data>
-  <data name="LabelRxTriggerSequence.Text" xml:space="preserve"><value>RX trigger sequence</value></data>
-  <data name="RuleRxTriggerSequenceInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>RX trigger sequence</value></data>
+  <data name="RuleNotifyCooldownSecInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Alert gap (sec)</value></data>
+  <data name="LabelRxTriggerSequence.Text" xml:space="preserve"><value>RX sequence</value></data>
+  <data name="RuleRxTriggerSequenceInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>RX sequence</value></data>
   <data name="LabelTray.Content" xml:space="preserve"><value>Tray</value></data>
   <data name="LabelSound.Content" xml:space="preserve"><value>Sound</value></data>
   <data name="LabelPopup.Content" xml:space="preserve"><value>Popup</value></data>
@@ -2120,7 +2122,6 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="SequenceChoose" xml:space="preserve"><value>Choose or add a sequence</value></data>
   <data name="StepFieldTitle" xml:space="preserve"><value>Sequence step</value></data>
   <data name="StepFieldKind" xml:space="preserve"><value>Step type</value></data>
-  <data name="StepFieldContent" xml:space="preserve"><value>Content</value></data>
   <data name="StepFieldLineBreaks" xml:space="preserve"><value>Line breaks are shown as spaces. Review the command before saving.</value></data>
   <data name="StepFieldMode" xml:space="preserve"><value>TX mode</value></data>
   <data name="StepFieldEnding" xml:space="preserve"><value>Line ending</value></data>
@@ -2134,11 +2135,11 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="StepFieldExpected" xml:space="preserve"><value>Expected RX pattern</value></data>
   <data name="StepFieldPayload" xml:space="preserve"><value>Command to send</value></data>
   <data name="StepFieldGlobalHint" xml:space="preserve"><value>Global uses the main TX settings when the sequence starts.</value></data>
-  <data name="StepFieldDuration" xml:space="preserve"><value>RX check (ms, up to 2 hours)</value></data>
-  <data name="StepFieldDelay" xml:space="preserve"><value>Wait after TX (ms, up to 2 hours)</value></data>
-  <data name="StepFieldMatchHint" xml:space="preserve"><value>After a match, wait the specified time. Zero continues immediately. Otherwise continue when the check expires.</value></data>
-  <data name="StepFieldWindowHint" xml:space="preserve"><value>Wait for the entire check even if a match arrives early.</value></data>
-  <data name="StepFieldTxHint" xml:space="preserve"><value>Wait for the specified time after sending, then continue.</value></data>
+  <data name="StepFieldDuration" xml:space="preserve"><value>RX check (ms)</value></data>
+  <data name="StepFieldDelay" xml:space="preserve"><value>Wait after TX (ms)</value></data>
+  <data name="StepFieldMatchHint" xml:space="preserve"><value>After a match, wait the specified time. Zero continues immediately. Otherwise continue when the check expires. Each duration is limited to 2 hours.</value></data>
+  <data name="StepFieldWindowHint" xml:space="preserve"><value>Wait for the full check duration (up to 2 hours), even after an early match.</value></data>
+  <data name="StepFieldTxHint" xml:space="preserve"><value>Wait up to 2 hours after sending before continuing.</value></data>
   <data name="StepFieldNoBreaks" xml:space="preserve"><value>Enter a single line for the TX command or RX pattern.</value></data>
   <data name="StepFieldNeedRx" xml:space="preserve"><value>Enter the expected RX pattern.</value></data>
   <data name="StepFieldNeedTx" xml:space="preserve"><value>Enter a command to send.</value></data>
@@ -2184,7 +2185,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="CloseLogSearch.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Close search (Esc)</value></data>
   <data name="SerialTabArm" xml:space="preserve"><value>Allow rules on this port to send sequences automatically</value></data>
   <data name="SerialTabDisarm" xml:space="preserve"><value>Disconnecting or editing shared rules or sequences disables automatic sending.</value></data>
-  <data name="SerialTabModbus" xml:space="preserve"><value>Modbus read groups and commands</value></data>
+  <data name="SerialTabModbus" xml:space="preserve"><value>Modbus groups and commands</value></data>
   <data name="SerialTabKeep" xml:space="preserve"><value>Keep current settings</value></data>
   <data name="SerialTabSaveTemplate" xml:space="preserve"><value>Save this tab as the shared template</value></data>
   <data name="SerialTabApplyTemplate" xml:space="preserve"><value>Apply shared template</value></data>

@@ -347,6 +347,12 @@ public static partial class StartupHook
             }
         }
     }
+    private static string? FieldCaption(object input)
+    {
+        var properties = FindType("Microsoft.UI.Xaml.Automation.AutomationProperties");
+        var label = properties.GetMethod("GetLabeledBy")!.Invoke(null, [input]);
+        return label is not null ? P(label, "Text")?.ToString() : properties.GetMethod("GetName")!.Invoke(null, [input])?.ToString();
+    }
     private static List<object> CheckFormGrids(object root)
     {
         var measurements = new List<object>();
@@ -362,7 +368,7 @@ public static partial class StartupHook
             return root;
         }
         var rails = new Dictionary<object, (double Left, double Width)>();
-        foreach (var grid in Tree(root).Where(e => e.GetType().Name == "Grid" && P(e, "Tag")?.ToString() == "ModbusFormGrid" && Visible(e)))
+        foreach (var grid in Tree(root).Where(e => e.GetType().Name == "Grid" && P(e, "Tag")?.ToString() == "CompactFormGrid" && Visible(e)))
         {
             var columns = ((IEnumerable)P(grid, "ColumnDefinitions")!).Cast<object>().ToArray();
             var left = Bounds(grid, root).Left;
@@ -370,11 +376,11 @@ public static partial class StartupHook
             if (!rails.TryGetValue(scope, out var rail)) rails[scope] = rail = (left, N(grid, "ActualWidth"));
             if (Math.Abs(left - rail.Left) > 2) Issue($"form left rail differs: {left:F1}/{rail.Left:F1}");
             if (Math.Abs(N(grid, "ActualWidth") - rail.Width) > 2) Issue("form right rails do not align");
-            var balanced = P(grid, "Name")?.ToString() == "TargetSettingsForm";
-            if (balanced)
+            var expectedLabelWidth = root.GetType().Name == "LogRuleDialog" ? 92 : 128;
+            if (columns.Length < 2 || Math.Abs(N(columns[0], "ActualWidth") - expectedLabelWidth) > 1)
+                Issue($"form label column is not {expectedLabelWidth} DIP");
+            if (P(grid, "Name")?.ToString() == "TargetSettingsForm")
             {
-                if (columns.Length != 2 || Math.Abs(N(columns[0], "ActualWidth") - N(columns[1], "ActualWidth")) > 1)
-                    Issue("target settings columns do not have equal widths");
                 var items = Tree(root).FirstOrDefault(e => P(e, "Name")?.ToString() == "ItemsButton");
                 var groups = Tree(root).FirstOrDefault(e => P(e, "Name")?.ToString() == "GroupsButton");
                 if (items is not null && groups is not null)
@@ -382,36 +388,27 @@ public static partial class StartupHook
                     var formBounds = Bounds(grid, root);
                     if (Math.Abs(formBounds.Left - Bounds(items, root).Left) > 1 || Math.Abs(formBounds.Right - Bounds(groups, root).Right) > 1)
                         Issue("target settings inputs do not align with the footer buttons");
-                    if (Math.Abs(N(columns[0], "ActualWidth") - N(items, "ActualWidth")) > 1 || Math.Abs(N(columns[1], "ActualWidth") - N(groups, "ActualWidth")) > 1)
-                        Issue("target settings columns do not match the footer button widths");
                 }
             }
-            else if (Math.Abs(N(columns[0], "ActualWidth") - 128) > 1) Issue("form first column is not 128 DIP");
             if (Math.Abs(N(grid, "ColumnSpacing") - 8) > 1 || Math.Abs(N(grid, "RowSpacing") - 4) > 1)
                 Issue("form spacing differs from the shared grid");
             var children = ((IEnumerable)P(grid, "Children")!).Cast<object>().Where(Visible).ToArray();
-            foreach (var row in children.GroupBy(e => Cell(e, "Row")))
-            {
-                var tops = row.Select(e => Bounds(e, grid).Top).ToArray();
-                if (tops.Max() - tops.Min() > 2) Issue("form row controls do not share a top edge");
-                if (row.Key % 2 == 1)
-                {
-                    var labels = children.Where(e => Cell(e, "Row") == row.Key - 1).ToArray();
-                    if (labels.Length > 0 && Math.Abs(tops.Min() - labels.Max(e => Bounds(e, grid).Bottom) - 4) > 1)
-                        Issue("form label/input gap is not 4 DIP");
-                }
-            }
             var inputEdges = new List<object>();
             foreach (var input in children.Where(e => e.GetType().Name is "TextBox" or "ComboBox" or "ToggleSwitch"))
             {
                 var column = Cell(input, "Column");
                 var label = children.FirstOrDefault(e => e.GetType().Name == "TextBlock" &&
-                    Cell(e, "Column") == column && Cell(e, "Row") == Cell(input, "Row") - 1);
-                if (label is null) { Issue("form control has no label in the preceding row"); continue; }
+                    Cell(e, "Column") == column - 1 && Cell(e, "Row") == Cell(input, "Row"));
+                if (label is null) { Issue("form control has no label to its left in the same row"); continue; }
                 var fieldBounds = Bounds(input, grid); var labelBounds = Bounds(label, grid);
                 var expectedLeft = columns.Take(column).Sum(c => N(c, "ActualWidth")) + column * 8;
-                if (Math.Abs(fieldBounds.Left - expectedLeft) > 1 || Math.Abs(labelBounds.Left - expectedLeft) > 1)
-                    Issue($"form label/input left edges differ at column {column}");
+                // TextBlock.ActualWidth reports the ink width, not its allocated column.
+                var labelLeft = expectedLeft - 8 - N(columns[column - 1], "ActualWidth");
+                if (Math.Abs(fieldBounds.Left - expectedLeft) > 1 || Math.Abs(labelBounds.Left - labelLeft) > 1 ||
+                    labelBounds.Right > fieldBounds.Left - 7)
+                    Issue($"form input or label exceeds its column: {P(label, "Text")}");
+                if (Math.Abs(fieldBounds.Top + fieldBounds.Height / 2 - labelBounds.Top - labelBounds.Height / 2) > 1)
+                    Issue($"form label is not vertically centered: {P(label, "Text")}");
                 var span = Cell(input, "ColumnSpan");
                 var allocatedWidth = columns.Skip(column).Take(span).Sum(c => N(c, "ActualWidth")) + (span - 1) * 8;
                 if (fieldBounds.Width > allocatedWidth + 2)
@@ -419,14 +416,14 @@ public static partial class StartupHook
                 if (input.GetType().Name is "TextBox" or "ComboBox" && Math.Abs(fieldBounds.Width - allocatedWidth) > 1)
                     Issue($"form input does not reach its column's right edge: column {column}, {fieldBounds.Width:F1}/{allocatedWidth:F1}");
                 if (P(input, "Header") is not null) Issue("paired form input still has a separate native header");
-                if (input.GetType().Name is "TextBox" or "ComboBox" && P(input, "AcceptsReturn") is not true && N(input, "ActualHeight") > 26)
-                    Issue($"headerless compact input is taller than 24 DIP: {N(input, "ActualHeight"):F1}");
-                var automation = FindType("Microsoft.UI.Xaml.Automation.AutomationProperties").GetMethod("GetName")!.Invoke(null, [input]);
-                if (automation?.ToString() != P(label, "Text")?.ToString()) Issue("form input lost its accessible label");
+                if (input.GetType().Name is "TextBox" or "ComboBox" && P(input, "AcceptsReturn") is not true && Math.Abs(N(input, "ActualHeight") - 24) > 1)
+                    Issue($"compact input height differs from 24 DIP: {N(input, "ActualHeight"):F1}");
+                var automation = FieldCaption(input);
+                if (string.IsNullOrWhiteSpace(automation) || automation != P(label, "Text")?.ToString()) Issue("form input lost its accessible label");
                 if (input.GetType().Name is "TextBox" or "ComboBox")
-                    inputEdges.Add(new { column, label = automation?.ToString(), width = fieldBounds.Width, allocatedWidth, rightGap = allocatedWidth - fieldBounds.Width });
+                    inputEdges.Add(new { column, label = automation, width = fieldBounds.Width, allocatedWidth, rightGap = allocatedWidth - fieldBounds.Width });
             }
-            measurements.Add(new { left, width = N(grid, "ActualWidth"), firstColumn = N(columns[0], "ActualWidth"), fields = children.Count(e => Cell(e, "Row") % 2 == 1), inputEdges });
+            measurements.Add(new { left, width = N(grid, "ActualWidth"), firstColumn = N(columns[0], "ActualWidth"), fields = inputEdges.Count, inputEdges });
         }
         return measurements;
     }
@@ -773,23 +770,47 @@ public static partial class StartupHook
                 {
                     var textInset = N(P(input, "BorderThickness")!, "Left") + N(P(input, "Padding")!, "Left");
                     if (Math.Abs(textInset - inset) > 0.01)
-                        Issue($"{P(input, "Header")} text inset {textInset} differs from selector inset {inset}");
+                        Issue($"{FieldCaption(input)} text inset {textInset} differs from selector inset {inset}");
                 }
+            }
+            var formGrids = CheckFormGrids(dialog);
+            if (name.StartsWith("dialog-footer-log-navigation", StringComparison.Ordinal))
+            {
+                var view = P(dialog, "Content")!;
+                Rect Bounds(string id)
+                {
+                    var element = Field(view, id);
+                    return (Rect)Call(Call(element, "TransformToVisual", view)!, "TransformBounds",
+                        new Rect(0, 0, N(element, "ActualWidth"), N(element, "ActualHeight")))!;
+                }
+                foreach (var field in new[] { "Date", "Time" })
+                {
+                    var label = Bounds(field + "Label");
+                    var choices = Bounds(field + "Choices");
+                    if (choices.Width < 1 || choices.Left <= label.Right || choices.Right > N(view, "ActualWidth") + 1 ||
+                        Math.Abs(label.Top + label.Height / 2 - choices.Top - choices.Height / 2) > 1)
+                        Issue(field + " selectors do not fit next to their label");
+                }
+            }
+            if (name.StartsWith("dialog-footer-sequence-", StringComparison.Ordinal))
+            {
+                var expected = name.Contains("-rx-full-", StringComparison.Ordinal) ? 6 : 7;
+                if (formGrids.Count != expected) Issue($"expected {expected} visible sequence fields, found {formGrids.Count}");
             }
             var dialogFooter = await CheckDialogFooter(dialog);
             await CaptureDialog(dialog,name);
             var surface = Tree(dialog).First(e => P(e, "Name")?.ToString() == "BackgroundElement");
             if (name.StartsWith("dialog-footer-sequence-rx-", StringComparison.Ordinal))
                 await CheckRxWaitMode(dialog, name.Contains("-match-", StringComparison.Ordinal));
-            Results.Add(new { name, width = N(surface,"ActualWidth"), height = N(surface,"ActualHeight"), dialogFooter, formGrids = Array.Empty<object>(), issues = Issues.Count - before });
+            Results.Add(new { name, width = N(surface,"ActualWidth"), height = N(surface,"ActualHeight"), dialogFooter, formGrids, issues = Issues.Count - before });
             Save();
         }
         finally { Call(dialog, "Hide"); await Task.Delay(100); }
     }
     private static async Task CheckRxWaitMode(object dialog, bool early)
     {
-        var mode = Tree(dialog).Single(e => e.GetType().Name == "ComboBox" && P(e, "Header")?.ToString() is "대기 방식" or "Wait mode");
-        var delay = Tree(dialog).Single(e => e.GetType().Name == "TextBox" && P(e, "Header")?.ToString() is "일치 후 대기 (ms)" or "After match (ms)");
+        var mode = Tree(dialog).Single(e => e.GetType().Name == "ComboBox" && FieldCaption(e) is "대기 방식" or "Wait mode");
+        var delay = Tree(dialog).Single(e => e.GetType().Name == "TextBox" && FieldCaption(e) is "일치 후 대기 (ms)" or "After match (ms)");
         if (N(mode, "SelectedIndex") != (early ? 1 : 0) || Visible(delay) != early)
             Issue("RX wait mode or post-match field visibility did not reflect the saved step");
         S(mode, "SelectedIndex", early ? 0 : 1);
@@ -824,7 +845,18 @@ public static partial class StartupHook
         // All non-Modbus dialog classes and every plain-dialog button topology.
         // Modbus subclasses are covered by the existing full-content fixtures.
         var navigation = New("SerialMonitor.WinUI.Views.LogNavigationDialog");
-        S(navigation,"Title","로그 위치 이동"); S(navigation,"Content",New("SerialMonitor.WinUI.Views.LogNavigationView"));
+        var view = New("SerialMonitor.WinUI.Views.LogNavigationView");
+        var now = new DateTimeOffset(2026, 3, 12, 13, 45, 56, TimeSpan.Zero);
+        var snapshot = JsonSerializer.Serialize(new { count = 2500, startTime = now.AddDays(-90).ToUnixTimeMilliseconds(),
+            endTime = now.ToUnixTimeMilliseconds(), endId = "2500" });
+        Func<string, CancellationToken, Task<string>> read = (_, _) => Task.FromResult(snapshot);
+        var bridge = New("SerialMonitor.WinUI.Services.XtermLogNavigationBridge", read, null);
+        using var model = (IDisposable)New("SerialMonitor.WinUI.ViewModels.LogTimePickerViewModel",
+            bridge, null, (Func<DateTimeOffset>)(() => now), TimeZoneInfo.Utc);
+        Call(model, "SetActive", true);
+        await (Task)Call(model, "PrepareForOpenAsync", CancellationToken.None)!;
+        S(view, "ViewModel", model);
+        S(navigation,"Title","로그 위치 이동"); S(navigation,"Content",view);
         S(navigation,"PrimaryButtonText","이동"); S(navigation,"SecondaryButtonText","돌아가기"); S(navigation,"CloseButtonText","취소");
         S(navigation,"DefaultButton","Primary");
         await FooterDialog(navigation, "dialog-footer-log-navigation" + suffix);
@@ -920,8 +952,7 @@ public static partial class StartupHook
                 if (points.Length < 12 || points[^1].X - points[0].X < 0.9 * N(chart, "ActualWidth"))
                     Issue("Register history did not span the laid-out plot.");
             }
-            if (name.StartsWith("sensor-value",StringComparison.Ordinal) || name.StartsWith("protocol-insights",StringComparison.Ordinal))
-                await CaptureDialog(dialog,name);
+            await CaptureDialog(dialog, name);
             if (afterCapture is not null) await afterCapture(dialog);
             if (name.StartsWith("sensor-value", StringComparison.Ordinal))
             {
@@ -1035,6 +1066,8 @@ public static partial class StartupHook
             var content = P(flyout, "Content") ?? throw new InvalidOperationException(
                 $"{field} ({flyout.GetType().FullName}) has no content to inspect.");
             await Probe(content, name);
+            if (field is "SettingsFlyout" or "WriteFlyout" or "CommandsFlyout")
+                await CaptureFlyoutSurface(content, name);
             if (inspect is not null) await inspect(content);
             var expanders = Tree(content).Where(e => e.GetType().Name == "Expander").ToArray();
             foreach (var expander in expanders) S(expander, "IsExpanded", true);

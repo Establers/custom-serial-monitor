@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:infra="using:SerialMonitor.WinUI.Infrastructure"
     xmlns:views="using:SerialMonitor.WinUI.Views"
-    Width="280" Height="208" IsTextScaleFactorEnabled="False">
+    Width="340" Height="156" IsTextScaleFactorEnabled="False">
     <UserControl.Resources>
         <!-- Fixed text sizes belong to this compact dialog, not the app. -->
         <Style TargetType="TextBlock">
@@ -57,13 +57,9 @@
             <Setter Property="MaxDropDownHeight" Value="200" />
         </Style>
     </UserControl.Resources>
-    <Grid x:Name="NavigationRoot" RowDefinitions="18,32,18,32,76" RowSpacing="8">
-        <Grid ColumnDefinitions="*,Auto">
-            <TextBlock x:Name="DateLabel" Text="Date" FontSize="13" VerticalAlignment="Center" />
-            <TextBlock x:Name="DateFormatHint" Grid.Column="1" FontSize="12" VerticalAlignment="Center"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        </Grid>
-        <Grid Grid.Row="1">
+    <Grid x:Name="NavigationRoot" RowDefinitions="32,32,76" ColumnDefinitions="*,240" ColumnSpacing="8" RowSpacing="8">
+        <TextBlock x:Name="DateLabel" Text="Date" Style="{StaticResource CompactShortLabelStyle}" Width="Auto" />
+        <Grid Grid.Column="1">
             <Grid x:Name="DateChoices" ColumnDefinitions="Auto,16,Auto,16,Auto" HorizontalAlignment="Left">
                 <views:NumericTimePartPicker x:Name="YearPicker" ItemsSource="{Binding Years}" DigitCount="4" TabIndex="0"
                           IsEnabled="{Binding HasRange}" MinWidth="80"
@@ -91,14 +87,10 @@
                            Foreground="{ThemeResource TextFillColorPrimaryBrush}" IsTextSelectionEnabled="True" />
             </Border>
         </Grid>
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
-            <TextBlock x:Name="TimeLabel" Text="Time" FontSize="13" VerticalAlignment="Center" />
-            <TextBlock x:Name="TimeFormatHint" Grid.Column="1" FontSize="12" VerticalAlignment="Center"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        </Grid>
-        <Grid x:Name="TimeChoices" Grid.Row="3" ColumnDefinitions="Auto,16,Auto,16,Auto" HorizontalAlignment="Left">
+        <TextBlock x:Name="TimeLabel" Grid.Row="1" Text="Time" Style="{StaticResource CompactShortLabelStyle}" Width="Auto" />
+        <Grid x:Name="TimeChoices" Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,16,Auto,16,Auto" HorizontalAlignment="Left">
                 <views:NumericTimePartPicker x:Name="HourPicker" ItemsSource="{Binding Hours}" TabIndex="3"
-                          IsEnabled="{Binding HasRange}"
+                          IsEnabled="{Binding HasRange}" MinWidth="80"
                           CommittedValue="{Binding SelectedHour, Mode=TwoWay}"
                           Style="{StaticResource TimePartPickerStyle}" />
                 <TextBlock Grid.Column="1" Text=" : " xml:space="preserve" FontSize="14" VerticalAlignment="Center"
@@ -114,7 +106,7 @@
                           CommittedValue="{Binding SelectedSecond, Mode=TwoWay}"
                           Style="{StaticResource TimePartPickerStyle}" />
         </Grid>
-        <Grid Grid.Row="4" Height="76">
+        <Grid Grid.Row="2" Grid.ColumnSpan="2" Height="76">
             <Border x:Name="AvailableRange" Height="76" Padding="8" CornerRadius="4"
                     Background="{ThemeResource LayerOnAcrylicFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1"

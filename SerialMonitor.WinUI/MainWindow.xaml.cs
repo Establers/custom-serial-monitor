@@ -5447,7 +5447,7 @@ public sealed partial class MainWindow : UserControl
         };
 
         var panel = CreateDialogPanel();
-        panel.Children.Add(CreateDialogField(UiText.Get("DialogName", "Name"), nameBox));
+        panel.Children.Add(CompactForm.Row(UiText.Get("DialogName", "Name"), nameBox, shortLabel: true));
         panel.Children.Add(errorText);
 
         var dialog = new ContentDialog
@@ -5558,8 +5558,7 @@ public sealed partial class MainWindow : UserControl
         {
             Style = (Style)Application.Current.Resources["CompactFormTextBoxStyle"],
             Text = text,
-            PlaceholderText = placeholder,
-            MinWidth = 280
+            PlaceholderText = placeholder
         };
     }
 
@@ -5570,7 +5569,7 @@ public sealed partial class MainWindow : UserControl
         {
             ItemsSource = Enum.GetValues<T>(),
             SelectedItem = selected,
-            MinWidth = 180
+            Style = (Style)Application.Current.Resources["CompactFormComboBoxStyle"]
         };
     }
 
@@ -5588,7 +5587,7 @@ public sealed partial class MainWindow : UserControl
         };
         var comboBox = new ComboBox
         {
-            MinWidth = 180
+            Style = (Style)Application.Current.Resources["CompactFormComboBoxStyle"]
         };
         comboBox.Items.Add(textItem);
         comboBox.Items.Add(hexItem);
@@ -5610,30 +5609,13 @@ public sealed partial class MainWindow : UserControl
         var values = items.ToArray();
         return new ComboBox
         {
-            Style = (Style)Application.Current.Resources["CompactComboBoxStyle"],
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Style = (Style)Application.Current.Resources["CompactFormComboBoxStyle"],
             ItemsSource = values,
-            SelectedItem = values.FirstOrDefault(value => string.Equals(value, selected, StringComparison.OrdinalIgnoreCase)) ?? values.FirstOrDefault(),
-            MinWidth = 180
+            SelectedItem = values.FirstOrDefault(value => string.Equals(value, selected, StringComparison.OrdinalIgnoreCase)) ?? values.FirstOrDefault()
         };
     }
 
-    internal static FrameworkElement CreateDialogField(string label, FrameworkElement input)
-    {
-        var panel = new StackPanel
-        {
-            Spacing = 2
-        };
-        var caption = new TextBlock
-        {
-            Text = label,
-            FontSize = 12
-        };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetLabeledBy(input, caption);
-        panel.Children.Add(caption);
-        panel.Children.Add(input);
-        return panel;
-    }
+    private static Grid CreateDialogField(string label, FrameworkElement input) => CompactForm.Row(label, input);
 
     private static FrameworkElement CreateDialogHint(string text)
     {

@@ -40,17 +40,21 @@ public sealed class ModbusPacketBuilderLayoutTests
     }
 
     [Fact]
-    public void ScalarFieldsShareRowsAndReadWriteRangesHaveSeparateRows()
+    public void PacketInputsHaveTheirOwnInlineLabelAndSeparateReadWriteRanges()
     {
         var markup = Markup();
-        foreach (var name in new[] { "ReadRow", "SingleCoilRow", "SingleRegisterRow", "WriteRow", "ReadWriteRow", "DeviceIdRow", "CustomRow" })
+        foreach (var input in markup.Descendants().Where(e => e.Name.LocalName is "TextBox" or "ComboBox" or "ToggleSwitch"))
         {
-            var row = Named(markup, name);
-            Assert.Equal(2, ((string)row.Attribute("ColumnDefinitions")!).Split(',').Length);
-            Assert.Contains(row.Elements(), input => (string?)input.Attribute("Grid.Column") == "1");
+            var grid = input.Parent!;
+            Assert.Equal("Auto,*", (string?)grid.Attribute("ColumnDefinitions"));
+            Assert.Equal("1", (string?)input.Attribute("Grid.Column"));
+            var label = Assert.Single(grid.Elements(Presentation + "TextBlock"),
+                e => (string?)e.Attribute("Grid.Row") == (string?)input.Attribute("Grid.Row"));
+            Assert.Null(label.Attribute("Grid.Column"));
+            Assert.NotNull(label.Attribute("Text"));
+            Assert.Equal((string?)label.Attribute("Text"), (string?)input.Attribute("AutomationProperties.Name"));
         }
-        Assert.Equal("128,*,*", (string?)Named(markup, "MaskRow").Attribute("ColumnDefinitions"));
-        Assert.Equal("{Binding DiagnosticSelectorColumn}", (string?)Named(markup, "DiagnosticRow").Element(Presentation + "ComboBox")!.Attribute("Grid.Column"));
+        Assert.Equal(3, Named(markup, "MaskRow").Elements(Presentation + "TextBox").Count());
         Assert.NotSame(Named(markup, "ReadRow"), Named(markup, "ReadWriteRow"));
         Assert.All(markup.Descendants(Presentation + "TextBox").Where(input => Binding(input) == nameof(ModbusPacketBuilderViewModel.WriteQuantityText)),
             input => Assert.Equal("True", (string?)input.Attribute("IsReadOnly")));
@@ -78,8 +82,7 @@ public sealed class ModbusPacketBuilderLayoutTests
         {
             model.DiagnosticIndex = index;
             Assert.Equal(1, VisibleFields(Markup(), model).Count(field => field == nameof(model.DiagnosticDataText)));
-            Assert.Equal(index == 0 ? 2 : 1, model.DiagnosticSelectorColumnSpan);
-            Assert.Equal(index == 0 ? 0 : 1, model.DiagnosticSelectorColumn);
+            Assert.Equal(index == 0 ? Visibility.Visible : Visibility.Collapsed, model.DiagnosticMultipleDataVisibility);
             Assert.Equal(index == 0 ? Visibility.Collapsed : Visibility.Visible, model.DiagnosticSingleDataVisibility);
         }
     }

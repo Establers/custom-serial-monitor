@@ -210,7 +210,8 @@ internal sealed partial class SerialTabWindow
             if (Blocked) return;
             Select(view);
             var name = Input("SshRename", view.Profile.Name, 64);
-            if (await ConfirmAsync(UiText.Get("TabRename", "Rename tab"), name, UiText.Get("SerialTabApply", "Apply")))
+            var field = CompactForm.Row(UiText.Get("DialogName", "Name"), name, shortLabel: true);
+            if (await ConfirmAsync(UiText.Get("TabRename", "Rename tab"), field, UiText.Get("SerialTabApply", "Apply")))
                 view.Rename(name.Text.Trim());
         }, () => { if (!Blocked) OpenSsh(view.Profile, null); });
         RefreshSshHeaders();

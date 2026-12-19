@@ -15,12 +15,14 @@
             </StackPanel>
             <Expander x:Name="ExampleEditor" x:Uid="ModbusExampleEditor" Style="{StaticResource PacketDetailsExpanderStyle}">
                 <StackPanel Spacing="4" Margin="4">
-                    <TextBlock x:Name="RequestLabel" x:Uid="ModbusReviewRequest" Style="{StaticResource ModbusFieldLabelStyle}" />
-                    <TextBox x:Name="RequestBox" Style="{StaticResource CompactTextBoxStyle}" FontFamily="Consolas" TextChanging="Example_Changed"
-                             AutomationProperties.Name="{Binding Text, ElementName=RequestLabel}" />
-                    <TextBlock x:Name="ResponseLabel" x:Uid="ModbusReviewResponse" Style="{StaticResource ModbusFieldLabelStyle}" Margin="0,4,0,0" />
-                    <TextBox x:Name="ResponseBox" Style="{StaticResource CompactTextBoxStyle}" FontFamily="Consolas" TextChanging="Example_Changed"
-                             AutomationProperties.Name="{Binding Text, ElementName=ResponseLabel}" />
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                        <TextBlock x:Name="RequestLabel" x:Uid="ModbusReviewRequest" Style="{StaticResource CompactFormLabelStyle}" />
+                        <TextBox x:Name="RequestBox" Grid.Column="1" Style="{StaticResource CompactNumberInputStyle}" TextChanging="Example_Changed"
+                                 AutomationProperties.Name="{Binding Text, ElementName=RequestLabel}" />
+                        <TextBlock x:Name="ResponseLabel" Grid.Row="1" x:Uid="ModbusReviewResponse" Style="{StaticResource CompactFormLabelStyle}" />
+                        <TextBox x:Name="ResponseBox" Grid.Row="1" Grid.Column="1" Style="{StaticResource CompactNumberInputStyle}" TextChanging="Example_Changed"
+                                 AutomationProperties.Name="{Binding Text, ElementName=ResponseLabel}" />
+                    </Grid>
                     <Button x:Name="CompareButton" x:Uid="ModbusReviewCompare" Style="{StaticResource ModbusActionButtonStyle}" Click="Compare_Click"
                             HorizontalAlignment="Right" Margin="0,4,0,0" />
                 </StackPanel>

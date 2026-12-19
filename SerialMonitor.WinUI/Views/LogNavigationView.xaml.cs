@@ -47,9 +47,9 @@ public sealed partial class LogNavigationView : UserControl
     {
         var korean = UiText.Get("LogNavigationLanguage", "en") == "ko";
         DateLabel.Text = korean ? "날짜" : "Date";
-        TimeLabel.Text = korean ? "시간" : "Time";
-        DateFormatHint.Text = korean ? "연 - 월 - 일" : "YYYY - MM - DD";
-        TimeFormatHint.Text = korean ? "24시간 · 시 : 분 : 초" : "24-hour · HH : mm : ss";
+        TimeLabel.Text = korean ? "시간 (24시)" : "Time (24 h)";
+        AppToolTipService.SetToolTip(DateLabel, korean ? "연 - 월 - 일" : "YYYY - MM - DD");
+        AppToolTipService.SetToolTip(TimeLabel, korean ? "24시간 · 시 : 분 : 초" : "24-hour · HH : mm : ss");
         RangeLabel.Text = korean ? "이동 가능 범위" : "Available range";
         RangeStartLabel.Text = korean ? "시작" : "From";
         RangeEndLabel.Text = korean ? "끝" : "To";

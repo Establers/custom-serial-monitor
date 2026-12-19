@@ -6,16 +6,16 @@
   <StackPanel Spacing="8" MinWidth="300" MaxWidth="420" Margin="0,0,16,0">
    <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
    <TextBlock Text="{Binding Address}" FontSize="12" />
-   <Grid ColumnDefinitions="128,*" RowDefinitions="Auto,Auto" Style="{StaticResource ModbusFormGridStyle}">
-    <TextBlock x:Uid="ModbusSensorCurrent" Text="Current value" Style="{StaticResource ModbusFieldLabelStyle}" />
-    <TextBlock x:Uid="ModbusSensorInitial" Grid.Column="1" Text="Initial value" Style="{StaticResource ModbusFieldLabelStyle}" />
-    <TextBlock Grid.Row="1" Text="{Binding CurrentValue}" TextWrapping="Wrap" FontSize="12" />
+   <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+    <TextBlock x:Uid="ModbusSensorCurrent" Text="Current value" Style="{StaticResource CompactFormLabelStyle}" />
+    <TextBlock Grid.Column="1" Text="{Binding CurrentValue}" TextWrapping="Wrap" FontSize="12" />
+    <TextBlock Grid.Row="1" x:Uid="ModbusSensorInitial" Text="Initial value" Style="{StaticResource CompactFormLabelStyle}" />
     <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding InitialValue}" TextWrapping="Wrap" FontSize="12" />
    </Grid>
-   <StackPanel Spacing="4">
-    <TextBlock x:Uid="ModbusSensorLabel" x:Name="ValueLabel" Text="New value (display units)" Style="{StaticResource ModbusFieldLabelStyle}" />
-    <TextBox x:Name="ValueEditor" Style="{StaticResource CompactTextBoxStyle}" MaxLength="256" AutomationProperties.LabeledBy="{Binding ElementName=ValueLabel}" />
-   </StackPanel>
+   <Grid ColumnDefinitions="Auto,*" Style="{StaticResource CompactFormGridStyle}">
+    <TextBlock x:Uid="ModbusSensorLabel" x:Name="ValueLabel" Text="New value (display units)" Style="{StaticResource CompactFormLabelStyle}" />
+    <TextBox Grid.Column="1" x:Name="ValueEditor" Style="{StaticResource CompactFormTextBoxStyle}" MaxLength="256" AutomationProperties.LabeledBy="{Binding ElementName=ValueLabel}" />
+   </Grid>
    <TextBlock Text="{Binding Details}" FontSize="12" TextWrapping="Wrap" />
    <TextBlock x:Uid="ModbusSensorNote" Text="The next read uses this value. The initial value in the product JSON stays unchanged." FontSize="12" TextWrapping="Wrap" />
    <TextBlock x:Name="ErrorText" Foreground="{ThemeResource ErrorTextBrush}" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />

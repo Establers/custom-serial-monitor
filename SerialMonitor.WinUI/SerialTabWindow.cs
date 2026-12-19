@@ -339,8 +339,10 @@ internal sealed partial class SerialTabWindow : Window
     {
         if (Blocked) return;
         Select(view);
-        var input = new TextBox { Text = view.Model.SerialTab!.Alias, MaxLength = 64, PlaceholderText = "예: 메인보드" };
-        if (!await ConfirmAsync("탭 이름 변경", input, "적용")) return;
+        var input = new TextBox { Text = view.Model.SerialTab!.Alias, MaxLength = 64, PlaceholderText = "예: 메인보드",
+            Style = (Style)Application.Current.Resources["CompactFormTextBoxStyle"] };
+        var field = CompactForm.Row(UiText.Get("DialogName", "Name"), input, shortLabel: true);
+        if (!await ConfirmAsync("탭 이름 변경", field, "적용")) return;
         try
         {
             view.Model.SerialTab.Alias = PortAliasService.NormalizeAlias(input.Text);

@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Automation;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.ViewModels;
@@ -21,21 +20,7 @@ public sealed partial class MainWindow
     internal static Grid ConnectionField(TextBlock label, FrameworkElement input, Button? action = null)
     {
         label.Name = input.Name + "Label";
-        label.Style = (Style)Application.Current.Resources["CompactConnectionLabelStyle"];
-        AutomationProperties.SetLabeledBy(input, label);
-        var row = new Grid { ColumnSpacing = 6 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.Children.Add(label);
-        Grid.SetColumn(input, 1);
-        row.Children.Add(input);
-        if (action is not null)
-        {
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            Grid.SetColumn(action, 2);
-            row.Children.Add(action);
-        }
-        return row;
+        return CompactForm.Row(label, input, shortLabel: true, action);
     }
 
     internal static Grid TabFieldPair(FrameworkElement left, FrameworkElement right)

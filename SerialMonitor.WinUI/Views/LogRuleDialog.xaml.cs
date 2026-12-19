@@ -62,6 +62,15 @@ public sealed partial class LogRuleDialog : ContentDialog
 
     public LogRule? Rule { get; private set; }
 
+    private void Editor_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        // On the first stretch layout WinUI can leave the buttons at the
+        // natural width of the hint, even after the form fills the dialog.
+        if (GetTemplateChild("DialogSpace") is Grid body && GetTemplateChild("CommandSpace") is Grid footer &&
+            body.ActualWidth > 0 && footer.Width != body.ActualWidth)
+            footer.Width = body.ActualWidth;
+    }
+
     private HighlightMatchDirection SelectedDirection =>
         DirectionBox.SelectedItem is HighlightMatchDirection direction ? direction : HighlightMatchDirection.Both;
 

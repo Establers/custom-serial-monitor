@@ -4,13 +4,11 @@ public static partial class StartupHook
     private static async Task CaptureSshSetupAsync(object host, object serial, bool current)
     {
         await CaptureSshTerminalAsync(host, serial, current);
-        if (current)
-        {
-            var store = Field(host, "_sshProfiles");
-            var type = store.GetType().Assembly.GetType("SerialMonitor.Ssh.SshProfile")!;
-            var login = Activator.CreateInstance(type, "Recent board", "board.invalid", 2222, "test", null)!;
-            await InvokeAsync(store, "RememberConnectionAsync", login, CancellationToken.None);
-        }
+        var store = Field(host, "_sshProfiles");
+        var type = store.GetType().Assembly.GetType("SerialMonitor.Ssh.SshProfile")!;
+        var login = Activator.CreateInstance(type, "Recent board", "board.invalid", 2222, "test", null)!;
+        await CaptureLogFolderAsync(host, serial, login, current);
+        if (current) await InvokeAsync(store, "RememberConnectionAsync", login, CancellationToken.None);
         Set(Field(serial, "_viewModel"), "ShowMockTestPort", true);
         Call(host, "AddNew");
         await Task.Delay(600);
@@ -73,6 +71,37 @@ public static partial class StartupHook
         await CheckSetupKeysAsync(dialog, method, secret);
         Set(Named(dialog, "NewSerialTab"), "IsChecked", true);
         Check(Get(dialog, "DefaultButton").ToString() == "Secondary", "Switching back restores the safe serial default");
+    }
+
+    private static async Task CaptureLogFolderAsync(object host, object serial, object profile, bool current)
+    {
+        var type = host.GetType().Assembly.GetType("SerialMonitor.WinUI.SshLogForm")!;
+        Func<string, Task> start = _ => throw new InvalidOperationException("The layout fixture must not start logging");
+        var form = Activator.CreateInstance(type, Members, null, [host, profile, @"D:\DeviceLogs\board", start], null)!;
+        Call(form, "Show", Field(serial, "TabConnectionAction"));
+        try
+        {
+            var path = Field(form, "SshLogDirectory");
+            await Until(() => (double)Get(path, "ActualWidth") > 0, "SSH log folder opened");
+            var caption = Field(form, "FolderLabel");
+            var browse = Field(form, "SshLogBrowse");
+            Windows.Foundation.Point Center(object element) => (Windows.Foundation.Point)Call(
+                Call(element, "TransformToVisual", form)!, "TransformPoint",
+                new Windows.Foundation.Point(0, (double)Get(element, "ActualHeight") / 2))!;
+            if (current)
+            {
+                Check(Center(caption).X + (double)Get(caption, "ActualWidth") <= Center(path).X &&
+                    Math.Abs(Center(caption).Y - Center(path).Y) <= 1 && Math.Abs(Center(browse).Y - Center(path).Y) <= 1 &&
+                    Center(browse).X + (double)Get(browse, "ActualWidth") <= (double)Get(form, "ActualWidth") + 1,
+                    "Folder label, path and Browse fit on the same row");
+            }
+            var parent = Xaml("Media.VisualTreeHelper").GetMethod("GetParent")!;
+            var surface = form;
+            while (parent.Invoke(null, [surface]) is { } container && container.GetType().Name != "FlyoutPresenter")
+                surface = container;
+            await CaptureElementAsync(surface, "ssh-log-folder.png");
+        }
+        finally { Call(form, "Close"); }
     }
 
     private static void CheckConnectionRows(object dialog, object surface, params string[] fields)

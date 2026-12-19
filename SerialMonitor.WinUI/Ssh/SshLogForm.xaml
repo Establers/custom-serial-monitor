@@ -7,12 +7,12 @@
         <local:SshActionHeading x:Name="Header" />
 
         <StackPanel Spacing="5">
-            <TextBlock x:Name="FolderLabel" FontSize="12" FontWeight="SemiBold" />
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                <TextBox x:Name="SshLogDirectory" Style="{StaticResource CompactFormTextBoxStyle}" MinWidth="0"
+            <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource CompactFormGridStyle}">
+                <TextBlock x:Name="FolderLabel" Style="{StaticResource CompactShortLabelStyle}" Width="Auto" />
+                <TextBox x:Name="SshLogDirectory" Grid.Column="1" Style="{StaticResource CompactFormTextBoxStyle}"
                          FontFamily="Consolas" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
                          MaxLength="4096" KeyDown="DirectoryKeyDown" />
-                <Button x:Name="SshLogBrowse" Grid.Column="1" Style="{StaticResource CompactDialogButtonStyle}"
+                <Button x:Name="SshLogBrowse" Grid.Column="2" Style="{StaticResource CompactDialogButtonStyle}"
                         Click="BrowseClick">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <FontIcon Glyph="&#xE838;" FontSize="13" />
