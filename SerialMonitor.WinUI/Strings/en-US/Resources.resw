@@ -532,10 +532,6 @@
     <value>Drag to resize. Double-click to collapse or restore.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
-  <data name="StaticUi241.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Drag to resize. Double-click to collapse or restore.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
   <data name="StaticUi242.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Scroll TX controls left</value>
     <comment>Static MainWindow UI text.</comment>
@@ -1748,12 +1744,6 @@ Review commands and Terminal/HEX mode before running.</value></data>
   </data>
   <data name="InspectorDockHandle.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Drag to dock the whole panel left, right or below. Click for placement options.</value>
-  </data>
-  <data name="InspectorDockRestoreToolTip" xml:space="preserve">
-    <value>Drag toward the log or double-click to restore the panel.</value>
-  </data>
-  <data name="InspectorDockResizeToolTip" xml:space="preserve">
-    <value>Drag to resize the panel. Double-click to collapse it.</value>
   </data>
   <data name="InspectorDockLeft.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Left</value>

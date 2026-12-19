@@ -330,6 +330,13 @@ public static partial class StartupHook
         await Task.Delay(250);
         var logHeight = Size("XtermLogWebView");
         var selected = Get(Control("InspectorTabView"), "SelectedItem");
+        void CheckResizeHandle()
+        {
+            var handle = Control("InspectorResizeHandle");
+            Check(Xaml("Controls.ToolTipService").GetMethod("GetToolTip")!.Invoke(null, [handle]) is null &&
+                Xaml("Automation.AutomationProperties").GetMethod("GetHelpText")!.Invoke(null, [handle]) is string { Length: > 0 },
+                "Inspector resize handle keeps accessible help without a tooltip");
+        }
         void DoubleClick()
         {
             Call(window, "RegisterInspectorHandleClick", 1u, 50d, 10d);
@@ -337,11 +344,14 @@ public static partial class StartupHook
         }
         Check(!Tree(Control("CommandsPanel")).Any(node => node.GetType().GetProperty("Name")?.GetValue(node)?.ToString()
             == "ToggleInspectorButton"), "No extra panel button");
+        CheckResizeHandle();
         DoubleClick();
         await Until(() => !Visible("InspectorPanel") && Size("XtermLogWebView") > logHeight, "Double-click expands logs");
         Check(Visible("InspectorResizeHandle") && Size("InspectorResizeTrackGrip", "ActualWidth") >= 60, "Collapsed grip remains visible");
+        CheckResizeHandle();
         DoubleClick();
         await Until(() => Visible("InspectorPanel") && Size("XtermLogWebView") <= logHeight + 1, "Double-click restores panel");
+        CheckResizeHandle();
         Call(window, "CommitInspectorResize", 0d);
         await Until(() => !Visible("InspectorPanel"), "Dragging down hides the panel");
         Call(window, "CommitInspectorResize", 210d);

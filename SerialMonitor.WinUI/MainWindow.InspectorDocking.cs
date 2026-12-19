@@ -89,10 +89,6 @@ public sealed partial class MainWindow
         InspectorResizeTrackGrip.Width = bottom ? grip : 2;
         InspectorResizeTrackGrip.Height = bottom ? 2 : grip;
         InspectorResizeTrackGrip.Opacity = _isInspectorCollapsed ? 0.85 : 0.5;
-        AppToolTipService.SetToolTip(InspectorResizeHandle, UiText.Get(
-            _isInspectorCollapsed ? "InspectorDockRestoreToolTip" : "InspectorDockResizeToolTip",
-            _isInspectorCollapsed ? "Drag toward the log or double-click to restore the panel."
-                : "Drag to resize the panel. Double-click to collapse it."));
     }
 
     private void DockInspector(InspectorDockPosition position)
