@@ -260,7 +260,8 @@ public sealed partial class MainWindow : IConnectionTab
             group.Revision != revision || group.SequenceWritePending || TemplateChanged()) return TabSetupAction.Cancel;
         if (templates?.SelectedIndex == 1) group.Library.SharedModbusTemplate = draft;
         if (templates?.SelectedIndex == 2 && !vm.ImportModbusTemplate(draft!)) return TabSetupAction.Cancel;
-        if (canConnect) vm.SelectedPort = selectedPort;
+        // An empty selector while waiting for the scan is not a user edit.
+        if (canConnect && (selectedPort is not null || pendingPort is null)) vm.SelectedPort = selectedPort;
         if (selectedMode != initialMode) vm.SelectedRxDisplayMode = selectedMode;
         if (arm is not null) vm.AutoTriggersArmed = vm.IsConnected && arm.IsChecked == true;
         return canConnect && result == ContentDialogResult.Primary ? TabSetupAction.Connect : TabSetupAction.Apply;

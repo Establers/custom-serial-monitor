@@ -13,7 +13,7 @@ public static partial class StartupHook
         Set(Get(profile, "UiSettings"), "ShowMockTestPort", true);
         Call(model, "ApplyProfile", profile);
         await InvokeAsync(model, "RefreshPortsAsync");
-        var mock = ((IList)Get(model, "PortNames")).Cast<string>().Single(p => p.Contains("MOCK"));
+        var mock = ((IList)Get(model, "PortNames")).Cast<string>().Single(p => p == "[TEST] MOCK");
         var settings = InvokeAsync(window, "ShowTabSettingsAsync");
         await Task.Delay(450);
         var dialog = Dialog(window);
@@ -29,12 +29,37 @@ public static partial class StartupHook
         await Until(() => (bool)Get(model, "IsConnected"), "Connected to the selected MOCK port");
         await InvokeAsync(model, "DisconnectAsync", CancellationToken.None);
 
-        // Open settings before the startup scan has populated the list.
+        // Hold the first scan until the user has applied a baud-only edit.
+        await InvokeAsync(model, "RefreshPortsAsync");
         Call(Get(model, "PortNames"), "Clear");
+        var refresh = model.GetType().GetField("_portRefreshOperation", Members)!;
+        var original = refresh.GetValue(model);
+        var scan = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            refresh.SetValue(model, Activator.CreateInstance(refresh.FieldType, (Func<Task>)(() => scan.Task)));
+            settings = InvokeAsync(window, "ShowTabSettingsAsync");
+            await Task.Delay(450);
+            dialog = Dialog(window);
+            Check((int)Get(Named(dialog, "TabPort"), "SelectedIndex") == -1 &&
+                !(bool)Get(dialog, "IsPrimaryButtonEnabled"), "No connection while port selection is pending");
+            Set(Named(dialog, "TabBaud"), "SelectedItem", 57600);
+            Press(Named(dialog, "SecondaryButton"));
+            await settings;
+        }
+        finally
+        {
+            refresh.SetValue(model, original);
+            scan.TrySetResult();
+        }
+
         settings = InvokeAsync(window, "ShowTabSettingsAsync");
         await Task.Delay(450);
         dialog = Dialog(window);
         port = Named(dialog, "TabPort");
+        await CaptureElementAsync(Named(dialog, "BackgroundElement"), "port-after-baud-edit.png");
+        Check((int)Get(model, "SelectedBaudRate") == 57600 && Equals(Get(model, "SelectedPort"), mock) &&
+            !(bool)Get(model, "IsConnected"), "Applying baud before the first scan preserves the configured port");
         await Until(() => (int)Get(port, "SelectedIndex") >= 0 && Equals(Get(port, "SelectedItem"), mock) &&
             (bool)Get(dialog, "IsPrimaryButtonEnabled"), "A configured port is visible after a delayed scan");
         Set(port, "SelectedIndex", -1);
