@@ -46,15 +46,6 @@
         </Grid>
     </DataTemplate>
 
-    <Style x:Key="ConnectionTabSelectionStyle" TargetType="Border">
-        <Setter Property="Background" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-        <Setter Property="VerticalAlignment" Value="Bottom" />
-        <Setter Property="Margin" Value="0,0,0,-4" />
-        <Setter Property="Height" Value="3" />
-        <Setter Property="CornerRadius" Value="1.5" />
-        <Setter Property="IsHitTestVisible" Value="False" />
-    </Style>
-
     <Style x:Key="SerialTabRecordingStyle" TargetType="FontIcon">
         <Setter Property="Margin" Value="6,0,0,0" />
         <Setter Property="VerticalAlignment" Value="Center" />

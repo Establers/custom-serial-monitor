@@ -132,17 +132,9 @@ internal sealed partial class SerialTabWindow
     private static Action BindTabSelection(TabViewItem item)
     {
         var header = (Grid)item.Header;
-        var line = new Border
-        {
-            Name = "TabSelectionLine",
-            Style = (Style)Application.Current.Resources["ConnectionTabSelectionStyle"]
-        };
-        Grid.SetColumnSpan(line, header.ColumnDefinitions.Count);
-        header.Children.Add(line);
         var labels = header.Children.OfType<TextBlock>().ToArray();
         void Update()
         {
-            line.Visibility = item.IsSelected ? Visibility.Visible : Visibility.Collapsed;
             var weight = item.IsSelected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
             foreach (var label in labels) label.FontWeight = weight;
         }

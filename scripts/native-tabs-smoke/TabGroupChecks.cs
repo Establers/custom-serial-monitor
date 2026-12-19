@@ -14,9 +14,15 @@ public static partial class StartupHook
             var page = Get(Get(bar, "Pane"), "Selected");
             foreach (var item in (IEnumerable)Get(Get(bar, "Strip"), "TabItems"))
             {
-                var line = Named(Get(item, "Header"), "TabSelectionLine");
-                Check((Get(line, "Visibility").ToString() == "Visible") == (Get(item, "Tag") == page),
-                    "Only the selected tab in each group is underlined");
+                var header = Get(item, "Header");
+                var labels = ((IEnumerable)Get(header, "Children")).Cast<object>()
+                    .Where(child => child.GetType().Name == "TextBlock").ToArray();
+                var weight = Get(item, "Tag") == page ? 600 : 400;
+                Check(labels.Length > 0 && labels.All(label =>
+                    ((Windows.UI.Text.FontWeight)Get(label, "FontWeight")).Weight == weight),
+                    "Only the selected tab in each group has semibold text");
+                Check(!Tree(header).Any(child => child.GetType().GetProperty("Name")?.GetValue(child) as string == "TabSelectionLine"),
+                    "Tab labels have no selection underline");
             }
             var canvas = Field(page, "CuteBackgroundCanvas");
             Windows.Foundation.Point Origin(object element) => (Windows.Foundation.Point)Call(
