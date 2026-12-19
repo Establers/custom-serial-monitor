@@ -605,7 +605,7 @@
     <comment>English: Disconnect serial port?</comment>
   </data>
   <data name="ConnectFailureTitle" xml:space="preserve">
-    <value>연결하지 못했습니다</value>
+    <value>연결 실패</value>
     <comment>English: Failed to connect</comment>
   </data>
   <data name="RuleEventToolTip" xml:space="preserve">
@@ -891,7 +891,7 @@
 실행 전 명령과 Terminal/HEX 모드를 확인하세요.</value></data>
   <data name="SequenceTipsCopy" xml:space="preserve"><value>AI 요청문 + JSON 양식 복사</value></data>
   <data name="SequenceTipsCopied" xml:space="preserve"><value>복사했습니다. AI 대화창에 붙여 넣으세요.</value></data>
-  <data name="SequenceTipsCopyFailed" xml:space="preserve"><value>복사하지 못했습니다. 다시 시도해 주세요.</value></data>
+  <data name="SequenceTipsCopyFailed" xml:space="preserve"><value>복사 실패. 다시 시도하세요.</value></data>
   <data name="SequenceStepNameLabel" xml:space="preserve"><value>단계 이름 (선택)</value></data>
   <data name="SequenceStepNamePlaceholder" xml:space="preserve"><value>예: 펌웨어 버전 조회</value></data>
   <data name="SequenceStepNameHelp" xml:space="preserve"><value>진행 표시·오류·CLI/MCP 결과에 쓰는 짧은 이름입니다. 비워 두면 GUI에는 명령이 표시됩니다.</value></data>
@@ -903,7 +903,7 @@
   <data name="SequenceTipsClose" xml:space="preserve"><value>닫기</value></data>
   <data name="CommandHistorySearch.PlaceholderText" xml:space="preserve"><value>명령 기록 검색</value></data>
   <data name="CommandHistorySearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>명령 히스토리 검색</value></data>
-  <data name="CommandHistoryNoResults.Text" xml:space="preserve"><value>표시할 명령 기록이 없습니다.</value></data>
+  <data name="CommandHistoryNoResults.Text" xml:space="preserve"><value>표시할 명령 기록 없음</value></data>
   <data name="StaticUi247.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>명령 기록</value></data>
   <data name="CommandSendButton.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>명령 전송</value></data>
   <data name="CommandSendButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>명령 전송</value></data>
@@ -927,7 +927,7 @@
   <data name="UpdateLastChecked" xml:space="preserve"><value>마지막 확인 {0}</value></data>
   <data name="UpdateNotChecked" xml:space="preserve"><value>아직 확인하지 않음</value></data>
   <data name="UpdateLoadFailed" xml:space="preserve"><value>업데이트 확인 설정을 읽지 못했습니다.</value></data>
-  <data name="UpdateSaveFailed" xml:space="preserve"><value>설정을 저장하지 못했습니다. 변경 사항은 이번 실행에만 적용됩니다.</value></data>
+  <data name="UpdateSaveFailed" xml:space="preserve"><value>설정 저장 실패 · 이번 실행에만 적용</value></data>
   <data name="UpdateOpenFailed" xml:space="preserve"><value>브라우저를 열지 못했습니다. 아래 GitHub 링크에서 릴리스를 확인하세요.</value></data>
   <data name="UpdateDownloadHint.Text" xml:space="preserve"><value>변경 사항과 다운로드를 브라우저에서 확인합니다.</value></data>
   <data name="UpdateViewRelease.Content" xml:space="preserve"><value>업데이트 보기</value></data>
@@ -973,7 +973,7 @@
   <data name="LogHistoryPreparing" xml:space="preserve"><value>현재 로그를 준비하고 있습니다...</value></data>
   <data name="LogHistoryProgress" xml:space="preserve"><value>{0}% · {1:N0} / {2:N0}개 기록</value></data>
   <data name="LogHistoryFinalizing" xml:space="preserve"><value>99% · 로그 내보내기 마무리 중...</value></data>
-  <data name="LogHistoryCanceling" xml:space="preserve"><value>로그 내보내기를 취소하고 있습니다...</value></data>
+  <data name="LogHistoryCanceling" xml:space="preserve"><value>로그 내보내기 취소 중…</value></data>
   <data name="LogHistoryCanceled" xml:space="preserve"><value>로그 내보내기를 취소했습니다.</value></data>
   <data name="SaveLogHistoryToolbarLabel.Text" xml:space="preserve"><value>로그 내보내기...</value></data>
   <data name="SaveLogHistoryToolbarButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>로그 내보내기</value></data>
@@ -1010,9 +1010,9 @@
   <data name="NativeLogNavigationErrorAmbiguous" xml:space="preserve"><value>여러 날짜의 로그가 있습니다. 시각 앞에 YYYY-MM-DD 날짜도 입력하세요.</value></data>
   <data name="NativeLogNavigationErrorRange" xml:space="preserve"><value>보관된 로그의 범위를 벗어났습니다.</value></data>
   <data name="NativeLogNavigationErrorTime" xml:space="preserve"><value>해당 위치에 시각 정보가 없습니다.</value></data>
-  <data name="NativeLogNavigationErrorExpired" xml:space="preserve"><value>보관 한도를 넘어 사라진 로그입니다. 다른 위치를 선택하세요.</value></data>
+  <data name="NativeLogNavigationErrorExpired" xml:space="preserve"><value>보관 한도 초과 · 다른 위치를 선택하세요.</value></data>
   <data name="NativeLogNavigationErrorHistory" xml:space="preserve"><value>돌아갈 이전 위치가 없습니다.</value></data>
-  <data name="NativeLogNavigationBusy" xml:space="preserve"><value>로그 화면을 갱신하고 있습니다. 완료 후 다시 시도하세요.</value></data>
+  <data name="NativeLogNavigationBusy" xml:space="preserve"><value>로그 갱신 중. 완료 후 다시 시도하세요.</value></data>
   <data name="NativeLogNavigationErrorUnavailable" xml:space="preserve"><value>로그 화면이 준비되지 않았습니다. 잠시 후 다시 시도하세요.</value></data>
   <data name="NativeLogNavigationTitle" xml:space="preserve"><value>시간·위치 이동</value></data>
   <data name="NativeLogNavigationCancel" xml:space="preserve"><value>취소</value></data>
@@ -1180,7 +1180,7 @@
   <data name="ConnectDiagOwners" xml:space="preserve"><value>포트를 사용 중인 프로그램</value></data>
   <data name="ConnectDiagThisApp" xml:space="preserve"><value>[현재 앱]</value></data>
   <data name="ConnectDiagCloseOwner" xml:space="preserve"><value>해당 프로그램에서 포트 연결을 끊고 ‘연결’을 다시 누르세요.</value></data>
-  <data name="ConnectDiagProbeTimeout" xml:space="preserve"><value>포트 사용 프로그램 조회 시간이 초과됐습니다.</value></data>
+  <data name="ConnectDiagProbeTimeout" xml:space="preserve"><value>포트 사용 프로그램 조회 시간 초과</value></data>
   <data name="ConnectDiagProbeLimited" xml:space="preserve"><value>포트를 사용 중인 프로그램을 확인하지 못했습니다. 일부 프로그램은 조회가 제한됩니다.</value></data>
   <data name="ConnectDiagProbeAbsent" xml:space="preserve"><value>포트 매핑을 찾지 못했습니다. 포트 목록을 새로고침하세요.</value></data>
   <data name="ConnectDiagProbeUnavailable" xml:space="preserve"><value>이 환경에서는 포트를 사용 중인 프로그램을 조회할 수 없습니다.</value></data>
@@ -1192,7 +1192,7 @@
   <data name="ConnectDiagPortBusy" xml:space="preserve"><value>포트가 사용 중이거나 공유가 제한된 것으로 보고되어 연결할 수 없습니다.</value></data>
   <data name="ConnectDiagPortMissing" xml:space="preserve"><value>선택한 포트를 찾지 못했습니다. 포트 목록을 새로고침하고 USB 연결과 드라이버를 확인하세요.</value></data>
   <data name="ConnectDiagDeviceUnavailable" xml:space="preserve"><value>장치가 분리되었거나 사용할 수 없으며, 드라이버 오류일 수도 있습니다. 장치와 USB 연결을 확인하세요.</value></data>
-  <data name="ConnectDiagOpenTimeout" xml:space="preserve"><value>포트 열기 시간이 초과되었습니다. 장치와 드라이버를 확인하고 이전 연결의 정리가 끝날 때까지 기다려주세요.</value></data>
+  <data name="ConnectDiagOpenTimeout" xml:space="preserve"><value>포트 열기 시간 초과. 장치와 드라이버를 확인하고 이전 연결 종료 후 다시 시도하세요.</value></data>
   <data name="ConnectDiagSettings" xml:space="preserve"><value>요청한 포트 설정이 잘못되었거나 장치 또는 드라이버에서 지원하지 않습니다.</value></data>
   <data name="ConnectDiagOpenFailed" xml:space="preserve"><value>포트를 열 수 없습니다. 장치, 케이블, 드라이버와 다른 시리얼 프로그램을 확인하세요.</value></data>
   <data name="ConnectDiagSessionStartup" xml:space="preserve"><value>연결 세션을 시작하지 못했습니다. 아래 원본 오류를 확인하세요. 세션 시작 단계의 오류이므로 포트 점유 조회는 수행하지 않았습니다.</value></data>
@@ -1352,7 +1352,7 @@
   <data name="ModbusBuilderObjectId" xml:space="preserve"><value>객체 ID (0–255)</value></data>
   <data name="ModbusBuilderCustomFunction" xml:space="preserve"><value>기능 코드 (1–127 또는 0x01–0x7F)</value></data>
   <data name="ModbusBuilderCustomData" xml:space="preserve"><value>HEX (0–252바이트)</value></data>
-  <data name="ModbusBuilderInputTooLong" xml:space="preserve"><value>입력이 너무 깁니다. 입력을 잘라내거나 패킷으로 사용하지 않았습니다.</value></data>
+  <data name="ModbusBuilderInputTooLong" xml:space="preserve"><value>입력 길이 초과 · 패킷 생성 안 됨</value></data>
   <data name="ModbusBuilderWordCountError" xml:space="preserve"><value>값을 1–{0}개 입력하세요.</value></data>
   <data name="ModbusBuilderRowCountError" xml:space="preserve"><value>레코드 묶음을 한 줄에 하나씩 1–{0}개 입력하세요.</value></data>
   <data name="ModbusBuilderRawDataError" xml:space="preserve"><value>완전한 HEX 바이트를 최대 252바이트 입력하세요. 예: 00 10 FF.</value></data>
@@ -1516,7 +1516,7 @@
 <data name="ModbusPollingInvalidGroupShort" xml:space="preserve"><value>저장된 그룹 오류</value></data>
 <data name="ModbusPollingInvalidNumbers" xml:space="preserve"><value>장치 ID·주소·수량·시간 값을 끝까지 입력하세요. 장치 ID·주소·수량은 0x HEX도 사용할 수 있습니다.</value></data>
 <data name="ModbusPollingInvalidScale" xml:space="preserve"><value>1 또는 0.1처럼 유한한 표시 배율을 입력하세요.</value></data>
-<data name="ModbusPollingTooManyGroups" xml:space="preserve"><value>감시 그룹은 최대 32개까지 정의할 수 있습니다.</value></data>
+<data name="ModbusPollingTooManyGroups" xml:space="preserve"><value>감시 그룹은 최대 32개입니다.</value></data>
 <data name="ModbusPollingTooManyCells" xml:space="preserve"><value>전체 읽기 영역의 합계는 8192비트/레지스터를 초과할 수 없습니다.</value></data>
 <data name="ModbusPollingCopySuffix" xml:space="preserve"><value> 복사본</value></data>
 <data name="ProtocolViewSelection" xml:space="preserve"><value>프로토콜 및 보기</value></data>
@@ -1575,8 +1575,8 @@
 <data name="ModbusCommandInvalidScale" xml:space="preserve"><value>1 또는 0.1처럼 0이 아닌 유한한 배율을 입력하세요.</value></data>
 <data name="ModbusCommandInvalidStatusFields" xml:space="preserve"><value>상태 주소·마스크·기대 원시 값·확인 시간을 끝까지 입력하세요.</value></data>
 <data name="ModbusCommandInvalidValueNames" xml:space="preserve"><value>한 줄에 정수 = 이름 형식으로 최대 128개를 입력하세요.</value></data>
-<data name="ModbusCommandTooManySteps" xml:space="preserve"><value>명령 하나에 최대 32단계를 정의할 수 있습니다.</value></data>
-<data name="ModbusCommandTooManyCommands" xml:space="preserve"><value>명령은 최대 32개까지 정의할 수 있습니다.</value></data>
+<data name="ModbusCommandTooManySteps" xml:space="preserve"><value>명령당 최대 32단계입니다.</value></data>
+<data name="ModbusCommandTooManyCommands" xml:space="preserve"><value>명령은 최대 32개입니다.</value></data>
 <data name="ModbusCommandCopySuffix" xml:space="preserve"><value> 복사본</value></data>
 <data name="ModbusCommandPreview" xml:space="preserve"><value>전송 원시 값: {0}</value></data>
 <data name="ModbusCommandNewName" xml:space="preserve"><value>명령 {0}</value></data>
@@ -1645,7 +1645,7 @@
 <data name="ProtocolRawDetails" xml:space="preserve"><value>진단 정보 · CRC / 원본 HEX</value></data>
 <data name="ProtocolPacketDeviceFormat" xml:space="preserve"><value>장치 {0} · {1} ({2})</value></data>
 <data name="ProtocolPacketMacFormat" xml:space="preserve"><value>출발지 {0} → 목적지 {1}</value></data>
-<data name="ProtocolPacketCrcWarning" xml:space="preserve"><value>CRC가 일치하지 않아 값을 해석할 수 없습니다.</value></data>
+<data name="ProtocolPacketCrcWarning" xml:space="preserve"><value>CRC 불일치 · 값 해석 불가</value></data>
 <data name="ProtocolPacketIncompleteWarning" xml:space="preserve"><value>프레임 데이터가 부족해 필드와 값을 확인할 수 없습니다.</value></data>
 <data name="ProtocolPacketUndecodedWarning" xml:space="preserve"><value>프레임을 해석할 수 없어 값을 표시할 수 없습니다.</value></data>
 <data name="ProtocolPacketMstpScope" xml:space="preserve"><value>MS/TP 프레임만 확인하며 응용 데이터는 해석하지 않습니다.</value></data>
@@ -1684,10 +1684,10 @@
 <data name="ModbusPollingEmptyGroupsHelp" xml:space="preserve"><value>위에서 읽기 그룹을 고르거나, 읽기 그룹…에서 장치 ID와 주소 범위를 추가하세요.</value></data>
 <data name="ModbusMonitorExceptionFunction" xml:space="preserve"><value>Modbus 01 · 장치가 지원하지 않는 기능이에요. 읽을 데이터 종류를 확인하세요.</value></data>
 <data name="ModbusMonitorExceptionAddress" xml:space="preserve"><value>Modbus 02 · 장치가 주소 범위를 거부했어요. 시작 주소와 읽을 개수를 확인하세요.</value></data>
-<data name="ModbusMonitorExceptionValue" xml:space="preserve"><value>Modbus 03 · 값이나 개수가 허용 범위를 벗어났어요. 장치 설명서를 확인하세요.</value></data>
+<data name="ModbusMonitorExceptionValue" xml:space="preserve"><value>Modbus 03 · 값·개수 범위 오류. 장치 설명서를 확인하세요.</value></data>
 <data name="ModbusMonitorExceptionDevice" xml:space="preserve"><value>Modbus 04 · 장치가 요청을 처리하지 못했어요. 장치 상태를 확인하세요.</value></data>
 <data name="ModbusMonitorExceptionBusy" xml:space="preserve"><value>Modbus 06 · 장치가 다른 요청을 처리 중이에요.</value></data>
-<data name="ModbusMonitorResponseTimeoutHelp" xml:space="preserve"><value>응답 시간이 지났어요. 장치 ID·통신 설정을 확인하고 포트를 다시 연결하세요.</value></data>
+<data name="ModbusMonitorResponseTimeoutHelp" xml:space="preserve"><value>응답 시간 초과. 장치 ID·통신 설정 확인 후 포트를 다시 연결하세요.</value></data>
 <data name="ModbusMonitorResponseCrcHelp" xml:space="preserve"><value>응답의 CRC가 맞지 않아요. 연결 상태·통신 설정을 확인하고 포트를 다시 연결하세요.</value></data>
 <data name="ModbusMonitorResponseMismatchHelp" xml:space="preserve"><value>요청과 다른 응답이 왔어요. 장치 ID·다른 송신 작업을 확인하고 포트를 다시 연결하세요.</value></data>
 <data name="ModbusMonitorReadRetry" xml:space="preserve"><value>읽기 실패 · 수신 정리 후 {0}ms 간격으로 재시도. {1}</value></data>
@@ -2116,7 +2116,7 @@
   <data name="ModbusDeviceJson.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>제품 정의 JSON</value></data>
   <data name="ModbusDeviceEditorDialog.CloseButtonText" xml:space="preserve"><value>취소</value></data>
   <data name="ModbusJsonLine" xml:space="preserve"><value>JSON {0:N0}행의 괄호, 쉼표, 따옴표를 확인하세요.</value></data>
-  <data name="ModbusJsonSaveError" xml:space="preserve"><value>제품을 저장하지 못했습니다. {0}</value></data>
+  <data name="ModbusJsonSaveError" xml:space="preserve"><value>제품 저장 실패 · {0}</value></data>
   <data name="ModbusSensorValueDialog.Title" xml:space="preserve"><value>시뮬레이터 값 변경</value></data>
   <data name="ModbusSensorValueDialog.PrimaryButtonText" xml:space="preserve"><value>값 적용</value></data>
   <data name="ModbusSensorCurrent.Text" xml:space="preserve"><value>현재 값</value></data>
@@ -2148,7 +2148,7 @@
   <data name="StepFieldDelay" xml:space="preserve"><value>전송 후 대기 (ms)</value></data>
   <data name="StepFieldMatchHint" xml:space="preserve"><value>일치 후 대기가 0이면 즉시 진행합니다. 일치하지 않으면 확인 시간이 끝날 때까지 기다립니다. 확인·대기 시간은 각각 최대 2시간입니다.</value></data>
   <data name="StepFieldWindowHint" xml:space="preserve"><value>일찍 일치해도 확인 시간 끝까지 기다립니다. 최대 2시간까지 설정할 수 있습니다.</value></data>
-  <data name="StepFieldTxHint" xml:space="preserve"><value>전송 후 다음 단계까지 최대 2시간 대기할 수 있습니다.</value></data>
+  <data name="StepFieldTxHint" xml:space="preserve"><value>전송 후 최대 2시간 대기 가능</value></data>
   <data name="StepFieldNoBreaks" xml:space="preserve"><value>TX 내용과 RX 패턴은 한 줄만 입력할 수 있습니다.</value></data>
   <data name="StepFieldNeedRx" xml:space="preserve"><value>기대 RX 패턴을 입력하세요.</value></data>
   <data name="StepFieldNeedTx" xml:space="preserve"><value>전송할 내용을 입력하세요.</value></data>
@@ -2217,7 +2217,7 @@
   <data name="TabPreviewId.Text" xml:space="preserve"><value>장치 ID</value></data>
   <data name="TabPreviewAddress.Text" xml:space="preserve"><value>주소</value></data>
   <data name="TabTemplateRange" xml:space="preserve"><value>장치 ID {0} · 주소 {1}–{2} · {3}</value></data>
-  <data name="TabExitFailed" xml:space="preserve"><value>탭 설정을 저장하지 못했어요</value></data>
+  <data name="TabExitFailed" xml:space="preserve"><value>탭 설정 저장 실패</value></data>
   <data name="TabExitMessage" xml:space="preserve"><value>연결은 종료됐어요. 저장하지 않고 닫으면 마지막 저장 이후의 변경 사항을 잃게 됩니다.</value></data>
   <data name="TabExitRetry" xml:space="preserve"><value>저장 다시 시도</value></data>
   <data name="TabExitDiscard" xml:space="preserve"><value>저장하지 않고 종료</value></data>
@@ -2273,7 +2273,7 @@
   <data name="SshHost" xml:space="preserve"><value>호스트</value></data>
   <data name="SshUser" xml:space="preserve"><value>사용자</value></data>
   <data name="SshAuth" xml:space="preserve"><value>인증 방식</value></data>
-  <data name="SshQueueFull" xml:space="preserve"><value>입력 한도를 초과해 연결을 중지했습니다.</value></data>
+  <data name="SshQueueFull" xml:space="preserve"><value>입력 한도 초과로 연결 중지</value></data>
   <data name="SshPasteBusy" xml:space="preserve"><value>붙여넣지 못했습니다. 이전 입력이 끝난 뒤 다시 시도하세요.</value></data>
   <data name="SshPasteLimit" xml:space="preserve"><value>한 번에 {0:N0}자까지 붙여넣을 수 있습니다.</value></data>
   <data name="TabSerial" xml:space="preserve"><value>시리얼</value></data>
@@ -2287,15 +2287,15 @@
   <data name="SftpEdit" xml:space="preserve"><value>텍스트 편집</value></data>
   <data name="SftpView" xml:space="preserve"><value>읽기 전용으로 열기</value></data>
   <data name="SftpEditorReadOnly" xml:space="preserve"><value>읽기 전용</value></data>
-  <data name="SftpReadOnlyHint" xml:space="preserve"><value>{0} MiB 이상인 파일은 읽기 전용으로 열립니다.</value></data>
+  <data name="SftpReadOnlyHint" xml:space="preserve"><value>{0} MiB 이상은 읽기 전용입니다.</value></data>
   <data name="SftpPreviousPage" xml:space="preserve"><value>이전 구간</value></data>
   <data name="SftpNextPage" xml:space="preserve"><value>다음 구간</value></data>
   <data name="SftpFindPage" xml:space="preserve"><value>현재 구간에서 찾기</value></data>
   <data name="SftpViewChanged" xml:space="preserve"><value>이 구간을 읽지 못했습니다. 장비에서 파일을 다시 읽어 주세요.</value></data>
-  <data name="SftpEditorBusy" xml:space="preserve"><value>진행 중인 파일 작업이 끝난 뒤 다시 시도하세요.</value></data>
-  <data name="SftpEditorLimit" xml:space="preserve"><value>편집 탭은 최대 8개까지 열 수 있습니다. 먼저 다른 파일을 닫으세요.</value></data>
+  <data name="SftpEditorBusy" xml:space="preserve"><value>파일 작업 완료 후 다시 시도하세요.</value></data>
+  <data name="SftpEditorLimit" xml:space="preserve"><value>편집 탭 최대 8개. 다른 파일을 먼저 닫으세요.</value></data>
   <data name="SftpEditorFormat" xml:space="preserve"><value>특수 권한이 없는 UTF-8 텍스트 파일을 여세요. 줄바꿈은 LF 또는 CRLF 한 종류만 사용하세요.</value></data>
-  <data name="SftpEditorTooLarge" xml:space="preserve"><value>이번 입력은 반영하지 않았습니다. 파일은 {0} MiB 미만으로 유지하세요.</value></data>
+  <data name="SftpEditorTooLarge" xml:space="preserve"><value>이번 입력 미반영 · {0} MiB 미만으로 줄이세요.</value></data>
   <data name="SftpEditorSave" xml:space="preserve"><value>저장</value></data>
   <data name="SftpEditorReload" xml:space="preserve"><value>새로고침</value></data>
   <data name="SftpEditorFind" xml:space="preserve"><value>파일에서 찾기</value></data>
@@ -2374,7 +2374,7 @@
   <data name="SshCommandNote" xml:space="preserve"><value>평문으로 저장됩니다. 비밀번호나 토큰은 넣지 마세요.</value></data>
   <data name="SshCommandLine" xml:space="preserve"><value>명령</value></data>
   <data name="SshSendFailed" xml:space="preserve"><value>명령을 전송 대기열에 넣지 못했습니다.</value></data>
-  <data name="SshRecentWriteFailed" xml:space="preserve"><value>연결됐지만 접속 기록을 저장하지 못했습니다.</value></data>
+  <data name="SshRecentWriteFailed" xml:space="preserve"><value>연결 성공 · 접속 기록 저장 실패</value></data>
   <data name="SshRecent" xml:space="preserve"><value>최근 접속</value></data>
   <data name="SshFavorites" xml:space="preserve"><value>즐겨찾기</value></data>
   <data name="SshClearRecent" xml:space="preserve"><value>최근 접속 기록 지우기</value></data>
@@ -2422,7 +2422,7 @@
   <data name="SshSeconds" xml:space="preserve"><value>{0}초</value></data>
   <data name="SshRetryHint" xml:space="preserve"><value>최대 2분간 재시도하며 암호는 디스크에 저장하지 않습니다.</value></data>
   <data name="SshRetryWait" xml:space="preserve"><value>{0}초 후 재연결…</value></data>
-  <data name="SshRetryTimeout" xml:space="preserve"><value>재연결 시간이 초과됐습니다.</value></data>
+  <data name="SshRetryTimeout" xml:space="preserve"><value>재연결 시간 초과</value></data>
   <data name="SftpNewFolder" xml:space="preserve"><value>새 폴더</value></data>
   <data name="SftpUploadFolder" xml:space="preserve"><value>폴더 업로드</value></data>
   <data name="SftpCopyItems" xml:space="preserve"><value>복사</value></data>
