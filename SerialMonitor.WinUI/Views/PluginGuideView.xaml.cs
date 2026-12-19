@@ -67,7 +67,7 @@ public sealed partial class PluginGuideView : UserControl
         catch (Exception ex)
         {
             RuntimeDiagnostics.RecordError("PluginGuide.Copy", ex);
-            _model.ActionStatus = "복사하지 못했습니다. 본문을 선택해 Ctrl+C로 복사하세요.";
+            _model.ActionStatus = "복사 실패 · 본문을 선택하고 Ctrl+C를 누르세요.";
         }
         ShowFeedback();
     }

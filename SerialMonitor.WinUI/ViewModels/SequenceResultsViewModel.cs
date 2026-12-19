@@ -142,7 +142,7 @@ public sealed class SequenceResultsViewModel(ISequenceRunReader store) : ViewMod
                     if (_reloadRuns) continue;
                     if (SelectedRun is not { } run)
                     {
-                        Summary = "저장된 실행 결과가 없습니다. 결과 파일을 삭제한 경우 목록에서도 사라집니다. 활성 RX Check가 포함된 시퀀스를 실행하면 새 결과가 저장됩니다.";
+                        Summary = "저장된 실행 결과가 없습니다. RX 확인(RX Check) 단계를 켜고 실행하세요. 결과 파일을 삭제하면 목록에서도 사라집니다.";
                         Error = "";
                         break;
                     }
@@ -285,7 +285,7 @@ public sealed class SequenceResultsViewModel(ISequenceRunReader store) : ViewMod
             slices = SequenceTimelineFormatter.LimitDisplayPage(step, slices);
             var bytes = slices.SelectMany(row => row.Bytes).ToArray();
             if (start < step.RxEnd && bytes.Length == 0)
-                throw new InvalidDataException("기록이 중간에 끊겼습니다. 파일을 확인한 뒤 새로고침을 누르세요.");
+                throw new InvalidDataException("기록이 끊겼습니다. 파일 확인 후 새로고침하세요.");
             if (slices.Count > 0 && !continuation.CanContinue(slices[0]))
             {
                 continuation = default;

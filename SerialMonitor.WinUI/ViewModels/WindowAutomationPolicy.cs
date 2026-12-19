@@ -65,9 +65,9 @@ internal sealed class WindowAutomationPolicy : ViewModelBase
 
     public string Description => Permissions.Scope switch
     {
-        AutomationScope.Blocked => "이 GUI로 들어오는 모든 자동화 요청을 차단합니다.",
-        AutomationScope.ReadOnly => "상태, 명령, 시퀀스, 기존 수신 결과만 조회합니다. 새 캡처와 장치 송신은 차단합니다.",
-        AutomationScope.Receive => "조회와 새 수신 캡처·취소를 허용합니다. 장치 송신과 설정 변경은 차단합니다.",
+        AutomationScope.Blocked => "이 창의 자동화 요청을 모두 차단합니다.",
+        AutomationScope.ReadOnly => "상태·명령·시퀀스·기존 수신 결과만 조회합니다. 새 캡처와 송신은 차단합니다.",
+        AutomationScope.Receive => "조회와 RX 캡처·취소만 허용합니다. 송신과 설정 변경은 차단합니다.",
         _ => "연결·설정 변경, 장치 송신, Modbus 요청, 시퀀스 편집·실행을 허용합니다."
     };
 

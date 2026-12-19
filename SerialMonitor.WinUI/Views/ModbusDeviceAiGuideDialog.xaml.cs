@@ -25,12 +25,12 @@ public sealed partial class ModbusDeviceAiGuideDialog : ContentDialog
         {
             var text = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_authoring.md"), request.Token);
             await CopyTextAsync(text, request.Token);
-            if (_copySession.IsCurrent(request)) CopyStatus.Text = "복사했어요. 제품의 통신 프로토콜 자료와 함께 AI 채팅에 붙여 넣으세요.";
+            if (_copySession.IsCurrent(request)) CopyStatus.Text = "복사 완료 · 제품 통신 자료와 함께 AI 채팅에 붙여넣으세요.";
         }
         catch (OperationCanceledException) when (request.Token.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            if (_copySession.IsCurrent(request)) CopyStatus.Text = "복사하지 못했어요. 다시 눌러 주세요. " + ex.Message;
+            if (_copySession.IsCurrent(request)) CopyStatus.Text = "복사 실패 · 다시 시도하세요. " + ex.Message;
         }
         finally { _copySession.Complete(request); }
     }
