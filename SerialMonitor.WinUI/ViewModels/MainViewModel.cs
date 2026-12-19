@@ -4176,7 +4176,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public int TotalPendingUiCount =>
         PendingVisualLineCount + PendingEventUiCount + PendingEventContextUiCount;
 
-    public long RecordedRxDropCount => CurrentPortIsMock ? MockMissingSequenceCount : 0;
+    public long RecordedRxDropCount => IsMockPortName(TabPort) ? MockMissingSequenceCount : 0;
 
     public long RecordedUiDropCount =>
         Log.DroppedPendingLineCount +
@@ -6576,7 +6576,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             _eventDetector.Statistics.ConnectionOpened(settings.PortName);
             ClearActiveBackgroundHealthError(_logPipeline);
             ClearActiveBackgroundHealthError(LogObserverHealthKey);
-            _observeLogsTask = Task.Run(() => ObserveLogsAsync(CancellationToken.None), CancellationToken.None);
+            _observeLogsTask = StartLogObserver(settings.PortName);
             ClearActiveBackgroundHealthError(EventObserverHealthKey);
             _observeEventsTask = Task.Run(() => ObserveEventsAsync(CancellationToken.None), CancellationToken.None);
             ClearActiveBackgroundHealthError(SequenceTriggerObserverHealthKey);
@@ -6899,13 +6899,21 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
     }
 
-    private async Task ObserveLogsAsync(CancellationToken cancellationToken)
+    private Task StartLogObserver(string portName)
+    {
+        // The selector can change while an old connection drains. Keep the
+        // source of this pipeline fixed until its last record is consumed.
+        var isMockSource = IsMockPortName(portName);
+        return Task.Run(() => ObserveLogsAsync(isMockSource, CancellationToken.None), CancellationToken.None);
+    }
+
+    private async Task ObserveLogsAsync(bool isMockSource, CancellationToken cancellationToken)
     {
         try
         {
             await foreach (var line in _logPipeline.Logs.ReadAllAsync(cancellationToken))
             {
-                VerifyMockSequence(line);
+                if (isMockSource) VerifyMockSequence(line);
                 if (line.IsPartialRxTerminator)
                 {
                     FanOutLogLine(line, fileEligible: false, detectEvent: true);
@@ -7260,9 +7268,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         _eventDetector.Statistics.ConnectionOpened(settings.PortName, autoReconnect: true);
         ClearActiveBackgroundHealthError(_logPipeline);
         ClearActiveBackgroundHealthError(LogObserverHealthKey);
-        _observeLogsTask = Task.Run(
-            () => ObserveLogsAsync(CancellationToken.None),
-            CancellationToken.None);
+        _observeLogsTask = StartLogObserver(settings.PortName);
 
         IsConnected = true;
         ClearPendingReconnectSettings();
@@ -13343,10 +13349,11 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             reasons.Add($"Recent runtime error: {TruncateStatusText(_lastRuntimeError, 240)}");
         }
 
-        if (MockMissingSequenceCount > 0)
+        var missingMockLines = RecordedRxDropCount;
+        if (missingMockLines > 0)
         {
             hasError = true;
-            reasons.Add($"Missing mock sequences: {MockMissingSequenceCount:N0}");
+            reasons.Add($"Missing mock sequences: {missingMockLines:N0}");
         }
 
         var fileWriterDroppedSinceBaseline = Math.Max(

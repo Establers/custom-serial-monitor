@@ -57,6 +57,7 @@ public sealed partial class MainWindow : UserControl
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _eventPopupTimer;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _trayIconTimer;
     private readonly SemaphoreSlim _xtermAppendGate = new(1, 1);
+    private readonly ClipboardCopySession _logCopy = new();
     private readonly CancellationTokenSource _xtermSearchCancellation = new();
     private readonly LatestRequestAsyncOperation<XtermSearchRequest> _xtermSearchOperation;
     private readonly LatestRequestAsyncOperation<bool> _txScrollOperation;
@@ -226,7 +227,11 @@ public sealed partial class MainWindow : UserControl
         if (_tabVisible == visible && _backgroundTab == !active) return;
         _tabVisible = visible;
         _backgroundTab = !active;
-        if (!active) _logMenu?.Hide();
+        if (!active)
+        {
+            _logCopy.Cancel();
+            _logMenu?.Hide();
+        }
         if (ProtocolTabViewItem.Content is Views.ProtocolView protocol) protocol.SetPageActive(active);
         UpdateEventStatisticsVisibility();
         if (!active) InterruptInspectorInteraction();
@@ -243,6 +248,7 @@ public sealed partial class MainWindow : UserControl
         }
 
         _closeCleanupStarted = true;
+        _logCopy.Cancel();
         _logMenu?.Hide();
         _backgroundCheck?.Cancel();
         CancelInspectorDockDrag();
@@ -360,6 +366,7 @@ public sealed partial class MainWindow : UserControl
 
     private void ReleaseTab()
     {
+        _logCopy.Cancel();
         _inspectorLayoutLifetime.Cancel();
         ReleaseTimer(ref _terminalOutputTimer, OnTerminalOutputTick);
         _sequenceResultsWindow?.Close();
@@ -2766,7 +2773,7 @@ public sealed partial class MainWindow : UserControl
 
             var messageType = typeElement.GetString();
             if (_backgroundTab && messageType is "terminalInput" or "shortcut" or "markerShortcut" or
-                "serialTab" or "openLogNavigation" or "contextMenuRequested" or "contextMenuAction") return;
+                "serialTab" or "openLogNavigation" or "copySelection" or "contextMenuRequested" or "contextMenuAction") return;
 
             if (string.Equals(messageType, "xtermBackgroundError", StringComparison.Ordinal))
             {
@@ -2899,11 +2906,7 @@ public sealed partial class MainWindow : UserControl
                     return;
                 }
 
-                var package = new DataPackage();
-                package.SetText(selectedText);
-                Clipboard.SetContent(package);
-                Clipboard.Flush();
-                _viewModel.RecordXtermCopySuccess(selectedText.Length);
+                _ = CopyLogSelectionAsync(selectedText, fromMenu: false);
                 return;
             }
 
@@ -2941,16 +2944,12 @@ public sealed partial class MainWindow : UserControl
             switch (action)
             {
                 case "copy":
-                    if (CopyTextToClipboard(selectedText, "Copy"))
-                    {
-                        _viewModel.RecordXtermCopySuccess(selectedText?.Length ?? 0);
-                        _viewModel.RecordXtermContextMenuAction("Copy xterm selection");
-                    }
+                    await CopyLogSelectionAsync(selectedText, fromMenu: true);
                     break;
 
                 case "copyAllVisible":
                     var visibleText = _viewModel.GetVisibleLogPlainTextSnapshot(out var lineCount);
-                    if (CopyTextToClipboard(visibleText, "Copy all visible"))
+                    if (await CopyTextToClipboardAsync(visibleText, "Copy all visible"))
                     {
                         _viewModel.RecordCopyAllVisibleSuccess(lineCount);
                     }
@@ -2966,7 +2965,7 @@ public sealed partial class MainWindow : UserControl
                         break;
                     }
 
-                    if (CopyTextToClipboard(txText, "Copy since last TX"))
+                    if (await CopyTextToClipboardAsync(txText, "Copy since last TX"))
                     {
                         _viewModel.RecordCopySinceLastTxSuccess(txLineCount, txCharacterCount);
                     }
@@ -2982,7 +2981,7 @@ public sealed partial class MainWindow : UserControl
                         break;
                     }
 
-                    if (CopyTextToClipboard(markText, "Copy since last MARK"))
+                    if (await CopyTextToClipboardAsync(markText, "Copy since last MARK"))
                     {
                         _viewModel.RecordCopySinceLastMarkSuccess(markLineCount, markCharacterCount);
                     }
@@ -3028,7 +3027,22 @@ public sealed partial class MainWindow : UserControl
         }
     }
 
-    private bool CopyTextToClipboard(string? text, string label)
+    private async Task CopyLogSelectionAsync(string? text, bool fromMenu)
+    {
+        try
+        {
+            if (!await CopyTextToClipboardAsync(text, "Copy")) return;
+            _viewModel.RecordXtermCopySuccess(text!.Length);
+            if (fromMenu) _viewModel.RecordXtermContextMenuAction("Copy xterm selection");
+        }
+        catch (Exception ex)
+        {
+            if (fromMenu) _viewModel.RecordXtermContextMenuError($"Copy failed: {ex.Message}");
+            else _viewModel.RecordXtermCopyError($"Copy failed: {ex.Message}");
+        }
+    }
+
+    private async Task<bool> CopyTextToClipboardAsync(string? text, string label)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -3036,11 +3050,21 @@ public sealed partial class MainWindow : UserControl
             return false;
         }
 
-        var package = new DataPackage();
-        package.SetText(text);
-        Clipboard.SetContent(package);
-        Clipboard.Flush();
-        return true;
+        using var request = _logCopy.TryBegin(text);
+        if (request is null) return false;
+        try
+        {
+            await ClipboardTextCopy.CopyAsync(text, request.Token);
+            return _logCopy.IsCurrent(request);
+        }
+        catch (OperationCanceledException) when (request.Token.IsCancellationRequested)
+        {
+            return false;
+        }
+        finally
+        {
+            _logCopy.Complete(request);
+        }
     }
 
     private async Task SyncXtermFromVisibleLogAsync(
