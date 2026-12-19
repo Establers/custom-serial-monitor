@@ -386,9 +386,11 @@ public static class AutomationPipeClient
                 $"Could not connect to the GUI within 3 seconds ({attempts} connection probes). Its pipe may be busy or restarting. No request was sent and this call did not transmit any bytes.");
         }
         using var reader = new Utf8ChunkReader(pipe);
-        using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 4096, true) { AutoFlush = true };
         var request = new AutomationRequest(operation, JsonSerializer.SerializeToElement(arguments, AutomationJson.Options));
-        await writer.WriteLineAsync(JsonSerializer.Serialize(request, AutomationJson.Options).AsMemory(), cancellationToken).ConfigureAwait(false);
+        // As on the server, never flush a writer during disposal after the peer
+        // has closed the pipe. That can mask a complete reply or the original error.
+        var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(request, AutomationJson.Options) + "\n");
+        await pipe.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
         var response = await new BoundedLineReader(reader, 1024 * 1024).ReadAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize<AutomationResponse>(response ?? throw new IOException("GUI disconnected."), AutomationJson.Options)
             ?? throw new IOException("Invalid GUI response.");
