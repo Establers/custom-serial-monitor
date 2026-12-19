@@ -162,6 +162,16 @@ python scripts/test_ssh_loopback.py --native-commands After --app .\SerialMonito
 
 위 명령에서 `After`를 `Split`으로 바꾸면 좁은 SSH 그룹에서 파일 탐색과 명령 실행, 확대·복원 중 세션 및 입력 유지, 연결 해제를 검사합니다.
 
+원격 편집기 성능은 `After` 명령에 아래 옵션 중 하나를 추가해 측정하세요. 한 번 실행할 때마다 새 앱과 로컬 SFTP 서버를 열고 샘플 파일 한 개를 검사합니다. 실장비의 저장 시간은 네트워크와 장비 속도에 따라 달라집니다.
+
+| 옵션 | 편집용 샘플 |
+| --- | --- |
+| `--editor-sample c` | [Nucleo 펌웨어](../firmware/nucleo-f103rb-serial-lab)의 소스와 테스트용 C 코드를 반복한 10,000줄 파일(LF) |
+| `--editor-sample c-comments` | 같은 코드에 세 줄마다 한글 주석 추가(CRLF, UTF-8 BOM) |
+| `--editor-sample log` 또는 `--editor-sample ascii` | 한글 또는 영문 로그. 기본 1 MiB이며 `--editor-mib`로 샘플 크기를 지정해도 앱의 편집 한도는 그대로입니다. |
+
+`artifacts/tabs-native/<실행 ID>/editor-benchmark.json`에 열기, 마지막 줄 검색, 한 글자 교체 15회, 원격 저장 시간(ms)과 예상 결과의 SHA-256 일치 여부를 기록합니다. 교체 시간은 WebView 호출과 문서 변경을 포함하며 화면 그리기 완료까지 측정하지 않습니다. `openMiB`와 `peakMiB`는 편집 탭을 열기 전 대비 앱과 WebView2 프로세스의 전용 메모리 증가량입니다. 약 100ms 간격으로 측정하므로 순간 최대치는 더 클 수 있습니다.
+
 탐색기와 SFTP 사이의 양방향 드래그를 검사하려면 위 명령 끝에 `--explorer`를 추가하세요. 이 검사는 실제 마우스와 `Esc` 키를 사용합니다. 배율 100%, 1920×1080 이상의 잠금 해제된 화면에서 실행하고 완료될 때까지 다른 작업을 멈추세요. 임시 폴더에서 전송 결과와 원본을 비교하고 원격 이동과 취소를 확인합니다.
 
 웹 터미널 검사는 Playwright와 Chromium이 필요합니다. 설치된 Chromium을 사용하려면 환경 변수 `CHROMIUM_PATH`에 실행 파일 경로를 지정하세요.

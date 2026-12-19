@@ -51,6 +51,11 @@ public static partial class StartupHook
         Check(((string)Get(Get(prompt, "Content"), "Text")).Contains(Setting("PIN")), "Loopback fingerprint matches");
         Confirm(prompt);
         await Until(() => WhileConnecting((bool)Get(toggle, "IsEnabled")), "Authenticated shell ready");
+        if (current && Environment.GetEnvironmentVariable("SM_TEST_EDITOR_SAMPLE") is { Length: > 0 } sample)
+        {
+            await BenchmarkEditorAsync(host, tab, Setting("ROOT"), sample);
+            return;
+        }
         if (Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_COMMANDS") == "Split")
         {
             await CheckSplitSshAsync(host, serial, tab, Input, Setting("ROOT"));

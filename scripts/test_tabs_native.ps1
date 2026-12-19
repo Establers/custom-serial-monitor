@@ -76,8 +76,9 @@ try {
     if ($SshSetup -and !(Test-Path -LiteralPath (Join-Path $directory 'ssh-setup.png'))) {
         throw "Missing SSH setup screenshot: $directory"
     }
-    if ($SshCommands -and !$SftpExplorer -and !(Test-Path -LiteralPath (Join-Path $directory 'ssh-commands.png'))) {
-        throw "Missing SSH command screenshot: $directory"
+    if ($SshCommands -and !$SftpExplorer) {
+        $expected = if ($env:SM_TEST_EDITOR_SAMPLE) { 'editor-benchmark.json' } else { 'ssh-commands.png' }
+        if (!(Test-Path -LiteralPath (Join-Path $directory $expected))) { throw "Missing $expected in $directory" }
     }
     $minimum = if ($SshSetup -or $SftpProgress -or $SshCommands) { 5 } elseif ($SoakSeconds) { 23 } elseif ($GroupChecks) { 30 } elseif ($ProfileChecks) { 20 } else { 141 }
     if ($process.ExitCode -ne 0 -or $report.checks.Count -lt $minimum) { throw "Incomplete checks: $result" }

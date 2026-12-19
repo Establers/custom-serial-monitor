@@ -9,7 +9,7 @@ import tempfile
 import asyncssh
 
 
-async def main(project, serial_rounds, native_commands, app, explorer):
+async def main(project, serial_rounds, native_commands, app, explorer, editor_sample, editor_mib):
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         password = secrets.token_hex()
@@ -210,6 +210,9 @@ async def main(project, serial_rounds, native_commands, app, explorer):
                        SM_TEST_SSH_RSA_KEY=str(rsa_path), SM_TEST_SSH_PIN=host_key.get_fingerprint(),
                        SM_TEST_SSH_SERIAL_ROUNDS=str(serial_rounds))
             if native_commands:
+                env['SM_TEST_EDITOR_SAMPLE'] = editor_sample or ''
+                env['SM_TEST_EDITOR_MIB'] = str(editor_mib or 1)
+                env['SM_TEST_EDITOR_BOARD'] = str(Path(__file__).resolve().parents[1] / 'firmware' / 'nucleo-f103rb-serial-lab')
                 command = ['pwsh', '-NoProfile', '-File', 'scripts/test_tabs_native.ps1',
                            '-AppPath', app, '-SshCommands', native_commands]
                 if explorer:
@@ -226,11 +229,18 @@ if __name__ == '__main__':
     parser.add_argument('--project', default='SerialMonitor.Core.Tests')
     parser.add_argument('--native-commands', choices=('Before', 'After', 'Split'), help='Check the WinUI SSH toolbar and command panel.')
     parser.add_argument('--app', type=Path, help='Built SerialMonitor.WinUI.exe for --native-commands.')
+    parser.add_argument('--editor-sample', choices=('c', 'c-comments', 'log', 'ascii'),
+                        help='With --native-commands After, benchmark one file instead of the interactive checks.')
+    parser.add_argument('--editor-mib', type=int, help='Exact log size in MiB (default 1). Does not override the editor limit.')
     parser.add_argument('--serial-rounds', type=int, default=1,
                         help='Repeat the WinUI mixed transfer test on one serial connection (1-100).')
     parser.add_argument('--explorer', action='store_true',
                         help='Drive the real mouse and File Explorer on an idle desktop with --native-commands After.')
     args = parser.parse_args()
+    if args.editor_sample and (args.native_commands != 'After' or args.explorer):
+        parser.error('--editor-sample requires --native-commands After without --explorer')
+    if args.editor_mib is not None and (args.editor_sample not in ('ascii', 'log') or not 1 <= args.editor_mib <= 32):
+        parser.error('--editor-mib requires a log or ascii sample and a size from 1 to 32')
     if args.explorer and args.native_commands != 'After':
         parser.error('--explorer requires --native-commands After')
     if not 1 <= args.serial_rounds <= 100:
@@ -238,4 +248,5 @@ if __name__ == '__main__':
     if bool(args.native_commands) != bool(args.app):
         parser.error('Provide --native-commands and --app together')
     raise SystemExit(asyncio.run(main(args.project, args.serial_rounds, args.native_commands,
-                                      args.app.resolve() if args.app else None, args.explorer)))
+                                      args.app.resolve() if args.app else None, args.explorer,
+                                      args.editor_sample, args.editor_mib)))
