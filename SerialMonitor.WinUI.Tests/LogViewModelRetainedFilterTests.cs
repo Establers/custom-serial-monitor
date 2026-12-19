@@ -274,6 +274,29 @@ public sealed class LogViewModelRetainedFilterTests
         Assert.DoesNotContain("noise", log.GetVisibleTextSnapshot());
     }
 
+    [Fact]
+    public void FilterSnapshotStaysSmallAndStableDuringConcurrentEvictionAndAppend()
+    {
+        using var ui = new FilterUiContext();
+        var log = new LogViewModel(8193);
+        static LogLine[] Lines(int start, int count) =>
+            Enumerable.Range(start, count).Select(i => LogLine.Rx($"KEEP {i}")).ToArray();
+        log.AddRange(Lines(0, 8300));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var filter = log.SetViewFiltersAsync(new[] { Rule("KEEP") }, TestContext.Current.CancellationToken);
+        var captured = GC.GetAllocatedBytesForCurrentThread() - before;
+        log.AddRange(Lines(8300, 1100));
+        Assert.True(ui.Complete(filter));
+        var rows = log.GetVisibleSearchContentSnapshot();
+        Assert.Equal(8193, rows.Count);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            Assert.Equal(1208 + i, rows[i].LineId);
+            Assert.Equal($"KEEP {1207 + i}", rows[i].PayloadText);
+        }
+        Assert.InRange(captured, 0, 128 * 1024);
+    }
+
     private static string[] Payloads(LogViewModel log) =>
         log.GetVisibleSearchContentSnapshot().Select(line => line.PayloadText).ToArray();
 

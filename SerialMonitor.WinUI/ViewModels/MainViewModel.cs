@@ -793,7 +793,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             maxItemsPerTick: SmoothVisualAppendMaxLines,
             dropOldestWhenFull: true,
             catchUpMaxItemsPerTick: 400,
-            catchUpPendingThreshold: 1_000,
+            // Four ticks of short lines are enough to start catching up.
+            // Long packets still consume the same character budget per tick.
+            catchUpPendingThreshold: 4 * SmoothVisualAppendMaxLines,
             maxBatchCost: SmoothVisualAppendMaxChars,
             getItemCost: line => 64L + (SelectedRxDisplayMode == RxDisplayMode.Hex && line.Direction == LogDirection.Rx
                 ? (line.RawBytes?.LongLength ?? 0) * 3
@@ -12061,6 +12063,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
 
         Log.AddRange(batch);
+        if (_terminalSearchContent is null)
+            _activeSearchSnapshot?.MatchedLines.CompactBefore(Log.FirstRetainedVisibleLineId);
         MarkSearchResultsStale();
 
     }

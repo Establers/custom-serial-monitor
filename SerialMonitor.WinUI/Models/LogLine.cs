@@ -1,4 +1,5 @@
 using System.Globalization;
+using SerialMonitor.WinUI.Infrastructure;
 
 namespace SerialMonitor.WinUI.Models;
 
@@ -48,6 +49,17 @@ public sealed class LogLine
     // DisplayText is the presentation captured when the line was created
     // (for example, byte-exact HEX while the RX view is in HEX mode).
     public string DisplayText { get; }
+
+    // Only the pipeline factory can vouch for an exact rendering of RawBytes.
+    // ContentMode alone also covers imported or transformed display strings.
+    internal bool HasExactHexDisplay { get; private init; }
+
+    internal static LogLine HexSegment(string decoded, byte[] bytes, long sequence, DateTimeOffset? timestamp) =>
+        new(timestamp ?? DateTimeOffset.Now, LogDirection.Rx, decoded, bytes, sequence,
+            isPartialRxSegment: true, displayText: HexFormatter.Format(bytes), contentMode: LogRuleMatchMode.Hex)
+        {
+            HasExactHexDisplay = true
+        };
 
     // File output can retain the complete payload while the UI shows a preview.
     public string FileText { get; }

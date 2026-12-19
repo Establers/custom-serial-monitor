@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using SerialMonitor.WinUI.Models;
 
@@ -17,21 +18,25 @@ public sealed class StreamingEncodingDecoder
     public DecodeResult Decode(ReadOnlySpan<byte> bytes, bool flush)
     {
         _fallback.ResetError();
-        var chars = new char[Math.Max(4, bytes.Length * 2 + 4)];
-        _decoder.Convert(
-            bytes,
-            chars,
-            flush,
-            out var bytesUsed,
-            out var charsUsed,
-            out var completed);
-
-        if (bytesUsed != bytes.Length || !completed)
+        // ASCII, CP949 and UTF-8 produce at most one UTF-16 unit per byte.
+        // Allow for an incomplete character carried from the previous segment.
+        var length = checked(bytes.Length + 4);
+        char[]? rented = null;
+        Span<char> chars = length <= 512
+            ? stackalloc char[length]
+            : (rented = ArrayPool<char>.Shared.Rent(length));
+        try
         {
-            throw new InvalidOperationException("Streaming decoder buffer was too small.");
-        }
+            _decoder.Convert(bytes, chars, flush, out var bytesUsed, out var charsUsed, out var completed);
+            if (bytesUsed != bytes.Length || !completed)
+                throw new InvalidOperationException("Streaming decoder buffer was too small.");
 
-        return new DecodeResult(new string(chars, 0, charsUsed), _fallback.HadError);
+            return new DecodeResult(new string(chars[..charsUsed]), _fallback.HadError);
+        }
+        finally
+        {
+            if (rented is not null) ArrayPool<char>.Shared.Return(rented, clearArray: true);
+        }
     }
 
     private static RxEncodingMode NormalizeTerminalEncoding(RxEncodingMode mode)

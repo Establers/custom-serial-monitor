@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Text;
 using System.Threading.Channels;
 using SerialMonitor.Core;
 using SerialMonitor.WinUI.Infrastructure;
@@ -650,16 +649,8 @@ public sealed class LogPipeline : ILogPipeline
             ? RxEncodingMode.Utf8
             : settings.Encoding;
         var decoded = DecodeSafely(bytes, matchingEncoding);
-        var hexDisplay = DecodeSafely(bytes, RxEncodingMode.Hex);
         await _logs.Writer.WriteAsync(
-            LogLine.Rx(
-                decoded.Text,
-                bytes,
-                sequenceNumber,
-                isPartialRxSegment: true,
-                displayText: hexDisplay.Text,
-                contentMode: LogRuleMatchMode.Hex,
-                timestamp: _hexGroupReceivedAt),
+            LogLine.HexSegment(decoded.Text, bytes, sequenceNumber, _hexGroupReceivedAt),
             cancellationToken);
         Interlocked.Add(ref _hexEmittedByteCount, bytes.Length);
         AddParsedLine();
@@ -825,7 +816,8 @@ public sealed class LogPipeline : ILogPipeline
         {
             _terminalDecoder ??= new StreamingEncodingDecoder(encodingMode);
             var decoded = _terminalDecoder.Decode(bytes, flush);
-            if (flush) _terminalDecoder = null;
+            // A successful flush consumes the decoder tail. The same worker
+            // can reuse the decoder until an error, input gap or new session.
             if (decoded.HadError)
             {
                 Interlocked.Increment(ref _decodeErrorCount);
@@ -978,32 +970,7 @@ public sealed class LogPipeline : ILogPipeline
         UpdateMax(ref _maxPartialLineBufferLength, length);
     }
 
-    private static string BuildHexPreview(byte[]? bytes)
-    {
-        if (bytes is null || bytes.Length == 0)
-        {
-            return string.Empty;
-        }
-
-        var previewLength = Math.Min(bytes.Length, RawBytePreviewLimit);
-        var builder = new StringBuilder(previewLength * 3);
-        for (var index = 0; index < previewLength; index++)
-        {
-            if (index > 0)
-            {
-                builder.Append(' ');
-            }
-
-            builder.Append(bytes[index].ToString("X2", CultureInfo.InvariantCulture));
-        }
-
-        if (bytes.Length > RawBytePreviewLimit)
-        {
-            builder.Append(" ...");
-        }
-
-        return builder.ToString();
-    }
+    private static string BuildHexPreview(byte[]? bytes) => HexFormatter.Preview(bytes, RawBytePreviewLimit);
 
     private static bool ContainsByte(byte[]? bytes, byte value)
     {

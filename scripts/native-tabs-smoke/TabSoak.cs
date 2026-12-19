@@ -199,6 +199,8 @@ public static partial class StartupHook
             var sample = new
             {
                 seconds = elapsed.Elapsed.TotalSeconds, switches, timeouts, screenGaps,
+                allocatedMiB = GC.GetTotalAllocatedBytes(false) / 1048576,
+                pauseMs = GC.GetTotalPauseDuration().TotalMilliseconds,
                 cpuSec = (process.TotalProcessorTime - startCpu).TotalSeconds,
                 privateMiB = process.PrivateMemorySize64 / 1048576, workingMiB = process.WorkingSet64 / 1048576,
                 webMiB = WebPrivateMiB(tabs[0].Web), handles = process.HandleCount,
@@ -229,6 +231,13 @@ public static partial class StartupHook
             }
             var tab = tabs[switches++ % tabs.Length];
             var target = tab.Generated;
+            var visual = Number(tab.Model, "PendingVisualLineCount");
+            var maxVisual = Number(tab.Model, "MaxVisualBacklogLineCount");
+            var batch = Number(tab.Model, "MaxVisualDispatcherBatchSize");
+            var eventLines = Number(tab.Model, "PendingEventUiCount");
+            var contextLines = Number(tab.Model, "PendingEventContextUiCount");
+            var fullRestore = Number(tab.Model, "FullXtermRerenderRequestCount");
+            var fileQueue = Number(tab.Writer, "PendingRequestCount");
             var pending = Number(tab.Model, "SuspendedXtermPendingLineCount");
             var at = elapsed.Elapsed;
             if (grouped) Call(host, "Select", tab.Page);
@@ -244,7 +253,11 @@ public static partial class StartupHook
             fresh.Add(freshMs);
             if (screen.Last < target || screen.Overlay) timeouts++;
             screenGaps += screen.Gaps;
-            var transition = new { now, switches, tab.Rate, target, pending, selectMs, freshMs, screen };
+            var transition = new
+            {
+                now, switches, tab.Rate, target, pending, visual, maxVisual, batch,
+                eventLines, contextLines, fullRestore, fileQueue, selectMs, freshMs, screen
+            };
             await File.AppendAllTextAsync(Path.Combine(folder, "switches.jsonl"), JsonSerializer.Serialize(transition) + "\n");
         }
         stop = true;

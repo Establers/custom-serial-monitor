@@ -73,7 +73,7 @@ internal sealed class VisibleLogSearchSnapshot
     public VisibleLogSearchSnapshot(
         string searchText,
         VisibleLogSearchOptions options,
-        VisibleLogMatchedLine[] matchedLines,
+        VisibleLogMatches matchedLines,
         long totalMatchCount)
     {
         SearchText = searchText;
@@ -90,7 +90,7 @@ internal sealed class VisibleLogSearchSnapshot
 
     public StringComparison Comparison { get; }
 
-    public VisibleLogMatchedLine[] MatchedLines { get; }
+    public VisibleLogMatches MatchedLines { get; }
 
     public long TotalMatchCount { get; }
 
@@ -257,7 +257,6 @@ internal sealed class VisibleLogSearchSnapshot
             var checkpointIndex = FindCheckpointAtOrBefore(line, payloadOffset);
             var occurrence = checkpointIndex * OffsetCheckpointInterval;
             var checkpoint = GetCheckpoint(line, checkpointIndex);
-            var preparedPayload = _matcher.PreparePayload(line.FullText, line.PayloadStart);
             while (checkpoint.PayloadOffset <= payloadOffset && occurrence < line.MatchCount)
             {
                 if (checkpoint.PayloadOffset == payloadOffset)
@@ -270,7 +269,7 @@ internal sealed class VisibleLogSearchSnapshot
                     return true;
                 }
 
-                if (!TryAdvance(line, checkpoint, preparedPayload, out checkpoint))
+                if (!TryAdvance(line, checkpoint, out checkpoint))
                 {
                     break;
                 }
@@ -316,10 +315,9 @@ internal sealed class VisibleLogSearchSnapshot
         var checkpointIndex = occurrenceInLine / OffsetCheckpointInterval;
         var currentOccurrence = checkpointIndex * OffsetCheckpointInterval;
         var checkpoint = GetCheckpoint(line, checkpointIndex);
-        var preparedPayload = _matcher.PreparePayload(line.FullText, line.PayloadStart);
         while (currentOccurrence < occurrenceInLine)
         {
-            if (!TryAdvance(line, checkpoint, preparedPayload, out checkpoint))
+            if (!TryAdvance(line, checkpoint, out checkpoint))
             {
                 position = default;
                 return false;
@@ -339,7 +337,6 @@ internal sealed class VisibleLogSearchSnapshot
     private bool TryAdvance(
         VisibleLogMatchedLine line,
         VisibleLogSearchCheckpoint current,
-        string? preparedPayload,
         out VisibleLogSearchCheckpoint next)
     {
         var searchStart = VisibleLogSearchMatcher.GetNextSearchStart(
@@ -348,7 +345,6 @@ internal sealed class VisibleLogSearchSnapshot
         if (!_matcher.TryFindNext(
                 line.FullText,
                 line.PayloadStart,
-                preparedPayload,
                 searchStart,
                 CancellationToken.None,
                 out var match))
@@ -469,21 +465,6 @@ internal sealed class VisibleLogSearchMatcher
         int payloadStart,
         int startPayloadOffset,
         CancellationToken cancellationToken,
-        out VisibleLogSearchMatch result) =>
-        TryFindNext(
-            fullText,
-            payloadStart,
-            preparedPayload: null,
-            startPayloadOffset,
-            cancellationToken,
-            out result);
-
-    public bool TryFindNext(
-        string fullText,
-        int payloadStart,
-        string? preparedPayload,
-        int startPayloadOffset,
-        CancellationToken cancellationToken,
         out VisibleLogSearchMatch result)
     {
         var payloadLength = Math.Max(0, fullText.Length - payloadStart);
@@ -495,30 +476,27 @@ internal sealed class VisibleLogSearchMatcher
 
         if (_regex is not null)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var payload = preparedPayload ?? PreparePayload(fullText, payloadStart)!;
-            var match = _regex.Match(payload, startPayloadOffset);
-            while (match.Success && match.Length == 0)
+            // Keep the full payload as the regex input so anchors and
+            // lookbehind see the same boundary when navigating later hits.
+            var payload = fullText.AsSpan(payloadStart);
+            while (startPayloadOffset <= payload.Length)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (match.Index >= payload.Length)
+                var matches = _regex.EnumerateMatches(payload, startPayloadOffset);
+                if (!matches.MoveNext()) break;
+                var match = matches.Current;
+                if (match.Length != 0)
                 {
-                    result = default;
-                    return false;
+                    cancellationToken.ThrowIfCancellationRequested();
+                    result = new VisibleLogSearchMatch(match.Index, match.Length);
+                    return true;
                 }
-
-                match = _regex.Match(payload, match.Index + 1);
+                startPayloadOffset = match.Index + 1;
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            if (!match.Success)
-            {
-                result = default;
-                return false;
-            }
-
-            result = new VisibleLogSearchMatch(match.Index, match.Length);
-            return true;
+            result = default;
+            return false;
         }
 
         var absoluteStart = payloadStart + startPayloadOffset;
@@ -550,13 +528,6 @@ internal sealed class VisibleLogSearchMatcher
         result = default;
         return false;
     }
-
-    public string? PreparePayload(string fullText, int payloadStart) =>
-        _regex is null
-            ? null
-            : payloadStart == 0
-                ? fullText
-                : fullText[payloadStart..];
 
     public static int GetNextSearchStart(int payloadOffset, int matchLength) =>
         payloadOffset + Math.Max(1, matchLength);
@@ -616,7 +587,12 @@ internal static class VisibleLogSearchEngine
     {
         ArgumentException.ThrowIfNullOrEmpty(searchText);
         var matcher = new VisibleLogSearchMatcher(searchText, options);
-        var matchedLines = new List<VisibleLogMatchedLine>();
+        var matchedLines = new VisibleLogMatches();
+        // Every ordinal match has the same tabs. Regex and culture-aware
+        // matches still need the actual text at each occurrence.
+        var literalTabs = !options.UseRegularExpression &&
+            options.Comparison is StringComparison.Ordinal or StringComparison.OrdinalIgnoreCase
+            ? CountTabsInRange(searchText, 0, searchText.Length, cancellationToken) : -1;
         long totalMatchCount = 0;
 
         for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
@@ -637,13 +613,11 @@ internal static class VisibleLogSearchEngine
             var searchStart = 0;
             var tabScanStart = line.PayloadStart;
             var tabsSeen = 0;
-            var preparedPayload = matcher.PreparePayload(line.FullText, line.PayloadStart);
             List<VisibleLogSearchCheckpoint>? occurrenceCheckpoints = null;
 
             while (matcher.TryFindNext(
                 line.FullText,
                 line.PayloadStart,
-                preparedPayload,
                 searchStart,
                 cancellationToken,
                 out var match))
@@ -654,10 +628,12 @@ internal static class VisibleLogSearchEngine
                 }
 
                 var absoluteOffset = line.PayloadStart + match.PayloadOffset;
-                tabsSeen += CountTabsInRange(line.FullText, tabScanStart, absoluteOffset, cancellationToken);
+                if (tabScanStart < absoluteOffset)
+                    tabsSeen += CountTabsInRange(line.FullText, tabScanStart, absoluteOffset, cancellationToken);
                 var tabsBeforeMatch = tabsSeen;
                 var matchEnd = absoluteOffset + match.Length;
-                tabsSeen += CountTabsInRange(line.FullText, absoluteOffset, matchEnd, cancellationToken);
+                tabsSeen += literalTabs >= 0 ? literalTabs :
+                    CountTabsInRange(line.FullText, absoluteOffset, matchEnd, cancellationToken);
                 var tabsBeforeMatchEnd = tabsSeen;
                 tabScanStart = matchEnd;
 
@@ -722,7 +698,7 @@ internal static class VisibleLogSearchEngine
         return new VisibleLogSearchSnapshot(
             searchText,
             options,
-            matchedLines.ToArray(),
+            matchedLines,
             totalMatchCount);
     }
 
@@ -777,24 +753,7 @@ internal static class VisibleLogSearchEngine
         {
             cancellationToken.ThrowIfCancellationRequested();
             var windowEnd = (int)Math.Min(boundedEnd, (long)windowStart + CancellationSearchWindowCharacters);
-            var searchStart = windowStart;
-            while (searchStart < windowEnd)
-            {
-                var absoluteOffset = fullText.IndexOf('\t', searchStart, windowEnd - searchStart);
-                if (absoluteOffset < searchStart)
-                {
-                    break;
-                }
-
-                count++;
-                if ((count & 0xFF) == 0)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                }
-
-                searchStart = absoluteOffset + 1;
-            }
-
+            count += fullText.AsSpan(windowStart, windowEnd - windowStart).Count('\t');
             windowStart = windowEnd;
         }
 

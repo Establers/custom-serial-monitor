@@ -22,7 +22,13 @@ public static class StartupHook
         Checks.Add(name);
     }
 
-    public static void Initialize() => _ = Task.Run(async () =>
+    public static void Initialize()
+    {
+        AppContext.SetSwitch("SerialMonitor.UseTemporaryRuntimeStorage", true);
+        _ = Task.Run(AttachAsync);
+    }
+
+    private static async Task AttachAsync()
     {
         try
         {
@@ -44,7 +50,7 @@ public static class StartupHook
             throw new TimeoutException("Application did not start");
         }
         catch (Exception error) { Finish(error); }
-    });
+    }
 
     private static void Finish(Exception? error = null)
     {
@@ -93,8 +99,7 @@ public static class StartupHook
             args[0] = payload ?? $"HIT {first + i:0000} payload";
             lines.SetValue(rx.Invoke(null, args), i);
         }
-        Call(Get(model, "Log"), "AddRange", lines);
-        Call(model, "MarkSearchResultsStale");
+        Call(model, "ApplyLogRenderBatch", lines);
     }
 
     private static async Task Capture(object element, string name)
@@ -131,8 +136,7 @@ public static class StartupHook
             Check(!(bool)Get(model, "IsConnected"), "Test process has no device connection");
             if ((bool)Field(window, "_isInspectorCollapsed")) Call(window, "ToggleInspectorCollapsed");
             var tabs = Field(window, "InspectorTabView");
-            var searchTab = ((IEnumerable)Get(tabs, "TabItems")).Cast<object>().Single(t => Get(t, "Header").ToString() == "Search");
-            Set(tabs, "SelectedItem", searchTab);
+            Set(tabs, "SelectedItem", Field(window, "SearchTabViewItem"));
             Set(model, "IsSearchCaseSensitive", false);
             Set(model, "IsSearchWholeWord", false);
             Set(model, "IsSearchRegularExpression", false);

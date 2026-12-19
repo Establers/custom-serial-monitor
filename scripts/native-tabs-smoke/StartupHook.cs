@@ -364,6 +364,28 @@ public static partial class StartupHook
         return (string)getName.Invoke(null, [item])!;
     }
 
+    private static async Task CheckLogBatchesAsync(object model)
+    {
+        var dispatcher = Field(model, "_logBatchDispatcher");
+        var log = Get(model, "Log");
+        var system = dispatcher.GetType().GetGenericArguments()[0].GetMethod("System")!;
+        await Until(() => Number(model, "PendingVisualLineCount") == 0, "Idle log queue before burst");
+        // Run one tick synchronously on the UI thread so timer jitter cannot
+        // turn several small batches into an apparent fast catch-up.
+        var before = Number(log, "DisplayedLineCount");
+        for (var i = 0; i < 200; i++)
+            Call(dispatcher, "Post", system.Invoke(null, [$"Short {i}"]));
+        Call(dispatcher, "OnTick", null, null);
+        Check(Number(log, "DisplayedLineCount") == before + 200 &&
+            Number(model, "PendingVisualLineCount") == 0, "A short burst catches up in one UI tick");
+        Call(dispatcher, "Post", system.Invoke(null, [new string('X', 33_000)]));
+        for (var i = 0; i < 199; i++)
+            Call(dispatcher, "Post", system.Invoke(null, [$"After long line {i}"]));
+        Call(dispatcher, "OnTick", null, null);
+        Check(Number(model, "PendingVisualLineCount") == 199, "One oversized item advances without draining the next");
+        await Until(() => Number(model, "PendingVisualLineCount") == 0, "Short lines drain after the long line");
+    }
+
     private static async Task CheckRetentionOnSwitchAsync(object host, object page)
     {
         var model = Field(page, "_viewModel");
@@ -700,6 +722,7 @@ public static partial class StartupHook
             Check(((ICollection)Get(Get(c, "Commands"), "CommandHistory")).Count > 0, "Port switch retains tab history");
             await Until(() => (bool)Field(reopened, "_isXtermReady") && (double)Get(Field(reopened, "Root"), "ActualHeight") > 0,
                 "Reopened tab is rendered");
+            await CheckLogBatchesAsync(c);
             var options = InvokeAsync(reopened, "ShowTabSettingsAsync");
             await Task.Delay(500);
             await Capture("options");

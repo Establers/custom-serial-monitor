@@ -59,7 +59,7 @@ public sealed partial class LogViewModel
                     token.ThrowIfCancellationRequested();
                     var version = _visibleRebuildVersion;
                     var rebuilt = CreateFilterProjection(compiled, presentation);
-                    var retained = _retainedLines.ToArray();
+                    var retained = _retainedLines.Capture();
                     _pendingFilterLines = new Queue<RetainedLogLine>();
                     _pendingFilterBytes = 0;
                     _filterRebuildOverflowed = false;
@@ -68,7 +68,6 @@ public sealed partial class LogViewModel
                     await Task.Yield();
                     await Task.Run(() =>
                     {
-                        rebuilt._retainedLines.EnsureCapacity(retained.Length);
                         rebuilt.AppendRebuiltLines(retained, token);
                         rebuilt.TrimScreenMemoryAfterRebuild();
                     }, token);
