@@ -542,7 +542,7 @@
       console.error('Compact scrollback failed', error);
       window.chrome?.webview?.postMessage({ type: 'xtermHistoryError', error: String(error) });
     };
-    let compactScrollback = { compact() {}, dispose() {} };
+    let compactScrollback = { compact() {}, dispose() {}, withRowCapacity(rows, fit) { fit(); } };
     try {
       compactScrollback = SerialMonitorCompactScrollback.install(terminal, { onError: reportCompactScrollbackError });
     } catch (error) {
@@ -1698,8 +1698,10 @@
           // changed the width since the height update was scheduled.
           const size = fitAddon.proposeDimensions();
           if (size?.cols !== terminal.cols || size.rows === terminal.rows) return true;
+          compactScrollback.withRowCapacity(size.rows, () => fitAddon.fit());
+        } else {
+          fitAddon.fit();
         }
-        fitAddon.fit();
       } catch (error) {
         console.error('xterm fit failed', error);
       }

@@ -255,6 +255,7 @@ public sealed partial class MainWindow
 
     private void ApplyInspectorResize(double inspectorHeight, bool persistExpandedHeight)
     {
+        var wasCollapsed = _isInspectorCollapsed;
         _isInspectorCollapsed = inspectorHeight <= InspectorCollapseThreshold;
         _liveInspectorResizeHeight = persistExpandedHeight
             ? double.NaN
@@ -264,7 +265,22 @@ public sealed partial class MainWindow
             RememberInspectorExtent(inspectorHeight);
         }
 
-        ApplyInspectorLayout();
+        // A move is already clamped to this dock. Reapply the full layout only
+        // on collapse/restore or commit, not for every pixel of the drag.
+        if (persistExpandedHeight || wasCollapsed != _isInspectorCollapsed)
+        {
+            ApplyInspectorLayout();
+            return;
+        }
+        if (_isInspectorCollapsed || IsClosingOrClosed || _splitMode) return;
+
+        var extent = new GridLength(inspectorHeight);
+        switch (_inspectorDockPosition)
+        {
+            case InspectorDockPosition.Bottom: ContentInspectorRow.Height = extent; break;
+            case InspectorDockPosition.Left: LogColumn.Width = extent; break;
+            case InspectorDockPosition.Right: InspectorColumn.Width = extent; break;
+        }
     }
 
     private void InspectorResizeHandle_KeyDown(object sender, KeyRoutedEventArgs args)

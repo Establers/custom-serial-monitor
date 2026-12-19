@@ -28,7 +28,7 @@ function fixture() {
       return id;
     }
   };
-  const context = { window, terminal, fitAddon };
+  const context = { window, terminal, fitAddon, compactScrollback: { withRowCapacity: (_, fit) => fit() } };
   runInNewContext(html.slice(fitStart, fitEnd) + html.slice(start, end), context);
   return {
     window, terminal, size, queue: context.queueViewportFit, fits: () => fits, pending: () => timers.size,

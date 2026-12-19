@@ -14,6 +14,15 @@ public static partial class StartupHook
         var tabs = Field(window, "InspectorTabView");
         var terminal = Field(window, "XtermLogWebView");
         var selected = P(tabs, "SelectedItem");
+        void BeginResize(double extent)
+        {
+            SetField("_isInspectorResizeDragging", true);
+            SetField("_activeInspectorResizePointerId", (uint?)123);
+            SetField("_inspectorResizeStartX", 100d);
+            SetField("_inspectorResizeStartY", 100d);
+            SetField("_inspectorResizeStartHeight", extent);
+            SetField("_pendingInspectorResizeHeight", extent);
+        }
         Case = "inspector-rapid-docking";
         for (var i = 0; i < 90; i++)
         {
@@ -36,12 +45,7 @@ public static partial class StartupHook
         await Settle(panel);
         var initialHeight = N(terminal, "ActualHeight");
         var revision = (long)Field(window, "_inspectorLayoutRevision");
-        SetField("_isInspectorResizeDragging", true);
-        SetField("_activeInspectorResizePointerId", (uint?)123);
-        SetField("_inspectorResizeStartX", 100d);
-        SetField("_inspectorResizeStartY", 100d);
-        SetField("_inspectorResizeStartHeight", N(panel, "ActualHeight"));
-        SetField("_pendingInspectorResizeHeight", N(panel, "ActualHeight"));
+        BeginResize(N(panel, "ActualHeight"));
         Invoke("UpdateInspectorResize", 100d, 180d);
         await Settle(panel);
         if (N(terminal, "ActualHeight") <= initialHeight ||
@@ -103,10 +107,16 @@ public static partial class StartupHook
             await Settle(panel);
             // A second input device/window resize can change the workspace while
             // the splitter still owns capture. No synthetic desktop input is used.
-            SetField("_isInspectorResizeDragging", true);
-            SetField("_inspectorResizeMoved", true);
-            SetField("_activeInspectorResizePointerId", (uint?)123);
-            SetField("_pendingInspectorResizeHeight", position == "Bottom" ? 180d : 350d);
+            var dimension = position == "Bottom" ? "ActualHeight" : "ActualWidth";
+            var start = N(panel, dimension);
+            var target = position == "Bottom" ? 180d : 360d;
+            if (Math.Abs(target - start) < 10) target += 20;
+            BeginResize(start);
+            Invoke("UpdateInspectorResize", 100d + (position == "Left" ? target - start : start - target),
+                100d + start - target);
+            await Settle(panel);
+            if (Math.Abs(N(panel, dimension) - target) > 1)
+                Issue("The panel did not track the pointer before release.");
             Call(P(window, "AppWindow")!, "Resize", new SizeInt32(800, 600));
             await Settle(panel);
             if ((bool)Field(window, "_isInspectorResizeDragging") || Field(window, "_activeInspectorResizePointerId") is not null)

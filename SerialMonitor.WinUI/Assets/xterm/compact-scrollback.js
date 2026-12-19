@@ -190,6 +190,33 @@
       return result;
     }
 
+    // The pinned xterm CircularList copies every row reference when its
+    // capacity changes. For a linear list with room for all live rows the
+    // physical indices are identical. Leave wrapping and eviction to xterm.
+    function withRowCapacity(rows, fit) {
+      const normal = buffers.normal;
+      const lines = normal.lines;
+      const previousRows = terminal.rows;
+      const capacity = lines.maxLength;
+      const next = terminal.options.scrollback + rows;
+      if (disposed || failed || terminal._core._bufferService.buffer !== normal ||
+          !Number.isSafeInteger(rows) || rows < 1 || next > 0xffffffff ||
+          capacity !== terminal.options.scrollback + previousRows || lines.length > next ||
+          lines._startIndex !== 0 || lines._maxLength !== capacity ||
+          !Array.isArray(lines._array) || lines._array.length !== capacity) {
+        return fit();
+      }
+
+      lines._array.length = next;
+      lines._maxLength = next;
+      try {
+        return fit();
+      } finally {
+        // A synchronous fit may fail or skip the resize if metrics disappear.
+        if (terminal.rows === previousRows && lines.maxLength === next) lines.maxLength = capacity;
+      }
+    }
+
     // Only insert history behind a fresh bottom cursor. The caller leaves
     // at least one screen for a normal write, including its scroll/paint events.
     function appendHistory(rows) {
@@ -277,6 +304,7 @@
     return {
       compact,
       appendHistory,
+      withRowCapacity,
       dispose() {
         disposed = true;
         if (timer !== null) clearTimeout(timer);

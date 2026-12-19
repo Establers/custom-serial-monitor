@@ -46,6 +46,8 @@ const { chromium } = require('playwright');
       fitAddon.fit = () => { fits++; originalFit(); };
       const initialRows = terminal.rows;
       const initialColumns = terminal.cols;
+      const lines = terminal._core._bufferService.buffers.normal.lines;
+      const storage = lines._array;
       const liveRows = [];
       for (let i = 0; i < 24; i++) {
         terminalElement.style.height = `${300 + i * 16}px`;
@@ -55,6 +57,7 @@ const { chromium } = require('playwright');
       }
       const heightDuringDrag = {
         initialRows, initialColumns, liveRows, rows: terminal.rows, columns: terminal.cols,
+        reusedStorage: lines._array === storage,
         expectedRows: fitAddon.proposeDimensions().rows,
         atEnd: terminal.buffer.active.viewportY === terminal.buffer.active.baseY
       };
@@ -87,6 +90,7 @@ const { chromium } = require('playwright');
     const h = result.heightDuringDrag;
     assert.ok(new Set(h.liveRows).size > 2, 'Rows should follow a continuous height drag before release');
     assert.equal(h.columns, h.initialColumns);
+    assert.equal(h.reusedStorage, true, 'A height drag must not repeatedly allocate a large linear history array');
     assert.ok(h.rows < h.initialRows && Math.abs(h.rows - h.expectedRows) <= 3, 'Live rows should track the viewport');
     assert.equal(h.atEnd, true, 'A vertical drag keeps the latest log visible');
     assert.equal(result.fitsDuringDrag, 0, 'Continuous docking sizes should not repeatedly reflow history');

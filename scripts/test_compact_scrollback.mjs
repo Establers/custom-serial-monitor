@@ -174,6 +174,48 @@ test('height changes compact newly hidden rows without revisiting cold history',
   } finally { compact.dispose(); terminal.dispose(); }
 });
 
+test('live height changes reuse linear storage and preserve native scrollback through rollover', async () => {
+  const options = { cols: 60, rows: 20, scrollback: 300, allowProposedApi: true };
+  const actual = new Terminal(options), expected = new Terminal(options);
+  const compact = install(actual, { hotRows: 8, cacheRows: 8, onError(error) { throw error; } });
+  const lines = () => actual._core._bufferService.buffers.normal.lines;
+  const both = text => Promise.all([write(actual, text), write(expected, text)]);
+  function resize(rows) {
+    compact.withRowCapacity(rows, () => actual.resize(actual.cols, rows));
+    expected.resize(expected.cols, rows);
+    assert.equal(lines().maxLength, actual.options.scrollback + rows);
+    assert.equal(lines()._array.length, lines().maxLength);
+    compare(actual, expected);
+  }
+  try {
+    await both('seed 한글\r\n'.repeat(180));
+    compact.compact(Infinity, Infinity);
+    const storage = lines()._array;
+    for (const rows of [30, 8, 32, 20]) resize(rows);
+    assert.equal(lines()._array, storage);
+    compact.withRowCapacity(40, () => {});
+    assert.equal(lines().maxLength, 320, 'A skipped fit must leave the original limit');
+    assert.throws(() => compact.withRowCapacity(11, () => { throw new Error('fit failed'); }), /fit failed/);
+    assert.equal(lines().maxLength, 320);
+    await both(Array.from({ length: 520 }, (_, i) => `packet ${i} 한글\r\n`).join(''));
+    actual.scrollToLine(70); expected.scrollToLine(70);
+    assert.ok(lines()._startIndex > 0);
+    const wrapped = lines()._array;
+    resize(36);
+    assert.notEqual(lines()._array, wrapped, 'A wrapped ring stays on the native resize path');
+    const full = lines()._array;
+    resize(5);
+    assert.notEqual(lines()._array, full, 'Shrinking past live rows uses native trimming');
+    await both('live\r\n'.repeat(180));
+    resize(27);
+    await both('\x1b[?1049hAlternate\r\n');
+    resize(18);
+    await both('\x1b[?1049l');
+    actual.reset(); expected.reset();
+    resize(28);
+  } finally { compact.dispose(); actual.dispose(); expected.dispose(); }
+});
+
 test('reading and copying old history keeps decompressed storage bounded', async () => {
   const terminal = new Terminal({ cols: 120, rows: 20, scrollback: 10_000 });
   const compact = install(terminal, { hotRows: 16, cacheRows: 32, onError(error) { throw error; } });
