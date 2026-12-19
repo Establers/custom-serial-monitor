@@ -107,12 +107,15 @@ public sealed class ModbusRtuAnalyzerTests
     {
         await using var analyzer = new ModbusRtuAnalyzer();
         analyzer.SetEnabled(true);
-        analyzer.TryEnqueue(ModbusRtuTests.Request.AsMemory(0, 3), ProtocolDirection.Rx, 1, DateTimeOffset.Now,
-            new ProtocolInputTiming(System.Diagnostics.Stopwatch.GetTimestamp(), nativeBoundary, timeoutMs,
-                ProtocolInputTiming.FrameGapMilliseconds(9600, 11)));
-        await Wait(analyzer, state => state.PendingBytes == 0);
-        await Task.Delay(20);
-        analyzer.TryEnqueue(ModbusRtuTests.Request.AsMemory(3), ProtocolDirection.Rx, 1, DateTimeOffset.Now);
+        // Queue both fragments with a 20 ms receive gap. Sleeping between them
+        // can accidentally trigger the separate 50 ms assembly timeout under load.
+        var now = DateTimeOffset.Now;
+        var received = System.Diagnostics.Stopwatch.GetTimestamp();
+        var first = received - System.Diagnostics.Stopwatch.Frequency / 50;
+        Assert.True(analyzer.TryEnqueue(ModbusRtuTests.Request.AsMemory(0, 3), ProtocolDirection.Rx, 1, now.AddMilliseconds(-20),
+            new ProtocolInputTiming(first, nativeBoundary, timeoutMs, ProtocolInputTiming.FrameGapMilliseconds(9600, 11))));
+        Assert.True(analyzer.TryEnqueue(ModbusRtuTests.Request.AsMemory(3), ProtocolDirection.Rx, 1, now,
+            new ProtocolInputTiming(received)));
         var snapshot = await Wait(analyzer, state => state.TotalFrames >= (mayJoin ? 1 : 2) && state.PendingBytes == 0);
         Assert.Equal(mayJoin, snapshot.Frames!.Any(frame => frame.CrcStatus == ModbusCrcStatus.Valid));
     }
