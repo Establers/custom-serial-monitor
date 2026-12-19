@@ -42,7 +42,7 @@ public sealed partial class ModbusSensorViewModel
     private async Task ApplyLiveChangeAsync(ModbusSensorSession session, ModbusDevicePointRow? row, Func<Task> apply)
     {
         if (!CanChangeValues || !ReferenceEquals(session, _liveSession) || row is not null && !Points.Contains(row))
-            throw new InvalidOperationException("실행이 바뀌었어요. 응답 시작 후 항목을 다시 선택하세요.");
+            throw new InvalidOperationException("시뮬레이터 상태가 바뀌었습니다. 응답 시작 후 항목을 다시 선택하세요.");
         _applyingValue = true; RefreshLiveValues();
         try { await apply(); ClearFeedback(); }
         catch (ArgumentException) { throw new ArgumentException("자료형과 배율에 맞는 숫자를 입력하세요. 비트 값은 0 또는 1만 사용할 수 있어요."); }

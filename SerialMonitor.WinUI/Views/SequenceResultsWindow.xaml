@@ -95,7 +95,7 @@
         <Grid Grid.Row="2" ColumnDefinitions="98,96,48,*,48,48" ColumnSpacing="5">
             <ComboBox x:Name="FilterBox" Width="98" SelectedIndex="0" SelectionChanged="Filter_Changed" AutomationProperties.Name="응답 결과 필터">
                 <ComboBoxItem Content="전체" Tag="" />
-                <ComboBoxItem Content="미확인" Tag="not_matched" />
+                <ComboBoxItem Content="일치 없음" Tag="not_matched" />
                 <ComboBoxItem Content="일치" Tag="matched" />
                 <ComboBoxItem Content="판정 불가" Tag="inconclusive" />
                 <ComboBoxItem Content="검사 안 함" Tag="not_requested" />

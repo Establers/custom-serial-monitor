@@ -216,8 +216,8 @@ public sealed class SequenceResultsViewModel(ISequenceRunReader store) : ViewMod
         {
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             RxEncoding = Encoding.GetEncoding(current.Encoding switch { "Ascii" => "us-ascii", "Cp949" => "ks_c_5601-1987", _ => "utf-8" });
-            Summary = $"{current.Name} · {SequenceResultStatusConverter.Text(current.State)} | TX {current.Sent} · 일치 {current.Matched} · 미확인 {current.NotMatched} · 판정 불가 {current.Inconclusive} | RX {current.RxBytes:N0} bytes" +
-                $"\n완료 {current.CompletedRepeats}/{current.TotalRepeats}회 · 응답 모두 일치 {current.MatchedRepeats}회 · 미확인 발생 {current.MissedRepeats}회 · 판정 불가 {current.UncertainRepeats}회 · 검사 없음 {current.UncheckedRepeats}회" +
+            Summary = $"{current.Name} · {SequenceResultStatusConverter.Text(current.State)} | TX {current.Sent} · 일치 {current.Matched} · 일치 없음 {current.NotMatched} · 판정 불가 {current.Inconclusive} | RX {current.RxBytes:N0} bytes" +
+                $"\n완료 {current.CompletedRepeats}/{current.TotalRepeats}회 · 응답 모두 일치 {current.MatchedRepeats}회 · 일치 없음 포함 {current.MissedRepeats}회 · 판정 불가 {current.UncertainRepeats}회 · 검사 없음 {current.UncheckedRepeats}회" +
                 (current.State == "running" ? $" | 회차 {current.CurrentRepeat} / 단계 #{current.CurrentStep} · {current.Phase}" : "") +
                 (current.Error is null ? "" : " | " + current.Error);
         }
@@ -239,7 +239,7 @@ public sealed class SequenceResultsViewModel(ISequenceRunReader store) : ViewMod
     public async Task FilterAsync(string? status, string repeat)
     {
         if (_disposed) return;
-        if (repeat.Length > 0 && (!int.TryParse(repeat, out var number) || number < 1)) { Error = "회차는 양의 정수 또는 빈칸입니다."; return; }
+        if (repeat.Length > 0 && (!int.TryParse(repeat, out var number) || number < 1)) { Error = "회차는 1 이상의 정수로 입력하세요. 비우면 전체를 표시합니다."; return; }
         _repeat = int.TryParse(repeat, out var value) ? value : null;
         _filter = status;
         _cursor = 0; _previous.Clear(); _queryVersion++;

@@ -23,7 +23,7 @@ public sealed class ModbusSensorSession
     public ModbusSensorSnapshot? Snapshot => Volatile.Read(ref _snapshot);
     internal void Start(ModbusSensorSnapshot snapshot)
     {
-        if (Interlocked.CompareExchange(ref _state, 1, 0) != 0) throw new InvalidOperationException("이미 종료된 시뮬레이터 실행이에요.");
+        if (Interlocked.CompareExchange(ref _state, 1, 0) != 0) throw new InvalidOperationException("시뮬레이터가 이미 중지됐습니다.");
         Publish(snapshot);
     }
     internal void Publish(ModbusSensorSnapshot snapshot) => Volatile.Write(ref _snapshot, snapshot);

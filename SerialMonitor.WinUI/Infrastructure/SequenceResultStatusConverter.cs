@@ -9,7 +9,7 @@ public sealed class SequenceResultStatusConverter : IValueConverter
     {
         "running" => "실행 중", "failed" => "실패", "interrupted" => "비정상 종료",
         "sent" => "전송 완료", "unknown" => "전송 불확실", "not_sent" => "미전송",
-        "matched" => "일치", "not_matched" => "미확인", "not_requested" => "검사 안 함",
+        "matched" => "일치", "not_matched" => "일치 없음", "not_requested" => "검사 안 함",
         "inconclusive" => "판정 불가", "canceled" => "중단", "completed" => "완료",
         _ => value ?? ""
     };
