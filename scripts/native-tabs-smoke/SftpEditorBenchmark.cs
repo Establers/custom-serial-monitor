@@ -64,12 +64,17 @@ public static partial class StartupHook
             }
             var editor = Field(host, "_active");
             await Until(() => (bool)Field(editor, "_ready"), "Document ready");
-            var web = Get(Named(editor, "Editor"), "CoreWebView2");
-            async Task<string> Script(string js) => await (IAsyncOperation<string>)Call(web, "ExecuteScriptAsync", js)!;
-            await Script("window.benchView=CodeMirror.EditorView.findFromDOM(document.querySelector('.cm-content'))");
+            if (source) Check(!Tree(editor).Any(n => n.GetType().Name == "WebView2"),
+                "Plain C source requires no per-file browser control");
+            var web = source ? null : Get(Named(editor, "Editor"), "CoreWebView2");
+            var plain = source ? Field(editor, "_plain") : null;
+            var inputBox = source ? Named(editor, "PlainText") : null;
+            async Task<string> Script(string js) => await (IAsyncOperation<string>)Call(web!, "ExecuteScriptAsync", js)!;
+            if (!source) await Script("window.benchView=CodeMirror.EditorView.findFromDOM(document.querySelector('.cm-content'))");
+            else await Until(() => (double)Get(inputBox!, "ActualHeight") > 0, "Native text layout ready");
             var openMs = clock.ElapsedMilliseconds;
-            var openGapMs = maxGap;
             await Task.Delay(800);
+            var openGapMs = maxGap;
             var openMiB = Memory() - baseline;
             var start = clock.ElapsedMilliseconds;
             var pageCount = (long)Get(Field(editor, "_file"), "PageCount");
@@ -83,7 +88,14 @@ public static partial class StartupHook
             }
             var navigateMs = clock.ElapsedMilliseconds - start;
             start = clock.ElapsedMilliseconds;
-            var found = await Script("""
+            if (source)
+            {
+                Call(plain!, "Find");
+                Set(Named(plain!, "Query"), "Text", "SFTP_END_MARKER");
+                Call(plain!, "FindNext", false);
+            }
+            var found = source ? ((string)Get(inputBox!, "SelectedText") == "SFTP_END_MARKER" ? "true" : "false")
+                : await Script("""
                 (() => {
                   document.dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true}));
                   const field = document.querySelector('.find input');
@@ -96,7 +108,8 @@ public static partial class StartupHook
                 """);
             var searchMs = clock.ElapsedMilliseconds - start;
             Check(found == "true", "Found the last line");
-            await Script("CodeMirror.closeSearchPanel(benchView)");
+            if (source) Call(plain!, "HideSearch");
+            else await Script("CodeMirror.closeSearchPanel(benchView)");
             await Task.Delay(200);
             if (readOnly)
             {
@@ -118,11 +131,12 @@ public static partial class StartupHook
                 return;
             }
             var edits = new List<double>();
+            int at = ((string)Get(inputBox!, "Text")).Length - 2;
             for (var i = 1; i <= 15; i++)
             {
                 var timer = Stopwatch.StartNew();
-                await Script("benchView.dispatch({changes:{from:benchView.state.doc.length-2," +
-                    $"to:benchView.state.doc.length-1,insert:'{i % 2}'" + "}})");
+                Call(inputBox!, "Select", at, 1);
+                Set(inputBox!, "SelectedText", (i % 2).ToString());
                 edits.Add(timer.Elapsed.TotalMilliseconds);
                 await Task.Delay(40);
             }
@@ -148,6 +162,21 @@ public static partial class StartupHook
             await File.WriteAllTextAsync(Path.Combine(dir, "editor-benchmark.json"), JsonSerializer.Serialize(result));
             Check(result.saved, "Save confirmed: " + result.notice);
             Check(result.verified, "Saved bytes match expected edit");
+            await CaptureElementAsync(plain!, "source-end.png");
+            Call(inputBox!, "Select", 0, 0);
+            Call(Field(plain!, "_scroll"), "ChangeView", 0d, 0d, null, true);
+            await CaptureElementAsync(plain!, "source-start.png");
+            Check((bool)Get(inputBox!, "CanUndo"), "Native undo history survives saving");
+            Call(inputBox!, "Undo");
+            await Until(() => (bool)Get(editor, "Dirty"), "Undo after saving changes the document");
+            Call(inputBox!, "Redo");
+            await Until(() => !(bool)Get(editor, "Dirty"), "Redo returns to the saved version");
+            Call(inputBox!, "Select", 0, 0);
+            Set(inputBox!, "SelectedText", new string('한', 350000));
+            Check(!(bool)Get(editor, "Dirty"), "Oversized paste leaves native document unchanged");
+            await InvokeAsync(host, "CloseTabAsync", editor);
+            Check(Field(editor, "_plain") is null && ((string)Get(inputBox!, "Text")).Length == 0 &&
+                !(bool)Get(inputBox!, "CanUndo"), "Close releases the document and undo history");
         }
         finally { done = true; await monitor; }
     }

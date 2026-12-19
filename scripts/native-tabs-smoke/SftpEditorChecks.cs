@@ -176,8 +176,75 @@ public static partial class StartupHook
         Confirm(Dialog(serial));
         await discard;
         Call(host, "Select", tab);
+        await CheckPlainDocumentAsync(tab, browser, files, folder, host);
         await InvokeAsync(browser, "Navigate", "/", false);
         folder.MoveTo(Path.Combine(root, "sample-config"));
         await InvokeAsync(browser, "Navigate", "/", false);
+    }
+
+    private static async Task CheckPlainDocumentAsync(object tab, object browser, object files,
+        DirectoryInfo folder, object host)
+    {
+        var path = Path.Combine(folder.FullName, "main.c");
+        const string code = "#define RATE 100\r\n\t// 한글 🐈\r\n\r\nint rate = RATE;\r\n";
+        var original = System.Text.Encoding.UTF8.GetBytes("\uFEFF" + code);
+        await File.WriteAllBytesAsync(path, original);
+        await InvokeAsync(browser, "Navigate", "/config", false);
+        Set(files, "SelectedIndex", 0);
+        await InvokeAsync(browser, "OpenItemAsync", ((Array)Call(browser, "Selection")!).GetValue(0));
+        var editor = Field(host, "_active");
+        await Until(() => (bool)Field(editor, "_ready"), "Native editor ready");
+        var plain = Field(editor, "_plain");
+        var text = Named(plain, "PlainText");
+        string Content() => (string)Get(text, "Text");
+        bool Dirty() => (bool)Get(editor, "Dirty");
+        Check(Content() == code.Replace("\r\n", "\r") && !Dirty(), "CRLF source and tabs survived the native load");
+        Check(!(bool)Get(text, "CanUndo"), "Opening a document is not an edit");
+        Call(text, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"));
+        await PressQuickFindAsync();
+        var query = Named(plain, "Query");
+        await Until(() => Get(query, "FocusState").ToString() != "Unfocused", "Ctrl+F focuses native search");
+        Set(query, "Text", "missing");
+        Press(Named(plain, "Next"));
+        await Until(() => Get(Named(plain, "NoMatches"), "Visibility").ToString() == "Visible", "No match reported");
+        Call(query, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"));
+        Set(query, "Text", "rate");
+        PostSetupKey(13, 0x1c);
+        await Until(() => (string)Get(text, "SelectedText") == "RATE", "Search ignores case");
+        Press(Named(plain, "Previous"));
+        await Until(() => (int)Get(text, "SelectionStart") == Content().LastIndexOf("RATE", StringComparison.Ordinal),
+            "Previous wraps to the last match");
+        await CaptureElementAsync(plain, "source-search.png");
+        PostSetupKey(27, 1);
+        await Until(() => Get(Named(plain, "FindRow"), "Visibility").ToString() == "Collapsed", "Esc closes native search");
+        Call(text, "SelectAll");
+        Set(text, "SelectedText", "");
+        await Until(Dirty, "Empty document marked modified");
+        await Task.Delay(80);
+        await InvokeAsync(editor, "ChangeAsync", false);
+        Check(!Dirty() && File.ReadAllBytes(path).SequenceEqual(new byte[] { 0xef, 0xbb, 0xbf }), "Empty save retains BOM");
+        Call(text, "Undo");
+        await Until(Dirty, "Native undo after save");
+        await InvokeAsync(editor, "ChangeAsync", false);
+        Check(File.ReadAllBytes(path).SequenceEqual(original), "Undo and save restores exact bytes");
+        await File.WriteAllTextAsync(path, "externally modified");
+        Call(text, "SelectAll");
+        Set(text, "SelectedText", "local changes");
+        await InvokeAsync(editor, "ChangeAsync", false);
+        Check(Dirty() && File.ReadAllText(path) == "externally modified" && Content() == "local changes",
+            "Native edits survive a save conflict");
+        Call(text, "Undo");
+        await Until(() => !Dirty(), "Undo conflict edits");
+        await InvokeAsync(editor, "ChangeAsync", true);
+        Check(Content() == "externally modified" && !Dirty() && !(bool)Get(text, "CanUndo"),
+            "Reload resets native history");
+        await File.WriteAllTextAsync(path, new string('x', 1048576));
+        await InvokeAsync(editor, "ChangeAsync", true);
+        Check((bool)Get(Field(editor, "_file"), "IsReadOnly") && Field(editor, "_plain") is null &&
+            Get(Named(editor, "SaveButton"), "Visibility").ToString() == "Collapsed",
+            "Source growing to the read-only threshold switches to the viewer");
+        Check(Content().Length == 0 && !(bool)Get(text, "CanUndo"), "Detached editor retains no buffer or undo history");
+        await InvokeAsync(host, "CloseTabAsync", editor);
+        Call(host, "Select", tab);
     }
 }

@@ -172,7 +172,9 @@ python scripts/test_ssh_loopback.py --native-commands After --app .\SerialMonito
 | `--editor-sample c-comments` | 같은 코드에 세 줄마다 한글 주석 추가(CRLF, UTF-8 BOM) |
 | `--editor-sample log` 또는 `--editor-sample ascii` | 한글 또는 영문 읽기 전용 로그. 기본 1 MiB이며 `--editor-mib`로 1~32 MiB 중에서 지정합니다. |
 
-`artifacts/tabs-native/<실행 ID>/editor-benchmark.json`에 열기·마지막 줄 검색 시간(ms)과 예상 결과의 SHA-256 일치 여부를 기록합니다. C 파일은 한 글자 교체 15회와 원격 저장 시간도 측정합니다. 교체 시간은 WebView 호출과 문서 변경을 포함하며 화면 그리기 완료까지 측정하지 않습니다. 읽기 전용 로그는 마지막 구간까지 이동한 시간과 편집·저장 시도 후 원본 유지 여부를 확인합니다. `openMiB`와 `peakMiB`는 편집 탭을 열기 전 대비 앱과 WebView2 프로세스의 전용 메모리 증가량입니다. 약 100ms 간격으로 측정하므로 순간 최대치는 더 클 수 있습니다.
+`artifacts/tabs-native/<실행 ID>/editor-benchmark.json`에 열기·마지막 줄 검색 시간(ms)과 예상 결과의 SHA-256 일치 여부를 기록합니다. C 파일은 별도 WebView2 없이 열리는지 확인하고 한 글자 교체 15회와 원격 저장 시간도 측정합니다. 교체 시간에는 글자 선택과 변경이 포함되며 화면 그리기가 끝날 때까지 기다리지 않습니다. 읽기 전용 로그는 마지막 구간까지 이동한 시간과 편집·저장 시도 후 원본 유지 여부를 확인합니다.
+
+`openMiB`는 탭을 열고 0.8초 뒤, `peakMiB`는 열기부터 검색·편집·저장 검사가 끝날 때까지 관측한 최대 메모리 증가량입니다. 둘 다 탭을 열기 직전 대비 앱과 WebView2 프로세스의 전용 메모리 합계로 계산합니다. UI 스레드에서 약 100ms 간격으로 측정하므로 순간 최대치는 더 클 수 있습니다. `openGapMs`는 처음 화면을 배치하는 동안 UI 스레드에서 관측한 가장 긴 응답 간격입니다.
 
 탐색기와 SFTP 사이의 양방향 드래그를 검사하려면 위 명령 끝에 `--explorer`를 추가하세요. 이 검사는 실제 마우스와 `Esc` 키를 사용합니다. 배율 100%, 1920×1080 이상의 잠금 해제된 화면에서 실행하고 완료될 때까지 다른 작업을 멈추세요. 임시 폴더에서 전송 결과와 원본을 비교하고 원격 이동과 취소를 확인합니다.
 
@@ -185,6 +187,8 @@ node scripts/test_ssh_terminal.cjs
 node scripts/test_sftp_editor.cjs
 ```
 
-편집기는 앱에 포함된 CodeMirror를 오프라인으로 사용합니다. 라이브러리만 갱신할 때는 `scripts/sftp-editor`에서 `npm ci`와 `npm run build`를 실행하세요. `Assets/xterm/codemirror.js`와 라이선스 파일이 함께 생성됩니다. 앱 단축키와 메시지 처리는 별도 `sftp-editor.js`에 있습니다.
+편집 가능한 C 소스와 일반 텍스트는 별도 브라우저를 띄우지 않고 WinUI에서 엽니다. 탭당 메모리 사용량이 줄지만 처음에 문서 전체를 배치하므로 긴 파일은 여는 동안 화면 반응이 늦어질 수 있습니다. 열 때 16,000줄을 넘거나 한 줄이 4,096자(UTF-16 단위)를 넘는 파일, 구문 강조가 필요한 형식과 읽기 전용 파일에는 앱에 포함된 CodeMirror를 사용합니다. 편집 가능 용량과 저장 절차는 같습니다.
+
+CodeMirror 라이브러리만 갱신할 때는 `scripts/sftp-editor`에서 `npm ci`와 `npm run build`를 실행하세요. `Assets/xterm/codemirror.js`와 라이선스 파일이 함께 생성됩니다. 웹 편집기의 단축키와 메시지 처리는 별도 `sftp-editor.js`에 있습니다.
 
 실장비 검증에서는 COM 로그 저장을 켜고 파일 양방향 드래그, 덮어쓰기 거절, 전송 취소, 네트워크 단절, 재부팅 후 재연결을 확인하세요. 장시간 수신 후 **Health**의 누락·오류 수와 디스크 로그의 연속 번호를 함께 비교하세요.

@@ -14,6 +14,8 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     private readonly DialogGate _dialogs;
     private readonly TaskCompletionSource _loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private RemoteTextFile _file;
+    private PlainTextEditor? _plain;
+    private WebView2? _web;
     private CoreWebView2? _core;
     private CancellationTokenSource? _operation;
     private bool _active, _closed, _ready, _navigated, _failed;
@@ -80,7 +82,8 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
 
     private void Find()
     {
-        Editor.Focus(FocusState.Programmatic);
+        if (_plain is not null) { _plain.Find(); return; }
+        _web?.Focus(FocusState.Programmatic);
         Post(new { type = "find" });
     }
 
@@ -119,6 +122,13 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         Notice.Text = message;
         Notice.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         AppToolTipService.SetToolTip(Notice, message);
+    }
+
+    private void ShowLimit(bool limited)
+    {
+        var warning = UiText.Format("SftpEditorTooLarge",
+            "Only this edit was skipped. Keep the file under {0} MiB.", MaxMiB);
+        ShowNotice(limited ? (_notice.Length == 0 ? warning : warning + "\n" + _notice) : _notice);
     }
 
     private void ShowError(Exception ex) => ReportError(ex switch
@@ -167,7 +177,8 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         {
             // Read-only pages never need a second copy of the displayed text.
             var text = _file.Text;
-            if (locked)
+            if (_plain is not null) text = _plain.Snapshot();
+            else if (locked)
             {
                 var raw = await _core!.ExecuteScriptAsync("remoteEditor.snapshot()").AsTask().WaitAsync(TimeSpan.FromSeconds(5));
                 operation.Token.ThrowIfCancellationRequested();
@@ -188,10 +199,11 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
                 _ => files.SaveTextAsync(previous, text, token)
             }, !reload, operation.Token);
             if (_closed) return;
-            if (reload) LoadText();
-            else Post(new { type = "finish", saved = true });
+            if (reload && _plain is not null) await InitializeAsync();
+            else if (reload) LoadText();
+            else FinishSave(true);
             locked = Dirty = _unconfirmed = false;
-            if (Owner is not null) ReportError("");
+            if (Owner is not null && !_failed) ReportError("");
         }
         catch (RemoteSaveUnconfirmedException ex)
         {
@@ -201,10 +213,16 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         catch (Exception ex) { if (Owner is not null) ShowError(ex); }
         finally
         {
-            if (locked) Post(new { type = "finish", saved = false });
+            if (locked) FinishSave(false);
             _operation = null;
             Update();
         }
+    }
+
+    private void FinishSave(bool saved)
+    {
+        if (_plain is not null) _plain.Finish(saved);
+        else Post(new { type = "finish", saved });
     }
 
     public void SetTabState(bool visible, bool active)
@@ -214,20 +232,57 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         if (focus && _ready)
         {
-            Editor.Focus(FocusState.Programmatic);
+            if (_plain is not null) { _plain.FocusDocument(); return; }
+            _web?.Focus(FocusState.Programmatic);
             Post(new { type = "focus" });
         }
+    }
+
+    private void ReleasePlainText()
+    {
+        if (_plain is null) return;
+        EditorSlot.Children.Remove(_plain);
+        _plain.Release();
+        _plain = null;
     }
 
     internal async Task InitializeAsync()
     {
         try
         {
+            _ready = false;
+            if (UsePlainText())
+            {
+                if (_plain is null)
+                {
+                    _plain = new PlainTextEditor();
+                    _plain.Changed += dirty => { if (Dirty != dirty) { Dirty = dirty; Update(); } };
+                    _plain.Limit += ShowLimit;
+                    _plain.Save += async () => await ChangeAsync(false);
+                }
+                if (_plain.TryLoadFile(_file, FileFormat()))
+                {
+                    if (_plain.Parent is null)
+                    {
+                        // Let the tab and file browser finish opening before first layout.
+                        await Task.Yield();
+                        if (_closed) return;
+                        EditorSlot.Children.Add(_plain);
+                    }
+                    _ready = true;
+                    Update();
+                    if (_active) _plain.FocusDocument();
+                    return;
+                }
+            }
+            ReleasePlainText();
             var environment = await _host.WebEnvironment;
             if (_closed) return;
-            await Editor.EnsureCoreWebView2Async(environment);
+            _web = new WebView2 { Name = "Editor" };
+            EditorSlot.Children.Add(_web);
+            await _web.EnsureCoreWebView2Async(environment);
             if (_closed) return;
-            var core = _core = Editor.CoreWebView2;
+            var core = _core = _web.CoreWebView2;
             core.Settings.AreDevToolsEnabled = core.Settings.AreHostObjectsAllowed = false;
             core.Settings.AreBrowserAcceleratorKeysEnabled = core.Settings.IsStatusBarEnabled = false;
             core.SetVirtualHostNameToFolderMapping("editor.serialmonitor.local",
@@ -241,7 +296,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
             core.ProcessFailed += Failed;
             core.WebMessageReceived += Message;
-            Editor.Source = new Uri(Url);
+            _web.Source = new Uri(Url);
             await _loaded.Task.WaitAsync(TimeSpan.FromSeconds(20));
         }
         catch (Exception ex)
@@ -262,23 +317,35 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
 
     private void Theme() => Post(new { type = "theme", light = ActualTheme == ElementTheme.Light });
 
-    private void LoadText()
+    private string Kind => Path.GetExtension(_file.Entry.Name).ToLowerInvariant() switch
     {
-        var kind = Path.GetExtension(_file.Entry.Name).ToLowerInvariant() switch
-        {
-            ".json" => "json", ".cfg" or ".ini" or ".conf" or ".properties" => "ini",
-            ".sh" or ".bash" => "sh", ".log" => "log", _ => "txt"
-        };
+        ".json" => "json", ".cfg" or ".ini" or ".conf" or ".properties" => "ini",
+        ".sh" or ".bash" => "sh", ".log" => "log", _ => "txt"
+    };
+
+    // The native editor measures the entire document. Keep virtualization for
+    // dense or very wide documents, highlighted formats and read-only pages.
+    private bool UsePlainText() => Kind == "txt" && !_file.IsReadOnly &&
+        PlainTextEditor.CanLayout(_file.Text);
+
+    private string FileFormat()
+    {
         var encoding = _file.Bom ? "UTF-8 BOM" : "UTF-8";
         var eol = _file.NewLine == "\r\n" ? "CRLF" : "LF";
+        return $"{Kind.ToUpperInvariant()}   ·   {encoding}   ·   {eol}";
+    }
+
+    private void LoadText()
+    {
         var paged = _file.PageCount > 1;
         AppToolTipService.SetToolTip(StateLabel, _file.IsReadOnly
             ? UiText.Format("SftpReadOnlyHint", "Files of {0} MiB or more open read-only.", MaxMiB) : null);
         Post(new
         {
-            type = "load", text = _file.Text, name = _file.Entry.Name, kind, focus = _active,
-            format = $"{kind.ToUpperInvariant()}   ·   {encoding}   ·   {eol}",
+            type = "load", text = _file.Text, name = _file.Entry.Name, kind = Kind, focus = _active,
+            format = FileFormat(),
             readOnly = _file.IsReadOnly, limit = RemoteTextFile.MaxBytes - 1,
+            bytes = _file.Entry.Length,
             bom = _file.Bom, crlf = _file.NewLine == "\r\n",
             lang = System.Globalization.CultureInfo.CurrentUICulture.Name,
             labels = new
@@ -305,10 +372,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
                 case "dirty" when !_file.IsReadOnly: Dirty = data.GetProperty("value").GetBoolean(); Update(); break;
                 case "limit" when !_file.IsReadOnly:
                     // A rejected edit must not erase a conflict or disconnect notice.
-                    var warning = UiText.Format("SftpEditorTooLarge",
-                        "Only this edit was skipped. Keep the file under {0} MiB.", MaxMiB);
-                    ShowNotice(data.GetProperty("value").GetBoolean()
-                        ? (_notice.Length == 0 ? warning : warning + "\n" + _notice) : _notice);
+                    ShowLimit(data.GetProperty("value").GetBoolean());
                     break;
                 case "save" when _active && !_file.IsReadOnly: _ = ChangeAsync(false); break;
                 case "shortcut" when _active:
@@ -346,7 +410,8 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             }
         }
         catch (Exception ex) { RuntimeDiagnostics.RecordError("SFTP.EditorClose", ex); }
-        Editor.Close();
+        _web?.Close();
+        ReleasePlainText();
         return Task.CompletedTask;
     }
 }

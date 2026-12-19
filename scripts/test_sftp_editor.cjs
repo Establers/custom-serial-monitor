@@ -81,7 +81,8 @@ const { chromium } = require('playwright');
       ['한', 'a', {limit:7,bom:true}], ['a\n', 'b', {limit:4,crlf:true}],
       ['한\n', '🚀', {limit:12,bom:true,crlf:true}]
     ]) {
-      await load('txt',body,options);
+      const bytes = Buffer.byteLength(options.crlf ? body.replaceAll('\n','\r\n') : body) + (options.bom ? 3 : 0);
+      await load('txt',body,{...options,bytes});
       await press('Control+End');
       await page.keyboard.insertText(last + 'x');
       assert.equal(await dirty(),false, 'Reject the entire oversized edit for ' + body);

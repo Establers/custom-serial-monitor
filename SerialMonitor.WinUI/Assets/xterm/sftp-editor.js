@@ -88,6 +88,8 @@ const remoteEditor = (() => {
   function load(data) {
     labels = data.labels;
     readOnly = !!data.readOnly;
+    const { limit, bom, crlf } = data;
+    const budget = { limit, bom, crlf };
     let limited = false;
     const showLimit = value => {
       if (limited !== value) post('limit', { value: limited = value });
@@ -106,7 +108,7 @@ const remoteEditor = (() => {
       cm.EditorState.transactionFilter.of(tr => {
         if (!tr.docChanged) return tr;
         if (readOnly || locked) return [];
-        if (!fits(tr, data)) {
+        if (!fits(tr, budget)) {
           showLimit(true);
           return [];
         }
@@ -119,6 +121,10 @@ const remoteEditor = (() => {
       })
     ] });
     original = state.doc;
+    // The verified SFTP length already includes its original BOM and newlines.
+    // Seed the first edit without flattening and re-encoding the entire buffer.
+    if (!readOnly && Number.isSafeInteger(data.bytes))
+      byteCounts.set(original, data.bytes - (bom ? 3 : 0) - (crlf ? original.lines - 1 : 0));
     dirty = locked = false;
     if (view) view.setState(state);
     else view = new cm.EditorView({ state, parent: document.querySelector('main') });

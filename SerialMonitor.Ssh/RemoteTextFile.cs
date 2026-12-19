@@ -35,7 +35,7 @@ public sealed class RemoteTextFile
         catch (DecoderFallbackException ex) { throw new InvalidDataException("Not UTF-8 text.", ex); }
         NewLine = raw.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         Text = raw.Replace("\r\n", "\n", StringComparison.Ordinal);
-        if (NewLine == "\r\n" && raw.Count(c => c == '\r') != raw.Count(c => c == '\n'))
+        if (NewLine == "\r\n" && raw.AsSpan().Count('\r') != raw.AsSpan().Count('\n'))
             throw new InvalidDataException("Mixed line endings.");
         Validate(Text);
     }
@@ -51,8 +51,9 @@ public sealed class RemoteTextFile
     private static void Validate(string text)
     {
         // ESC is data here. Device logs can contain ANSI color sequences.
-        if (text.Any(c => char.IsControl(c) && c is not ('\n' or '\t' or '\u001b')))
-            throw new InvalidDataException("Expected UTF-8 text with LF or CRLF line endings.");
+        foreach (var c in text)
+            if (char.IsControl(c) && c is not ('\n' or '\t' or '\u001b'))
+                throw new InvalidDataException("Expected UTF-8 text with LF or CRLF line endings.");
     }
 
     internal byte[] Encode(string text)
@@ -60,9 +61,27 @@ public sealed class RemoteTextFile
         if (IsReadOnly) throw new InvalidOperationException("The remote file is open read-only.");
         if (text.Length >= MaxBytes) throw new InvalidDataException("Text must be under 1 MiB.");
         Validate(text);
-        var raw = (Bom ? "\uFEFF" : "") + text.Replace("\n", NewLine, StringComparison.Ordinal);
-        if (Utf8.GetByteCount(raw) >= MaxBytes) throw new InvalidDataException("Text must be under 1 MiB.");
-        return Utf8.GetBytes(raw);
+        // Encode directly into the upload buffer. Expanding LF and prepending
+        // the BOM as strings can otherwise require two extra document copies.
+        var length = Utf8.GetByteCount(text) + (Bom ? 3 : 0) + (NewLine == "\r\n" ? text.AsSpan().Count('\n') : 0);
+        if (length >= MaxBytes) throw new InvalidDataException("Text must be under 1 MiB.");
+        var bytes = new byte[length];
+        if (Bom) Encoding.UTF8.Preamble.CopyTo(bytes);
+        var offset = Bom ? 3 : 0;
+        var remaining = text.AsSpan();
+        if (NewLine == "\r\n")
+        {
+            int end;
+            while ((end = remaining.IndexOf('\n')) >= 0)
+            {
+                offset += Utf8.GetBytes(remaining[..end], bytes.AsSpan(offset));
+                bytes[offset++] = (byte)'\r';
+                bytes[offset++] = (byte)'\n';
+                remaining = remaining[(end + 1)..];
+            }
+        }
+        Utf8.GetBytes(remaining, bytes.AsSpan(offset));
+        return bytes;
     }
 }
 

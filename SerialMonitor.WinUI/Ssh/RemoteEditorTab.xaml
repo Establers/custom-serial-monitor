@@ -35,7 +35,7 @@
                 </StackPanel>
             </Grid>
         </Border>
-        <WebView2 x:Name="Editor" Grid.Row="1" />
+        <Grid x:Name="EditorSlot" Grid.Row="1" />
         <TextBlock x:Name="Notice" Grid.Row="2" Visibility="Collapsed" FontSize="12" TextWrapping="Wrap"
                    IsTextSelectionEnabled="True" MaxLines="3" TextTrimming="CharacterEllipsis"
                    Margin="5,1" AutomationProperties.LiveSetting="Polite" />
