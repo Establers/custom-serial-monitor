@@ -53,7 +53,8 @@ public static partial class StartupHook
         var fullWidth = (double)Get(serialItem, "ActualWidth");
         var limit = (double)Get(strip, "MaxWidth");
         Set(strip, "MaxWidth", 210d);
-        await Until(() => (double)Get(serialItem, "ActualWidth") < fullWidth, "Two tabs overflow the strip");
+        await Until(() => Math.Abs((double)Get(serialItem, "ActualWidth") - 140) < 1,
+            "Overflow preserves the minimum width for the tab name and port");
         await InvokeAsync(host, "CloseTabAsync", reopened);
         await Until(() => Math.Abs((double)Get(serialItem, "ActualWidth") - fullWidth) < 1,
             "Closing the overflow tab releases the scroll buttons' space");
@@ -68,12 +69,12 @@ public static partial class StartupHook
 
         await Until(() => Width(ssh) > 0, "SSH tab arranged");
         var fullWidth = Width(serial);
-        Check(EqualWidths() && fullWidth is > 100 and <= 140,
-            "Recording serial and long SSH tabs share the compact width");
+        Check(EqualWidths() && Math.Abs(fullWidth - 164) < 1,
+            "Recording serial and long SSH tabs share the full width");
 
         var limit = (double)Get(strip, "MaxWidth");
-        Set(strip, "MaxWidth", 300d);
-        await Until(() => Width(serial) > 0 && Width(serial) < fullWidth && EqualWidths(),
+        Set(strip, "MaxWidth", 340d);
+        await Until(() => Width(serial) > 140 && Width(serial) < fullWidth && EqualWidths(),
             "Both tabs shrink equally when space runs out");
         Set(strip, "MaxWidth", limit);
         await Until(() => Math.Abs(Width(serial) - fullWidth) < 1 && EqualWidths(),
