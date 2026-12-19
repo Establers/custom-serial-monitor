@@ -220,9 +220,15 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             var dialog = SshUi.Dialog(this, TabLabel, SshUi.Scroll(this, form.Panel), _connect.Content.ToString()!);
             dialog.DefaultButton = ContentDialogButton.Primary;
             dialog.SecondaryButtonText = _connection is null ? UiText.Get("SerialTabApply", "Apply") : "";
-            form.Changed += () => dialog.IsPrimaryButtonEnabled = dialog.IsSecondaryButtonEnabled = form.Profile.IsValid();
+            void UpdateButtons()
+            {
+                dialog.IsPrimaryButtonEnabled = form.CanConnect;
+                dialog.IsSecondaryButtonEnabled = form.Profile.IsValid();
+            }
+            form.Changed += UpdateButtons;
+            UpdateButtons();
             var result = await ShowDialogAsync(dialog);
-            var secret = form.TakeSecret();
+            var login = form.TakeLogin();
             var next = form.Profile;
             if (result == ContentDialogResult.None || _closed || !next.IsValid()) return;
             if (_connection is not null)
@@ -247,7 +253,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             _failure = null;
             Update();
             _host.RefreshSshHeaders();
-            if (result == ContentDialogResult.Primary) Connect(secret);
+            if (result == ContentDialogResult.Primary) Connect(login);
         }
         catch (Exception ex) { ReportError(ex.Message); }
         finally
@@ -257,7 +263,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         }
     }
 
-    internal void Connect(string secret)
+    internal void Connect(SshLogin login)
     {
         if (_connection is not null || _closed) return;
         _connection = new();
@@ -265,18 +271,32 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _logError = null;
         _attempted = true;
         Update();
-        _running = RunAsync(Profile, secret, _connection.Token);
+        _running = RunAsync(Profile, login, _connection.Token);
     }
 
-    private async Task RunAsync(SshProfile profile, string secret, CancellationToken token)
+    private async Task RunAsync(SshProfile profile, SshLogin login, CancellationToken token)
     {
+        var secret = login.Secret;
+        var savePassword = login.Save;
         try
         {
             _hint.Visibility = Visibility.Collapsed;
             await InitializeTerminalAsync().WaitAsync(token);
             token.ThrowIfCancellationRequested();
             ApplyAppearance();
-            _session = await OpenAsync(null, token);
+            string? savedPin = null;
+            if (login.UseSaved)
+            {
+                try { (secret, savedPin) = await Task.Run(() => _store.ReadPasswordAsync(profile, token), token); }
+                catch (Exception) when (!token.IsCancellationRequested)
+                {
+                    _failure = UiText.Get("SshPasswordReadFailed", "Cannot use the saved password. Enter it again.");
+                    return;
+                }
+            }
+            login = default;
+            // Like automatic retries, a saved login must never follow a host key replacement.
+            _session = await OpenAsync(savedPin, token);
             while (true)
             {
                 var pin = _session.HostFingerprint;
@@ -286,7 +306,8 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
                     token.ThrowIfCancellationRequested();
                     _terminal.Start(_session);
                     Update();
-                    _ = RememberConnectionAsync(_session);
+                    _ = RememberConnectionAsync(_session, savePassword ? secret : null);
+                    savePassword = false;
                     try { await Task.Run(() => _session.RunAsync(ReceiveOutputAsync, token), token); }
                     catch (Exception ex) when (SshSession.IsNetworkError(ex) && !token.IsCancellationRequested)
                     {
@@ -370,8 +391,20 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
 
     // Start recording only after the verified, authenticated shell is attached.
     // A slow or unwritable history file must not hold up terminal input/output.
-    private async Task RememberConnectionAsync(SshSession session)
+    private async Task RememberConnectionAsync(SshSession session, string? password)
     {
+        if (password is not null)
+        {
+            try
+            {
+                await Task.Run(() => _store.SavePasswordAsync(session.Profile, password, session.HostFingerprint, CancellationToken.None));
+            }
+            catch
+            {
+                if (!_closed && _session == session)
+                    ReportError(UiText.Get("SshPasswordSaveFailed", "Connected. Could not save password."));
+            }
+        }
         try { await Task.Run(() => _store.RememberConnectionAsync(session.Profile, CancellationToken.None)); }
         catch (Exception ex)
         {

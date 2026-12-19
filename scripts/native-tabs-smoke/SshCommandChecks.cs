@@ -43,7 +43,18 @@ public static partial class StartupHook
         bool Visible(object element) => Get(element, "Visibility").ToString() == "Visible";
         bool WhileConnecting(bool ready) => Field(tab, "_connection") is not null
             ? ready : throw new InvalidOperationException("Loopback SSH stopped: " + Get(tab, "Status"));
-        Call(tab, "Connect", Setting("PASSWORD"));
+        if (current)
+        {
+            var connecting = InvokeAsync(tab, "ShowConnectionAsync");
+            await Task.Delay(450);
+            var setup = Dialog(serial);
+            Set(Named(setup, "SshSecret"), "Password", Setting("PASSWORD"));
+            Set(Named(setup, "SshRememberPassword"), "IsChecked", true);
+            await Until(() => (bool)Get(setup, "IsPrimaryButtonEnabled"), "Password login ready");
+            Confirm(setup);
+            await connecting;
+        }
+        else Call(tab, "Connect", Setting("PASSWORD"));
         await Until(() => WhileConnecting((bool)Get(tab, "HasDialog")), "SSH host key prompt");
         if (current) Check(Visible(Field(tab, "_status")), "Connecting status visible");
         await Task.Delay(500);
@@ -51,6 +62,7 @@ public static partial class StartupHook
         Check(((string)Get(Get(prompt, "Content"), "Text")).Contains(Setting("PIN")), "Loopback fingerprint matches");
         Confirm(prompt);
         await Until(() => WhileConnecting((bool)Get(toggle, "IsEnabled")), "Authenticated shell ready");
+        if (current) await Until(() => (bool)Call(store, "HasPassword", profile)!, "Verified password saved");
         if (current && Environment.GetEnvironmentVariable("SM_TEST_EDITOR_SAMPLE") is { Length: > 0 } sample)
         {
             await BenchmarkEditorAsync(host, tab, Setting("ROOT"), sample);
@@ -312,5 +324,68 @@ public static partial class StartupHook
         Check(Visible(status) && (string)Get(status, "Text") != "Test warning", "Disconnected status visible");
         Check(Field(tab, "_commandPanel") is null && !(bool)Call(tab, "SendCommand", session, "stale")!,
             "Disconnected panel removed and stale send blocked");
+        await CheckSavedPasswordAsync(host, serial, tab, store, profile);
+    }
+
+    private static async Task CheckSavedPasswordAsync(object host, object serial, object tab, object store, object profile)
+    {
+        var connecting = InvokeAsync(tab, "ShowConnectionAsync");
+        await Task.Delay(450);
+        var setup = Dialog(serial);
+        var password = Named(setup, "SshSecret");
+        var forget = Named(setup, "SshForgetPassword");
+        await Until(() => Get(forget, "Visibility").ToString() == "Visible", "Reconnect finds the saved password");
+        Check((string)Get(password, "Password") == "" && (string)Get(password, "PlaceholderText") != "",
+            "The saved password cannot be revealed in the password box");
+        await CaptureElementAsync(Named(setup, "BackgroundElement"), "ssh-saved-password.png");
+        var user = Named(setup, "SshUser");
+        Set(user, "Text", "other");
+        await Until(() => (bool)Get(setup, "IsPrimaryButtonEnabled") && (string)Get(password, "PlaceholderText") == "",
+            "Changing accounts clears the saved login");
+        Set(user, "Text", "test");
+        await Until(() => (bool)Get(setup, "IsPrimaryButtonEnabled") && (string)Get(password, "PlaceholderText") != "",
+            "Restoring the account restores password use");
+        Set(password, "Password", "incorrect-sample");
+        var remember = Named(setup, "SshRememberPassword");
+        await Until(() => Get(remember, "Visibility").ToString() == "Visible" && !(bool)Get(remember, "IsChecked"),
+            "Replacing a saved password needs new consent");
+        Set(remember, "IsChecked", true);
+        Confirm(setup);
+        await connecting;
+        await Until(() => Field(tab, "_connection") is null && Field(tab, "_failure") is not null,
+            "Rejected login cannot replace the stored password");
+
+        Call(host, "AddNew");
+        await Task.Delay(450);
+        setup = Dialog(serial);
+        Set(Named(setup, "NewSshTab"), "IsChecked", true);
+        await Until(() => Tree(setup).Any(node => node.GetType().Name == "Button" &&
+            (string)Get(node, "Name") == "SshRecent" && (double)Get(node, "ActualWidth") > 0),
+            "New tab has arranged the SSH shortcuts");
+        var recent = Named(setup, "SshRecent");
+        await Until(() => (bool)Get(recent, "IsEnabled"), "Recent logins ready in new tab");
+        Press(recent);
+        var menu = Get(recent, "Flyout");
+        await Until(() => (bool)Get(menu, "IsOpen"), "Recent logins opened");
+        var item = ((IEnumerable)Get(menu, "Items")).Cast<object>().First();
+        Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), item)!, "Invoke");
+        await Until(() => !(bool)Get(menu, "IsOpen") && (bool)Get(setup, "IsPrimaryButtonEnabled") &&
+            (string)Get(Named(setup, "SshSecret"), "PlaceholderText") != "", "Recent login finds the saved password");
+        Confirm(setup);
+        await Until(() => Field(host, "_active") != tab, "New SSH tab opened");
+        tab = Field(host, "_active");
+        await Until(() => Field(tab, "_session") is not null, "Original saved password authenticates in a new tab");
+        Press(Field(tab, "_disconnect"));
+        await Until(() => Field(tab, "_connection") is null, "Disconnected after saved login");
+        var editing = InvokeAsync(tab, "ShowConnectionAsync");
+        await Task.Delay(450);
+        setup = Dialog(serial);
+        forget = Named(setup, "SshForgetPassword");
+        await Until(() => Get(forget, "Visibility").ToString() == "Visible", "Saved password can be removed");
+        Press(forget);
+        await Until(() => Get(forget, "Visibility").ToString() == "Collapsed" &&
+            !(bool)Call(store, "HasPassword", profile)!, "Forget removes the password without connecting");
+        Call(setup, "Hide");
+        await editing;
     }
 }

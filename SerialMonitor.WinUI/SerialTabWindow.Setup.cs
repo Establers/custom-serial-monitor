@@ -75,7 +75,8 @@ internal sealed partial class SerialTabWindow
                 }
                 fields.Visibility = Visibility.Collapsed;
                 shortcuts.Visibility = ssh.Panel.Visibility = Visibility.Visible;
-                dialog.IsPrimaryButtonEnabled = dialog.IsSecondaryButtonEnabled = ssh.Profile.IsValid();
+                dialog.IsPrimaryButtonEnabled = ssh.CanConnect;
+                dialog.IsSecondaryButtonEnabled = ssh.Profile.IsValid();
                 return;
             }
             if (ssh is not null && ssh.Panel.Visibility == Visibility.Visible)
@@ -135,12 +136,12 @@ internal sealed partial class SerialTabWindow
             if (serial is not null) serial.PropertyChanged -= PortStateChanged;
             closed.Cancel();
         }
-        var secret = ssh?.TakeSecret() ?? "";
+        var login = ssh?.TakeLogin();
         if (result == ContentDialogResult.None || Blocked || current != _active) return;
         var connect = result == ContentDialogResult.Primary;
         if (sshButton.IsChecked == true && ssh is not null)
         {
-            if (ssh.Profile.IsValid()) OpenSsh(ssh.Profile, connect ? secret : null);
+            if (ssh.Profile.IsValid()) OpenSsh(ssh.Profile, connect ? login : null);
             return;
         }
 
@@ -185,7 +186,7 @@ internal sealed partial class SerialTabWindow
         foreach (var tab in _items.Keys.OfType<SshTab>()) tab.SettingsChanged();
     }
 
-    private void OpenSsh(SshProfile profile, string? secret)
+    private void OpenSsh(SshProfile profile, SshLogin? login)
     {
         var view = new SshTab(this, _sshProfiles, profile);
         var item = ConnectionTabItem(view);
@@ -217,6 +218,6 @@ internal sealed partial class SerialTabWindow
         }, () => { if (!Blocked) OpenSsh(view.Profile, null); });
         RefreshSshHeaders();
         Select(view);
-        if (secret is not null) view.Connect(secret);
+        if (login is { } credentials) view.Connect(credentials);
     }
 }

@@ -25,8 +25,10 @@ public static partial class StartupHook
             "SSH requires host and user");
         await CheckSshLoginFormAsync(setup);
         Set(Named(setup, "SshSecret"), "Password", "do-not-retain");
+        Set(Named(setup, "SshRememberPassword"), "IsChecked", true);
         Press(Named(setup, "SecondaryButton"));
         await Until(() => Field(host, "_active") != serial, "SSH created without connecting");
+        Check(!(bool)Call(store, "HasPassword", login)!, "Create tab does not save an unverified password");
         var ssh = Field(host, "_active");
         var items = (IDictionary)Field(host, "_items");
         var strip = Field(host, "_strip");

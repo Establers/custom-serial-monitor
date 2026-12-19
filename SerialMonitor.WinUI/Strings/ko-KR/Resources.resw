@@ -2391,6 +2391,16 @@
   <data name="SshCheckName" xml:space="preserve"><value>탭 이름은 한 줄로 입력하세요.</value></data>
   <data name="SshKeyPrivacy" xml:space="preserve"><value>개인키 암호는 저장하지 않습니다.</value></data>
   <data name="SshPasswordPrivacy" xml:space="preserve"><value>비밀번호는 저장하지 않습니다.</value></data>
+  <data name="SshSavePassword" xml:space="preserve"><value>비밀번호 저장</value></data>
+  <data name="SshSaveNewPassword" xml:space="preserve"><value>새 비밀번호 저장</value></data>
+  <data name="SshForgetPassword" xml:space="preserve"><value>비밀번호 삭제</value></data>
+  <data name="SshUsePassword" xml:space="preserve"><value>저장된 비밀번호 사용</value></data>
+  <data name="SshSavedPasswordHint" xml:space="preserve"><value>다른 비밀번호로 연결하려면 직접 입력하세요.</value></data>
+  <data name="SshPasswordSaveHint" xml:space="preserve"><value>연결에 성공하면 이 Windows 계정에 저장합니다.</value></data>
+  <data name="SshPasswordUnchanged" xml:space="preserve"><value>저장된 비밀번호는 그대로 유지됩니다.</value></data>
+  <data name="SshPasswordAccessFailed" xml:space="preserve"><value>저장된 비밀번호에 접근할 수 없습니다.</value></data>
+  <data name="SshPasswordReadFailed" xml:space="preserve"><value>저장된 비밀번호를 사용할 수 없습니다. 다시 입력하세요.</value></data>
+  <data name="SshPasswordSaveFailed" xml:space="preserve"><value>연결했지만 비밀번호 저장에 실패했습니다.</value></data>
   <data name="SshPublicKeyHint" xml:space="preserve"><value>공개키(.pub)에 맞는 개인키를 선택하세요.</value></data>
   <data name="SshKeyFile" xml:space="preserve"><value>개인키 파일</value></data>
   <data name="SshKeySecretHint" xml:space="preserve"><value>키에 암호가 있을 때만 입력</value></data>

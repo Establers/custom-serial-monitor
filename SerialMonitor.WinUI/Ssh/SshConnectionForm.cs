@@ -16,6 +16,7 @@ internal sealed partial class SshConnectionForm
     private readonly ComboBox _method = MainWindow.TabSelector("SshMethod");
     private readonly TextBox _path = Input("SshKeyPath", max: 4096);
     private readonly PasswordBox _secret = PasswordInput("SshSecret");
+    private bool _loading;
     private readonly TextBlock _notice = new()
     {
         Name = "SshNotice", FontSize = 12, Opacity = 0.85, TextWrapping = TextWrapping.WrapWholeWords,
@@ -26,15 +27,6 @@ internal sealed partial class SshConnectionForm
 
     internal SshProfile Profile => new(_name.Text.Trim(), _host.Text.Trim(),
         int.TryParse(_port.Text, out var port) ? port : 0, _user.Text.Trim(), _method.SelectedIndex == 1 ? _path.Text : null);
-
-    internal void ClearSecret() => _secret.Password = "";
-
-    internal string TakeSecret()
-    {
-        var secret = _secret.Password;
-        ClearSecret();
-        return secret;
-    }
 
     internal SshConnectionForm(Window window, SshProfileStore store, SshProfile? initial = null)
     {
@@ -72,24 +64,33 @@ internal sealed partial class SshConnectionForm
             var useKey = _method.SelectedIndex == 1;
             key.Visibility = useKey ? Visibility.Visible : Visibility.Collapsed;
             secretCaption.Text = useKey ? passphrase : password;
-            _secret.PlaceholderText = useKey ? UiText.Get("SshKeySecretHint", "Only for encrypted keys") : "";
             Edit(clearSecret: true);
         };
         Panel.Children.Add(MainWindow.ConnectionField(secretCaption, _secret));
+        ConfigurePasswords();
         Panel.Children.Add(MainWindow.ConnectionField(UiText.Get("SshNameOptional", "Tab name"), _name));
         Panel.Children.Add(WithActions(_notice, _favorite));
 
         foreach (var field in new[] { _name, _host, _port, _user, _path })
-            field.TextChanged += (_, _) => Edit(field != _name);
+            field.TextChanging += (_, _) => Edit(field != _name);
         Load(initial ?? new("", "", 22, "", null));
         _ = RefreshProfilesAsync();
     }
 
     private void Edit(bool clearSecret)
     {
-        if (clearSecret) ClearSecret();
+        if (_loading) return;
         var profile = Profile;
+        if (clearSecret) ResetPassword(profile);
+        _remember.IsEnabled = profile.IsValid();
         UpdateFavorite(profile);
+        UpdateNotice();
+        Changed?.Invoke();
+    }
+
+    private void UpdateNotice()
+    {
+        var profile = Profile;
         _notice.Text = profile.InvalidField() switch
         {
             nameof(SshProfile.Host) when profile.Host.Length == 0 && profile.User.Length == 0 =>
@@ -102,20 +103,20 @@ internal sealed partial class SshConnectionForm
                 UiText.Get("SshPublicKeyHint", "Select the private key that matches this .pub file."),
             nameof(SshProfile.Name) => UiText.Get("SshCheckName", "Use a single line for the tab name."),
             _ when profile.PrivateKeyPath is not null => UiText.Get("SshKeyPrivacy", "The passphrase is never saved."),
-            _ => UiText.Get("SshPasswordPrivacy", "The password is never saved.")
+            _ => PasswordNotice()
         };
-        Changed?.Invoke();
     }
 
     private void Load(SshProfile profile)
     {
-        ClearSecret();
+        _loading = true;
         _name.Text = profile.Name;
         _host.Text = profile.Host;
         _port.Text = profile.Port.ToString();
         _user.Text = profile.User;
         _method.SelectedIndex = profile.PrivateKeyPath is null ? 0 : 1;
         _path.Text = profile.PrivateKeyPath ?? "";
-        Edit(clearSecret: false);
+        _loading = false;
+        Edit(clearSecret: true);
     }
 }

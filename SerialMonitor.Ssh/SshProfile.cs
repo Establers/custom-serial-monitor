@@ -6,8 +6,8 @@ using System.Text.Json.Serialization;
 
 namespace SerialMonitor.Ssh;
 
-// Only this allowlist is persisted. Passwords, key contents and passphrases
-// belong to a single connection attempt and never enter a tab snapshot.
+// Favorites, history and tab snapshots contain connection metadata only.
+// Opt-in passwords are protected separately and never become profile fields.
 public sealed record SshProfile(string Name, string Host, int Port, string User, string? PrivateKeyPath)
 {
     [JsonIgnore] public string Endpoint => Host.Contains(':') ? $"[{Host}]:{Port}" : $"{Host}:{Port}";

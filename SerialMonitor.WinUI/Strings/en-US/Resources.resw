@@ -2387,7 +2387,17 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshCheckKey" xml:space="preserve"><value>Select an Ed25519, RSA or other private key.</value></data>
   <data name="SshCheckName" xml:space="preserve"><value>Use a single line for the tab name.</value></data>
   <data name="SshKeyPrivacy" xml:space="preserve"><value>The passphrase is never saved.</value></data>
-  <data name="SshPasswordPrivacy" xml:space="preserve"><value>The password is never saved.</value></data>
+  <data name="SshPasswordPrivacy" xml:space="preserve"><value>The password will not be saved.</value></data>
+  <data name="SshSavePassword" xml:space="preserve"><value>Save password</value></data>
+  <data name="SshSaveNewPassword" xml:space="preserve"><value>Save new password</value></data>
+  <data name="SshForgetPassword" xml:space="preserve"><value>Delete password</value></data>
+  <data name="SshUsePassword" xml:space="preserve"><value>Use saved password</value></data>
+  <data name="SshSavedPasswordHint" xml:space="preserve"><value>Enter a different password to use it instead.</value></data>
+  <data name="SshPasswordSaveHint" xml:space="preserve"><value>After login, save to this Windows account.</value></data>
+  <data name="SshPasswordUnchanged" xml:space="preserve"><value>The saved password will stay unchanged.</value></data>
+  <data name="SshPasswordAccessFailed" xml:space="preserve"><value>Could not access the saved password.</value></data>
+  <data name="SshPasswordReadFailed" xml:space="preserve"><value>Cannot use the saved password. Enter it again.</value></data>
+  <data name="SshPasswordSaveFailed" xml:space="preserve"><value>Connected. Could not save password.</value></data>
   <data name="SshPublicKeyHint" xml:space="preserve"><value>Select the private key that matches this .pub file.</value></data>
   <data name="SshKeyFile" xml:space="preserve"><value>Key file</value></data>
   <data name="SshKeySecretHint" xml:space="preserve"><value>Only for encrypted keys</value></data>

@@ -31,6 +31,12 @@ public static partial class StartupHook
         Set(Named(dialog, "SshName"), "Text", "Main board");
         await Until(() => (bool)Get(dialog, "IsPrimaryButtonEnabled"), "Sample login ready");
         Set(secret, "Password", "demo!");
+        if (current)
+        {
+            var remember = Named(dialog, "SshRememberPassword");
+            Check(!(bool)Get(remember, "IsChecked"), "Saving a password requires explicit consent");
+            Set(remember, "IsChecked", true);
+        }
         await CaptureElementAsync(surface, "ssh-setup.png");
         if (current)
         {
@@ -51,9 +57,13 @@ public static partial class StartupHook
             Check(HasIcon("\uE734") && !HasIcon("\uE72C"), "Empty star adds a new favorite");
             Press(favorite!);
             await Until(() => HasIcon("\uE735"), "Filled star identifies a saved favorite");
+            Check(!(bool)Call(store, "HasPassword", Activator.CreateInstance(type, "Main board", "192.168.0.100", 22, "root", null)!)!,
+                "Saving a favorite does not save an unverified password");
         }
         Set(method, "SelectedIndex", 1);
         await Until(() => !(bool)Get(dialog, "IsPrimaryButtonEnabled"), "Private key path required");
+        if (current) Check(!(bool)Get(Named(dialog, "SshRememberPassword"), "IsChecked"),
+            "A private key cannot inherit consent to save a password");
         Set(Named(dialog, "SshKeyPath"), "Text", @"C:\Users\dev\.ssh\id_ed25519");
         await Until(() => (bool)Get(dialog, "IsPrimaryButtonEnabled"), "Sample private key path ready");
         if (current) Check(HasIcon("\uE734") && HasIcon("\uE72C"), "Refresh mark identifies favorite update");
