@@ -198,6 +198,18 @@ public static partial class StartupHook
         var text = Named(plain, "PlainText");
         string Content() => (string)Get(text, "Text");
         bool Dirty() => (bool)Get(editor, "Dirty");
+        string Notice() => (string)Get(Named(editor, "Notice"), "Text");
+        var oversized = new string('한', 350000);
+        void RejectPaste()
+        {
+            var before = Content();
+            var dirty = Dirty();
+            Call(text, "Select", 0, 0);
+            Set(text, "SelectedText", oversized);
+            Check(Content() == before && Dirty() == dirty, "Rejected paste leaves the document and dirty state unchanged");
+            Check(Notice().Contains("MiB") && Get(Named(editor, "Notice"), "Visibility").ToString() == "Visible",
+                "Every oversized paste shows the size limit");
+        }
         Check(Content() == code.Replace("\r\n", "\r") && !Dirty(), "CRLF source and tabs survived the native load");
         Check(!(bool)Get(text, "CanUndo"), "Opening a document is not an edit");
         Call(text, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"));
@@ -225,16 +237,28 @@ public static partial class StartupHook
         Check(!Dirty() && File.ReadAllBytes(path).SequenceEqual(new byte[] { 0xef, 0xbb, 0xbf }), "Empty save retains BOM");
         Call(text, "Undo");
         await Until(Dirty, "Native undo after save");
+        RejectPaste();
         await InvokeAsync(editor, "ChangeAsync", false);
-        Check(File.ReadAllBytes(path).SequenceEqual(original), "Undo and save restores exact bytes");
+        Check(!Dirty() && Notice() == "" && File.ReadAllBytes(path).SequenceEqual(original),
+            "Undo and save restores exact bytes and clears the size warning");
+        RejectPaste();
         await File.WriteAllTextAsync(path, "externally modified");
         Call(text, "SelectAll");
         Set(text, "SelectedText", "local changes");
+        Check(Dirty() && Notice() == "", "An accepted edit clears the new size warning");
         await InvokeAsync(editor, "ChangeAsync", false);
         Check(Dirty() && File.ReadAllText(path) == "externally modified" && Content() == "local changes",
             "Native edits survive a save conflict");
+        var conflict = Notice();
         Call(text, "Undo");
         await Until(() => !Dirty(), "Undo conflict edits");
+        RejectPaste();
+        Check(conflict.Length > 0 && Notice().EndsWith(conflict, StringComparison.Ordinal),
+            "Size warning preserves a pending conflict");
+        Set(text, "SelectedText", "x");
+        Check(Dirty() && Notice() == conflict, "Clearing the size warning retains the conflict alone");
+        Call(text, "Undo");
+        await Until(() => !Dirty(), "Undo the accepted edit");
         await InvokeAsync(editor, "ChangeAsync", true);
         Check(Content() == "externally modified" && !Dirty() && !(bool)Get(text, "CanUndo"),
             "Reload resets native history");

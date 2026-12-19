@@ -120,8 +120,9 @@ public sealed partial class PlainTextEditor : UserControl
         var budget = RemoteTextFile.MaxBytes - (_bom ? 3 : 0);
         args.Cancel = text.Length >= budget ||
             Encoding.UTF8.GetByteCount(text) + (_crlf ? text.AsSpan().Count('\r') : 0) >= budget;
-        if (_limited == args.Cancel) return;
-        Limit?.Invoke(_limited = args.Cancel);
+        // Saving or reporting a conflict can replace the notice between two
+        // rejected edits. Each rejection must show its own warning.
+        if (args.Cancel || _limited) Limit?.Invoke(_limited = args.Cancel);
     }
 
     internal string Snapshot()
