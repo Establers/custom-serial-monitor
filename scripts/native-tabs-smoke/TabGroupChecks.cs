@@ -5,6 +5,30 @@ using System.Text.Json;
 
 public static partial class StartupHook
 {
+    private static void CheckTabBackgrounds(object host)
+    {
+        foreach (var bar in (IList)Field(host, "_bars"))
+        {
+            var row = Get(bar, "Row");
+            if (Get(row, "Visibility").ToString() != "Visible") continue;
+            var page = Get(Get(bar, "Pane"), "Selected");
+            foreach (var item in (IEnumerable)Get(Get(bar, "Strip"), "TabItems"))
+            {
+                var line = Named(Get(item, "Header"), "TabSelectionLine");
+                Check((Get(line, "Visibility").ToString() == "Visible") == (Get(item, "Tag") == page),
+                    "Only the selected tab in each group is underlined");
+            }
+            var canvas = Field(page, "CuteBackgroundCanvas");
+            Windows.Foundation.Point Origin(object element) => (Windows.Foundation.Point)Call(
+                Call(element, "TransformToVisual", row)!, "TransformPoint", new Windows.Foundation.Point())!;
+            var start = Origin(canvas);
+            Check(Math.Abs(start.X) < 1 && Math.Abs(start.Y) < 1 &&
+                Math.Abs((double)Get(canvas, "ActualWidth") - (double)Get(row, "ActualWidth")) < 1 &&
+                Origin(Field(page, "MainToolbar")).Y >= (double)Get(row, "ActualHeight"),
+                "Background covers the tab strip while the toolbar stays below it");
+        }
+    }
+
     private static async Task CheckTabGroupsAsync(object host, object window, string path)
     {
         var pages = new List<object> { window };
@@ -41,6 +65,7 @@ public static partial class StartupHook
         }
         await Task.Delay(600);
         Check(!(bool)Get(host, "Blocked"), "No modal window during split");
+        CheckTabBackgrounds(host);
         if (!(bool)Field(window, "_isInspectorCollapsed")) Call(window, "ToggleInspectorCollapsed");
         Move(2, 0, "Right");
         Check(Count() == 2 && Shown(0) && Shown(2), "Independent visible terminals");
@@ -64,6 +89,7 @@ public static partial class StartupHook
         Call(host, "Select", window);
         await Task.Delay(1600);
         Check(Field(host, "_active") == window, "Focused tab stays selected while split settles");
+        CheckTabBackgrounds(host);
         for (var i = 0; i < pages.Count; i++)
         {
             Check((bool)Get(Model(i), "IsConnected") && ReferenceEquals(web[i], Get(Field(pages[i], "XtermLogWebView"), "CoreWebView2")),
@@ -146,6 +172,7 @@ public static partial class StartupHook
         else Call(host, "ToggleZoom", pages[3]);
         Check(Shown(3) && Shown(0) && Shown(1) && Shown(4), "Restore after zoom");
         await Task.Delay(300);
+        CheckTabBackgrounds(host);
         if (pointer) await DragGroupAsync(app, items[pages[1]]!, pages[0], .5, .56);
         else Move(1, 0, "Center");
         Check(Count() == 3 && !Shown(0) && Shown(1), "Empty group removed");

@@ -53,12 +53,11 @@ internal sealed partial class SerialTabWindow
 
     private void CreateGroupBar()
     {
-        var row = new Grid { VerticalAlignment = VerticalAlignment.Top };
+        var row = (Grid)((DataTemplate)Application.Current.Resources["ConnectionTabRowTemplate"]).LoadContent();
         var strip = _bars.Count == 0 ? _strip : new TabView();
         strip.TabWidthMode = TabViewWidthMode.Equal;
         strip.Padding = new Thickness(0, 2, 0, 0);
         strip.CanReorderTabs = strip.CanDragTabs = strip.AllowDrop = false;
-        row.ColumnDefinitions.Add(new ColumnDefinition());
         row.Children.Add(strip);
         Button AddButton(string name, string icon, Button? existing = null)
         {
@@ -128,6 +127,28 @@ internal sealed partial class SerialTabWindow
                 serial.FocusSearchBox("tab strip");
             }
         };
+    }
+
+    private static Action BindTabSelection(TabViewItem item)
+    {
+        var header = (Grid)item.Header;
+        var line = new Border
+        {
+            Name = "TabSelectionLine",
+            Style = (Style)Application.Current.Resources["ConnectionTabSelectionStyle"]
+        };
+        Grid.SetColumnSpan(line, header.ColumnDefinitions.Count);
+        header.Children.Add(line);
+        var labels = header.Children.OfType<TextBlock>().ToArray();
+        void Update()
+        {
+            line.Visibility = item.IsSelected ? Visibility.Visible : Visibility.Collapsed;
+            var weight = item.IsSelected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+            foreach (var label in labels) label.FontWeight = weight;
+        }
+        Update();
+        var token = item.RegisterPropertyChangedCallback(TabViewItem.IsSelectedProperty, (_, _) => Update());
+        return () => item.UnregisterPropertyChangedCallback(TabViewItem.IsSelectedProperty, token);
     }
 
     private static SolidColorBrush AccentBrush() => new(
@@ -270,7 +291,12 @@ internal sealed partial class SerialTabWindow
             var b = p.Bounds;
             Place(bar.Row, b);
             var h = Math.Min(b.Height, bar.Row.ActualHeight);
-            Place(p.Selected.Page, b with { Y = b.Y + h, Height = b.Height - h });
+            if (p.Selected is MainWindow serial)
+            {
+                serial.SetTabStripHeight(h);
+                Place(serial, b);
+            }
+            else Place(p.Selected.Page, b with { Y = b.Y + h, Height = b.Height - h });
         }
         foreach (var grip in _dividers)
             Place(grip, ((Workspace.Split)grip.Tag).Handle);
