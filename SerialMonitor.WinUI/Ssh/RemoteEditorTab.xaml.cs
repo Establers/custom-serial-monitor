@@ -23,9 +23,10 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     internal string RemotePath => _file.Entry.Path;
     internal bool Busy => _operation is not null;
     internal bool Dirty { get; private set; }
+    internal string ModeGlyph => _file.IsReadOnly ? "\uE72E" : "\uE70F";
     private const int MaxMiB = RemoteTextFile.MaxBytes / (1024 * 1024);
-    internal static string FormatError => UiText.Format("SftpEditorFormat",
-        "Open a UTF-8 text file up to {0} MiB with LF or CRLF.", MaxMiB);
+    internal static string FormatError => UiText.Get("SftpEditorFormat",
+        "Open a UTF-8 text file with LF or CRLF and no special permission bits.");
     public FrameworkElement Page => this;
     public string TabLabel { get; }
     public bool HasDialog => _dialogs.IsActive;
@@ -45,6 +46,10 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         SaveLabel.Text = UiText.Get("SftpEditorSave", "Save remote");
         SshUi.LabelIcon(SaveButton, SaveLabel.Text + "  Ctrl+S");
         SshUi.LabelIcon(ReloadButton, UiText.Get("SftpEditorReload", "Reload from device"));
+        SshUi.LabelIcon(PreviousPage, UiText.Get("SftpPreviousPage", "Previous section"));
+        SshUi.LabelIcon(NextPage, UiText.Get("SftpNextPage", "Next section"));
+        PreviousPage.Click += async (_, _) => await RunAsync(true, _file.PageIndex - 1);
+        NextPage.Click += async (_, _) => await RunAsync(true, _file.PageIndex + 1);
         SaveButton.Click += async (_, _) => await ChangeAsync(false);
         CancelOperation.Content = UiText.Get("DialogCancel", "Cancel");
         CancelOperation.Click += (_, _) => _operation?.Cancel();
@@ -58,7 +63,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             if (save) await ChangeAsync(false);
             else if (_ready && !Busy) Find();
         };
-        Tools.SizeChanged += (_, _) =>
+        void ArrangeTools(object sender, SizeChangedEventArgs args)
         {
             var wrap = Tools.ActualWidth < Actions.ActualWidth + 200;
             Grid.SetColumnSpan(TargetRow, wrap ? 2 : 1);
@@ -66,7 +71,9 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             Grid.SetColumn(Actions, wrap ? 0 : 1);
             Grid.SetColumnSpan(Actions, wrap ? 2 : 1);
             Tools.RowSpacing = wrap ? 4 : 0;
-        };
+        }
+        Tools.SizeChanged += ArrangeTools;
+        Actions.SizeChanged += ArrangeTools;
         ActualThemeChanged += (_, _) => Theme();
         Update();
     }
@@ -82,15 +89,21 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         if (_closed) return;
         var online = Owner is not null && _ready && !Busy;
         ReloadButton.IsEnabled = online;
-        SaveButton.IsEnabled = online && Dirty;
+        FileIcon.Glyph = ModeGlyph;
+        Pages.Visibility = _file.PageCount > 1 && !Busy ? Visibility.Visible : Visibility.Collapsed;
+        PageLabel.Text = $"{_file.PageIndex + 1} / {_file.PageCount}";
+        PreviousPage.IsEnabled = online && _file.PageIndex > 0;
+        NextPage.IsEnabled = online && _file.PageIndex + 1 < _file.PageCount;
+        SaveButton.IsEnabled = online && !_file.IsReadOnly && Dirty;
         CancelOperation.Visibility = Busy ? Visibility.Visible : Visibility.Collapsed;
-        SaveButton.Visibility = Busy ? Visibility.Collapsed : Visibility.Visible;
+        SaveButton.Visibility = Busy || _file.IsReadOnly ? Visibility.Collapsed : Visibility.Visible;
         StateLabel.Text = _failed ? UiText.Get("SftpEditorError", "Editor error") :
             !_ready ? UiText.Get("SftpEditorLoading", "Loading…") :
             Owner is null ? UiText.Get("SshDisconnected", "Disconnected") :
             Busy ? UiText.Get("SftpEditorWorking", "Working…") :
             _unconfirmed ? UiText.Get("SftpEditorCheck", "Check device") :
-            Dirty ? UiText.Get("SftpEditorDirty", "Modified") : UiText.Get("SftpEditorSaved", "Saved");
+            _file.IsReadOnly ? UiText.Get("SftpEditorReadOnly", "Read-only") :
+            Dirty ? UiText.Get("SftpEditorDirty", "Unsaved changes") : UiText.Get("SftpEditorSaved", "Saved");
         RefreshHeader();
     }
 
@@ -110,6 +123,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
 
     private void ShowError(Exception ex) => ReportError(ex switch
     {
+        IOException when _file.IsReadOnly => UiText.Get("SftpViewChanged", "Could not read this section. Reload the file from the device."),
         RemoteSaveUnconfirmedException => UiText.Get("SftpEditorUnconfirmed",
             "Could not confirm the save. Check the file contents and permissions on the device before retrying."),
         RemoteEditConflictException or FileNotFoundException => UiText.Get("SftpEditorConflict",
@@ -132,24 +146,33 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
 
     internal async Task<bool> HasChangesAsync()
     {
+        if (_file.IsReadOnly) return false;
         // Also query the page in case a final input message is still in flight.
         if (Dirty || !_ready || _core is null) return Dirty;
         try { return await _core.ExecuteScriptAsync("remoteEditor.dirty()").AsTask().WaitAsync(TimeSpan.FromSeconds(2)) != "false"; }
         catch (Exception) { return true; }
     }
 
-    private async Task ChangeAsync(bool reload)
+    private Task ChangeAsync(bool reload) => RunAsync(reload, null);
+
+    private async Task RunAsync(bool reload, long? page)
     {
-        if (!_host.CanEdit(this) || Busy || !_ready || Owner is not { } owner || (!reload && !Dirty)) return;
+        if (!_host.CanEdit(this) || Busy || !_ready || Owner is not { } owner ||
+            (!reload && (_file.IsReadOnly || !Dirty))) return;
         using var operation = new CancellationTokenSource();
         _operation = operation;
         Update();
-        var locked = true;
+        var locked = !_file.IsReadOnly;
         try
         {
-            var raw = await _core!.ExecuteScriptAsync("remoteEditor.snapshot()").AsTask().WaitAsync(TimeSpan.FromSeconds(5));
-            operation.Token.ThrowIfCancellationRequested();
-            var text = JsonSerializer.Deserialize<string>(raw) ?? throw new InvalidDataException();
+            // Read-only pages never need a second copy of the displayed text.
+            var text = _file.Text;
+            if (locked)
+            {
+                var raw = await _core!.ExecuteScriptAsync("remoteEditor.snapshot()").AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+                operation.Token.ThrowIfCancellationRequested();
+                text = JsonSerializer.Deserialize<string>(raw) ?? throw new InvalidDataException();
+            }
             if (reload && text != _file.Text)
             {
                 var dialog = SshUi.Dialog(this, UiText.Get("SftpDiscardTitle", "Discard unsaved changes?"),
@@ -158,9 +181,12 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             }
             if (Owner != owner || !_host.CanEdit(this)) return;
             var previous = _file;
-            _file = await owner.EditAsync((files, token) => reload
-                ? files.ReloadTextAsync(previous, token)
-                : files.SaveTextAsync(previous, text, token), !reload, operation.Token);
+            _file = await owner.EditAsync((files, token) => page switch
+            {
+                long index => files.ReadTextPageAsync(previous, index, token),
+                null when reload => files.ReloadTextAsync(previous, token),
+                _ => files.SaveTextAsync(previous, text, token)
+            }, !reload, operation.Token);
             if (_closed) return;
             if (reload) LoadText();
             else Post(new { type = "finish", saved = true });
@@ -245,15 +271,20 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         };
         var encoding = _file.Bom ? "UTF-8 BOM" : "UTF-8";
         var eol = _file.NewLine == "\r\n" ? "CRLF" : "LF";
+        var paged = _file.PageCount > 1;
+        AppToolTipService.SetToolTip(StateLabel, _file.IsReadOnly
+            ? UiText.Format("SftpReadOnlyHint", "Files of {0} MiB or more open read-only.", MaxMiB) : null);
         Post(new
         {
             type = "load", text = _file.Text, name = _file.Entry.Name, kind, focus = _active,
-            format = $"{kind.ToUpperInvariant()}   ·   {encoding}   ·   {eol}", limit = RemoteTextFile.MaxBytes,
+            format = $"{kind.ToUpperInvariant()}   ·   {encoding}   ·   {eol}",
+            readOnly = _file.IsReadOnly, limit = RemoteTextFile.MaxBytes - 1,
             bom = _file.Bom, crlf = _file.NewLine == "\r\n",
             lang = System.Globalization.CultureInfo.CurrentUICulture.Name,
             labels = new
             {
-                find = UiText.Get("SftpEditorFind", "Find in file"), previous = UiText.Get("SshPreviousMatch", "Previous"),
+                find = paged ? UiText.Get("SftpFindPage", "Find in this section") : UiText.Get("SftpEditorFind", "Find in file"),
+                previous = UiText.Get("SshPreviousMatch", "Previous"),
                 next = UiText.Get("SshNextMatch", "Next"), close = UiText.Get("DialogCancel", "Cancel"),
                 line = UiText.Get("SftpEditorLine", "Ln"), column = UiText.Get("SftpEditorColumn", "Col")
             }
@@ -271,15 +302,15 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             {
                 case "ready" when !_ready: Theme(); LoadText(); break;
                 case "loaded": _ready = true; _failed = false; _loaded.TrySetResult(); Update(); break;
-                case "dirty": Dirty = data.GetProperty("value").GetBoolean(); Update(); break;
-                case "limit":
+                case "dirty" when !_file.IsReadOnly: Dirty = data.GetProperty("value").GetBoolean(); Update(); break;
+                case "limit" when !_file.IsReadOnly:
                     // A rejected edit must not erase a conflict or disconnect notice.
                     var warning = UiText.Format("SftpEditorTooLarge",
-                        "This edit would exceed {0} MiB. Shorten the text and try again.", MaxMiB);
+                        "Only this edit was skipped. Keep the file under {0} MiB.", MaxMiB);
                     ShowNotice(data.GetProperty("value").GetBoolean()
                         ? (_notice.Length == 0 ? warning : warning + "\n" + _notice) : _notice);
                     break;
-                case "save" when _active: _ = ChangeAsync(false); break;
+                case "save" when _active && !_file.IsReadOnly: _ = ChangeAsync(false); break;
                 case "shortcut" when _active:
                     _host.TerminalTabCommand(this, data.GetProperty("action").GetString() switch
                     {

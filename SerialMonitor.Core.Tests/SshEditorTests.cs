@@ -5,6 +5,85 @@ namespace SerialMonitor.Core.Tests;
 
 public sealed partial class SshSessionTests
 {
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task EditorOpensFilesAtTheByteLimitReadOnlyAndReevaluatesOnReload()
+    {
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
+        using var files = await ssh.OpenFilesAsync(Token);
+        var folder = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "editor-view"));
+        var path = Path.Combine(folder.FullName, "board.ini");
+        var exact = "\uFEFF한\r\n" + new string('x', RemoteTextFile.MaxBytes - 8);
+        await File.WriteAllTextAsync(path, exact, Token);
+        var entry = Assert.Single((await files.ListAsync("/editor-view", Token)).Entries);
+        Assert.Equal(RemoteTextFile.MaxBytes, entry.Length);
+        var preview = await files.ReadTextAsync(entry, Token);
+        Assert.True(preview.IsReadOnly);
+        Assert.True(preview.Bom);
+        Assert.Equal("한\n" + exact[4..], preview.Text);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => files.SaveTextAsync(preview, "short", Token));
+        Assert.Equal(Encoding.UTF8.GetBytes(exact), await File.ReadAllBytesAsync(path, Token));
+
+        await File.WriteAllTextAsync(path, "\uFEFFsmall\r\n", Token);
+        var editable = await files.ReloadTextAsync(preview, Token);
+        Assert.False(editable.IsReadOnly);
+        await Assert.ThrowsAsync<InvalidDataException>(() => files.SaveTextAsync(editable, preview.Text, Token));
+        var saved = await files.SaveTextAsync(editable, preview.Text[..^1], Token);
+        Assert.Equal(RemoteTextFile.MaxBytes - 1, saved.Entry.Length);
+        Assert.False(saved.IsReadOnly);
+        await File.AppendAllTextAsync(path, "xx", Token);
+        var larger = await files.ReloadTextAsync(saved, Token);
+        Assert.True(larger.IsReadOnly);
+        Assert.EndsWith("xx", larger.Text);
+        Assert.Single(folder.GetFiles());
+    }
+
+    [Theory]
+    [InlineData("한글")]
+    [InlineData("😀")]
+    [InlineData("\r\n")]
+    [InlineData("line\n한글")]
+    public async Task TextPagesKeepMultibyteCharactersAndLineEndingsTogether(string marker)
+    {
+        var half = RemoteTextPages.PageBytes / 2 + 100;
+        var text = new string('a', half - 1) + marker;
+        text += new string('b', half * 2 - Encoding.UTF8.GetByteCount(text));
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes(text));
+        var utf8 = new UTF8Encoding(false, true);
+        var first = await RemoteTextPages.ReadAsync(input, input.Length, 0, Token);
+        var second = await RemoteTextPages.ReadAsync(input, input.Length, 1, Token);
+        var left = utf8.GetString(first.Span);
+        var right = utf8.GetString(second.Span);
+        Assert.False(left.EndsWith('\r'));
+        Assert.Equal(text, left + right);
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task ReadOnlyPagesReachTheEndAndRejectStaleSelections()
+    {
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
+        using var files = await ssh.OpenFilesAsync(Token);
+        var folder = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "editor-pages"));
+        var path = Path.Combine(folder.FullName, "device.log");
+        var source = new string('x', RemoteTextPages.PageBytes + 1) + "한글\nlast";
+        await File.WriteAllTextAsync(path, source, Token);
+        var file = await files.ReadTextAsync(Assert.Single((await files.ListAsync("/editor-pages", Token)).Entries), Token);
+        Assert.Equal(2, file.PageCount);
+        Assert.True(file.IsReadOnly);
+        var last = await files.ReadTextPageAsync(file, 1, Token);
+        Assert.Equal(1, last.PageIndex);
+        Assert.Equal(source, file.Text + last.Text);
+        Assert.Equal(file.Text, (await files.ReadTextPageAsync(last, 0, Token)).Text);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => files.ReadTextPageAsync(last, 2, Token));
+        using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => files.ReadTextPageAsync(last, 0, cancelled.Token));
+        await File.AppendAllTextAsync(path, "new", Token);
+        await Assert.ThrowsAnyAsync<IOException>(() => files.ReadTextPageAsync(last, 0, Token));
+        var updated = await files.ReloadTextAsync(last, Token);
+        Assert.EndsWith("lastnew", updated.Text);
+        Assert.Single(folder.GetFiles());
+    }
+
     [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
     [InlineData("before", "editor-before")]
     [InlineData("after", "editor-publish")]

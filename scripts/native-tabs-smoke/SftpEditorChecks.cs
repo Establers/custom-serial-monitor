@@ -65,7 +65,28 @@ public static partial class StartupHook
         }
         Check(JsonSerializer.Deserialize<string>(await Script(doc + ".state.doc.toString()")) == source &&
             !Dirty() && !(bool)Get(Control("SaveButton"), "IsEnabled"), "Loaded the exact remote text without edits");
+        var maxBytes = (int)Field(editor, "_file").GetType().GetField("MaxBytes")!.GetRawConstantValue()!;
+        var full = source.PadRight(maxBytes - (System.Text.Encoding.UTF8.GetByteCount(source) - source.Length));
+        await File.WriteAllTextAsync(path, full);
+        await InvokeAsync(editor, "ChangeAsync", true);
+        await Until(() => Get(Control("SaveButton"), "Visibility").ToString() == "Collapsed" && !Busy(),
+            "Reload makes a file at the size limit read-only");
+        await CaptureEditor("sftp-read-only");
+        Check((bool)Get(Control("ReloadButton"), "IsEnabled") && await Script(doc + ".state.readOnly") == "true",
+            "Read-only mode leaves reload available");
+        await Replace("attempted edit");
+        await Script("document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true}))");
+        await InvokeAsync(editor, "ChangeAsync", false);
+        Check(!Dirty() && !Busy() && (string)Get(Control("Notice"), "Text") == "" &&
+            await Script(doc + ".state.doc.length") == full.Length.ToString() && File.ReadAllText(path) == full,
+            "Read-only input and save leave both copies unchanged without a warning");
+        await File.WriteAllTextAsync(path, source);
+        await InvokeAsync(editor, "ChangeAsync", true);
+        await Until(() => Get(Control("SaveButton"), "Visibility").ToString() == "Visible" && !Busy(),
+            "Reload restores editing after a file shrinks");
         Call(host, "Select", tab);
+        await InvokeAsync(browser, "Navigate", "/config", false);
+        Set(files, "SelectedIndex", 0);
         await InvokeAsync(browser, "OpenItemAsync", ((Array)Call(browser, "Selection")!).GetValue(0));
         Check(Field(host, "_active") == editor, "Opening the same file selects the existing editor");
         var edited = source.Replace("1000", "1500");
@@ -103,7 +124,6 @@ public static partial class StartupHook
         Check(Dirty() && File.ReadAllText(path) == "other writer", "Conflicting changes are never overwritten");
         var conflictNotice = (string)Get(Control("Notice"), "Text");
         await CaptureElementAsync(Control("Notice"), "sftp-editor-conflict.png");
-        var maxBytes = (int)Field(editor, "_file").GetType().GetField("MaxBytes")!.GetRawConstantValue()!;
         var limit = $"{maxBytes / (1024 * 1024)} MiB";
         await Script("((v) => v.dispatch({changes:{from:0,to:v.state.doc.length,insert:'한'.repeat(" +
             (maxBytes / 3 + 1) + ")}}))(" + doc + ")");

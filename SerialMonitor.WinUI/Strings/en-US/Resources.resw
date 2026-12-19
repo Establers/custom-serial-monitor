@@ -2286,10 +2286,17 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpUploadFiles" xml:space="preserve"><value>Upload files</value></data>
   <data name="SftpDownload" xml:space="preserve"><value>Download</value></data>
   <data name="SftpEdit" xml:space="preserve"><value>Edit text</value></data>
+  <data name="SftpView" xml:space="preserve"><value>Open read-only</value></data>
+  <data name="SftpEditorReadOnly" xml:space="preserve"><value>Read-only</value></data>
+  <data name="SftpReadOnlyHint" xml:space="preserve"><value>Files of {0} MiB or more open read-only.</value></data>
+  <data name="SftpPreviousPage" xml:space="preserve"><value>Previous section</value></data>
+  <data name="SftpNextPage" xml:space="preserve"><value>Next section</value></data>
+  <data name="SftpFindPage" xml:space="preserve"><value>Find in this section</value></data>
+  <data name="SftpViewChanged" xml:space="preserve"><value>Could not read this section. Reload the file from the device.</value></data>
   <data name="SftpEditorBusy" xml:space="preserve"><value>Wait for the current SFTP operation to finish.</value></data>
   <data name="SftpEditorLimit" xml:space="preserve"><value>Close an editor tab first. Up to 8 files can be open.</value></data>
-  <data name="SftpEditorFormat" xml:space="preserve"><value>Use UTF-8 text up to {0} MiB, with either LF or CRLF line endings.</value></data>
-  <data name="SftpEditorTooLarge" xml:space="preserve"><value>This edit would exceed {0} MiB. Shorten the text and try again.</value></data>
+  <data name="SftpEditorFormat" xml:space="preserve"><value>Open a UTF-8 text file with LF or CRLF and no special permission bits.</value></data>
+  <data name="SftpEditorTooLarge" xml:space="preserve"><value>Only this edit was skipped. Keep the file under {0} MiB.</value></data>
   <data name="SftpEditorSave" xml:space="preserve"><value>Save remote</value></data>
   <data name="SftpEditorReload" xml:space="preserve"><value>Reload from device</value></data>
   <data name="SftpEditorFind" xml:space="preserve"><value>Find in file</value></data>
@@ -2298,7 +2305,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpEditorLoading" xml:space="preserve"><value>Loading…</value></data>
   <data name="SftpEditorError" xml:space="preserve"><value>Editor error</value></data>
   <data name="SftpEditorWorking" xml:space="preserve"><value>Working…</value></data>
-  <data name="SftpEditorDirty" xml:space="preserve"><value>Modified</value></data>
+  <data name="SftpEditorDirty" xml:space="preserve"><value>Unsaved changes</value></data>
   <data name="SftpEditorSaved" xml:space="preserve"><value>Saved</value></data>
   <data name="SftpEditorCheck" xml:space="preserve"><value>Check device</value></data>
   <data name="SftpEditorUnconfirmed" xml:space="preserve"><value>Could not confirm the save. Check the file contents and permissions on the device before retrying.</value></data>

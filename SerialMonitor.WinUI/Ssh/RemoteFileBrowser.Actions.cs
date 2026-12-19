@@ -96,7 +96,12 @@ internal sealed partial class RemoteFileBrowser
             if (entries.All(x => x.File || x.Directory))
             {
                 if (entries.Length == 1 && entry.File)
-                    Add(items, "SftpEdit", "Edit text", () => OpenItemAsync(entry), "Enter");
+                {
+                    if (entry.Length >= RemoteTextFile.MaxBytes)
+                        Add(items, "SftpView", "Open read-only", () => OpenItemAsync(entry), "Enter");
+                    else
+                        Add(items, "SftpEdit", "Edit text", () => OpenItemAsync(entry), "Enter");
+                }
                 Add(items, "SftpDownload", "Download", () => PickDownloadAsync(entries));
                 items.Add(new MenuFlyoutSeparator());
                 Add(items, "SftpCut", "Cut", () => CopyAsync(entries, true), "Ctrl+X");

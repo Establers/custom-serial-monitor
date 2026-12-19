@@ -14,7 +14,7 @@ const remoteEditor = (() => {
     { tag: [t.meta, t.variableName], color: 'var(--key)' },
     { tag: t.comment, color: 'var(--comment)', fontStyle: 'italic' }
   ]);
-  let view, original, dirty = false, locked = false, labels;
+  let view, original, dirty = false, locked = false, readOnly = false, labels;
   const matches = (action, event) => serialMonitorShortcuts.matches(action, event);
   const cursor = document.querySelector('#cursor');
   const position = state => {
@@ -87,6 +87,7 @@ const remoteEditor = (() => {
   }
   function load(data) {
     labels = data.labels;
+    readOnly = !!data.readOnly;
     let limited = false;
     const showLimit = value => {
       if (limited !== value) post('limit', { value: limited = value });
@@ -95,13 +96,18 @@ const remoteEditor = (() => {
     document.querySelector('#format').textContent = data.format;
     const state = cm.EditorState.create({ doc: data.text, extensions: [
       cm.lineNumbers(), cm.highlightActiveLine(), cm.highlightActiveLineGutter(), cm.drawSelection(),
-      cm.history({ minDepth: 24 }), cm.keymap.of([...cm.historyKeymap, ...cm.defaultKeymap]),
+      readOnly ? [] : cm.history({ minDepth: 24 }), cm.keymap.of([...cm.historyKeymap, ...cm.defaultKeymap]),
       cm.bracketMatching(), language(data.kind), cm.syntaxHighlighting(paint),
-      cm.search({ top: true, createPanel }), lock.of([]),
-      cm.EditorView.contentAttributes.of({ 'aria-label': data.name, spellcheck: 'false' }),
+      cm.search({ top: true, createPanel }), lock.of(cm.EditorState.readOnly.of(readOnly)),
+      cm.EditorView.editable.of(!readOnly),
+      cm.EditorView.contentAttributes.of({
+        'aria-label': data.name, 'aria-readonly': String(readOnly), spellcheck: 'false', tabindex: '0'
+      }),
       cm.EditorState.transactionFilter.of(tr => {
-        if (tr.docChanged && (locked || !fits(tr, data))) {
-          if (!locked) showLimit(true);
+        if (!tr.docChanged) return tr;
+        if (readOnly || locked) return [];
+        if (!fits(tr, data)) {
+          showLimit(true);
           return [];
         }
         return tr;
@@ -130,7 +136,7 @@ const remoteEditor = (() => {
       e.stopPropagation();
       if (e.repeat) return;
       if (tab) post('shortcut', { action: tab });
-      else if (save) { if (!locked && dirty) post('save'); }
+      else if (save) { if (!readOnly && !locked && dirty) post('save'); }
       else find();
     } else if (matches('SearchCancel', e) && cm.closeSearchPanel(view)) {
       e.preventDefault();
@@ -142,7 +148,7 @@ const remoteEditor = (() => {
   }, true);
   const setLock = value => {
     locked = value;
-    view.dispatch({ effects: lock.reconfigure(cm.EditorState.readOnly.of(value)) });
+    view.dispatch({ effects: lock.reconfigure(cm.EditorState.readOnly.of(readOnly || value)) });
   };
   host.addEventListener('message', ({data}) => {
     if (data.type === 'theme') document.documentElement.classList.toggle('light', data.light);

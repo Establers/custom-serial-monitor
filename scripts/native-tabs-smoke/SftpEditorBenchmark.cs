@@ -72,6 +72,17 @@ public static partial class StartupHook
             await Task.Delay(800);
             var openMiB = Memory() - baseline;
             var start = clock.ElapsedMilliseconds;
+            var pageCount = (long)Get(Field(editor, "_file"), "PageCount");
+            var readOnly = (bool)Get(Field(editor, "_file"), "IsReadOnly");
+            Check(readOnly == !source, "Log samples open read-only and firmware remains editable");
+            for (long page = 1; page < pageCount; page++)
+            {
+                Press(Named(editor, "NextPage"));
+                await Until(() => !(bool)Get(editor, "Busy") && (long)Get(Field(editor, "_file"), "PageIndex") == page,
+                    $"Loaded section {page + 1}");
+            }
+            var navigateMs = clock.ElapsedMilliseconds - start;
+            start = clock.ElapsedMilliseconds;
             var found = await Script("""
                 (() => {
                   document.dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true}));
@@ -87,6 +98,25 @@ public static partial class StartupHook
             Check(found == "true", "Found the last line");
             await Script("CodeMirror.closeSearchPanel(benchView)");
             await Task.Delay(200);
+            if (readOnly)
+            {
+                await Script("benchView.dispatch({changes:{from:0,insert:'changed'}})");
+                await InvokeAsync(editor, "ChangeAsync", false);
+                Check(!(bool)Get(editor, "Dirty") && await Script("benchView.state.readOnly") == "true" &&
+                    Get(Named(editor, "SaveButton"), "Visibility").ToString() == "Collapsed", "No editing or saving");
+                done = true;
+                await monitor;
+                await using var input = File.OpenRead(file);
+                var digest = await SHA256.HashDataAsync(input);
+                var verified = expected.AsSpan().SequenceEqual(digest);
+                await File.WriteAllTextAsync(Path.Combine(dir, "editor-benchmark.json"), JsonSerializer.Serialize(new
+                {
+                    sample, bytes, lines = mib * 8192, readOnly, pageCount, openMs, navigateMs, searchMs,
+                    baselineMiB = baseline, openMiB, peakMiB = peak - baseline, openGapMs, verified
+                }));
+                Check(verified, "Read-only log bytes unchanged");
+                return;
+            }
             var edits = new List<double>();
             for (var i = 1; i <= 15; i++)
             {
@@ -160,7 +190,6 @@ public static partial class StartupHook
         hash.AppendData(prefix);
         for (var i = 1; i < mib * 8192; i++) { output.Write(row); hash.AppendData(row); }
         output.Write(end);
-        end[^(eol.Length + 1)] = (byte)'1';
         hash.AppendData(end);
         return hash.GetHashAndReset();
     }

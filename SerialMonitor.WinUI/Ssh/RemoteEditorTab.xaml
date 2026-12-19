@@ -6,13 +6,22 @@
         <Border x:Name="Toolbar" Style="{StaticResource CompactToolbarBorderStyle}">
             <Grid x:Name="Tools" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
                 <Grid x:Name="TargetRow" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="5,0">
-                    <FontIcon Glyph="&#xE70F;" FontSize="13" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                    <FontIcon x:Name="FileIcon" Glyph="&#xE70F;" FontSize="13" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                     <TextBlock x:Name="RemoteFile" Grid.Column="1" VerticalAlignment="Center" FontSize="12"
                                TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
                     <TextBlock x:Name="StateLabel" Grid.Column="2" VerticalAlignment="Center" FontSize="12"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </Grid>
                 <StackPanel x:Name="Actions" Grid.Column="1" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right">
+                    <StackPanel x:Name="Pages" Orientation="Horizontal" Spacing="5" Visibility="Collapsed">
+                        <Button x:Name="PreviousPage" Style="{StaticResource CompactActionButtonStyle}">
+                            <FontIcon Glyph="&#xE76B;" FontSize="13" />
+                        </Button>
+                        <TextBlock x:Name="PageLabel" VerticalAlignment="Center" FontSize="12" />
+                        <Button x:Name="NextPage" Style="{StaticResource CompactActionButtonStyle}">
+                            <FontIcon Glyph="&#xE76C;" FontSize="13" />
+                        </Button>
+                    </StackPanel>
                     <Button x:Name="ReloadButton" Style="{StaticResource CompactActionButtonStyle}">
                         <FontIcon Glyph="&#xE72C;" FontSize="13" />
                     </Button>

@@ -12,6 +12,9 @@ public sealed class RemoteSaveUnconfirmedException(Exception cause) :
 public sealed class RemoteTextFile
 {
     public const int MaxBytes = 1024 * 1024;
+    public bool IsReadOnly => Entry.Length >= MaxBytes;
+    public long PageIndex { get; }
+    public long PageCount => RemoteTextPages.Count(Entry.Length);
     private static readonly UTF8Encoding Utf8 = new(false, true);
     public RemoteEntry Entry { get; }
     public string Text { get; }
@@ -21,13 +24,14 @@ public sealed class RemoteTextFile
     internal int Group { get; }
     internal byte[] Digest { get; }
 
-    internal RemoteTextFile(RemoteEntry entry, int owner, int group, byte[] bytes)
+    internal RemoteTextFile(RemoteEntry entry, int owner, int group, ReadOnlySpan<byte> bytes, long pageIndex = 0)
     {
         (Entry, Owner, Group) = (entry, owner, group);
-        Digest = SHA256.HashData(bytes);
-        Bom = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble);
+        PageIndex = pageIndex;
+        Digest = IsReadOnly ? [] : SHA256.HashData(bytes);
+        Bom = pageIndex == 0 && bytes.StartsWith(Encoding.UTF8.Preamble);
         string raw;
-        try { raw = Utf8.GetString(bytes.AsSpan(Bom ? 3 : 0)); }
+        try { raw = Utf8.GetString(bytes[(Bom ? 3 : 0)..]); }
         catch (DecoderFallbackException ex) { throw new InvalidDataException("Not UTF-8 text.", ex); }
         NewLine = raw.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         Text = raw.Replace("\r\n", "\n", StringComparison.Ordinal);
@@ -47,15 +51,17 @@ public sealed class RemoteTextFile
     private static void Validate(string text)
     {
         // ESC is data here. Device logs can contain ANSI color sequences.
-        if (text.Length > MaxBytes || text.Any(c => char.IsControl(c) && c is not ('\n' or '\t' or '\u001b')))
+        if (text.Any(c => char.IsControl(c) && c is not ('\n' or '\t' or '\u001b')))
             throw new InvalidDataException("Expected UTF-8 text with LF or CRLF line endings.");
     }
 
     internal byte[] Encode(string text)
     {
+        if (IsReadOnly) throw new InvalidOperationException("The remote file is open read-only.");
+        if (text.Length >= MaxBytes) throw new InvalidDataException("Text must be under 1 MiB.");
         Validate(text);
         var raw = (Bom ? "\uFEFF" : "") + text.Replace("\n", NewLine, StringComparison.Ordinal);
-        if (Utf8.GetByteCount(raw) > MaxBytes) throw new InvalidDataException("Text exceeds 1 MiB.");
+        if (Utf8.GetByteCount(raw) >= MaxBytes) throw new InvalidDataException("Text must be under 1 MiB.");
         return Utf8.GetBytes(raw);
     }
 }
@@ -63,23 +69,32 @@ public sealed class RemoteTextFile
 public sealed partial class SftpService
 {
     public Task<RemoteTextFile> ReadTextAsync(RemoteEntry entry, CancellationToken token) =>
-        ReadTextCoreAsync(entry.Path, entry, token);
+        ReadTextCoreAsync(entry.Path, entry, 0, token);
 
     public Task<RemoteTextFile> ReloadTextAsync(RemoteTextFile file, CancellationToken token) =>
-        ReadTextCoreAsync(file.Entry.Path, null, token);
+        ReadTextCoreAsync(file.Entry.Path, null, file.PageIndex, token);
 
-    private async Task<RemoteTextFile> ReadTextCoreAsync(string path, RemoteEntry? selected, CancellationToken token)
+    public async Task<RemoteTextFile> ReadTextPageAsync(RemoteTextFile file, long page, CancellationToken token)
     {
+        if (!file.IsReadOnly || page < 0 || page >= file.PageCount) throw new ArgumentOutOfRangeException(nameof(page));
+        return await ReadTextCoreAsync(file.Entry.Path, file.Entry, page, token).ConfigureAwait(false);
+    }
+
+    private async Task<RemoteTextFile> ReadTextCoreAsync(string path, RemoteEntry? selected, long page, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
         var item = await ReadRegularFileAsync(path, token).ConfigureAwait(false);
         if (selected is not null) CheckSelection(selected, item);
-        if (item.Length is < 0 or > RemoteTextFile.MaxBytes || !IsPermissionMode(ReadMode(item)))
+        if (item.Length < 0 || !IsPermissionMode(ReadMode(item)))
             throw new InvalidDataException("Unsupported file size or special permissions.");
-        using var data = new MemoryStream((int)item.Length);
+        page = Math.Min(page, RemoteTextPages.Count(item.Length) - 1);
         var input = await OpenReadAsync(path, token).ConfigureAwait(false);
-        try { await TransferStream.CopyAsync(input, data, item.Length, IgnoreProgress, token).ConfigureAwait(false); }
+        ReadOnlyMemory<byte> data;
+        try { data = await RemoteTextPages.ReadAsync(input, item.Length, page, token).ConfigureAwait(false); }
         finally { await CloseReadAsync(input, token).ConfigureAwait(false); }
-        var result = new RemoteTextFile(Describe(item), item.UserId, item.GroupId, data.ToArray());
-        await VerifyRemoteAsync(item, result.Digest, IgnoreProgress, token).ConfigureAwait(false);
+        var result = new RemoteTextFile(Describe(item), item.UserId, item.GroupId, data.Span, page);
+        if (result.IsReadOnly) await CheckMetadataAsync(item, token).ConfigureAwait(false);
+        else await VerifyRemoteAsync(item, result.Digest, IgnoreProgress, token).ConfigureAwait(false);
         return result;
     }
 

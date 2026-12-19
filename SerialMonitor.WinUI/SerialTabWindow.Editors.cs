@@ -26,10 +26,11 @@ internal sealed partial class SerialTabWindow
         var view = new RemoteEditorTab(this, owner, file, source.Profile.DisplayAddress());
         var item = ConnectionTabItem(view);
         var caption = TabCaption();
-        var icon = new FontIcon { Glyph = "\uE70F", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        var icon = new FontIcon { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
         item.Header = SshUi.WithActions(caption, icon);
         view.RefreshHeader = () =>
         {
+            icon.Glyph = view.ModeGlyph;
             caption.Text = (view.Dirty ? "* " : "") + file.Entry.Name;
             var title = (view.Dirty ? "* " : "") + view.TabLabel;
             AppToolTipService.SetToolTip(item, title);
