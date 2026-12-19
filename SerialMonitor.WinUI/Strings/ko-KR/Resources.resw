@@ -296,10 +296,6 @@
     <value>Terminal에서 대/소문자를 구분합니다. HEX 규칙에서는 무시됩니다.</value>
     <comment>English: Case-sensitive Terminal matching. Ignored for HEX rules.</comment>
   </data>
-  <data name="StaticUi073.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>강조가 켜졌을 때 사용할 색상입니다.</value>
-    <comment>English: Color used when Highlight is enabled.</comment>
-  </data>
   <data name="StaticUi074.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>로그 규칙 편집</value>
     <comment>English: Edit log rule</comment>
@@ -1025,6 +1021,20 @@
   <data name="ValidationRulePriorityRange" xml:space="preserve"><value>우선순위는 -2147483648~2147483647 사이의 정수여야 합니다.</value></data>
   <data name="RulePriorityHint.Text" xml:space="preserve"><value>값이 클수록 우선 적용</value></data>
   <data name="RuleCooldownHint.Text" xml:space="preserve"><value>5~86,400초 (24시간)</value></data>
+  <data name="RuleColorDefault" xml:space="preserve"><value>기본</value></data>
+  <data name="RuleColorNone" xml:space="preserve"><value>없음</value></data>
+  <data name="RuleColorRed" xml:space="preserve"><value>빨강</value></data>
+  <data name="RuleColorOrange" xml:space="preserve"><value>주황</value></data>
+  <data name="RuleColorYellow" xml:space="preserve"><value>노랑</value></data>
+  <data name="RuleColorGreen" xml:space="preserve"><value>초록</value></data>
+  <data name="RuleColorCyan" xml:space="preserve"><value>청록</value></data>
+  <data name="RuleColorBlue" xml:space="preserve"><value>파랑</value></data>
+  <data name="RuleColorMagenta" xml:space="preserve"><value>자홍</value></data>
+  <data name="RuleColorWhite" xml:space="preserve"><value>흰색</value></data>
+  <data name="RuleColorGray" xml:space="preserve"><value>회색</value></data>
+  <data name="RuleForegroundCaption" xml:space="preserve"><value>글자색</value></data>
+  <data name="RuleBackgroundCaption" xml:space="preserve"><value>배경색</value></data>
+  <data name="RulePreviewLabel.Text" xml:space="preserve"><value>미리보기</value></data>
   <data name="RuleMatchLabel.Text" xml:space="preserve"><value>일치 조건</value></data>
   <data name="RuleActionsLabel.Text" xml:space="preserve"><value>적용</value></data>
   <data name="RuleNotificationsLabel.Text" xml:space="preserve"><value>알림</value></data>

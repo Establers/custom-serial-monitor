@@ -296,10 +296,6 @@
     <value>Case-sensitive Terminal matching. Ignored for HEX rules.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
-  <data name="StaticUi073.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Color used when Highlight is enabled.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
   <data name="StaticUi074.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Edit log rule</value>
     <comment>Static MainWindow UI text.</comment>
@@ -1026,6 +1022,20 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ValidationRulePriorityRange" xml:space="preserve"><value>Priority must be a whole number between -2147483648 and 2147483647.</value></data>
   <data name="RulePriorityHint.Text" xml:space="preserve"><value>Higher values take precedence</value></data>
   <data name="RuleCooldownHint.Text" xml:space="preserve"><value>5–86,400 sec · up to 24 h</value></data>
+  <data name="RuleColorDefault" xml:space="preserve"><value>Default</value></data>
+  <data name="RuleColorNone" xml:space="preserve"><value>None</value></data>
+  <data name="RuleColorRed" xml:space="preserve"><value>Red</value></data>
+  <data name="RuleColorOrange" xml:space="preserve"><value>Orange</value></data>
+  <data name="RuleColorYellow" xml:space="preserve"><value>Yellow</value></data>
+  <data name="RuleColorGreen" xml:space="preserve"><value>Green</value></data>
+  <data name="RuleColorCyan" xml:space="preserve"><value>Cyan</value></data>
+  <data name="RuleColorBlue" xml:space="preserve"><value>Blue</value></data>
+  <data name="RuleColorMagenta" xml:space="preserve"><value>Magenta</value></data>
+  <data name="RuleColorWhite" xml:space="preserve"><value>White</value></data>
+  <data name="RuleColorGray" xml:space="preserve"><value>Gray</value></data>
+  <data name="RuleForegroundCaption" xml:space="preserve"><value>Text color</value></data>
+  <data name="RuleBackgroundCaption" xml:space="preserve"><value>Background</value></data>
+  <data name="RulePreviewLabel.Text" xml:space="preserve"><value>Preview</value></data>
   <data name="RuleMatchLabel.Text" xml:space="preserve"><value>Matching</value></data>
   <data name="RuleActionsLabel.Text" xml:space="preserve"><value>Actions</value></data>
   <data name="RuleNotificationsLabel.Text" xml:space="preserve"><value>Notifications</value></data>

@@ -53,11 +53,18 @@
                     <CheckBox x:Uid="RuleHighlightInput" x:Name="HighlightBox" Grid.Column="2" Content="Highlight" />
                     <CheckBox x:Uid="RuleFilterInput" x:Name="FilterBox" Grid.Column="3" Content="Filter" />
                 </Grid>
-                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
                     <TextBlock x:Uid="LabelColor" Text="Color" Style="{StaticResource CompactShortLabelStyle}" />
-                    <ComboBox x:Uid="RuleColorInput" x:Name="ForegroundBox" Grid.Column="1" AutomationProperties.Name="Color" />
+                    <Grid x:Uid="RuleColorInput" x:Name="ForegroundBox" Grid.Column="1" AutomationProperties.Name="Color" />
                     <TextBlock x:Uid="LabelBackground" Grid.Row="1" Text="Background" Style="{StaticResource CompactShortLabelStyle}" />
-                    <ComboBox x:Uid="RuleBackgroundInput" x:Name="BackgroundBox" Grid.Row="1" Grid.Column="1" AutomationProperties.Name="Background" />
+                    <Grid x:Uid="RuleBackgroundInput" x:Name="BackgroundBox" Grid.Row="1" Grid.Column="1" AutomationProperties.Name="Background" />
+                    <TextBlock x:Uid="RulePreviewLabel" Grid.Row="2" Text="Preview" Style="{StaticResource CompactShortLabelStyle}" />
+                    <Border x:Name="ColorPreview" Grid.Row="2" Grid.Column="1" CornerRadius="4"
+                            BorderThickness="1" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                            MinHeight="{StaticResource CompactFormFieldHeight}" Padding="5,1">
+                        <TextBlock x:Name="PreviewText" FontFamily="Consolas" FontSize="12" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" MaxLines="1"><Run Text="Aa  " /><Run Text="{Binding Text, ElementName=KeywordBox}" /></TextBlock>
+                    </Border>
                 </Grid>
                 <Grid ColumnDefinitions="Auto,*,1.5*" Style="{StaticResource CompactFormGridStyle}">
                     <TextBlock x:Uid="LabelPriority" Text="Priority" Style="{StaticResource CompactShortLabelStyle}" />

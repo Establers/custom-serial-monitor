@@ -4693,7 +4693,7 @@ public sealed partial class MainWindow : UserControl
 
     private void LogRuleColorButton_Click(object sender, RoutedEventArgs args)
     {
-        if (sender is not Button button || button.DataContext is not LogRule rule)
+        if (sender is not Views.RuleColorButton button || button.DataContext is not LogRule rule)
         {
             _viewModel.RecordRuleColorChangeError("Color menu could not identify the selected log rule.");
             return;
@@ -4702,36 +4702,8 @@ public sealed partial class MainWindow : UserControl
         _viewModel.SelectedLogRule = rule;
         LogRuleListView.SelectedItem = rule;
 
-        var flyout = new MenuFlyout();
-        var isBackground = string.Equals(button.Tag as string, "Background", StringComparison.Ordinal);
-        var colors = isBackground
-            ? new[] { "(none)" }.Concat(_viewModel.HighlightColorPresets.Where(color => color != "Default"))
-            : _viewModel.HighlightColorPresets.AsEnumerable();
-        foreach (var color in colors)
-        {
-            var item = new MenuFlyoutItem
-            {
-                Text = color,
-                Tag = color,
-                Icon = new FontIcon
-                {
-                    Glyph = "\u25A0",
-                    FontSize = 11,
-                    Foreground = HighlightColorBrushConverter.CreateBrush(color)
-                }
-            };
-
-            item.Click += (_, _) =>
-            {
-                if (item.Tag is string selectedColor)
-                {
-                    _viewModel.UpdateLogRuleColorFromUi(rule, selectedColor, isBackground);
-                }
-            };
-            flyout.Items.Add(item);
-        }
-
-        flyout.ShowAt(button);
+        button.ShowPalette(rule, _viewModel.HighlightColorPresets, (color, background) =>
+            _viewModel.UpdateLogRuleColorFromUi(rule, color, background));
     }
 
     private void SelectLogRuleFromSender(object sender)
@@ -5159,6 +5131,7 @@ public sealed partial class MainWindow : UserControl
         var dialog = new Views.LogRuleDialog(source, _viewModel.HighlightColorPresets, _viewModel.CommandSequences)
         {
             XamlRoot = Root.XamlRoot,
+            RequestedTheme = Root.ActualTheme,
             Title = SharedEditTitle(title, v => v.LogRules.Any(r => r.TabRuleId == source.TabRuleId && r.Enabled))
         };
         return await ShowWindowDialogAsync(dialog) == ContentDialogResult.Primary ? dialog.Rule : null;
@@ -5254,9 +5227,10 @@ public sealed partial class MainWindow : UserControl
         AppToolTipService.SetToolTip(caseBox, UiText.Get(
             "RuleCaseToolTip",
             "Case-sensitive Terminal matching. Ignored when Mode is HEX."));
-        var foregroundBox = CreateStringComboBox(_viewModel.HighlightColorPresets, source.ForegroundColor);
-        var backgroundOptions = new[] { "(none)", "Default", "Red", "Yellow", "Magenta", "Cyan", "Green", "Blue", "White", "Gray" };
-        var backgroundBox = CreateStringComboBox(backgroundOptions, string.IsNullOrWhiteSpace(source.BackgroundColor) ? "(none)" : source.BackgroundColor);
+        var foregroundBox = new Grid();
+        var backgroundBox = new Grid();
+        var foreground = new Views.RuleColorPalette(foregroundBox, _viewModel.HighlightColorPresets, false, source.ForegroundColor);
+        var background = new Views.RuleColorPalette(backgroundBox, _viewModel.HighlightColorPresets, true, source.BackgroundColor);
         var priorityBox = CreateDialogTextBox(source.Priority.ToString(CultureInfo.InvariantCulture), "Priority");
         var modeBox = CreateLogRuleModeComboBox(source.Mode);
         AppToolTipService.SetToolTip(modeBox, UiText.Get(
@@ -5269,8 +5243,8 @@ public sealed partial class MainWindow : UserControl
         panel.Children.Add(CreateDialogField("Keyword", keywordBox));
         panel.Children.Add(CreateInlineDialogRow(enabledBox, caseBox, filterBox));
         panel.Children.Add(CreateDialogField("Mode", modeBox));
-        panel.Children.Add(CreateDialogField("Foreground", foregroundBox));
-        panel.Children.Add(CreateDialogField("Background", backgroundBox));
+        panel.Children.Add(CreateDialogField(RuleColors.Field(false), foregroundBox));
+        panel.Children.Add(CreateDialogField(RuleColors.Field(true), backgroundBox));
         panel.Children.Add(CreateDialogField("Priority", priorityBox));
         panel.Children.Add(CreateDialogField("Direction", directionBox));
         panel.Children.Add(errorText);
@@ -5292,7 +5266,6 @@ public sealed partial class MainWindow : UserControl
         var priority = int.TryParse(priorityBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedPriority)
             ? parsedPriority
             : source.Priority;
-        var background = GetSelectedString(backgroundBox, "(none)");
 
         return new HighlightRule
         {
@@ -5302,8 +5275,8 @@ public sealed partial class MainWindow : UserControl
             CaseSensitive = caseBox.IsChecked == true,
             Mode = GetSelectedLogRuleMode(modeBox),
             UseAsViewFilter = filterBox.IsChecked == true,
-            ForegroundColor = GetSelectedString(foregroundBox, "Default"),
-            BackgroundColor = background == "(none)" ? null : background,
+            ForegroundColor = foreground.Selected,
+            BackgroundColor = background.Selected == RuleColors.None ? null : background.Selected,
             Priority = priority,
             MatchDirection = directionBox.SelectedItem is HighlightMatchDirection direction ? direction : HighlightMatchDirection.Both
         };
@@ -5664,11 +5637,6 @@ public sealed partial class MainWindow : UserControl
         Grid.SetColumn(child, column);
         Grid.SetColumnSpan(child, columnSpan);
         grid.Children.Add(child);
-    }
-
-    private static string GetSelectedString(ComboBox comboBox, string fallback)
-    {
-        return comboBox.SelectedItem as string ?? fallback;
     }
 
     private static bool IsTextInputSource(object? source)

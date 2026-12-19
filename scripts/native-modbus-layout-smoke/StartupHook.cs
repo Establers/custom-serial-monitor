@@ -83,7 +83,14 @@ public static partial class StartupHook
         if (!passed)
             throw new InvalidOperationException("Application startup must select the disabled protocol view with analysis off, no active Modbus operation and zero written serial bytes.");
     }
-    public static void Initialize() => _ = Task.Run(async () =>
+    public static void Initialize()
+    {
+        if (Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER") == "rule-colors")
+            AppContext.SetSwitch("SerialMonitor.UseTemporaryRuntimeStorage", true);
+        _ = Task.Run(AttachAsync);
+    }
+
+    private static async Task AttachAsync()
     {
         try
         {
@@ -105,7 +112,7 @@ public static partial class StartupHook
             throw new TimeoutException("Application window was not constructed.");
         }
         catch (Exception e) { Save(e.ToString()); Environment.Exit(2); }
-    });
+    }
 
     private static object MonitorSettings()
     {
@@ -862,7 +869,7 @@ public static partial class StartupHook
             .Invoke(view, [title, message, "모두 복원"])!;
     }
 
-    private static async Task AuditDialogFooters(string suffix)
+    private static async Task AuditDialogFooters(string suffix, IEnumerable<string> colors)
     {
         var filter = Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER");
         if (!string.IsNullOrEmpty(filter) && !filter.Contains("dialog-footer", StringComparison.OrdinalIgnoreCase)) return;
@@ -891,7 +898,7 @@ public static partial class StartupHook
         }
         var rule = New("SerialMonitor.WinUI.Models.LogRule");
         var sequences = Array.CreateInstance(FindType("SerialMonitor.WinUI.Models.CommandSequence"),0);
-        await FooterDialog(New("SerialMonitor.WinUI.Views.LogRuleDialog", rule, Array.Empty<string>(), sequences), "dialog-footer-log-rule" + suffix);
+        await FooterDialog(New("SerialMonitor.WinUI.Views.LogRuleDialog", rule, colors, sequences), "dialog-footer-log-rule" + suffix);
         await FooterDialog(New("SerialMonitor.WinUI.Views.SequenceStepDialog", New("SerialMonitor.WinUI.Models.CommandSequenceStep"),
             Enum.Parse(FindType("SerialMonitor.WinUI.Models.TxSendMode"),"Terminal"), null), "dialog-footer-sequence-step" + suffix);
         var rx = New("SerialMonitor.WinUI.Models.CommandSequenceStep");
@@ -1397,7 +1404,9 @@ public static partial class StartupHook
                         await Flyout(monitorView, entry.Item1, entry.Item2, entry.Item1 + suffix);
                     continue;
                 }
-                if (filter == "rules") { await AuditRulesDialogs(suffix); continue; }
+                if (filter == "rule-colors") { await AuditRuleColors(mainWindow, size, suffix); continue; }
+                var ruleColors = (IEnumerable<string>)P(startupModel, "HighlightColorPresets")!;
+                if (filter == "rules") { await AuditRulesDialogs(suffix, ruleColors); continue; }
                 if (filter == "quick-command") { await CheckQuickCommand(mainWindow, size, suffix); continue; }
                 if (string.IsNullOrEmpty(filter) || filter == "sensor-narrow")
                     await CheckSensorNarrowLayout(startupModel, suffix);
@@ -1406,7 +1415,7 @@ public static partial class StartupHook
                 if (string.IsNullOrEmpty(filter) || filter == "settings-position")
                     await CheckSettingsFlyoutPosition(startupModel, suffix);
                 if (filter == "settings-position") continue;
-                await AuditDialogFooters(suffix);
+                await AuditDialogFooters(suffix, ruleColors);
                 if (string.IsNullOrEmpty(filter) || filter == "packet-details")
                 {
                     var packetModel = P(startupModel, "Protocol")!;

@@ -6,7 +6,7 @@ using Windows.Foundation;
 public static partial class StartupHook
 {
     // Opt-in UI fixtures: no COM connection, profile save or clipboard mutation.
-    private static async Task AuditRulesDialogs(string suffix)
+    private static async Task AuditRulesDialogs(string suffix, IEnumerable<string> colors)
     {
         var rule = New("SerialMonitor.WinUI.Models.LogRule");
         S(rule, "Name", "온도 경고 / Temperature"); S(rule, "Keyword", @"^temp=\d+$");
@@ -23,12 +23,11 @@ public static partial class StartupHook
             S(draft, "Name", "온도 경고"); S(draft, "Keyword", "OVERHEAT");
             S(draft, "UseForEvent", false); S(draft, "UseForHighlight", true); S(draft, "UseAsViewFilter", false);
             S(draft, "ForegroundColor", "Green"); S(draft, "Priority", 10); S(draft, "MatchDirection", "RxOnly");
-            var add = New("SerialMonitor.WinUI.Views.LogRuleDialog", draft, new[] { "Default", "Green" }, sequences);
+            var add = New("SerialMonitor.WinUI.Views.LogRuleDialog", draft, colors, sequences);
             S(add, "Title", "룰 추가"); S(add, "RequestedTheme", theme);
             await RuleDialog(add, "rules-add-" + theme + suffix, () => Task.CompletedTask);
 
-            var editor = New("SerialMonitor.WinUI.Views.LogRuleDialog", rule,
-                new[] { "Default", "Red", "Orange", "Blue" }, sequences);
+            var editor = New("SerialMonitor.WinUI.Views.LogRuleDialog", rule, colors, sequences);
             S(editor, "Title", "Edit log rule"); S(editor, "RequestedTheme", theme);
             await RuleDialog(editor, "rules-editor-" + theme + suffix, async () =>
             {
@@ -42,7 +41,7 @@ public static partial class StartupHook
 
             if (theme == "Dark")
             {
-                var invalidEditor = New("SerialMonitor.WinUI.Views.LogRuleDialog", rule, new[] { "Orange" }, sequences);
+                var invalidEditor = New("SerialMonitor.WinUI.Views.LogRuleDialog", rule, colors, sequences);
                 S(invalidEditor, "Title", "Edit log rule"); S(invalidEditor, "RequestedTheme", theme);
                 await RuleDialog(invalidEditor, "rules-invalid-pattern-" + theme + suffix, async () =>
                 {
@@ -92,7 +91,7 @@ public static partial class StartupHook
         }
         if (suffix == "-800x600")
         {
-            var narrow = New("SerialMonitor.WinUI.Views.LogRuleDialog", rule, new[] { "Orange" }, sequences);
+            var narrow = New("SerialMonitor.WinUI.Views.LogRuleDialog", rule, colors, sequences);
             S(narrow, "Title", "룰 편집");
             await RuleDialog(narrow, "rules-editor-narrow", async () =>
             {
@@ -133,7 +132,9 @@ public static partial class StartupHook
             {
                 var viewport = Field(dialog, "EditorScroll");
                 var inputs = Tree(dialog).Where(e => e.GetType().Name is "TextBox" or "ComboBox" or "CheckBox" && Visible(e)).ToArray();
-                if (inputs.Length != 18 || formGrids.Count == 0) Issue("expected all nine rule fields and nine checkboxes");
+                if (inputs.Length != 16 || formGrids.Count == 0) Issue("expected seven fields and nine checkboxes beside the two palettes");
+                CheckPalette(Field(dialog, "ForegroundBox"), false);
+                CheckPalette(Field(dialog, "BackgroundBox"), true);
                 foreach (var input in inputs)
                 {
                     var bounds = (Rect)Call(Call(input, "TransformToVisual", viewport)!, "TransformBounds",

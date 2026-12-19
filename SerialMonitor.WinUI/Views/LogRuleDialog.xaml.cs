@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Models;
 
@@ -8,6 +9,9 @@ namespace SerialMonitor.WinUI.Views;
 
 public sealed partial class LogRuleDialog : ContentDialog
 {
+    private readonly RuleColorPalette _foreground;
+    private readonly RuleColorPalette _background;
+
     public LogRuleDialog(LogRule source, IEnumerable<string> colors, IEnumerable<CommandSequence> sequences)
     {
         InitializeComponent();
@@ -23,8 +27,12 @@ public sealed partial class LogRuleDialog : ContentDialog
         DirectionBox.ItemsSource = Enum.GetValues<HighlightMatchDirection>();
         DirectionBox.SelectedItem = source.MatchDirection;
         var palette = colors.ToArray();
-        SetOptions(ForegroundBox, palette, source.ForegroundColor);
-        SetOptions(BackgroundBox, new[] { "(none)" }.Concat(palette), source.BackgroundColor);
+        _foreground = new RuleColorPalette(ForegroundBox, palette, false, source.ForegroundColor);
+        _background = new RuleColorPalette(BackgroundBox, palette, true, source.BackgroundColor);
+        _foreground.Picked += _ => UpdatePreview();
+        _background.Picked += _ => UpdatePreview();
+        ActualThemeChanged += (_, _) => UpdatePreview();
+        UpdatePreview();
         PriorityBox.Text = source.Priority.ToString(CultureInfo.InvariantCulture);
         CooldownBox.Text = RuleNotificationLimits.ClampCooldown(source.NotificationCooldownSeconds)
             .ToString(CultureInfo.InvariantCulture);
@@ -61,6 +69,15 @@ public sealed partial class LogRuleDialog : ContentDialog
     }
 
     public LogRule? Rule { get; private set; }
+
+    private void UpdatePreview()
+    {
+        var (foreground, background) = RuleColors.Preview(_foreground.Selected, _background.Selected, ActualTheme == ElementTheme.Light);
+        ColorPreview.Background = new SolidColorBrush(background);
+        PreviewText.Foreground = new SolidColorBrush(foreground);
+        AppToolTipService.SetToolTip(ColorPreview,
+            $"{RuleColors.Field(false)} · {RuleColors.Label(_foreground.Selected)}\n{RuleColors.Field(true)} · {RuleColors.Label(_background.Selected)}");
+    }
 
     private void Editor_SizeChanged(object sender, SizeChangedEventArgs args)
     {
@@ -148,7 +165,6 @@ public sealed partial class LogRuleDialog : ContentDialog
             return;
         }
 
-        var background = BackgroundBox.SelectedItem as string;
         var sequence = TriggerSequenceBox.SelectedItem as string;
         Rule = new LogRule
         {
@@ -162,8 +178,8 @@ public sealed partial class LogRuleDialog : ContentDialog
             UseAsViewFilter = FilterBox.IsChecked == true,
             Mode = ModeBox.SelectedIndex == 1 ? LogRuleMatchMode.Hex : LogRuleMatchMode.Terminal,
             MatchDirection = SelectedDirection,
-            ForegroundColor = ForegroundBox.SelectedItem as string ?? "Default",
-            BackgroundColor = background == "(none)" ? null : background,
+            ForegroundColor = _foreground.Selected,
+            BackgroundColor = _background.Selected == RuleColors.None ? null : _background.Selected,
             Priority = priority,
             NotificationCooldownSeconds = cooldown,
             TrayNotificationEnabled = TrayBox.IsChecked == true,

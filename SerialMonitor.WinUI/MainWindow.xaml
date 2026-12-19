@@ -14,7 +14,6 @@
           SizeChanged="Root_SizeChanged"
           KeyDown="Root_KeyDown">
         <Grid.Resources>
-            <infra:HighlightColorBrushConverter x:Key="HighlightColorBrushConverter" />
             <infra:DisplayModeNameConverter x:Key="DisplayModeNameConverter" />
             <infra:DisplayModeToolTipConverter x:Key="DisplayModeToolTipConverter" />
             <Style x:Key="BackgroundPresetButtonStyle" TargetType="RadioButton">
@@ -699,6 +698,13 @@
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
             </Style>
             <Style x:Key="FormTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource CompactFormTextBoxStyle}" />
+            <Style x:Key="RuleColorButtonStyle" TargetType="Button" BasedOn="{StaticResource RuleActionButtonStyle}">
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                <Setter Property="Padding" Value="2,1,4,1" />
+                <Setter Property="Margin" Value="0,0,4,0" />
+            </Style>
             <Style x:Key="FormActionButtonStyle" TargetType="Button" BasedOn="{StaticResource RuleActionButtonStyle}">
                 <Setter Property="Height" Value="24" />
                 <Setter Property="MinHeight" Value="24" />
@@ -2290,52 +2296,12 @@
                                                                   Tag="Case"
                                                                   Click="LogRuleInlineClicked"
                                                                   infra:AppToolTipService.ToolTip="Case-sensitive Terminal matching. Ignored for HEX rules." />
-                                                        <Button x:Uid="StaticUi073" Grid.Column="9"
-                                                                Width="56"
-                                                                Height="22"
-                                                                MinHeight="22"
-                                                                Padding="3,0"
-                                                                HorizontalAlignment="Left"
-                                                                Click="LogRuleColorButton_Click"
-                                                                infra:AppToolTipService.ToolTip="Color used when Highlight is enabled.">
-                                                            <Grid ColumnSpacing="3"
-                                                                  VerticalAlignment="Center">
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="10" />
-                                                                    <ColumnDefinition Width="*" />
-                                                                </Grid.ColumnDefinitions>
-                                                                <Border Width="10"
-                                                                        Height="10"
-                                                                        CornerRadius="2"
-                                                                        BorderThickness="1"
-                                                                        BorderBrush="{ThemeResource ColorPreviewBorderBrush}"
-                                                                        Background="{Binding ForegroundColor, Converter={StaticResource HighlightColorBrushConverter}}"
-                                                                        VerticalAlignment="Center" />
-                                                                <TextBlock Grid.Column="1"
-                                                                           Text="{Binding ForegroundColor}"
-                                                                           FontSize="10"
-                                                                           TextTrimming="CharacterEllipsis"
-                                                                           VerticalAlignment="Center" />
-                                                            </Grid>
-                                                        </Button>
-                                                        <Button Grid.Column="10"
-                                                                Width="72" Height="22" MinHeight="22" Padding="3,0"
-                                                                HorizontalAlignment="Left"
-                                                                Tag="Background"
-                                                                Click="LogRuleColorButton_Click"
-                                                                infra:AppToolTipService.ToolTip="Change the highlight background color. Choose (none) to remove it.">
-                                                            <Grid ColumnSpacing="3" VerticalAlignment="Center" ColumnDefinitions="10,*">
-                                                                <Border Width="10" Height="10" CornerRadius="2"
-                                                                        BorderThickness="1"
-                                                                        BorderBrush="{ThemeResource ColorPreviewBorderBrush}"
-                                                                        Background="{Binding BackgroundColor, Converter={StaticResource HighlightColorBrushConverter}}"
-                                                                        VerticalAlignment="Center" />
-                                                                <TextBlock Grid.Column="1"
-                                                                           Text="{Binding BackgroundColor, TargetNullValue='(none)'}"
-                                                                           FontSize="11" TextTrimming="CharacterEllipsis"
-                                                                           VerticalAlignment="Center" />
-                                                            </Grid>
-                                                        </Button>
+                                                        <views:RuleColorButton Grid.Column="9" Tag="Foreground"
+                                                                               Style="{StaticResource RuleColorButtonStyle}"
+                                                                               Click="LogRuleColorButton_Click" />
+                                                        <views:RuleColorButton Grid.Column="10" Tag="Background"
+                                                                               Style="{StaticResource RuleColorButtonStyle}"
+                                                                               Click="LogRuleColorButton_Click" />
                                                         <StackPanel Grid.Column="11"
                                                                     Orientation="Horizontal"
                                                                     Spacing="2"
