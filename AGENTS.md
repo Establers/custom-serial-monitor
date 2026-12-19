@@ -49,7 +49,9 @@ Stability is more important than visual polish.
 - Before changing Modbus UI, read [the UI conventions](docs/modbus-monitor-ux.md) and [the shared form layout](docs/modbus-numeric-field-layout.md).
 - Reuse the shared control, flyout and form styles in `CompactControlStyles.xaml`; fix shared sizing there instead of adding per-screen heights or templates.
 - Use action labels that name what is read or changed. Show the device ID and address range before sending; distinguish the selected group's one-time read from automatic reading of all included groups.
-- Keep Korean guidance short and action-oriented. Explain optional protocol terms where needed, and distinguish not-yet-read, in-progress, failed and stale data.
+- Keep Korean UI text short, natural and action-oriented. Avoid forced translations. Keep familiar technical terms such as RX/TX, HEX and SSH.
+- Use common Sino-Korean terms like 초과, 실패 and 취소 when shorter and clearer (e.g. “응답 시간 초과”). Preserve essential limits, warnings and next steps.
+- Explain optional protocol terms where needed, and distinguish not-yet-read, in-progress, failed and stale data.
 
 ## Implementation Order
 
