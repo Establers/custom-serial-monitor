@@ -187,15 +187,17 @@ internal sealed class StreamingHighlightRuleMatcher
                 var restored = retainedLength > (hexTail?.Length ?? 0);
                 if (restored) hexTail = HexRuleTail.Keep(hexRetainedPrefix!, retainedLength);
                 if ((hexTail?.Length ?? 0) > hexContext.Length) hexContext = hexTail!;
-                var bytes = HexRuleTail.Join(hexTail, line.RawBytes);
-                var next = HexRuleTail.Keep(bytes, rule.HexPattern.Length - 1);
-                maxRetainedBytes = Math.Max(maxRetainedBytes, next.Length);
-                if (line.IsPartialRxSegment) _hexTails[rule] = next;
+                var bytes = line.RawBytes.AsSpan();
+                if (line.IsPartialRxSegment)
+                {
+                    var next = HexRuleTail.Keep(hexTail, bytes, rule.HexPattern.Length - 1);
+                    maxRetainedBytes = Math.Max(maxRetainedBytes, next.Length);
+                    _hexTails[rule] = next;
+                }
                 else _hexTails.Remove(rule);
-                var start = bytes.AsSpan().IndexOf(rule.HexPattern);
-                if (start < 0) continue;
+                var missing = HexRuleTail.MatchedPrefixLength(hexTail, bytes, rule.HexPattern);
+                if (missing == 0 && bytes.IndexOf(rule.HexPattern) < 0) continue;
                 if (best is null || source.Priority > best.Rule.Priority) best = rule;
-                var missing = Math.Max(0, (hexTail?.Length ?? 0) - start);
                 if (missing > hexMatch.Length) hexMatch = hexTail![^missing..];
                 var hidden = restored ? missing : Math.Min(missing, _hiddenBytes);
                 if (restored && missing > 0) breakBefore = true;

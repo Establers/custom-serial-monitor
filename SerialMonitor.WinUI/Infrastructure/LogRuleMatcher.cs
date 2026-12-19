@@ -293,16 +293,7 @@ public static class LogRuleMatcher
             return "(none)";
         }
 
-        var count = Math.Min(bytes.Length, Math.Max(1, maxBytes));
-        var parts = new string[count];
-        for (var index = 0; index < count; index++)
-        {
-            parts[index] = bytes[index].ToString("X2", CultureInfo.InvariantCulture);
-        }
-
-        return bytes.Length > count
-            ? string.Join(' ', parts) + " ..."
-            : string.Join(' ', parts);
+        return HexFormatter.Preview(bytes, Math.Max(1, maxBytes));
     }
 
     private static bool IsCompiledMatch(

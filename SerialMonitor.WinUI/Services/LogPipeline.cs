@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using System.Threading.Channels;
 using SerialMonitor.Core;
 using SerialMonitor.WinUI.Infrastructure;
@@ -18,6 +19,7 @@ public sealed class LogPipeline : ILogPipeline
     // Worker-owned state, bounded by the encoding's incomplete-character buffer.
     // A UI partial flush is not an encoding boundary.
     private StreamingEncodingDecoder? _terminalDecoder;
+    private Encoding? _hexTextEncoding;
     private DateTimeOffset? _terminalReceivedAt;
     private readonly LineParser _lineParser;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
@@ -158,6 +160,7 @@ public sealed class LogPipeline : ILogPipeline
         {
             await StopCurrentPipelineAsync(CancellationToken.None);
             _terminalDecoder = null;
+            _hexTextEncoding = null;
             _terminalReceivedAt = null;
             _lineParser.Clear();
             _nextRxStreamOffset = 0;
@@ -651,14 +654,9 @@ public sealed class LogPipeline : ILogPipeline
         _hexPendingReads.Clear();
         Volatile.Write(ref _hexPendingByteCount, 0);
         var sequenceNumber = Interlocked.Increment(ref _sequenceNumber);
-        // Keep decoded text for text event/highlight rules. Capture a separate
-        // byte-exact presentation for HEX UI, event context, and disk logs.
-        var matchingEncoding = settings.Encoding == RxEncodingMode.Hex
-            ? RxEncodingMode.Utf8
-            : settings.Encoding;
-        var decoded = DecodeSafely(bytes, matchingEncoding);
+        var text = DecodeHexTextSafely(bytes, settings.Encoding);
         await _logs.Writer.WriteAsync(
-            LogLine.HexSegment(decoded.Text, bytes, sequenceNumber, _hexGroupReceivedAt, reads),
+            LogLine.HexSegment(text, bytes, sequenceNumber, _hexGroupReceivedAt, reads),
             cancellationToken);
         Interlocked.Add(ref _hexEmittedByteCount, bytes.Length);
         AddParsedLine();
@@ -823,9 +821,9 @@ public sealed class LogPipeline : ILogPipeline
 
     private DecodeResult DecodeTerminalSafely(byte[] bytes, RxEncodingMode encodingMode, bool flush)
     {
-        if (encodingMode == RxEncodingMode.Hex) return DecodeSafely(bytes, encodingMode);
         try
         {
+            if (encodingMode == RxEncodingMode.Hex) return _decoder.Decode(bytes, encodingMode);
             _terminalDecoder ??= new StreamingEncodingDecoder(encodingMode);
             var decoded = _terminalDecoder.Decode(bytes, flush);
             // A successful flush consumes the decoder tail. The same worker
@@ -900,25 +898,21 @@ public sealed class LogPipeline : ILogPipeline
         finally { _terminalDecoder = null; _lineParser.Clear(); }
     }
 
-    private DecodeResult DecodeSafely(byte[] bytes, RxEncodingMode encodingMode)
+    private string DecodeHexTextSafely(byte[] bytes, RxEncodingMode encodingMode)
     {
         try
         {
-            var decoded = _decoder.Decode(bytes, encodingMode);
-            if (decoded.HadError)
-            {
-                Interlocked.Increment(ref _decodeErrorCount);
-                RaiseStatusChanged();
-            }
-
-            return decoded;
+            // HEX accepts arbitrary binary data. Keep the compatibility text
+            // with the same '?' fallback, without throwing on non-text bytes.
+            _hexTextEncoding ??= EncodingDecoder.CreateEncoding(encodingMode, DecoderFallback.ReplacementFallback);
+            return _hexTextEncoding.GetString(bytes);
         }
         catch (Exception ex)
         {
             Interlocked.Increment(ref _decodeErrorCount);
             Error?.Invoke(this, $"Line decode failed: {ex.Message}");
             RaiseStatusChanged();
-            return new DecodeResult("<decode error>", HadError: true);
+            return "<decode error>";
         }
     }
 

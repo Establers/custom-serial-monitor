@@ -63,6 +63,12 @@ dotnet test SerialMonitor.WinUI.Tests\SerialMonitor.WinUI.Tests.csproj -c Releas
   character encoding is UTF-8, CP949, or ASCII;
 - while the app is in HEX mode, only HEX event/highlight/filter rules are active;
   decoded text is retained internally but Terminal rules are deliberately skipped;
+- binary input in HEX mode does not raise a character-decoding warning. The
+  internal text uses `?` for invalid characters. Terminal mode still reports
+  decoding errors, including after a live mode change;
+- HEX event, highlight and filter checks search the current bytes directly.
+  Only the ends of adjacent segments are needed to check a split pattern.
+  Event evidence includes earlier bytes when a match spans that boundary;
 - bounded bridge queues apply backpressure and preserve order instead of
   dropping writes when temporarily full.
 

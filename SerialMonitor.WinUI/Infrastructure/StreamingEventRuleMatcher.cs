@@ -119,24 +119,34 @@ internal sealed class StreamingEventRuleMatcher
         var rx = line.Direction == LogDirection.Rx;
         byte[]? prefix = null;
         if (rx) _hexTails.TryGetValue(rule, out prefix);
-        var bytes = HexRuleTail.Join(prefix, line.RawBytes);
-        ReadOnlySpan<HexRead> reads = line.HexReads is { } times
-            ? times : [new HexRead(line.RawBytes?.Length ?? 0, line.Timestamp)];
-        var offset = 0;
+        var bytes = line.RawBytes.AsSpan();
+        var pattern = rule.HexPattern!;
+        var fromPrefix = HexRuleTail.MatchedPrefixLength(prefix, bytes, pattern);
+        var reads = line.HexReads;
+        // At most one non-overlapping match can straddle this boundary.
+        // Reserve its bytes and count it on the read that completes it.
+        var offset = fromPrefix == 0 ? 0 : pattern.Length - fromPrefix;
         var matched = false;
-        foreach (var read in reads)
+        for (var i = 0; i < (reads?.Length ?? 1); i++)
         {
-            var end = (prefix?.Length ?? 0) + read.EndOffset;
-            var count = CountMatches(bytes.AsSpan(0, end), rule.HexPattern!, ref offset);
+            // Use the line timestamp directly without a one-element array per rule.
+            var read = reads is null ? new HexRead(bytes.Length, line.Timestamp) : reads[i];
+            if (read.EndOffset < offset) continue;
+            var count = CountMatches(bytes[..read.EndOffset], pattern, ref offset);
+            if (!matched && fromPrefix > 0) count++;
             if (count == 0) continue;
             matched = true;
             samples?.Add((read.ReceivedAt, count));
         }
 
-        if (rx && line.IsPartialRxSegment && offset < bytes.Length)
-            _hexTails[rule] = bytes[offset..];
-        else if (rx) _hexTails.Remove(rule);
-        matchedLine = matched ? HexRuleTail.WithPrefix(line, prefix) : line;
+        if (rx)
+        {
+            var limit = matched ? bytes.Length - offset : pattern.Length - 1;
+            if (line.IsPartialRxSegment && limit > 0)
+                _hexTails[rule] = HexRuleTail.Keep(prefix, bytes, limit);
+            else _hexTails.Remove(rule);
+        }
+        matchedLine = fromPrefix > 0 ? HexRuleTail.WithPrefix(line, prefix) : line;
         return matched;
     }
 
