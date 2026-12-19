@@ -95,6 +95,11 @@ public sealed partial class ModbusPacketBuilderViewModel : ViewModelBase
         _packet = [];
         _preview = _summary = _validationError = "";
         try { Build(); _packetFunction = Function; }
+        // Number and Words already check the count for these functions. The range can still cross 65535.
+        catch (ArgumentOutOfRangeException ex) when (ex.ParamName == "quantity" && Function is >= 1 and <= 4 or 15 or 16 or 23)
+        {
+            _validationError = UiText.Get("ModbusBuilderAddressRangeError", "The last address must not exceed 65535.");
+        }
         catch (ArgumentException ex) { _validationError = ex.Message; }
         foreach (var name in new[] { nameof(Packet), nameof(CanUsePacket), nameof(Preview), nameof(Summary), nameof(ValidationError), nameof(ErrorVisibility), nameof(WriteQuantityText) })
             OnPropertyChanged(name);

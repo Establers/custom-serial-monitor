@@ -12,6 +12,7 @@ public sealed partial class MainViewModel
     private Task? _logHistoryExportTask;
     private DispatcherQueueTimer? _logHistoryExportProgressTimer;
     private bool _isLogHistoryExporting;
+    private bool _lastCanExportLogHistory;
 
     public LogHistoryExportViewModel LogHistoryExport { get; } = new();
 
@@ -23,7 +24,7 @@ public sealed partial class MainViewModel
         if (!CanExportLogHistory) return;
 
         _isLogHistoryExporting = true;
-        OnPropertyChanged(nameof(CanExportLogHistory));
+        NotifyExportAvailability();
         var cancellationToken = _logHistoryExportCancellation.Token;
         try
         {
@@ -83,7 +84,7 @@ public sealed partial class MainViewModel
             _logHistoryExportTask = null;
             _exportingLogPath = null;
             _isLogHistoryExporting = false;
-            OnPropertyChanged(nameof(CanExportLogHistory));
+            NotifyExportAvailability();
         }
     }
 
@@ -95,12 +96,21 @@ public sealed partial class MainViewModel
         if (args.PropertyName == nameof(LogViewModel.LastRuleEvaluationError) && Log.LastRuleEvaluationError is { } ruleError)
             RecordRuleEditError(ruleError);
         if (args.PropertyName == nameof(LogViewModel.TotalRetainedLineCount))
-            OnPropertyChanged(nameof(CanExportLogHistory));
+            NotifyExportAvailability();
+    }
+
+    private void NotifyExportAvailability()
+    {
+        var available = CanExportLogHistory;
+        if (_lastCanExportLogHistory == available) return;
+        _lastCanExportLogHistory = available;
+        OnPropertyChanged(nameof(CanExportLogHistory));
+        OnPropertyChanged(nameof(FileLoggingToolbarToolTip));
     }
 
     private void CancelLogHistoryExport()
     {
         _logHistoryExportCancellation.Cancel();
-        OnPropertyChanged(nameof(CanExportLogHistory));
+        NotifyExportAvailability();
     }
 }

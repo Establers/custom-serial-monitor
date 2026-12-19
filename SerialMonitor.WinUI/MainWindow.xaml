@@ -1015,7 +1015,7 @@
                                                                   ContentTemplate="{StaticResource FilterFlyoutRuleContentTemplate}"
                                                                   Style="{StaticResource FilterFlyoutCheckBoxStyle}"
                                                                   IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                                                                  infra:AppToolTipService.ToolTip="{Binding DisplayName}" />
+                                                                  infra:AppToolTipService.ToolTip="{Binding RuleToolTip}" />
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>

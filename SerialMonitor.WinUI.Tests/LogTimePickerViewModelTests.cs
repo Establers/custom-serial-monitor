@@ -354,6 +354,7 @@ public sealed class LogTimePickerViewModelTests
     [Theory]
     [InlineData("expired", false, false, "That log has left the retained buffer. Choose another position.")]
     [InlineData("expired", true, true, "That log has left the retained buffer. Choose another position.")]
+    [InlineData("out-of-range", true, true, "This position is outside the retained log range.")]
     [InlineData("no-history", false, false, "There is no previous position to return to.")]
     [InlineData("no-history", null, false, "There is no previous position to return to.")]
     [InlineData("not-found", null, false, "There is no previous position to return to.")]

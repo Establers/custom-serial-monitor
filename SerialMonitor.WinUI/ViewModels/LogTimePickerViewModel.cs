@@ -169,7 +169,8 @@ public sealed class LogTimePickerViewModel : ViewModelBase, IDisposable
                 SetError(result?.Error switch
                 {
                     "busy" => Text("Busy", "The log view is updating. Try again when it finishes."),
-                    "expired" or "history-expired" or "out-of-range" => Text("ErrorExpired", "That log has left the retained buffer. Choose another position."),
+                    "expired" or "history-expired" => Text("ErrorExpired", "That log has left the retained buffer. Choose another position."),
+                    "out-of-range" => Text("ErrorRange", "This position is outside the retained log range."),
                     "no-history" or "not-found" => Text("ErrorHistory", "There is no previous position to return to."),
                     _ => Text("ErrorUnavailable", "The log view is unavailable. Try again when it is ready.")
                 });

@@ -163,6 +163,10 @@ public sealed class VisibleLogFilterOption : ViewModelBase
 
     public string DisplayName { get; }
 
+    public string RuleToolTip => DisplayName + "\n" + UiText.Get(
+        "VisibleFilterRuleCheckBox/[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService/ToolTip",
+        "Include lines matching this rule");
+
     public HighlightRule? Rule { get; }
 
     public bool IsAll => Rule is null;
@@ -2385,8 +2389,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         ? UiText.Format("StopLogSavingHelp", "File logging status: {0}. Click to stop saving; existing files are kept.", FileLoggingStatus)
         : UiText.Get("StartLogSavingHelp", "Not saving to a file. Click to start saving new serial logs; receiving and display continue independently.");
 
-    public string FileLoggingToolbarToolTip => FileLoggingToolTip + "\n"
-        + UiText.Get("LogHistoryContextHint", "Right-click to export logs or open the log file's folder.");
+    public string FileLoggingToolbarToolTip => FileLoggingToolTip + "\n" + (CanExportLogHistory
+        ? UiText.Get("LogHistoryContextHint", "Right-click to export logs or open the log file's folder.")
+        : UiText.Get("OpenCurrentLogLocationHint", "Right-click to open the log file's folder."));
 
     public bool FileLoggingWhileViewPaused
     {

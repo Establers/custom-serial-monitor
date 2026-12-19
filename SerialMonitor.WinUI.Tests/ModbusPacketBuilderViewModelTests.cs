@@ -110,6 +110,21 @@ public sealed class ModbusPacketBuilderViewModelTests
     }
 
     [Fact]
+    public void RangeOverflowUsesAddressHintAndDoesNotMaskInvalidQuantity()
+    {
+        var model = new ModbusPacketBuilderViewModel { AddressText = "65535", QuantityText = "2" };
+        const string hint = "The last address must not exceed 65535.";
+        Assert.Equal(hint, model.ValidationError);
+        Assert.True(model.Packet.IsEmpty);
+        model.QuantityText = "126";
+        Assert.NotEqual(hint, model.ValidationError);
+        Assert.False(model.CanUsePacket);
+        model.QuantityText = "1";
+        Assert.True(model.CanUsePacket);
+        Assert.Empty(model.ValidationError);
+    }
+
+    [Fact]
     public void FunctionChangesRevalidateBroadcastAndHiddenInputs()
     {
         var model = new ModbusPacketBuilderViewModel { UnitText = "0" };

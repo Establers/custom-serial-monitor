@@ -73,15 +73,15 @@
     <value>하나라도 일치하면 표시</value>
   </data>
   <data name="VisibleFilterAllCheckBox.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>보관 중인 로그와 새 로그를 모두 표시합니다</value>
+    <value>기존 로그와 새 로그 모두 표시</value>
     <comment>English: Show all retained and incoming logs</comment>
   </data>
   <data name="VisibleFilterRuleCheckBox.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>이 규칙과 일치하는 로그를 표시합니다</value>
+    <value>이 규칙과 일치하는 로그 표시</value>
     <comment>English: Include lines matching this rule</comment>
   </data>
   <data name="VisibleFilterHelpText.Text" xml:space="preserve">
-    <value>기존 로그와 새 로그에 함께 적용됩니다.</value>
+    <value>기존 로그와 새 로그에 적용</value>
     <comment>English: Applies to retained and incoming logs.</comment>
   </data>
   <data name="VisibleFilterCancelButton.Content" xml:space="preserve">
@@ -120,7 +120,7 @@
     <comment>English: Auto Scroll: follow newest log lines. Click the xterm log and press Enter to toggle. Enter in the TX box still sends.</comment>
   </data>
   <data name="StaticUi016.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>화면 로그와 검색 결과를 지웁니다. 이벤트 통계와 파일은 유지됩니다. HEX 모드에서는 RX BUSY/IDLE 측정을 다시 시작합니다.</value>
+    <value>화면 로그와 검색 결과 삭제 · 이벤트 통계와 파일 유지 · HEX 모드에서 RX BUSY/IDLE 측정 재시작</value>
     <comment>English: Clear logs and search results from the view. Event statistics and files are kept. In HEX mode, RX BUSY/IDLE measurement restarts.</comment>
   </data>
   <data name="StaticUi016.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
@@ -179,11 +179,11 @@
     <comment>English: Copy event context</comment>
   </data>
   <data name="StaticUi027.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>메모리에 보관된 로그의 검색 결과를 확인합니다. 결과를 두 번 클릭하거나 Enter를 누르면 해당 위치로 이동합니다.</value>
+    <value>메모리에 남은 로그를 검색합니다. 더블클릭하거나 Enter를 누르면 원문으로 이동합니다.</value>
     <comment>English: Review matches from the retained in-memory log. Double-click a result to jump to it.</comment>
   </data>
   <data name="StaticUi029.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>결과를 갱신하고 보던 로그를 유지합니다. 조건이 바뀌면 첫 결과부터 표시합니다.</value>
+    <value>현재 위치를 유지하며 새로고침합니다. 조건 변경 시 첫 결과부터 표시합니다.</value>
     <comment>English: Refresh search results</comment>
   </data>
   <data name="StaticUi030.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -195,7 +195,7 @@
     <comment>English: Show the next 1,000 matching lines (newer). On the newest page, refresh and stay at the latest results.</comment>
   </data>
   <data name="StaticUi032.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>단계별 지연 시간이 있는 명령 시퀀스를 만들고 실행합니다.</value>
+    <value>단계별 대기 시간을 지정해 시퀀스를 만들고 실행합니다.</value>
     <comment>English: Create and run ordered command sequences with per-step delays.</comment>
   </data>
   <data name="StaticUi034.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -293,7 +293,7 @@
     <comment>English: The rule is active only while the app is in the same Terminal/HEX mode. Terminal rules match decoded text; HEX rules match raw bytes.</comment>
   </data>
   <data name="StaticUi072.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Terminal에서 대/소문자를 구분합니다. HEX 규칙에서는 무시됩니다.</value>
+    <value>대소문자 구분은 Terminal에만 적용됩니다.</value>
     <comment>English: Case-sensitive Terminal matching. Ignored for HEX rules.</comment>
   </data>
   <data name="StaticUi074.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -348,7 +348,7 @@
   </data>
   <data name="StaticUi100.Content" xml:space="preserve"><value>폴더 열기</value></data>
   <data name="StaticUi100.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>설정한 저장 폴더를 엽니다(LOG 상태와 관계없이 사용 가능).</value>
+    <value>로그 저장 여부와 관계없이 저장 폴더를 엽니다.</value>
     <comment>English: Open the configured Save dir folder (available while LOG is OFF or ON)</comment>
   </data>
   <data name="StaticUi101.Content" xml:space="preserve"><value>경로 복사</value></data>
@@ -365,7 +365,7 @@
     <comment>English: Browse log folder</comment>
   </data>
   <data name="StaticUi110.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>폴더와 파일명은 다음 로그 저장부터 적용됩니다.</value>
+    <value>폴더·파일명은 다음 저장부터 적용</value>
     <comment>English: Stop logging to change the folder or file name. Changes apply when logging starts again.</comment>
   </data>
   <data name="StaticUi110.Text" xml:space="preserve">
@@ -381,7 +381,7 @@
     <comment>English: New file on start · No daily split</comment>
   </data>
   <data name="StaticUi116.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>저장을 시작할 때 새 파일을 만듭니다. 날짜가 바뀌어도 같은 파일에 기록합니다. 파일을 나누려면 크기를 지정하세요.</value>
+    <value>새 파일에 날짜 구분 없이 저장합니다. 분할하려면 파일 크기를 지정하세요.</value>
     <comment>English: Saving starts a new file. It stays open past midnight. Set a size limit to split the log into multiple files.</comment>
   </data>
   <data name="StaticUi124.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -393,7 +393,7 @@
     <comment>English: Changes apply live</comment>
   </data>
   <data name="StaticUi126.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>수동 DTR/RTS와 RTS 송신 자동 제어는 변경 즉시 연결된 장치에 적용됩니다.</value>
+    <value>수동 DTR/RTS와 RTS 송신 자동 제어는 연결된 장치에 즉시 적용</value>
     <comment>English: Manual DTR/RTS and RTS TX Toggle changes apply to the connected device immediately.</comment>
   </data>
   <data name="StaticUi142.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -431,7 +431,7 @@
     <comment>English: Maximum retained records and xterm scrollback. The log memory budget and 64 Mi character limit can trim history earlier. Search and Copy use retained history. Saved log files keep all lines.</comment>
   </data>
   <data name="StaticUi161.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>즉시 적용됩니다. 값을 줄이면 표시 버퍼의 오래된 줄이 제거되며 파일에서 다시 불러오지 않습니다.</value>
+    <value>즉시 적용 · 줄 수를 줄이면 오래된 화면 로그부터 지우며 파일에서 복원하지 않습니다.</value>
     <comment>English: Applies immediately. Lower values trim the retained visible buffer; old lines are not reloaded from files.</comment>
   </data>
   <data name="LogViewOptions.Text" xml:space="preserve"><value>로그 화면</value></data>
@@ -625,7 +625,7 @@
     <comment>English: The rule runs only in the selected app mode. Terminal matches decoded text; HEX matches raw bytes.</comment>
   </data>
   <data name="RuleCaseToolTip" xml:space="preserve">
-    <value>Terminal 모드에서 대소문자를 구분합니다. HEX에서는 무시됩니다.</value>
+    <value>대소문자 구분은 Terminal에만 적용됩니다.</value>
     <comment>English: Case-sensitive Terminal matching. Ignored when Mode is HEX.</comment>
   </data>
   <data name="RuleTrayNotificationToolTip" xml:space="preserve">
@@ -641,7 +641,7 @@
     <comment>English: Show a non-blocking in-app popup for 8 seconds. OFF by default.</comment>
   </data>
   <data name="RuleNotificationCooldownToolTip" xml:space="preserve">
-    <value>이 규칙의 알림 간격을 초 단위로 지정합니다(5~86,400). 기본값은 30초입니다.</value>
+    <value>알림 간격 5~86,400초 · 기본 30초</value>
     <comment>English: Seconds between notifications for this rule (5-86400). Default: 30 seconds.</comment>
   </data>
   <data name="RuleTriggerSequenceToolTip" xml:space="preserve">
@@ -908,13 +908,13 @@
   <data name="CommandSendButton.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>명령 전송</value></data>
   <data name="CommandSendButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>명령 전송</value></data>
   <data name="FollowLatestLogButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>최신 로그 따라가기</value></data>
-  <data name="FollowLatestLogOn" xml:space="preserve"><value>최신 로그 따라가기: 켜짐. 클릭하면 따라가기를 멈춥니다. 로그에서 Enter로도 전환할 수 있습니다.</value></data>
-  <data name="FollowLatestLogOff" xml:space="preserve"><value>최신 로그 따라가기: 꺼짐. 클릭하면 새 로그를 따라갑니다. 로그에서 Enter로도 전환할 수 있습니다.</value></data>
+  <data name="FollowLatestLogOn" xml:space="preserve"><value>최신 로그 따라가기 켜짐 · 클릭 또는 로그에서 Enter로 중지</value></data>
+  <data name="FollowLatestLogOff" xml:space="preserve"><value>최신 로그 따라가기 꺼짐 · 클릭 또는 로그에서 Enter로 시작</value></data>
   <data name="StaticUi012.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>수신·송신 모드</value></data>
   <data name="StartLogSaving" xml:space="preserve"><value>로그 저장 시작</value></data>
   <data name="StopLogSaving" xml:space="preserve"><value>로그 저장 중지</value></data>
-  <data name="StartLogSavingHelp" xml:space="preserve"><value>현재 파일에 저장하지 않습니다. 클릭하면 새 로그부터 파일에 저장합니다. 수신과 화면 표시는 별도로 계속됩니다.</value></data>
-  <data name="StopLogSavingHelp" xml:space="preserve"><value>현재 파일 저장 상태: {0}. 클릭하면 저장을 중지합니다. 기존 파일은 유지됩니다.</value></data>
+  <data name="StartLogSavingHelp" xml:space="preserve"><value>파일 저장 꺼짐 · 클릭하면 새 로그부터 저장합니다. 수신과 화면 표시는 계속됩니다.</value></data>
+  <data name="StopLogSavingHelp" xml:space="preserve"><value>파일 저장 {0} · 클릭하면 저장을 중지합니다. 기존 파일은 유지됩니다.</value></data>
   <data name="UpdateBadge" xml:space="preserve"><value>업데이트 {0}</value></data>
   <data name="UpdateCheckingButton" xml:space="preserve"><value>확인 중…</value></data>
   <data name="UpdateCheckButton" xml:space="preserve"><value>업데이트 확인</value></data>
@@ -928,7 +928,7 @@
   <data name="UpdateNotChecked" xml:space="preserve"><value>아직 확인하지 않음</value></data>
   <data name="UpdateLoadFailed" xml:space="preserve"><value>업데이트 설정 읽기 실패</value></data>
   <data name="UpdateSaveFailed" xml:space="preserve"><value>설정 저장 실패 · 이번 실행에만 적용</value></data>
-  <data name="UpdateOpenFailed" xml:space="preserve"><value>브라우저를 열지 못했습니다. 아래 GitHub 링크에서 릴리스를 확인하세요.</value></data>
+  <data name="UpdateOpenFailed" xml:space="preserve"><value>브라우저 열기 실패 · 아래 GitHub 링크에서 릴리스를 확인하세요.</value></data>
   <data name="UpdateDownloadHint.Text" xml:space="preserve"><value>변경 사항과 다운로드를 브라우저에서 확인합니다.</value></data>
   <data name="UpdateViewRelease.Content" xml:space="preserve"><value>업데이트 보기</value></data>
   <data name="UpdateMore.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>업데이트 옵션</value></data>
@@ -941,13 +941,13 @@
   <data name="PortAliasNoName" xml:space="preserve"><value>없음</value></data>
   <data name="PortAliasLoadFailed" xml:space="preserve"><value>포트 이름 불러오기 실패</value></data>
   <data name="PortAliasSaveFailed" xml:space="preserve"><value>이름 저장 실패 · 다시 시도하세요.</value></data>
-  <data name="PortAliasInvalidName" xml:space="preserve"><value>이름은 64자 이내로 입력하세요. 줄바꿈과 제어 문자는 사용할 수 없습니다.</value></data>
+  <data name="PortAliasInvalidName" xml:space="preserve"><value>이름은 64자 이내 · 줄바꿈과 제어 문자 사용 불가</value></data>
   <data name="PortAliasInput.PlaceholderText" xml:space="preserve"><value>예: 메인 보드</value></data>
   <data name="PortAliasInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>장치 이름</value></data>
-  <data name="PortAliasHint.Text" xml:space="preserve"><value>이 포트에 저장합니다. 이름을 지우려면 비워 두세요.</value></data>
+  <data name="PortAliasHint.Text" xml:space="preserve"><value>이 포트에 저장합니다. 비우면 이름이 삭제됩니다.</value></data>
   <data name="PortAliasApply.Content" xml:space="preserve"><value>적용</value></data>
   <data name="OpenCurrentLogLocationMenuItem.Text" xml:space="preserve"><value>로그 파일 위치 열기</value></data>
-  <data name="OpenCurrentLogLocationHint" xml:space="preserve"><value>우클릭하면 로그 파일이 있는 폴더를 열 수 있습니다.</value></data>
+  <data name="OpenCurrentLogLocationHint" xml:space="preserve"><value>우클릭으로 로그 폴더 열기</value></data>
   <data name="AutomationReady" xml:space="preserve"><value>AI/CLI 연결 대기</value></data>
   <data name="AutomationActive" xml:space="preserve"><value>AI/CLI 제어 · RX 수집 중</value></data>
   <data name="AutomationStatus.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>AI/CLI가 이 앱의 시리얼 연결을 사용합니다. RX 수집은 화면 일시정지·필터와 독립적으로 동작합니다.</value></data>
@@ -960,21 +960,21 @@
   <data name="SaveLogHistoryButton.Content" xml:space="preserve"><value>로그 내보내기...</value></data>
   <data name="SaveLogHistoryButton.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>버튼을 누른 순간 메모리에 남아 있는 로그를 저장합니다. 필터로 숨겨진 기록도 포함하며 저장창을 연 뒤 들어오는 로그는 제외합니다. 보관 한도 초과·화면 지우기·화면 일시정지로 남아 있지 않은 로그는 복구할 수 없습니다.</value></data>
   <data name="SaveLogHistoryMenuItem.Text" xml:space="preserve"><value>로그 내보내기...</value></data>
-  <data name="LogHistoryContextHint" xml:space="preserve"><value>우클릭하면 로그를 내보내거나 로그 파일이 있는 폴더를 열 수 있습니다.</value></data>
+  <data name="LogHistoryContextHint" xml:space="preserve"><value>우클릭으로 로그 내보내기 또는 폴더 열기</value></data>
   <data name="LogHistoryFileType" xml:space="preserve"><value>시리얼 로그</value></data>
   <data name="LogHistoryEmpty" xml:space="preserve"><value>내보낼 로그 없음</value></data>
-  <data name="LogDestinationReserved" xml:space="preserve"><value>{0} 탭에서 사용 중이거나 저장을 예약한 파일입니다. 다른 파일 이름을 지정하세요.</value></data>
+  <data name="LogDestinationReserved" xml:space="preserve"><value>{0} 탭에서 사용 중이거나 저장 예약된 파일입니다. 다른 이름을 지정하세요.</value></data>
   <data name="LogHistorySaving" xml:space="preserve"><value>로그 기록 {0:N0}개를 내보내는 중입니다...</value></data>
   <data name="LogHistorySaved" xml:space="preserve"><value>로그 기록 {0:N0}개 내보내기 완료: {1}</value></data>
   <data name="LogHistorySaveFailed" xml:space="preserve"><value>로그 내보내기 실패: {0}</value></data>
   <data name="LogHistoryProgressTitle.Text" xml:space="preserve"><value>로그 내보내는 중</value></data>
   <data name="LogHistoryCancelButton.Content" xml:space="preserve"><value>취소</value></data>
-  <data name="LogHistoryProgressHint.Text" xml:space="preserve"><value>저장 중에도 로그 수신과 화면 표시는 계속됩니다.</value></data>
+  <data name="LogHistoryProgressHint.Text" xml:space="preserve"><value>저장 중에도 로그 수신·표시 유지</value></data>
   <data name="LogHistoryPreparing" xml:space="preserve"><value>현재 로그를 준비하고 있습니다...</value></data>
   <data name="LogHistoryProgress" xml:space="preserve"><value>{0}% · {1:N0} / {2:N0}개 기록</value></data>
   <data name="LogHistoryFinalizing" xml:space="preserve"><value>99% · 로그 내보내기 마무리 중...</value></data>
   <data name="LogHistoryCanceling" xml:space="preserve"><value>로그 내보내기 취소 중…</value></data>
-  <data name="LogHistoryCanceled" xml:space="preserve"><value>로그 내보내기를 취소했습니다.</value></data>
+  <data name="LogHistoryCanceled" xml:space="preserve"><value>로그 내보내기 취소됨</value></data>
   <data name="SaveLogHistoryToolbarLabel.Text" xml:space="preserve"><value>로그 내보내기...</value></data>
   <data name="SaveLogHistoryToolbarButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>로그 내보내기</value></data>
   <data name="SaveLogHistoryToolbarButton.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>버튼을 누른 순간 남아 있는 로그를 별도 파일로 저장합니다. 필터로 숨겨진 기록도 포함하며 저장창을 연 뒤 들어오는 로그는 제외합니다. 실시간 파일 저장 중에도 사용할 수 있습니다.</value></data>
@@ -1008,7 +1008,7 @@
   <data name="NativeLogNavigationErrorPercent" xml:space="preserve"><value>0%부터 100% 사이의 비율을 입력하세요.</value></data>
   <data name="NativeLogNavigationErrorDate" xml:space="preserve"><value>올바른 현지 날짜와 시각을 입력하세요.</value></data>
   <data name="NativeLogNavigationErrorAmbiguous" xml:space="preserve"><value>여러 날짜의 로그가 있습니다. 시각 앞에 YYYY-MM-DD 날짜도 입력하세요.</value></data>
-  <data name="NativeLogNavigationErrorRange" xml:space="preserve"><value>보관된 로그의 범위를 벗어났습니다.</value></data>
+  <data name="NativeLogNavigationErrorRange" xml:space="preserve"><value>보관 로그 범위 밖입니다.</value></data>
   <data name="NativeLogNavigationErrorTime" xml:space="preserve"><value>해당 위치에 시각 정보 없음</value></data>
   <data name="NativeLogNavigationErrorExpired" xml:space="preserve"><value>보관 한도 초과 · 다른 위치를 선택하세요.</value></data>
   <data name="NativeLogNavigationErrorHistory" xml:space="preserve"><value>이전 위치 없음</value></data>
@@ -1069,12 +1069,12 @@
   <data name="QuickCommandShortcutLabel" xml:space="preserve"><value>단축키 (선택)</value></data>
   <data name="ShortcutCaptureIdle" xml:space="preserve"><value>단축키 지정</value></data>
   <data name="ShortcutCaptureListening" xml:space="preserve"><value>키를 누르세요 (Esc로 취소)</value></data>
-  <data name="ShortcutCaptureHint" xml:space="preserve"><value>F1처럼 사용하지 않는 키를 지정하세요. Esc로 취소합니다.</value></data>
+  <data name="ShortcutCaptureHint" xml:space="preserve"><value>미사용 키 지정(예: F1) · Esc로 취소</value></data>
   <data name="ShortcutCaptureUnsupported" xml:space="preserve"><value>사용하지 않는 단일 키, Ctrl+숫자 또는 Alt+문자·숫자를 누르세요. Esc로 취소합니다.</value></data>
   <data name="ShortcutCaptureClear" xml:space="preserve"><value>해제</value></data>
   <data name="ShortcutCaptureClearName" xml:space="preserve"><value>단축키 해제</value></data>
-  <data name="ShortcutCaptureReserved" xml:space="preserve"><value>{0} 키는 {1}에서 사용 중입니다. 다른 키를 선택하세요.</value></data>
-  <data name="ShortcutCaptureDuplicate" xml:space="preserve"><value>{0} 키는 빠른 명령 '{1}'에서 사용 중입니다. 다른 키를 선택하세요.</value></data>
+  <data name="ShortcutCaptureReserved" xml:space="preserve"><value>{0} 키는 {1}에서 사용 중 · 다른 키를 선택하세요.</value></data>
+  <data name="ShortcutCaptureDuplicate" xml:space="preserve"><value>{0} 키는 빠른 명령 ‘{1}’에서 사용 중 · 다른 키를 선택하세요.</value></data>
   <data name="ShortcutActionCancel" xml:space="preserve"><value>취소</value></data>
   <data name="ShortcutActionConfirm" xml:space="preserve"><value>TX 전송·검색·자동 스크롤·확인</value></data>
   <data name="ShortcutActionFocus" xml:space="preserve"><value>포커스 이동·컨트롤 조작</value></data>
@@ -1104,7 +1104,7 @@
   <data name="TerminalDirectInputLocalEchoMenuItem.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>입력 글자를 즉시 표시합니다. Backspace·방향키도 장치로 전송되므로 장치의 편집 지원이 필요합니다. 장치가 에코하면 끄세요.</value></data>
   <data name="SerialLinesInputs.Text" xml:space="preserve"><value>입력 제어선</value></data>
   <data name="SerialLinesRtsToggle.Content" xml:space="preserve"><value>RTS 송신 자동 제어</value></data>
-  <data name="SerialLinesDisconnected" xml:space="preserve"><value>연결 해제 상태 · 출력 설정은 다음 연결에 적용됩니다.</value></data>
+  <data name="SerialLinesDisconnected" xml:space="preserve"><value>연결 해제 · 출력 설정은 다음 연결부터 적용</value></data>
   <data name="SerialLinesApplying" xml:space="preserve"><value>제어선 변경을 적용하는 중…</value></data>
   <data name="SerialLinesMock" xml:space="preserve"><value>MOCK: 출력 모드는 모의 동작이며 실제 입력 신호는 조회할 수 없습니다.</value></data>
   <data name="SerialLinesLive" xml:space="preserve"><value>드라이버 실시간 상태 · AUTO/TX 출력은 드라이버가 제어합니다.</value></data>
@@ -1139,11 +1139,11 @@
   <data name="RangeAcknowledge.Content" xml:space="preserve"><value>표시된 알림 확인</value></data>
   <data name="DeviceTiming.Text" xml:space="preserve"><value>장치별 통신 · 현재 연결의 요청 기준 · 정상 응답 시간은 최근 256건 이내</value></data>
   <data name="HistoryAddress" xml:space="preserve"><value>ID {0} · FC{1:00} · 주소 {2} · {3} {4}</value></data>
-  <data name="HistoryConnectionChanged" xml:space="preserve"><value>연결이 바뀌었습니다. 이 창을 닫고 현재 연결에서 이력·통계를 다시 여세요.</value></data>
+  <data name="HistoryConnectionChanged" xml:space="preserve"><value>연결 변경됨 · 창을 닫고 현재 연결에서 이력·통계를 다시 여세요.</value></data>
   <data name="HistorySelect" xml:space="preserve"><value>표에서 값이 완전한 행을 선택하면 이력을 볼 수 있습니다.</value></data>
   <data name="HistoryPeriod" xml:space="preserve"><value>{0:HH:mm:ss.fff} → {1:HH:mm:ss.fff} · 정상 읽기 {2}회 순서</value></data>
   <data name="RangeInvalid" xml:space="preserve"><value>최솟값이 최댓값 이하인 유한한 수를 입력하세요.</value></data>
-  <data name="RangeFull" xml:space="preserve"><value>연결당 최대 128개까지 설정할 수 있습니다.</value></data>
+  <data name="RangeFull" xml:space="preserve"><value>연결당 최대 128개</value></data>
   <data name="RangeOff" xml:space="preserve"><value>허용 범위를 해제했습니다.</value></data>
   <data name="RangeOn" xml:space="preserve"><value>다음 읽기부터 적용됩니다.</value></data>
   <data name="ProtocolTitle" xml:space="preserve"><value>Protocol</value></data>
@@ -1207,11 +1207,11 @@
   <data name="ProtocolFollowHelp" xml:space="preserve"><value>새 패킷이 들어오면 목록을 맨 아래로 스크롤합니다. 패킷을 선택하거나 위로 스크롤하거나 스크롤바를 조작하면 해제됩니다.</value></data>
   <data name="ProtocolPauseDisplay" xml:space="preserve"><value>화면 일시정지</value></data>
   <data name="ProtocolResumeDisplayFormat" xml:space="preserve"><value>화면 재개 (+{0:N0})</value></data>
-  <data name="ProtocolPauseHelp" xml:space="preserve"><value>화면 갱신만 멈춥니다. 수신·분석·통계 집계는 계속되며, 새 패킷은 메모리 버퍼에 임시 보관됩니다.</value></data>
-  <data name="ProtocolResumeHelp" xml:space="preserve"><value>버퍼에 남아 있는 최신 패킷 목록을 표시합니다. 일시정지 후 새로 분석한 항목은 {0:N0}건입니다.</value></data>
+  <data name="ProtocolPauseHelp" xml:space="preserve"><value>화면 갱신만 멈춥니다. 수신·분석·통계 집계는 계속되며 새 패킷은 버퍼에 임시 보관됩니다.</value></data>
+  <data name="ProtocolResumeHelp" xml:space="preserve"><value>버퍼의 최신 패킷 표시 · 일시정지 후 분석 {0:N0}건</value></data>
   <data name="ProtocolStatisticsHelp" xml:space="preserve"><value>누적 통계는 필터·화면 일시정지와 관계없이 전체 분석 결과를 집계합니다.</value></data>
   <data name="ProtocolDisplayPaused" xml:space="preserve"><value>화면 일시정지 중</value></data>
-  <data name="ProtocolPausedEmptyHelp" xml:space="preserve"><value>새 패킷은 버퍼에 임시 보관됩니다. 화면 재개를 누르면 확인할 수 있습니다.</value></data>
+  <data name="ProtocolPausedEmptyHelp" xml:space="preserve"><value>새 패킷은 버퍼에 임시 보관됩니다. ‘화면 재개’로 확인하세요.</value></data>
   <data name="ProtocolPausedActivityFormat" xml:space="preserve"><value>{0} · 화면 일시정지</value></data>
   <data name="ProtocolShownFormat" xml:space="preserve"><value>표시 {0:N0} / 버퍼 {1:N0}</value></data>
   <data name="ProtocolSelectionFiltered" xml:space="preserve"><value>선택한 패킷이 현재 필터에서 제외되었습니다.</value></data>
@@ -1221,12 +1221,12 @@
   <data name="ProtocolFilterUnit" xml:space="preserve"><value>장치 ID</value></data>
   <data name="ProtocolFilterUnitHint" xml:space="preserve"><value>전체 또는 0–255 (10진수)</value></data>
   <data name="ProtocolFilterFunctionHint" xml:space="preserve"><value>전체 또는 03 / 0x03</value></data>
-  <data name="ProtocolFilterFunctionHelp" xml:space="preserve"><value>03을 입력하면 예외 응답 83도 포함합니다. 83을 입력하면 해당 예외 기능만 표시합니다.</value></data>
+  <data name="ProtocolFilterFunctionHelp" xml:space="preserve"><value>03 입력 시 예외 응답 83도 포함합니다. 83 입력 시 해당 예외만 표시합니다.</value></data>
   <data name="ProtocolFilterDirection" xml:space="preserve"><value>송수신</value></data>
   <data name="ProtocolFilterApply" xml:space="preserve"><value>적용</value></data>
   <data name="ProtocolFilterReset" xml:space="preserve"><value>필터 초기화</value></data>
-  <data name="ProtocolFilterPausedHelp" xml:space="preserve"><value>일시정지한 목록에 필터를 적용합니다. 새 패킷은 화면 재개를 누르면 표시됩니다.</value></data>
-  <data name="ProtocolFilterScopeHelp" xml:space="preserve"><value>필터는 이 목록에만 적용됩니다. 누적 통계는 전체 분석 결과를 집계합니다.</value></data>
+  <data name="ProtocolFilterPausedHelp" xml:space="preserve"><value>일시정지한 목록만 필터링합니다. 새 패킷은 화면 재개 후 표시됩니다.</value></data>
+  <data name="ProtocolFilterScopeHelp" xml:space="preserve"><value>필터는 목록에만 적용됩니다. 통계는 전체 분석 결과를 집계합니다.</value></data>
   <data name="ProtocolFilterAllDirections" xml:space="preserve"><value>전체</value></data>
   <data name="ProtocolFilterAllStates" xml:space="preserve"><value>전체 상태</value></data>
   <data name="ProtocolFilterProblems" xml:space="preserve"><value>CRC 오류·예외 응답</value></data>
@@ -1235,7 +1235,7 @@
   <data name="ProtocolFilterUnitError" xml:space="preserve"><value>장치 ID는 0–255의 10진수로 입력하거나 비워 주세요.</value></data>
   <data name="ProtocolFilterFunctionError" xml:space="preserve"><value>기능 코드는 00–FF의 HEX로 입력하거나 비워 주세요.</value></data>
   <data name="ProtocolNoMatches" xml:space="preserve"><value>일치하는 패킷 없음</value></data>
-  <data name="ProtocolNoMatchesHelp" xml:space="preserve"><value>필터 조건을 바꾸거나 초기화해 주세요. 수신·분석은 계속됩니다.</value></data>
+  <data name="ProtocolNoMatchesHelp" xml:space="preserve"><value>필터를 변경하거나 초기화하세요. 수신·분석은 계속됩니다.</value></data>
   <data name="FormLogCapture.Text" xml:space="preserve">
     <value>로그 저장 및 내보내기</value>
   </data>
@@ -1248,7 +1248,7 @@
   <data name="FormSerialBehavior.Text" xml:space="preserve">
     <value>수신 및 연결</value>
   </data>
-  <data name="FormSerialBehavior.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>RX 줄 끝과 인코딩은 다음 연결부터 적용됩니다. TX 줄 끝은 명령 입력칸 옆에서 바꾸세요.</value></data>
+  <data name="FormSerialBehavior.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>RX 줄 끝·인코딩은 다음 연결부터 적용됩니다. TX 줄 끝은 명령 입력칸 옆에서 바꾸세요.</value></data>
   <data name="FormBridgeTitle.Text" xml:space="preserve">
     <value>시리얼 브리지</value>
   </data>
@@ -1266,7 +1266,7 @@
   <data name="SerialLinesDtrToolTip" xml:space="preserve"><value>DTR 출력입니다. ON/OFF는 수동 모드, AUTO는 하드웨어 흐름 제어입니다. 현재 연결에 적용되며 배선에 따라 보드가 리셋될 수 있습니다.</value></data>
   <data name="SerialLinesRtsToolTip" xml:space="preserve"><value>RTS 출력입니다. ON/OFF는 수동, AUTO는 하드웨어 흐름 제어, TX는 송신 자동 제어입니다. 수동 변경은 ON/OFF 모드에서 가능합니다. 표시는 드라이버 모드이며 전압 실측값이 아닙니다.</value></data>
   <data name="SerialLinesToggleToolTip" xml:space="preserve"><value>드라이버가 송신에 맞춰 RTS를 제어합니다. 끄면 이전 수동 RTS 설정으로 돌아갑니다. RS-485 사용 가능 여부는 어댑터 지원과 배선에 따라 달라지며, 극성·전환 지연 조절은 제공하지 않습니다.</value></data>
-  <data name="TerminalDirectInputSequenceLocked" xml:space="preserve"><value>콘솔 입력 · 시퀀스 실행 중에는 키 입력을 잠급니다.</value></data>
+  <data name="TerminalDirectInputSequenceLocked" xml:space="preserve"><value>시퀀스 실행 중 콘솔 입력 잠금</value></data>
   <data name="BackgroundAnchorLabel.Text" xml:space="preserve"><value>기준 위치</value></data>
   <data name="BackgroundAnchorHelp.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>이미지 비율을 유지하며 창을 채웁니다. 좌우가 잘리면 ←·→, 위아래가 잘리면 ↑·↓로 우선 보여줄 쪽을 선택합니다. 기준 위치는 프리셋별로 저장합니다.</value></data>
   <data name="BackgroundAnchorTop.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>위 기준</value></data>
@@ -1286,16 +1286,16 @@
   <data name="ModbusValuesScale" xml:space="preserve"><value>배율</value></data>
   <data name="ModbusValuesSwapBytes" xml:space="preserve"><value>바이트 교환</value></data>
   <data name="ModbusValuesSwapWords" xml:space="preserve"><value>워드 교환</value></data>
-  <data name="ModbusValuesSwapBytesHelp" xml:space="preserve"><value>각 레지스터 안의 바이트를 교환합니다: AB CD → BA DC.</value></data>
-  <data name="ModbusValuesSwapWordsHelp" xml:space="preserve"><value>32비트 값을 구성하는 두 레지스터를 교환합니다: AB CD → CD AB.</value></data>
+  <data name="ModbusValuesSwapBytesHelp" xml:space="preserve"><value>레지스터 내 바이트 교환 · AB CD → BA DC</value></data>
+  <data name="ModbusValuesSwapWordsHelp" xml:space="preserve"><value>32비트 값의 두 레지스터 교환 · AB CD → CD AB</value></data>
   <data name="ModbusValuesHelp" xml:space="preserve"><value>+0은 이 응답의 첫 레지스터이며 장치 주소가 아닙니다. 표시값 = 해석값 × 배율입니다.</value></data>
-  <data name="ModbusValuesUnsupported" xml:space="preserve"><value>이 기능은 레지스터 값 해석을 지원하지 않습니다.</value></data>
-  <data name="ModbusValuesRequest" xml:space="preserve"><value>요청 패킷입니다. 값을 보려면 대응하는 레지스터 읽기 응답을 선택하세요.</value></data>
+  <data name="ModbusValuesUnsupported" xml:space="preserve"><value>레지스터 값 해석 미지원</value></data>
+  <data name="ModbusValuesRequest" xml:space="preserve"><value>요청 패킷입니다. 값을 보려면 해당 레지스터 읽기 응답을 선택하세요.</value></data>
   <data name="ModbusValuesCrcError" xml:space="preserve"><value>CRC 오류 · 값 해석 불가</value></data>
   <data name="ModbusValuesIncomplete" xml:space="preserve"><value>불완전 프레임 · 레지스터 데이터 확인 불가</value></data>
-  <data name="ModbusValuesException" xml:space="preserve"><value>예외 응답입니다. 정상 레지스터 값 데이터가 없습니다.</value></data>
-  <data name="ModbusValuesInvalidResponse" xml:space="preserve"><value>레지스터 읽기 응답의 주소·길이·데이터 형식이 유효하지 않습니다.</value></data>
-  <data name="ModbusValuesOffsetError" xml:space="preserve"><value>시작 위치는 0부터 {0}까지의 레지스터 위치로 입력하세요.</value></data>
+  <data name="ModbusValuesException" xml:space="preserve"><value>예외 응답 · 정상 레지스터 값 없음</value></data>
+  <data name="ModbusValuesInvalidResponse" xml:space="preserve"><value>레지스터 응답의 주소·길이·데이터 형식을 확인하세요.</value></data>
+  <data name="ModbusValuesOffsetError" xml:space="preserve"><value>시작 위치는 0~{0} 범위로 입력하세요.</value></data>
   <data name="ModbusValuesScaleError" xml:space="preserve"><value>1, 0.1, -1처럼 유한한 배율을 입력하세요.</value></data>
   <data name="ModbusValuesOverflow" xml:space="preserve"><value>배율 적용 범위 초과</value></data>
   <data name="ModbusValuesRawFormat" xml:space="preserve"><value> (원래 값 {0})</value></data>
@@ -1315,12 +1315,12 @@
   <data name="ModbusBuilderSingleHelp" xml:space="preserve"><value>레지스터 값 하나를 입력합니다: 0–65535 또는 0x0000–0xFFFF.</value></data>
   <data name="ModbusBuilderRegistersHelp" xml:space="preserve"><value>레지스터 값을 공백·쉼표로 구분해 1–123개 입력합니다. 수량과 바이트 수는 자동 계산합니다.</value></data>
   <data name="ModbusBuilderQuantityHelp" xml:space="preserve"><value>입력 가능한 수량: 1–{0}.</value></data>
-  <data name="ModbusBuilderReadBroadcastError" xml:space="preserve"><value>읽기는 장치 ID 1–247을 사용해야 합니다.</value></data>
-  <data name="ModbusBuilderAddressRangeError" xml:space="preserve"><value>마지막 주소가 65535를 넘을 수 없습니다.</value></data>
+  <data name="ModbusBuilderReadBroadcastError" xml:space="preserve"><value>읽기용 장치 ID는 1~247입니다.</value></data>
+  <data name="ModbusBuilderAddressRangeError" xml:space="preserve"><value>마지막 주소 한도는 65535입니다.</value></data>
   <data name="ModbusBuilderSummary" xml:space="preserve"><value>{0}바이트 · 수량 {1} · CRC (하위 바이트부터) {2:X2} {3:X2}</value></data>
   <data name="ModbusBuilderNumberError" xml:space="preserve"><value>{0}: {1}–{2} 범위로 입력하세요 (10진수 또는 0x HEX).</value></data>
   <data name="ModbusBuilderCopied" xml:space="preserve"><value>HEX를 복사했습니다.</value></data>
-  <data name="ModbusBuilderCopyFailed" xml:space="preserve"><value>HEX를 복사하지 못했습니다. 미리보기의 텍스트를 선택해 복사하세요.</value></data>
+  <data name="ModbusBuilderCopyFailed" xml:space="preserve"><value>HEX 복사 실패 · 미리보기에서 텍스트를 선택해 복사하세요.</value></data>
   <data name="ModbusBuilderOpenFailed" xml:space="preserve"><value>패킷 생성 창을 열지 못했습니다. Health 진단을 확인하세요.</value></data>
   <data name="ModbusBuilderCustom" xml:space="preserve"><value>Custom · 기능 코드 + 원시 데이터</value></data>
   <data name="ModbusBuilderReadAddress" xml:space="preserve"><value>읽기 시작 주소 (0부터)</value></data>
@@ -1329,14 +1329,14 @@
   <data name="ModbusBuilderUnicastHelp" xml:space="preserve"><value>이 요청은 장치 ID 1–247을 사용합니다. 실제 기능 지원 여부는 장치마다 다릅니다.</value></data>
   <data name="ModbusBuilderRegisterValuesHelp" xml:space="preserve"><value>쓸 레지스터 값 1–{0}개를 공백·쉼표로 구분합니다. 쓰기 수량과 바이트 수는 자동 계산합니다.</value></data>
   <data name="ModbusBuilderPacketSummary" xml:space="preserve"><value>{0}바이트 · CRC (하위 바이트부터) {1:X2} {2:X2}</value></data>
-  <data name="ModbusBuilderReadHelp" xml:space="preserve"><value>수량을 2 이상으로 설정하면 연속된 여러 코일·입력·레지스터를 한 번에 읽습니다.</value></data>
-  <data name="ModbusBuilderReadWriteHelp" xml:space="preserve"><value>한 요청에서 쓰기를 먼저 수행한 뒤 읽습니다. 읽기와 쓰기의 시작 주소·수량을 각각 지정합니다.</value></data>
+  <data name="ModbusBuilderReadHelp" xml:space="preserve"><value>수량 2 이상이면 연속된 주소를 한 번에 읽습니다.</value></data>
+  <data name="ModbusBuilderReadWriteHelp" xml:space="preserve"><value>한 요청에서 먼저 쓰고 읽습니다. 시작 주소와 수량은 각각 지정하세요.</value></data>
   <data name="ModbusBuilderFileHelp" xml:space="preserve"><value>한 줄에 한 묶음을 입력합니다. 서로 다른 파일·레코드를 한 요청에 묶고, 요청과 예상 응답의 크기를 검사합니다.</value></data>
   <data name="ModbusBuilderDiagnosticHelp" xml:space="preserve"><value>진단 지원은 장치마다 다릅니다. 재시작·카운터 초기화·Listen Only 옵션은 전송 시 장치 상태를 변경합니다.</value></data>
   <data name="ModbusBuilderMaskHelp" xml:space="preserve"><value>결과 = (현재 값 &amp; AND mask) | (OR mask &amp; ~AND mask)</value></data>
   <data name="ModbusBuilderFifoHelp" xml:space="preserve"><value>포인터 주소의 큐를 읽습니다. 큐 길이는 장치가 응답하므로 수량 필드는 전송하지 않습니다.</value></data>
   <data name="ModbusBuilderDeviceHelp" xml:space="preserve"><value>스트림 조회는 객체 0부터 시작합니다. 다음 페이지는 장치 응답의 Next Object ID를 입력합니다.</value></data>
-  <data name="ModbusBuilderNoDataHelp" xml:space="preserve"><value>이 요청은 장치 ID와 기능 코드만 필요합니다. 주소·데이터 필드는 없습니다.</value></data>
+  <data name="ModbusBuilderNoDataHelp" xml:space="preserve"><value>장치 ID와 기능 코드만 필요합니다. 주소·데이터 필드는 없습니다.</value></data>
   <data name="ModbusBuilderCustomHelp" xml:space="preserve"><value>기능 코드는 별도로 입력하고 데이터는 HEX 바이트로 작성합니다. 데이터에 ID·기능 코드·CRC를 포함하지 마세요. CRC는 자동 계산하며 제조사별 데이터 의미는 검증하지 않습니다. ID는 1–247입니다.</value></data>
   <data name="ModbusBuilderWriteAddress" xml:space="preserve"><value>쓰기 시작 주소 (0부터)</value></data>
   <data name="ModbusBuilderDiagnostic" xml:space="preserve"><value>진단 하위 기능 (HEX)</value></data>
@@ -1344,7 +1344,7 @@
   <data name="ModbusBuilderDiagnosticEchoHelp" xml:space="preserve"><value>반환받을 16비트 값 1–125개를 공백·쉼표로 구분합니다.</value></data>
   <data name="ModbusBuilderDiagnosticRestartHelp" xml:space="preserve"><value>0x0000은 재시작 시 이벤트 로그를 유지하고, 0xFF00은 이벤트 로그도 지웁니다.</value></data>
   <data name="ModbusBuilderDiagnosticDelimiterHelp" xml:space="preserve"><value>문자 뒤에 00이 오도록 16비트 값 하나를 입력합니다. 예: LF는 0x0A00.</value></data>
-  <data name="ModbusBuilderDiagnosticZeroHelp" xml:space="preserve"><value>이 하위 기능의 데이터는 0x0000 한 개여야 합니다.</value></data>
+  <data name="ModbusBuilderDiagnosticZeroHelp" xml:space="preserve"><value>이 하위 기능에는 0x0000 하나만 입력하세요.</value></data>
   <data name="ModbusBuilderFileRecords" xml:space="preserve"><value>파일 레코드 묶음</value></data>
   <data name="ModbusBuilderFileReadHelp" xml:space="preserve"><value>각 줄: 파일, 레코드, 수량. 예: 1, 0, 2. 파일은 1–65535, 레코드는 0–9999입니다.</value></data>
   <data name="ModbusBuilderFileWriteHelp" xml:space="preserve"><value>각 줄: 파일, 레코드: 값 목록. 예: 1, 0: 10 0x1234. 값은 16비트 레지스터 단위입니다.</value></data>
@@ -1413,10 +1413,10 @@
 <data name="ModbusMonitorInvalidNumbers" xml:space="preserve"><value>0 이상의 정수를 입력하세요. ID·주소·수량은 0x HEX도 가능합니다.</value></data>
 <data name="ModbusMonitorInvalidScale" xml:space="preserve"><value>유한한 표시 배율을 입력하세요. 예: 1 또는 0.1.</value></data>
 <data name="ModbusMonitorInvalidSettings" xml:space="preserve"><value>ID 1–247, 주소 0–65535, 수량 1–125레지스터 / 1–2000비트, 마지막 주소 범위, 주기 100–60000ms, 응답 제한 100–10000ms, 유한한 배율을 확인하세요.</value></data>
-<data name="ModbusMonitorStopBeforeSettings" xml:space="preserve"><value>설정을 불러오기 전에 Modbus를 정지하세요.</value></data>
+<data name="ModbusMonitorStopBeforeSettings" xml:space="preserve"><value>Modbus 중지 후 설정을 불러오세요.</value></data>
 <data name="ModbusMonitorReady" xml:space="preserve"><value>읽기 전</value></data>
 <data name="ModbusMonitorBusy" xml:space="preserve"><value>장치를 연결하고 시퀀스·자동화·브리지를 정지한 뒤 Modbus를 시작하세요.</value></data>
-<data name="ModbusMonitorSaved" xml:space="preserve"><value>앱 프로필에 설정을 저장했습니다</value></data>
+<data name="ModbusMonitorSaved" xml:space="preserve"><value>프로필 저장 완료</value></data>
 <data name="ModbusMonitorWriteUnavailable" xml:space="preserve"><value>FC01·FC03에서 다른 작업이 포트를 쓰지 않거나 이 화면에서 자동 읽기 중일 때 쓸 수 있습니다.</value></data>
 <data name="ModbusMonitorInvalidWriteAddress" xml:space="preserve"><value>쓰기 주소는 0 이상의 정수로 입력하세요.</value></data>
 <data name="ModbusMonitorInvalidWriteValues" xml:space="preserve"><value>원시 값을 공백이나 쉼표로 구분해 입력하세요. 값 범위와 수량을 확인하세요.</value></data>
@@ -1444,7 +1444,7 @@
 <data name="ModbusMonitorReadComplete" xml:space="preserve"><value>읽기 완료</value></data>
 <data name="ModbusMonitorLastAge" xml:space="preserve"><value>마지막 응답 {0:N0}초 전</value></data>
 <data name="ModbusMonitorNeedConnection" xml:space="preserve"><value>상단에서 COM 포트를 연결하세요</value></data>
-<data name="ModbusMonitorNeedEightBits" xml:space="preserve"><value>Modbus RTU에는 데이터 8비트가 필요합니다. 탭 설정 → 통신 형식에서 데이터 비트를 8로 바꾸세요.</value></data>
+<data name="ModbusMonitorNeedEightBits" xml:space="preserve"><value>Modbus RTU는 데이터 8비트가 필요합니다. 탭 설정 → 통신 형식에서 8비트로 변경하세요.</value></data>
 <data name="ModbusMonitorDisableDirectInput" xml:space="preserve"><value>Modbus RTU를 시작하기 전에 로그 보기로 전환하세요.</value></data>
 <data name="ModbusMonitorOtherOwner" xml:space="preserve"><value>이 연결을 사용하는 시퀀스·자동화·브리지를 정지한 뒤 Modbus를 시작하세요.</value></data>
 <data name="ModbusMonitorWait" xml:space="preserve"><value>진행 중인 연결·드라이버·설정 작업이 끝날 때까지 기다리세요.</value></data>
@@ -1482,12 +1482,12 @@
 <data name="ModbusItemSaveBeforeSelection" xml:space="preserve"><value>현재 항목을 추가/수정하거나, 새 항목을 눌러 편집 내용을 비우세요.</value></data>
 <data name="ModbusItemInvalidEntry" xml:space="preserve"><value>저장된 항목 정의가 올바르지 않습니다. 해당 항목을 삭제하거나 목록을 비운 뒤 다시 정의하세요.</value></data>
 <data name="ModbusItemInvalidEntryShort" xml:space="preserve"><value>저장된 항목 오류</value></data>
-<data name="ModbusItemOverlap" xml:space="preserve"><value>다른 항목과 주소가 겹칩니다. 해당 항목을 먼저 삭제하거나 수정하세요.</value></data>
+<data name="ModbusItemOverlap" xml:space="preserve"><value>주소 중복 · 겹치는 항목을 먼저 삭제하거나 수정하세요.</value></data>
 <data name="ModbusItemTooMany" xml:space="preserve"><value>항목 수는 읽기 영역의 크기를 초과할 수 없습니다.</value></data>
 <data name="ModbusItemInvalidAddress" xml:space="preserve"><value>0–65535 범위의 주소 또는 0x HEX를 끝까지 입력하세요.</value></data>
 <data name="ModbusItemInvalidScale" xml:space="preserve"><value>1 또는 0.1처럼 유한한 배율을 입력하세요.</value></data>
 <data name="ModbusItemInvalidValueNames" xml:space="preserve"><value>한 줄에 정수 = 이름 형식으로 최대 128개를 입력하세요.</value></data>
-<data name="ModbusMonitorItemTargetChanged" xml:space="preserve"><value>편집 중 Modbus 설정이 변경되었습니다. 현재 대상의 항목 정의를 다시 여세요.</value></data>
+<data name="ModbusMonitorItemTargetChanged" xml:space="preserve"><value>Modbus 설정 변경됨 · 현재 대상의 항목 정의를 다시 여세요.</value></data>
 <data name="ModbusPollingEditor" xml:space="preserve"><value>읽기 그룹…</value></data>
 <data name="ModbusPollingTitle" xml:space="preserve"><value>읽기 그룹</value></data>
 <data name="ModbusPollingSelector" xml:space="preserve"><value>표에 표시할 읽기 그룹</value></data>
@@ -1570,7 +1570,7 @@
 <data name="ModbusCommandSaveBeforeCommandSelection" xml:space="preserve"><value>현재 명령의 입력을 고친 뒤 다른 명령을 선택하거나 새로 만드세요. 편집 내용은 보존됩니다.</value></data>
 <data name="ModbusCommandSaveBeforeStepSelection" xml:space="preserve"><value>현재 단계의 입력을 고친 뒤 다른 단계를 선택하거나 새로 만드세요. 편집 내용은 보존됩니다.</value></data>
 <data name="ModbusCommandInvalidCommand" xml:space="preserve"><value>저장된 명령이 올바르지 않습니다. 정의를 수정하거나 해당 명령을 삭제하세요.</value></data>
-<data name="ModbusCommandInvalidStep" xml:space="preserve"><value>저장된 단계가 올바르지 않습니다. 내용을 수정하거나 해당 단계를 삭제하세요.</value></data>
+<data name="ModbusCommandInvalidStep" xml:space="preserve"><value>저장된 단계 오류 · 해당 단계를 수정하거나 삭제하세요.</value></data>
 <data name="ModbusCommandInvalidWriteFields" xml:space="preserve"><value>장치 ID·쓰기 영역·주소·자료형·제한 시간·결과 확인 방식을 끝까지 입력하세요. 주소는 0x HEX도 사용할 수 있습니다.</value></data>
 <data name="ModbusCommandInvalidScale" xml:space="preserve"><value>1 또는 0.1처럼 0이 아닌 유한한 배율을 입력하세요.</value></data>
 <data name="ModbusCommandInvalidStatusFields" xml:space="preserve"><value>상태 주소·마스크·기대 원시 값·확인 시간을 끝까지 입력하세요.</value></data>
@@ -1594,7 +1594,7 @@
 <data name="ModbusCommandCheckReadBack" xml:space="preserve"><value>쓴 값 재조회</value></data>
 <data name="ModbusCommandCheckAck" xml:space="preserve"><value>응답만 확인 · 장치 동작 완료는 확인하지 않음</value></data>
 <data name="ModbusCommandCheckStatus" xml:space="preserve"><value>상태</value></data>
-<data name="ModbusCommandChanged" xml:space="preserve"><value>편집 중 명령 설정이 변경되었습니다. 편집기를 다시 여세요.</value></data>
+<data name="ModbusCommandChanged" xml:space="preserve"><value>명령 설정 변경됨 · 편집기를 다시 여세요.</value></data>
 <data name="ModbusCommandUnavailable" xml:space="preserve"><value>실행할 명령을 선택하고 사용 가능한 장치를 연결하세요.</value></data>
 <data name="ModbusCommandReadOnlyOverlap" xml:space="preserve"><value>명령이 읽기 전용으로 정의한 감시 항목과 겹칩니다.</value></data>
 <data name="ModbusCommandPartialOverlap" xml:space="preserve"><value>여러 레지스터로 구성된 감시 항목 전체를 함께 써야 합니다.</value></data>
@@ -1641,12 +1641,12 @@
 <data name="ModbusCommandShortNotVerified" xml:space="preserve"><value>조건 미충족</value></data>
 <data name="ModbusCommandShortCanceled" xml:space="preserve"><value>정지됨</value></data>
 <data name="ModbusCommandShortFailed" xml:space="preserve"><value>실패</value></data>
-<data name="ModbusCommandStoppedWarning" xml:space="preserve"><value>이미 보낸 쓰기는 장치에 반영됐을 수 있습니다.</value></data>
+<data name="ModbusCommandStoppedWarning" xml:space="preserve"><value>이미 보낸 값은 장치에 반영됐을 수 있습니다.</value></data>
 <data name="ProtocolRawDetails" xml:space="preserve"><value>진단 정보 · CRC / 원본 HEX</value></data>
 <data name="ProtocolPacketDeviceFormat" xml:space="preserve"><value>장치 {0} · {1} ({2})</value></data>
 <data name="ProtocolPacketMacFormat" xml:space="preserve"><value>출발지 {0} → 목적지 {1}</value></data>
 <data name="ProtocolPacketCrcWarning" xml:space="preserve"><value>CRC 불일치 · 값 해석 불가</value></data>
-<data name="ProtocolPacketIncompleteWarning" xml:space="preserve"><value>프레임 데이터가 부족해 필드와 값을 확인할 수 없습니다.</value></data>
+<data name="ProtocolPacketIncompleteWarning" xml:space="preserve"><value>프레임 데이터 부족 · 필드·값 확인 불가</value></data>
 <data name="ProtocolPacketUndecodedWarning" xml:space="preserve"><value>프레임 해석 불가 · 값 표시 불가</value></data>
 <data name="ProtocolPacketMstpScope" xml:space="preserve"><value>MS/TP 프레임만 확인하며 응용 데이터는 해석하지 않습니다.</value></data>
 <data name="ProtocolPacketRequest" xml:space="preserve"><value>요청</value></data>
@@ -1670,10 +1670,10 @@
 <data name="ModbusMonitorReadRange" xml:space="preserve"><value>ID {0} · FC{1:00} · 주소 {2}–{3} ({4}개)</value></data>
 <data name="ModbusMonitorCheckReadSettings" xml:space="preserve"><value>읽기 설정에서 장치 ID와 주소를 확인하세요</value></data>
 <data name="ModbusMonitorReadOnceHelp" xml:space="preserve"><value>이 범위의 현재 값을 한 번 가져옵니다: {0}</value></data>
-<data name="ModbusMonitorStartHelp" xml:space="preserve"><value>{0}을 반복해서 읽습니다. 응답 후 {1} ms 간격으로 다시 읽습니다.</value></data>
+<data name="ModbusMonitorStartHelp" xml:space="preserve"><value>{0} 반복 읽기 · 응답 후 {1} ms 대기</value></data>
 <data name="ModbusMonitorReadSetupHelp" xml:space="preserve"><value>장치 설명서대로 설정한 뒤 {0}를 누르세요.</value></data>
 <data name="ModbusMonitorAddressHelp" xml:space="preserve"><value>주소는 0부터 입력하세요. 예: Holding Register 40001 → 주소 0. 10진수와 0x HEX 모두 사용 가능.</value></data>
-<data name="ModbusMonitorIntervalHelp" xml:space="preserve"><value>1000 ms = 1초. 응답을 받은 뒤 이 간격만큼 기다렸다가 다시 읽습니다.</value></data>
+<data name="ModbusMonitorIntervalHelp" xml:space="preserve"><value>응답 후 이 시간만큼 기다렸다가 다시 읽습니다. 1000 ms = 1초</value></data>
 <data name="ModbusMonitorDisplaySettings" xml:space="preserve"><value>값 표시·바이트 순서</value></data>
 <data name="ModbusMonitorFirstReadHelp" xml:space="preserve"><value>{0}로 표를 채우세요. 값의 변화를 계속 보려면 자동 읽기를 시작하세요.</value></data>
 <data name="ModbusPollingReadSelected" xml:space="preserve"><value>선택 그룹 읽기</value></data>
@@ -1704,7 +1704,7 @@
     <value>{0:N0}/{1:N0}페이지</value>
   </data>
   <data name="SearchStateInitial" xml:space="preserve">
-    <value>검색어를 입력한 뒤 검색하세요.</value>
+    <value>검색어를 입력하세요.</value>
   </data>
   <data name="SearchStateRunning" xml:space="preserve">
     <value>검색 중…</value>
@@ -1719,7 +1719,7 @@
     <value>조건 변경 — 다시 검색하세요.</value>
   </data>
   <data name="SearchStateLogsChanged" xml:space="preserve">
-    <value>로그 변경 — 최신 로그를 반영하려면 갱신하세요.</value>
+    <value>로그 변경됨 · 새로고침하세요.</value>
   </data>
   <data name="SearchStateNoMatches" xml:space="preserve">
     <value>일치 결과 없음 — 검색 조건을 바꿔보세요.</value>
@@ -1782,7 +1782,7 @@
     <value>하단</value>
   </data>
   <data name="InspectorLayoutStorageError" xml:space="preserve">
-    <value>패널 배치를 저장하거나 복원하지 못했습니다. 현재 창에는 적용됩니다.</value>
+    <value>패널 배치 저장 또는 복원 실패 · 현재 창에는 적용됩니다.</value>
   </data>
   <data name="RulesExportButton.Content" xml:space="preserve">
     <value>내보내기</value>
@@ -1854,7 +1854,7 @@
   <data name="ModbusObservedNoMatch" xml:space="preserve"><value>짝이 맞는 요청을 확인할 수 없어요. 아래에서 원본을 확인하세요.</value></data>
   <data name="ModbusObservedLoading" xml:space="preserve"><value>장치 정의 불러오는 중…</value></data>
   <data name="ModbusObservedManual" xml:space="preserve"><value>수동 값 해석</value></data>
-  <data name="ModbusObservedOpenError" xml:space="preserve"><value>장치 정의를 열지 못했어요. 상태 진단을 확인하세요.</value></data>
+  <data name="ModbusObservedOpenError" xml:space="preserve"><value>장치 정의 열기 실패 · 상태 진단을 확인하세요.</value></data>
   <data name="ModbusObservedImported" xml:space="preserve"><value>패킷 목록의 ID를 확인하고 제품을 연결하세요.</value></data>
   <data name="ModbusObservedImportError" xml:space="preserve"><value>제품 불러오기 실패 · {0}</value></data>
   <data name="ModbusMonitorDefinitionsDialog.Title" xml:space="preserve"><value>장치 정의</value></data>
@@ -2051,10 +2051,10 @@
   <data name="ActionPausing" xml:space="preserve"><value>일시정지 중</value></data>
   <data name="ActionResume" xml:space="preserve"><value>화면 재개</value></data>
   <data name="ActionPause" xml:space="preserve"><value>화면 일시정지</value></data>
-  <data name="PausePendingHint" xml:space="preserve"><value>화면 일시정지 중입니다. 수신과 이벤트 집계는 계속됩니다.</value></data>
-  <data name="ResumeViewHint" xml:space="preserve"><value>화면을 재개합니다. 일시정지 중 받은 데이터는 화면에 다시 표시되지 않습니다.</value></data>
-  <data name="PauseKeepLogHint" xml:space="preserve"><value>화면만 멈춥니다. 수신과 이벤트 집계, 실행 중인 파일 저장은 계속됩니다.</value></data>
-  <data name="PauseSkipLogHint" xml:space="preserve"><value>화면과 파일 저장을 멈춥니다. 수신과 이벤트 집계는 계속됩니다. 일시정지 중 받은 데이터는 화면과 파일에서 제외됩니다.</value></data>
+  <data name="PausePendingHint" xml:space="preserve"><value>화면 일시정지 중 · 수신과 이벤트 집계는 계속됩니다.</value></data>
+  <data name="ResumeViewHint" xml:space="preserve"><value>화면 재개 · 일시정지 중 받은 데이터는 표시되지 않습니다.</value></data>
+  <data name="PauseKeepLogHint" xml:space="preserve"><value>화면만 멈춥니다. 수신·이벤트 집계·파일 저장은 계속됩니다.</value></data>
+  <data name="PauseSkipLogHint" xml:space="preserve"><value>화면과 파일 저장을 멈춥니다. 수신·이벤트 집계는 계속되며, 이때 받은 데이터는 화면과 파일에 남지 않습니다.</value></data>
   <data name="SequenceStopped" xml:space="preserve"><value>정지</value></data>
   <data name="SequenceStopping" xml:space="preserve"><value>정지 중</value></data>
   <data name="SequencePaused" xml:space="preserve"><value>일시정지</value></data>
@@ -2086,7 +2086,7 @@
   <data name="ApplySettingProfile" xml:space="preserve"><value>{0} · 프로필 값 변경됨 · 현재 연결에 미적용</value></data>
   <data name="ApplySettingSaved" xml:space="preserve"><value>{0} · 저장됨</value></data>
   <data name="LoadSettingsTitle" xml:space="preserve"><value>프로필 불러오기</value></data>
-  <data name="LoadSettingsHint" xml:space="preserve"><value>프로필을 불러왔습니다. 재연결이 필요한 항목은 다음 연결에 적용됩니다.</value></data>
+  <data name="LoadSettingsHint" xml:space="preserve"><value>프로필 불러옴 · 재연결 필요 항목은 다음 연결부터 적용</value></data>
   <data name="BridgeInactive" xml:space="preserve"><value>장치에 연결한 뒤 다른 가상 포트를 선택하고 브리지 시작을 누르세요.</value></data>
   <data name="BridgeActive" xml:space="preserve"><value>양방향 브리지 동작 중 · {0}</value></data>
   <data name="BridgeLogCounts" xml:space="preserve"><value>입력 대기 {0:N0} · 입력 손실 {1:N0} · 출력 손실 {2:N0} · 디코딩 오류 {3:N0} · 화면 대기 {4:N0} · 화면 손실 {5:N0}</value></data>
@@ -2101,10 +2101,10 @@
   <data name="ModbusInputQuantity" xml:space="preserve"><value>기능별 허용 개수와 끝 주소를 확인하세요. 마지막 주소는 65535입니다.</value></data>
   <data name="ModbusInputIntervalMs" xml:space="preserve"><value>읽기 간격을 100~60,000ms로 입력하세요.</value></data>
   <data name="ModbusInputScale" xml:space="preserve"><value>배율에 1이나 0.1처럼 유효한 숫자를 입력하세요.</value></data>
-  <data name="ModbusExtraData" xml:space="preserve"><value>응답 뒤에 추가 데이터가 있습니다. 프로토콜과 다른 송신 장치를 확인한 뒤 다시 연결하세요.</value></data>
+  <data name="ModbusExtraData" xml:space="preserve"><value>응답 뒤 추가 데이터 수신 · 프로토콜과 다른 송신 장치 확인 후 다시 연결하세요.</value></data>
   <data name="ModbusWriteErrorArea" xml:space="preserve"><value>읽기 전용 영역입니다. 코일 또는 보유 레지스터를 선택하세요.</value></data>
   <data name="ModbusWriteErrorBounds" xml:space="preserve"><value>쓰기 주소와 개수를 감시 범위 안으로 지정하세요.</value></data>
-  <data name="ModbusWriteErrorOverlap" xml:space="preserve"><value>읽기 전용 항목이 포함되어 있습니다. 쓰기 주소와 개수를 확인하세요.</value></data>
+  <data name="ModbusWriteErrorOverlap" xml:space="preserve"><value>읽기 전용 항목 포함 · 쓰기 주소와 개수를 확인하세요.</value></data>
   <data name="ModbusWriteErrorIncomplete" xml:space="preserve"><value>여러 레지스터로 구성된 항목은 전체를 함께 쓰세요.</value></data>
   <data name="RuleRegexExample" xml:space="preserve"><value>ERROR|WARN 또는 temp=\d+</value></data>
   <data name="RuleKeywordExample" xml:space="preserve"><value>ERROR 또는 49 4E</value></data>
@@ -2122,7 +2122,7 @@
   <data name="ModbusSensorCurrent.Text" xml:space="preserve"><value>현재 값</value></data>
   <data name="ModbusSensorInitial.Text" xml:space="preserve"><value>초기값</value></data>
   <data name="ModbusSensorLabel.Text" xml:space="preserve"><value>바꿀 값 (표시 단위)</value></data>
-  <data name="ModbusSensorNote.Text" xml:space="preserve"><value>다음에 처리하는 읽기 요청부터 이 값으로 응답해요. 제품 JSON의 초기값은 유지돼요.</value></data>
+  <data name="ModbusSensorNote.Text" xml:space="preserve"><value>다음 읽기 요청부터 이 값으로 응답합니다. 제품 JSON의 초기값은 유지됩니다.</value></data>
   <data name="ModbusSensorValueDialog.CloseButtonText" xml:space="preserve"><value>취소</value></data>
   <data name="ModbusReselectItem" xml:space="preserve"><value>항목을 다시 선택하세요.</value></data>
   <data name="ModbusApplyingValue" xml:space="preserve"><value>적용 중…</value></data>
@@ -2131,7 +2131,7 @@
   <data name="SequenceChoose" xml:space="preserve"><value>시퀀스 선택 또는 추가</value></data>
   <data name="StepFieldTitle" xml:space="preserve"><value>시퀀스 단계</value></data>
   <data name="StepFieldKind" xml:space="preserve"><value>유형</value></data>
-  <data name="StepFieldLineBreaks" xml:space="preserve"><value>기존 내용의 줄바꿈을 공백으로 표시했습니다. 내용을 확인한 뒤 저장하세요.</value></data>
+  <data name="StepFieldLineBreaks" xml:space="preserve"><value>줄바꿈을 공백으로 표시했습니다. 저장 전 확인하세요.</value></data>
   <data name="StepFieldMode" xml:space="preserve"><value>TX 모드</value></data>
   <data name="StepFieldEnding" xml:space="preserve"><value>줄 끝</value></data>
   <data name="StepFieldWait" xml:space="preserve"><value>대기 방식</value></data>
@@ -2146,19 +2146,19 @@
   <data name="StepFieldGlobalHint" xml:space="preserve"><value>Global은 실행 시작 시 메인 TX 설정을 사용합니다.</value></data>
   <data name="StepFieldDuration" xml:space="preserve"><value>RX 확인 시간 (ms)</value></data>
   <data name="StepFieldDelay" xml:space="preserve"><value>전송 후 대기 (ms)</value></data>
-  <data name="StepFieldMatchHint" xml:space="preserve"><value>일치 후 대기가 0이면 즉시 진행합니다. 일치하지 않으면 확인 시간이 끝날 때까지 기다립니다. 확인·대기 시간은 각각 최대 2시간입니다.</value></data>
+  <data name="StepFieldMatchHint" xml:space="preserve"><value>일치 후 대기가 0이면 즉시 진행합니다. 불일치 시 끝까지 기다립니다. 확인·대기 시간은 각각 최대 2시간입니다.</value></data>
   <data name="StepFieldWindowHint" xml:space="preserve"><value>일찍 일치해도 확인 시간 끝까지 기다립니다. 최대 2시간까지 설정할 수 있습니다.</value></data>
   <data name="StepFieldTxHint" xml:space="preserve"><value>전송 후 최대 2시간 대기 가능</value></data>
-  <data name="StepFieldNoBreaks" xml:space="preserve"><value>TX 내용과 RX 패턴은 한 줄만 입력할 수 있습니다.</value></data>
+  <data name="StepFieldNoBreaks" xml:space="preserve"><value>TX 내용과 RX 패턴은 한 줄만 입력 가능</value></data>
   <data name="StepFieldNeedRx" xml:space="preserve"><value>기대 RX 패턴을 입력하세요.</value></data>
   <data name="StepFieldNeedTx" xml:space="preserve"><value>전송할 내용을 입력하세요.</value></data>
   <data name="StepCheckKind" xml:space="preserve"><value>RX 확인</value></data>
-  <data name="StepStoredMode" xml:space="preserve"><value>{0} · 이 단계에 저장된 모드입니다.</value></data>
+  <data name="StepStoredMode" xml:space="preserve"><value>{0} · 이 단계에 저장된 모드</value></data>
   <data name="StepInheritedMode" xml:space="preserve"><value>{0} · 시퀀스의 TX 모드를 따릅니다.</value></data>
   <data name="StepTimeRange" xml:space="preserve"><value>{0}에 0~{1:N0} 사이의 정수를 입력하세요.</value></data>
-  <data name="StepHexHint" xml:space="preserve"><value>직전 TX 이후 받은 데이터도 확인합니다. ??는 한 바이트를 무시합니다.</value></data>
+  <data name="StepHexHint" xml:space="preserve"><value>직전 TX 이후 수신 데이터 포함 · ??는 한 바이트 무시</value></data>
   <data name="StepTextHint" xml:space="preserve"><value>직전 TX 이후 수신 데이터 포함 · 대소문자 구분</value></data>
-  <data name="ModbusZeroWriteScale" xml:space="preserve"><value>배율이 0인 항목은 쓸 수 없습니다. 배율을 변경하세요.</value></data>
+  <data name="ModbusZeroWriteScale" xml:space="preserve"><value>배율 0인 항목은 쓰기 불가 · 배율을 변경하세요.</value></data>
   <data name="ModbusTypedValueLength" xml:space="preserve"><value>숫자 또는 등록한 값 이름을 256자 이내로 입력하세요.</value></data>
   <data name="SequenceActivityPosition" xml:space="preserve"><value>{0:N0}회차 · {1:N0}/{2:N0}단계</value></data>
   <data name="SequenceActivityLast" xml:space="preserve"><value>{0:MM-dd HH:mm:ss} ({1:N0}초 전)</value></data>
@@ -2228,13 +2228,13 @@
   <data name="TabModeLabel" xml:space="preserve"><value>수신·송신 모드</value></data>
   <data name="TabModeTip" xml:space="preserve"><value>Terminal은 텍스트를 주고받습니다. HEX는 바이트를 그대로 표시하고 전송합니다.</value></data>
   <data name="TabBaudLabel" xml:space="preserve"><value>통신 속도 (bps)</value></data>
-  <data name="TabModeReset" xml:space="preserve"><value>모드를 바꾸면 화면 로그와 검색 결과가 지워집니다. 저장한 파일은 유지됩니다.</value></data>
+  <data name="TabModeReset" xml:space="preserve"><value>모드 변경 시 화면 로그와 검색 결과가 지워집니다. 저장 파일은 유지됩니다.</value></data>
   <data name="TabCreateOnly" xml:space="preserve"><value>탭만 만들기</value></data>
   <data name="TabNewConnection" xml:space="preserve"><value>새 탭 설정</value></data>
-  <data name="TabDisconnectFirst" xml:space="preserve"><value>다른 포트를 선택하려면 연결을 해제하세요.</value></data>
+  <data name="TabDisconnectFirst" xml:space="preserve"><value>연결 해제 후 포트를 변경하세요.</value></data>
   <data name="TabCheckPort" xml:space="preserve"><value>포트를 확인하고 다시 연결하세요.</value></data>
-  <data name="TabSettingsChanged" xml:space="preserve"><value>설정이 변경되었습니다. 탭 설정을 다시 열어 주세요.</value></data>
-  <data name="TabPortInUse" xml:space="preserve"><value>{0} 포트는 {1} 탭에서 사용 중입니다.</value></data>
+  <data name="TabSettingsChanged" xml:space="preserve"><value>설정 변경됨 · 탭 설정을 다시 여세요.</value></data>
+  <data name="TabPortInUse" xml:space="preserve"><value>{0} 포트는 {1} 탭에서 사용 중</value></data>
   <data name="TabPortMissing" xml:space="preserve"><value>{0} 포트 없음 · 연결을 확인하거나 다른 포트를 선택하세요.</value></data>
   <data name="TabDataBits" xml:space="preserve"><value>데이터 비트</value></data>
   <data name="TabParity" xml:space="preserve"><value>패리티</value></data>
@@ -2247,7 +2247,7 @@
   <data name="SshLogDirectory" xml:space="preserve"><value>저장 폴더</value></data>
   <data name="SshLogHint" xml:space="preserve"><value>지금부터 받는 출력만 새 .log 파일에 저장합니다.&#xA;장비가 표시한 명령이나 민감한 정보도 기록됩니다.</value></data>
   <data name="SshLogStart" xml:space="preserve"><value>저장 시작</value></data>
-  <data name="SshLogPathHint" xml:space="preserve"><value>폴더의 전체 경로를 입력하거나 찾기를 누르세요.</value></data>
+  <data name="SshLogPathHint" xml:space="preserve"><value>폴더 전체 경로를 입력하거나 찾기를 누르세요.</value></data>
   <data name="SshLogFolderError" xml:space="preserve"><value>저장 불가 · 경로와 쓰기 권한을 확인하세요.</value></data>
   <data name="SshOpenLogFolder" xml:space="preserve"><value>SSH 로그 폴더 열기</value></data>
   <data name="SshLogError" xml:space="preserve"><value>SSH 로그 저장 오류 · {0}</value></data>
@@ -2275,10 +2275,10 @@
   <data name="SshAuth" xml:space="preserve"><value>인증 방식</value></data>
   <data name="SshQueueFull" xml:space="preserve"><value>입력 한도 초과로 연결 중지</value></data>
   <data name="SshPasteBusy" xml:space="preserve"><value>붙여넣기 실패 · 이전 입력 완료 후 다시 시도하세요.</value></data>
-  <data name="SshPasteLimit" xml:space="preserve"><value>한 번에 {0:N0}자까지 붙여넣을 수 있습니다.</value></data>
+  <data name="SshPasteLimit" xml:space="preserve"><value>붙여넣기 한도 · 한 번에 {0:N0}자</value></data>
   <data name="TabSerial" xml:space="preserve"><value>시리얼</value></data>
   <data name="TabRename" xml:space="preserve"><value>탭 이름 변경</value></data>
-  <data name="SshReady" xml:space="preserve"><value>연결을 누르면 SSH 콘솔이 열립니다.</value></data>
+  <data name="SshReady" xml:space="preserve"><value>연결 시 SSH 콘솔 열림</value></data>
   <data name="SftpFiles" xml:space="preserve"><value>파일</value></data>
   <data name="SftpMove" xml:space="preserve"><value>이동</value></data>
   <data name="SftpUpload" xml:space="preserve"><value>업로드</value></data>
@@ -2332,7 +2332,7 @@
   <data name="SftpWrite" xml:space="preserve"><value>쓰기</value></data>
   <data name="SftpExecute" xml:space="preserve"><value>실행</value></data>
   <data name="SftpModeHint" xml:space="preserve"><value>0~7 숫자 세 자리 입력 (예: 755)</value></data>
-  <data name="SftpModeFolder" xml:space="preserve"><value>이 폴더만 변경합니다. 실행 권한이 있어야 폴더에 들어갈 수 있습니다.</value></data>
+  <data name="SftpModeFolder" xml:space="preserve"><value>이 폴더만 변경 · 폴더를 열려면 실행 권한 필요</value></data>
   <data name="SftpSpecialMode" xml:space="preserve"><value>여기서는 특수 권한 항목 변경 불가</value></data>
   <data name="SftpDelete" xml:space="preserve"><value>삭제</value></data>
   <data name="SftpDeleteConfirm" xml:space="preserve"><value>원격 항목을 삭제할까요?</value></data>
@@ -2361,13 +2361,13 @@
   <data name="SshCommandRun" xml:space="preserve"><value>실행</value></data>
   <data name="SshCommandHide" xml:space="preserve"><value>빠른 명령 접기</value></data>
   <data name="SshCommandSearch" xml:space="preserve"><value>이름 또는 명령어 검색</value></data>
-  <data name="SshCommandEmpty" xml:space="preserve"><value>+ 버튼을 눌러 자주 쓰는 명령을 저장하세요.</value></data>
+  <data name="SshCommandEmpty" xml:space="preserve"><value>+ 버튼으로 자주 쓰는 명령을 저장하세요.</value></data>
   <data name="SshCommandNoMatches" xml:space="preserve"><value>검색 결과가 없습니다.</value></data>
   <data name="SshCommandRepeat" xml:space="preserve"><value>{0}회 전송 · {1}</value></data>
   <data name="SshCommandNew" xml:space="preserve"><value>명령 추가</value></data>
   <data name="SshCommandEditor" xml:space="preserve"><value>명령 편집</value></data>
   <data name="SshCommandCopy" xml:space="preserve"><value>사본 저장</value></data>
-  <data name="SshCommandDuplicate" xml:space="preserve"><value>이미 사용 중인 이름입니다.</value></data>
+  <data name="SshCommandDuplicate" xml:space="preserve"><value>이미 사용 중인 이름</value></data>
   <data name="SshCommandConflict" xml:space="preserve"><value>다른 곳에서 명령을 변경했습니다. 취소 후 다시 열거나 사본으로 저장하세요.</value></data>
   <data name="SshCommandDelete" xml:space="preserve"><value>명령 삭제</value></data>
   <data name="SshCommandDeletePrompt" xml:space="preserve"><value>저장한 명령을 삭제할까요?</value></data>
@@ -2379,7 +2379,7 @@
   <data name="SshFavorites" xml:space="preserve"><value>즐겨찾기</value></data>
   <data name="SshClearRecent" xml:space="preserve"><value>최근 접속 기록 지우기</value></data>
   <data name="SshRecentEmpty" xml:space="preserve"><value>아직 연결한 장비가 없습니다.</value></data>
-  <data name="SshFavoritesEmpty" xml:space="preserve"><value>저장한 즐겨찾기가 없습니다.</value></data>
+  <data name="SshFavoritesEmpty" xml:space="preserve"><value>저장된 즐겨찾기 없음</value></data>
   <data name="SshUnfavorite" xml:space="preserve"><value>즐겨찾기 해제</value></data>
   <data name="SshUpdateFavorite" xml:space="preserve"><value>즐겨찾기 갱신</value></data>
   <data name="SshAddFavorite" xml:space="preserve"><value>즐겨찾기 추가</value></data>
@@ -2391,13 +2391,13 @@
   <data name="SshNameOptional" xml:space="preserve"><value>탭 이름 (선택)</value></data>
   <data name="SshNeedLogin" xml:space="preserve"><value>호스트와 사용자를 입력하세요.</value></data>
   <data name="SshCheckHost" xml:space="preserve"><value>IP 주소나 호스트 이름을 입력하세요.</value></data>
-  <data name="SshCheckPort" xml:space="preserve"><value>포트는 1~65535 사이로 입력하세요.</value></data>
+  <data name="SshCheckPort" xml:space="preserve"><value>포트는 1~65535로 입력하세요.</value></data>
   <data name="SshCheckUser" xml:space="preserve"><value>공백 없이 사용자 이름을 입력하세요.</value></data>
   <data name="SshCheckKey" xml:space="preserve"><value>Ed25519, RSA 등 개인키를 선택하세요.</value></data>
   <data name="SshCheckName" xml:space="preserve"><value>탭 이름은 한 줄로 입력하세요.</value></data>
   <data name="SshKeyPrivacy" xml:space="preserve"><value>개인키 암호는 저장하지 않습니다.</value></data>
   <data name="SshPasswordPrivacy" xml:space="preserve"><value>비밀번호는 저장하지 않습니다.</value></data>
-  <data name="SshPublicKeyHint" xml:space="preserve"><value>공개키(.pub)와 짝이 되는 개인키를 선택하세요.</value></data>
+  <data name="SshPublicKeyHint" xml:space="preserve"><value>공개키(.pub)에 맞는 개인키를 선택하세요.</value></data>
   <data name="SshKeyFile" xml:space="preserve"><value>개인키 파일</value></data>
   <data name="SshKeySecretHint" xml:space="preserve"><value>키에 암호가 있을 때만 입력</value></data>
   <data name="HelpKeySshFind" xml:space="preserve"><value>SSH 터미널에서 찾기</value></data>
@@ -2436,7 +2436,7 @@
   <data name="SftpSortDesc" xml:space="preserve"><value>내림차순</value></data>
   <data name="SftpDeleteCount" xml:space="preserve"><value>원격 항목 {0}개를 삭제할까요?</value></data>
   <data name="SftpDeleteTree" xml:space="preserve"><value>하위 폴더와 파일도 모두 삭제됩니다.</value></data>
-  <data name="SftpUnsupported" xml:space="preserve"><value>지원하지 않는 파일 형식입니다.</value></data>
+  <data name="SftpUnsupported" xml:space="preserve"><value>지원하지 않는 파일 형식</value></data>
   <data name="SftpCutCount" xml:space="preserve"><value>{0}개 잘라냄</value></data>
   <data name="SftpCopyCount" xml:space="preserve"><value>{0}개 복사함</value></data>
   <data name="SftpNoPaste" xml:space="preserve"><value>이 탭이나 탐색기에서 먼저 복사하세요.</value></data>
