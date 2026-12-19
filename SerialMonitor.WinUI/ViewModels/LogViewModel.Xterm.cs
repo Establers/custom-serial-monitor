@@ -51,6 +51,23 @@ public sealed partial class LogViewModel
             foreach (var _ in WriteChunks(buffer)) yield return buffer.ToString();
         }
 
+        // The caller reserves room for both signed Int64 values and the OSC framing.
+        // Format directly to avoid boxing both numbers per row in Debug builds.
+        private static int WriteHeader(Span<char> destination, in XtermRow row)
+        {
+            XtermLineIdentityOscPrefix.AsSpan().CopyTo(destination);
+            var used = XtermLineIdentityOscPrefix.Length;
+            if (!row.Id.TryFormat(destination[used..], out var id, provider: CultureInfo.InvariantCulture))
+                throw new InvalidOperationException("Terminal row ID exceeds transfer limit.");
+            used += id;
+            destination[used++] = ',';
+            if (!row.Time.TryFormat(destination[used..], out var time, provider: CultureInfo.InvariantCulture))
+                throw new InvalidOperationException("Terminal timestamp exceeds transfer limit.");
+            used += time;
+            XtermOscTerminator.AsSpan().CopyTo(destination[used..]);
+            return used + XtermOscTerminator.Length;
+        }
+
         // Each MoveNext fills the same scratch space. The caller must finish
         // consuming it before advancing to the next acknowledged chunk.
         internal IEnumerable<int> WriteChunks(XtermRestoreBuffer buffer)
@@ -69,10 +86,7 @@ public sealed partial class LogViewModel
                     yield return buffer.Commit(used);
                     used = 0;
                 }
-                if (!buffer.Characters[used..].TryWrite(CultureInfo.InvariantCulture,
-                    $"{XtermLineIdentityOscPrefix}{row.Id},{row.Time}{XtermOscTerminator}", out var header))
-                    throw new InvalidOperationException("Terminal row header exceeds transfer limit.");
-                used += header;
+                used += WriteHeader(buffer.Characters[used..], row);
                 var offset = 0;
                 var ending = row.HasEnding ? Environment.NewLine : "";
                 while (used + row.Text.Length - offset + ending.Length > limit)
