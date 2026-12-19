@@ -38,7 +38,7 @@
       --page-foreground: #d6d6d6;
       --selection-background: #375a7f;
       --selection-foreground: #ffffff;
-      --scrollbar-thumb: #d6d6d61a;
+      --scrollbar-thumb: #7a86984d;
       --overlay-foreground: #f2f2f2;
       --overlay-detail: #c8cdd2;
       --card-background: #16181a;
@@ -55,7 +55,7 @@
       --page-foreground: #1b1b1b;
       --selection-background: #add6ff;
       --selection-foreground: #000000;
-      --scrollbar-thumb: #1b1b1b1a;
+      --scrollbar-thumb: #58616d4d;
       --overlay-foreground: #1b1b1b;
       --overlay-detail: #5d5d5d;
       --card-background: #ffffff;
@@ -156,6 +156,10 @@
       scrollbar-width: thin;
     }
 
+    .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+      border-radius: 4px;
+    }
+
     .xterm .xterm-viewport::-webkit-scrollbar {
       width: 10px;
       height: 10px;
@@ -169,6 +173,7 @@
     .xterm .xterm-viewport::-webkit-scrollbar-thumb {
       background: var(--scrollbar-thumb) padding-box;
       border: 2px solid transparent;
+      border-radius: 4px;
     }
 
     .xterm .xterm-viewport::-webkit-scrollbar-corner,
@@ -276,7 +281,9 @@
     const darkTerminalTheme = {
       background: '#0c0d0e',
       foreground: '#d6d6d6',
-      scrollbarSliderBackground: '#d6d6d61a',
+      scrollbarSliderBackground: '#7a86984d',
+      scrollbarSliderHoverBackground: '#7a869873',
+      scrollbarSliderActiveBackground: '#7a869899',
       selectionBackground: '#375a7f',
       selectionForeground: '#ffffff',
       cursor: '#d6d6d6',
@@ -316,7 +323,9 @@
     const lightTerminalTheme = {
       background: '#ffffff',
       foreground: '#1b1b1b',
-      scrollbarSliderBackground: '#1b1b1b1a',
+      scrollbarSliderBackground: '#58616d4d',
+      scrollbarSliderHoverBackground: '#58616d73',
+      scrollbarSliderActiveBackground: '#58616d99',
       selectionBackground: '#add6ff',
       selectionForeground: '#000000',
       cursor: '#1b1b1b',

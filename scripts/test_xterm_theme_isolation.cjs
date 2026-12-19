@@ -39,7 +39,8 @@ async function assertScrollbar(page) {
     return color.startsWith('rgba(') ? parseFloat(color.split(',').at(-1)) : 1;
   });
   const idle = await alpha();
-  assert.ok(idle > 0 && idle < 0.15, 'Idle log scrollbar should be translucent');
+  assert.ok(Math.abs(idle - 0.3) < 0.01, 'Idle log scrollbar should be 30% opaque');
+  assert.equal(await slider.evaluate(element => getComputedStyle(element).borderRadius), '4px');
   await slider.hover();
   const hover = await alpha();
   assert.ok(hover > idle);
