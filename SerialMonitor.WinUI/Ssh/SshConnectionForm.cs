@@ -42,7 +42,7 @@ internal sealed partial class SshConnectionForm
         ConfigureShortcuts();
         _host.PlaceholderText = UiText.Get("SshHostHint", "IP address or host name");
         _user.PlaceholderText = UiText.Get("SshUserHint", "Login account");
-        _name.PlaceholderText = UiText.Get("SshNameHint", "Use short host name");
+        _name.PlaceholderText = UiText.Get("SshNameHint", "Leave blank to show host");
         Panel.Children.Add(MainWindow.ConnectionField(UiText.Get("SshHost", "Host"), _host));
         Panel.Children.Add(MainWindow.ConnectionField(UiText.Get("TabPortLabel", "Port"), _port));
         Panel.Children.Add(MainWindow.ConnectionField(UiText.Get("SshUser", "User"), _user));

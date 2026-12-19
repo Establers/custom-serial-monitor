@@ -2376,7 +2376,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshAddFavorite" xml:space="preserve"><value>Add favorite</value></data>
   <data name="SshHostHint" xml:space="preserve"><value>IP address or host name</value></data>
   <data name="SshUserHint" xml:space="preserve"><value>Login account</value></data>
-  <data name="SshNameHint" xml:space="preserve"><value>Use short host name</value></data>
+  <data name="SshNameHint" xml:space="preserve"><value>Leave blank to show host</value></data>
   <data name="SshKeyHint" xml:space="preserve"><value>id_ed25519 or id_rsa</value></data>
   <data name="SshKeyFileTypes" xml:space="preserve"><value>Private key file (Ed25519, RSA, …)</value></data>
   <data name="SshNameOptional" xml:space="preserve"><value>Tab name</value></data>

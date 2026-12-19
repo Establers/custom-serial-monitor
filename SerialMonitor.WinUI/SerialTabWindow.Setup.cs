@@ -199,7 +199,7 @@ internal sealed partial class SerialTabWindow
         view.RefreshHeader = () =>
         {
             dot.Style = SshUi.Style(view.Indicator);
-            caption.Text = SshTabText.Caption(view.Profile, _items.Keys.OfType<SshTab>().Select(t => t.Profile));
+            caption.Text = SshTabText.Caption(view.Profile);
             var address = view.Profile.Name.Length == 0 ? "" : $" · {view.Profile.DisplayAddress()}";
             var title = $"{view.TabLabel}{address} · {view.Status}";
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, title);
