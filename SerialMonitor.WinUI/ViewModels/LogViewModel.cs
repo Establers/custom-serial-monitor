@@ -94,7 +94,10 @@ public sealed partial class LogViewModel : ViewModelBase
     private readonly RetainedHistory _retainedLines = new();
     // 1 starts a line; 2 starts one with a restored hidden prefix. -1 appends
     // a visible RX fragment; 0 is hidden. Positive entries each count as ONE line.
-    private Queue<int> _retainedVisibleLineContributions = new();
+    private static sbyte LineContribution(LogLine projected, LogLine source) =>
+        ReferenceEquals(projected, source) ? (sbyte)1 : (sbyte)2;
+
+    private Queue<sbyte> _retainedVisibleLineContributions = new();
     private Queue<VisibleLine> _visibleLines = new();
     private VisibleLine? _lastVisibleLine;
     private LogRuleMatcher.CompiledHighlightRule[] _highlightRules = Array.Empty<LogRuleMatcher.CompiledHighlightRule>();
@@ -388,7 +391,7 @@ public sealed partial class LogViewModel : ViewModelBase
             _retainedLines.Enqueue(retainedLine);
             _retainedMemoryBytes += retainedBytes;
             TrackPendingFilterLine(retainedLine);
-            var visibleContribution = 0;
+            sbyte visibleContribution = 0;
             if (prepared.BreakBefore && CompleteActivePartialRxVisualLine(builder))
                 appendedVisibleLineCount++;
             if (prepared.Line.IsPartialRxTerminator)
@@ -449,7 +452,7 @@ public sealed partial class LogViewModel : ViewModelBase
                         appendedText: builder);
                     BeginActivePartialRxVisualLine();
                     _partialRxVisualLength = formattedPartial.RawTextLength;
-                    visibleContribution = ReferenceEquals(prepared.Line, line) ? 1 : 2;
+                    visibleContribution = LineContribution(prepared.Line, line);
                 }
 
                 appendedVisibleLineCount++;
@@ -480,7 +483,7 @@ public sealed partial class LogViewModel : ViewModelBase
                 hasLineEnding: true,
                 appendedText: builder);
             appendedVisibleLineCount++;
-            visibleContribution = ReferenceEquals(prepared.Line, line) ? 1 : 2;
+            visibleContribution = LineContribution(prepared.Line, line);
 
             if (formatted.IsHighlighted)
             {
@@ -737,7 +740,7 @@ public sealed partial class LogViewModel : ViewModelBase
             DroppedVisibleLineCount += evicted;
             _retainedLines.Enqueue(retainedLine);
             _retainedMemoryBytes += retainedLine.EstimatedBytes;
-            var visibleContribution = 0;
+            sbyte visibleContribution = 0;
             var prepared = PrepareRuleLine(retainedLine);
             if (evicted > 0) prepared = RestoreEvictedMatchPrefix(prepared);
             if (prepared.BreakBefore) CompleteActivePartialRxVisualLine();
@@ -789,7 +792,7 @@ public sealed partial class LogViewModel : ViewModelBase
                     BeginActivePartialRxVisualLine();
                     _partialRxVisualLineActive = true;
                     _partialRxVisualLength = formattedPartial.RawTextLength;
-                    visibleContribution = ReferenceEquals(prepared.Line, line) ? 1 : 2;
+                    visibleContribution = LineContribution(prepared.Line, line);
                 }
 
                 if (!line.IsPartialRxSegment) CompleteActivePartialRxVisualLine();
@@ -812,7 +815,7 @@ public sealed partial class LogViewModel : ViewModelBase
                 line.Timestamp,
                 line.Direction,
                 hasLineEnding: true);
-            _retainedVisibleLineContributions.Enqueue(ReferenceEquals(prepared.Line, line) ? 1 : 2);
+            _retainedVisibleLineContributions.Enqueue(LineContribution(prepared.Line, line));
         }
 
         XtermFormattingErrorCount += formattingErrors;

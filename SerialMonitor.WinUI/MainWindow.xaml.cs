@@ -28,6 +28,9 @@ public sealed partial class MainWindow : UserControl
     private const int XtermFullRenderTransportMaxChars = 256 * 1024;
     private const int XtermLiveAppendMaxLines = 2_000;
     private const int XtermLiveAppendMaxChars = 256 * 1024;
+    // Leave room for JSON escaping and OSC tags in typical restored log text.
+    // A single long row can still exceed this soft coalescing budget.
+    private const int XtermRestoreBatchMaxChars = 30 * 1024;
     private const int XtermBackpressureHighLines = 5_000;
     private const int XtermBackpressureLowLines = 1_000;
     private const long XtermBackpressureHighChars = 8L * 1024 * 1024;
@@ -1526,16 +1529,14 @@ public sealed partial class MainWindow : UserControl
                 return (Array.Empty<LogTextBatch>(), false, 0, 0);
             }
 
-            // The completion acknowledgement protects against dropped or partially
-            // parsed xterm writes, but replaying every original minimized UI batch made
-            // restore time scale with batch count instead of log size. Reuse the live
-            // append bounds so restore needs only a handful of acknowledged writes.
+            // Keep temporary strings below the large object threshold for
+            // typical text. Restore writes need no frame wait between ACKs.
             var batches = XtermLogTextBatchCoalescer.Coalesce(
                 // A live batch awaiting the append gate when the tab hid can
                 // reach this queue after a newer batch routed directly here.
                 _suspendedXtermBatches.OrderBy(batch => batch.EndDisplayedLineCount),
                 XtermLiveAppendMaxLines,
-                XtermLiveAppendMaxChars);
+                XtermRestoreBatchMaxChars);
             _suspendedXtermBatches.Clear();
             var clearRequested = _suspendedXtermClearRequested;
             _suspendedXtermClearRequested = false;
@@ -1681,10 +1682,10 @@ public sealed partial class MainWindow : UserControl
             {
                 var titleJson = JsonSerializer.Serialize(LogRestoreOverlayTitle.Text);
                 var detailJson = JsonSerializer.Serialize(LogRestoreOverlayDetail.Text);
+                // The next step awaits WebView2 queue state and the parser
+                // yields between writes. Do not add a fixed delay per switch.
                 await ExecuteXtermScriptAsync(
                     $"window.serialMonitorShowRestoreOverlay && window.serialMonitorShowRestoreOverlay({titleJson}, {detailJson});");
-                // Give WebView2 a paint opportunity before xterm starts parsing the bulk write.
-                await Task.Delay(50);
             }
             catch (Exception ex)
             {
@@ -1799,9 +1800,9 @@ public sealed partial class MainWindow : UserControl
             return;
         }
 
-        // A brief switch usually needs only one or two acknowledged writes.
-        // Avoid flashing an overlay and delaying those writes for a paint cycle.
-        var showRestoreOverlay = drained.Batches.Length > 2 &&
+        // Avoid flashing the overlay on short restores.
+        var showRestoreOverlay = (drained.LineCount > 2 * XtermLiveAppendMaxLines ||
+            drained.CharacterCount > 2 * XtermLiveAppendMaxChars) &&
             ShouldShowLogRestoreOverlay(isFullRender: false, drained.LineCount);
         if (showRestoreOverlay)
         {
@@ -1871,11 +1872,11 @@ public sealed partial class MainWindow : UserControl
                 _viewModel.RecordXtermAppendQueued(batch.AppendedText.Length);
                 try
                 {
-                    var appendCompleted = await ExecuteXtermAppendScriptAsync(
-                        batch.AppendedText,
+                    var appendCompleted = await ExecuteXtermAppendChunksAsync(
+                        SplitXtermBatch(batch.AppendedText, batch.FirstRetainedLineId),
                         autoScroll: false,
                         expectedGeneration: restoreXtermGeneration,
-                        firstRetainedLineId: batch.FirstRetainedLineId);
+                        catchUp: true);
                     if (IsClosingOrClosed) return;
                     if (!appendCompleted)
                     {
@@ -3446,6 +3447,9 @@ public sealed partial class MainWindow : UserControl
         }
     }
 
+    private static IEnumerable<XtermAppendChunk> SplitXtermBatch(string text, long? firstRetainedLineId) =>
+        XtermAppendChunk.Split(text, firstRetainedLineId, XtermLiveAppendMaxLines, XtermLiveAppendMaxChars);
+
     private Task<bool> ExecuteXtermAppendScriptAsync(
         string text,
         bool autoScroll,
@@ -3453,7 +3457,7 @@ public sealed partial class MainWindow : UserControl
         long? firstRetainedLineId = null)
     {
         return ExecuteXtermAppendChunksAsync(
-            XtermAppendChunk.Split(text, firstRetainedLineId, XtermLiveAppendMaxLines, XtermLiveAppendMaxChars),
+            SplitXtermBatch(text, firstRetainedLineId),
             autoScroll,
             expectedGeneration);
     }
@@ -3546,7 +3550,8 @@ public sealed partial class MainWindow : UserControl
         IEnumerable<XtermAppendChunk> chunks,
         bool autoScroll,
         long? expectedGeneration = null,
-        long? directInputSessionId = null)
+        long? directInputSessionId = null,
+        bool catchUp = false)
     {
         foreach (var chunk in chunks)
         {
@@ -3577,8 +3582,8 @@ public sealed partial class MainWindow : UserControl
             try
             {
                 var message = chunk.Text.Length <= 32 * 1024
-                    ? XtermScript.AppendMessage(chunk.Text, autoScroll, requestId, directInputSessionId)
-                    : await Task.Run(() => XtermScript.AppendMessage(chunk.Text, autoScroll, requestId, directInputSessionId));
+                    ? XtermScript.AppendMessage(chunk.Text, autoScroll, requestId, directInputSessionId, catchUp)
+                    : await Task.Run(() => XtermScript.AppendMessage(chunk.Text, autoScroll, requestId, directInputSessionId, catchUp));
                 if (acknowledgement.Task.IsCompleted ||
                     (expectedGeneration.HasValue && expectedGeneration.Value != Interlocked.Read(ref _xtermRenderGeneration)))
                     return false;

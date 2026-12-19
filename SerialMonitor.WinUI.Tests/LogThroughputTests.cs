@@ -10,6 +10,42 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class LogThroughputTests
 {
     [Fact]
+    public void RebuildingHiddenCompleteLinesAvoidsPerRecordHeaderCopies()
+    {
+        var log = new LogViewModel(32768);
+        log.SetViewFilter(new HighlightRule { Keyword = "absent", UseAsViewFilter = true });
+        log.AddRange(Enumerable.Repeat(LogLine.Rx("short"), 32768).ToArray());
+        log.RefreshVisibleFormatting();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        log.RefreshVisibleFormatting();
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, log.CurrentVisibleLineCount);
+        Assert.Equal(32768, log.TotalRetainedLineCount);
+        Assert.InRange(bytes, 0, 768 * 1024);
+    }
+
+    [Fact]
+    public void ConsecutiveRowsKeepTheirRuleIdentityAcrossMixedPagesAndRollover()
+    {
+        var log = new LogViewModel(2048);
+        var red = new HighlightRule { Keyword = "hot", ForegroundColor = "Red" };
+        log.SetHighlightRules(new[] { red });
+        log.AddRange(Enumerable.Range(1, 1300).Select(i => LogLine.Rx($"hot {i}", sequenceNumber: i)).ToArray());
+        log.SetHighlightRules(Array.Empty<HighlightRule>());
+        var tail = LogLine.Rx("tail", sequenceNumber: 1304);
+        log.AddRange(new[] { LogLine.Tx("TX"), LogLine.Rx("hot ", sequenceNumber: 1303, isPartialRxSegment: true), tail });
+        log.AddRange(Enumerable.Range(0, 1200).Select(i => LogLine.Rx($"cold {i}")).ToArray());
+        var expected = log.GetXtermTextSnapshot();
+        log.RefreshVisibleFormatting();
+        Assert.Equal(expected, log.GetXtermTextSnapshot());
+        Assert.True(log.TryGetSearchLine(tail, out var found));
+        Assert.Equal(1302, found.LineId);
+        Assert.Equal("hot tail", found.PayloadText);
+        Assert.Equal(2048, log.TotalRetainedLineCount);
+        Assert.Equal("hot 456", log.GetRetainedLinesSnapshot()[0].Text);
+    }
+
+    [Fact]
     public void ReformatDoesNotBuildAndDiscardATerminalCopyOfEachRow()
     {
         var log = new LogViewModel(1024);

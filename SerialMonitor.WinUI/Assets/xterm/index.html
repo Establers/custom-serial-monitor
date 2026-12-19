@@ -806,7 +806,7 @@
     }
 
     function queueAppendDrain() {
-      if (appendDrainScheduled || appendWriting || replaceWriting) {
+      if (appendDrainScheduled || appendWriting || replaceWriting || !appendQueueLength()) {
         return;
       }
 
@@ -1508,7 +1508,7 @@
       });
     }
 
-    window.serialMonitorAppendLog = function (text, autoScroll, requestId) {
+    window.serialMonitorAppendLog = function (text, autoScroll, requestId, catchUp = false) {
       if (directInputSessionId) {
         postAppendResult({ requestId }, false, 'direct input owns the display');
         return false;
@@ -1523,8 +1523,13 @@
       // boundary per host batch so completion means xterm parsed all its text.
       invalidateLogicalLineStartRows();
       appendQueue.push({ text: normalized, autoScroll: !!autoScroll, requestId });
-
-      queueAppendDrain();
+      // Restore batches are already serialized by parser acknowledgements.
+      // Start an idle queue immediately, without overtaking a pending live frame.
+      if (catchUp && !appendDrainScheduled && !appendWriting && !replaceWriting && appendQueueLength() === 1) {
+        drainAppendQueue();
+      } else {
+        queueAppendDrain();
+      }
 
       return true;
     };
@@ -1609,7 +1614,7 @@
         } else if (sessionId) {
           window.serialMonitorAppendDirectOutput(text, sessionId, autoScroll, requestId);
         } else {
-          window.serialMonitorAppendLog(text, autoScroll, requestId);
+          window.serialMonitorAppendLog(text, autoScroll, requestId, data.catchUp === true);
         }
       } catch (error) {
         postAppendResult(data, false, error);

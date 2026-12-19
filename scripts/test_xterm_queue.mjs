@@ -95,6 +95,31 @@ test('host data is acknowledged after parsing, with no replay after cancel or re
   assert.equal(bridge.renderedText(), 'firstsecond');
 });
 
+test('restore deltas start without an extra animation frame and still wait for parsing', () => {
+  const bridge = createBridge();
+  const { window, pending, messages } = bridge;
+  let frames = 0;
+  window.requestAnimationFrame = callback => { frames++; pending.push(callback); };
+  window.serialMonitorStartLogMessages(0);
+  const send = (requestId, text, catchUp) =>
+    window.receive({ type: 'terminalWrite', requestId, text, catchUp, autoScroll: false, sessionId: 0 });
+  for (let id = 1; id <= 5; id++) {
+    send(id, 'restored ' + id + '\r\n', true);
+    assert.equal(frames, 0);
+    assert.equal(messages.length, id - 1);
+    bridge.flush();
+    assert.equal(messages.at(-1).requestId, id);
+    assert.equal(messages.at(-1).success, true);
+  }
+  send(6, 'live', false);
+  assert.equal(frames, 1);
+  send(7, 'later', true);
+  assert.equal(messages.length, 5);
+  bridge.flush();
+  assert.equal(bridge.renderedText().endsWith('livelater'), true);
+  assert.deepEqual(messages.map(m => m.requestId), [1, 2, 3, 4, 5, 6, 7]);
+});
+
 test('an interrupted, uncommitted replacement does not block the next recovery', () => {
   const bridge = createBridge();
   bridge.window.serialMonitorBeginReplaceLog();

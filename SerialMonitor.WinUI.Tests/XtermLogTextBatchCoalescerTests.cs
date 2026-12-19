@@ -6,6 +6,20 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class XtermLogTextBatchCoalescerTests
 {
     [Fact]
+    public void RestoreMergesOnceAndPreservesTheOriginalForASingleBatch()
+    {
+        var batches = Enumerable.Range(1, 100)
+            .Select(i => new LogTextBatch(new string('X', 2000), 0, 10, 10L * i)).ToArray();
+        var single = Assert.Single(XtermLogTextBatchCoalescer.Coalesce(batches[..1], 2000, 256 * 1024));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var merged = XtermLogTextBatchCoalescer.Coalesce(batches, 2000, 256 * 1024);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(200_000, Assert.Single(merged).AppendedText.Length);
+        Assert.InRange(allocated, 400_000, 430_000);
+        Assert.Same(batches[0], single);
+    }
+
+    [Fact]
     public void Coalesce_PreservesTheLatestRetentionBoundaryIncludingTrimOnlyBatches()
     {
         var result = XtermLogTextBatchCoalescer.Coalesce([

@@ -17,18 +17,19 @@ internal static class XtermScript
 
     // User data goes through WebView2 messaging. Only the small control calls
     // above are scripts, so Chromium never has to compile a batch of log text.
-    public static string AppendMessage(string text, bool autoScroll, long requestId, long? sessionId) =>
-        Build(text, requestId, replace: false, autoScroll, sessionId ?? 0);
+    public static string AppendMessage(string text, bool autoScroll, long requestId, long? sessionId, bool catchUp = false) =>
+        Build(text, requestId, replace: false, autoScroll, sessionId ?? 0, catchUp);
 
     public static string ReplaceMessage(string text, long requestId) =>
-        Build(text, requestId, replace: true, autoScroll: false, sessionId: 0);
+        Build(text, requestId, replace: true, autoScroll: false, sessionId: 0, catchUp: false);
 
     // Measure with fixed scratch space instead of renting worst-case buffers
     // for the entire chunk on each worker. Escape controls including NUL.
-    private static string Build(string text, long requestId, bool replace, bool autoScroll, long sessionId)
+    private static string Build(string text, long requestId, bool replace, bool autoScroll, long sessionId, bool catchUp)
     {
+        var replay = catchUp ? "\"catchUp\":true," : "";
         var prefix = string.Create(CultureInfo.InvariantCulture,
-            $"{{\"type\":\"terminalWrite\",\"requestId\":{requestId},\"replace\":{(replace ? "true" : "false")},\"autoScroll\":{(autoScroll ? "true" : "false")},\"sessionId\":{sessionId},\"text\":");
+            $"{{\"type\":\"terminalWrite\",\"requestId\":{requestId},{replay}\"replace\":{(replace ? "true" : "false")},\"autoScroll\":{(autoScroll ? "true" : "false")},\"sessionId\":{sessionId},\"text\":");
         const string suffix = "}";
         var remaining = text.AsSpan();
         Span<char> scratch = stackalloc char[2048];

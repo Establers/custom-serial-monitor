@@ -24,6 +24,17 @@ public sealed class XtermScriptTests
     }
 
     [Fact]
+    public void OnlyRestoredDeltasRequestImmediateParsing()
+    {
+        using var restore = JsonDocument.Parse(XtermScript.AppendMessage("한글", false, 1, null, catchUp: true));
+        using var live = JsonDocument.Parse(XtermScript.AppendMessage("한글", false, 2, null));
+        Assert.True(restore.RootElement.GetProperty("catchUp").GetBoolean());
+        Assert.False(restore.RootElement.GetProperty("replace").GetBoolean());
+        Assert.Equal("한글", restore.RootElement.GetProperty("text").GetString());
+        Assert.False(live.RootElement.TryGetProperty("catchUp", out _));
+    }
+
+    [Fact]
     public void LargeRestoreAllocatesOnlyOnePayloadSizedString()
     {
         var rows = string.Concat(Enumerable.Repeat("\u001b]777;987,123\aRX < 한글 🚀\r\n", 8000));

@@ -70,14 +70,22 @@ public static partial class StartupHook
         return JsonSerializer.Deserialize<Screen>(await op.AsTask().WaitAsync(TimeSpan.FromSeconds(30)))!;
     }
 
-    private static async Task<Screen> WaitForScreenAsync(SoakTab tab, long target, bool drain)
+    private static async Task<Screen> WaitForScreenAsync(SoakTab tab, long target, bool drain,
+        List<object>? samples = null)
     {
         var timer = Stopwatch.StartNew();
         Screen screen;
         do
         {
             await Task.Delay(40);
+            var started = timer.Elapsed;
             screen = await ReadScreenAsync(tab, 128);
+            samples?.Add(new
+            {
+                ms = timer.Elapsed.TotalMilliseconds, readMs = (timer.Elapsed - started).TotalMilliseconds,
+                screen.Last, screen.Overlay, screen.Busy, writes = Number(tab.Model, "XtermAppendBatchCount"),
+                pending = Number(tab.Model, "PendingVisualLineCount")
+            });
             if (screen.Last >= target && !screen.Overlay && (!drain || !screen.Busy)) break;
         } while (timer.Elapsed.TotalSeconds < (drain ? 30 : 5));
         return screen;
@@ -269,6 +277,9 @@ public static partial class StartupHook
             var fullRestore = Number(tab.Model, "FullXtermRerenderRequestCount");
             var fileQueue = Number(tab.Writer, "PendingRequestCount");
             var pending = Number(tab.Model, "SuspendedXtermPendingLineCount");
+            var needsSnapshot = (bool)Field(tab.Page, "_xtermNeedsFullRerenderAfterRestore");
+            var writes = Number(tab.Model, "XtermAppendBatchCount");
+            var paused = GC.GetTotalPauseDuration();
             var at = elapsed.Elapsed;
             selected = tab;
             lastSwitch = at;
@@ -280,15 +291,18 @@ public static partial class StartupHook
             var burst = now % 60 < 3;
             nextSwitch = now + (burst ? .12 : 2.5);
             if (burst) continue;
-            var screen = await WaitForScreenAsync(tab, target, false);
+            var samples = new List<object>();
+            var screen = await WaitForScreenAsync(tab, target, false, samples);
             var freshMs = (elapsed.Elapsed - at).TotalMilliseconds;
+            var gcMs = (GC.GetTotalPauseDuration() - paused).TotalMilliseconds;
             fresh.Add(freshMs);
             if (screen.Last < target || screen.Overlay) timeouts++;
             screenGaps += screen.Gaps;
             var transition = new
             {
                 now, switches, tab.Rate, target, pending, visual, maxVisual, batch,
-                eventLines, contextLines, fullRestore, fileQueue, selectMs, freshMs, screen
+                eventLines, contextLines, fullRestore, fileQueue, selectMs, freshMs, screen,
+                needsSnapshot, writes, gcMs, samples
             };
             await File.AppendAllTextAsync(Path.Combine(folder, "switches.jsonl"), JsonSerializer.Serialize(transition) + "\n");
         }

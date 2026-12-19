@@ -13,7 +13,7 @@ public sealed partial class LogViewModel
         private const int PageSize = 512;
 
         private readonly record struct Header(long LineId, LogRuleMatcher.CompiledHighlightRule[] HighlightRules,
-            long PreviousRxPosition, LogRuleMatcher.CompiledHighlightRule? TerminalLineHighlight, long TerminalLineStart);
+            long PreviousRxPosition, long TerminalLineStart);
 
         // Ordinary complete lines need no suffixes or saved filter matches.
         private readonly record struct Context(string? Highlight, string? Filter, string? Regex, byte[]? Hex,
@@ -23,7 +23,10 @@ public sealed partial class LogViewModel
         public sealed class Page
         {
             private LogLine[] _lines = new LogLine[PageSize];
-            private Header[] _headers = new Header[PageSize];
+            private long _firstId;
+            private LogRuleMatcher.CompiledHighlightRule[] _pageRules = [];
+            private Header[]? _headers;
+            private LogRuleMatcher.CompiledHighlightRule?[]? _highlights;
             private Context[]? _contexts;
             private bool _linesShared;
             private bool _metadataShared;
@@ -34,8 +37,31 @@ public sealed partial class LogViewModel
             {
                 var index = End++;
                 _lines[index] = row.Line;
-                _headers[index] = new(row.LineId, row.HighlightRules, row.PreviousRxPosition,
-                    row.TerminalLineHighlight, row.TerminalLineStart);
+                // Consecutive, complete RX rows have predictable positions and
+                // share a rule snapshot. Verify every field before eliding it.
+                if (index == 0)
+                {
+                    _firstId = row.LineId;
+                    _pageRules = row.HighlightRules;
+                }
+                if (_headers is null && (row.LineId != _firstId + index ||
+                    row.PreviousRxPosition != row.LineId - 1 || row.TerminalLineStart != row.LineId ||
+                    !ReferenceEquals(row.HighlightRules, _pageRules)))
+                {
+                    // A page can become mixed while an older filter snapshot
+                    // still uses its compact representation.
+                    var headers = new Header[PageSize];
+                    for (var i = Start; i < index; i++) headers[i] = SequentialHeader(i);
+                    _headers = headers;
+                    _pageRules = [];
+                }
+                if (_headers is not null)
+                    _headers[index] = new(row.LineId, row.HighlightRules, row.PreviousRxPosition, row.TerminalLineStart);
+                if (row.TerminalLineHighlight is not null)
+                {
+                    _highlights ??= new LogRuleMatcher.CompiledHighlightRule?[PageSize];
+                    _highlights[index] = row.TerminalLineHighlight;
+                }
                 if (row.ContinuesRxLine || row.FilterLineMatched || row.HighlightPrefix.Length > 0 ||
                     row.FilterPrefix.Length > 0 || row.RegexPrefix.Length > 0 || row.HexPrefix is { Length: > 0 })
                 {
@@ -45,14 +71,21 @@ public sealed partial class LogViewModel
                 }
             }
 
-            public (long LineId, LogLine Line) Source(int index) => (_headers[index].LineId, _lines[index]);
+            private Header SequentialHeader(int index)
+            {
+                var id = _firstId + index;
+                return new(id, _pageRules, id - 1, id);
+            }
+
+            public (long LineId, LogLine Line) Source(int index) =>
+                (_headers is null ? _firstId + index : _headers[index].LineId, _lines[index]);
 
             public RetainedLogLine Get(int index)
             {
-                ref readonly var header = ref _headers[index];
+                var header = _headers is null ? SequentialHeader(index) : _headers[index];
                 var extra = _contexts is null ? default : _contexts[index];
                 return new(header.LineId, _lines[index], header.HighlightRules, extra.Highlight ?? "",
-                    extra.Filter ?? "", header.PreviousRxPosition, header.TerminalLineHighlight,
+                    extra.Filter ?? "", header.PreviousRxPosition, _highlights?[index],
                     header.TerminalLineStart, extra.Regex ?? "", extra.ContinuesRxLine, extra.Hex,
                     extra.FilterLineMatched, extra.FilterLineRules, extra.FilterLineMode);
             }
@@ -82,12 +115,15 @@ public sealed partial class LogViewModel
                 }
                 if (_metadataShared)
                 {
-                    _headers = (Header[])_headers.Clone();
+                    if (_headers is not null) _headers = (Header[])_headers.Clone();
+                    if (_highlights is not null)
+                        _highlights = (LogRuleMatcher.CompiledHighlightRule?[])_highlights.Clone();
                     if (_contexts is not null) _contexts = (Context[])_contexts.Clone();
                     _metadataShared = false;
                 }
                 _lines[Start] = null!;
-                _headers[Start] = default;
+                if (_headers is not null) _headers[Start] = default;
+                if (_highlights is not null) _highlights[Start] = null;
                 if (_contexts is not null) _contexts[Start] = default;
                 Start++;
             }
@@ -95,6 +131,9 @@ public sealed partial class LogViewModel
             public void ResetEmpty()
             {
                 Start = End = 0;
+                _pageRules = [];
+                _headers = null;
+                _highlights = null;
                 _contexts = null;
             }
         }
