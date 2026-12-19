@@ -44,6 +44,25 @@ const { chromium } = require('playwright');
       let fits = 0;
       const originalFit = fitAddon.fit.bind(fitAddon);
       fitAddon.fit = () => { fits++; originalFit(); };
+      const initialRows = terminal.rows;
+      const initialColumns = terminal.cols;
+      const liveRows = [];
+      for (let i = 0; i < 24; i++) {
+        terminalElement.style.height = `${300 + i * 16}px`;
+        window.dispatchEvent(new Event('resize'));
+        await delay(16);
+        liveRows.push(terminal.rows);
+      }
+      const heightDuringDrag = {
+        initialRows, initialColumns, liveRows, rows: terminal.rows, columns: terminal.cols,
+        expectedRows: fitAddon.proposeDimensions().rows,
+        atEnd: terminal.buffer.active.viewportY === terminal.buffer.active.baseY
+      };
+      // Change both axes before the last height update can run. No pending
+      // height update may start a width reflow during the side drag.
+      terminalElement.style.height = '';
+      window.dispatchEvent(new Event('resize'));
+      fits = 0;
       const start = performance.now();
       for (let i = 0; i < 90; i++) {
         terminalElement.style.width = `${[900, 500, 350][i % 3]}px`;
@@ -58,13 +77,18 @@ const { chromium } = require('playwright');
       await delay(500);
       const buffer = terminal.buffer.active;
       return {
-        fitsDuringDrag, fits, elapsedMs: Math.round(performance.now() - start),
+        heightDuringDrag, fitsDuringDrag, fits, elapsedMs: Math.round(performance.now() - start),
         columns: terminal.cols, expectedColumns: fitAddon.proposeDimensions().cols,
         first: buffer.getLine(0).translateToString(true),
         last: buffer.getLine(buffer.length - 2).translateToString(true),
         queue: window.serialMonitorGetAppendQueueState()
       };
     });
+    const h = result.heightDuringDrag;
+    assert.ok(new Set(h.liveRows).size > 2, 'Rows should follow a continuous height drag before release');
+    assert.equal(h.columns, h.initialColumns);
+    assert.ok(h.rows < h.initialRows && Math.abs(h.rows - h.expectedRows) <= 3, 'Live rows should track the viewport');
+    assert.equal(h.atEnd, true, 'A vertical drag keeps the latest log visible');
     assert.equal(result.fitsDuringDrag, 0, 'Continuous docking sizes should not repeatedly reflow history');
     assert.equal(result.fits, 1, 'Only the settled viewport should be fitted');
     assert.equal(result.columns, result.expectedColumns);

@@ -31,6 +31,40 @@ public static partial class StartupHook
             Issue("Rapid docking left the terminal covered by its resize shield.");
         Results.Add(new { name = Case, transitions = 90 });
 
+        Case = "inspector-bottom-drag-outside";
+        Invoke("CommitInspectorResize", 200d);
+        await Settle(panel);
+        var initialHeight = N(terminal, "ActualHeight");
+        var revision = (long)Field(window, "_inspectorLayoutRevision");
+        SetField("_isInspectorResizeDragging", true);
+        SetField("_activeInspectorResizePointerId", (uint?)123);
+        SetField("_inspectorResizeStartX", 100d);
+        SetField("_inspectorResizeStartY", 100d);
+        SetField("_inspectorResizeStartHeight", N(panel, "ActualHeight"));
+        SetField("_pendingInspectorResizeHeight", N(panel, "ActualHeight"));
+        Invoke("UpdateInspectorResize", 100d, 180d);
+        await Settle(panel);
+        if (N(terminal, "ActualHeight") <= initialHeight ||
+            P(Field(window, "XtermResizeShield"), "Visibility")?.ToString() != "Collapsed")
+            Issue("A held bottom drag left newly exposed terminal rows covered.");
+        for (var i = 0; i < 200; i++) Invoke("UpdateInspectorResize", -5000d, 5000d + i);
+        await Settle(panel);
+        if (Visible(panel) || !(bool)Field(window, "_isInspectorResizeDragging") ||
+            (long)Field(window, "_inspectorLayoutRevision") != revision)
+            Issue("Moving past the bottom edge should clamp the panel without committing the gesture.");
+        Invoke("UpdateInspectorResize", 5000d, -5000d);
+        Invoke("UpdateInspectorResize", 100d, double.NaN);
+        await Settle(panel);
+        if (!Visible(panel) || N(terminal, "ActualHeight") < 179)
+            Issue("Moving past the top edge did not leave space for the log.");
+        // Capture loss and deactivation may both arrive for the same gesture.
+        Invoke("FinishInspectorResize", Field(window, "InspectorResizeHandle"), false);
+        Invoke("InterruptInspectorInteraction");
+        if ((bool)Field(window, "_isInspectorResizeDragging") || Field(window, "_activeInspectorResizePointerId") is not null ||
+            (long)Field(window, "_inspectorLayoutRevision") != revision + 1)
+            Issue("Capture loss followed by deactivation must finish the drag exactly once.");
+        Results.Add(new { name = Case, initialHeight, height = N(terminal, "ActualHeight") });
+
         Case = "inspector-slow-terminal-fit-coalescing";
         var originalOperation = Field(window, "_xtermFitOperation");
         var releaseFit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

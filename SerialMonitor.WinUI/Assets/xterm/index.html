@@ -1691,8 +1691,14 @@
       return Number(terminal.options.scrollback || 0);
     };
 
-    window.serialMonitorFit = function () {
+    window.serialMonitorFit = function (rowsOnly = false) {
       try {
+        if (rowsOnly) {
+          // Recheck at execution time. A dock or window resize may have
+          // changed the width since the height update was scheduled.
+          const size = fitAddon.proposeDimensions();
+          if (size?.cols !== terminal.cols || size.rows === terminal.rows) return true;
+        }
         fitAddon.fit();
       } catch (error) {
         console.error('xterm fit failed', error);
@@ -2205,9 +2211,18 @@
       }, 120);
     }
 
-    // Native docking/tab events and browser viewport events must use the same
-    // trailing debounce. A direct fit from the host bypasses this protection and
-    // repeatedly reflows the entire scrollback during a side-panel drag.
+    // Keep width reflow on the shared trailing timer. Only the WebView needs
+    // to sample live row changes, with one pending update even during a drag.
+    let pendingRowFit = 0;
+    function queueViewportFit() {
+      queueFit();
+      if (pendingRowFit) return;
+      pendingRowFit = window.setTimeout(() => {
+        pendingRowFit = 0;
+        window.serialMonitorFit(true);
+      }, 32);
+    }
+
     window.serialMonitorRequestFit = function () {
       queueFit();
       return true;
@@ -2394,7 +2409,7 @@
     terminal.onScroll(clearNavigationHighlight);
     disposeOnPageExit(navigationRows);
 
-    window.addEventListener('resize', queueFit);
+    window.addEventListener('resize', queueViewportFit);
     requestAnimationFrame(queueFit);
 
     terminal.attachCustomKeyEventHandler(event => {

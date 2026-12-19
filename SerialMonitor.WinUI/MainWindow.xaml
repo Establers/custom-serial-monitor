@@ -1243,8 +1243,6 @@
 
                 <Border x:Name="XtermResizeShield"
                         Grid.Row="1"
-                        Height="0"
-                        VerticalAlignment="Bottom"
                         Background="{ThemeResource XtermSurfaceBrush}"
                         Visibility="Collapsed"
                         IsHitTestVisible="False"

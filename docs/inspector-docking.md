@@ -7,7 +7,9 @@ Esc를 누르거나, 다른 창으로 전환하면 이동을 취소한다. 손�
 드래그 중에도 각 방향을 화살표로 표시한다. 메뉴 버튼에는 방향 툴팁과 접근성 이름을 제공한다.
 
 로그와 패널 사이의 경계선은 크기 조절에 사용한다. 좌우 배치에서는 너비를, 하단 배치에서는
-높이를 조절한다. 경계선을 두 번 클릭하면 접거나 펼친다. 접힌 상태에서도 경계선은 남는다.
+높이를 조절한다. 하단 경계선을 아래로 끌면 마우스를 놓기 전에도 넓어진 공간에 이전 로그가 표시된다.
+경계선을 창 밖까지 끌어도 로그의 최소 높이는 유지된다. 경계선을 두 번 클릭하면 접거나 펼친다.
+접힌 상태에서도 경계선은 남는다.
 마지막 위치, 하단 높이, 사이드 너비와 접힘 상태는 앱을 다시 열어도 유지된다.
 다음 실행의 창이 작으면 로그의 최소 공간을 남기도록 패널 크기를 제한한다.
 배치는 프로필과 별도로 `%LOCALAPPDATA%\SerialMonitor\inspector-layout.json`에 저장한다.
@@ -49,6 +51,10 @@ dotnet test SerialMonitor.WinUI/SerialMonitor.WinUI.sln -c Release --no-build -m
 포인터 입력이 취소된 경우에도 크기 조절 상태가 남아 다음 이동을 막지 않는다.
 종료를 시작한 뒤에는 뒤늦게 들어온 이동·접기 입력으로 레이아웃을 바꾸지 않는다.
 
+높이만 바뀌면 WebView가 32 ms 동안 들어온 변경을 모아 현재 공간에 맞게 행 수를 조절한다.
+이미 압축한 로그는 처음부터 다시 검사하지 않는다. 창 밖으로 계속 끌어도 패널 크기가 한계에
+도달한 뒤에는 같은 크기로 다시 배치하지 않는다.
+
 좌우 크기 변경은 터미널의 열 수와 누적 로그 줄바꿈에 영향을 준다. 네이티브 요청과
 브라우저 크기 변경 이벤트를 함께 모아, 마지막 요청 이후 120 ms가 지나면 최종 크기에 맞춘다.
 터미널이 바빠도 크기 조정 호출은 하나씩 처리하고 다음 요청은 최신 것 하나만 유지한다.
@@ -60,7 +66,7 @@ dotnet test SerialMonitor.WinUI/SerialMonitor.WinUI.sln -c Release --no-build -m
   결과: `artifacts/inspector-stability/final/34dc9d555f704479a2c5ed3ba878e2d8/result.json`.
 - 실제 xterm/Edge 검사: 30,000줄을 유지하며 새 로그 90줄을 추가하고 폭을 90회 변경했다.
   변경 중 재배치 0회·마지막 재배치 1회였으며 첫 줄·마지막 줄과 최종 열 수를 확인했다.
-- 자동 검사 명령: `node --test scripts/test_xterm_fit.mjs`,
+- 자동 검사 명령: `node --test scripts/test_xterm_fit.mjs scripts/test_compact_scrollback.mjs`,
   `node scripts/test_xterm_docking.cjs` (Playwright 필요).
   실제 장치 장기 수신·다른 DPI·실제 포인터 취소 입력은 별도 검증 대상이다.
 - Release 솔루션 빌드 경고·오류 0, 전체 회귀 3,247 통과·장비/가상 COM 환경 의존 19건 건너뜀.

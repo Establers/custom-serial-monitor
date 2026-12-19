@@ -154,6 +154,26 @@ test('compact history matches native xterm through rollover, Unicode, reflow, ed
   }
 });
 
+test('height changes compact newly hidden rows without revisiting cold history', async () => {
+  const terminal = new Terminal({ cols: 80, rows: 30, scrollback: 10_000 });
+  const compact = install(terminal, { hotRows: 8, onError(error) { throw error; } });
+  try {
+    await write(terminal, 'packet\r\n'.repeat(1000));
+    compact.compact(Infinity, Infinity);
+    const { lines, ybase } = terminal._core._bufferService.buffers.normal;
+    const get = lines.get.bind(lines);
+    let coldReads = 0;
+    lines.get = index => {
+      if (index < 500) coldReads++;
+      return get(index);
+    };
+    terminal.resize(80, 12);
+    assert.ok(get(ybase)._packedCells, 'Lines leaving the hot region are still archived');
+    terminal.resize(80, 32);
+    assert.equal(coldReads, 0);
+  } finally { compact.dispose(); terminal.dispose(); }
+});
+
 test('reading and copying old history keeps decompressed storage bounded', async () => {
   const terminal = new Terminal({ cols: 120, rows: 20, scrollback: 10_000 });
   const compact = install(terminal, { hotRows: 16, cacheRows: 32, onError(error) { throw error; } });

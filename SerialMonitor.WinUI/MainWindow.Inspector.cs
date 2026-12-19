@@ -46,8 +46,6 @@ public sealed partial class MainWindow
     private double _inspectorResizeStartX;
     private double _inspectorResizeStartY;
     private double _inspectorResizeStartHeight;
-    private double _inspectorResizeStartXtermHeight;
-    private double _minimumXtermHeightDuringResize;
     private double _pendingInspectorResizeHeight;
     private double _liveInspectorResizeHeight = double.NaN;
     private double _lastExpandedInspectorHeight = double.NaN;
@@ -80,8 +78,6 @@ public sealed partial class MainWindow
         _inspectorResizeStartHeight = _isInspectorCollapsed
             ? 0
             : InspectorExtent;
-        _inspectorResizeStartXtermHeight = XtermLogSurface.ActualHeight;
-        _minimumXtermHeightDuringResize = _inspectorResizeStartXtermHeight;
         _pendingInspectorResizeHeight = _inspectorResizeStartHeight;
         _liveInspectorResizeHeight = double.NaN;
 
@@ -102,7 +98,7 @@ public sealed partial class MainWindow
         }
 
         Interlocked.Increment(ref _xtermResizeShieldGeneration);
-        ResetXtermResizeShieldVisual();
+        XtermResizeShield.Visibility = Visibility.Collapsed;
         _activeInspectorResizePointerId = args.Pointer.PointerId;
         _isInspectorResizeDragging = true;
         args.Handled = true;
@@ -124,28 +120,26 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (InspectorResizeInteractionPolicy.HasMoved(
-                _inspectorResizeStartX,
-                _inspectorResizeStartY,
-                point.Position.X,
-                point.Position.Y,
-                InspectorDragThreshold))
-        {
-            _inspectorResizeMoved = true;
-        }
+        UpdateInspectorResize(point.Position.X, point.Position.Y);
+        args.Handled = true;
+    }
+
+    private void UpdateInspectorResize(double x, double y)
+    {
+        if (!double.IsFinite(x) || !double.IsFinite(y)) return;
+        _inspectorResizeMoved |= InspectorResizeInteractionPolicy.HasMoved(
+            _inspectorResizeStartX, _inspectorResizeStartY, x, y, InspectorDragThreshold);
+        if (!_inspectorResizeMoved) return;
 
         var inspectorHeight = InspectorDockLayout.ResizeExtent(
             _inspectorDockPosition, _inspectorResizeStartHeight,
-            point.Position.X - _inspectorResizeStartX, point.Position.Y - _inspectorResizeStartY,
+            x - _inspectorResizeStartX, y - _inspectorResizeStartY,
             MaximumInspectorExtent(_inspectorDockPosition));
+        // Capture keeps delivering moves outside the window. Once clamped,
+        // further movement past the same edge needs no layout work.
+        if (inspectorHeight == _pendingInspectorResizeHeight) return;
         _pendingInspectorResizeHeight = inspectorHeight;
-        if (_inspectorResizeMoved)
-        {
-            if (_inspectorDockPosition == InspectorDockPosition.Bottom)
-                UpdateXtermResizeShieldDuringDrag(inspectorHeight);
-            ApplyInspectorResize(inspectorHeight, persistExpandedHeight: false);
-        }
-        args.Handled = true;
+        ApplyInspectorResize(inspectorHeight, persistExpandedHeight: false);
     }
 
     private void InspectorResizeHandle_PointerReleased(object sender, PointerRoutedEventArgs args)
@@ -246,7 +240,6 @@ public sealed partial class MainWindow
         else
         {
             _liveInspectorResizeHeight = double.NaN;
-            ResetXtermResizeShieldVisual();
             QueueXtermFit();
         }
     }
@@ -302,38 +295,11 @@ public sealed partial class MainWindow
         ApplyInspectorResize(inspectorHeight, persistExpandedHeight: true);
         QueueInspectorLayoutSave();
         QueueXtermFit();
-        var generation = Interlocked.Read(ref _xtermResizeShieldGeneration);
-        _ = HideXtermResizeShieldAsync(generation);
-    }
-
-    private void UpdateXtermResizeShieldDuringDrag(double inspectorHeight)
-    {
-        var appliedInspectorHeight = inspectorHeight <= InspectorCollapseThreshold
-            ? 0
-            : inspectorHeight;
-        var expectedXtermHeight = Math.Max(
-            0,
-            _inspectorResizeStartXtermHeight + _inspectorResizeStartHeight - appliedInspectorHeight);
-        _minimumXtermHeightDuringResize = Math.Min(
-            _minimumXtermHeightDuringResize,
-            expectedXtermHeight);
-        var newlyExposedHeight = expectedXtermHeight - _minimumXtermHeightDuringResize;
-        if (newlyExposedHeight <= 0.5)
-        {
-            ResetXtermResizeShieldVisual();
-            return;
-        }
-
-        XtermResizeShield.VerticalAlignment = VerticalAlignment.Bottom;
-        XtermResizeShield.Height = Math.Min(expectedXtermHeight, newlyExposedHeight + 2);
-        XtermResizeShield.Visibility = Visibility.Visible;
     }
 
     private void BeginXtermResizeTransition()
     {
         var generation = Interlocked.Increment(ref _xtermResizeShieldGeneration);
-        XtermResizeShield.VerticalAlignment = VerticalAlignment.Stretch;
-        XtermResizeShield.Height = double.NaN;
         XtermResizeShield.Visibility = Visibility.Visible;
         _ = HideXtermResizeShieldAsync(generation);
     }
@@ -348,15 +314,7 @@ public sealed partial class MainWindow
                 return;
             }
 
-            ResetXtermResizeShieldVisual();
+            XtermResizeShield.Visibility = Visibility.Collapsed;
         });
     }
-
-    private void ResetXtermResizeShieldVisual()
-    {
-        XtermResizeShield.Visibility = Visibility.Collapsed;
-        XtermResizeShield.VerticalAlignment = VerticalAlignment.Bottom;
-        XtermResizeShield.Height = 0;
-    }
-
 }

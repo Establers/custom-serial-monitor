@@ -264,7 +264,16 @@
     const bufferSubscription = buffers.onBufferActivate(() => {
       if (trackedLines !== buffers.normal.lines) track(buffers.normal.lines);
     });
-    const resizeSubscription = terminal.onResize(() => { scanned = 0; compact(); });
+    let columns = terminal.cols;
+    const resizeSubscription = terminal.onResize(() => {
+      // Only column changes reflow history. On a height change compactRows
+      // already adjusts the scan position to the new viewport boundary.
+      if (terminal.cols !== columns) {
+        columns = terminal.cols;
+        scanned = 0;
+      }
+      compact();
+    });
     return {
       compact,
       appendHistory,
