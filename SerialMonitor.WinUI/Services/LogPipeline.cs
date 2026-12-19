@@ -51,6 +51,7 @@ public sealed class LogPipeline : ILogPipeline
     private int _lastPartialFinalizedByNewline;
     private string _lastPartialRxFlushTimeText = "(none)";
     private readonly List<byte> _hexPendingBytes = new();
+    private readonly List<HexRead> _hexPendingReads = new();
     private DateTimeOffset? _hexGroupReceivedAt;
     private int _configuredRxDisplayMode = (int)RxDisplayMode.Terminal;
     private int _hexGroupTimeoutMs = 10;
@@ -161,6 +162,7 @@ public sealed class LogPipeline : ILogPipeline
             _lineParser.Clear();
             _nextRxStreamOffset = 0;
             _hexPendingBytes.Clear();
+            _hexPendingReads.Clear();
             _hexGroupReceivedAt = null;
             Volatile.Write(ref _hexPendingByteCount, 0);
             Volatile.Write(ref _hexCurrentGroupByteCount, 0);
@@ -260,7 +262,7 @@ public sealed class LogPipeline : ILogPipeline
                 {
                     if (activeDisplayMode == RxDisplayMode.Hex)
                     {
-                        await FlushHexGroupAsync(settings, cancellationToken);
+                        await FlushHexGroupAsync(settings, cancellationToken, modeChanged: true);
                     }
                     else
                     {
@@ -607,6 +609,7 @@ public sealed class LogPipeline : ILogPipeline
             {
                 var length = Math.Min(remaining.Length, ReceivedByteChunk.MaxParserChunkBytes);
                 _hexPendingBytes.AddRange(remaining.Span[..length]);
+                _hexPendingReads.Add(new HexRead(_hexPendingBytes.Count, chunk.ReceivedAt));
                 remaining = remaining[length..];
                 Volatile.Write(ref _hexPendingByteCount, _hexPendingBytes.Count);
                 if (_hexPendingBytes.Count >= HexStreamingSegmentBytes)
@@ -641,6 +644,11 @@ public sealed class LogPipeline : ILogPipeline
 
         var bytes = _hexPendingBytes.ToArray();
         _hexPendingBytes.Clear();
+        // The log keeps the group's start time. Events use the read that
+        // supplied the last byte of each match, even in a later segment.
+        var reads = _hexPendingReads.Count == 1 && _hexPendingReads[0].ReceivedAt == _hexGroupReceivedAt
+            ? null : _hexPendingReads.ToArray();
+        _hexPendingReads.Clear();
         Volatile.Write(ref _hexPendingByteCount, 0);
         var sequenceNumber = Interlocked.Increment(ref _sequenceNumber);
         // Keep decoded text for text event/highlight rules. Capture a separate
@@ -650,13 +658,14 @@ public sealed class LogPipeline : ILogPipeline
             : settings.Encoding;
         var decoded = DecodeSafely(bytes, matchingEncoding);
         await _logs.Writer.WriteAsync(
-            LogLine.HexSegment(decoded.Text, bytes, sequenceNumber, _hexGroupReceivedAt),
+            LogLine.HexSegment(decoded.Text, bytes, sequenceNumber, _hexGroupReceivedAt, reads),
             cancellationToken);
         Interlocked.Add(ref _hexEmittedByteCount, bytes.Length);
         AddParsedLine();
     }
 
-    private async Task FlushHexGroupAsync(SerialSettings settings, CancellationToken cancellationToken)
+    private async Task FlushHexGroupAsync(SerialSettings settings, CancellationToken cancellationToken,
+        bool modeChanged = false)
     {
         if (Volatile.Read(ref _hexGroupOpen) == 0)
         {
@@ -665,7 +674,10 @@ public sealed class LogPipeline : ILogPipeline
 
         await FlushHexSegmentAsync(settings, cancellationToken);
         var sequenceNumber = Interlocked.Increment(ref _sequenceNumber);
-        await _logs.Writer.WriteAsync(LogLine.RxStreamBoundary(sequenceNumber), cancellationToken);
+        // Ordinary idle ends matching for this packet but preserves event
+        // intervals. Input loss gets its own boundary in EndDiscontinuousInputAsync.
+        var end = modeChanged ? LogLine.RxStreamBoundary(sequenceNumber) : LogLine.RxPartialTerminator(sequenceNumber);
+        await _logs.Writer.WriteAsync(end, cancellationToken);
         Volatile.Write(ref _lastHexGroupByteCount, Volatile.Read(ref _hexCurrentGroupByteCount));
         Volatile.Write(ref _hexCurrentGroupByteCount, 0);
         Volatile.Write(ref _hexGroupOpen, 0);

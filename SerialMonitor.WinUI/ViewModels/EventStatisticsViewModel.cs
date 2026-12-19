@@ -119,9 +119,9 @@ public sealed class EventStatisticsRow
         Count = row.Count.ToString("N0");
         First = FormatTime(row.First);
         Latest = FormatTime(row.Latest);
-        Minimum = FormatInterval(row.Minimum);
-        Average = FormatInterval(row.Average);
-        Maximum = FormatInterval(row.Maximum);
+        Minimum = FormatInterval(row.Minimum, row.Rule.Mode);
+        Average = FormatInterval(row.Average, row.Rule.Mode);
+        Maximum = FormatInterval(row.Maximum, row.Rule.Mode);
     }
 
     public string Port { get; }
@@ -137,9 +137,11 @@ public sealed class EventStatisticsRow
     private static string FormatTime(DateTimeOffset value) =>
         value.LocalDateTime.ToString("MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
 
-    private static string FormatInterval(TimeSpan? interval) => interval switch
+    private static string FormatInterval(TimeSpan? interval, LogRuleMatchMode mode) => interval switch
     {
         null => "—",
+        { Ticks: > 0 and < TimeSpan.TicksPerMicrosecond } value when mode == LogRuleMatchMode.Hex =>
+            $"{value.TotalMilliseconds:0.####} ms",
         { TotalSeconds: < 1 } value => $"{value.TotalMilliseconds:0.###} ms",
         { TotalMinutes: < 1 } value => $"{value.TotalSeconds:0.###} s",
         { TotalDays: < 1 } value => value.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture),

@@ -66,8 +66,10 @@ internal sealed class StreamingEventRuleMatcher
     }
 
     public bool IsMatch(LogLine line, LogRuleMatcher.CompiledEventRule rule,
-        LogRuleMatchMode activeMode, out LogLine matchedLine, out string? error)
+        LogRuleMatchMode activeMode, out LogLine matchedLine, out string? error,
+        List<(DateTimeOffset Timestamp, int Count)>? hexSamples = null)
     {
+        hexSamples?.Clear();
         matchedLine = line;
         if (rule.Rule.UseRegex)
         {
@@ -83,18 +85,12 @@ internal sealed class StreamingEventRuleMatcher
         }
 
         var source = rule.Rule;
-        if (line.Direction == LogDirection.Rx && activeMode == LogRuleMatchMode.Hex &&
-            rule.IsHexRule && source.Enabled && source.MatchDirection != EventMatchDirection.TxOnly)
+        if (activeMode == LogRuleMatchMode.Hex && rule.IsHexRule && source.Enabled &&
+            (line.Direction == LogDirection.Rx && source.MatchDirection is EventMatchDirection.RxOnly or EventMatchDirection.Both ||
+             line.Direction == LogDirection.Tx && source.MatchDirection is EventMatchDirection.TxOnly or EventMatchDirection.Both))
         {
-            _hexTails.TryGetValue(rule, out var prefix);
-            var bytes = HexRuleTail.Join(prefix, line.RawBytes);
-            if (line.IsPartialRxSegment)
-                _hexTails[rule] = HexRuleTail.Keep(bytes, rule.HexPattern!.Length - 1);
-            else _hexTails.Remove(rule);
             error = null;
-            var matched = bytes.AsSpan().IndexOf(rule.HexPattern) >= 0;
-            if (matched) matchedLine = HexRuleTail.WithPrefix(line, prefix);
-            return matched;
+            return MatchHex(line, rule, hexSamples, out matchedLine);
         }
         if (line.Direction != LogDirection.Rx || activeMode != LogRuleMatchMode.Terminal ||
             !rule.IsTerminalRule || !source.Enabled || string.IsNullOrWhiteSpace(source.Keyword) ||
@@ -115,5 +111,55 @@ internal sealed class StreamingEventRuleMatcher
             _tails.Remove(rule);
 
         return LogRuleMatcher.IsMatch(matchedLine, rule, activeMode, out error);
+    }
+
+    private bool MatchHex(LogLine line, LogRuleMatcher.CompiledEventRule rule,
+        List<(DateTimeOffset Timestamp, int Count)>? samples, out LogLine matchedLine)
+    {
+        var rx = line.Direction == LogDirection.Rx;
+        byte[]? prefix = null;
+        if (rx) _hexTails.TryGetValue(rule, out prefix);
+        var bytes = HexRuleTail.Join(prefix, line.RawBytes);
+        ReadOnlySpan<HexRead> reads = line.HexReads is { } times
+            ? times : [new HexRead(line.RawBytes?.Length ?? 0, line.Timestamp)];
+        var offset = 0;
+        var matched = false;
+        foreach (var read in reads)
+        {
+            var end = (prefix?.Length ?? 0) + read.EndOffset;
+            var count = CountMatches(bytes.AsSpan(0, end), rule.HexPattern!, ref offset);
+            if (count == 0) continue;
+            matched = true;
+            samples?.Add((read.ReceivedAt, count));
+        }
+
+        if (rx && line.IsPartialRxSegment && offset < bytes.Length)
+            _hexTails[rule] = bytes[offset..];
+        else if (rx) _hexTails.Remove(rule);
+        matchedLine = matched ? HexRuleTail.WithPrefix(line, prefix) : line;
+        return matched;
+    }
+
+    // Advance past every consumed byte. Only an incomplete, unmatched suffix
+    // can start a match on the next read or across a streaming segment.
+    private static int CountMatches(ReadOnlySpan<byte> bytes, ReadOnlySpan<byte> pattern, ref int offset)
+    {
+        if (pattern.Length == 1)
+        {
+            var hits = bytes[offset..].Count(pattern[0]);
+            offset = bytes.Length;
+            return hits;
+        }
+
+        var count = 0;
+        while (offset <= bytes.Length - pattern.Length)
+        {
+            var index = bytes[offset..].IndexOf(pattern);
+            if (index < 0) break;
+            offset += index + pattern.Length;
+            count++;
+        }
+        offset = Math.Max(offset, bytes.Length - pattern.Length + 1);
+        return count;
     }
 }

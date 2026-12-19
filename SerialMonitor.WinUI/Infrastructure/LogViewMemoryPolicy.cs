@@ -22,7 +22,7 @@ internal sealed record LogViewMemoryPolicy(
 
     internal static long EstimateRetainedBytes(LogLine line)
     {
-        var size = 256L + (line.RawBytes?.LongLength ?? 0) + 2L * line.Text.Length;
+        var size = 256L + (line.RawBytes?.LongLength ?? 0) + 2L * line.Text.Length + line.HexReadStorageBytes;
         if (!ReferenceEquals(line.Text, line.DisplayText)) size += 2L * line.DisplayText.Length;
         if (!ReferenceEquals(line.Text, line.FileText) && !ReferenceEquals(line.DisplayText, line.FileText))
             size += 2L * line.FileText.Length;

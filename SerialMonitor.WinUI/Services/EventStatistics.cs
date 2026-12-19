@@ -2,8 +2,9 @@ using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI.Services;
 
-// The detector writes one sample per match. UI refresh and reset take the same
-// short lock; neither formatting nor sorting runs under it. No log lines are kept.
+// Each sample has one observed timestamp and can count multiple matches.
+// UI refresh and reset take the same short lock. Formatting and sorting run
+// outside the lock. No log lines are kept.
 public sealed class EventStatistics
 {
     internal const int MaxGroups = 1024;
@@ -48,7 +49,7 @@ public sealed class EventStatistics
         lock (_gate) _segment++;
     }
 
-    internal void Record(EventRule rule, DateTimeOffset timestamp, long generation)
+    internal void Record(EventRule rule, DateTimeOffset timestamp, long generation, int count = 1)
     {
         if (!rule.ShowInEventList) return;
         lock (_gate)
@@ -58,19 +59,19 @@ public sealed class EventStatistics
             var key = new RuleKey(_port, string.IsNullOrWhiteSpace(rule.Name) ? rule.Keyword : rule.Name,
                 rule.Keyword, rule.Mode, rule.MatchDirection, rule.CaseSensitive, rule.UseRegex);
             _revision++;
-            _total++;
+            _total += count;
             if (!_groups.TryGetValue(key, out var group))
             {
                 // Rule editing and profile changes can create new identities indefinitely.
                 if (_groups.Count >= MaxGroups)
                 {
-                    _ungrouped++;
+                    _ungrouped += count;
                     return;
                 }
-                _groups.Add(key, new Accumulator(timestamp, _segment));
+                _groups.Add(key, new Accumulator(timestamp, _segment, count, rule.Mode));
                 return;
             }
-            group.Add(timestamp, _segment);
+            group.Add(timestamp, _segment, count);
         }
     }
 
@@ -98,9 +99,9 @@ public sealed class EventStatistics
         }
     }
 
-    private sealed class Accumulator(DateTimeOffset first, long segment)
+    private sealed class Accumulator(DateTimeOffset first, long segment, int initialCount, LogRuleMatchMode mode)
     {
-        private long _count = 1;
+        private long _count = initialCount;
         private DateTimeOffset _first = first;
         private DateTimeOffset _latest = first;
         private DateTimeOffset _previous = first;
@@ -110,9 +111,9 @@ public sealed class EventStatistics
         private TimeSpan _max;
         private double _meanTicks;
 
-        public void Add(DateTimeOffset timestamp, long segment)
+        public void Add(DateTimeOffset timestamp, long segment, int count)
         {
-            _count++;
+            _count += count;
             if (timestamp < _first) _first = timestamp;
             if (timestamp > _latest) _latest = timestamp;
             if (segment != _segment)
@@ -121,8 +122,9 @@ public sealed class EventStatistics
                 _previous = timestamp;
                 return;
             }
-            // A late line or a clock correction cannot supply a valid interval.
-            if (timestamp < _previous) return;
+            // One HEX read can span multiple parser records with the same
+            // timestamp. Those matches supply no additional timing information.
+            if (timestamp < _previous || (mode == LogRuleMatchMode.Hex && timestamp == _previous)) return;
             var interval = timestamp - _previous;
             _previous = timestamp;
             if (interval < _min) _min = interval;

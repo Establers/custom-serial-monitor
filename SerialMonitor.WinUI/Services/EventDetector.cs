@@ -15,6 +15,9 @@ public sealed class EventDetector : IEventDetector
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly object _stateGate = new();
     private readonly StreamingEventRuleMatcher _streamingMatcher = new();
+    // Reused by the single detector worker. One sample per matching read,
+    // independent of how often a pattern repeats inside that read.
+    private readonly List<(DateTimeOffset Timestamp, int Count)> _hexSamples = new();
     internal readonly record struct DetectorInput(LogLine Line, long StatisticsGeneration);
     private Channel<DetectorInput> _input = CreateInputQueue();
     private Channel<DetectedEvent> _events = CreateEventQueue();
@@ -434,8 +437,6 @@ public sealed class EventDetector : IEventDetector
                 var captureContextForNewEvents = !IsContextCaptureOverloadActive;
                 foreach (var detectedEvent in Detect(input, captureContextForNewEvents))
                 {
-                    RecordDetectedEvent(detectedEvent);
-
                     var reserved = !DetectedEventRoutingPolicy.RequiresGeneralEventDelivery(detectedEvent) || _eventMemory.TryReserve(detectedEvent);
                     if (DetectedEventRoutingPolicy.RequiresGeneralEventDelivery(detectedEvent) &&
                         (!reserved || !_events.Writer.TryWrite(detectedEvent)))
@@ -541,7 +542,7 @@ public sealed class EventDetector : IEventDetector
             LogLine matchedLine;
             try
             {
-                isMatch = _streamingMatcher.IsMatch(line, rule, activeMode, out matchedLine, out matchError);
+                isMatch = _streamingMatcher.IsMatch(line, rule, activeMode, out matchedLine, out matchError, _hexSamples);
             }
             catch (Exception ex)
             {
@@ -559,9 +560,19 @@ public sealed class EventDetector : IEventDetector
             {
                 var sourceRule = rule.Rule;
                 IReadOnlyList<LogLine> eventBeforeContext = Array.Empty<LogLine>();
-                // Count before bounded delivery queues, using the log timestamp
-                // so detector backlog does not distort inter-arrival times.
-                Statistics.Record(sourceRule, line.Timestamp, input.StatisticsGeneration);
+                // Keep notification, trigger and evidence delivery at one per
+                // matching record, even when statistics count many matches.
+                var matchCount = 0;
+                if (_hexSamples.Count == 0)
+                {
+                    Statistics.Record(sourceRule, line.Timestamp, input.StatisticsGeneration);
+                    matchCount = 1;
+                }
+                foreach (var sample in _hexSamples)
+                {
+                    Statistics.Record(sourceRule, sample.Timestamp, input.StatisticsGeneration, sample.Count);
+                    matchCount += sample.Count;
+                }
                 var includeDetails = CaptureEventDetails && sourceRule.ShowInEventList;
                 if (includeDetails)
                 {
@@ -581,7 +592,7 @@ public sealed class EventDetector : IEventDetector
                     ? EventMatchRangeResolver.Resolve(matchedLine, sourceRule)
                     : Array.Empty<TextMatchRange>();
 
-                yield return new DetectedEvent(
+                var detectedEvent = new DetectedEvent(
                     DateTimeOffset.Now,
                     string.IsNullOrWhiteSpace(sourceRule.Name) ? sourceRule.Keyword : sourceRule.Name,
                     sourceRule.Keyword,
@@ -599,6 +610,8 @@ public sealed class EventDetector : IEventDetector
                     matchForegroundColor: sourceRule.HighlightColor,
                     matchBackgroundColor: sourceRule.BackgroundColor,
                     buildMessageSegments: buildMessageSegments, contextError: _contextArchiveFailure);
+                RecordDetectedEvent(detectedEvent, matchCount);
+                yield return detectedEvent;
             }
         }
     }
@@ -803,9 +816,9 @@ public sealed class EventDetector : IEventDetector
         ReportError("Event context UI queue is full. Dropped event context UI update.");
     }
 
-    private void RecordDetectedEvent(DetectedEvent detectedEvent)
+    private void RecordDetectedEvent(DetectedEvent detectedEvent, int matchCount)
     {
-        Interlocked.Increment(ref _detectedEventCount);
+        Interlocked.Add(ref _detectedEventCount, matchCount);
         lock (_stateGate)
         {
             _lastDetectedEvent = detectedEvent;

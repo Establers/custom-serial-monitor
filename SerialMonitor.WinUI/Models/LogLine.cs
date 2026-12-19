@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using SerialMonitor.WinUI.Infrastructure;
 
 namespace SerialMonitor.WinUI.Models;
@@ -10,6 +11,9 @@ public enum LogDirection
     Mark,
     System
 }
+
+// EndOffset is exclusive and relative to the raw bytes of this segment.
+internal readonly record struct HexRead(int EndOffset, DateTimeOffset ReceivedAt);
 
 public sealed class LogLine
 {
@@ -54,11 +58,17 @@ public sealed class LogLine
     // ContentMode alone also covers imported or transformed display strings.
     internal bool HasExactHexDisplay { get; private init; }
 
-    internal static LogLine HexSegment(string decoded, byte[] bytes, long sequence, DateTimeOffset? timestamp) =>
+    // Most packets fit in one read and need only the normal log timestamp.
+    internal HexRead[]? HexReads { get; private init; }
+    internal long HexReadStorageBytes => HexReads is null ? 0 : 24L + HexReads.LongLength * Unsafe.SizeOf<HexRead>();
+
+    internal static LogLine HexSegment(string decoded, byte[] bytes, long sequence, DateTimeOffset? timestamp,
+        HexRead[]? reads = null) =>
         new(timestamp ?? DateTimeOffset.Now, LogDirection.Rx, decoded, bytes, sequence,
             isPartialRxSegment: true, displayText: HexFormatter.Format(bytes), contentMode: LogRuleMatchMode.Hex)
         {
-            HasExactHexDisplay = true
+            HasExactHexDisplay = true,
+            HexReads = reads
         };
 
     // File output can retain the complete payload while the UI shows a preview.

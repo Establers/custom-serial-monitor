@@ -1465,7 +1465,8 @@ public sealed class FileLogWriter : IFileLogWriter
             var byteCount = Encoding.UTF8.GetByteCount(line.FileFormatted) + Encoding.UTF8.GetByteCount(Environment.NewLine);
             // Bound retained memory as well as encoded output (HEX/raw payloads
             // and UTF-16 strings can be much larger than the saved text).
-            var retainedBytes = 128L + 2L * line.Text.Length + 2L * line.DisplayText.Length + (line.RawBytes?.LongLength ?? 0);
+            var retainedBytes = 128L + 2L * line.Text.Length + 2L * line.DisplayText.Length +
+                (line.RawBytes?.LongLength ?? 0) + line.HexReadStorageBytes;
             if (!ReferenceEquals(line.FileText, line.Text) && !ReferenceEquals(line.FileText, line.DisplayText))
             {
                 retainedBytes += 2L * line.FileText.Length;
