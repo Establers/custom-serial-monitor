@@ -23,8 +23,8 @@ const { chromium } = require('playwright');
     });
     await page.goto('http://127.0.0.1/sftp-editor.html');
     const send = msg => page.evaluate(m => receive(m), msg);
-    const load = (kind, text) => send({type:'load', kind, text, labels:{line:'Ln',column:'Col',find:'Search'},
-      format:'UTF-8 · LF', name:'sample.'+kind, limit:512, lang:'en', focus:true});
+    const load = (kind, text, options = {}) => send({type:'load', kind, text, labels:{line:'Ln',column:'Col',find:'Search'},
+      format:'UTF-8 · LF', name:'sample.'+kind, limit:512, lang:'en', focus:true, ...options});
     const snapshot = () => page.evaluate(() => remoteEditor.snapshot());
     const dirty = () => page.evaluate(() => remoteEditor.dirty());
     const press = key => page.keyboard.press(key);
@@ -75,12 +75,49 @@ const { chromium } = require('playwright');
     await page.keyboard.insertText('x'.repeat(600));
     assert.equal(await dirty(),false);
     assert.ok(await page.evaluate(() => messages.some(m => m.type === 'limit')));
+    // Use small byte budgets to exercise both sides of the exact on-disk limit.
+    for (const [body, last, options] of [
+      ['한', '글', {limit:6}], ['abc', '😀', {limit:7}],
+      ['한', 'a', {limit:7,bom:true}], ['a\n', 'b', {limit:4,crlf:true}],
+      ['한\n', '🚀', {limit:12,bom:true,crlf:true}]
+    ]) {
+      await load('txt',body,options);
+      await press('Control+End');
+      await page.keyboard.insertText(last + 'x');
+      assert.equal(await dirty(),false, 'Reject the entire oversized edit for ' + body);
+      assert.deepEqual(await page.evaluate(() => messages.at(-1)), {type:'limit',value:true});
+      await page.keyboard.insertText(last);
+      assert.equal(await dirty(),true);
+      assert.ok(await page.evaluate(() => messages.slice(-2).some(m => m.type === 'limit' && !m.value)));
+      await page.keyboard.insertText('x');
+      assert.equal(await snapshot(),body + last);
+      await send({type:'finish',saved:false});
+      await press('Control+z');
+      assert.equal(await dirty(),false);
+      await press('Control+y');
+      await press('Control+a');
+      await page.keyboard.insertText('나');
+      assert.equal(await snapshot(),'나');
+      await send({type:'finish',saved:false});
+    }
+    // A Korean composition replaces the same range several times before commit.
+    const ime = await page.context().newCDPSession(page);
+    for (const limit of [5,6]) {
+      await load('txt','한',{limit});
+      await press('Control+End');
+      for (const text of ['ㄱ','그','글'])
+        await ime.send('Input.imeSetComposition',{text,selectionStart:1,selectionEnd:1});
+      await ime.send('Input.insertText',{text:'글'});
+      assert.equal(await snapshot(),limit === 6 ? '한글' : '한');
+      await send({type:'finish',saved:false});
+    }
+    await ime.detach();
     await page.setViewportSize({width:290,height:210});
     await send({type:'theme',light:true});
     assert.equal(await gutterColor(),'rgb(255, 255, 255)');
     await send({type:'find'});
     assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
     assert.deepEqual(errors,[]);
-    console.log('PASS editor modes, inert text, undo, save, lock, search, size limit and narrow layout');
+    console.log('PASS editor modes, inert text, undo, save, lock, search, UTF-8 byte limits, Korean IME and narrow layout');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

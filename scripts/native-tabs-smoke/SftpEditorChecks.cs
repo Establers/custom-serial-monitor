@@ -103,6 +103,15 @@ public static partial class StartupHook
         Check(Dirty() && File.ReadAllText(path) == "other writer", "Conflicting changes are never overwritten");
         var conflictNotice = (string)Get(Control("Notice"), "Text");
         await CaptureElementAsync(Control("Notice"), "sftp-editor-conflict.png");
+        var maxBytes = (int)Field(editor, "_file").GetType().GetField("MaxBytes")!.GetRawConstantValue()!;
+        var limit = $"{maxBytes / (1024 * 1024)} MiB";
+        await Script("((v) => v.dispatch({changes:{from:0,to:v.state.doc.length,insert:'한'.repeat(" +
+            (maxBytes / 3 + 1) + ")}}))(" + doc + ")");
+        await Until(() => ((string)Get(Control("Notice"), "Text")).Contains(limit), "Reject oversized UTF-8 input");
+        Check(await Script(doc + ".state.doc.toString()") == "\"local edits\"" && Dirty() &&
+            ((string)Get(Control("Notice"), "Text")).Contains(conflictNotice), "Size warning preserves edits and conflict");
+        await Replace("smaller edit");
+        await Until(() => (string)Get(Control("Notice"), "Text") == conflictNotice, "A valid edit clears only the size warning");
         var close = InvokeAsync(host, "CloseTabAsync", editor);
         await Until(() => (bool)Get(editor, "HasDialog"), "Closing dirty tab asks before discarding changes");
         await Task.Delay(400);

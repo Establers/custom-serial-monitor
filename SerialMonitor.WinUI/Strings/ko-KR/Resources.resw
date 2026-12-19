@@ -2287,7 +2287,8 @@
   <data name="SftpEdit" xml:space="preserve"><value>텍스트 편집</value></data>
   <data name="SftpEditorBusy" xml:space="preserve"><value>진행 중인 파일 작업이 끝난 뒤 다시 시도하세요.</value></data>
   <data name="SftpEditorLimit" xml:space="preserve"><value>편집 탭은 최대 8개까지 열 수 있습니다. 먼저 다른 파일을 닫으세요.</value></data>
-  <data name="SftpEditorFormat" xml:space="preserve"><value>1 MiB 이하의 UTF-8 텍스트만 편집할 수 있습니다. 줄바꿈은 LF 또는 CRLF 한 종류만 사용하세요.</value></data>
+  <data name="SftpEditorFormat" xml:space="preserve"><value>{0} MiB 이하의 UTF-8 텍스트만 편집할 수 있습니다. 줄바꿈은 LF 또는 CRLF 한 종류만 사용하세요.</value></data>
+  <data name="SftpEditorTooLarge" xml:space="preserve"><value>{0} MiB를 초과해 입력을 적용하지 않았습니다. 내용을 줄인 뒤 다시 입력하세요.</value></data>
   <data name="SftpEditorSave" xml:space="preserve"><value>원격 저장</value></data>
   <data name="SftpEditorReload" xml:space="preserve"><value>장비에서 다시 읽기</value></data>
   <data name="SftpEditorFind" xml:space="preserve"><value>파일에서 찾기</value></data>

@@ -4,6 +4,8 @@ const remoteEditor = (() => {
   const cm = CodeMirror, t = cm.tags, host = window.chrome.webview;
   const post = (type, fields = {}) => host.postMessage({ type, ...fields });
   const lock = new cm.Compartment();
+  const utf8 = new TextEncoder();
+  const byteCounts = new WeakMap();
   const paint = cm.HighlightStyle.define([
     { tag: [t.propertyName, t.definition(t.variableName), t.attributeName, t.heading], color: 'var(--key)' },
     { tag: [t.string, t.special(t.string)], color: 'var(--string)' },
@@ -22,6 +24,24 @@ const remoteEditor = (() => {
   function changed() {
     const now = !view.state.doc.eq(original);
     if (dirty !== now) post('dirty', { value: dirty = now });
+  }
+  function fits(tr, data) {
+    // CodeMirror stores LF without a BOM. Reserve the bytes added on save.
+    const doc = tr.newDoc, previous = tr.startState.doc;
+    const budget = data.limit - (data.bom ? 3 : 0) - (data.crlf ? doc.lines - 1 : 0);
+    if (doc.length > budget) return false;
+    if (doc.length * 3 <= budget) return true; // At most three UTF-8 bytes per UTF-16 unit.
+
+    // Immutable document keys also work across undo. Only encode the changed
+    // ranges when typing near the limit, without retaining old documents.
+    let bytes = byteCounts.get(previous);
+    if (bytes === undefined) bytes = utf8.encode(doc.toString()).length;
+    else tr.changes.iterChanges((from, to, _start, _end, inserted) => {
+      bytes += utf8.encode(inserted.toString()).length - utf8.encode(previous.sliceString(from, to)).length;
+    });
+    if (bytes > budget) return false;
+    byteCounts.set(doc, bytes);
+    return true;
   }
   function createPanel(editor) {
     const dom = document.querySelector('#search').content.firstElementChild.cloneNode(true);
@@ -67,6 +87,10 @@ const remoteEditor = (() => {
   }
   function load(data) {
     labels = data.labels;
+    let limited = false;
+    const showLimit = value => {
+      if (limited !== value) post('limit', { value: limited = value });
+    };
     document.documentElement.lang = data.lang;
     document.querySelector('#format').textContent = data.format;
     const state = cm.EditorState.create({ doc: data.text, extensions: [
@@ -76,13 +100,14 @@ const remoteEditor = (() => {
       cm.search({ top: true, createPanel }), lock.of([]),
       cm.EditorView.contentAttributes.of({ 'aria-label': data.name, spellcheck: 'false' }),
       cm.EditorState.transactionFilter.of(tr => {
-        if (tr.docChanged && (locked || tr.newDoc.length > data.limit)) {
-          if (!locked) post('limit');
+        if (tr.docChanged && (locked || !fits(tr, data))) {
+          if (!locked) showLimit(true);
           return [];
         }
         return tr;
       }),
       cm.EditorView.updateListener.of(update => {
+        if (update.docChanged || locked) showLimit(false);
         if (update.docChanged) changed();
         if (update.selectionSet || update.docChanged) position(update.state);
       })

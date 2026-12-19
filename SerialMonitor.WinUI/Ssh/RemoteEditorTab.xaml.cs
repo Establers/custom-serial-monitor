@@ -18,11 +18,14 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     private CancellationTokenSource? _operation;
     private bool _active, _closed, _ready, _navigated, _failed;
     private bool _unconfirmed;
+    private string _notice = "";
     internal RemoteFileBrowser? Owner { get; private set; }
     internal string RemotePath => _file.Entry.Path;
     internal bool Busy => _operation is not null;
     internal bool Dirty { get; private set; }
-    internal static string FormatError => UiText.Get("SftpEditorFormat", "Open a UTF-8 text file up to 1 MiB with LF or CRLF.");
+    private const int MaxMiB = RemoteTextFile.MaxBytes / (1024 * 1024);
+    internal static string FormatError => UiText.Format("SftpEditorFormat",
+        "Open a UTF-8 text file up to {0} MiB with LF or CRLF.", MaxMiB);
     public FrameworkElement Page => this;
     public string TabLabel { get; }
     public bool HasDialog => _dialogs.IsActive;
@@ -92,6 +95,12 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     }
 
     public void ReportError(string message)
+    {
+        _notice = message;
+        ShowNotice(message);
+    }
+
+    private void ShowNotice(string message)
     {
         if (_closed) return;
         Notice.Text = message;
@@ -240,6 +249,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         {
             type = "load", text = _file.Text, name = _file.Entry.Name, kind, focus = _active,
             format = $"{kind.ToUpperInvariant()}   ·   {encoding}   ·   {eol}", limit = RemoteTextFile.MaxBytes,
+            bom = _file.Bom, crlf = _file.NewLine == "\r\n",
             lang = System.Globalization.CultureInfo.CurrentUICulture.Name,
             labels = new
             {
@@ -262,7 +272,13 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
                 case "ready" when !_ready: Theme(); LoadText(); break;
                 case "loaded": _ready = true; _failed = false; _loaded.TrySetResult(); Update(); break;
                 case "dirty": Dirty = data.GetProperty("value").GetBoolean(); Update(); break;
-                case "limit": ReportError(FormatError); break;
+                case "limit":
+                    // A rejected edit must not erase a conflict or disconnect notice.
+                    var warning = UiText.Format("SftpEditorTooLarge",
+                        "This edit would exceed {0} MiB. Shorten the text and try again.", MaxMiB);
+                    ShowNotice(data.GetProperty("value").GetBoolean()
+                        ? (_notice.Length == 0 ? warning : warning + "\n" + _notice) : _notice);
+                    break;
                 case "save" when _active: _ = ChangeAsync(false); break;
                 case "shortcut" when _active:
                     _host.TerminalTabCommand(this, data.GetProperty("action").GetString() switch
