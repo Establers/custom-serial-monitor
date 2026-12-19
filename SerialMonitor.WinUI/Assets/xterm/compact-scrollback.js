@@ -412,6 +412,6 @@
     };
   }
 
-  root.SerialMonitorCompactScrollback = { install, pack, packAscii, unpack };
+  root.SerialMonitorCompactScrollback = { install, pack, packAscii, unpack, asciiLength };
   if (typeof module === 'object') module.exports = root.SerialMonitorCompactScrollback;
 })(globalThis);

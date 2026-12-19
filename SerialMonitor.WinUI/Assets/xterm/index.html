@@ -271,6 +271,7 @@
   <script src="./line-highlighting.js"></script>
   <script src="./snapshot-history.js"></script>
   <script src="./terminal-background.js"></script>
+  <script src="./hex-selection.js"></script>
   <script>
     const darkTerminalTheme = {
       background: '#0c0d0e',
@@ -653,7 +654,9 @@
     let hexSelectionHintIdentity = '';
     let hexSelectionHintUpdateFrame = 0;
     let forcePendingHexSelectionHintUpdate = false;
-    const maxLiveHexSelectionRows = 2000;
+    let pendingHexCount = null;
+    let pendingSelectionText = null;
+    let pointerReleaseTimer = 0;
     const contextMenu = { id: 0, selection: '' };
     const terminalElement = document.getElementById('terminal');
     const hexSelectionHint = document.getElementById('hexSelectionHint');
@@ -1053,23 +1056,36 @@
       return true;
     }
 
+    function captureSelection() {
+      const position = hexSelectionHintEnabled && !directInputSessionId && terminal.getSelectionPosition();
+      return SerialMonitorHexSelection.large(terminal, position)
+        ? SerialMonitorHexSelection.capture(terminal, position)
+        : terminal.getSelection() || '';
+    }
+
+    function deliverSelection(selection, send) {
+      pendingSelectionText?.abort();
+      pendingSelectionText = null;
+      if (typeof selection === 'string') return send(selection);
+      const request = pendingSelectionText = new AbortController();
+      SerialMonitorHexSelection.read(selection, request.signal).then(text => {
+        if (!request.signal.aborted) send(text);
+      }).catch(error => {
+        console.error('Reading selected log text failed', error);
+        window.chrome?.webview?.postMessage({ type: 'navigationError', error: String(error) });
+      }).finally(() => {
+        if (pendingSelectionText === request) pendingSelectionText = null;
+      });
+    }
+
     function copySelectedText(source) {
-      const selectedText = terminal.getSelection();
-      if (!selectedText) {
-        return false;
-      }
-
-      if (window.chrome && window.chrome.webview) {
-        window.chrome.webview.postMessage({ type: 'copySelection', text: selectedText, source });
-        return true;
-      }
-
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(selectedText).catch(() => {});
-        return true;
-      }
-
-      return false;
+      const selection = captureSelection();
+      if (!selection || !(window.chrome?.webview || navigator.clipboard?.writeText)) return false;
+      deliverSelection(selection, text => {
+        if (window.chrome?.webview) window.chrome.webview.postMessage({ type: 'copySelection', text, source });
+        else navigator.clipboard.writeText(text).catch(() => {});
+      });
+      return true;
     }
 
     let commandShortcuts = new Set();
@@ -1193,15 +1209,17 @@
     window.chrome?.webview?.addEventListener?.('message', ({ data }) => {
       if (data?.type !== 'contextMenuResult' || data.id !== contextMenu.id) return;
       const action = data.action;
-      const selectedText = contextMenu.selection;
+      const selection = contextMenu.selection;
       clearContextMenu();
       if (!action) return;
       if (action === 'toggleAutoScroll') window.serialMonitorSetAutoScrollEnabled(!autoScrollEnabled);
-      window.chrome.webview.postMessage({
+      const post = selectedText => window.chrome.webview.postMessage({
         type: 'contextMenuAction', action,
-        ...((action === 'copy' || action === 'searchSelected') ? { selectedText } : {}),
+        ...(selectedText !== undefined ? { selectedText } : {}),
         source: 'xterm-context-menu'
       });
+      if (action === 'copy' || action === 'searchSelected') deliverSelection(selection, post);
+      else post();
     });
 
     function clearContextMenu() {
@@ -1221,6 +1239,13 @@
     }
 
     function cancelQueuedHexSelectionHintUpdate() {
+      pendingHexCount?.abort();
+      pendingHexCount = null;
+      if (pointerReleaseTimer) {
+        window.clearTimeout(pointerReleaseTimer);
+        pointerReleaseTimer = 0;
+        pointerSelectionGesture = false;
+      }
       if (hexSelectionHintUpdateFrame) {
         window.cancelAnimationFrame(hexSelectionHintUpdateFrame);
         hexSelectionHintUpdateFrame = 0;
@@ -1267,6 +1292,11 @@
     }
 
     function getSelectionDeltaMilliseconds(selectionPosition) {
+      if (hexSelectionHintEnabled && selectionPosition && navigationRows && !navigationRows.isBusy()) {
+        const start = navigationRows.timestampAtRow(selectionPosition.start.y);
+        const end = navigationRows.timestampAtRow(selectionPosition.end.y);
+        return start === null || end === null ? null : Math.abs(end - start);
+      }
       const lineStarts = getLogicalLineStartRows();
       if (!selectionPosition || lineStarts.length === 0) {
         return null;
@@ -1323,27 +1353,33 @@
       } else {
         // RX/TX prefixes can be hidden in Settings. Strip a complete timestamp,
         // or the selected remainder of one, before validating a plain HEX payload.
-        candidate = candidate.replace(/^\s*(?:\[[^\]\r\n]*\]|[^\]\r\n]*\])\s*/, '');
+        const bracket = candidate.indexOf(']');
+        if (bracket >= 0) candidate = candidate.slice(bracket + 1);
 
         // A drag can begin inside the short RX/TX prefix rather than at the
         // start of the row (for example "X < AA 55").
         candidate = candidate.replace(
           /^\s*(?:(?:R?X\s*)?<|(?:T?X\s*)?>)\s*/i,
           '');
+      }
 
-        // Without a full log prefix, accept only a plain HEX fragment. This
-        // prevents standalone numbers in SYS or Terminal text from counting.
-        if (!/^\s*(?:[0-9a-f]{0,2}\s+)*[0-9a-f]{0,2}\s*$/i.test(candidate)) {
-          return 0;
+      // Scan once without allocating a RegExp match per byte. A partial
+      // token at either end is allowed, but only exact pairs count. A bare
+      // fragment must be entirely HEX to exclude numbers in SYS messages.
+      let digits = 0;
+      for (let i = 0; i < candidate.length; i++) {
+        const code = candidate.charCodeAt(i);
+        if ((code >= 48 && code <= 57) || ((code | 32) >= 97 && (code | 32) <= 102)) {
+          digits++;
+        } else if (code === 32 || /\s/.test(candidate[i])) {
+          if (digits === 2) byteCount++;
+          digits = 0;
+        } else {
+          digits = 3;
         }
+        if (digits > 2 && !packetMetadata) return 0;
       }
-
-      const bytePattern = /(?:^|\s)[0-9a-f]{2}(?=\s|$)/gi;
-      while (bytePattern.exec(candidate)) {
-        byteCount++;
-      }
-
-      return byteCount;
+      return byteCount + (digits === 2 ? 1 : 0);
     }
 
     function countHexBytesInSelection(selectedText) {
@@ -1397,11 +1433,19 @@
       positionHexSelectionHint();
     }
 
+    function displaySelectionHint(byteCount, deltaMilliseconds) {
+      const text = buildSelectionHintText(byteCount > 0 ? String(byteCount) : '', deltaMilliseconds);
+      if (text) showHexSelectionHint(text);
+      else hideHexSelectionHint();
+    }
+
     function updateHexSelectionHint(forceUpdate) {
       if (!pointerSelectionGesture && !forceUpdate) {
         return;
       }
 
+      pendingHexCount?.abort();
+      pendingHexCount = null;
       const selectionPosition = terminal.getSelectionPosition();
       hexSelectionHintIdentity = getHexSelectionIdentity(selectionPosition);
       if (!selectionPosition) {
@@ -1410,30 +1454,27 @@
       }
 
       const deltaMilliseconds = getSelectionDeltaMilliseconds(selectionPosition);
-      const selectedRowCount = Math.abs(selectionPosition.end.y - selectionPosition.start.y) + 1;
-      if (hexSelectionHintEnabled && !forceUpdate && selectedRowCount > maxLiveHexSelectionRows) {
+      if (hexSelectionHintEnabled && !directInputSessionId && SerialMonitorHexSelection.large(terminal, selectionPosition)) {
         showHexSelectionHint(buildSelectionHintText('…', deltaMilliseconds));
+        if (!forceUpdate) return;
+        const request = pendingHexCount = new AbortController();
+        const selection = SerialMonitorHexSelection.capture(terminal, selectionPosition);
+        SerialMonitorHexSelection.read(selection, request.signal, countHexBytesInSelectedLine).then(count => {
+          if (request.signal.aborted) return;
+          pendingHexCount = null;
+          if (getHexSelectionIdentity(terminal.getSelectionPosition()) !== hexSelectionHintIdentity) {
+            hideHexSelectionHint();
+            return;
+          }
+          displaySelectionHint(count, deltaMilliseconds);
+        }).catch(error => {
+          console.error('Counting HEX selection failed', error);
+          if (!request.signal.aborted) hideHexSelectionHint();
+        });
         return;
       }
-
-      let byteCountText = '';
-      if (hexSelectionHintEnabled) {
-        // getSelection can allocate a very large string. Call it only once for
-        // the coalesced frame, and only after the live-size guard above.
-        const selectedText = terminal.getSelection();
-        const byteCount = countHexBytesInSelection(selectedText);
-        if (byteCount > 0) {
-          byteCountText = String(byteCount);
-        }
-      }
-
-      const hintText = buildSelectionHintText(byteCountText, deltaMilliseconds);
-      if (!hintText) {
-        hideHexSelectionHint();
-        return;
-      }
-
-      showHexSelectionHint(hintText);
+      displaySelectionHint(hexSelectionHintEnabled ? countHexBytesInSelection(terminal.getSelection()) : 0,
+        deltaMilliseconds);
     }
 
     function queueHexSelectionHintUpdate(forceUpdate = false) {
@@ -1460,7 +1501,7 @@
       event.stopPropagation();
       hideHexSelectionHint();
 
-      contextMenu.selection = terminal.getSelection() || '';
+      contextMenu.selection = captureSelection();
       window.chrome?.webview?.postMessage({
         type: 'contextMenuRequested', id: ++contextMenu.id,
         hasSelection: contextMenu.selection.length > 0,
@@ -2501,6 +2542,18 @@
 
     document.addEventListener('contextmenu', showContextMenu, true);
 
+    terminal.onResize(() => {
+      if (pendingHexCount) hideHexSelectionHint();
+      // A rewrapped selection can retain its text while its painted range
+      // still refers to the old viewport. Refresh without changing the range.
+      if (hexSelectionHintEnabled && terminal.hasSelection()) terminal._core._selectionService.refresh();
+    });
+    disposeOnPageExit({ dispose() {
+      pendingSelectionText?.abort();
+      hideHexSelectionHint();
+      clearContextMenu();
+    } });
+
     terminal.onSelectionChange(() => {
       if (pointerSelectionGesture) {
         queueHexSelectionHintUpdate();
@@ -2515,10 +2568,10 @@
         return;
       }
 
+      hideHexSelectionHint();
       pointerSelectionGesture = true;
       selectionPointerX = event.clientX;
       selectionPointerY = event.clientY;
-      hideHexSelectionHint();
     }, true);
 
     document.addEventListener('pointermove', event => {
@@ -2546,7 +2599,8 @@
 
       selectionPointerX = event.clientX;
       selectionPointerY = event.clientY;
-      window.setTimeout(() => {
+      pointerReleaseTimer = window.setTimeout(() => {
+        pointerReleaseTimer = 0;
         pointerSelectionGesture = false;
         queueHexSelectionHintUpdate(true);
       }, 0);

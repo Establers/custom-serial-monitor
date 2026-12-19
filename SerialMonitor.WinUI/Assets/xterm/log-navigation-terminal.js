@@ -168,6 +168,15 @@
       return result - start;
     }
 
+    // The first physical row may be the remainder of an evicted record.
+    // It has no timestamp even though navigation clamps to the first live ID.
+    function timestampAtRow(row) {
+      const index = indexAtRow(row);
+      if (index < 0 || row < rowAt(0)) return null;
+      const time = rawSource.at(sourceStart() + index).timestamp;
+      return Number.isSafeInteger(time) ? time : null;
+    }
+
     function currentIndex() {
       return indexAtRow(terminal.buffer.active.viewportY + Math.floor(terminal.rows / 2));
     }
@@ -273,7 +282,7 @@
       anchoredColumns = terminal.cols;
       rebuild();
     });
-    return { recordRow, reset, sourceStart, currentIndex, viewportRange, rowAt, indexById, rowsById, trimBefore,
+    return { recordRow, reset, sourceStart, currentIndex, viewportRange, rowAt, timestampAtRow, indexById, rowsById, trimBefore,
       isBusy: () => busy, dispose };
   }
 
