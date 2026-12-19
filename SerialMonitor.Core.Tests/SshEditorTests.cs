@@ -6,6 +6,65 @@ namespace SerialMonitor.Core.Tests;
 public sealed partial class SshSessionTests
 {
     [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
+    [InlineData("before", "editor-before")]
+    [InlineData("after", "editor-publish")]
+    public async Task EditorCancellationRespectsTheRenameBoundary(string stage, string directory)
+    {
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
+        using var files = await ssh.OpenFilesAsync(Token);
+        var folder = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", directory));
+        var path = Path.Combine(folder.FullName, stage);
+        await File.WriteAllTextAsync(path, "old", Token);
+        var entry = (await files.ListAsync("/" + directory, Token)).Entries.Single(x => x.Name == stage);
+        var opened = await files.ReadTextAsync(entry, Token);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+        var signal = Path.Combine(Setting("ROOT"), stage);
+        var saving = Task.Run(() => files.SaveTextAsync(opened, "NEW", stop.Token), Token);
+        while (!saving.IsCompleted && !File.Exists(signal)) await Task.Delay(10, deadline.Token);
+        Assert.True(File.Exists(signal));
+        stop.Cancel();
+        File.WriteAllText(signal + ".release", "");
+        if (stage == "before")
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => saving);
+            Assert.Equal("old", await File.ReadAllTextAsync(path, Token));
+        }
+        else
+        {
+            var saved = await saving.WaitAsync(deadline.Token);
+            Assert.Equal("NEW", saved.Text);
+            Assert.Equal(saved.Text, await File.ReadAllTextAsync(path, Token));
+        }
+        Assert.Empty(folder.GetFiles(".sm-*.part"));
+    }
+
+    [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
+    [InlineData("mode")]
+    [InlineData("owner")]
+    [InlineData("group")]
+    [InlineData("missing")]
+    [InlineData("reply")]
+    [InlineData("changed")]
+    [InlineData("timeout")]
+    public async Task EditorDoesNotConfirmUnverifiedReplacement(string name)
+    {
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
+        using var files = await ssh.OpenFilesAsync(Token);
+        var folder = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "editor-publish"));
+        var path = Path.Combine(folder.FullName, name);
+        await File.WriteAllTextAsync(path, "old", Token);
+        var entry = (await files.ListAsync("/editor-publish", Token)).Entries.Single(x => x.Name == name);
+        var opened = await files.ReadTextAsync(entry, Token);
+        await Assert.ThrowsAsync<RemoteSaveUnconfirmedException>(() =>
+            files.SaveTextAsync(opened, "NEW", Token).WaitAsync(TimeSpan.FromSeconds(10), Token));
+        if (name == "missing") Assert.False(File.Exists(path));
+        else Assert.Equal(name == "changed" ? "BAD" : "NEW", await File.ReadAllTextAsync(path, Token));
+        Assert.Empty(folder.GetFiles(".sm-*.part"));
+    }
+
+    [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
     [InlineData("single", "\uFEFFa\r\nb\r\n", "one line", "\uFEFFone line")]
     [InlineData("empty", "a\r\nb\r\n", "", "")]
     [InlineData("leading", "ab\n", "\uFEFFpasted\n", "\uFEFFpasted\n")]

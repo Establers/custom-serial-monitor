@@ -5,6 +5,9 @@ namespace SerialMonitor.Ssh;
 
 public sealed class RemoteEditConflictException() : IOException("Remote file changed. Reload it before saving.");
 
+public sealed class RemoteSaveUnconfirmedException(Exception cause) :
+    IOException("Could not confirm the remote save. Check the file and permissions on the device.", cause);
+
 // Only one bounded UTF-8 snapshot is retained. The editor uses LF internally.
 public sealed class RemoteTextFile
 {
@@ -99,8 +102,19 @@ public sealed partial class SftpService
         using var input = new MemoryStream(bytes, writable: false);
         var digest = SHA256.HashData(bytes);
         await PublishAsync(input, directory, path, original, file.Digest, IgnoreProgress, token, digest).ConfigureAwait(false);
-        var saved = await ReadRegularFileAsync(path, token).ConfigureAwait(false);
-        await VerifyRemoteAsync(saved, digest, IgnoreProgress, token).ConfigureAwait(false);
-        return new RemoteTextFile(Describe(saved), saved.UserId, saved.GroupId, file, text, digest);
+
+        // The server acknowledged the rename. A subsequent cancellation cannot
+        // undo it. Bound verification independently of the original request.
+        using var confirmation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            var saved = await ReadRegularFileAsync(path, confirmation.Token).ConfigureAwait(false);
+            if (saved.Length != bytes.Length || saved.UserId != file.Owner || saved.GroupId != file.Group ||
+                ReadMode(saved) != file.Entry.Mode)
+                throw new IOException("File size, owner, group or mode changed after replacement.");
+            await VerifyRemoteAsync(saved, digest, IgnoreProgress, confirmation.Token).ConfigureAwait(false);
+            return new RemoteTextFile(Describe(saved), saved.UserId, saved.GroupId, file, text, digest);
+        }
+        catch (Exception ex) { throw new RemoteSaveUnconfirmedException(ex); }
     }
 }

@@ -202,6 +202,7 @@ public sealed partial class SftpService : IDisposable
         var length = input.Length;
         var pending = Child(directory, $".sm-{Guid.NewGuid():N}.part");
         var owned = false;
+        var editorRenameStarted = false;
         try
         {
             await using (var output = await _client.OpenAsync(pending, FileMode.CreateNew, FileAccess.Write, token).ConfigureAwait(false))
@@ -230,9 +231,15 @@ public sealed partial class SftpService : IDisposable
             // SFTP v3 rename must not overwrite. For a confirmed replacement
             // require POSIX rename; never delete the original as a fallback.
             token.ThrowIfCancellationRequested();
+            editorRenameStarted = verifyOutput is not null;
             _client.RenameFile(pending, target, isPosix: original is not null);
             owned = false;
             progress(new(length, length, 0, TransferStage.Completed));
+        }
+        catch (Exception ex) when (editorRenameStarted)
+        {
+            // A lost reply may mean the server already replaced the file.
+            throw new RemoteSaveUnconfirmedException(ex);
         }
         finally
         {
@@ -240,7 +247,7 @@ public sealed partial class SftpService : IDisposable
             {
                 using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
                 try { await _client.DeleteFileAsync(pending, cleanup.Token).ConfigureAwait(false); }
-                catch (Exception) when (!Connected || token.IsCancellationRequested) { }
+                catch (Exception) when (editorRenameStarted || !Connected || token.IsCancellationRequested) { }
             }
         }
     }

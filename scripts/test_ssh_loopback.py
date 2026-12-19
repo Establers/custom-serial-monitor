@@ -30,8 +30,14 @@ async def main(project, serial_rounds, native_commands, app, explorer):
             # A Windows filesystem cannot represent Unix rwx bits. Keep them
             # for the permission fixtures on this server, including READDIR.
             modes = {b'/device/startup.sh': 0o644, b'/permissions/special': 0o4644}
+            published = None
 
             def with_mode(self, path, attrs):
+                if path == self.published:
+                    if path == b'/editor-publish/owner':
+                        attrs.uid += 1
+                    if path == b'/editor-publish/group':
+                        attrs.gid += 1
                 if path in self.modes or (os.name == 'nt' and path.startswith(b'/permissions/')):
                     mode = self.modes.get(path, 0o644)
                     attrs.permissions = (attrs.permissions & ~0o7777) | mode
@@ -77,6 +83,32 @@ async def main(project, serial_rounds, native_commands, app, explorer):
                     self.with_mode(path.rstrip(b'/') + b'/' + entry.filename, entry.attrs)
                     yield entry
 
+            async def wait_for_cancel(self, stage):
+                (root / stage).touch()
+                for _ in range(500):
+                    if (root / (stage + '.release')).exists():
+                        return
+                    await asyncio.sleep(0.01)
+
+            async def posix_rename(self, oldpath, newpath):
+                super().posix_rename(oldpath, newpath)
+                self.published = newpath
+                if newpath == b'/editor-publish/after':
+                    await self.wait_for_cancel('after')
+                elif newpath == b'/editor-publish/mode':
+                    self.modes[newpath] = 0o4644
+                elif newpath == b'/editor-publish/missing':
+                    (files / 'editor-publish/missing').unlink()
+                elif newpath == b'/editor-publish/reply':
+                    raise asyncssh.SFTPFailure('Failed response after a completed rename')
+                elif newpath == b'/editor-publish/changed':
+                    (files / 'editor-publish/changed').write_bytes(b'BAD')
+                elif newpath == b'/config/sensor.json':
+                    if (root / 'remove-on-save').exists():
+                        (files / 'config/sensor.json').unlink()
+                    elif (root / 'hold-on-save').exists():
+                        await self.wait_for_cancel('editor-ui')
+
             def rename(self, oldpath, newpath):
                 # Another writer claims the second target after the preflight.
                 if newpath == b'/collision/to/a.txt':
@@ -95,6 +127,10 @@ async def main(project, serial_rounds, native_commands, app, explorer):
                 path = Path(os.fsdecode(file_obj.name))
                 name = path.name
                 super().close(file_obj)
+                if path.parent == files / 'editor-before' and name.endswith('.part'):
+                    await self.wait_for_cancel('before')
+                if self.published == b'/editor-publish/timeout' and name == 'timeout':
+                    await asyncio.sleep(12)
                 if path.parent == files / 'editor-race' and name.endswith('.part'):
                     (path.parent / 'device.log').write_bytes(b'late writer')
                 if name not in ('slow-copy.bin', 'slow-verify.bin', 'failed-verify.bin'):

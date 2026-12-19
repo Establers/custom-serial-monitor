@@ -101,6 +101,7 @@ public static partial class StartupHook
         await Until(() => !Busy() && Get(Control("Notice"), "Text").ToString() is { Length: > 0 },
             "Conflicting remote edit reported");
         Check(Dirty() && File.ReadAllText(path) == "other writer", "Conflicting changes are never overwritten");
+        var conflictNotice = (string)Get(Control("Notice"), "Text");
         await CaptureElementAsync(Control("Notice"), "sftp-editor-conflict.png");
         var close = InvokeAsync(host, "CloseTabAsync", editor);
         await Until(() => (bool)Get(editor, "HasDialog"), "Closing dirty tab asks before discarding changes");
@@ -115,7 +116,36 @@ public static partial class StartupHook
         await Until(() => !Busy() && !Dirty(), "Reload replaces the local snapshot");
         await Task.Delay(200);
         Check(await Script(doc + ".state.doc.toString()") == "\"other writer\"", "Reload reads the latest version");
-        await InvokeAsync(host, "CloseTabAsync", editor);
+        var savedStatus = (string)Get(Control("StateLabel"), "Text");
+        File.WriteAllText(Path.Combine(root, "hold-on-save"), "");
+        await Replace("confirmed after cancel");
+        await Until(Dirty, "Edit before late cancellation");
+        Press(Control("SaveButton"));
+        await Until(() => File.Exists(Path.Combine(root, "editor-ui")), "Server replaced the file before answering");
+        Press(Control("CancelOperation"));
+        await Until(() => Busy() && (bool)Get(Field(editor, "_operation"), "IsCancellationRequested"),
+            "Cancel while waiting for the rename reply");
+        File.WriteAllText(Path.Combine(root, "editor-ui.release"), "");
+        await Until(() => !Busy() && !Dirty(), "Late cancellation still confirms the remote save");
+        Check(File.ReadAllText(path) == "confirmed after cancel" && (string)Get(Control("StateLabel"), "Text") == savedStatus &&
+            (string)Get(Control("Notice"), "Text") == "", "Confirmed save does not report cancellation");
+        File.WriteAllText(Path.Combine(root, "remove-on-save"), "");
+        await Replace("new content");
+        await Until(Dirty, "Edit before a post-rename verification failure");
+        Press(Control("SaveButton"));
+        await Until(() => !Busy() && !File.Exists(path) && (string)Get(Control("Notice"), "Text") != "",
+            "Unverified replacement shows an editor notice");
+        await CaptureElementAsync(Control("Notice"), "sftp-editor-unconfirmed.png");
+        await CaptureElementAsync(Control("Toolbar"), "sftp-editor-unconfirmed-toolbar.png");
+        Check(Dirty() && (string)Get(Control("Notice"), "Text") != conflictNotice &&
+            (string)Get(Control("StateLabel"), "Text") != savedStatus &&
+            await Script(doc + ".state.doc.toString()") == "\"new content\"",
+            "Unconfirmed save keeps edits and differs from a pre-save conflict");
+        var discard = InvokeAsync(host, "CloseTabAsync", editor);
+        await Until(() => (bool)Get(editor, "HasDialog"), "Unconfirmed save still prompts before close");
+        await Task.Delay(400);
+        Confirm(Dialog(serial));
+        await discard;
         Call(host, "Select", tab);
         await InvokeAsync(browser, "Navigate", "/", false);
         folder.MoveTo(Path.Combine(root, "sample-config"));

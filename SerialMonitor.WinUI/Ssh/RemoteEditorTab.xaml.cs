@@ -17,6 +17,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     private CoreWebView2? _core;
     private CancellationTokenSource? _operation;
     private bool _active, _closed, _ready, _navigated, _failed;
+    private bool _unconfirmed;
     internal RemoteFileBrowser? Owner { get; private set; }
     internal string RemotePath => _file.Entry.Path;
     internal bool Busy => _operation is not null;
@@ -85,6 +86,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             !_ready ? UiText.Get("SftpEditorLoading", "Loading…") :
             Owner is null ? UiText.Get("SshDisconnected", "Disconnected") :
             Busy ? UiText.Get("SftpEditorWorking", "Working…") :
+            _unconfirmed ? UiText.Get("SftpEditorCheck", "Check device") :
             Dirty ? UiText.Get("SftpEditorDirty", "Modified") : UiText.Get("SftpEditorSaved", "Saved");
         RefreshHeader();
     }
@@ -99,6 +101,8 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
 
     private void ShowError(Exception ex) => ReportError(ex switch
     {
+        RemoteSaveUnconfirmedException => UiText.Get("SftpEditorUnconfirmed",
+            "Could not confirm the save. Check the file contents and permissions on the device before retrying."),
         RemoteEditConflictException or FileNotFoundException => UiText.Get("SftpEditorConflict",
             "The remote file changed or was removed. Your edits are still here. Copy them before reloading."),
         InvalidDataException => FormatError,
@@ -151,8 +155,13 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             if (_closed) return;
             if (reload) LoadText();
             else Post(new { type = "finish", saved = true });
-            locked = Dirty = false;
+            locked = Dirty = _unconfirmed = false;
             if (Owner is not null) ReportError("");
+        }
+        catch (RemoteSaveUnconfirmedException ex)
+        {
+            _unconfirmed = true;
+            ShowError(ex);
         }
         catch (Exception ex) { if (Owner is not null) ShowError(ex); }
         finally

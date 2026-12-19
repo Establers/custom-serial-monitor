@@ -2299,6 +2299,8 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpEditorWorking" xml:space="preserve"><value>Working…</value></data>
   <data name="SftpEditorDirty" xml:space="preserve"><value>Modified</value></data>
   <data name="SftpEditorSaved" xml:space="preserve"><value>Saved</value></data>
+  <data name="SftpEditorCheck" xml:space="preserve"><value>Check device</value></data>
+  <data name="SftpEditorUnconfirmed" xml:space="preserve"><value>Could not confirm the save. Check the file contents and permissions on the device before retrying.</value></data>
   <data name="SftpEditorConflict" xml:space="preserve"><value>The file changed or was removed on the device. Copy your edits before reloading.</value></data>
   <data name="SftpEditorOffline" xml:space="preserve"><value>Session ended. Copy any edits and reopen the file in a new connection.</value></data>
   <data name="SftpEditorFailed" xml:space="preserve"><value>Editor stopped. Close the tab and reopen the file.</value></data>
