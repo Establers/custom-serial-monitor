@@ -2405,6 +2405,10 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="HelpKeySftpCut" xml:space="preserve"><value>Cut selected remote files or folders.</value></data>
   <data name="HelpKeySftpDelete" xml:space="preserve"><value>Delete selected remote files or folders.</value></data>
   <data name="HelpKeySftpSave" xml:space="preserve"><value>Save the file in the remote editor.</value></data>
+  <data name="HelpKeyDocumentUndo" xml:space="preserve"><value>Undo or redo an edit, even after saving in the same remote editor tab.</value></data>
+  <data name="HelpKeyDocumentSelectAll" xml:space="preserve"><value>Select the entire document in the remote editor.</value></data>
+  <data name="HelpKeyDocumentStart" xml:space="preserve"><value>Go to the start or end of the document.</value></data>
+  <data name="HelpKeyDocumentSelectStart" xml:space="preserve"><value>Extend the selection to the start or end of the document.</value></data>
   <data name="SshSettings" xml:space="preserve"><value>SSH settings</value></data>
   <data name="SshSearch" xml:space="preserve"><value>Find in terminal</value></data>
   <data name="SshMatchCase" xml:space="preserve"><value>Match case</value></data>

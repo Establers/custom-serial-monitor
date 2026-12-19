@@ -16,6 +16,7 @@ public static partial class StartupHook
         var file = Path.Combine(root, "files", "logs", source ? "device.c" : "device.log");
         var expected = await Task.Run(() => source ? CreateEditorSource(file, sample == "c-comments")
             : CreateEditorLog(file, mib, sample == "log"));
+        var firstLine = source ? File.ReadLines(file).First() : "";
         Press(Field(tab, "_files"));
         await Until(() => Field(tab, "_browser") is { } b && Field(b, "_folder") is not null, "Files ready");
         var browser = Field(tab, "_browser");
@@ -76,6 +77,8 @@ public static partial class StartupHook
             await Task.Delay(800);
             var openGapMs = maxGap;
             var openMiB = Memory() - baseline;
+            if (source) Check(((string)Get(inputBox!, "Text")).Length < bytes / 4,
+                "Initial layout only includes a window of the document");
             var start = clock.ElapsedMilliseconds;
             var pageCount = (long)Get(Field(editor, "_file"), "PageCount");
             var readOnly = (bool)Get(Field(editor, "_file"), "IsReadOnly");
@@ -163,17 +166,22 @@ public static partial class StartupHook
             Check(result.saved, "Save confirmed: " + result.notice);
             Check(result.verified, "Saved bytes match expected edit");
             await CaptureElementAsync(plain!, "source-end.png");
-            Call(inputBox!, "Select", 0, 0);
-            Call(Field(plain!, "_scroll"), "ChangeView", 0d, 0d, null, true);
+            Call(plain!, "FocusDocument");
+            await Until(() => Get(inputBox!, "FocusState").ToString() != "Unfocused",
+                "Document focused for keyboard navigation after save");
+            await PressControlKeyAsync(0x24, 0x147); // Ctrl+Home, extended scan code
+            await Until(() => (int)Field(plain!, "_start") == 0 &&
+                ((string)Get(inputBox!, "Text")).StartsWith(firstLine + "\r", StringComparison.Ordinal),
+                "Ctrl+Home reaches the first line after saving at the end");
             await CaptureElementAsync(plain!, "source-start.png");
-            Check((bool)Get(inputBox!, "CanUndo"), "Native undo history survives saving");
-            Call(inputBox!, "Undo");
+            await PressControlKeyAsync(0x5a, 0x2c); // Ctrl+Z
             await Until(() => (bool)Get(editor, "Dirty"), "Undo after saving changes the document");
-            Call(inputBox!, "Redo");
+            await PressControlKeyAsync(0x59, 0x15); // Ctrl+Y
             await Until(() => !(bool)Get(editor, "Dirty"), "Redo returns to the saved version");
             Call(inputBox!, "Select", 0, 0);
             Set(inputBox!, "SelectedText", new string('한', 350000));
-            Check(!(bool)Get(editor, "Dirty"), "Oversized paste leaves native document unchanged");
+            Check(!(bool)Get(editor, "Dirty") && ((string)Get(Named(editor, "Notice"), "Text")).Contains("MiB"),
+                "Oversized paste checks the entire document size");
             await InvokeAsync(host, "CloseTabAsync", editor);
             Check(Field(editor, "_plain") is null && ((string)Get(inputBox!, "Text")).Length == 0 &&
                 !(bool)Get(inputBox!, "CanUndo"), "Close releases the document and undo history");

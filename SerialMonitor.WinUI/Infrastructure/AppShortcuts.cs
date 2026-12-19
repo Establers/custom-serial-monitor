@@ -11,7 +11,8 @@ internal enum AppShortcutAction
     CommandSubmit, ListActivate, HistoryPrevious, HistoryNext, SearchFocus,
     SearchNext, SearchPrevious, SearchCase, SearchWord, SearchRegex, GoTo, Marker,
     Copy, AutoScroll, FocusNavigation, FocusNext, TextNavigation, TextEditing, BrowserControls, WindowControls,
-    NextTab, PreviousTab, NewSerialTab, ReopenSerialTab, ConsoleEnter, ConsoleBackspace, Paste, SshFind, SftpCut, SftpDelete, SftpSave
+    NextTab, PreviousTab, NewSerialTab, ReopenSerialTab, ConsoleEnter, ConsoleBackspace, Paste, SshFind, SftpCut, SftpDelete, SftpSave,
+    DocumentUndo, DocumentRedo, DocumentSelectAll, DocumentStart, DocumentEnd, DocumentSelectStart, DocumentSelectEnd
 }
 
 internal static class AppShortcuts

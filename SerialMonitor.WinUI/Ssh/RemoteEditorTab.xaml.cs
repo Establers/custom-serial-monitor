@@ -258,6 +258,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
                     _plain = new PlainTextEditor();
                     _plain.Changed += dirty => { if (Dirty != dirty) { Dirty = dirty; Update(); } };
                     _plain.Limit += ShowLimit;
+                    _plain.Error += ReportError;
                     _plain.Save += async () => await ChangeAsync(false);
                 }
                 if (_plain.TryLoadFile(_file, FileFormat()))
@@ -323,8 +324,8 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         ".sh" or ".bash" => "sh", ".log" => "log", _ => "txt"
     };
 
-    // The native editor measures the entire document. Keep virtualization for
-    // dense or very wide documents, highlighted formats and read-only pages.
+    // Preserve the existing choice for dense, very wide or highlighted files
+    // and read-only pages. An existing web editor can reload either mode.
     private bool UsePlainText() => Kind == "txt" && !_file.IsReadOnly &&
         PlainTextEditor.CanLayout(_file.Text);
 

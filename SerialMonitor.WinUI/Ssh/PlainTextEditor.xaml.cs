@@ -1,4 +1,3 @@
-using System.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -6,7 +5,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using SerialMonitor.Ssh;
 using SerialMonitor.WinUI.Infrastructure;
-using Windows.Foundation;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace SerialMonitor.WinUI;
 
@@ -14,15 +13,16 @@ namespace SerialMonitor.WinUI;
 // WinUI's multiline TextBox stores each paragraph separator as one CR.
 public sealed partial class PlainTextEditor : UserControl
 {
-    private readonly List<int> _lines = [0];
+    private PlainTextDocument _document = new("", false, false);
+    private PlainTextDocument.Window _view;
+    private int _start, _end, _revision;
     private readonly string _line = UiText.Get("SftpEditorLine", "Ln");
     private readonly string _column = UiText.Get("SftpEditorColumn", "Col");
     private ScrollViewer? _scroll;
-    private string _original = "";
-    private int _length;
-    private bool _loading, _queued, _crlf, _bom, _limited;
+    private bool _loading, _queued, _limited, _composing, _pending;
     internal event Action<bool>? Changed;
     internal event Action<bool>? Limit;
+    internal event Action<string>? Error;
     internal event Action? Save;
 
     internal static bool CanLayout(ReadOnlySpan<char> text)
@@ -54,36 +54,58 @@ public sealed partial class PlainTextEditor : UserControl
         NoMatches.Text = UiText.Get("SshCommandNoMatches", "No matches.");
         PreviewKeyDown += KeyPressed;
         PlainText.BeforeTextChanging += BeforeChange;
-        PlainText.TextChanging += (_, _) =>
+        PlainText.TextChanging += (_, _) => TextChanged();
+        void ClearOffset(object sender, PointerRoutedEventArgs args) => _windowOffset = null;
+        PlainText.AddHandler(PointerWheelChangedEvent, new PointerEventHandler(ClearOffset), true);
+        PlainText.AddHandler(PointerPressedEvent, new PointerEventHandler(ClearOffset), true);
+        PlainText.SelectionChanged += (_, _) => SelectionChanged();
+        PlainText.TextCompositionStarted += (_, _) => _composing = true;
+        PlainText.TextCompositionEnded += (_, _) => { _composing = false; Schedule(); };
+        PlainText.Paste += async (_, e) =>
         {
-            if (_loading) return;
-            var text = PlainText.Text;
-            IndexLines(text);
-            Changed?.Invoke(text != _original);
+            e.Handled = true;
+            await PasteAsync(null);
         };
-        PlainText.SelectionChanged += (_, _) => Schedule();
+        // TextBox's own Select All and undo stack cover only the current window.
+        var menu = new MenuFlyout();
+        menu.Opening += (_, _) => PopulateMenu(menu);
+        PlainText.ContextFlyout = menu;
+        PlainText.SelectionFlyout = menu;
+        PlainText.CopyingToClipboard += (_, e) =>
+        {
+            if (SelectionClipped) { e.Handled = true; CopySelection(false); }
+        };
+        PlainText.CuttingToClipboard += (_, e) =>
+        {
+            if (SelectionClipped) { e.Handled = true; CopySelection(true); }
+        };
+        Rows.Scroll += (_, args) => ScrollToRow((int)Math.Round(args.NewValue));
         PlainText.SizeChanged += (_, _) => Schedule();
         PlainText.Loaded += (_, _) =>
         {
             if (_scroll is null && FindScroll(PlainText) is { } scroll)
             {
                 _scroll = scroll;
+                scroll.BringIntoViewOnFocusChange = false;
                 scroll.ViewChanged += Scrolled;
             }
             Schedule();
         };
     }
 
-    private void Scrolled(object? sender, ScrollViewerViewChangedEventArgs args) => Schedule();
-
     internal void Release()
     {
+        _windowOffset = null;
         if (_scroll is not null) _scroll.ViewChanged -= Scrolled;
         _scroll = null;
         Changed = Limit = null;
+        Error = null;
         Save = null;
         _loading = true;
-        _original = PlainText.Text = "";
+        _pending = false;
+        _view = default;
+        _document = new("", false, false);
+        PlainText.Text = "";
         PlainText.ClearUndoRedoHistory();
     }
 
@@ -95,20 +117,15 @@ public sealed partial class PlainTextEditor : UserControl
             FindRow.Visibility = Visibility.Collapsed;
             Query.Text = "";
             _limited = false;
-            _crlf = file.NewLine == "\r\n";
-            _bom = file.Bom;
+            _document = new(file.Text, file.NewLine == "\r\n", file.Bom);
+            _start = _end = 0;
+            _pending = _composing = false;
             Format.Text = format;
             AutomationProperties.SetName(PlainText, file.Entry.Name);
-            _original = file.Text.Replace('\n', '\r');
-            PlainText.Text = _original;
-            // Do not let normalization by the native control silently change a file.
-            if (PlainText.Text != _original) return false;
-            PlainText.Select(0, 0);
-            PlainText.ClearUndoRedoHistory();
             PlainText.IsReadOnly = false;
+            SetWindow(0);
             _scroll?.ChangeView(0, 0, null, true);
-            IndexLines(_original);
-            return true;
+            return PlainText.Text == _view.Text;
         }
         finally { _loading = false; }
     }
@@ -116,24 +133,70 @@ public sealed partial class PlainTextEditor : UserControl
     private void BeforeChange(TextBox sender, TextBoxBeforeTextChangingEventArgs args)
     {
         if (_loading) return;
-        var text = args.NewText;
-        var budget = RemoteTextFile.MaxBytes - (_bom ? 3 : 0);
-        args.Cancel = text.Length >= budget ||
-            Encoding.UTF8.GetByteCount(text) + (_crlf ? text.AsSpan().Count('\r') : 0) >= budget;
-        // Saving or reporting a conflict can replace the notice between two
-        // rejected edits. Each rejection must show its own warning.
-        if (args.Cancel || _limited) Limit?.Invoke(_limited = args.Cancel);
+        if (_pending || PlainText.IsReadOnly) { args.Cancel = true; return; }
+        var edit = _document.Difference(_view, args.NewText, _start, _end);
+        if (!_document.Fits(edit))
+        {
+            // A save or conflict may have replaced a previous limit warning.
+            args.Cancel = true;
+            Limit?.Invoke(_limited = true);
+            return;
+        }
+
+        if (SelectionClipped || edit.Inserted.Length > 16384 || edit.Inserted.AsSpan().Count('\r') > 128)
+        {
+            // Let WinUI finish its change callback before replacing the window.
+            // The document is already current if save/close runs before layout.
+            args.Cancel = true;
+            _document.Apply(edit);
+            _start = _end = edit.End;
+            _pending = true;
+            PublishChange();
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!_pending) return;
+                _pending = false;
+                Reveal(_start, _end, refresh: true);
+            });
+        }
+    }
+
+    private void TextChanged()
+    {
+        if (_loading || _pending) return;
+        _windowOffset = null;
+        var next = PlainText.Text;
+        var edit = _document.Difference(_view, next, _start, _end);
+        _document.Apply(edit);
+        _view = _view with { Text = next };
+        _start = _end = edit.End;
+        PublishChange();
+    }
+
+    private void PublishChange()
+    {
+        _revision++;
+        if (_limited) Limit?.Invoke(_limited = false);
+        Changed?.Invoke(_document.Dirty);
+        Schedule();
+    }
+
+    private void Step(bool redo)
+    {
+        if (PlainText.IsReadOnly || _pending || _document.Step(redo) is not { } edit) return;
+        Reveal(edit.End, edit.End, refresh: true);
+        PublishChange();
     }
 
     internal string Snapshot()
     {
         PlainText.IsReadOnly = true;
-        return PlainText.Text.Replace('\r', '\n');
+        return _document.Snapshot();
     }
 
     internal void Finish(bool saved)
     {
-        if (saved) _original = PlainText.Text;
+        if (saved) _document.Saved();
         PlainText.IsReadOnly = false;
     }
 
@@ -142,7 +205,7 @@ public sealed partial class PlainTextEditor : UserControl
     internal void Find()
     {
         FindRow.Visibility = Visibility.Visible;
-        if (PlainText.SelectionLength is > 0 and <= 256 && !PlainText.SelectedText.Contains('\r'))
+        if (!SelectionClipped && PlainText.SelectionLength is > 0 and <= 256 && !PlainText.SelectedText.Contains('\r'))
             Query.Text = PlainText.SelectedText;
         Query.Focus(FocusState.Programmatic);
         Query.SelectAll();
@@ -156,7 +219,9 @@ public sealed partial class PlainTextEditor : UserControl
 
     private void KeyPressed(object sender, KeyRoutedEventArgs e)
     {
-        bool Match(AppShortcutAction action) => AppShortcuts.Matches(action, e.Key);
+        _windowOffset = null;
+        var modifiers = SavedCommandShortcut.ReadModifiers();
+        bool Match(AppShortcutAction action) => AppShortcuts.Catalog.Matches(action, e.Key, modifiers);
         var searching = FindRow.Visibility == Visibility.Visible;
         var input = Query.FocusState != FocusState.Unfocused;
         if (Match(AppShortcutAction.SftpSave)) { if (!e.KeyStatus.WasKeyDown) Save?.Invoke(); }
@@ -164,7 +229,19 @@ public sealed partial class PlainTextEditor : UserControl
         else if (searching && Match(AppShortcutAction.SearchCancel)) HideSearch();
         else if (Match(AppShortcutAction.SearchPrevious) || input && Match(AppShortcutAction.SearchSubmitPrevious)) FindNext(true);
         else if (Match(AppShortcutAction.SearchNext) || input && Match(AppShortcutAction.SearchSubmitNext)) FindNext(false);
-        else return;
+        else if (input || _composing || _pending) return;
+        else if (Match(AppShortcutAction.DocumentUndo)) Step(false);
+        else if (Match(AppShortcutAction.DocumentRedo)) Step(true);
+        else if (Match(AppShortcutAction.DocumentSelectAll)) Reveal(0, _document.Length);
+        else if (Match(AppShortcutAction.DocumentStart)) Reveal(0, 0);
+        else if (Match(AppShortcutAction.DocumentEnd)) Reveal(_document.Length, _document.Length);
+        else if (Match(AppShortcutAction.DocumentSelectStart)) Reveal(0, _end, atStart: true);
+        else if (Match(AppShortcutAction.DocumentSelectEnd)) Reveal(_start, _document.Length);
+        else
+        {
+            if (_start > _view.End || _end < _view.Start) Reveal(_start, _end);
+            return;
+        }
         e.Handled = true;
     }
 
@@ -172,23 +249,94 @@ public sealed partial class PlainTextEditor : UserControl
     {
         var query = Query.Text;
         if (query.Length == 0) { Find(); return; }
-        var text = PlainText.Text;
+        var text = _document.Text(0, _document.Length);
         const StringComparison comparison = StringComparison.OrdinalIgnoreCase;
-        var start = PlainText.SelectionStart;
         var match = previous
-            ? text.AsSpan(0, start).LastIndexOf(query, comparison)
-            : text.IndexOf(query, start + PlainText.SelectionLength, comparison);
+            ? text.AsSpan(0, _start).LastIndexOf(query, comparison)
+            : text.IndexOf(query, _end, comparison);
         if (match < 0) match = previous ? text.LastIndexOf(query, comparison) : text.IndexOf(query, comparison);
         NoMatches.Visibility = match < 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (match < 0) return;
-        PlainText.Select(match, query.Length);
-        if (_scroll is not { } scroll) return;
-        var rect = PlainText.GetRectFromCharacterIndex(match, false);
-        var end = PlainText.GetRectFromCharacterIndex(match + query.Length - 1, true);
-        var x = rect.X - scroll.HorizontalOffset;
-        var y = rect.Y - scroll.VerticalOffset;
-        scroll.ChangeView(x < 0 || end.Right - scroll.HorizontalOffset > scroll.ViewportWidth ? Math.Max(0, rect.X - 20) : null,
-            y < 0 || y + rect.Height > scroll.ViewportHeight ? Math.Max(0, rect.Y - scroll.ViewportHeight / 2) : null, null, true);
+        if (match >= 0) Reveal(match, match + query.Length);
+    }
+
+    private void CopySelection(bool cut)
+    {
+        if (_end <= _start || cut && PlainText.IsReadOnly) return;
+        var text = _document.Text(_start, _end - _start);
+        try
+        {
+            var data = new DataPackage();
+            data.SetText(text.Replace("\r", "\r\n", StringComparison.Ordinal));
+            Clipboard.SetContent(data);
+        }
+        catch (Exception ex) { Error?.Invoke(UiText.Get("TerminalCopy", "Copy") + " · " + ex.Message); return; }
+        if (!cut) return;
+        _document.Apply(new(_start, text, ""));
+        Reveal(_start, _start, refresh: true);
+        PublishChange();
+    }
+
+    private void PopulateMenu(MenuFlyout menu)
+    {
+        menu.Items.Clear();
+        void Add(StandardUICommandKind kind, AppShortcutAction key, bool enabled, Action run)
+        {
+            var item = new MenuFlyoutItem
+            {
+                Text = new StandardUICommand(kind).Label,
+                KeyboardAcceleratorTextOverride = AppShortcuts.Catalog.Gestures(key)[0],
+                IsEnabled = enabled
+            };
+            item.Click += (_, _) => run();
+            menu.Items.Add(item);
+        }
+        var editable = !PlainText.IsReadOnly && !_pending;
+        Add(StandardUICommandKind.Undo, AppShortcutAction.DocumentUndo, editable && _document.CanUndo, () => Step(false));
+        Add(StandardUICommandKind.Redo, AppShortcutAction.DocumentRedo, editable && _document.CanRedo, () => Step(true));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Add(StandardUICommandKind.Cut, AppShortcutAction.SftpCut, editable && _start < _end, () => CopySelection(true));
+        Add(StandardUICommandKind.Copy, AppShortcutAction.Copy, _start < _end, () => CopySelection(false));
+        Add(StandardUICommandKind.Paste, AppShortcutAction.Paste, editable && PlainText.CanPasteClipboardContent,
+            async () => await PasteAsync(null));
+        Add(StandardUICommandKind.SelectAll, AppShortcutAction.DocumentSelectAll, _document.Length > 0,
+            () => Reveal(0, _document.Length));
+    }
+
+    // BeforeTextChanging runs after the native control has processed the
+    // clipboard data. Intercept Paste first so even a large paste is laid out
+    // only once, and only for the visible rows.
+    private async Task PasteAsync(DataPackageView? data)
+    {
+        if (_loading || _pending || PlainText.IsReadOnly) return;
+        var document = _document;
+        var version = _revision;
+        var (start, end) = (_start, _end);
+        try
+        {
+            data ??= Clipboard.GetContent();
+            if (!data.Contains(StandardDataFormats.Text)) return;
+            var text = await data.GetTextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            if (document != _document || _loading) return;
+            if (version != _revision || start != _start || end != _end || PlainText.IsReadOnly)
+            {
+                Error?.Invoke(UiText.Get("SshPasteBusy", "Paste failed. Try again after the current input."));
+                return;
+            }
+            if (text.Length == 0) return;
+            // Even if every pair is CRLF, this cannot fit after normalization.
+            if (text.Length >= 2 * RemoteTextFile.MaxBytes)
+            {
+                Limit?.Invoke(_limited = true);
+                return;
+            }
+            var edit = new PlainTextDocument.Change(start, document.Text(start, end - start),
+                text.Replace("\r\n", "\r", StringComparison.Ordinal).Replace('\n', '\r'));
+            if (!document.Fits(edit)) { Limit?.Invoke(_limited = true); return; }
+            document.Apply(edit);
+            Reveal(edit.End, edit.End, refresh: true);
+            PublishChange();
+        }
+        catch (Exception ex) { Error?.Invoke(UiText.Get("TerminalPaste", "Paste") + " · " + ex.Message); }
     }
 
     private static ScrollViewer? FindScroll(DependencyObject node)
@@ -197,79 +345,5 @@ public sealed partial class PlainTextEditor : UserControl
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
             if (FindScroll(VisualTreeHelper.GetChild(node, i)) is { } child) return child;
         return null;
-    }
-
-    private void IndexLines(string text)
-    {
-        _length = text.Length;
-        _lines.Clear();
-        _lines.Add(0);
-        for (int i = 0, next; (next = text.IndexOf('\r', i)) >= 0; i = next + 1)
-            _lines.Add(next + 1);
-        Schedule();
-    }
-
-    private void Schedule()
-    {
-        if (_queued || _scroll is null) return;
-        _queued = DispatcherQueue.TryEnqueue(RenderNumbers);
-    }
-
-    // Recycle just the visible labels and use actual text geometry, including
-    // rows whose height changes due to font fallback or display scaling.
-    private void RenderNumbers()
-    {
-        _queued = false;
-        if (!IsLoaded || _scroll is not { } scroll || Numbers.ActualHeight <= 0 || Numbers.ActualWidth <= 8) return;
-        var offset = PlainText.SelectionStart;
-        var index = _lines.BinarySearch(offset);
-        var active = index >= 0 ? index : ~index - 1;
-        Position.Text = $"{_line} {active + 1}  ·  {_column} {offset - _lines[active] + 1}";
-        var viewport = new Rect(0, 0, Stripe.ActualWidth, Stripe.ActualHeight);
-        if (Stripe.Clip?.Rect != viewport)
-        {
-            Numbers.Clip = new RectangleGeometry { Rect = viewport };
-            Stripe.Clip = new RectangleGeometry { Rect = viewport };
-        }
-        var top = scroll.TransformToVisual(Numbers).TransformPoint(default).Y + PlainText.Padding.Top - scroll.VerticalOffset;
-        Rect Bounds(int line)
-        {
-            var start = _lines[line];
-            if (start < _length) return PlainText.GetRectFromCharacterIndex(start, false);
-            // WinUI expects a character, not the insertion position beyond EOF.
-            if (_length == 0) return new Rect(0, 0, 0, PlainText.FontSize * 1.2);
-            var last = PlainText.GetRectFromCharacterIndex(_length - 1, false);
-            return new Rect(0, last.Bottom, 0, last.Height);
-        }
-        var low = 0;
-        var high = _lines.Count;
-        while (low < high)
-        {
-            var mid = (low + high) / 2;
-            if (Bounds(mid).Bottom + top < 0) low = mid + 1;
-            else high = mid;
-        }
-        var used = 0;
-        CurrentLine.Visibility = Visibility.Collapsed;
-        for (var i = low; i < _lines.Count && used < 256; i++)
-        {
-            var bounds = Bounds(i);
-            var y = bounds.Y + top;
-            if (y > viewport.Height) break;
-            if (used == Numbers.Children.Count)
-                Numbers.Children.Add(new TextBlock { FontFamily = PlainText.FontFamily, FontSize = 13, TextAlignment = TextAlignment.Right });
-            var label = (TextBlock)Numbers.Children[used++];
-            label.Text = (i + 1).ToString();
-            label.Width = Numbers.ActualWidth - 8;
-            label.Opacity = i == active ? 1 : .72;
-            label.Visibility = Visibility.Visible;
-            Canvas.SetTop(label, y);
-            if (i != active) continue;
-            CurrentLine.Width = viewport.Width;
-            CurrentLine.Height = bounds.Height;
-            Canvas.SetTop(CurrentLine, y);
-            CurrentLine.Visibility = Visibility.Visible;
-        }
-        for (; used < Numbers.Children.Count; used++) Numbers.Children[used].Visibility = Visibility.Collapsed;
     }
 }

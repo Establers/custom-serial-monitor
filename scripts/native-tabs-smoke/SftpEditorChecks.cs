@@ -199,6 +199,8 @@ public static partial class StartupHook
         string Content() => (string)Get(text, "Text");
         bool Dirty() => (bool)Get(editor, "Dirty");
         string Notice() => (string)Get(Named(editor, "Notice"), "Text");
+        async Task UndoAsync() => await PressControlKeyAsync(0x5a, 0x2c);
+        async Task RedoAsync() => await PressControlKeyAsync(0x59, 0x15);
         var oversized = new string('한', 350000);
         void RejectPaste()
         {
@@ -235,12 +237,29 @@ public static partial class StartupHook
         await Task.Delay(80);
         await InvokeAsync(editor, "ChangeAsync", false);
         Check(!Dirty() && File.ReadAllBytes(path).SequenceEqual(new byte[] { 0xef, 0xbb, 0xbf }), "Empty save retains BOM");
-        Call(text, "Undo");
+        await UndoAsync();
         await Until(Dirty, "Native undo after save");
         RejectPaste();
         await InvokeAsync(editor, "ChangeAsync", false);
         Check(!Dirty() && Notice() == "" && File.ReadAllBytes(path).SequenceEqual(original),
             "Undo and save restores exact bytes and clears the size warning");
+        Call(text, "Select", 0, 1);
+        Set(text, "SelectedText", "X");
+        var edited = Content();
+        Check(Dirty() && edited.StartsWith("Xdefine"), "One character replaced");
+        RejectPaste();
+        await InvokeAsync(editor, "ChangeAsync", false);
+        Check(!Dirty() && Notice() == "", "Save clears a warning without losing the valid change");
+        RejectPaste();
+        await UndoAsync();
+        Check(Dirty() && Content() == code.Replace("\r\n", "\r"), "Ctrl+Z restores the source after rejected paste and save");
+        await RedoAsync();
+        Check(!Dirty() && Content() == edited, "Ctrl+Y restores the saved content");
+        var menu = Get(text, "ContextFlyout");
+        Call(plain, "PopulateMenu", menu);
+        var items = ((System.Collections.IEnumerable)Get(menu, "Items")).Cast<object>().ToArray();
+        Check((bool)Get(items[0], "IsEnabled") && !(bool)Get(items[1], "IsEnabled") &&
+            !string.IsNullOrEmpty((string)Get(items[0], "Text")), "Context menu uses the document's undo/redo state");
         RejectPaste();
         await File.WriteAllTextAsync(path, "externally modified");
         Call(text, "SelectAll");
@@ -250,18 +269,21 @@ public static partial class StartupHook
         Check(Dirty() && File.ReadAllText(path) == "externally modified" && Content() == "local changes",
             "Native edits survive a save conflict");
         var conflict = Notice();
-        Call(text, "Undo");
+        await UndoAsync();
         await Until(() => !Dirty(), "Undo conflict edits");
         RejectPaste();
         Check(conflict.Length > 0 && Notice().EndsWith(conflict, StringComparison.Ordinal),
             "Size warning preserves a pending conflict");
         Set(text, "SelectedText", "x");
         Check(Dirty() && Notice() == conflict, "Clearing the size warning retains the conflict alone");
-        Call(text, "Undo");
+        await UndoAsync();
         await Until(() => !Dirty(), "Undo the accepted edit");
         await InvokeAsync(editor, "ChangeAsync", true);
         Check(Content() == "externally modified" && !Dirty() && !(bool)Get(text, "CanUndo"),
             "Reload resets native history");
+        await File.WriteAllTextAsync(path, "\uFEFFint x;\r\n");
+        await InvokeAsync(editor, "ChangeAsync", true);
+        await CheckWindowedSourceAsync(editor, plain, text, path);
         await File.WriteAllTextAsync(path, new string('x', 1048576));
         await InvokeAsync(editor, "ChangeAsync", true);
         Check((bool)Get(Field(editor, "_file"), "IsReadOnly") && Field(editor, "_plain") is null &&
@@ -270,5 +292,65 @@ public static partial class StartupHook
         Check(Content().Length == 0 && !(bool)Get(text, "CanUndo"), "Detached editor retains no buffer or undo history");
         await InvokeAsync(host, "CloseTabAsync", editor);
         Call(host, "Select", tab);
+    }
+
+    private static async Task CheckWindowedSourceAsync(object editor, object plain, object box, string path)
+    {
+        var sample = string.Concat(Enumerable.Repeat("int sensor = 123;\r", 24000));
+        string Document() => (string)Call(Field(plain, "_document"), "Snapshot")!;
+        bool Dirty() => (bool)Get(editor, "Dirty");
+        void Focus() => Call(box, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"));
+        Focus();
+        await PressControlKeyAsync(0x41, 0x1e); // Ctrl+A
+        // Feed a real text data package through the Paste handler without
+        // replacing anything on the system clipboard.
+        var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        package.SetText(sample.Replace("\r", "\r\n"));
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        await InvokeAsync(plain, "PasteAsync", package.GetView());
+        var insertMs = timer.ElapsedMilliseconds;
+        await Task.Delay(16);
+        var tickMs = timer.ElapsedMilliseconds;
+        await Until(() => !(bool)Field(plain, "_pending"), "Bulk edit drawn");
+        await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(Output)!, "bulk-edit.json"),
+            JsonSerializer.Serialize(new { lines = 24000, chars = sample.Length, insertMs, tickMs }));
+        var expected = sample.Replace('\r', '\n');
+        Check(Dirty() && Document() == expected && ((string)Get(box, "Text")).Length < 16384,
+            "24,000 lines accepted without laying out the pasted document");
+        await InvokeAsync(editor, "ChangeAsync", false);
+        Check(!Dirty() && File.ReadAllBytes(path).SequenceEqual(System.Text.Encoding.UTF8.GetBytes(
+            "\uFEFF" + sample.Replace("\r", "\r\n"))), "Bulk save preserves BOM and CRLF");
+        Focus();
+        await PressControlKeyAsync(0x24, 0x47); // Ctrl+Home
+        Check((int)Field(plain, "_start") == 0, "Home reaches beginning of full document");
+        Call(plain, "ScrollToRow", 11980, false);
+        await Task.Delay(140);
+        Check(Math.Abs((int)Field(plain, "_top") - 11980) <= 2, "Scrollbar reaches the middle");
+        var scroll = Field(plain, "_scroll");
+        var bottom = (double)Get(scroll, "ScrollableHeight");
+        Call(scroll, "ChangeView", null, bottom - 16d, null, true);
+        await Task.Delay(120);
+        Check((int)Field(plain, "_top") > 12010 && Document() == expected && !Dirty(),
+            "Scrolling through a window boundary keeps the document intact");
+        Call(box, "Select", 50 * 18 + 5, 0);
+        await Task.Delay(60);
+        var at = (int)Field(plain, "_start");
+        Check(at > 200000 && at < 230000, "Selection uses document coordinates");
+        Set(box, "SelectedText", "\t한글 🐈");
+        Check(Document() == expected.Insert(at, "\t한글 🐈"), "Mid-file edit keeps off-screen bytes");
+        await PressControlKeyAsync(0x23, 0x4f); // Ctrl+End
+        Check((int)Field(plain, "_start") == Document().Length, "End reaches the final blank line");
+        await PressControlKeyAsync(0x5a, 0x2c);
+        Check(!Dirty() && Document() == expected, "Undo across windows reaches the saved version");
+        await PressControlKeyAsync(0x5a, 0x2c);
+        Check(Dirty() && Document() == "int x;\n", "Undo restores pre-paste source after save");
+        await PressControlKeyAsync(0x59, 0x15);
+        Check(!Dirty() && Document() == expected, "Redo restores all 24,000 rows");
+        await PressControlKeyAsync(0x41, 0x1e);
+        Set(box, "SelectedText", "short");
+        await Until(() => !(bool)Field(plain, "_pending"), "Entire selection replaced");
+        Check(Document() == "short", "Ctrl+A replacement includes off-screen rows");
+        await PressControlKeyAsync(0x5a, 0x2c);
+        Check(!Dirty() && Document() == expected, "Undo full selection replacement");
     }
 }
