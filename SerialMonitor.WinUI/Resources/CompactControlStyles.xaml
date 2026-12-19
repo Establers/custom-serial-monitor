@@ -660,6 +660,9 @@
     <Style x:Key="CompactShortLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource CompactFormLabelStyle}">
         <Setter Property="Width" Value="92" />
     </Style>
+    <Style x:Key="CompactStackedLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource CompactFormLabelStyle}">
+        <Setter Property="Width" Value="Auto" />
+    </Style>
 
     <x:Double x:Key="CompactFormFieldHeight">24</x:Double>
     <Style x:Key="CompactTextBoxStyle"

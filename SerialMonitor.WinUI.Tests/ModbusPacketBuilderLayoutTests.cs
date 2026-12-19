@@ -40,16 +40,20 @@ public sealed class ModbusPacketBuilderLayoutTests
     }
 
     [Fact]
-    public void PacketInputsHaveTheirOwnInlineLabelAndSeparateReadWriteRanges()
+    public void PacketListsAndDiagnosticSelectorUseFullWidthAndScalarFieldsHaveInlineLabels()
     {
         var markup = Markup();
         foreach (var input in markup.Descendants().Where(e => e.Name.LocalName is "TextBox" or "ComboBox" or "ToggleSwitch"))
         {
             var grid = input.Parent!;
-            Assert.Equal("Auto,*", (string?)grid.Attribute("ColumnDefinitions"));
-            Assert.Equal("1", (string?)input.Attribute("Grid.Column"));
+            var stacked = (string?)input.Attribute("Style") == "{StaticResource PacketListInput}" ||
+                (string?)input.Attribute("ItemsSource") == "{Binding DiagnosticOptions}";
+            Assert.Equal(stacked ? "*" : "Auto,*", (string?)grid.Attribute("ColumnDefinitions"));
+            Assert.Equal(stacked ? 0 : 1, (int?)input.Attribute("Grid.Column") ?? 0);
+            if (stacked) Assert.Equal("1", (string?)input.Attribute("Grid.Row"));
+            var labelRow = stacked ? 0 : (int?)input.Attribute("Grid.Row") ?? 0;
             var label = Assert.Single(grid.Elements(Presentation + "TextBlock"),
-                e => (string?)e.Attribute("Grid.Row") == (string?)input.Attribute("Grid.Row"));
+                e => ((int?)e.Attribute("Grid.Row") ?? 0) == labelRow);
             Assert.Null(label.Attribute("Grid.Column"));
             Assert.NotNull(label.Attribute("Text"));
             Assert.Equal((string?)label.Attribute("Text"), (string?)input.Attribute("AutomationProperties.Name"));

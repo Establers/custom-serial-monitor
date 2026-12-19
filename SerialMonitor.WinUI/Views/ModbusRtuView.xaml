@@ -178,11 +178,13 @@
                                                 </ComboBox>
                                             </Grid>
                                             <TextBlock Text="{Binding WriteItemSummary}" Visibility="{Binding WriteItemSummary, Converter={StaticResource NonEmptyTextVisibility}}" FontSize="11" TextWrapping="Wrap" />
-                                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                                            <Grid ColumnDefinitions="Auto,*" Style="{StaticResource CompactFormGridStyle}">
                                                 <TextBlock Text="{Binding WriteAddressLabel}" Style="{StaticResource CompactFormLabelStyle}" />
                                                 <TextBox Grid.Column="1" Text="{Binding WriteAddressText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CompactNumberInputStyle}" AutomationProperties.Name="{Binding WriteAddressLabel}" />
-                                                <TextBlock Grid.Row="1" Text="{Binding WriteValuesLabel}" Style="{StaticResource CompactFormLabelStyle}" />
-                                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding WriteValuesText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ValuesInput}" AutomationProperties.Name="{Binding WriteValuesLabel}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                                                <TextBlock Text="{Binding WriteValuesLabel}" Style="{StaticResource CompactStackedLabelStyle}" />
+                                                <TextBox Grid.Row="1" Text="{Binding WriteValuesText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ValuesInput}" AutomationProperties.Name="{Binding WriteValuesLabel}" />
                                             </Grid>
                                             <TextBlock Text="{Binding WritePreview}" Visibility="{Binding WritePreview, Converter={StaticResource NonEmptyTextVisibility}}" FontSize="11" FontFamily="Consolas" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                                             <TextBlock Text="{Binding WriteStatus}" Visibility="{Binding WriteStatusVisibility}" FontSize="12" TextWrapping="Wrap" />

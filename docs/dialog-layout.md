@@ -25,13 +25,16 @@
 
 ## 입력 폼
 
-편집 창과 펼침 메뉴에서는 왼쪽에 항목 이름, 오른쪽에 입력칸을 둔다. 같은 구역의 입력 시작선을
+편집 창과 펼침 메뉴에서는 기본적으로 왼쪽에 항목 이름, 오른쪽에 입력칸을 둔다. 같은 구역의 입력 시작선을
 맞추고, 긴 라벨은 자기 열 안에서 줄을 바꾼다. 라벨과 입력칸의 세로 중심을 맞추고
 안내·오류가 나타나도 입력칸이 옆으로 밀리지 않게 한다.
 
 - XAML은 `CompactFormGridStyle`과 `Auto,*` 열을 사용한다. `CompactFormLabelStyle`은 128 DIP,
   짧은 항목용 `CompactShortLabelStyle`은 92 DIP다. 열 간격은 8 DIP, 그리드 안의 행 간격은 4 DIP다.
   코드로 만드는 폼은 같은 스타일을 쓰는 `CompactForm.Row`를 사용한다.
+- 여러 줄의 값을 입력하거나 긴 선택지의 끝부분까지 확인해야 하는 항목은 라벨 아래에 입력칸을 둔다.
+  `CompactFormGridStyle`에 `*` 열 하나와 `Auto,Auto` 행을 지정하고, `CompactStackedLabelStyle` 아래
+  4 DIP 간격을 두고 전체 폭을 쓴다. 입력하는 글자 수에 따라 배치를 바꾸지 않는다.
 - 한 줄 입력은 `CompactFormTextBoxStyle`, 숫자는 `CompactNumberInputStyle`, 선택은
   `CompactFormComboBoxStyle`이나 그 파생 스타일을 사용한다. 보이는 라벨을
   `AutomationProperties.LabeledBy` 또는 같은 문자열의 `AutomationProperties.Name`으로 연결한다.

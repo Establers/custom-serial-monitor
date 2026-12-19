@@ -317,6 +317,8 @@ public static partial class StartupHook
             }
             measurements.Add(new { name, viewport = N(scroll, "ViewportHeight"), extent = N(scroll, "ExtentHeight"), reached = N(scroll, "VerticalOffset") });
             CheckTextAndButtons(root);
+            if (name == "EditorScroll" && Case.StartsWith("items-long-", StringComparison.Ordinal))
+                await CaptureDialog(root, Case + "-value-names");
             Call(scroll, "ChangeView", null, (double?)0, null, true);
             await Settle(scroll);
         }
@@ -376,8 +378,9 @@ public static partial class StartupHook
             if (!rails.TryGetValue(scope, out var rail)) rails[scope] = rail = (left, N(grid, "ActualWidth"));
             if (Math.Abs(left - rail.Left) > 2) Issue($"form left rail differs: {left:F1}/{rail.Left:F1}");
             if (Math.Abs(N(grid, "ActualWidth") - rail.Width) > 2) Issue("form right rails do not align");
+            var stacked = columns.Length == 1;
             var expectedLabelWidth = root.GetType().Name == "LogRuleDialog" ? 92 : 128;
-            if (columns.Length < 2 || Math.Abs(N(columns[0], "ActualWidth") - expectedLabelWidth) > 1)
+            if (!stacked && Math.Abs(N(columns[0], "ActualWidth") - expectedLabelWidth) > 1)
                 Issue($"form label column is not {expectedLabelWidth} DIP");
             if (P(grid, "Name")?.ToString() == "TargetSettingsForm")
             {
@@ -397,18 +400,31 @@ public static partial class StartupHook
             foreach (var input in children.Where(e => e.GetType().Name is "TextBox" or "ComboBox" or "ToggleSwitch"))
             {
                 var column = Cell(input, "Column");
+                var needsFullWidth = P(input, "AcceptsReturn") is true || P(grid, "Name")?.ToString() == "DiagnosticRow";
+                if (stacked != needsFullWidth) Issue($"unexpected label placement for {FieldCaption(input)}");
+                var labelRow = Cell(input, "Row") - (stacked ? 1 : 0);
+                var labelColumn = column - (stacked ? 0 : 1);
                 var label = children.FirstOrDefault(e => e.GetType().Name == "TextBlock" &&
-                    Cell(e, "Column") == column - 1 && Cell(e, "Row") == Cell(input, "Row"));
-                if (label is null) { Issue("form control has no label to its left in the same row"); continue; }
+                    Cell(e, "Column") == labelColumn && Cell(e, "Row") == labelRow);
+                if (label is null) { Issue($"missing adjacent label for {FieldCaption(input)}"); continue; }
                 var fieldBounds = Bounds(input, grid); var labelBounds = Bounds(label, grid);
-                var expectedLeft = columns.Take(column).Sum(c => N(c, "ActualWidth")) + column * 8;
-                // TextBlock.ActualWidth reports the ink width, not its allocated column.
-                var labelLeft = expectedLeft - 8 - N(columns[column - 1], "ActualWidth");
-                if (Math.Abs(fieldBounds.Left - expectedLeft) > 1 || Math.Abs(labelBounds.Left - labelLeft) > 1 ||
-                    labelBounds.Right > fieldBounds.Left - 7)
-                    Issue($"form input or label exceeds its column: {P(label, "Text")}");
-                if (Math.Abs(fieldBounds.Top + fieldBounds.Height / 2 - labelBounds.Top - labelBounds.Height / 2) > 1)
-                    Issue($"form label is not vertically centered: {P(label, "Text")}");
+                if (stacked)
+                {
+                    if (Math.Abs(labelBounds.Left) > 1 || Math.Abs(fieldBounds.Left) > 1 ||
+                        Math.Abs(fieldBounds.Top - labelBounds.Bottom - 4) > 1 || Math.Abs(fieldBounds.Width - rail.Width) > 1)
+                        Issue($"stacked field must fill the form 4 DIP below its label: {P(label, "Text")}");
+                }
+                else
+                {
+                    var expectedLeft = columns.Take(column).Sum(c => N(c, "ActualWidth")) + column * 8;
+                    // TextBlock.ActualWidth reports the ink width, not its allocated column.
+                    var labelLeft = expectedLeft - 8 - N(columns[labelColumn], "ActualWidth");
+                    if (Math.Abs(fieldBounds.Left - expectedLeft) > 1 || Math.Abs(labelBounds.Left - labelLeft) > 1 ||
+                        labelBounds.Right > fieldBounds.Left - 7)
+                        Issue($"form input or label exceeds its column: {P(label, "Text")}");
+                    if (Math.Abs(fieldBounds.Top + fieldBounds.Height / 2 - labelBounds.Top - labelBounds.Height / 2) > 1)
+                        Issue($"form label is not vertically centered: {P(label, "Text")}");
+                }
                 var span = Cell(input, "ColumnSpan");
                 var allocatedWidth = columns.Skip(column).Take(span).Sum(c => N(c, "ActualWidth")) + (span - 1) * 8;
                 if (fieldBounds.Width > allocatedWidth + 2)
@@ -423,7 +439,7 @@ public static partial class StartupHook
                 if (input.GetType().Name is "TextBox" or "ComboBox")
                     inputEdges.Add(new { column, label = automation, width = fieldBounds.Width, allocatedWidth, rightGap = allocatedWidth - fieldBounds.Width });
             }
-            measurements.Add(new { left, width = N(grid, "ActualWidth"), firstColumn = N(columns[0], "ActualWidth"), fields = inputEdges.Count, inputEdges });
+            measurements.Add(new { left, width = N(grid, "ActualWidth"), stacked, firstColumn = N(columns[0], "ActualWidth"), fields = inputEdges.Count, inputEdges });
         }
         return measurements;
     }

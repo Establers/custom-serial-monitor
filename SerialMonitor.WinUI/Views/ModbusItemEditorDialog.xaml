@@ -68,9 +68,9 @@
                     <CheckBox Content="{Binding SwapBytesLabel}" IsChecked="{Binding SwapBytes, Mode=TwoWay}" IsEnabled="{Binding IsRegister}" Style="{StaticResource CompactCheckBoxStyle}" />
                     <CheckBox Grid.Column="1" Content="{Binding SwapWordsLabel}" IsChecked="{Binding SwapWords, Mode=TwoWay}" IsEnabled="{Binding CanSwapWords}" Style="{StaticResource CompactCheckBoxStyle}" />
                 </Grid>
-                <Grid ColumnDefinitions="Auto,*" Style="{StaticResource CompactFormGridStyle}">
-                    <TextBlock Text="{Binding ValueNamesLabel}" Style="{StaticResource CompactFormLabelStyle}" />
-                    <TextBox Grid.Column="1" x:Name="ValueNamesInput" Text="{Binding ValueNamesText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                <Grid ColumnDefinitions="*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                    <TextBlock Text="{Binding ValueNamesLabel}" Style="{StaticResource CompactStackedLabelStyle}" />
+                    <TextBox Grid.Row="1" x:Name="ValueNamesInput" Text="{Binding ValueNamesText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              AcceptsReturn="True" Style="{StaticResource ModbusValueNamesInputStyle}" AutomationProperties.Name="{Binding ValueNamesLabel}" />
                 </Grid>
                 <TextBlock Text="{Binding ValueNamesHelp}" TextWrapping="Wrap" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

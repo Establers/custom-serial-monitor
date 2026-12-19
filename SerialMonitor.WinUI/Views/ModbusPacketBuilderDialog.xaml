@@ -39,8 +39,9 @@
     </ContentDialog.TitleTemplate>
 
     <Grid RowDefinitions="*,Auto" RowSpacing="6" MinWidth="340" MaxHeight="480">
+        <!-- The star row uses the space left by the preview. A second cap can clip the last hint. -->
         <ScrollViewer x:Name="EditorScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                      HorizontalScrollMode="Disabled" HorizontalContentAlignment="Stretch" MinHeight="0" MaxHeight="360">
+                      HorizontalScrollMode="Disabled" HorizontalContentAlignment="Stretch" MinHeight="0">
             <!-- WinUI scrollbars overlay content. Keep a gutter inside the viewport, independent of scrollbar state. -->
             <StackPanel x:Name="EditorPanel" Margin="0,0,20,0" Spacing="4" MinWidth="0">
                 <Grid x:Name="IdentityRow" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
@@ -102,18 +103,18 @@
                     <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding WriteQuantityText}" IsReadOnly="True" AutomationProperties.Name="{Binding WriteQuantityLabel}" />
                 </Grid>
                 <StackPanel Visibility="{Binding ValuesVisibility}" Spacing="4">
-                    <Grid ColumnDefinitions="Auto,*" Style="{StaticResource CompactFormGridStyle}">
-                        <TextBlock Text="{Binding ValuesLabel}" Style="{StaticResource CompactFormLabelStyle}" />
-                        <TextBox Grid.Column="1" Text="{Binding ValuesText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    <Grid ColumnDefinitions="*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                        <TextBlock Text="{Binding ValuesLabel}" Style="{StaticResource CompactStackedLabelStyle}" />
+                        <TextBox Grid.Row="1" Text="{Binding ValuesText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource PacketListInput}" AutomationProperties.Name="{Binding ValuesLabel}" />
                     </Grid>
                     <TextBlock Text="{Binding ValuesHelp}" Style="{StaticResource FieldHelp}" />
                 </StackPanel>
 
                 <StackPanel Visibility="{Binding DiagnosticsVisibility}" Spacing="4">
-                    <Grid x:Name="DiagnosticRow" ColumnDefinitions="Auto,*" Style="{StaticResource CompactFormGridStyle}">
-                        <TextBlock Text="{Binding DiagnosticLabel}" Style="{StaticResource CompactFormLabelStyle}" />
-                        <ComboBox Grid.Column="1" ItemsSource="{Binding DiagnosticOptions}" MaxDropDownHeight="280"
+                    <Grid x:Name="DiagnosticRow" ColumnDefinitions="*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                        <TextBlock Text="{Binding DiagnosticLabel}" Style="{StaticResource CompactStackedLabelStyle}" />
+                        <ComboBox Grid.Row="1" ItemsSource="{Binding DiagnosticOptions}" MaxDropDownHeight="280"
                                   SelectedIndex="{Binding DiagnosticIndex, Mode=TwoWay}" AutomationProperties.Name="{Binding DiagnosticLabel}" ToolTipService.ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}" />
                     </Grid>
                     <Grid Visibility="{Binding DiagnosticSingleDataVisibility}" ColumnDefinitions="Auto,*" Style="{StaticResource CompactFormGridStyle}">
@@ -121,9 +122,9 @@
                         <TextBox Grid.Column="1" Text="{Binding DiagnosticDataText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                  AutomationProperties.Name="{Binding ScalarValueLabel}" />
                     </Grid>
-                    <Grid Visibility="{Binding DiagnosticMultipleDataVisibility}" ColumnDefinitions="Auto,*" Style="{StaticResource CompactFormGridStyle}">
-                        <TextBlock Text="{Binding DiagnosticDataLabel}" Style="{StaticResource CompactFormLabelStyle}" />
-                        <TextBox Grid.Column="1" Text="{Binding DiagnosticDataText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    <Grid Visibility="{Binding DiagnosticMultipleDataVisibility}" ColumnDefinitions="*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                        <TextBlock Text="{Binding DiagnosticDataLabel}" Style="{StaticResource CompactStackedLabelStyle}" />
+                        <TextBox Grid.Row="1" Text="{Binding DiagnosticDataText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource PacketListInput}" AutomationProperties.Name="{Binding DiagnosticDataLabel}" />
                     </Grid>
                     <TextBlock Text="{Binding DiagnosticDataHelp}" Style="{StaticResource FieldHelp}" />
@@ -140,17 +141,17 @@
                              ToolTipService.ToolTip="0–65535 / 0x0000–0xFFFF" AutomationProperties.Name="OR mask" />
                 </Grid>
                 <StackPanel Visibility="{Binding FileReadVisibility}" Spacing="4">
-                    <Grid ColumnDefinitions="Auto,*" Style="{StaticResource CompactFormGridStyle}">
-                        <TextBlock Text="{Binding FileRecordsLabel}" Style="{StaticResource CompactFormLabelStyle}" />
-                        <TextBox Grid.Column="1" Text="{Binding FileReadText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    <Grid ColumnDefinitions="*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                        <TextBlock Text="{Binding FileRecordsLabel}" Style="{StaticResource CompactStackedLabelStyle}" />
+                        <TextBox Grid.Row="1" Text="{Binding FileReadText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource PacketListInput}" AutomationProperties.Name="{Binding FileRecordsLabel}" />
                     </Grid>
                     <TextBlock Text="{Binding FileReadHelp}" Style="{StaticResource FieldHelp}" />
                 </StackPanel>
                 <StackPanel Visibility="{Binding FileWriteVisibility}" Spacing="4">
-                    <Grid ColumnDefinitions="Auto,*" Style="{StaticResource CompactFormGridStyle}">
-                        <TextBlock Text="{Binding FileRecordsLabel}" Style="{StaticResource CompactFormLabelStyle}" />
-                        <TextBox Grid.Column="1" Text="{Binding FileWriteText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    <Grid ColumnDefinitions="*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                        <TextBlock Text="{Binding FileRecordsLabel}" Style="{StaticResource CompactStackedLabelStyle}" />
+                        <TextBox Grid.Row="1" Text="{Binding FileWriteText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource PacketListInput}" AutomationProperties.Name="{Binding FileRecordsLabel}" />
                     </Grid>
                     <TextBlock Text="{Binding FileWriteHelp}" Style="{StaticResource FieldHelp}" />
@@ -167,14 +168,18 @@
                     <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding DeviceAccessOptions}"
                               SelectedIndex="{Binding DeviceAccessIndex, Mode=TwoWay}" AutomationProperties.Name="{Binding DeviceAccessLabel}" ToolTipService.ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}" />
                 </Grid>
-                <Grid x:Name="CustomRow" Visibility="{Binding CustomVisibility}" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
-                    <TextBlock Text="{Binding CompactFunctionLabel}" Style="{StaticResource CompactFormLabelStyle}" />
-                    <TextBox Grid.Column="1" Text="{Binding CustomFunctionText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                             ToolTipService.ToolTip="{Binding CustomFunctionLabel}" AutomationProperties.Name="{Binding CompactFunctionLabel}" />
-                    <TextBlock Grid.Row="1" Text="{Binding CustomDataLabel}" Style="{StaticResource CompactFormLabelStyle}" />
-                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding CustomDataText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                             Style="{StaticResource PacketListInput}" AutomationProperties.Name="{Binding CustomDataLabel}" />
-                </Grid>
+                <StackPanel x:Name="CustomRow" Visibility="{Binding CustomVisibility}" Spacing="4">
+                    <Grid ColumnDefinitions="Auto,*" Style="{StaticResource CompactFormGridStyle}">
+                        <TextBlock Text="{Binding CompactFunctionLabel}" Style="{StaticResource CompactFormLabelStyle}" />
+                        <TextBox Grid.Column="1" Text="{Binding CustomFunctionText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTipService.ToolTip="{Binding CustomFunctionLabel}" AutomationProperties.Name="{Binding CompactFunctionLabel}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                        <TextBlock Text="{Binding CustomDataLabel}" Style="{StaticResource CompactStackedLabelStyle}" />
+                        <TextBox Grid.Row="1" Text="{Binding CustomDataText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 Style="{StaticResource PacketListInput}" AutomationProperties.Name="{Binding CustomDataLabel}" />
+                    </Grid>
+                </StackPanel>
                 <TextBlock Text="{Binding CompactNumberHelp}" Style="{StaticResource FieldHelp}" ToolTipService.ToolTip="{Binding NumberHelp}" />
                 <TextBlock Text="{Binding UnitHelp}" Style="{StaticResource FieldHelp}" />
             </StackPanel>
@@ -184,9 +189,9 @@
             <TextBlock Text="{Binding ValidationError}" Visibility="{Binding ErrorVisibility}" FontSize="11" TextWrapping="Wrap"
                        MaxLines="3" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding ValidationError}"
                        Foreground="{ThemeResource ErrorTextBrush}" />
-            <Grid ColumnDefinitions="Auto,*" Style="{StaticResource CompactFormGridStyle}">
-                <TextBlock Text="{Binding PreviewLabel}" Style="{StaticResource CompactFormLabelStyle}" />
-                <TextBox Grid.Column="1" Text="{Binding Preview}" IsReadOnly="True"
+            <Grid ColumnDefinitions="*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                <TextBlock Text="{Binding PreviewLabel}" Style="{StaticResource CompactStackedLabelStyle}" />
+                <TextBox Grid.Row="1" Text="{Binding Preview}" IsReadOnly="True"
                          Style="{StaticResource PacketListInput}" VerticalContentAlignment="Center" MinHeight="24" MaxHeight="72" AutomationProperties.Name="{Binding PreviewLabel}" />
             </Grid>
             <TextBlock Text="{Binding Summary}" Visibility="{Binding Summary, Converter={StaticResource NonEmptyTextVisibility}}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
