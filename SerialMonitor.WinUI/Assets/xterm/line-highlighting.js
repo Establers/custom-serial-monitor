@@ -33,7 +33,7 @@
     return { foreground, background };
   }
 
-  function install(terminal, resolveRows, onError = console.error) {
+  function install(terminal, resolveRows, onError = console.error, onRowChanged) {
     const pending = new Map();
     let timer = null;
     let failed = false;
@@ -76,6 +76,7 @@
               data[offset + 2] = (data[offset + 2] & ~0x3ffffff) | color.background;
             }
             changed = true;
+            onRowChanged?.(row);
             if (performance.now() >= deadline) {
               update.generation = range.generation;
               update.nextRow = row + 1 + range.trimmedRows;

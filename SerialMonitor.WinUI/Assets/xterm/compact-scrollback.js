@@ -68,12 +68,52 @@
     return bytes;
   }
 
+  // Tag 2 is the snapshot format. Tag 3 adds a single foreground/background
+  // pair after the text for whole-row rule colors. Other layouts stay lossless
+  // in the general codec, including internal blanks and extended attributes.
+  function asciiLength(bytes) {
+    return bytes?.[0] === 2 ? bytes.length - 3 : bytes?.[0] === 3 ? bytes.length - 11 : -1;
+  }
+
+  function packRow(data) {
+    const width = data.length / 3;
+    const fg = data[1], bg = data[2];
+    if (width > 65535 || bg & 0x10000000) return pack(data);
+    let used = 0;
+    while (used < width) {
+      const i = 3 * used;
+      if (data[i] < 0x400020 || data[i] > 0x40007e || data[i + 1] !== fg || data[i + 2] !== bg) break;
+      used++;
+    }
+    for (let i = used * 3; i < data.length; i += 3)
+      if (data[i] !== 0x400000 || data[i + 1] || data[i + 2]) return pack(data);
+    const bytes = new Uint8Array(used + (fg || bg ? 11 : 3));
+    bytes[0] = fg || bg ? 3 : 2;
+    bytes[1] = width;
+    bytes[2] = width >>> 8;
+    for (let i = 0; i < used; i++) bytes[i + 3] = data[i * 3];
+    if (fg || bg) {
+      const colors = new DataView(bytes.buffer, used + 3);
+      colors.setUint32(0, fg);
+      colors.setUint32(4, bg);
+    }
+    return bytes;
+  }
+
   function unpack(bytes) {
     if (bytes[0] === 0) return new Uint32Array(bytes.slice(1).buffer);
-    if (bytes[0] === 2) {
+    if (bytes[0] === 2 || bytes[0] === 3) {
       const width = bytes[1] | (bytes[2] << 8);
       const data = new Uint32Array(width * 3);
-      for (let i = 0; i < width; i++) data[i * 3] = 0x400000 | (bytes[i + 3] ?? 0);
+      const used = asciiLength(bytes);
+      const colors = bytes[0] === 3 ? new DataView(bytes.buffer, bytes.byteOffset + used + 3) : null;
+      const fg = colors?.getUint32(0) ?? 0, bg = colors?.getUint32(4) ?? 0;
+      for (let i = 0; i < used; i++) {
+        data[i * 3] = 0x400000 | bytes[i + 3];
+        data[i * 3 + 1] = fg;
+        data[i * 3 + 2] = bg;
+      }
+      for (let i = used; i < width; i++) data[i * 3] = 0x400000;
       return data;
     }
     let offset = 1;
@@ -129,7 +169,7 @@
       if (cache.size > cacheRows) {
         const oldest = cache.values().next().value;
         // _data is mutable. Re-encode on eviction, never reuse an old encoding.
-        oldest._packedCells = pack(oldest._denseCells);
+        oldest._packedCells = packRow(oldest._denseCells);
         oldest._denseCells = null;
         if (oldest._combinedCells && Object.keys(oldest._combinedCells).length === 0) oldest._combinedCells = null;
         if (oldest._extendedCells && Object.keys(oldest._extendedCells).length === 0) oldest._extendedCells = null;
@@ -137,6 +177,7 @@
       }
     }
 
+    const decoder = new TextDecoder();
     const compactPrototype = Object.create(nativePrototype, {
       _combined: {
         get() { return this._combinedCells ??= {}; },
@@ -161,6 +202,17 @@
           remember(this);
         }
       },
+      getTrimmedLength: { value() {
+        const length = asciiLength(this._packedCells);
+        return length < 0 ? nativePrototype.getTrimmedLength.call(this) : length;
+      } },
+      translateToString: { value(trim, start, end, columns) {
+        const bytes = this._packedCells;
+        const length = asciiLength(bytes);
+        if (length < 0 || columns || !trim)
+          return nativePrototype.translateToString.call(this, trim, start, end, columns);
+        return decoder.decode(bytes.subarray(3 + (start ?? 0), 3 + Math.min(length, end ?? length)));
+      } },
       resize: { value(cols, fillCell) {
         // A height-only resize must not inflate the entire history.
         if (cols === this.length && !this._denseCells) return false;
@@ -183,11 +235,48 @@
     }
 
     function archive(line) {
-      const result = archivedRow(line.length, pack(line._data));
+      const result = archivedRow(line.length, packRow(line._data));
       result.isWrapped = line.isWrapped;
       result._combinedCells = Object.keys(line._combined).length ? line._combined : null;
       result._extendedCells = Object.keys(line._extendedAttrs).length ? line._extendedAttrs : null;
       return result;
+    }
+
+    // Rewrap complete, uniformly styled single-width records without
+    // expanding their cells. Keep spaces at every physical row boundary.
+    function wrapAscii(lines, first, end, oldCols, cols, emit) {
+      const initial = lines.get(first);
+      if (initial.isWrapped || asciiLength(initial._packedCells) < 0) return false;
+      const style = initial._packedCells[0] === 3 ? initial._packedCells.subarray(-8) : null;
+      let length = 0;
+      for (let i = first; i < end; i++) {
+        const bytes = lines.get(i)._packedCells;
+        const used = asciiLength(bytes);
+        if (used < 0 || (i + 1 < end && used !== oldCols) || bytes[0] !== initial._packedCells[0]) return false;
+        if (style && i > first) {
+          for (let j = 0; j < 8; j++) if (bytes[3 + used + j] !== style[j]) return false;
+        }
+        length += used;
+      }
+      for (let start = 0; start < length || start === 0; start += cols) {
+        const count = Math.min(cols, length - start);
+        const packed = new Uint8Array(count + (style ? 11 : 3));
+        packed[0] = style ? 3 : 2;
+        packed[1] = cols;
+        packed[2] = cols >>> 8;
+        if (style) packed.set(style, 3 + count);
+        for (let j = 0; j < count;) {
+          const source = lines.get(first + Math.floor((start + j) / oldCols))._packedCells;
+          const offset = (start + j) % oldCols;
+          const take = Math.min(count - j, oldCols - offset);
+          packed.set(source.subarray(3 + offset, 3 + offset + take), 3 + j);
+          j += take;
+        }
+        const row = archivedRow(cols, packed);
+        row.isWrapped = start > 0;
+        emit(row);
+      }
+      return true;
     }
 
     // The pinned xterm CircularList copies every row reference when its
@@ -304,6 +393,8 @@
     return {
       compact,
       appendHistory,
+      archive,
+      wrapAscii,
       withRowCapacity,
       dispose() {
         disposed = true;

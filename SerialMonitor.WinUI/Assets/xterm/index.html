@@ -265,6 +265,7 @@
   <script src="./console-input.js"></script>
   <script src="./direct-search.js"></script>
   <script src="./compact-scrollback.js"></script>
+  <script src="./hex-reflow.js"></script>
   <script src="./log-navigation.js"></script>
   <script src="./log-navigation-terminal.js"></script>
   <script src="./line-highlighting.js"></script>
@@ -488,6 +489,7 @@
       if (enabled && (!Number.isSafeInteger(sessionId) || sessionId <= 0 || !window.chrome?.webview)) return false;
       if (settings !== undefined && !consoleInput.configure(settings)) return false;
       if (directInputSessionId !== (enabled ? sessionId : 0)) {
+        if (hexReflow.cancel()) queueFit();
         consoleInput.resetReceive();
         resetDirectEchoRange();
         // Enabling continues at the current cursor and keeps visible history.
@@ -549,6 +551,11 @@
       reportCompactScrollbackError(error);
     }
     disposeOnPageExit(compactScrollback);
+    const hexReflow = SerialMonitorHexReflow.create(terminal, compactScrollback, {
+      dimensions: () => fitAddon.proposeDimensions(),
+      retry: () => queueFit(),
+      onError: reportCompactScrollbackError
+    });
 
     const applyBundledTerminalFont = async () => {
       try {
@@ -1611,6 +1618,7 @@
     };
 
     window.serialMonitorClear = function () {
+      if (hexReflow.cancel()) queueFit();
       navigationReplacing = false;
       clearContextMenu();
       hideHexSelectionHint();
@@ -1675,6 +1683,7 @@
       }
 
       hexSelectionHintEnabled = nextEnabled;
+      if (!nextEnabled && hexReflow.cancel()) queueFit();
       // This flag now controls only the HEX length row. Terminal selections
       // still use the same overlay for Δt, so an asynchronously completed mode
       // sync must not cancel a drag that has already started.
@@ -1692,6 +1701,9 @@
     };
 
     window.serialMonitorFit = function (rowsOnly = false) {
+      // The TX toolbar can wrap during a width change. xterm drops selection
+      // on row changes, so preserve Ctrl+A only across this synchronous fit.
+      const keepAll = hexSelectionHintEnabled && terminal._core?._selectionService?._model?.isSelectAllActive;
       try {
         if (rowsOnly) {
           // Recheck at execution time. A dock or window resize may have
@@ -1699,11 +1711,13 @@
           const size = fitAddon.proposeDimensions();
           if (size?.cols !== terminal.cols || size.rows === terminal.rows) return true;
           compactScrollback.withRowCapacity(size.rows, () => fitAddon.fit());
-        } else {
+        } else if (!hexSelectionHintEnabled || directInputSessionId || !hexReflow.request()) {
           fitAddon.fit();
         }
       } catch (error) {
         console.error('xterm fit failed', error);
+      } finally {
+        if (keepAll && !terminal.hasSelection()) terminal.selectAll();
       }
 
       return true;
@@ -2217,6 +2231,7 @@
     // to sample live row changes, with one pending update even during a drag.
     let pendingRowFit = 0;
     function queueViewportFit() {
+      hexReflow.cancel();
       queueFit();
       if (pendingRowFit) return;
       pendingRowFit = window.setTimeout(() => {
@@ -2320,7 +2335,7 @@
     lineHighlighting = SerialMonitorLineHighlighting.install(terminal, id => navigationRows.rowsById(id), error => {
       console.error('Rule line highlighting failed', error);
       window.chrome?.webview?.postMessage({ type: 'navigationError', error: `Rule line highlighting failed: ${error}` });
-    });
+    }, row => hexReflow.changed(row));
     disposeOnPageExit(lineHighlighting);
     navigationEngine = SerialMonitorLogNavigation.create({
       count: () => parsedLogLineIdCount - navigationRows.sourceStart(),
@@ -2410,6 +2425,7 @@
     };
     terminal.onScroll(clearNavigationHighlight);
     disposeOnPageExit(navigationRows);
+    disposeOnPageExit(hexReflow);
 
     window.addEventListener('resize', queueViewportFit);
     requestAnimationFrame(queueFit);
