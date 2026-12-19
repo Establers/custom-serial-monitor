@@ -21,7 +21,6 @@ internal sealed partial class SerialTabWindow
     private sealed record DropTarget(IConnectionTab Tab, TabDrop Side, int Index, PaneBounds Bounds);
     private readonly Grid _preview = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly TextBlock _previewLabel = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly SolidColorBrush _verticalDividerBrush = new(Microsoft.UI.Colors.Gray) { Opacity = .6 };
     private Gesture? _gesture;
     private long _lastClick;
     private FrameworkElement? _clickedItem;
@@ -116,13 +115,13 @@ internal sealed partial class SerialTabWindow
         }
     }
 
-    private void SetGripDirection(ResizeHandleControl grip, bool stacked)
+    private static void SetGripDirection(ResizeHandleControl grip, bool stacked)
     {
         grip.SetHorizontal(!stacked);
         const double inset = (Workspace.Divider - 2) / 2;
         var target = (Border)grip.Content;
         target.Padding = stacked ? new Thickness(0, inset, 0, inset) : new Thickness(inset, 0, inset, 0);
-        ((Border)target.Child).Background = stacked ? null : _verticalDividerBrush;
+        ((Border)target.Child).Style = stacked ? null : (Style)Application.Current.Resources["VerticalGroupDividerStyle"];
     }
 
     private void ConfigureGrip(ResizeHandleControl grip)

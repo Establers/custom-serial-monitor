@@ -46,6 +46,10 @@
         </Grid>
     </DataTemplate>
 
+    <Style x:Key="VerticalGroupDividerStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource CardStrokeColorDefaultSolidBrush}" />
+    </Style>
+
     <Style x:Key="SerialTabRecordingStyle" TargetType="FontIcon">
         <Setter Property="Margin" Value="6,0,0,0" />
         <Setter Property="VerticalAlignment" Value="Center" />
