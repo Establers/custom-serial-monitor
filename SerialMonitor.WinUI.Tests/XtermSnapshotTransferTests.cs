@@ -1,10 +1,39 @@
 using SerialMonitor.WinUI.Models;
+using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.ViewModels;
 
 namespace SerialMonitor.WinUI.Tests;
 
 public sealed class XtermSnapshotTransferTests
 {
+    [Fact]
+    public void SnapshotTransferReusesOneBufferAcrossPagesAndTransportBoundaries()
+    {
+        var model = new LogViewModel(5000);
+        model.AddRange(Enumerable.Range(0, 5000)
+            .Select(i => LogLine.Rx($"한글 😀 sample {i:D6} " + new string('x', 60))).ToArray());
+        var expected = model.GetXtermTextSnapshot();
+        using var buffer = new XtermRestoreBuffer(256 * 1024);
+        int Transfer()
+        {
+            var snapshot = model.CaptureXtermSnapshot();
+            var length = 0;
+            foreach (var count in snapshot.WriteChunks(buffer))
+            {
+                if (!expected.AsSpan(length, count).SequenceEqual(buffer.Characters[..count]))
+                    throw new InvalidOperationException("Snapshot changed");
+                length += count;
+            }
+            return length;
+        }
+        Assert.Equal(expected.Length, Transfer());
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var actual = Transfer();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(expected.Length, actual);
+        Assert.InRange(allocated, 0, 256 * 1024);
+    }
+
     [Fact]
     public void EmptyStartupSnapshotStillHasOneCommitBoundary()
     {

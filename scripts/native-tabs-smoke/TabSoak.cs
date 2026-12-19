@@ -129,17 +129,28 @@ public static partial class StartupHook
 
     private sealed record WebProcess(int Pid, string Kind, long PrivateBytes);
 
-    private static long WebPrivateMiB(object web) => WebProcesses(web).Sum(p => p.PrivateBytes) / 1048576;
+    private static long WebPrivateMiB(object web) =>
+        ReadWebMemory(WebProcessIds(web)).Sum(p => p.PrivateBytes) / 1048576;
 
-    private static List<WebProcess> WebProcesses(object web)
+    // WebView2 objects belong to the dispatcher. Pass only values to the
+    // worker so sampling process memory doesn't stall the UI being measured.
+    private static List<(int Pid, string Kind)> WebProcessIds(object web)
+    {
+        var ids = new List<(int, string)>();
+        foreach (var info in (IEnumerable)Call(Get(web, "Environment"), "GetProcessInfos")!)
+            ids.Add(((int)Number(info, "ProcessId"), Get(info, "Kind").ToString()!));
+        return ids;
+    }
+
+    private static List<WebProcess> ReadWebMemory(List<(int Pid, string Kind)> ids)
     {
         var result = new List<WebProcess>();
-        foreach (var info in (IEnumerable)Call(Get(web, "Environment"), "GetProcessInfos")!)
+        foreach (var (pid, kind) in ids)
         {
             try
             {
-                using var process = Process.GetProcessById((int)Number(info, "ProcessId"));
-                result.Add(new(process.Id, Get(info, "Kind").ToString()!, process.PrivateMemorySize64));
+                using var process = Process.GetProcessById(pid);
+                result.Add(new(pid, kind, process.PrivateMemorySize64));
             }
             catch (ArgumentException) { } // Process exited after enumeration.
         }
@@ -227,7 +238,11 @@ public static partial class StartupHook
         {
             process.Refresh();
             var gc = GC.GetGCMemoryInfo();
-            var webProcesses = WebProcesses(tabs[0].Web);
+            var probeStart = Stopwatch.GetTimestamp();
+            var ids = WebProcessIds(tabs[0].Web);
+            var webProbeUiMs = Stopwatch.GetElapsedTime(probeStart).TotalMilliseconds;
+            var webProcesses = await Task.Run(() => ReadWebMemory(ids));
+            var webProbeMs = Stopwatch.GetElapsedTime(probeStart).TotalMilliseconds;
             var sample = new
             {
                 seconds = elapsed.Elapsed.TotalSeconds, switches, timeouts, screenGaps,
@@ -241,7 +256,8 @@ public static partial class StartupHook
                 pauseMs = GC.GetTotalPauseDuration().TotalMilliseconds,
                 cpuSec = (process.TotalProcessorTime - startCpu).TotalSeconds,
                 privateMiB = process.PrivateMemorySize64 / 1048576, workingMiB = process.WorkingSet64 / 1048576,
-                webMiB = webProcesses.Sum(p => p.PrivateBytes) / 1048576, webProcesses, handles = process.HandleCount,
+                webMiB = webProcesses.Sum(p => p.PrivateBytes) / 1048576, webProcesses, webProbeUiMs, webProbeMs,
+                handles = process.HandleCount,
                 beat = beat.Summary(true), select = select.Summary(true), fresh = fresh.Summary(true),
                 tabs = tabs.Select(Counters).ToArray()
             };
@@ -279,6 +295,9 @@ public static partial class StartupHook
             var pending = Number(tab.Model, "SuspendedXtermPendingLineCount");
             var needsSnapshot = (bool)Field(tab.Page, "_xtermNeedsFullRerenderAfterRestore");
             var writes = Number(tab.Model, "XtermAppendBatchCount");
+            var gen2Start = GC.CollectionCount(2);
+            var allocatedStart = GC.GetTotalAllocatedBytes(false);
+            var uiStart = GC.GetAllocatedBytesForCurrentThread();
             var paused = GC.GetTotalPauseDuration();
             var at = elapsed.Elapsed;
             selected = tab;
@@ -302,7 +321,10 @@ public static partial class StartupHook
             {
                 now, switches, tab.Rate, target, pending, visual, maxVisual, batch,
                 eventLines, contextLines, fullRestore, fileQueue, selectMs, freshMs, screen,
-                needsSnapshot, writes, gcMs, samples
+                needsSnapshot, writes, gcMs, samples,
+                gen2Collections = GC.CollectionCount(2) - gen2Start,
+                allocatedBytes = GC.GetTotalAllocatedBytes(false) - allocatedStart,
+                uiAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - uiStart
             };
             await File.AppendAllTextAsync(Path.Combine(folder, "switches.jsonl"), JsonSerializer.Serialize(transition) + "\n");
         }

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -28,8 +29,8 @@ public sealed partial class MainWindow : UserControl
     private const int XtermFullRenderTransportMaxChars = 256 * 1024;
     private const int XtermLiveAppendMaxLines = 2_000;
     private const int XtermLiveAppendMaxChars = 256 * 1024;
-    // Leave room for JSON escaping and OSC tags in typical restored log text.
-    // A single long row can still exceed this soft coalescing budget.
+    // Short deltas use the live message format. Larger ones are packed
+    // directly from the original batches into a bounded restore buffer.
     private const int XtermRestoreBatchMaxChars = 30 * 1024;
     private const int XtermBackpressureHighLines = 5_000;
     private const int XtermBackpressureLowLines = 1_000;
@@ -1529,14 +1530,13 @@ public sealed partial class MainWindow : UserControl
                 return (Array.Empty<LogTextBatch>(), false, 0, 0);
             }
 
-            // Keep temporary strings below the large object threshold for
-            // typical text. Restore writes need no frame wait between ACKs.
-            var batches = XtermLogTextBatchCoalescer.Coalesce(
-                // A live batch awaiting the append gate when the tab hid can
-                // reach this queue after a newer batch routed directly here.
-                _suspendedXtermBatches.OrderBy(batch => batch.EndDisplayedLineCount),
-                XtermLiveAppendMaxLines,
-                XtermRestoreBatchMaxChars);
+            // A live batch awaiting the gate when the tab hid can arrive
+            // after a newer batch routed directly here. Preserve that order
+            // across both transport paths without copying the whole backlog.
+            var ordered = _suspendedXtermBatches.OrderBy(batch => batch.EndDisplayedLineCount);
+            var batches = _suspendedXtermCharacterCount > XtermRestoreBatchMaxChars
+                ? ordered.ToArray()
+                : XtermLogTextBatchCoalescer.Coalesce(ordered, XtermLiveAppendMaxLines, XtermRestoreBatchMaxChars);
             _suspendedXtermBatches.Clear();
             var clearRequested = _suspendedXtermClearRequested;
             _suspendedXtermClearRequested = false;
@@ -1852,13 +1852,16 @@ public sealed partial class MainWindow : UserControl
                 await ExecuteXtermScriptAsync("window.serialMonitorClear && window.serialMonitorClear();");
             }
 
-            foreach (var batch in drained.Batches)
+            using var buffer = drained.CharacterCount > XtermRestoreBatchMaxChars
+                ? new XtermRestoreBuffer(XtermLiveAppendMaxChars) : null;
+            for (var index = 0; index < drained.Batches.Length; index++)
             {
+                var batch = drained.Batches[index];
                 if (IsClosingOrClosed) return;
                 if (_isVisualAppendSuspendedForMinimize || _viewModel.IsLogRenderingPaused)
                 {
                     RequeueSuspendedXtermBatches(
-                        drained.Batches.SkipWhile(item => !ReferenceEquals(item, batch)).ToArray(),
+                        drained.Batches[index..],
                         clearRequested: false);
                     return;
                 }
@@ -1869,14 +1872,18 @@ public sealed partial class MainWindow : UserControl
                     continue;
                 }
 
-                _viewModel.RecordXtermAppendQueued(batch.AppendedText.Length);
+                var group = buffer?.Pack(drained.Batches.AsSpan(index), XtermLiveAppendMaxLines) ?? default;
+                var length = group.Batches == 0 ? batch.AppendedText.Length : group.TextLength;
+                _viewModel.RecordXtermAppendQueued(length);
                 try
                 {
-                    var appendCompleted = await ExecuteXtermAppendChunksAsync(
-                        SplitXtermBatch(batch.AppendedText, batch.FirstRetainedLineId),
-                        autoScroll: false,
-                        expectedGeneration: restoreXtermGeneration,
-                        catchUp: true);
+                    var appendCompleted = group.Batches > 0
+                        ? await PostRestoreBufferAsync(buffer!, restoreXtermGeneration, replace: false, group.Lines)
+                        : await ExecuteXtermAppendChunksAsync(
+                            SplitXtermBatch(batch.AppendedText, batch.FirstRetainedLineId),
+                            autoScroll: false,
+                            expectedGeneration: restoreXtermGeneration,
+                            catchUp: true);
                     if (IsClosingOrClosed) return;
                     if (!appendCompleted)
                     {
@@ -1889,13 +1896,14 @@ public sealed partial class MainWindow : UserControl
                         return;
                     }
 
-                    _logRestoreProgress?.Advance(batch.AppendedText.Length);
+                    if (group.Batches > 0) index += group.Batches - 1;
+                    _logRestoreProgress?.Advance(length);
                     _xtermSyncedThroughDisplayedLineCount = XtermAppendRoutingPolicy.AdvanceSyncedThrough(
-                        _xtermSyncedThroughDisplayedLineCount, batch.EndDisplayedLineCount);
+                        _xtermSyncedThroughDisplayedLineCount, drained.Batches[index].EndDisplayedLineCount);
                 }
                 finally
                 {
-                    if (!IsClosingOrClosed) _viewModel.RecordXtermAppendDequeued(batch.AppendedText.Length);
+                    if (!IsClosingOrClosed) _viewModel.RecordXtermAppendDequeued(length);
                 }
             }
 
@@ -3477,6 +3485,72 @@ public sealed partial class MainWindow : UserControl
         return await parsed.WaitAsync(XtermLiveAppendAckTimeout, _xtermSearchCancellation.Token);
     }
 
+    private async Task<bool> PostRestoreBufferAsync(XtermRestoreBuffer buffer, long generation, bool replace, int lines)
+    {
+        var core = XtermLogWebView.CoreWebView2;
+        bool Current() => !IsClosingOrClosed && _isXtermReady && !IsXtermVisualAppendSuspended() &&
+            !_viewModel.IsTerminalDirectInputEnabled && _displayedDirectInputSessionId == 0 &&
+            generation == Interlocked.Read(ref _xtermRenderGeneration) && IsTerminalDocument(core);
+        if (!Current()) return false;
+
+        var requestId = Interlocked.Increment(ref _nextXtermAppendRequestId);
+        var acknowledgement = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_xtermAppendAckGate) _xtermAppendAcknowledgements[requestId] = acknowledgement;
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            using var mapping = CreateRestoreMapping(core, buffer.ByteCount);
+            var parsed = acknowledgement.Task;
+            bool completed;
+            if (mapping is not null)
+            {
+                using (var stream = mapping.OpenStream())
+                {
+                    var written = await stream.WriteAsync(buffer.Bytes.AsBuffer(0, buffer.ByteCount))
+                        .AsTask(_xtermSearchCancellation.Token);
+                    if (written != buffer.ByteCount) throw new IOException("Incomplete terminal buffer write.");
+                }
+                if (parsed.IsCompleted || !Current()) return false;
+                var header = string.Create(CultureInfo.InvariantCulture,
+                    $"{{\"type\":\"terminalRestore\",\"requestId\":{requestId},\"replace\":{(replace ? "true" : "false")}}}");
+                core.PostSharedBufferToScript(mapping, CoreWebView2SharedBufferAccess.ReadOnly, header);
+                completed = await parsed.WaitAsync(XtermLiveAppendAckTimeout, _xtermSearchCancellation.Token);
+            }
+            else
+            {
+                // Small commit or an older runtime. Never retry a posted write.
+                var message = await Task.Run(() => replace
+                    ? XtermScript.ReplaceMessage(buffer.ToString(), requestId)
+                    : XtermScript.AppendMessage(buffer.ToString(), false, requestId, null, catchUp: true));
+                if (parsed.IsCompleted || !Current()) return false;
+                completed = await PostXtermWriteAsync(message, parsed);
+            }
+            if (!completed || IsClosingOrClosed || generation != Interlocked.Read(ref _xtermRenderGeneration))
+                return false;
+            if (!replace)
+            {
+                _viewModel.RecordXtermAppendDuration(Stopwatch.GetElapsedTime(started));
+                _viewModel.RecordXtermAppendSuccess(lines, buffer.Length);
+            }
+            return true;
+        }
+        finally
+        {
+            lock (_xtermAppendAckGate) _xtermAppendAcknowledgements.Remove(requestId);
+        }
+    }
+
+    private static CoreWebView2SharedBuffer? CreateRestoreMapping(CoreWebView2 core, int bytes)
+    {
+        if (bytes < 4096) return null;
+        try { return core.Environment.CreateSharedBuffer((ulong)bytes); }
+        catch (Exception ex) when (ex is NotImplementedException or NotSupportedException ||
+            ex.HResult == unchecked((int)0x80004002)) // E_NOINTERFACE on older WebView2 runtimes
+        {
+            return null;
+        }
+    }
+
     private async Task<string> ExecuteXtermScriptAsync(string script)
     {
         var lifetime = _xtermSearchCancellation.Token;
@@ -3506,33 +3580,12 @@ public sealed partial class MainWindow : UserControl
             // Never queue a second full copy of the million-line snapshot in JS.
             // The 30-second deadline applies to each chunk's progress, not to
             // the total restore. Normal live appends remain behind _xtermAppendGate.
-            using var chunks = snapshot.Chunks(XtermFullRenderTransportMaxChars).GetEnumerator();
-            while (true)
+            using var buffer = new XtermRestoreBuffer(Math.Clamp(totalChars + 64, 4096, XtermFullRenderTransportMaxChars));
+            using var chunks = snapshot.WriteChunks(buffer).GetEnumerator();
+            while (await Task.Run(chunks.MoveNext, _xtermSearchCancellation.Token))
             {
-                var requestId = Interlocked.Increment(ref _nextXtermAppendRequestId);
-                var message = await Task.Run(() => chunks.MoveNext() ? XtermScript.ReplaceMessage(chunks.Current, requestId) : null);
-                if (message is null) break;
-                if (IsClosingOrClosed || IsXtermVisualAppendSuspended() ||
-                    expectedGeneration != Interlocked.Read(ref _xtermRenderGeneration)) return false;
-
-                var acknowledgement = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                lock (_xtermAppendAckGate)
-                {
-                    _xtermAppendAcknowledgements[requestId] = acknowledgement;
-                }
-
-                try
-                {
-                    if (!await PostXtermWriteAsync(message, acknowledgement.Task)) return false;
-                    _logRestoreProgress?.Advance(chunks.Current.Length);
-                }
-                finally
-                {
-                    lock (_xtermAppendAckGate)
-                    {
-                        _xtermAppendAcknowledgements.Remove(requestId);
-                    }
-                }
+                if (!await PostRestoreBufferAsync(buffer, expectedGeneration, replace: true, lines: 0)) return false;
+                _logRestoreProgress?.Advance(chunks.Current);
             }
 
             completed = !IsClosingOrClosed &&

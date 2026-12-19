@@ -30,10 +30,12 @@ function createBridge() {
       postMessage: message => messages.push(message),
       addEventListener(name, callback) {
         if (name === 'message') window.receive = data => callback({ data });
+        if (name === 'sharedbufferreceived') window.receiveBuffer = callback;
       }
     } }
   };
   const context = {
+    TextDecoder,
     directInputSessionId: 0,
     pendingLocalEchoChunks: 0,
     compactScrollback: { compact() {} },
@@ -93,6 +95,50 @@ test('host data is acknowledged after parsing, with no replay after cancel or re
   bridge.flush();
   assert.equal(messages.at(-1).success, false);
   assert.equal(bridge.renderedText(), 'firstsecond');
+});
+
+test('shared restores release each mapping immediately and acknowledge only parsed, current writes', () => {
+  const bridge = createBridge();
+  const { window, messages } = bridge;
+  const releases = [];
+  window.chrome.webview.releaseBuffer = view => releases.push(view);
+  const send = (requestId, text, replace = false) => {
+    const bytes = Buffer.from(text, 'utf16le');
+    const view = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    window.receiveBuffer({ getBuffer: () => view,
+      additionalData: { type: 'terminalRestore', requestId, replace } });
+    assert.equal(releases.at(-1), view);
+  };
+  window.serialMonitorStartLogMessages(0);
+  const value = '\ufeff한글😀\0\x1b[31mZ';
+  send(1, value, true);
+  assert.equal(messages.length, 0);
+  bridge.flush();
+  send(2, 'end');
+  assert.equal(messages.length, 1);
+  bridge.flush();
+  assert.equal(bridge.renderedText(), value + 'end');
+  window.serialMonitorCancelPendingWrites(3);
+  send(3, 'stale');
+  bridge.flush();
+  assert.equal(messages.at(-1).success, false);
+  assert.equal(bridge.renderedText(), value + 'end');
+  assert.equal(releases.length, 3);
+});
+
+test('a failed shared restore is rejected without queuing text or consuming the next request', () => {
+  const { window, messages, flush, renderedText } = createBridge();
+  window.serialMonitorStartLogMessages(0);
+  window.receiveBuffer({
+    getBuffer: () => { throw new Error('mapping unavailable'); },
+    additionalData: { type: 'terminalRestore', requestId: 1, replace: false }
+  });
+  assert.equal(messages[0].requestId, 1);
+  assert.equal(messages[0].success, false);
+  window.receive({ type: 'terminalWrite', requestId: 2, text: 'live' });
+  flush();
+  assert.equal(renderedText(), 'live');
+  assert.equal(messages[1].success, true);
 });
 
 test('restore deltas start without an extra animation frame and still wait for parsing', () => {

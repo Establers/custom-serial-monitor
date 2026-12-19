@@ -1,5 +1,5 @@
 using System.Globalization;
-using System.Text;
+using SerialMonitor.WinUI.Infrastructure;
 
 namespace SerialMonitor.WinUI.ViewModels;
 
@@ -12,19 +12,29 @@ public sealed partial class LogViewModel
     internal XtermSnapshot CaptureXtermSnapshot()
     {
         FlushActivePartialRxLineToNodes();
-        var rows = new XtermRow[_visibleLines.Count];
+        // A 5,000-row restore used to allocate a single 160 KB array on the
+        // UI thread. Keep each immutable page below the large-object threshold.
+        const int pageSize = 1024;
+        var count = _visibleLines.Count;
+        var pages = new XtermRow[(count + pageSize - 1) / pageSize][];
         var index = 0;
         foreach (var line in _visibleLines)
-            rows[index++] = new(line.Id, line.Timestamp, line.DisplayText, line.HasLineEnding);
-        return new(rows);
+        {
+            var page = index / pageSize;
+            if (index % pageSize == 0) pages[page] = new XtermRow[Math.Min(pageSize, count - index)];
+            pages[page][index % pageSize] = new(line.Id, line.Timestamp, line.DisplayText, line.HasLineEnding);
+            index++;
+        }
+        return new(pages);
     }
 
-    internal sealed class XtermSnapshot(XtermRow[] rows)
+    internal sealed class XtermSnapshot(XtermRow[][] pages)
     {
         internal int Measure()
         {
             Span<char> digits = stackalloc char[20];
             var length = 0;
+            foreach (var rows in pages)
             foreach (var row in rows)
             {
                 row.Id.TryFormat(digits, out var id, provider: CultureInfo.InvariantCulture);
@@ -37,37 +47,52 @@ public sealed partial class LogViewModel
 
         internal IEnumerable<string> Chunks(int limit)
         {
+            using var buffer = new XtermRestoreBuffer(limit);
+            foreach (var _ in WriteChunks(buffer)) yield return buffer.ToString();
+        }
+
+        // Each MoveNext fills the same scratch space. The caller must finish
+        // consuming it before advancing to the next acknowledged chunk.
+        internal IEnumerable<int> WriteChunks(XtermRestoreBuffer buffer)
+        {
             // BeginReplace must always have a matching commit, even at startup.
-            if (rows.Length == 0) { yield return ""; yield break; }
+            if (pages.Length == 0) { yield return buffer.Commit(0); yield break; }
             const int maxHeaderAndEnding = 64;
+            var limit = buffer.Capacity;
             ArgumentOutOfRangeException.ThrowIfLessThan(limit, maxHeaderAndEnding);
-            var builder = new StringBuilder(Math.Min(limit, 4096));
+            var used = 0;
+            foreach (var rows in pages)
             foreach (var row in rows)
             {
-                if (builder.Length > 0 && builder.Length + row.Text.Length + maxHeaderAndEnding > limit)
+                if (used > 0 && used + row.Text.Length + maxHeaderAndEnding > limit)
                 {
-                    yield return builder.ToString();
-                    builder.Clear();
+                    yield return buffer.Commit(used);
+                    used = 0;
                 }
-                builder.Append(CultureInfo.InvariantCulture,
-                    $"{XtermLineIdentityOscPrefix}{row.Id},{row.Time}{XtermOscTerminator}");
+                if (!buffer.Characters[used..].TryWrite(CultureInfo.InvariantCulture,
+                    $"{XtermLineIdentityOscPrefix}{row.Id},{row.Time}{XtermOscTerminator}", out var header))
+                    throw new InvalidOperationException("Terminal row header exceeds transfer limit.");
+                used += header;
                 var offset = 0;
                 var ending = row.HasEnding ? Environment.NewLine : "";
-                while (builder.Length + row.Text.Length - offset + ending.Length > limit)
+                while (used + row.Text.Length - offset + ending.Length > limit)
                 {
-                    var count = Math.Min(limit - builder.Length, row.Text.Length - offset);
+                    var count = Math.Min(limit - used, row.Text.Length - offset);
                     var end = offset + count;
                     if (count > 0 && end < row.Text.Length &&
                         (char.IsHighSurrogate(row.Text[end - 1]) ||
                          (row.Text[end - 1] == '\r' && row.Text[end] == '\n'))) count--;
-                    builder.Append(row.Text, offset, count);
+                    row.Text.AsSpan(offset, count).CopyTo(buffer.Characters[used..]);
                     offset += count;
-                    yield return builder.ToString();
-                    builder.Clear();
+                    yield return buffer.Commit(used + count);
+                    used = 0;
                 }
-                builder.Append(row.Text, offset, row.Text.Length - offset).Append(ending);
+                row.Text.AsSpan(offset).CopyTo(buffer.Characters[used..]);
+                used += row.Text.Length - offset;
+                ending.AsSpan().CopyTo(buffer.Characters[used..]);
+                used += ending.Length;
             }
-            if (builder.Length > 0) yield return builder.ToString();
+            if (used > 0) yield return buffer.Commit(used);
         }
     }
 }

@@ -1595,7 +1595,28 @@
       return true;
     };
 
-    window.chrome?.webview?.addEventListener?.('message', ({ data }) => {
+    window.chrome?.webview?.addEventListener?.('message', ({ data }) => acceptHostWrite(data));
+    window.chrome?.webview?.addEventListener?.('sharedbufferreceived', event => {
+      const info = event.additionalData;
+      if (info?.type !== 'terminalRestore') return;
+      let text;
+      try {
+        const view = event.getBuffer();
+        try {
+          // Decode before releasing the read-only mapping. A leading BOM is log data.
+          text = new TextDecoder('utf-16le', { ignoreBOM: true }).decode(view);
+        } finally {
+          window.chrome.webview.releaseBuffer(view);
+        }
+      } catch (error) {
+        postAppendResult(info, false, error);
+        return;
+      }
+      acceptHostWrite({ type: 'terminalWrite', requestId: info.requestId, text,
+        replace: info.replace, catchUp: true, autoScroll: false, sessionId: 0 });
+    });
+
+    function acceptHostWrite(data) {
       if (data?.type !== 'terminalWrite') return;
       const { requestId, text, replace, autoScroll, sessionId } = data;
       if (!Number.isSafeInteger(requestId) || requestId <= 0) return;
@@ -1619,7 +1640,7 @@
       } catch (error) {
         postAppendResult(data, false, error);
       }
-    });
+    }
 
     window.serialMonitorCancelPendingWrites = function (throughId = 0) {
       lastHostWriteId = Math.max(lastHostWriteId, throughId);
