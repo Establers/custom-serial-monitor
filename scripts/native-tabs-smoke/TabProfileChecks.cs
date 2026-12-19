@@ -3,6 +3,50 @@ using System.Text.Json;
 
 public static partial class StartupHook
 {
+    private static async Task CheckPortSelectionAsync(object window, object model)
+    {
+        var profile = Call(model, "CreateProfileFromCurrentState")!;
+        var serial = Get(profile, "SerialSettings");
+        Set(serial, "PortName", "MOCK");
+        Set(profile, "LastSuccessfulSerialSettings", Call(serial, "Clone")!);
+        Set(serial, "PortName", "");
+        Set(Get(profile, "UiSettings"), "ShowMockTestPort", true);
+        Call(model, "ApplyProfile", profile);
+        await InvokeAsync(model, "RefreshPortsAsync");
+        var mock = ((IList)Get(model, "PortNames")).Cast<string>().Single(p => p.Contains("MOCK"));
+        var settings = InvokeAsync(window, "ShowTabSettingsAsync");
+        await Task.Delay(450);
+        var dialog = Dialog(window);
+        var port = Named(dialog, "TabPort");
+        await CaptureElementAsync(Named(dialog, "BackgroundElement"), "port-selection.png");
+        Check((int)Get(port, "SelectedIndex") == -1 && !(bool)Get(dialog, "IsPrimaryButtonEnabled") &&
+            Get(model, "SelectedPort") is null && !(bool)Get(model, "CanConnect"),
+            "Refreshing a blank port never selects the last successful connection");
+        Set(port, "SelectedItem", mock);
+        Check((bool)Get(dialog, "IsPrimaryButtonEnabled"), "Choosing MOCK enables Connect");
+        Confirm(dialog);
+        await settings;
+        await Until(() => (bool)Get(model, "IsConnected"), "Connected to the selected MOCK port");
+        await InvokeAsync(model, "DisconnectAsync", CancellationToken.None);
+
+        // Open settings before the startup scan has populated the list.
+        Call(Get(model, "PortNames"), "Clear");
+        settings = InvokeAsync(window, "ShowTabSettingsAsync");
+        await Task.Delay(450);
+        dialog = Dialog(window);
+        port = Named(dialog, "TabPort");
+        await Until(() => (int)Get(port, "SelectedIndex") >= 0 && Equals(Get(port, "SelectedItem"), mock) &&
+            (bool)Get(dialog, "IsPrimaryButtonEnabled"), "A configured port is visible after a delayed scan");
+        Set(port, "SelectedIndex", -1);
+        Check(!(bool)Get(dialog, "IsPrimaryButtonEnabled"), "Clearing the port disables Connect");
+        Press(Named(dialog, "SecondaryButton"));
+        await settings;
+        await InvokeAsync(model, "RefreshPortsAsync");
+        Check(Get(model, "SelectedPort") is null && !(bool)Get(model, "CanConnect") &&
+            (string)Get(Get(Call(model, "CreateProfileFromCurrentState")!, "SerialSettings"), "PortName") == "",
+            "Applying a blank port clears the saved selection even with connection history");
+    }
+
     // A separate run keeps deliberate shutdown failures out of the normal recording smoke test.
     private static async Task CheckTabProfilesAsync(object host, object window, object a, string path)
     {
@@ -12,6 +56,7 @@ public static partial class StartupHook
             return;
         }
 
+        await CheckPortSelectionAsync(window, a);
         var group = Get(a, "TabGroup");
         var second = Call(host, "OpenTab", Call(group, "NewTab"))!;
         var b = Field(second, "_viewModel");

@@ -4622,28 +4622,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
                 if (string.IsNullOrWhiteSpace(selectedActualPort))
                 {
-                    var lastSuccessfulActualPort = GetActualPortName(_lastSuccessfulSerialSettings?.PortName);
-                    var fallbackPort = !string.IsNullOrWhiteSpace(lastSuccessfulActualPort) &&
-                        ContainsActualPort(normalizedPorts, lastSuccessfulActualPort)
-                            ? NormalizePortSelectorValue(lastSuccessfulActualPort, ShowMockTestPort)
-                            : null;
-                    var previousSuppress = _suppressSettingsApplyRecording;
-                    _suppressSettingsApplyRecording = true;
-                    try
-                    {
-                        SelectedPort = fallbackPort;
-                        _lastPortRefreshResult = !string.IsNullOrWhiteSpace(lastSuccessfulActualPort) &&
-                            string.Equals(
-                                GetActualPortName(SelectedPort),
-                                lastSuccessfulActualPort,
-                                StringComparison.OrdinalIgnoreCase)
-                                ? $"Ports refreshed; auto-selected last successful port {SelectedPort ?? "(none)"}."
-                                : "Ports refreshed; waiting for port selection.";
-                    }
-                    finally
-                    {
-                        _suppressSettingsApplyRecording = previousSuppress;
-                    }
+                    _lastPortRefreshResult = "Ports refreshed; waiting for port selection.";
                 }
                 else if (selectedMissingAfterRefresh)
                 {
@@ -12272,7 +12251,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private SerialSettings CreateCurrentSettings()
     {
         var settings = _currentSerialSettings.Clone();
-        settings.PortName = GetActualPortName(SelectedPort) ?? settings.PortName;
+        settings.PortName = SelectedActualPortName;
         settings.BaudRate = SelectedBaudRate;
         settings.TxLineEnding = SelectedTxLineEnding;
         settings.SaveDirectory = string.IsNullOrWhiteSpace(_currentLogSettings.SaveDirectory)

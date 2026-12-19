@@ -38,6 +38,10 @@ public sealed partial class MainWindow : IConnectionTab
 
     internal enum TabSetupAction { Cancel, Apply, Connect }
 
+    internal static string? SelectedTabPort(ComboBox port) =>
+        port.SelectedIndex >= 0 && port.SelectedItem is string name && !string.IsNullOrWhiteSpace(name)
+            ? name : null;
+
     internal async Task ShowTabSettingsAsync()
     {
         if (await ConfigureTabAsync() == TabSetupAction.Connect)
@@ -73,7 +77,18 @@ public sealed partial class MainWindow : IConnectionTab
         port.PlaceholderText = UiText.Get("TabChoosePort", "Choose a port");
         port.IsEnabled = canConnect;
         port.ItemsSource = vm.PortNames;
-        port.SelectedItem = initialPort;
+        // The tab can be ready before the first port scan finishes. Restore only
+        // the configured value, and never overwrite an edit on a later refresh.
+        var pendingPort = initialPort;
+        void RestorePort()
+        {
+            if (pendingPort is null) return;
+            var match = vm.PortNames.FirstOrDefault(name =>
+                string.Equals(name, pendingPort, StringComparison.OrdinalIgnoreCase));
+            if (match is not null) port.SelectedItem = match;
+        }
+        port.SelectionChanged += (_, _) => pendingPort = null;
+        RestorePort();
         port.DropDownOpened += PortComboBox_DropDownOpened;
         var baud = TabSelector("TabBaud");
         baud.IsEnabled = vm.CanEditSerialParameters;
@@ -151,7 +166,7 @@ public sealed partial class MainWindow : IConnectionTab
         {
             hint.Visibility = mode.SelectedItem is RxDisplayMode value && value != initialMode
                 ? Visibility.Visible : Visibility.Collapsed;
-            var selected = port.SelectedItem as string;
+            var selected = SelectedTabPort(port);
             var issue = canConnect ? vm.PortSetupError(selected, false) : null;
             error.Text = issue ?? "";
             error.Visibility = issue is null ? Visibility.Collapsed : Visibility.Visible;
@@ -203,6 +218,7 @@ public sealed partial class MainWindow : IConnectionTab
         mode.SelectionChanged += (_, _) => UpdateDraft();
         void OnStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
         {
+            if (args.PropertyName == nameof(vm.SelectedPortAvailable)) RestorePort();
             if (args.PropertyName is nameof(vm.SelectedPortAvailable) or nameof(vm.CanConnect)) UpdateDraft();
         }
         vm.PropertyChanged += OnStateChanged;
@@ -218,7 +234,7 @@ public sealed partial class MainWindow : IConnectionTab
         if (result == ContentDialogResult.None || IsClosingOrClosed || _backgroundTab || vm.IsShuttingDown ||
             mode.SelectedItem is not RxDisplayMode selectedMode || baud.SelectedItem is not int selectedBaud)
             return TabSetupAction.Cancel;
-        var selectedPort = port.SelectedItem as string;
+        var selectedPort = SelectedTabPort(port);
         var selectedSerial = format.Configuration with { BaudRate = selectedBaud };
         if (canConnect && result == ContentDialogResult.Primary &&
             (selectedPort is null || vm.PortSetupError(selectedPort, false) is not null))
@@ -244,7 +260,7 @@ public sealed partial class MainWindow : IConnectionTab
             group.Revision != revision || group.SequenceWritePending || TemplateChanged()) return TabSetupAction.Cancel;
         if (templates?.SelectedIndex == 1) group.Library.SharedModbusTemplate = draft;
         if (templates?.SelectedIndex == 2 && !vm.ImportModbusTemplate(draft!)) return TabSetupAction.Cancel;
-        if (canConnect && selectedPort is not null) vm.SelectedPort = selectedPort;
+        if (canConnect) vm.SelectedPort = selectedPort;
         if (selectedMode != initialMode) vm.SelectedRxDisplayMode = selectedMode;
         if (arm is not null) vm.AutoTriggersArmed = vm.IsConnected && arm.IsChecked == true;
         return canConnect && result == ContentDialogResult.Primary ? TabSetupAction.Connect : TabSetupAction.Apply;

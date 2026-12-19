@@ -84,11 +84,12 @@ internal sealed partial class SerialTabWindow
                 shortcuts.Visibility = ssh.Panel.Visibility = Visibility.Collapsed;
             }
             fields.Visibility = Visibility.Visible;
-            var issue = serial?.PortSetupError(port.SelectedItem as string, true);
+            var selected = MainWindow.SelectedTabPort(port);
+            var issue = serial?.PortSetupError(selected, true);
             error.Text = issue ?? "";
             error.Visibility = issue is null ? Visibility.Collapsed : Visibility.Visible;
             var valid = baud.SelectedItem is int && mode.SelectedItem is RxDisplayMode;
-            dialog.IsPrimaryButtonEnabled = valid && port.SelectedItem is string && issue is null;
+            dialog.IsPrimaryButtonEnabled = valid && selected is not null && issue is null;
             dialog.IsSecondaryButtonEnabled = valid;
         }
         using var closed = new CancellationTokenSource();
@@ -143,7 +144,7 @@ internal sealed partial class SerialTabWindow
             return;
         }
 
-        var selectedPort = port.SelectedItem as string;
+        var selectedPort = MainWindow.SelectedTabPort(port);
         if (baud.SelectedItem is not int selectedBaud || mode.SelectedItem is not RxDisplayMode selectedMode) return;
         if (connect && (selectedPort is null || serial?.PortSetupError(selectedPort, true) is not null))
         {
