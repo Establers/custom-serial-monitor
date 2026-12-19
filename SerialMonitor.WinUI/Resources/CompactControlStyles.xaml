@@ -29,20 +29,47 @@
                 <ResourceDictionary>
                     <ResourceDictionary.ThemeDictionaries>
                         <ResourceDictionary x:Key="Default">
-                            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#A0101010" />
-                            <SolidColorBrush x:Key="TabViewItemSeparator" Color="#66FFFFFF" />
+                            <Color x:Key="ConnectionTabEdgeColor">#88909EAE</Color>
+                            <SolidColorBrush x:Key="TabViewBorderBrush" Color="{StaticResource ConnectionTabEdgeColor}" />
+                            <SolidColorBrush x:Key="ConnectionTabRowTint" Color="#40101620" />
+                            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#B012161C" />
+                            <SolidColorBrush x:Key="TabViewItemSeparator" Color="#608697AA" />
+                            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#40202932" />
                         </ResourceDictionary>
                         <ResourceDictionary x:Key="Light">
-                            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#A0FFFFFF" />
-                            <SolidColorBrush x:Key="TabViewItemSeparator" Color="#55000000" />
+                            <Color x:Key="ConnectionTabEdgeColor">#70455466</Color>
+                            <SolidColorBrush x:Key="TabViewBorderBrush" Color="{StaticResource ConnectionTabEdgeColor}" />
+                            <SolidColorBrush x:Key="ConnectionTabRowTint" Color="#24E1E6EC" />
+                            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#BDFFFFFF" />
+                            <SolidColorBrush x:Key="TabViewItemSeparator" Color="#50455466" />
+                            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#50FFFFFF" />
                         </ResourceDictionary>
                         <ResourceDictionary x:Key="HighContrast">
+                            <StaticResource x:Key="ConnectionTabEdgeColor" ResourceKey="SystemColorHighlightColor" />
+                            <StaticResource x:Key="ConnectionTabRowTint" ResourceKey="SystemColorButtonFaceColorBrush" />
                             <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="SystemColorWindowColorBrush" />
                             <StaticResource x:Key="TabViewItemSeparator" ResourceKey="SystemColorWindowTextColorBrush" />
                         </ResourceDictionary>
                     </ResourceDictionary.ThemeDictionaries>
+                    <!-- The native bottom arcs take over the outline in the last four DIPs. -->
+                    <LinearGradientBrush x:Key="TabViewSelectedItemBorderBrush" MappingMode="Absolute" EndPoint="0,4">
+                        <LinearGradientBrush.RelativeTransform>
+                            <ScaleTransform ScaleY="-1" CenterY="0.5" />
+                        </LinearGradientBrush.RelativeTransform>
+                        <GradientStop Offset="1" Color="Transparent" />
+                        <GradientStop Offset="1" Color="{ThemeResource ConnectionTabEdgeColor}" />
+                    </LinearGradientBrush>
+                    <Thickness x:Key="TabViewItemSeparatorMargin">0,2,0,1</Thickness>
+                    <CornerRadius x:Key="OverlayCornerRadius">6</CornerRadius>
                 </ResourceDictionary>
             </Grid.Resources>
+            <!-- The TabView draws its own bottom edge, including the open selected tab.
+                 Continue only under the adjacent layout, zoom and settings buttons. -->
+            <Border Grid.ColumnSpan="4" IsHitTestVisible="False"
+                    Background="{ThemeResource ConnectionTabRowTint}" />
+            <Border x:Name="ConnectionTabActionsEdge" Grid.Column="1" Grid.ColumnSpan="3"
+                    Height="1" VerticalAlignment="Bottom" IsHitTestVisible="False"
+                    Background="{ThemeResource TabViewBorderBrush}" />
         </Grid>
     </DataTemplate>
 

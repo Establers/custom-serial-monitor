@@ -14,10 +14,16 @@ public static partial class StartupHook
             var page = Get(Get(bar, "Pane"), "Selected");
             foreach (var item in (IEnumerable)Get(Get(bar, "Strip"), "TabItems"))
             {
+                var selected = Get(item, "Tag") == page;
+                var edge = Named(item, "BottomBorderLine");
+                Check(Get(Named(item, "TabDragVisualContainer"), "Visibility").ToString() == "Collapsed" &&
+                    (double)Get(edge, "Opacity") == 1 &&
+                    (Get(edge, "Visibility").ToString() == "Collapsed") == selected,
+                    "No drag backdrop or missing bottom border after a tab gesture");
                 var header = Get(item, "Header");
                 var labels = ((IEnumerable)Get(header, "Children")).Cast<object>()
                     .Where(child => child.GetType().Name == "TextBlock").ToArray();
-                var weight = Get(item, "Tag") == page ? 600 : 400;
+                var weight = selected ? 600 : 400;
                 Check(labels.Length > 0 && labels.All(label =>
                     ((Windows.UI.Text.FontWeight)Get(label, "FontWeight")).Weight == weight),
                     "Only the selected tab in each group has semibold text");
@@ -27,6 +33,14 @@ public static partial class StartupHook
             var canvas = Field(page, "CuteBackgroundCanvas");
             Windows.Foundation.Point Origin(object element) => (Windows.Foundation.Point)Call(
                 Call(element, "TransformToVisual", row)!, "TransformPoint", new Windows.Foundation.Point())!;
+            var strip = Get(bar, "Strip");
+            var actionsEdge = Named(row, "ConnectionTabActionsEdge");
+            var right = Origin(actionsEdge);
+            Check(Math.Abs(right.X - (double)Get(strip, "ActualWidth")) < 1 &&
+                Math.Abs(right.X + (double)Get(actionsEdge, "ActualWidth") - (double)Get(row, "ActualWidth")) < 1 &&
+                Math.Abs(right.Y + (double)Get(actionsEdge, "ActualHeight") - (double)Get(row, "ActualHeight")) < 1 &&
+                Get(actionsEdge, "Background").Equals(Get(Named(strip, "RightBottomBorderLine"), "Background")),
+                "Tab border continues under the action buttons to the right edge");
             var start = Origin(canvas);
             if ((bool)Field(page, "_splitMode"))
             {
@@ -79,7 +93,17 @@ public static partial class StartupHook
         }
         await Task.Delay(600);
         Check(!(bool)Get(host, "Blocked"), "No modal window during split");
-        CheckTabBackgrounds(host);
+        if (pointer)
+        {
+            foreach (var page in new[] { pages[1], pages[2], window })
+            {
+                var item = items[page]!;
+                await DragGroupAsync(app, item, item, .25, .5, clickThenHover: true);
+                Check(Field(host, "_active") == page, "Click selects the tab before hovering over it");
+                CheckTabBackgrounds(host);
+            }
+        }
+        else CheckTabBackgrounds(host);
         if (!(bool)Field(window, "_isInspectorCollapsed")) Call(window, "ToggleInspectorCollapsed");
         Move(2, 0, "Right");
         Check(Count() == 2 && Shown(0) && Shown(2), "Independent visible terminals");
@@ -264,7 +288,8 @@ public static partial class StartupHook
         Check((bool)Call(control, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"))!,
             "Focus " + Get(control, "Name"));
 
-    private static async Task DragGroupAsync(nint app, object from, object to, double u, double v, bool cancel = false)
+    private static async Task DragGroupAsync(nint app, object from, object to, double u, double v,
+        bool cancel = false, bool clickThenHover = false)
     {
         Point At(object control, double x, double y)
         {
@@ -285,6 +310,24 @@ public static partial class StartupHook
         MoveMouse(start.X, start.Y);
         await Task.Delay(100);
         Check(GetAncestor(WindowFromPoint(start), 2) == app, "Test app owns press");
+        if (clickThenHover)
+        {
+            // Move across the same header after release, with no button down.
+            try
+            {
+                Check(GetCursorPos(out var cursor) && GetAncestor(WindowFromPoint(cursor), 2) == app &&
+                    Math.Abs(cursor.X - start.X) < 3 && Math.Abs(cursor.Y - start.Y) < 3,
+                    "Cursor is still over the test tab");
+                mouse_event(2, 0, 0, 0, 0);
+                mouse_event(4, 0, 0, 0, 0);
+                await Until(() => (bool)Get(from, "IsSelected"), "Tab selected on release");
+                MoveMouse(end.X, end.Y);
+                await Task.Delay(150);
+            }
+            finally { SetCursorPos(saved.X, saved.Y); }
+            await Task.Delay(250);
+            return;
+        }
         mouse_event(2, 0, 0, 0, 0);
         try
         {

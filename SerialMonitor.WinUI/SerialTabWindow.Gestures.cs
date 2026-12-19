@@ -77,15 +77,26 @@ internal sealed partial class SerialTabWindow
         {
             if (args.FocusState is FocusState.Pointer or FocusState.Keyboard) Activate();
         }
+        // Handle the bubbling press before TabViewItem starts tracking a native drag.
+        // The workspace captures the pointer, so the item won't receive the release.
+        UIElement? surface = null;
         PointerEventHandler pressed = Pressed;
-        item.AddHandler(UIElement.PointerPressedEvent, pressed, true);
+        void BindSurface(object sender, RoutedEventArgs args)
+        {
+            surface?.RemoveHandler(UIElement.PointerPressedEvent, pressed);
+            surface = VisualTreeHelper.GetChildrenCount(item) > 0
+                ? VisualTreeHelper.GetChild(item, 0) as UIElement : null;
+            surface?.AddHandler(UIElement.PointerPressedEvent, pressed, true);
+        }
+        item.Loaded += BindSurface;
         view.Page.AddHandler(UIElement.PointerPressedEvent, pointer, true);
         view.Page.GettingFocus += Focused;
         return () =>
         {
             if (_clickedItem == item) _clickedItem = null;
             if (_gesture?.Tab == view) EndGesture(true);
-            item.RemoveHandler(UIElement.PointerPressedEvent, pressed);
+            item.Loaded -= BindSurface;
+            surface?.RemoveHandler(UIElement.PointerPressedEvent, pressed);
             view.Page.RemoveHandler(UIElement.PointerPressedEvent, pointer);
             view.Page.GettingFocus -= Focused;
         };
