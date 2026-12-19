@@ -38,7 +38,7 @@
       --page-foreground: #d6d6d6;
       --selection-background: #375a7f;
       --selection-foreground: #ffffff;
-      --scrollbar-thumb: #3a3a3a;
+      --scrollbar-thumb: #d6d6d61a;
       --overlay-foreground: #f2f2f2;
       --overlay-detail: #c8cdd2;
       --card-background: #16181a;
@@ -55,7 +55,7 @@
       --page-foreground: #1b1b1b;
       --selection-background: #add6ff;
       --selection-foreground: #000000;
-      --scrollbar-thumb: #a0a0a0;
+      --scrollbar-thumb: #1b1b1b1a;
       --overlay-foreground: #1b1b1b;
       --overlay-detail: #5d5d5d;
       --card-background: #ffffff;
@@ -152,28 +152,28 @@
 
     .xterm .xterm-viewport {
       background-color: var(--terminal-surface-background, var(--page-background)) !important;
-      scrollbar-color: var(--scrollbar-thumb) var(--page-background);
+      scrollbar-color: var(--scrollbar-thumb) transparent;
       scrollbar-width: thin;
     }
 
     .xterm .xterm-viewport::-webkit-scrollbar {
       width: 10px;
       height: 10px;
-      background: var(--page-background);
+      background: transparent;
     }
 
     .xterm .xterm-viewport::-webkit-scrollbar-track {
-      background: var(--page-background);
+      background: transparent;
     }
 
     .xterm .xterm-viewport::-webkit-scrollbar-thumb {
-      background: var(--scrollbar-thumb);
-      border: 2px solid var(--page-background);
+      background: var(--scrollbar-thumb) padding-box;
+      border: 2px solid transparent;
     }
 
     .xterm .xterm-viewport::-webkit-scrollbar-corner,
     ::-webkit-scrollbar-corner {
-      background: var(--page-background);
+      background: transparent;
     }
 
     #restoreOverlay {
@@ -276,6 +276,7 @@
     const darkTerminalTheme = {
       background: '#0c0d0e',
       foreground: '#d6d6d6',
+      scrollbarSliderBackground: '#d6d6d61a',
       selectionBackground: '#375a7f',
       selectionForeground: '#ffffff',
       cursor: '#d6d6d6',
@@ -315,6 +316,7 @@
     const lightTerminalTheme = {
       background: '#ffffff',
       foreground: '#1b1b1b',
+      scrollbarSliderBackground: '#1b1b1b1a',
       selectionBackground: '#add6ff',
       selectionForeground: '#000000',
       cursor: '#1b1b1b',

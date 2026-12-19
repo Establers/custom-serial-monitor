@@ -29,6 +29,31 @@ async function setTheme(page, theme) {
   assert.equal(await page.evaluate(value => window.serialMonitorSetColorScheme(value), theme), true);
 }
 
+async function assertScrollbar(page) {
+  await page.evaluate(() => new Promise(resolve => terminal.write('sample\r\n'.repeat(150), resolve)));
+  await page.mouse.move(50, 50);
+  const slider = page.locator('.xterm .scrollbar.vertical .slider');
+  await slider.waitFor();
+  const alpha = () => slider.evaluate(element => {
+    const color = getComputedStyle(element).backgroundColor;
+    return color.startsWith('rgba(') ? parseFloat(color.split(',').at(-1)) : 1;
+  });
+  const idle = await alpha();
+  assert.ok(idle > 0 && idle < 0.15, 'Idle log scrollbar should be translucent');
+  await slider.hover();
+  const hover = await alpha();
+  assert.ok(hover > idle);
+  await page.mouse.down();
+  try {
+    assert.ok(await alpha() > hover);
+    const box = await slider.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y - 50, { steps: 4 });
+    await page.waitForFunction(() => terminal.buffer.active.viewportY < terminal.buffer.active.baseY);
+  } finally {
+    await page.mouse.up();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
@@ -100,6 +125,8 @@ async function setTheme(page, theme) {
     await assertTheme(first, 'light');
     assert.equal(await second.evaluate(() => window.serialMonitorSetColorScheme('invalid')), false);
     await assertTheme(second, 'dark');
+    await assertScrollbar(first);
+    await assertScrollbar(second);
     assert.deepEqual(errors, []);
     console.log('Theme isolation passed: two shared-context pages, live switching, retained logs/selection, shared preferences, reload, and high contrast.');
   } finally {
