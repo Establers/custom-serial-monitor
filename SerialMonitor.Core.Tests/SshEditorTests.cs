@@ -5,6 +5,61 @@ namespace SerialMonitor.Core.Tests;
 
 public sealed partial class SshSessionTests
 {
+    [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
+    [InlineData("single", "\uFEFFa\r\nb\r\n", "one line", "\uFEFFone line")]
+    [InlineData("empty", "a\r\nb\r\n", "", "")]
+    [InlineData("leading", "ab\n", "\uFEFFpasted\n", "\uFEFFpasted\n")]
+    public async Task EditorUndoRestoresOriginalBytesWhenSavedContentHidesTheFormat(
+        string name, string source, string edit, string expectedBytes)
+    {
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
+        using var files = await ssh.OpenFilesAsync(Token);
+        var folder = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", name));
+        var path = Path.Combine(folder.FullName, "config.ini");
+        var original = Encoding.UTF8.GetBytes(source);
+        await File.WriteAllBytesAsync(path, original, Token);
+        var entry = Assert.Single((await files.ListAsync("/" + name, Token)).Entries);
+        var opened = await files.ReadTextAsync(entry, Token);
+
+        var saved = await files.SaveTextAsync(opened, edit, Token);
+        Assert.Equal(Encoding.UTF8.GetBytes(expectedBytes), await File.ReadAllBytesAsync(path, Token));
+        var restored = await files.SaveTextAsync(saved, opened.Text, Token);
+        Assert.Equal(original, await File.ReadAllBytesAsync(path, Token));
+        Assert.Equal(edit, saved.Text);
+        Assert.Equal(opened.Bom, saved.Bom);
+        Assert.Equal(opened.NewLine, saved.NewLine);
+        Assert.Equal(opened.Text, restored.Text);
+        Assert.Single(folder.GetFiles());
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task EditorReloadDetectsFormatAgainAndSaveChecksTheLatestVersion()
+    {
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
+        using var files = await ssh.OpenFilesAsync(Token);
+        var folder = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "editor-reload"));
+        var path = Path.Combine(folder.FullName, "device.conf");
+        await File.WriteAllTextAsync(path, "before\r\n", Token);
+        var entry = Assert.Single((await files.ListAsync("/editor-reload", Token)).Entries);
+        var opened = await files.ReadTextAsync(entry, Token);
+        var saved = await files.SaveTextAsync(opened, "\uFEFFedit", Token);
+        Assert.False(saved.Bom);
+        Assert.Equal("\r\n", saved.NewLine);
+        Assert.Equal("\uFEFFedit", saved.Text);
+        var reloaded = await files.ReloadTextAsync(saved, Token);
+        Assert.True(reloaded.Bom);
+        Assert.Equal("\n", reloaded.NewLine);
+        Assert.Equal("edit", reloaded.Text);
+
+        var time = File.GetLastWriteTimeUtc(path);
+        var external = Encoding.UTF8.GetBytes("\uFEFFlate");
+        await File.WriteAllBytesAsync(path, external, Token);
+        File.SetLastWriteTimeUtc(path, time);
+        await Assert.ThrowsAsync<RemoteEditConflictException>(() => files.SaveTextAsync(saved, opened.Text, Token));
+        Assert.Equal(external, await File.ReadAllBytesAsync(path, Token));
+        Assert.Single(folder.GetFiles());
+    }
+
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task EditorCanSaveTheOriginalBytesAgainWithoutExtraFiles()
     {

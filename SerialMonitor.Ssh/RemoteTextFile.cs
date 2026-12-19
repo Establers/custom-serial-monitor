@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using Renci.SshNet.Sftp;
 
 namespace SerialMonitor.Ssh;
 
@@ -32,6 +31,14 @@ public sealed class RemoteTextFile
         if (NewLine == "\r\n" && raw.Count(c => c == '\r') != raw.Count(c => c == '\n'))
             throw new InvalidDataException("Mixed line endings.");
         Validate(Text);
+    }
+
+    // Saving updates the conflict baseline, but does not reopen the document.
+    // An edit may remove every newline or insert a literal leading U+FEFF.
+    internal RemoteTextFile(RemoteEntry entry, int owner, int group, RemoteTextFile previous, string text, byte[] digest)
+    {
+        (Entry, Owner, Group, Digest) = (entry, owner, group, digest);
+        (Text, Bom, NewLine) = (text, previous.Bom, previous.NewLine);
     }
 
     private static void Validate(string text)
@@ -68,14 +75,12 @@ public sealed partial class SftpService
         var input = await OpenReadAsync(path, token).ConfigureAwait(false);
         try { await TransferStream.CopyAsync(input, data, item.Length, IgnoreProgress, token).ConfigureAwait(false); }
         finally { await CloseReadAsync(input, token).ConfigureAwait(false); }
-        var result = Snapshot(item, data.ToArray());
+        var result = new RemoteTextFile(Describe(item), item.UserId, item.GroupId, data.ToArray());
         await VerifyRemoteAsync(item, result.Digest, IgnoreProgress, token).ConfigureAwait(false);
         return result;
     }
 
     private static void IgnoreProgress(TransferProgress _) { }
-    private static RemoteTextFile Snapshot(ISftpFile item, byte[] bytes) =>
-        new(Describe(item), item.UserId, item.GroupId, bytes);
 
     public async Task<RemoteTextFile> SaveTextAsync(RemoteTextFile file, string text, CancellationToken token)
     {
@@ -96,6 +101,6 @@ public sealed partial class SftpService
         await PublishAsync(input, directory, path, original, file.Digest, IgnoreProgress, token, digest).ConfigureAwait(false);
         var saved = await ReadRegularFileAsync(path, token).ConfigureAwait(false);
         await VerifyRemoteAsync(saved, digest, IgnoreProgress, token).ConfigureAwait(false);
-        return Snapshot(saved, bytes);
+        return new RemoteTextFile(Describe(saved), saved.UserId, saved.GroupId, file, text, digest);
     }
 }
