@@ -4,6 +4,18 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class MainViewModelHealthSummaryTests
 {
+    [Theory]
+    [InlineData(0, 0, 0, "00:00:00")]
+    [InlineData(1, 2, 3, "01:02:03")]
+    [InlineData(24, 0, 0, "24:00:00")]
+    [InlineData(123, 45, 59, "123:45:59")]
+    public void FormatUptime_ShowsTotalHoursWithoutWrapping(int hours, int minutes, int seconds, string expected)
+    {
+        var elapsed = new TimeSpan(hours, minutes, seconds);
+
+        Assert.Equal(expected, MainViewModel.FormatUptime(elapsed));
+    }
+
     [Fact]
     public void CreateHealthReasonSummary_NoReasons_ReturnsNoIssuesText()
     {

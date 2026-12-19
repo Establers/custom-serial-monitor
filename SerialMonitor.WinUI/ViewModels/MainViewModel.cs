@@ -340,6 +340,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private int _selectedBaudRate = 115200;
     private TxLineEndingMode _selectedTxLineEnding = TxLineEndingMode.Crlf;
     private bool _isConnected;
+    private readonly Stopwatch _connectionUptime = new();
     private bool _isBusy;
     private bool _isAutoReconnectRunning;
     private bool _isXtermAppendBackpressureActive;
@@ -2650,6 +2651,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             if (SetProperty(ref _isConnected, value))
             {
+                if (value) _connectionUptime.Restart();
+                else _connectionUptime.Stop();
                 ConnectionRevision++;
                 if (!value) AutoTriggersArmed = false;
                 if (!value && !IsAutoReconnectRunning)
@@ -13268,10 +13271,15 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         RunOnUiThread(() => FooterStatusText = message);
     }
 
+    internal static string FormatUptime(TimeSpan elapsed) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"{(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}");
+
     private string CreateFooterStatus()
     {
         return
             $"{HealthStateText} | " +
+            $"Uptime {FormatUptime(_connectionUptime.Elapsed)} | " +
             $"RX {_logPipeline.ParsedLineCount:N0} l / {_serialService.ReceivedByteCount:N0} B | " +
             $"Drop RX/F/UI {RecordedRxDropCount:N0}/{_fileLogWriter.DroppedLineCount:N0}/{RecordedUiDropCount:N0} | " +
             $"Lost F {_fileLogWriter.AbandonedLineCount:N0} | " +
