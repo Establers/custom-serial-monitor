@@ -1081,6 +1081,8 @@ public sealed partial class MainWindow : UserControl
             var firstNode = _xtermLiveAppendQueue.First!;
             var first = firstNode.Value;
             _xtermLiveAppendQueue.RemoveFirst();
+            if (_xtermLiveAppendQueue.Count == 0 || first.Batch.IsPrefixTrimOnly)
+                return (first.Batch, first.Generation);
             var builder = new StringBuilder(first.Batch.AppendedText);
             var lineCount = first.Batch.LineCount;
             var trimCharacterCount = first.Batch.TrimCharacterCount;
@@ -1090,7 +1092,7 @@ public sealed partial class MainWindow : UserControl
             while (_xtermLiveAppendQueue.Count > 0)
             {
                 var next = _xtermLiveAppendQueue.First!.Value;
-                if (next.Generation != first.Generation || first.Batch.IsPrefixTrimOnly || next.Batch.IsPrefixTrimOnly ||
+                if (next.Generation != first.Generation || next.Batch.IsPrefixTrimOnly ||
                     lineCount + next.Batch.LineCount > XtermLiveAppendMaxLines ||
                     builder.Length + next.Batch.AppendedText.Length > XtermLiveAppendMaxChars)
                 {
@@ -2268,15 +2270,31 @@ public sealed partial class MainWindow : UserControl
     {
         if (IsClosingOrClosed) return;
         FailPendingXtermAppendAcknowledgements();
+        var wasReady = _isXtermReady;
+        _isXtermReady = false;
         if (!args.IsSuccess)
         {
             _viewModel.RecordXtermAppendError($"xterm navigation failed: {args.WebErrorStatus}");
             return;
         }
 
+        try
+        {
+            if (!IsTerminalDocument(sender.CoreWebView2) ||
+                TryParseScriptBoolean(await ExecuteXtermScriptAsync(
+                    XtermScript.Start(Interlocked.Read(ref _nextXtermAppendRequestId)))) != true)
+                throw new InvalidOperationException("Terminal message receiver is unavailable.");
+        }
+        catch (Exception ex)
+        {
+            if (!IsClosingOrClosed) _viewModel.RecordXtermAppendError(ex.Message);
+            return;
+        }
+        if (IsClosingOrClosed) return;
+
         // Only the first, empty browser can consume startup deltas. Reloads,
         // pre-existing history and changed filters still need a fresh snapshot.
-        var initialDelta = !_isXtermReady && !_xtermNeedsFullRerenderAfterRestore &&
+        var initialDelta = !wasReady && !_xtermNeedsFullRerenderAfterRestore &&
             (HasSuspendedXtermWork() || _viewModel.Log.CurrentVisibleLineCount == 0);
         _isXtermReady = true;
         if (initialDelta && !IsXtermVisualAppendSuspended())
@@ -2793,7 +2811,8 @@ public sealed partial class MainWindow : UserControl
             }
             if (string.Equals(messageType, "xtermAppendCompleted", StringComparison.Ordinal))
             {
-                if (!root.TryGetProperty("requestId", out var requestIdElement) ||
+                if (!args.Source.StartsWith(XtermDocumentPrefix, StringComparison.OrdinalIgnoreCase) ||
+                    !root.TryGetProperty("requestId", out var requestIdElement) ||
                     !requestIdElement.TryGetInt64(out var requestId))
                 {
                     return;
@@ -3415,6 +3434,21 @@ public sealed partial class MainWindow : UserControl
             expectedGeneration);
     }
 
+    private const string XtermDocumentPrefix = "https://serialmonitor.local/index.html?";
+
+    private static bool IsTerminalDocument(CoreWebView2? core) =>
+        core?.Source?.StartsWith(XtermDocumentPrefix, StringComparison.OrdinalIgnoreCase) == true;
+
+    private async Task<bool> PostXtermWriteAsync(string message, Task<bool> parsed)
+    {
+        var core = XtermLogWebView.CoreWebView2;
+        if (!_isXtermReady || IsClosingOrClosed || !IsTerminalDocument(core)) return false;
+        core.PostWebMessageAsJson(message);
+        // Posting does not imply delivery. Keep the gate until the parser
+        // acknowledges this exact request, or a navigation/close interrupts it.
+        return await parsed.WaitAsync(XtermLiveAppendAckTimeout, _xtermSearchCancellation.Token);
+    }
+
     private async Task<string> ExecuteXtermScriptAsync(string script)
     {
         var lifetime = _xtermSearchCancellation.Token;
@@ -3437,7 +3471,7 @@ public sealed partial class MainWindow : UserControl
         try
         {
             var beginResult = await ExecuteXtermScriptAsync(
-                "window.serialMonitorBeginReplaceLog ? window.serialMonitorBeginReplaceLog() : false;");
+                XtermScript.BeginReplace(Interlocked.Read(ref _nextXtermAppendRequestId)));
             if (TryParseScriptBoolean(beginResult) != true) return false;
 
             // Stream a bounded chunk, wait until it is parsed, then release it.
@@ -3448,8 +3482,8 @@ public sealed partial class MainWindow : UserControl
             while (true)
             {
                 var requestId = Interlocked.Increment(ref _nextXtermAppendRequestId);
-                var script = await Task.Run(() => chunks.MoveNext() ? XtermScript.Replace(chunks.Current, requestId) : null);
-                if (script is null) break;
+                var message = await Task.Run(() => chunks.MoveNext() ? XtermScript.ReplaceMessage(chunks.Current, requestId) : null);
+                if (message is null) break;
                 if (IsClosingOrClosed || IsXtermVisualAppendSuspended() ||
                     expectedGeneration != Interlocked.Read(ref _xtermRenderGeneration)) return false;
 
@@ -3461,9 +3495,7 @@ public sealed partial class MainWindow : UserControl
 
                 try
                 {
-                    var queuedResult = await ExecuteXtermScriptAsync(script);
-                    if (TryParseScriptBoolean(queuedResult) != true ||
-                        !await acknowledgement.Task.WaitAsync(XtermLiveAppendAckTimeout)) return false;
+                    if (!await PostXtermWriteAsync(message, acknowledgement.Task)) return false;
                     _logRestoreProgress?.Advance(chunks.Current.Length);
                 }
                 finally
@@ -3520,14 +3552,13 @@ public sealed partial class MainWindow : UserControl
             var appendStartedAt = Stopwatch.GetTimestamp();
             try
             {
-                var script = XtermScript.Append(chunk.Text, autoScroll, requestId, directInputSessionId);
-                var queuedResult = await ExecuteXtermScriptAsync(script);
-                if (TryParseScriptBoolean(queuedResult) != true)
-                {
+                var message = chunk.Text.Length <= 32 * 1024
+                    ? XtermScript.AppendMessage(chunk.Text, autoScroll, requestId, directInputSessionId)
+                    : await Task.Run(() => XtermScript.AppendMessage(chunk.Text, autoScroll, requestId, directInputSessionId));
+                if (acknowledgement.Task.IsCompleted ||
+                    (expectedGeneration.HasValue && expectedGeneration.Value != Interlocked.Read(ref _xtermRenderGeneration)))
                     return false;
-                }
-
-                var appendCompleted = await acknowledgement.Task.WaitAsync(XtermLiveAppendAckTimeout);
+                var appendCompleted = await PostXtermWriteAsync(message, acknowledgement.Task);
                 if (IsClosingOrClosed) return false;
                 _viewModel.RecordXtermAppendDuration(Stopwatch.GetElapsedTime(appendStartedAt));
                 if (!appendCompleted)
@@ -3897,7 +3928,7 @@ public sealed partial class MainWindow : UserControl
         try
         {
             var result = await ExecuteXtermScriptAsync(
-                "window.serialMonitorCancelPendingWrites ? window.serialMonitorCancelPendingWrites() : false;");
+                XtermScript.Cancel(Interlocked.Read(ref _nextXtermAppendRequestId)));
             return TryParseScriptBoolean(result) == true;
         }
         catch (Exception ex)

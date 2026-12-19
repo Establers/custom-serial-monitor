@@ -26,7 +26,12 @@ function createBridge() {
   };
   const window = {
     requestAnimationFrame: callback => pending.push(callback),
-    chrome: { webview: { postMessage: message => messages.push(message) } }
+    chrome: { webview: {
+      postMessage: message => messages.push(message),
+      addEventListener(name, callback) {
+        if (name === 'message') window.receive = data => callback({ data });
+      }
+    } }
   };
   const context = {
     directInputSessionId: 0,
@@ -51,6 +56,44 @@ function createBridge() {
     }
   } };
 }
+
+test('host data is acknowledged after parsing, with no replay after cancel or reload', () => {
+  const bridge = createBridge();
+  const { window, messages } = bridge;
+  const send = (requestId, text, replace = false, sessionId = 0) =>
+    window.receive({ type: 'terminalWrite', requestId, text, replace, sessionId, autoScroll: false });
+  assert.equal(typeof window.serialMonitorStartLogMessages, 'function');
+  send(1, 'before initialization');
+  assert.equal(messages.pop().success, false);
+  assert.equal(window.serialMonitorStartLogMessages(2), true);
+  window.receive({ type: 'contextMenuResult', id: 3 });
+  assert.equal(messages.length, 0);
+  send(2, 'old navigation');
+  assert.equal(messages.pop().success, false);
+  const text = "'\"\\n\u0000한글😀\x1b[31m";
+  send(3, text);
+  assert.equal(messages.length, 0);
+  bridge.flush();
+  assert.equal(bridge.renderedText(), text);
+  assert.equal(messages.pop().success, true);
+  window.serialMonitorCancelPendingWrites(4);
+  send(4, 'arrived after cancellation');
+  assert.equal(messages.pop().success, false);
+  window.serialMonitorBeginReplaceLog(5);
+  send(5, 'overtaken by restore');
+  assert.equal(messages.pop().success, false);
+  send(6, 'first', true);
+  assert.equal(messages.length, 0);
+  bridge.flush();
+  send(7, 'second', true);
+  bridge.flush();
+  assert.deepEqual(messages.map(m => [m.requestId, m.success]), [[6, true], [7, true]]);
+  send(7, 'duplicate');
+  send(8, 'wrong session', false, 12);
+  bridge.flush();
+  assert.equal(messages.at(-1).success, false);
+  assert.equal(bridge.renderedText(), 'firstsecond');
+});
 
 test('an interrupted, uncommitted replacement does not block the next recovery', () => {
   const bridge = createBridge();

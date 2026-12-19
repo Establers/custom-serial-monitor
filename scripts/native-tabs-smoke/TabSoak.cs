@@ -43,7 +43,8 @@ public static partial class StartupHook
     }
 
     // Read the real terminal, independent of the host's last-dispatched sequence.
-    private sealed record Screen(long First, long Last, int Count, int Gaps, bool Busy, bool Overlay);
+    private sealed record Screen(long First, long Last, int Count, int Gaps, bool Busy, bool Overlay,
+        int HistoryRows, int MetadataSlots, int MetadataCount);
     private static async Task<Screen> ReadScreenAsync(SoakTab tab, int rows)
     {
         var script = $$"""
@@ -60,7 +61,9 @@ public static partial class StartupHook
                     Last = n;
                 }
                 const overlay = document.getElementById('restoreOverlay').classList.contains('visible');
-                return {First, Last, Count, Gaps, Busy: overlay || queue.writing || queue.queueLength > 0, Overlay: overlay};
+                return {First, Last, Count, Gaps, Busy: overlay || queue.writing || queue.queueLength > 0,
+                    Overlay: overlay, HistoryRows: b.length, MetadataSlots: parsedLogLineIds.length,
+                    MetadataCount: parsedLogLineIdCount};
             })()
             """;
         var op = (Windows.Foundation.IAsyncOperation<string>)Call(tab.Web, "ExecuteScriptAsync", script)!;
@@ -116,19 +119,23 @@ public static partial class StartupHook
         return errors;
     }
 
-    private static long WebPrivateMiB(object web)
+    private sealed record WebProcess(int Pid, string Kind, long PrivateBytes);
+
+    private static long WebPrivateMiB(object web) => WebProcesses(web).Sum(p => p.PrivateBytes) / 1048576;
+
+    private static List<WebProcess> WebProcesses(object web)
     {
-        long bytes = 0;
+        var result = new List<WebProcess>();
         foreach (var info in (IEnumerable)Call(Get(web, "Environment"), "GetProcessInfos")!)
         {
             try
             {
                 using var process = Process.GetProcessById((int)Number(info, "ProcessId"));
-                bytes += process.PrivateMemorySize64;
+                result.Add(new(process.Id, Get(info, "Kind").ToString()!, process.PrivateMemorySize64));
             }
             catch (ArgumentException) { } // Process exited after enumeration.
         }
-        return bytes / 1048576;
+        return result;
     }
 
     private sealed class Timing
@@ -175,6 +182,14 @@ public static partial class StartupHook
         var elapsed = Stopwatch.StartNew();
         bool stop = false;
         int stalls = 0, timeouts = 0, screenGaps = 0, switches = 0;
+        var lastSwitch = TimeSpan.Zero;
+        var selected = tabs[^1];
+        async Task<TimeSpan> WakeAsync()
+        {
+            // Timestamp the timer before posting the continuation to WinUI.
+            await Task.Delay(50).ConfigureAwait(false);
+            return elapsed.Elapsed;
+        }
         async Task HeartbeatAsync()
         {
             // Resume on the WinUI thread. A background timer would miss UI stalls.
@@ -183,13 +198,20 @@ public static partial class StartupHook
             {
                 var at = elapsed.Elapsed;
                 var gc = GC.GetTotalPauseDuration();
-                await Task.Delay(50);
+                var wake = await WakeAsync();
                 if (thread != Environment.CurrentManagedThreadId) throw new InvalidOperationException("Left UI thread");
                 var ms = (elapsed.Elapsed - at).TotalMilliseconds;
                 beat.Add(ms);
                 if (ms >= 1000) stalls++;
                 if (ms >= 250 && slow.Count < 100)
-                    slow.Add(new { second = at.TotalSeconds, ms, gcMs = (GC.GetTotalPauseDuration() - gc).TotalMilliseconds });
+                    slow.Add(new
+                    {
+                        second = at.TotalSeconds, ms, gcMs = (GC.GetTotalPauseDuration() - gc).TotalMilliseconds,
+                        timerMs = (wake - at).TotalMilliseconds, dispatchMs = (elapsed.Elapsed - wake).TotalMilliseconds,
+                        switches, selected.Rate, switchSecond = lastSwitch.TotalSeconds,
+                        restoring = (bool)Field(selected.Page, "_fullXtermRerenderRunning"),
+                        pending = Number(selected.Model, "PendingVisualLineCount")
+                    });
             }
         }
 
@@ -197,6 +219,7 @@ public static partial class StartupHook
         {
             process.Refresh();
             var gc = GC.GetGCMemoryInfo();
+            var webProcesses = WebProcesses(tabs[0].Web);
             var sample = new
             {
                 seconds = elapsed.Elapsed.TotalSeconds, switches, timeouts, screenGaps,
@@ -210,7 +233,7 @@ public static partial class StartupHook
                 pauseMs = GC.GetTotalPauseDuration().TotalMilliseconds,
                 cpuSec = (process.TotalProcessorTime - startCpu).TotalSeconds,
                 privateMiB = process.PrivateMemorySize64 / 1048576, workingMiB = process.WorkingSet64 / 1048576,
-                webMiB = WebPrivateMiB(tabs[0].Web), handles = process.HandleCount,
+                webMiB = webProcesses.Sum(p => p.PrivateBytes) / 1048576, webProcesses, handles = process.HandleCount,
                 beat = beat.Summary(true), select = select.Summary(true), fresh = fresh.Summary(true),
                 tabs = tabs.Select(Counters).ToArray()
             };
@@ -247,6 +270,8 @@ public static partial class StartupHook
             var fileQueue = Number(tab.Writer, "PendingRequestCount");
             var pending = Number(tab.Model, "SuspendedXtermPendingLineCount");
             var at = elapsed.Elapsed;
+            selected = tab;
+            lastSwitch = at;
             if (grouped) Call(host, "Select", tab.Page);
             else Call(host, "Cycle", false);
             var selectMs = (elapsed.Elapsed - at).TotalMilliseconds;

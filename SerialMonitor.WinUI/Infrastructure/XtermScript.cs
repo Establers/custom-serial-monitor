@@ -6,24 +6,30 @@ namespace SerialMonitor.WinUI.Infrastructure;
 
 internal static class XtermScript
 {
-    public static string Append(string text, bool autoScroll, long requestId, long? sessionId)
-    {
-        var scroll = autoScroll ? "true" : "false";
-        return sessionId.HasValue
-            ? Build("window.serialMonitorAppendDirectOutput && window.serialMonitorAppendDirectOutput(",
-                text, string.Create(CultureInfo.InvariantCulture, $", {sessionId.Value}, {scroll}, {requestId});"))
-            : Build("window.serialMonitorAppendLog ? window.serialMonitorAppendLog(",
-                text, string.Create(CultureInfo.InvariantCulture, $", {scroll}, {requestId}) : false;"));
-    }
+    public static string Start(long throughId) => string.Create(CultureInfo.InvariantCulture,
+        $"window.serialMonitorStartLogMessages && window.serialMonitorStartLogMessages({throughId});");
 
-    public static string Replace(string text, long requestId) =>
-        Build("window.serialMonitorQueueReplaceChunk && window.serialMonitorCommitReplaceLog && window.serialMonitorQueueReplaceChunk(",
-            text, string.Create(CultureInfo.InvariantCulture, $") && window.serialMonitorCommitReplaceLog(false, {requestId});"));
+    public static string BeginReplace(long throughId) => string.Create(CultureInfo.InvariantCulture,
+        $"window.serialMonitorBeginReplaceLog && window.serialMonitorBeginReplaceLog({throughId});");
+
+    public static string Cancel(long throughId) => string.Create(CultureInfo.InvariantCulture,
+        $"window.serialMonitorCancelPendingWrites && window.serialMonitorCancelPendingWrites({throughId});");
+
+    // User data goes through WebView2 messaging. Only the small control calls
+    // above are scripts, so Chromium never has to compile a batch of log text.
+    public static string AppendMessage(string text, bool autoScroll, long requestId, long? sessionId) =>
+        Build(text, requestId, replace: false, autoScroll, sessionId ?? 0);
+
+    public static string ReplaceMessage(string text, long requestId) =>
+        Build(text, requestId, replace: true, autoScroll: false, sessionId: 0);
 
     // Measure with fixed scratch space instead of renting worst-case buffers
-    // for the entire chunk on each worker. Encode only data, never script syntax.
-    private static string Build(string prefix, string text, string suffix)
+    // for the entire chunk on each worker. Escape controls including NUL.
+    private static string Build(string text, long requestId, bool replace, bool autoScroll, long sessionId)
     {
+        var prefix = string.Create(CultureInfo.InvariantCulture,
+            $"{{\"type\":\"terminalWrite\",\"requestId\":{requestId},\"replace\":{(replace ? "true" : "false")},\"autoScroll\":{(autoScroll ? "true" : "false")},\"sessionId\":{sessionId},\"text\":");
+        const string suffix = "}";
         var remaining = text.AsSpan();
         Span<char> scratch = stackalloc char[2048];
         var length = prefix.Length + 2 + suffix.Length;

@@ -39,6 +39,33 @@ test('history metadata wraps, shrinks, grows and clears with exact IDs and times
   assert.equal(context.findParsedLogLineIdIndex(String(base + 5000n)), -1);
 });
 
+test('history metadata grows with received rows including a bulk restore and releases space on clear', () => {
+  const terminal = { options: { scrollback: 1_000_000 }, rows: 30, parser: { registerOscHandler() {} } };
+  const context = { terminal, clearNavigationHighlight() {} };
+  runInNewContext(section('    const appendQueue = [];', '    const contextMenu =') +
+    section('    function resetParsedLogLineIds(', '    function normalizeLogText(') +
+    section('    function getTimestampForLogicalLineIndex(', '    function getSelectionDeltaMilliseconds(') +
+    'globalThis.rings = () => [parsedLogLineIds, parsedLogLineTimestamps, parsedLogLineRows];', context);
+  context.appendParsedLogLineId('1', 0);
+  for (const ring of context.rings()) assert.ok(ring.length <= 2048);
+  const base = 9007199254740993n;
+  for (let i = 2; i <= 30000; ++i) context.storeLogLineId(String(base + BigInt(i)), i, i * 2);
+  assert.equal(context.getParsedLogLineIdCount(), 30_000);
+  for (const ring of context.rings()) assert.ok(ring.length >= 30000 && ring.length <= 60000);
+  assert.equal(context.getTimestampForLogicalLineIndex(0, 30000), 0);
+  assert.equal(context.rings()[2][29999], 60000);
+  terminal.options.scrollback = 1000;
+  assert.equal(context.getParsedLogLineIdCount(), 1256);
+  for (let i = 30001; i <= 32000; i++) context.appendParsedLogLineId(String(base + BigInt(i)), i);
+  terminal.options.scrollback = 1_000_000;
+  for (let i = 32001; i <= 36000; i++) context.appendParsedLogLineId(String(base + BigInt(i)), i);
+  assert.equal(context.findParsedLogLineIdIndex(String(base + 30745n)), 0);
+  assert.equal(context.getTimestampForLogicalLineIndex(5255, 5256), 36000);
+  context.resetParsedLogLineIds();
+  assert.equal(context.getParsedLogLineIdCount(), 0);
+  for (const ring of context.rings()) assert.ok(ring.length <= 2048);
+});
+
 test('height-only metadata resizing reuses rings within bounded viewport headroom', () => {
   const terminal = { options: { scrollback: 1000 }, rows: 30, parser: { registerOscHandler() {} } };
   const context = { terminal, clearNavigationHighlight() {} };

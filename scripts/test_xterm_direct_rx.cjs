@@ -13,12 +13,18 @@ const { chromium } = require('playwright');
     const page = await browser.newPage({ viewport: { width: 1000, height: 600 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => {
+      window.messages = [];
+      window.chrome ??= {};
+      window.chrome.webview = new EventTarget();
+      window.chrome.webview.postMessage = message => window.messages.push(message);
+      window.writeFromHost = data => window.chrome.webview.dispatchEvent(new MessageEvent('message', {
+        data: { type: 'terminalWrite', sessionId: 0, replace: false, autoScroll: false, ...data }
+      }));
+    });
     await page.goto(pathToFileURL(path.resolve(__dirname, '../SerialMonitor.WinUI/Assets/xterm/index.html')).href);
     await page.waitForSelector('.xterm-screen');
-    await page.evaluate(() => {
-      window.messages = [];
-      window.chrome.webview = { postMessage: message => window.messages.push(message) };
-    });
+    assert.equal(await page.evaluate(() => window.serialMonitorStartLogMessages(0)), true);
     let session = 10;
     let request = 100;
     for (const fixture of fixtures) {
@@ -26,8 +32,7 @@ const { chromium } = require('playwright');
       await page.evaluate(id => window.serialMonitorSetDirectInput(true, id, false), ++session);
       for (const batch of fixture.Batches) {
         const requestId = ++request;
-        assert.equal(await page.evaluate(({ batch, session, requestId }) =>
-          window.serialMonitorAppendDirectOutput(batch, session, true, requestId), { batch, session, requestId }), true);
+        await page.evaluate(data => window.writeFromHost(data), { text: batch, sessionId: session, autoScroll: true, requestId });
         await page.waitForFunction(id => window.messages.some(message => message.requestId === id && message.success), requestId);
       }
       const state = await page.evaluate(count => ({
@@ -41,8 +46,7 @@ const { chromium } = require('playwright');
       assert.equal(await page.evaluate(() => window.serialMonitorAppendLog('formatted log must stay hidden', false, 9991)), false);
       await page.evaluate(id => window.serialMonitorSetDirectInput(false, id), session);
       const requestId = ++request;
-      assert.equal(await page.evaluate(({ text, requestId }) => window.serialMonitorAppendLog(text, false, requestId),
-        { text: fixture.NormalLog, requestId }), true);
+      await page.evaluate(data => window.writeFromHost(data), { text: fixture.NormalLog, requestId });
       await page.waitForFunction(id => window.messages.some(message => message.requestId === id && message.success), requestId);
       const normal = await page.evaluate(() => Array.from({ length: terminal.buffer.active.cursorY + 1 },
         (_, index) => terminal.buffer.active.getLine(index).translateToString(true)).join('\n'));

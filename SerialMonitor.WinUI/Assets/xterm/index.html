@@ -681,19 +681,18 @@
     }
 
     function trimParsedLogLineIds() {
-      // Small height changes must not copy million-entry metadata rings from
-      // the RX parser. Physical-row filtering still excludes expired records;
-      // this bounded headroom only changes allocation at 256-row boundaries.
+      // Scrollback is a limit, not an initial allocation. Grow only as rows
+      // arrive and preserve the newest suffix when the configured limit drops.
       const viewportHeadroom = Math.ceil((terminal.rows + 1) / 256) * 256;
-      const maxRetainedIds = Math.max(1, Number(terminal.options.scrollback || 0) + viewportHeadroom);
-      if (parsedLogLineIds.length === maxRetainedIds) {
-        return;
-      }
+      const limit = Math.max(1, Number(terminal.options.scrollback || 0) + viewportHeadroom);
+      const capacity = parsedLogLineIds.length;
+      if (capacity === limit || (capacity < limit && parsedLogLineIdCount < capacity)) return;
 
-      const count = Math.min(parsedLogLineIdCount, maxRetainedIds);
-      const ids = new Array(maxRetainedIds);
-      const timestamps = new Array(maxRetainedIds);
-      const rows = new Float64Array(maxRetainedIds);
+      const size = Math.min(limit, Math.max(1024, capacity * 2));
+      const count = Math.min(parsedLogLineIdCount, size);
+      const ids = new Array(size);
+      const timestamps = new Array(size);
+      const rows = new Float64Array(size);
       for (let index = 0; index < count; index++) {
         const source = (parsedLogLineIdHead + parsedLogLineIdCount - count + index) % parsedLogLineIds.length;
         ids[index] = parsedLogLineIds[source];
@@ -709,11 +708,12 @@
     }
 
     function appendParsedLogLineId(lineId, timestamp) {
-      trimParsedLogLineIds();
       storeLogLineId(lineId, timestamp, navigationRows?.recordRow() ?? 0);
     }
 
     function storeLogLineId(lineId, timestamp, row) {
+      // Both the OSC parser and a single bulk restore can cross a growth boundary.
+      trimParsedLogLineIds();
       const index = (parsedLogLineIdHead + parsedLogLineIdCount) % parsedLogLineIds.length;
       parsedLogLineIds[index] = lineId;
       parsedLogLineTimestamps[index] = timestamp;
@@ -988,7 +988,6 @@
         if (compactScrollback.appendHistory && window.SerialMonitorSnapshotHistory &&
             !lastParsedLogLineIsOpen && !navigationRows.isBusy()) {
           chunk = SerialMonitorSnapshotHistory.appendPrefix(terminal, compactScrollback, chunk, rows => {
-            trimParsedLogLineIds();
             let row = navigationRows.recordRow() - rows.length;
             for (const entry of rows) {
               if (!entry.wrapped) storeLogLineId(entry.id, entry.timestamp, row);
@@ -1542,7 +1541,8 @@
       return true;
     };
 
-    window.serialMonitorBeginReplaceLog = function () {
+    window.serialMonitorBeginReplaceLog = function (throughId = 0) {
+      lastHostWriteId = Math.max(lastHostWriteId, throughId);
       navigationReplacing = true;
       hideHexSelectionHint();
       pointerSelectionGesture = false;
@@ -1581,7 +1581,43 @@
       return true;
     };
 
-    window.serialMonitorCancelPendingWrites = function () {
+    // An async host message can arrive after a faster Clear or navigation.
+    // Only the active document may accept IDs newer than that boundary.
+    let lastHostWriteId = -1;
+    window.serialMonitorStartLogMessages = function (throughId) {
+      if (!window.chrome?.webview?.addEventListener || !Number.isSafeInteger(throughId)) return false;
+      lastHostWriteId = Math.max(lastHostWriteId, throughId);
+      return true;
+    };
+
+    window.chrome?.webview?.addEventListener?.('message', ({ data }) => {
+      if (data?.type !== 'terminalWrite') return;
+      const { requestId, text, replace, autoScroll, sessionId } = data;
+      if (!Number.isSafeInteger(requestId) || requestId <= 0) return;
+      if (lastHostWriteId < 0 || requestId <= lastHostWriteId || typeof text !== 'string') {
+        postAppendResult(data, false, 'stale terminal write');
+        return;
+      }
+      lastHostWriteId = requestId;
+      try {
+        if (replace) {
+          if (replaceWriting || directInputSessionId || sessionId ||
+              !window.serialMonitorQueueReplaceChunk(text) ||
+              !window.serialMonitorCommitReplaceLog(false, requestId)) {
+            postAppendResult(data, false, 'replacement unavailable');
+          }
+        } else if (sessionId) {
+          window.serialMonitorAppendDirectOutput(text, sessionId, autoScroll, requestId);
+        } else {
+          window.serialMonitorAppendLog(text, autoScroll, requestId);
+        }
+      } catch (error) {
+        postAppendResult(data, false, error);
+      }
+    });
+
+    window.serialMonitorCancelPendingWrites = function (throughId = 0) {
+      lastHostWriteId = Math.max(lastHostWriteId, throughId);
       navigationReplacing = false;
       for (let index = appendQueueHead; index < appendQueue.length; index += 1) {
         postAppendResult(appendQueue[index], false, 'canceled by clear');
