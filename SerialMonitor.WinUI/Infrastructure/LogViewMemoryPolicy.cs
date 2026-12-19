@@ -6,7 +6,8 @@ namespace SerialMonitor.WinUI.Infrastructure;
 // sequence evidence and the live file writer keep their original LogLine/bytes.
 internal sealed record LogViewMemoryPolicy(
     long RetainedBytes = UiSettings.DefaultLogMemoryBudgetMiB * 1024L * 1024,
-    long VisibleCharacters = 64L * 1024 * 1024,
+    // One million 48-byte ASCII records use about 81M characters with timestamps and RX prefixes.
+    long VisibleCharacters = 96L * 1024 * 1024,
     int ContinuousLineCharacters = 1024 * 1024,
     int PreviewCharacters = 1024 * 1024 + 256,
     int HexPreviewBytes = 1024 * 1024)

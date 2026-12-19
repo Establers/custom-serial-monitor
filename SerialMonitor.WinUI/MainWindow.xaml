@@ -2917,7 +2917,7 @@
                                                       ItemsSource="{Binding VisibleLogLineCapOptions}"
                                                       SelectedItem="{Binding MaxVisibleLogLines, Mode=TwoWay}"
                                                       Style="{StaticResource FormComboBoxStyle}"
-                                                      infra:AppToolTipService.ToolTip="Maximum retained records and xterm scrollback. The log memory budget and 64 Mi character limit can trim history earlier. Search and Copy use retained history. Saved log files keep all lines." />
+                                                      infra:AppToolTipService.ToolTip="Maximum retained records and xterm scrollback. The log memory budget and 96 Mi character limit can trim history earlier. Search and Copy use retained history. Saved log files keep all lines." />
                                         </Grid>
                                         <Grid ColumnSpacing="6">
                                             <Grid.ColumnDefinitions>
@@ -2930,7 +2930,7 @@
                                                      Text="{Binding LogMemoryBudgetMiBText, Mode=TwoWay}"
                                                      InputScope="Number"
                                                      Style="{StaticResource FormTextBoxStyle}"
-                                                     infra:AppToolTipService.ToolTip="Retained log data budget: 64–2048 MiB, default 256. Applies immediately and is saved with the profile. Rendering and other app memory are additional. The separate 64 Mi character limit still applies." />
+                                                     infra:AppToolTipService.ToolTip="Serial tabs share the screen log budget (64–2048 MiB, default 384 MiB). Changes apply immediately and are saved in the profile. Rendering uses additional memory. Each tab is limited to 96 Mi characters." />
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
                                             <TextBlock x:Uid="LogViewOptions" Text="Log view" Style="{StaticResource FormLabelTextStyle}" />

@@ -427,7 +427,7 @@
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi160.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Maximum retained records and xterm scrollback. The log memory budget and 64 Mi character limit can trim history earlier. Search and Copy use retained history. Saved log files keep all lines.</value>
+    <value>Maximum retained records and xterm scrollback. The log memory budget and 96 Mi character limit can trim history earlier. Search and Copy use retained history. Saved log files keep all lines.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi161.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -1363,7 +1363,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ModbusBuilderCompactFunction" xml:space="preserve"><value>Function (1–127)</value></data>
   <data name="ModbusBuilderCompactNumbers" xml:space="preserve"><value>Decimal or 0x HEX · addresses start at 0</value></data>
   <data name="LogMemoryBudgetLabel.Text" xml:space="preserve"><value>Log MiB</value></data>
-  <data name="LogMemoryBudgetInput.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Retained log data budget: 64–2048 MiB, default 256. Applies immediately and is saved with the profile. Rendering and other app memory are additional. The separate 64 Mi character limit still applies.</value></data>
+  <data name="LogMemoryBudgetInput.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Serial tabs share the screen log budget (64–2048 MiB, default 384 MiB). Changes apply immediately and are saved in the profile. Rendering uses additional memory. Each tab is limited to 96 Mi characters.</value></data>
   <data name="LogMemoryBudgetLabel.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Lowering the budget removes the oldest screen logs. Increasing it keeps future history longer; removed logs are not reloaded.</value></data>
 <data name="ModbusMonitorStart" xml:space="preserve"><value>Start automatic reading</value></data>
 <data name="ModbusMonitorStop" xml:space="preserve"><value>Stop reading</value></data>

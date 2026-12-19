@@ -656,7 +656,7 @@ public static partial class StartupHook
             Call(host, "Cycle", false);
             Check(Field(host, "_active") == window, "Upper tabs wrap");
             await Task.Delay(3000);
-            Check((long)Get(Get(a, "Log"), "RetainedMemoryByteLimit") == 256L * 1024 * 1024 / 3, "One screen log budget");
+            Check((long)Get(Get(a, "Log"), "RetainedMemoryByteLimit") == 384L * 1024 * 1024 / 3, "One screen log budget");
             var prior = (long)Get(Get(b, "Log"), "DisplayedLineCount");
             await Until(() => (long)Get(Get(b, "Log"), "DisplayedLineCount") > prior, "Hidden tab keeps receiving");
             await CheckLiveTabRestoreAsync(host, window, second);

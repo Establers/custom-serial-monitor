@@ -47,7 +47,7 @@ public sealed class UiSettings
 
     public const int DefaultVisibleLogLines = 1_000_000;
     public const int MaxVisibleLogLinesLimit = 1_000_000;
-    public const int DefaultLogMemoryBudgetMiB = 256;
+    public const int DefaultLogMemoryBudgetMiB = 384;
     public const int MinLogMemoryBudgetMiB = 64;
     public const int MaxLogMemoryBudgetMiB = 2048;
     public const int FixedMaxVisibleEventCount = 100;

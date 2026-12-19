@@ -167,10 +167,10 @@ complete evidence and does not resend a failed transaction.
   producer, flushes accepted log input, and waits for file/event fan-out before
   those consumers stop. Start/stop operations are serialized through this drain.
 - `LogViewModel` owns the bounded visible snapshot and xterm-specific formatting.
-  Its screen projection has separate retained-data (256 MiB by default, configurable
-  from 64 to 2048 MiB per profile), rendered-text (64 Mi characters), and dispatcher
-  pending-data (32 MiB) budgets alongside
-  the record count. Continuous partial RX rows wrap at record boundaries without
+  Serial tabs share the retained-data budget equally (384 MiB by default, configurable
+  from 64 to 2048 MiB per profile). Each tab also limits rendered text to 96 Mi
+  characters and pending dispatcher data to 32 MiB alongside the record count.
+  Continuous partial RX rows wrap at record boundaries without
   resetting streaming rule state. Ordinary native completions remain complete;
   only oversized individual records receive a defensive display preview.
   Eviction leaves 1% headroom (plus space for the incoming record) and removes only

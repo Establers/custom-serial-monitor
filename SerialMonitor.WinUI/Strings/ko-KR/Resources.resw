@@ -427,8 +427,8 @@
     <comment>English: Serial terminal font size (10–15 px).</comment>
   </data>
   <data name="StaticUi160.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>화면 로그와 xterm 스크롤백의 최대 줄 수입니다. 메모리 한도나 64Mi 문자 제한에 먼저 닿으면 오래된 로그부터 지웁니다. 남은 로그만 검색·복사할 수 있습니다. 저장한 파일은 유지됩니다.</value>
-    <comment>English: Maximum retained records and xterm scrollback. The log memory budget and 64 Mi character limit can trim history earlier. Search and Copy use retained history. Saved log files keep all lines.</comment>
+    <value>화면 로그와 xterm 스크롤백의 최대 줄 수입니다. 메모리 한도나 96Mi 문자 제한에 먼저 닿으면 오래된 로그부터 지웁니다. 남은 로그만 검색·복사할 수 있습니다. 저장한 파일은 유지됩니다.</value>
+    <comment>English: Maximum retained records and xterm scrollback. The log memory budget and 96 Mi character limit can trim history earlier. Search and Copy use retained history. Saved log files keep all lines.</comment>
   </data>
   <data name="StaticUi161.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>즉시 적용 · 줄 수를 줄이면 오래된 화면 로그부터 지우며 파일에서 복원하지 않습니다.</value>
@@ -1362,7 +1362,7 @@
   <data name="ModbusBuilderCompactFunction" xml:space="preserve"><value>기능 코드 (1–127)</value></data>
   <data name="ModbusBuilderCompactNumbers" xml:space="preserve"><value>10진수 또는 0x HEX · 주소는 0부터</value></data>
   <data name="LogMemoryBudgetLabel.Text" xml:space="preserve"><value>메모리 한도(MiB)</value></data>
-  <data name="LogMemoryBudgetInput.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>화면 로그 메모리 한도는 64~2048 MiB(기본 256 MiB)입니다. 즉시 적용되며 프로필에 저장됩니다. 렌더링 등 다른 메모리는 별도입니다. 64Mi 문자 제한도 적용됩니다.</value></data>
+  <data name="LogMemoryBudgetInput.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>시리얼 탭이 나눠 쓰는 화면 로그 메모리 한도입니다(64~2048 MiB, 기본 384 MiB). 즉시 적용되며 프로필에 저장됩니다. 렌더링 메모리는 별도이며 탭마다 96Mi 문자 제한이 있습니다.</value></data>
   <data name="LogMemoryBudgetLabel.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>한도를 낮추면 오래된 화면 로그부터 지웁니다. 한도를 높여도 지운 로그는 복원되지 않습니다.</value></data>
 <data name="ModbusMonitorStart" xml:space="preserve"><value>자동 읽기 시작</value></data>
 <data name="ModbusMonitorStop" xml:space="preserve"><value>읽기 중지</value></data>

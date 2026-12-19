@@ -8,12 +8,6 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class LogHistoryRetentionTests(ITestOutputHelper output)
 {
-    // Exercise the row limit independently of the production screen memory
-    // limits, which are covered by LogViewMemoryTests.
-    private static readonly LogViewMemoryPolicy MillionLineBudget = new(
-        RetainedBytes: 1024L * 1024 * 1024,
-        VisibleCharacters: 256L * 1024 * 1024);
-
     [Theory]
     [InlineData(200_000)]
     [InlineData(1_000_000)]
@@ -38,7 +32,7 @@ public sealed class LogHistoryRetentionTests(ITestOutputHelper output)
     public async Task MillionLineHistory_CanFilterAndRestoreWithoutChangingRetention()
     {
         const int capacity = 1_000_000;
-        var log = new LogViewModel(capacity, MillionLineBudget);
+        var log = new LogViewModel(UiSettings.DefaultVisibleLogLines);
         var batch = new LogLine[1000];
         for (var start = 0; start < capacity; start += batch.Length)
         {
@@ -73,7 +67,7 @@ public sealed class LogHistoryRetentionTests(ITestOutputHelper output)
     public void MillionLineHistory_RollsOverWithoutRebuildOrGrowingLiveMemory()
     {
         const int capacity = 1_000_000;
-        var log = new LogViewModel(capacity, MillionLineBudget);
+        var log = new LogViewModel(UiSettings.DefaultVisibleLogLines);
         var rebuilds = 0;
         log.TextRebuilt += (_, _) => rebuilds++;
         var batch = new LogLine[1000];
@@ -88,7 +82,8 @@ public sealed class LogHistoryRetentionTests(ITestOutputHelper output)
                 for (var i = 0; i < batch.Length; i++)
                 {
                     var id = pass * capacity + start + i;
-                    var text = $"packet {id:D8} temperature=25.3 voltage=3.300 status=OK";
+                    // A 48-byte ASCII payload plus the default timestamp and RX prefix.
+                    var text = $"packet {id:D8} temp=25.3 voltage=3.30 status=OK";
                     batch[i] = new LogLine(timestamp, LogDirection.Rx, text, System.Text.Encoding.UTF8.GetBytes(text));
                 }
                 log.AddRange(batch);
@@ -96,6 +91,9 @@ public sealed class LogHistoryRetentionTests(ITestOutputHelper output)
             timer.Stop();
             var memory = GC.GetTotalMemory(true) - baseline;
             output.WriteLine($"Pass {pass + 1}: {timer.Elapsed.TotalSeconds:F2}s, managed retained delta {memory / 1048576.0:F1} MiB");
+            Assert.Equal(48, batch[0].RawBytes!.Length);
+            Assert.InRange(log.RetainedMemoryBytes, 1, log.RetainedMemoryByteLimit);
+            Assert.InRange(log.VisibleCharacterCount, 64L * 1024 * 1024 + 1, LogViewMemoryPolicy.Default.VisibleCharacters);
             Assert.Equal(capacity, log.TotalRetainedLineCount);
             Assert.Equal(capacity, log.CurrentVisibleLineCount);
             if (pass == 0) firstMemory = memory;

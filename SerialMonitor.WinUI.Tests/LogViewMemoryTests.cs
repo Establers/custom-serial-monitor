@@ -37,8 +37,8 @@ public sealed class LogViewMemoryTests
     [InlineData(RxDisplayMode.Hex)]
     public void MemoryPolicyEvictsLargeStreamsLongBeforeTheMillionRecordLimit(RxDisplayMode mode)
     {
-        Assert.Equal(256L * 1024 * 1024, LogViewMemoryPolicy.Default.RetainedBytes);
-        Assert.Equal(64L * 1024 * 1024, LogViewMemoryPolicy.Default.VisibleCharacters);
+        Assert.Equal(384L * 1024 * 1024, LogViewMemoryPolicy.Default.RetainedBytes);
+        Assert.Equal(96L * 1024 * 1024, LogViewMemoryPolicy.Default.VisibleCharacters);
         var policy = new LogViewMemoryPolicy(RetainedBytes: 8L * 1024 * 1024, VisibleCharacters: 4L * 1024 * 1024);
         var log = new LogViewModel(UiSettings.DefaultVisibleLogLines, policy);
         log.SetRxDisplayMode(mode);
