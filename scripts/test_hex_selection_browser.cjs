@@ -82,8 +82,8 @@ const { chromium } = require('playwright');
       terminal.getSelection = native;
       terminal.selectAll();
       const beforeResize = native();
-      const cell = terminal._core._renderService.dimensions.css.cell.width;
-      terminalElement.style.width = Math.ceil(cell * 60 + 14) + 'px';
+      const cell = terminal._core._renderService.dimensions.device.cell.width / devicePixelRatio;
+      terminalElement.style.width = Math.ceil(cell * 60) + 'px';
       const target = fitAddon.proposeDimensions().cols;
       const resize = await measure(() => window.serialMonitorFit(),
         () => terminal.cols === target && !navigationRows.isBusy());

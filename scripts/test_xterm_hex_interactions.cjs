@@ -39,8 +39,8 @@ const { chromium } = require('playwright');
       const selection = measure(() => terminal.getSelection());
       const bytes = measure(() => countHexBytesInSelection(selection.value));
       // Exercise the production fit path, including work between JS turns.
-      const cell = terminal._core._renderService.dimensions.css.cell.width;
-      terminalElement.style.width = Math.ceil(cell * 60 + 14) + 'px';
+      const cell = terminal._core._renderService.dimensions.device.cell.width / devicePixelRatio;
+      terminalElement.style.width = Math.ceil(cell * 60) + 'px';
       if (fitAddon.proposeDimensions().cols !== 60) throw new Error('Unexpected test dimensions');
       const start = performance.now();
       let last = start, longestGapMs = 0, ticks = 0;
@@ -67,7 +67,7 @@ const { chromium } = require('playwright');
       const live = [];
       if (!nativeControl) {
         for (const cols of [140, 60]) {
-          terminalElement.style.width = Math.ceil(cell * cols + 14) + 'px';
+          terminalElement.style.width = Math.ceil(cell * cols) + 'px';
           // WinUI wraps the TX toolbar in a narrow column, changing both axes.
           terminalElement.style.height = cols === 60 ? '740px' : '810px';
           const started = performance.now();

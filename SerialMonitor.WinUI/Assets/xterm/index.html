@@ -135,7 +135,7 @@
     .log-jump-target {
       position: absolute;
       left: 0;
-      right: 12px;
+      right: 0;
       z-index: 8;
       border-left: 3px solid #49b8ff;
       background: rgba(73, 184, 255, .20);
@@ -451,7 +451,20 @@
       theme: getTerminalTheme()
     });
 
-    const fitAddon = new FitAddon.FitAddon();
+    // FitAddon normally reserves a scrollbar gutter. The log scrollbar overlays
+    // the last cells, so fit whole columns across the full terminal width.
+    class LogFitAddon extends FitAddon.FitAddon {
+      proposeDimensions() {
+        const size = super.proposeDimensions();
+        // Use the unrounded cell width to keep repeated fits stable at fractional DPI.
+        const cell = terminal._core?._renderService?.dimensions?.device?.cell?.width;
+        if (size && cell > 0) {
+          size.cols = Math.max(2, Math.floor(terminal.element.clientWidth * window.devicePixelRatio / cell));
+        }
+        return size;
+      }
+    }
+    const fitAddon = new LogFitAddon();
     const searchAddon = new SearchAddon.SearchAddon();
     terminal.loadAddon(fitAddon);
     terminal.loadAddon(searchAddon);

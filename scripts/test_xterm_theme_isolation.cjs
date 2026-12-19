@@ -1,9 +1,10 @@
-// Requires Playwright (NODE_PATH may point at the bundled runtime packages).
+// Requires Playwright and pngjs (NODE_PATH may point at the bundled runtime packages).
 // Uses two pages in one isolated browser context, sharing browser preferences.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
+const { PNG } = require('pngjs');
 
 const themes = {
   dark: { background: '#0c0d0e', foreground: '#d6d6d6', pageBackground: 'rgb(12, 13, 14)', pageForeground: 'rgb(214, 214, 214)' },
@@ -30,7 +31,10 @@ async function setTheme(page, theme) {
 }
 
 async function assertScrollbar(page) {
-  await page.evaluate(() => new Promise(resolve => terminal.write('sample\r\n'.repeat(150), resolve)));
+  await page.evaluate(() => new Promise(resolve => {
+    const line = 'sample'.padEnd(terminal.cols - 1) + 'M\r\n';
+    terminal.write(line.repeat(150), resolve);
+  }));
   await page.mouse.move(50, 50);
   const slider = page.locator('.xterm .scrollbar.vertical .slider');
   await slider.waitFor();
@@ -41,6 +45,18 @@ async function assertScrollbar(page) {
   const idle = await alpha();
   assert.ok(Math.abs(idle - 0.3) < 0.01, 'Idle log scrollbar should be 30% opaque');
   assert.equal(await slider.evaluate(element => getComputedStyle(element).borderRadius), '4px');
+  // The last character must actually render through the thumb in both themes.
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.scrollbar.vertical')).opacity === '1');
+  const thumb = PNG.sync.read(await slider.screenshot());
+  let min = 255, max = 0;
+  for (let y = 5; y < thumb.height - 5; y++) {
+    for (let x = 0; x < thumb.width; x++) {
+      const value = thumb.data[(y * thumb.width + x) * 4];
+      min = Math.min(min, value);
+      max = Math.max(max, value);
+    }
+  }
+  assert.ok(max - min > 60, 'Log text should be visible beneath the scrollbar');
   await slider.hover();
   const hover = await alpha();
   assert.ok(hover > idle);
