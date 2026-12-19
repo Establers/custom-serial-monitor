@@ -14,6 +14,48 @@ public sealed class LogHistoryExportTests : IDisposable
     public LogHistoryExportTests() => Directory.CreateDirectory(_directory);
 
     [Fact]
+    public async Task SnapshotSharesCompletedPagesButSurvivesPartialEvictionReuseAndClear()
+    {
+        const int capacity = 32_769;
+        var log = new LogViewModel(capacity);
+        var records = Enumerable.Range(0, capacity + 137).Select(i => LogLine.Rx($"item-{i}")).ToArray();
+        log.AddRange(records);
+        _ = log.GetRetainedLinesSnapshot();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var snapshot = log.GetRetainedLinesSnapshot();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        log.AddRange(records[..777]);
+        var newer = log.GetRetainedLinesSnapshot();
+        log.AddRange(records);
+        log.Clear();
+        Assert.Equal(capacity, snapshot.Count);
+        Assert.Equal(records[137..], snapshot);
+        Assert.Equal(records.Skip(914).Concat(records.Take(777)), newer);
+        Assert.Same(records[137], snapshot[0]);
+        Assert.Same(records[^1], snapshot[^1]);
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => snapshot[-1]);
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => snapshot[capacity]);
+        var path = Path.Combine(_directory, "snapshot.log");
+        await new LogHistoryExporter().ExportAsync(path, snapshot, TestContext.Current.CancellationToken);
+        Assert.Equal(records.Skip(137).Select(line => line.FileFormatted), File.ReadLines(path));
+        Assert.InRange(allocated, 0, 32 * 1024);
+    }
+
+    [Fact]
+    public async Task BatchedExportPreservesPrefixChangesAndUtf16AtBufferEdges()
+    {
+        var path = Path.Combine(_directory, "boundaries.log");
+        var now = DateTimeOffset.UtcNow;
+        var lines = Enumerable.Range(0, 2048).Select(i =>
+            new LogLine(now.AddMilliseconds(i / 5), (LogDirection)(i % 4),
+                $"{i} 한글 🚀", fileText: i % 49 == 0 ? new string('가', 32760 + i % 20) + "🚀" : null)).ToArray();
+        await new LogHistoryExporter().ExportAsync(path, lines, TestContext.Current.CancellationToken);
+        Assert.Equal(new UTF8Encoding(false).GetBytes(string.Concat(lines.Select(l => l.FileFormatted + Environment.NewLine))),
+            await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public void Snapshot_IncludesFilteredRecords_AndSurvivesRolloverAndClear()
     {
         var log = new LogViewModel(capacity: 3);

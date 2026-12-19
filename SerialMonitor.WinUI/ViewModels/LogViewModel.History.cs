@@ -1,21 +1,102 @@
+using System.Collections;
+using SerialMonitor.WinUI.Infrastructure;
+using SerialMonitor.WinUI.Models;
+
 namespace SerialMonitor.WinUI.ViewModels;
 
 public sealed partial class LogViewModel
 {
-    // UI-owned FIFO. A contiguous Queue<RetainedLogLine> doubled by tens of
-    // MiB on the UI thread even when the next append was just one short line.
+    // UI-owned FIFO. Exports share only immutable line references. Filtering
+    // also needs the receipt-time state, including partial-line rule context.
     private sealed class RetainedHistory
     {
         private const int PageSize = 512;
 
-        private sealed class Page
-        {
-            public RetainedLogLine[] Rows = new RetainedLogLine[PageSize];
-            public int Start;
-            public int End;
-            public bool Shared;
+        private readonly record struct Header(long LineId, LogRuleMatcher.CompiledHighlightRule[] HighlightRules,
+            long PreviousRxPosition, LogRuleMatcher.CompiledHighlightRule? TerminalLineHighlight, long TerminalLineStart);
 
-            public ArraySegment<RetainedLogLine> Range => new(Rows, Start, End - Start);
+        // Ordinary complete lines need no suffixes or saved filter matches.
+        private readonly record struct Context(string? Highlight, string? Filter, string? Regex, byte[]? Hex,
+            bool ContinuesRxLine, bool FilterLineMatched, LogRuleMatcher.CompiledHighlightRule[]? FilterLineRules,
+            LogRuleMatchMode FilterLineMode);
+
+        public sealed class Page
+        {
+            private LogLine[] _lines = new LogLine[PageSize];
+            private Header[] _headers = new Header[PageSize];
+            private Context[]? _contexts;
+            private bool _linesShared;
+            private bool _metadataShared;
+            public int Start { get; private set; }
+            public int End { get; private set; }
+
+            public void Append(in RetainedLogLine row)
+            {
+                var index = End++;
+                _lines[index] = row.Line;
+                _headers[index] = new(row.LineId, row.HighlightRules, row.PreviousRxPosition,
+                    row.TerminalLineHighlight, row.TerminalLineStart);
+                if (row.ContinuesRxLine || row.FilterLineMatched || row.HighlightPrefix.Length > 0 ||
+                    row.FilterPrefix.Length > 0 || row.RegexPrefix.Length > 0 || row.HexPrefix is { Length: > 0 })
+                {
+                    _contexts ??= new Context[PageSize];
+                    _contexts[index] = new(row.HighlightPrefix, row.FilterPrefix, row.RegexPrefix, row.HexPrefix,
+                        row.ContinuesRxLine, row.FilterLineMatched, row.FilterLineRules, row.FilterLineMode);
+                }
+            }
+
+            public (long LineId, LogLine Line) Source(int index) => (_headers[index].LineId, _lines[index]);
+
+            public RetainedLogLine Get(int index)
+            {
+                ref readonly var header = ref _headers[index];
+                var extra = _contexts is null ? default : _contexts[index];
+                return new(header.LineId, _lines[index], header.HighlightRules, extra.Highlight ?? "",
+                    extra.Filter ?? "", header.PreviousRxPosition, header.TerminalLineHighlight,
+                    header.TerminalLineStart, extra.Regex ?? "", extra.ContinuesRxLine, extra.Hex,
+                    extra.FilterLineMatched, extra.FilterLineRules, extra.FilterLineMode);
+            }
+
+            public LogLine[] CaptureLines()
+            {
+                // Copy the one open tail so it cannot retain later arrivals.
+                if (End != PageSize) return _lines[..End];
+                _linesShared = true;
+                return _lines;
+            }
+
+            public Page CaptureForFilter()
+            {
+                _metadataShared = _linesShared = true;
+                // Freeze the bounds and the array references. The UI can still
+                // append beyond the saved end while the worker reads this view.
+                return (Page)MemberwiseClone();
+            }
+
+            public void RemoveFirst()
+            {
+                if (_linesShared)
+                {
+                    _lines = (LogLine[])_lines.Clone();
+                    _linesShared = false;
+                }
+                if (_metadataShared)
+                {
+                    _headers = (Header[])_headers.Clone();
+                    if (_contexts is not null) _contexts = (Context[])_contexts.Clone();
+                    _metadataShared = false;
+                }
+                _lines[Start] = null!;
+                _headers[Start] = default;
+                if (_contexts is not null) _contexts[Start] = default;
+                Start++;
+            }
+
+            public void ResetEmpty()
+            {
+                Start = End = 0;
+                _contexts = null;
+            }
         }
 
         private readonly Queue<Page> _pages = new();
@@ -31,8 +112,7 @@ public sealed partial class LogViewModel
                 _spare = null;
                 _pages.Enqueue(_tail);
             }
-
-            _tail.Rows[_tail.End++] = line;
+            _tail.Append(line);
             Count++;
         }
 
@@ -40,7 +120,7 @@ public sealed partial class LogViewModel
         {
             if (_pages.TryPeek(out var head))
             {
-                line = head.Rows[head.Start];
+                line = head.Get(head.Start);
                 return true;
             }
             line = default;
@@ -50,54 +130,71 @@ public sealed partial class LogViewModel
         public RetainedLogLine Dequeue()
         {
             var head = _pages.Peek();
-            // A filter worker can still be reading this range. Detach once
-            // before clearing slots, never keeping evicted payloads in the FIFO.
-            if (head.Shared)
-            {
-                head.Rows = (RetainedLogLine[])head.Rows.Clone();
-                head.Shared = false;
-            }
-            var removed = head.Rows[head.Start];
-            head.Rows[head.Start++] = default;
+            var removed = head.Get(head.Start);
+            head.RemoveFirst();
             Count--;
             if (head.Start == head.End)
             {
                 _pages.Dequeue();
                 if (_pages.Count == 0) _tail = null;
-                head.Start = head.End = 0;
+                head.ResetEmpty();
                 _spare = head;
             }
             return removed;
         }
 
-        // Capture the lengths now, before yielding to the UI. Later appends
-        // only write past the end of every captured range.
         public IEnumerable<RetainedLogLine> Capture()
         {
-            var ranges = new ArraySegment<RetainedLogLine>[_pages.Count];
+            var pages = new Page[_pages.Count];
             var index = 0;
-            foreach (var page in _pages)
+            foreach (var page in _pages) pages[index++] = page.CaptureForFilter();
+            return ReadSnapshot(pages);
+        }
+
+        private static IEnumerable<RetainedLogLine> ReadSnapshot(Page[] pages)
+        {
+            foreach (var page in pages)
+                for (var i = page.Start; i < page.End; i++)
+                    yield return page.Get(i);
+        }
+
+        public IReadOnlyList<LogLine> CaptureLines()
+        {
+            if (Count == 0) return Array.Empty<LogLine>();
+            var pages = new LogLine[_pages.Count][];
+            var index = 0;
+            foreach (var page in _pages) pages[index++] = page.CaptureLines();
+            return new LineSnapshot(pages, _pages.Peek().Start, Count);
+        }
+
+        // All pages except the tail filled before the next page was enqueued.
+        private sealed class LineSnapshot(LogLine[][] pages, int first, int count) : IReadOnlyList<LogLine>
+        {
+            public int Count => count;
+            public LogLine this[int index]
             {
-                page.Shared = true;
-                ranges[index++] = page.Range;
+                get
+                {
+                    ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)count);
+                    var offset = first + index;
+                    return pages[offset / PageSize][offset % PageSize];
+                }
             }
-            return ReadSnapshot(ranges);
+
+            public IEnumerator<LogLine> GetEnumerator()
+            {
+                var start = first;
+                foreach (var page in pages)
+                {
+                    for (var i = start; i < page.Length; i++) yield return page[i];
+                    start = 0;
+                }
+            }
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
-        private static IEnumerable<RetainedLogLine> ReadSnapshot(ArraySegment<RetainedLogLine>[] ranges)
-        {
-            foreach (var range in ranges)
-                foreach (var line in range)
-                    yield return line;
-        }
-
-        // Synchronous UI reads can traverse each page by reference. Yielding
-        // every large record here made exporting a million rows stall the UI.
-        public IEnumerable<ArraySegment<RetainedLogLine>> LiveRanges()
-        {
-            foreach (var page in _pages)
-                yield return page.Range;
-        }
+        public Queue<Page>.Enumerator GetEnumerator() => _pages.GetEnumerator();
 
         public void Clear()
         {

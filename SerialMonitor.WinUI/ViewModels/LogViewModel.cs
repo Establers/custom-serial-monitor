@@ -519,20 +519,8 @@ public sealed partial class LogViewModel : ViewModelBase
         }
     }
 
-    // Call on the UI thread, like AddRange/Clear. Copy only immutable record references;
-    // formatting and file I/O can then run independently while live history changes.
-    public IReadOnlyList<LogLine> GetRetainedLinesSnapshot()
-    {
-        var snapshot = new LogLine[_retainedLines.Count];
-        var index = 0;
-        foreach (var range in _retainedLines.LiveRanges())
-        {
-            foreach (ref readonly var retained in range.AsSpan())
-                snapshot[index++] = retained.Line;
-        }
-
-        return snapshot;
-    }
+    // Freeze the logical range on the UI thread before opening the picker.
+    public IReadOnlyList<LogLine> GetRetainedLinesSnapshot() => _retainedLines.CaptureLines();
 
     public string GetVisibleTextSnapshot()
     {
@@ -623,9 +611,10 @@ public sealed partial class LogViewModel : ViewModelBase
     {
         long activePartialLineId = 0;
         using var contributions = _retainedVisibleLineContributions.GetEnumerator();
-        foreach (var range in _retainedLines.LiveRanges())
-        foreach (ref readonly var retained in range.AsSpan())
+        foreach (var page in _retainedLines)
+        for (var index = page.Start; index < page.End; index++)
         {
+            var retained = page.Source(index);
             if (!contributions.MoveNext())
             {
                 return 0;

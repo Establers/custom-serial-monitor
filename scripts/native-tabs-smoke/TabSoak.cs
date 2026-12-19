@@ -196,10 +196,17 @@ public static partial class StartupHook
         async Task SampleAsync()
         {
             process.Refresh();
+            var gc = GC.GetGCMemoryInfo();
             var sample = new
             {
                 seconds = elapsed.Elapsed.TotalSeconds, switches, timeouts, screenGaps,
                 allocatedMiB = GC.GetTotalAllocatedBytes(false) / 1048576,
+                managedMiB = GC.GetTotalMemory(false) / 1048576.0,
+                lastGcCommittedMiB = gc.TotalCommittedBytes / 1048576.0,
+                lastGcHeapMiB = gc.HeapSizeBytes / 1048576.0,
+                lastGcFragmentedMiB = gc.FragmentedBytes / 1048576.0,
+                lastGcLohMiB = gc.GenerationInfo[3].SizeAfterBytes / 1048576.0,
+                gen0 = GC.CollectionCount(0), gen1 = GC.CollectionCount(1), gen2 = GC.CollectionCount(2),
                 pauseMs = GC.GetTotalPauseDuration().TotalMilliseconds,
                 cpuSec = (process.TotalProcessorTime - startCpu).TotalSeconds,
                 privateMiB = process.PrivateMemorySize64 / 1048576, workingMiB = process.WorkingSet64 / 1048576,

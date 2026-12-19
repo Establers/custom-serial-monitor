@@ -39,23 +39,55 @@ public sealed class LogHistoryExporter : ILogHistoryExporter
             {
                 progress?.Report(new(0, totalRecords));
                 var prefixBuffer = new char[64];
+                var prefixLength = 0;
+                var previousTime = default(DateTimeOffset);
+                var previousDirection = default(LogDirection);
+                var batch = new char[32 * 1024];
+                var used = 0;
+                var newline = writer.NewLine;
                 foreach (var line in snapshot)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    // Match the live file logger, including RX fragments and their terminators.
-                    // Reuse the prefix buffer and stream the existing payload string directly:
-                    // one million records must not allocate one million concatenated log strings.
-                    var prefixLength = FormatPrefix(line, prefixBuffer);
-                    await writer.WriteAsync(prefixBuffer.AsMemory(0, prefixLength), cancellationToken).ConfigureAwait(false);
-                    await writer.WriteLineAsync(line.FileText.AsMemory(), cancellationToken).ConfigureAwait(false);
+                    // Lines parsed from one RX completion often share their prefix.
+                    if (prefixLength == 0 || line.Timestamp != previousTime || line.Direction != previousDirection)
+                    {
+                        prefixLength = FormatPrefix(line, prefixBuffer);
+                        previousTime = line.Timestamp;
+                        previousDirection = line.Direction;
+                    }
+
+                    var length = (long)prefixLength + line.FileText.Length + newline.Length;
+                    if (used != 0 && length > batch.Length - used)
+                    {
+                        await writer.WriteAsync(batch.AsMemory(0, used), cancellationToken).ConfigureAwait(false);
+                        used = 0;
+                    }
+                    if (length > batch.Length)
+                    {
+                        // Oversized payloads bypass the batch without enlarging it.
+                        await writer.WriteAsync(prefixBuffer.AsMemory(0, prefixLength), cancellationToken).ConfigureAwait(false);
+                        await writer.WriteLineAsync(line.FileText.AsMemory(), cancellationToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        prefixBuffer.AsSpan(0, prefixLength).CopyTo(batch.AsSpan(used));
+                        used += prefixLength;
+                        line.FileText.AsSpan().CopyTo(batch.AsSpan(used));
+                        used += line.FileText.Length;
+                        newline.AsSpan().CopyTo(batch.AsSpan(used));
+                        used += newline.Length;
+                    }
                     writtenRecords++;
-                    if (progress is not null && Stopwatch.GetElapsedTime(reportedAt) >= TimeSpan.FromMilliseconds(100))
+                    if (progress is not null && (used == 0 || (writtenRecords & 255) == 0) &&
+                        Stopwatch.GetElapsedTime(reportedAt) >= TimeSpan.FromMilliseconds(100))
                     {
                         progress.Report(new(writtenRecords, totalRecords));
                         reportedAt = Stopwatch.GetTimestamp();
                     }
                 }
 
+                if (used != 0)
+                    await writer.WriteAsync(batch.AsMemory(0, used), cancellationToken).ConfigureAwait(false);
                 progress?.Report(new(writtenRecords, totalRecords));
                 await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
             }

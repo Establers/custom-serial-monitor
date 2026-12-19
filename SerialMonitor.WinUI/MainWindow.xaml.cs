@@ -3447,12 +3447,12 @@ public sealed partial class MainWindow : UserControl
             using var chunks = snapshot.Chunks(XtermFullRenderTransportMaxChars).GetEnumerator();
             while (true)
             {
-                var encodedText = await Task.Run(() => chunks.MoveNext() ? JsonSerializer.Serialize(chunks.Current) : null);
-                if (encodedText is null) break;
+                var requestId = Interlocked.Increment(ref _nextXtermAppendRequestId);
+                var script = await Task.Run(() => chunks.MoveNext() ? XtermScript.Replace(chunks.Current, requestId) : null);
+                if (script is null) break;
                 if (IsClosingOrClosed || IsXtermVisualAppendSuspended() ||
                     expectedGeneration != Interlocked.Read(ref _xtermRenderGeneration)) return false;
 
-                var requestId = Interlocked.Increment(ref _nextXtermAppendRequestId);
                 var acknowledgement = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 lock (_xtermAppendAckGate)
                 {
@@ -3461,8 +3461,7 @@ public sealed partial class MainWindow : UserControl
 
                 try
                 {
-                    var queuedResult = await ExecuteXtermScriptAsync(
-                        $"window.serialMonitorQueueReplaceChunk && window.serialMonitorCommitReplaceLog && window.serialMonitorQueueReplaceChunk({encodedText}) && window.serialMonitorCommitReplaceLog(false, {requestId});");
+                    var queuedResult = await ExecuteXtermScriptAsync(script);
                     if (TryParseScriptBoolean(queuedResult) != true ||
                         !await acknowledgement.Task.WaitAsync(XtermLiveAppendAckTimeout)) return false;
                     _logRestoreProgress?.Advance(chunks.Current.Length);
@@ -3511,8 +3510,6 @@ public sealed partial class MainWindow : UserControl
                 return false;
             }
 
-            var encodedText = JsonSerializer.Serialize(chunk.Text);
-            var autoScrollLiteral = autoScroll ? "true" : "false";
             var requestId = Interlocked.Increment(ref _nextXtermAppendRequestId);
             var acknowledgement = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             lock (_xtermAppendAckGate)
@@ -3523,9 +3520,7 @@ public sealed partial class MainWindow : UserControl
             var appendStartedAt = Stopwatch.GetTimestamp();
             try
             {
-                var script = directInputSessionId.HasValue
-                    ? $"window.serialMonitorAppendDirectOutput && window.serialMonitorAppendDirectOutput({encodedText}, {directInputSessionId.Value}, {autoScrollLiteral}, {requestId});"
-                    : $"window.serialMonitorAppendLog ? window.serialMonitorAppendLog({encodedText}, {autoScrollLiteral}, {requestId}) : false;";
+                var script = XtermScript.Append(chunk.Text, autoScroll, requestId, directInputSessionId);
                 var queuedResult = await ExecuteXtermScriptAsync(script);
                 if (TryParseScriptBoolean(queuedResult) != true)
                 {
