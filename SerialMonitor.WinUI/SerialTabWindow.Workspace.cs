@@ -194,6 +194,7 @@ internal sealed partial class SerialTabWindow
             bar.Zoom.Visibility = panes.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
             ((FontIcon)bar.Zoom.Content).Glyph = _workspace.Zoomed ? "\uE73F" : "\uE740";
             Label(bar.Zoom, ZoomLabel);
+            bar.Settings.Visibility = pane.Selected is RemoteEditorTab ? Visibility.Collapsed : Visibility.Visible;
             Label(bar.Settings, SettingsLabel(pane.Selected));
             Label(bar.Layout, UiText.Get("GroupLayout", "Split or move tabs"));
         }

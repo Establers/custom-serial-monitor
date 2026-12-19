@@ -192,6 +192,13 @@ public sealed partial class SftpService : IDisposable
         }
 
         await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
+        await PublishAsync(input, directory, target, original, originalDigest, progress, token).ConfigureAwait(false);
+        return true;
+    }
+
+    private async Task PublishAsync(Stream input, string directory, string target, ISftpFile? original,
+        byte[]? originalDigest, Action<TransferProgress> progress, CancellationToken token, byte[]? verifyOutput = null)
+    {
         var length = input.Length;
         var pending = Child(directory, $".sm-{Guid.NewGuid():N}.part");
         var owned = false;
@@ -204,10 +211,19 @@ public sealed partial class SftpService : IDisposable
                 await TransferStream.CopyAsync(input, output, length, progress, token).ConfigureAwait(false);
             }
             token.ThrowIfCancellationRequested();
+            if (verifyOutput is not null)
+            {
+                var staged = await ReadRegularFileAsync(pending, token).ConfigureAwait(false);
+                await VerifyRemoteAsync(staged, verifyOutput, progress, token).ConfigureAwait(false);
+                if (original is not null && (staged.UserId != original.UserId || staged.GroupId != original.GroupId))
+                    throw new IOException("Cannot preserve the owner and group of the remote file.");
+            }
             if (original is not null)
             {
                 await VerifyRemoteAsync(original, originalDigest!, progress, token).ConfigureAwait(false);
                 _client.ChangePermissions(pending, Permissions(original));
+                if (verifyOutput is not null && ReadMode(await ReadRegularFileAsync(pending, token).ConfigureAwait(false)) != ReadMode(original))
+                    throw new IOException("Cannot preserve the remote permissions.");
             }
             progress(new(0, 0, 0, TransferStage.Saving));
             if (original is not null) await CheckMetadataAsync(original, token).ConfigureAwait(false);
@@ -217,7 +233,6 @@ public sealed partial class SftpService : IDisposable
             _client.RenameFile(pending, target, isPosix: original is not null);
             owned = false;
             progress(new(length, length, 0, TransferStage.Completed));
-            return true;
         }
         finally
         {

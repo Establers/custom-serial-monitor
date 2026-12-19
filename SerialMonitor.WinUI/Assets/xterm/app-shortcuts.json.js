@@ -15,6 +15,7 @@ globalThis.serialMonitorShortcutDefinitions = [
   { "action": "SshFind", "gestures": ["Ctrl+Shift+F"], "resourceId": "ShortcutActionSearch", "description": "find in SSH terminal" },
   { "action": "SftpCut", "gestures": ["Ctrl+X"], "resourceId": "ShortcutActionEditing", "description": "cut remote items" },
   { "action": "SftpDelete", "gestures": ["Delete"], "resourceId": "ShortcutActionEditing", "description": "delete remote items" },
+  { "action": "SftpSave", "gestures": ["Ctrl+S"], "resourceId": "ShortcutActionEditing", "description": "save remote text file" },
   { "action": "SearchFocus", "gestures": ["Ctrl+F"], "acceptMetaAsControl": true, "resourceId": "ShortcutActionSearch", "description": "search" },
   { "action": "SearchNext", "gestures": ["F3"], "resourceId": "ShortcutActionSearch", "description": "next search result" },
   { "action": "SearchPrevious", "gestures": ["Shift+F3", "F4", "Shift+F4"], "resourceId": "ShortcutActionSearch", "description": "previous search result" },

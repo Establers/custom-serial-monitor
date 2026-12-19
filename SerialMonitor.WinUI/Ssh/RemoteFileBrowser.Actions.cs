@@ -95,6 +95,8 @@ internal sealed partial class RemoteFileBrowser
             var entries = Selection();
             if (entries.All(x => x.File || x.Directory))
             {
+                if (entries.Length == 1 && entry.File)
+                    Add(items, "SftpEdit", "Edit text", () => OpenItemAsync(entry), "Enter");
                 Add(items, "SftpDownload", "Download", () => PickDownloadAsync(entries));
                 items.Add(new MenuFlyoutSeparator());
                 Add(items, "SftpCut", "Cut", () => CopyAsync(entries, true), "Ctrl+X");
@@ -163,11 +165,16 @@ internal sealed partial class RemoteFileBrowser
         var copy = AppShortcuts.Matches(AppShortcutAction.Copy, e.Key);
         var paste = AppShortcuts.Matches(AppShortcutAction.Paste, e.Key);
         var delete = AppShortcuts.Matches(AppShortcutAction.SftpDelete, e.Key);
-        if (!cut && !copy && !paste && !delete) return;
+        var open = AppShortcuts.Matches(AppShortcutAction.ListActivate, e.Key);
+        if (!cut && !copy && !paste && !delete && !open) return;
         e.Handled = true;
         if (e.KeyStatus.WasKeyDown) return;
         var entries = Selection();
-        if (paste) await FileActionAsync(PasteAsync);
+        if (open)
+        {
+            if (entries.Length == 1) await FileActionAsync(() => OpenItemAsync(entries[0]));
+        }
+        else if (paste) await FileActionAsync(PasteAsync);
         else if (entries.Length > 0)
             await FileActionAsync(() => delete ? DeleteAsync(entries) : CopyAsync(entries, cut));
     }

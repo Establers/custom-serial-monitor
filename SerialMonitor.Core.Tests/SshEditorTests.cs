@@ -1,0 +1,94 @@
+using System.Text;
+using SerialMonitor.Ssh;
+
+namespace SerialMonitor.Core.Tests;
+
+public sealed partial class SshSessionTests
+{
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task EditorCanSaveTheOriginalBytesAgainWithoutExtraFiles()
+    {
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
+        using var files = await ssh.OpenFilesAsync(Token);
+        var folder = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "editor"));
+        var path = Path.Combine(folder.FullName, "config.ini");
+        var original = Encoding.UTF8.GetBytes("\uFEFF[장치]\r\nspeed=1\r\n");
+        await File.WriteAllBytesAsync(path, original, Token);
+        var entry = Assert.Single((await files.ListAsync("/editor", Token)).Entries);
+        var opened = await files.ReadTextAsync(entry, Token);
+        Assert.Equal("[장치]\nspeed=1\n", opened.Text);
+        Assert.True(opened.Bom);
+        Assert.Equal("\r\n", opened.NewLine);
+        var saved = await files.SaveTextAsync(opened, "[장치]\nspeed=2\n", Token);
+        Assert.Equal(Encoding.UTF8.GetBytes("\uFEFF[장치]\r\nspeed=2\r\n"), await File.ReadAllBytesAsync(path, Token));
+        var restored = await files.SaveTextAsync(saved, opened.Text, Token);
+        Assert.Equal(original, await File.ReadAllBytesAsync(path, Token));
+        await files.SaveTextAsync(restored, "no trailing newline", Token);
+        Assert.Equal(Encoding.UTF8.GetBytes("\uFEFFno trailing newline"), await File.ReadAllBytesAsync(path, Token));
+        Assert.Single(folder.GetFiles());
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task EditorRejectsSameSizeSameTimeChangesAndMissingFiles()
+    {
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
+        using var files = await ssh.OpenFilesAsync(Token);
+        var folder = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "editor-conflict"));
+        var path = Path.Combine(folder.FullName, "config.json");
+        await File.WriteAllTextAsync(path, "old", Token);
+        var opened = await files.ReadTextAsync(Assert.Single((await files.ListAsync("/editor-conflict", Token)).Entries), Token);
+        var time = File.GetLastWriteTimeUtc(path);
+        await File.WriteAllTextAsync(path, "new", Token);
+        File.SetLastWriteTimeUtc(path, time);
+        await Assert.ThrowsAsync<RemoteEditConflictException>(() => files.SaveTextAsync(opened, "mine", Token));
+        Assert.Equal("new", await File.ReadAllTextAsync(path, Token));
+        Assert.Single(folder.GetFiles());
+        var newer = await files.ReloadTextAsync(opened, Token);
+        Assert.Equal("new", newer.Text);
+        File.Delete(path);
+        await Assert.ThrowsAnyAsync<IOException>(() => files.SaveTextAsync(newer, "mine", Token));
+        Assert.Empty(folder.GetFiles());
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task EditorDoesNotPublishOverALateWriterOrLeaveAPartialFile()
+    {
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
+        using var files = await ssh.OpenFilesAsync(Token);
+        var folder = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "editor-race"));
+        var path = Path.Combine(folder.FullName, "device.log");
+        await File.WriteAllTextAsync(path, "\u001b[31mERROR\u001b[0m\n", Token);
+        var opened = await files.ReadTextAsync(Assert.Single((await files.ListAsync("/editor-race", Token)).Entries), Token);
+        Assert.Equal("\u001b[31mERROR\u001b[0m\n", opened.Text);
+        await Assert.ThrowsAnyAsync<IOException>(() => files.SaveTextAsync(opened, "edited", Token));
+        Assert.Equal("late writer", await File.ReadAllTextAsync(path, Token));
+        Assert.Single(folder.GetFiles());
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task EditingRejectsBinaryInvalidUtf8MixedEndingsAndOversizeData()
+    {
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
+        using var files = await ssh.OpenFilesAsync(Token);
+        var folder = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "editor-bounds"));
+        var path = Path.Combine(folder.FullName, "input.sh");
+        async Task<RemoteTextFile> Open() =>
+            await files.ReadTextAsync(Assert.Single((await files.ListAsync("/editor-bounds", Token)).Entries), Token);
+        foreach (byte[] bytes in new byte[][] { [0, 1], [0xff, 0x81], "a\r\nb\n"u8.ToArray(), new byte[1048577] })
+        {
+            await File.WriteAllBytesAsync(path, bytes, Token);
+            await Assert.ThrowsAsync<InvalidDataException>(Open);
+        }
+        await File.WriteAllBytesAsync(path, [], Token);
+        var empty = await Open();
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            files.SaveTextAsync(empty, new string('한', 400000), Token));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => files.SaveTextAsync(empty, "cancel", stop.Token));
+        Assert.Single(folder.GetFiles());
+        Assert.Equal(0, new FileInfo(path).Length);
+        await files.SaveTextAsync(empty, "#!/bin/sh\necho 한글\n", Token);
+        Assert.Equal("#!/bin/sh\necho 한글\n"u8.ToArray(), await File.ReadAllBytesAsync(path, Token));
+    }
+}

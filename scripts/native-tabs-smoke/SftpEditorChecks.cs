@@ -1,0 +1,124 @@
+using System.Text.Json;
+using Windows.Foundation;
+using Windows.Storage.Streams;
+
+public static partial class StartupHook
+{
+    private static async Task CheckRemoteEditorAsync(object tab, object browser, object files, object serial)
+    {
+        var root = Environment.GetEnvironmentVariable("SM_TEST_SSH_ROOT")!;
+        var folder = Directory.CreateDirectory(Path.Combine(root, "files", "config"));
+        var path = Path.Combine(folder.FullName, "sensor.json");
+        var source = """
+            {
+              "device": "sensor-hub",
+              "enabled": true,
+              "location": "시험실 1",
+              "serial": {
+                "port": "/dev/ttyS1",
+                "baudRate": 115200,
+                "parity": "none"
+              },
+              "channels": [
+                { "id": 1, "name": "temperature", "unit": "°C" },
+                { "id": 2, "name": "humidity", "unit": "%" }
+              ],
+              "pollIntervalMs": 1000,
+              "timeoutMs": 500,
+              "retries": 3,
+              "logging": {
+                "level": "info",
+                "path": "/var/log/sensor.log"
+              }
+            }
+            """.ReplaceLineEndings("\n") + "\n";
+        await File.WriteAllTextAsync(path, source);
+        await InvokeAsync(browser, "Navigate", "/config", false);
+        var host = Field(tab, "_host");
+        Set(files, "SelectedIndex", 0);
+        Call(files, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"));
+        await Task.Delay(200);
+        PostSetupKey(13, 0x1c);
+        await Until(() => Field(host, "_active").GetType().Name == "RemoteEditorTab", "Enter opens a remote file in its own tab");
+        var editor = Field(host, "_active");
+        Set(editor, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
+        object Control(string name) => Named(editor, name);
+        bool Dirty() => (bool)Get(editor, "Dirty");
+        bool Busy() => (bool)Get(editor, "Busy");
+        await Until(() => (bool)Get(Control("ReloadButton"), "IsEnabled"), "Editor initialized");
+        Check(!Tree(editor).Any(node => node.GetType().Name == "Button" && (string)Get(node, "Name") == "FindButton"),
+            "Editor search needs no toolbar button");
+        var web = Get(Control("Editor"), "CoreWebView2");
+        async Task<string> Script(string js) => await (IAsyncOperation<string>)Call(web, "ExecuteScriptAsync", js)!;
+        const string doc = "CodeMirror.EditorView.findFromDOM(document.querySelector('.cm-content'))";
+        async Task Replace(string text) => await Script("((v) => v.dispatch({changes:{from:0,to:v.state.doc.length,insert:" +
+            JsonSerializer.Serialize(text) + "}}))(" + doc + ")");
+        async Task CaptureEditor(string name)
+        {
+            await Task.Delay(350);
+            await CaptureElementAsync(Control("Toolbar"), name + "-toolbar.png");
+            using var stream = new InMemoryRandomAccessStream();
+            var capture = web.GetType().GetMethod("CapturePreviewAsync")!;
+            var format = Enum.Parse(capture.GetParameters()[0].ParameterType, "Png");
+            await (IAsyncAction)capture.Invoke(web, [format, stream])!;
+            await WritePngAsync(stream, name + ".png");
+        }
+        Check(JsonSerializer.Deserialize<string>(await Script(doc + ".state.doc.toString()")) == source &&
+            !Dirty() && !(bool)Get(Control("SaveButton"), "IsEnabled"), "Loaded the exact remote text without edits");
+        Call(host, "Select", tab);
+        await InvokeAsync(browser, "OpenItemAsync", ((Array)Call(browser, "Selection")!).GetValue(0));
+        Check(Field(host, "_active") == editor, "Opening the same file selects the existing editor");
+        var edited = source.Replace("1000", "1500");
+        await Replace(edited);
+        await Until(Dirty, "Editing marks the tab dirty");
+        Check(!Tree(Control("Toolbar")).Any(node => node.GetType().Name == "CheckBox"),
+            "No backup option in the editor toolbar");
+        await CaptureEditor("sftp-editor");
+        Set(editor, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Light"));
+        await CaptureEditor("sftp-editor-light");
+        Set(editor, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
+        await Script("document.dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true}))");
+        await Task.Delay(250);
+        Check(await Script("!!document.querySelector('.find input')") == "true", "Ctrl+F opens file search");
+        await Script("document.querySelector('.find input').value='sensor'; document.querySelector('.find input').dispatchEvent(new Event('input'))");
+        await CaptureEditor("sftp-editor-find");
+        await Script("CodeMirror.closeSearchPanel(" + doc + ")");
+        await Script("document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true}))");
+        await Until(() => !Busy() && !Dirty(), "Ctrl+S saves through SFTP");
+        Check(File.ReadAllText(path) == edited && folder.GetFiles().Length == 1, "Save does not leave extra files");
+        await Script("document.querySelector('.cm-content').dispatchEvent(new KeyboardEvent('keydown'," +
+            "{key:'z',code:'KeyZ',keyCode:90,ctrlKey:true,bubbles:true,cancelable:true}))");
+        await Until(Dirty, "Ctrl+Z works after saving");
+        Check(JsonSerializer.Deserialize<string>(await Script(doc + ".state.doc.toString()")) == source &&
+            File.ReadAllText(path) == edited, "Undo changes only the open document");
+        await Script("document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true}))");
+        await Until(() => !Busy() && !Dirty(), "Save after undo");
+        Check(File.ReadAllText(path) == source && folder.GetFiles().Length == 1, "Undo and save restored the remote original");
+        await Replace("local edits");
+        await Until(Dirty, "Edit again");
+        File.WriteAllText(path, "other writer");
+        Press(Control("SaveButton"));
+        await Until(() => !Busy() && Get(Control("Notice"), "Text").ToString() is { Length: > 0 },
+            "Conflicting remote edit reported");
+        Check(Dirty() && File.ReadAllText(path) == "other writer", "Conflicting changes are never overwritten");
+        await CaptureElementAsync(Control("Notice"), "sftp-editor-conflict.png");
+        var close = InvokeAsync(host, "CloseTabAsync", editor);
+        await Until(() => (bool)Get(editor, "HasDialog"), "Closing dirty tab asks before discarding changes");
+        await Task.Delay(400);
+        Call(Dialog(serial), "Hide");
+        await close;
+        Check(Field(host, "_active") == editor && Dirty(), "Cancelled close keeps edits");
+        Press(Control("ReloadButton"));
+        await Until(() => (bool)Get(editor, "HasDialog"), "Reload also confirms replacing edits");
+        await Task.Delay(400);
+        Confirm(Dialog(serial));
+        await Until(() => !Busy() && !Dirty(), "Reload replaces the local snapshot");
+        await Task.Delay(200);
+        Check(await Script(doc + ".state.doc.toString()") == "\"other writer\"", "Reload reads the latest version");
+        await InvokeAsync(host, "CloseTabAsync", editor);
+        Call(host, "Select", tab);
+        await InvokeAsync(browser, "Navigate", "/", false);
+        folder.MoveTo(Path.Combine(root, "sample-config"));
+        await InvokeAsync(browser, "Navigate", "/", false);
+    }
+}

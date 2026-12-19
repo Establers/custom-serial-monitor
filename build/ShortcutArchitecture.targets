@@ -45,7 +45,7 @@
   <Target Name="ValidateShortcutArchitecture" BeforeTargets="CoreCompile">
     <ItemGroup>
       <_ShortcutSource Include="@(Compile);@(Page);@(ApplicationDefinition);Assets\**\*.html;Assets\**\*.js"
-                       Exclude="Assets\xterm\xterm.js;Assets\xterm\xterm-addon-*.js" />
+                       Exclude="Assets\xterm\xterm.js;Assets\xterm\xterm-addon-*.js;Assets\xterm\codemirror.js" />
       <_ShortcutInputAdapter Include="$(MSBuildProjectDirectory)\Infrastructure\SavedCommandShortcut.cs;$(MSBuildProjectDirectory)\Assets\xterm\shortcut-keys.js" />
     </ItemGroup>
     <ValidateShortcutSources Files="@(_ShortcutSource)" Adapters="@(_ShortcutInputAdapter)" />

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SFTP</title>
+  <link rel="stylesheet" href="sftp-editor.css">
+</head>
+<body>
+  <main id="editor"></main>
+  <footer><span id="cursor"></span><span id="format"></span></footer>
+  <template id="search">
+    <div class="find">
+      <input main-field type="text" maxlength="256" spellcheck="false" autocomplete="off">
+      <button class="previous" type="button">&#xE70E;</button>
+      <button class="next" type="button">&#xE70D;</button>
+      <button class="close" type="button">&#xE711;</button>
+    </div>
+  </template>
+  <script src="app-shortcuts.json.js"></script>
+  <script src="shortcut-keys.js"></script>
+  <script src="codemirror.js"></script>
+  <script src="sftp-editor.js"></script>
+</body>
+</html>

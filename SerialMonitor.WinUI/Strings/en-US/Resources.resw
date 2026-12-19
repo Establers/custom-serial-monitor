@@ -767,7 +767,7 @@
   <data name="HelpAiTitle" xml:space="preserve"><value>Check the connection with AI</value></data>
   <data name="HelpAiBody" xml:space="preserve"><value>Use 빠른 시작 (Quick start) to set up your client. Check access in 연결 상태와 외부 제어. Ask your AI, “Show the port and baud rate without sending data.”</value></data>
   <data name="HelpShortcutsTitle" xml:space="preserve"><value>Keyboard shortcuts</value></data>
-  <data name="HelpKeySearchFocus" xml:space="preserve"><value>Search logs or SSH quick commands</value></data>
+  <data name="HelpKeySearchFocus" xml:space="preserve"><value>Search logs, SSH quick commands or an open remote file</value></data>
   <data name="HelpKeySearchSubmitNext" xml:space="preserve"><value>In log search, start at the first / last match</value></data>
   <data name="HelpKeySearchNext" xml:space="preserve"><value>Jump to the next match</value></data>
   <data name="HelpKeySearchPrevious" xml:space="preserve"><value>Jump to the previous match</value></data>
@@ -2285,6 +2285,25 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpUpload" xml:space="preserve"><value>Upload</value></data>
   <data name="SftpUploadFiles" xml:space="preserve"><value>Upload files</value></data>
   <data name="SftpDownload" xml:space="preserve"><value>Download</value></data>
+  <data name="SftpEdit" xml:space="preserve"><value>Edit text</value></data>
+  <data name="SftpEditorBusy" xml:space="preserve"><value>Wait for the current SFTP operation to finish.</value></data>
+  <data name="SftpEditorLimit" xml:space="preserve"><value>Close an editor tab first. Up to 8 files can be open.</value></data>
+  <data name="SftpEditorFormat" xml:space="preserve"><value>Use UTF-8 text up to 1 MiB, with either LF or CRLF line endings.</value></data>
+  <data name="SftpEditorSave" xml:space="preserve"><value>Save remote</value></data>
+  <data name="SftpEditorReload" xml:space="preserve"><value>Reload from device</value></data>
+  <data name="SftpEditorFind" xml:space="preserve"><value>Find in file</value></data>
+  <data name="SftpEditorLine" xml:space="preserve"><value>Ln</value></data>
+  <data name="SftpEditorColumn" xml:space="preserve"><value>Col</value></data>
+  <data name="SftpEditorLoading" xml:space="preserve"><value>Loading…</value></data>
+  <data name="SftpEditorError" xml:space="preserve"><value>Editor error</value></data>
+  <data name="SftpEditorWorking" xml:space="preserve"><value>Working…</value></data>
+  <data name="SftpEditorDirty" xml:space="preserve"><value>Modified</value></data>
+  <data name="SftpEditorSaved" xml:space="preserve"><value>Saved</value></data>
+  <data name="SftpEditorConflict" xml:space="preserve"><value>The file changed or was removed on the device. Copy your edits before reloading.</value></data>
+  <data name="SftpEditorOffline" xml:space="preserve"><value>Session ended. Copy any edits and reopen the file in a new connection.</value></data>
+  <data name="SftpEditorFailed" xml:space="preserve"><value>Editor stopped. Close the tab and reopen the file.</value></data>
+  <data name="SftpDiscardTitle" xml:space="preserve"><value>Discard unsaved changes?</value></data>
+  <data name="SftpDiscard" xml:space="preserve"><value>Discard changes</value></data>
   <data name="SftpHide" xml:space="preserve"><value>Hide files</value></data>
   <data name="SftpBack" xml:space="preserve"><value>Previous location</value></data>
   <data name="SftpParent" xml:space="preserve"><value>Parent directory</value></data>
@@ -2375,6 +2394,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="HelpKeySshFind" xml:space="preserve"><value>Find text in the SSH terminal.</value></data>
   <data name="HelpKeySftpCut" xml:space="preserve"><value>Cut selected remote files or folders.</value></data>
   <data name="HelpKeySftpDelete" xml:space="preserve"><value>Delete selected remote files or folders.</value></data>
+  <data name="HelpKeySftpSave" xml:space="preserve"><value>Save the file in the remote editor.</value></data>
   <data name="SshSettings" xml:space="preserve"><value>SSH settings</value></data>
   <data name="SshSearch" xml:space="preserve"><value>Find in terminal</value></data>
   <data name="SshMatchCase" xml:space="preserve"><value>Match case</value></data>

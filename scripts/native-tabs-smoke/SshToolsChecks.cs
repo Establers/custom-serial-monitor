@@ -20,6 +20,7 @@ public static partial class StartupHook
         await CheckItemMenuAsync(browser, files);
         await CheckFilePanelAsync(browser, serial);
         await CheckTransfersAsync(browser, files, serial);
+        await CheckRemoteEditorAsync(tab, browser, files, serial);
         await Task.Delay(250);
         await Script(@"terminal.reset();terminal.write('root@board:~# journalctl -u sensor -n 5\r\n' +
             '14:26:00 INFO  sensor service started\r\n14:26:01 WARN  i2c retry\r\n' +
@@ -167,7 +168,8 @@ public static partial class StartupHook
         var entry = Call(browser, "EntryAt", Call(files, "ContainerFromIndex", 1));
         var menu = Call(browser, "CreateMenu", entry)!;
         Check(((Array)Call(browser, "Selection")!).Length == 2 && HasAction(menu, "SftpDownload") &&
-            HasAction(menu, "SftpCut") && !HasAction(menu, "SftpRename") && !HasAction(menu, "SftpPermissions"),
+            HasAction(menu, "SftpCut") && !HasAction(menu, "SftpRename") && !HasAction(menu, "SftpPermissions") &&
+            !HasAction(menu, "SftpEdit"),
             "Right-click keeps the multi-selection without single-item actions");
         var current = ActionNamed(menu, "SftpCurrent")!;
         Check(HasAction(current, "SftpNewFolder") && HasAction(current, "SftpUploadFiles") &&
@@ -193,6 +195,7 @@ public static partial class StartupHook
         await CaptureElementAsync(single, "sftp-single-menu.png");
         CheckMenuRows(single, "SFTP file");
         Check(HasAction(single, "SftpPermissions"), "File menu offers permission editing");
+        Check(HasAction(single, "SftpEdit"), "File menu opens a remote editor tab");
         PostSetupKey(27, 1);
         await Until(() => OpenMenu(files) is null, "Single file menu closed");
     }

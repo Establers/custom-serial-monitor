@@ -180,7 +180,7 @@ internal sealed partial class SerialTabWindow : Window
     }
 
     private void AttachPage(IConnectionTab view, TabViewItem item, Action unsubscribe,
-        Func<Task> renameTab, Action duplicate)
+        Func<Task>? renameTab, Action? duplicate)
     {
         view.RefreshHeader();
         var detachInput = BindGroupInput(view, item);
@@ -192,9 +192,10 @@ internal sealed partial class SerialTabWindow : Window
             menu.Items.Add(option);
         }
         AddGroupMenu(menu, view);
-        ActionItem("탭 이름 변경", async () => await renameTab());
-        ActionItem("탭 복제", duplicate);
-        ActionItem(SettingsLabel(view), async () => { Select(view); await view.ShowTabSettingsAsync(); });
+        if (renameTab is not null) ActionItem("탭 이름 변경", async () => await renameTab());
+        if (duplicate is not null) ActionItem("탭 복제", duplicate);
+        if (view is not RemoteEditorTab)
+            ActionItem(SettingsLabel(view), async () => { Select(view); await view.ShowTabSettingsAsync(); });
         ActionItem("닫은 탭 다시 열기", Reopen);
         ActionItem("탭 닫기", async () => await CloseTabAsync(view));
         item.ContextFlyout = menu;
@@ -363,6 +364,28 @@ internal sealed partial class SerialTabWindow : Window
 
     private async Task<bool> ConfirmCloseAsync(IEnumerable<IConnectionTab> targets)
     {
+        var unsaved = new List<string>();
+        foreach (var editor in targets.OfType<RemoteEditorTab>())
+        {
+            if (editor.Busy)
+            {
+                _active?.ReportError(UiText.Get("SftpEditorBusy", "Wait for the current SFTP operation to finish."));
+                return false;
+            }
+            if (await editor.HasChangesAsync()) unsaved.Add(editor.TabLabel);
+        }
+        if (unsaved.Count != 0)
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = _layout.XamlRoot, RequestedTheme = _layout.RequestedTheme,
+                Title = UiText.Get("SftpDiscardTitle", "Discard unsaved changes?"),
+                Content = string.Join("\n", unsaved),
+                PrimaryButtonText = UiText.Get("SftpDiscard", "Discard changes"),
+                CloseButtonText = UiText.Get("DialogCancel", "Cancel"), DefaultButton = ContentDialogButton.Close
+            };
+            if (_active is null || await _active.ShowDialogAsync(dialog) != ContentDialogResult.Primary) return false;
+        }
         var lines = targets.Select(t => (t.TabLabel, Jobs: t.ActiveJobs()))
             .Where(t => t.Jobs.Count > 0).Select(t => $"{t.TabLabel}  ·  {string.Join(", ", t.Jobs)}").ToList();
         if (lines.Count == 0) return true;
@@ -397,7 +420,7 @@ internal sealed partial class SerialTabWindow : Window
             item.Header = null;
             item.ContextFlyout = null;
             if (view is SshTab) RefreshSshHeaders();
-            _closed.AddLast(new ClosedTab(settings, (view as SshTab)?.Profile));
+            if (view is not RemoteEditorTab) _closed.AddLast(new ClosedTab(settings, (view as SshTab)?.Profile));
             if (_closed.Count > 10) _closed.RemoveFirst();
             if (serial is null) return;
             var failure = new[] { serial.Model.ShutdownFileFlushError, serial.Model.ShutdownDisconnectError,

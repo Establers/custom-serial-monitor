@@ -1,0 +1,38 @@
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-Regular.woff2"); }
+:root {
+  color-scheme: dark;
+  --page:#181a1e; --text:#e2e5e9; --bar:#22252b; --dim:#acb4c2; --edge:#383d46;
+  --line:#222831; --select:#264e71; --accent:#6ecaff; --string:#b6db98; --number:#ffc28c;
+  --keyword:#deb0ff; --comment:#94a4b2; --match:#76540e; --key:#8dcfff;
+}
+:root.light {
+  color-scheme: light;
+  --page:#fff; --text:#20232a; --bar:#f4f6f9; --dim:#596678; --edge:#dce1e7;
+  --line:#f0f5fa; --select:#b7dbff; --accent:#005a9e; --string:#246c35; --number:#994401;
+  --keyword:#8438a0; --comment:#5b716a; --match:#ffdf80; --key:#0057a0;
+}
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; overflow:hidden; }
+body { display:flex; flex-direction:column; color:var(--text); background:var(--page); font:12px "Segoe UI",sans-serif; }
+#editor { flex:1; min-height:0; }
+#editor .cm-editor { height:100%; outline:none; }
+#editor .cm-scroller { font:13px/1.55 "JetBrains Mono",Consolas,monospace; }
+#editor .cm-content { padding:9px 0; caret-color:var(--accent); }
+#editor .cm-line { padding:0 12px; }
+#editor .cm-gutters { color:var(--dim); background:var(--page); border-right:1px solid var(--edge); }
+#editor .cm-lineNumbers .cm-gutterElement { padding:0 10px; min-width:43px; }
+#editor .cm-activeLine, #editor .cm-activeLineGutter { background:var(--line); }
+#editor .cm-activeLineGutter { color:var(--accent); }
+#editor .cm-cursor { border-color:var(--accent); }
+#editor .cm-selectionBackground { background:var(--select); }
+#editor .cm-searchMatch { background:var(--match); }
+#editor .cm-searchMatch-selected { outline:1px solid var(--accent); }
+footer, #editor .cm-panels { color:var(--dim); background:var(--bar); border-color:var(--edge); }
+footer { display:flex; justify-content:space-between; align-items:center; padding:4px 10px; border-top:1px solid var(--edge); font-variant-numeric:tabular-nums; }
+.find { display:flex; justify-content:flex-end; gap:4px; padding:5px; }
+.find input, .find button { height:24px; color:var(--text); border-radius:4px; border:1px solid var(--edge); }
+.find input { min-width:0; width:240px; background:var(--page); padding:0 7px; font:inherit; }
+.find button { background:transparent; border-color:transparent; font:12px "Segoe Fluent Icons","Segoe MDL2 Assets"; }
+.find button:hover { background:var(--edge); }
+.find :focus-visible { outline:1px solid var(--accent); }
+@media(max-width:340px) { footer { font-size:11px; padding:4px 6px; } }

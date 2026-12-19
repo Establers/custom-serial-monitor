@@ -97,9 +97,10 @@ internal sealed partial class RemoteFileBrowser
             _ = Navigate(_path.Text);
         };
         _list.SelectionChanged += (_, _) => UpdateButtons();
-        _list.DoubleTapped += (_, e) =>
+        _list.DoubleTapped += async (_, e) =>
         {
-            if (!Busy && EntryAt(e.OriginalSource) is { Directory: true } directory) _ = Navigate(directory.Path);
+            if (Current(_folder) && EntryAt(e.OriginalSource) is { } entry)
+                await FileActionAsync(() => OpenItemAsync(entry));
         };
         _parent.ContextRequested += Context;
         _list.ContextRequested += Context;
@@ -221,7 +222,10 @@ internal sealed partial class RemoteFileBrowser
         }
     }
 
-    private Task RunAsync(Func<CancellationToken, Task> work, bool transfer = false)
+    private Task RunAsync(Func<CancellationToken, Task> work, bool transfer = false) =>
+        StartOperationAsync(work, transfer, null);
+
+    private Task StartOperationAsync(Func<CancellationToken, Task> work, bool transfer, Action<Exception>? onError)
     {
         if (_closed || Busy) return Task.CompletedTask;
         _operation = new CancellationTokenSource();
@@ -232,10 +236,10 @@ internal sealed partial class RemoteFileBrowser
         _speed.Text = "";
         // The shared footer resizes the SSH terminal. Keep directory reads inside the panel.
         Message(transfer ? UiText.Get("SftpWorking", "Accessing remote files…") : "");
-        return _work = ExecuteAsync(work, _operation.Token);
+        return _work = ExecuteAsync(work, _operation.Token, onError);
     }
 
-    private async Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken token)
+    private async Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken token, Action<Exception>? onError)
     {
         DispatcherQueueTimer? showCancel = null;
         try
@@ -266,6 +270,7 @@ internal sealed partial class RemoteFileBrowser
             token.ThrowIfCancellationRequested();
             await work(token);
         }
+        catch (Exception ex) when (onError is not null) { onError(ex); }
         catch (OperationCanceledException) { Message(UiText.Get("SftpCancelled", "Cancelled")); }
         catch (Exception ex) { Message("SFTP · " + ex.Message); }
         finally
@@ -349,6 +354,7 @@ internal sealed partial class RemoteFileBrowser
     internal async Task StopAsync()
     {
         _closed = true;
+        _host.DetachEditors(this);
         _drag?.Cancel();
         _operation?.Cancel();
         await _work;

@@ -1,0 +1,142 @@
+'use strict';
+
+const remoteEditor = (() => {
+  const cm = CodeMirror, t = cm.tags, host = window.chrome.webview;
+  const post = (type, fields = {}) => host.postMessage({ type, ...fields });
+  const lock = new cm.Compartment();
+  const paint = cm.HighlightStyle.define([
+    { tag: [t.propertyName, t.definition(t.variableName), t.attributeName, t.heading], color: 'var(--key)' },
+    { tag: [t.string, t.special(t.string)], color: 'var(--string)' },
+    { tag: t.number, color: 'var(--number)' },
+    { tag: [t.keyword, t.bool, t.null, t.atom, t.standard(t.variableName), t.function(t.variableName)], color: 'var(--keyword)' },
+    { tag: [t.meta, t.variableName], color: 'var(--key)' },
+    { tag: t.comment, color: 'var(--comment)', fontStyle: 'italic' }
+  ]);
+  let view, original, dirty = false, locked = false, labels;
+  const matches = (action, event) => serialMonitorShortcuts.matches(action, event);
+  const cursor = document.querySelector('#cursor');
+  const position = state => {
+    const offset = state.selection.main.head, line = state.doc.lineAt(offset);
+    cursor.textContent = labels.line + ' ' + line.number + '  ·  ' + labels.column + ' ' + (offset - line.from + 1);
+  };
+  function changed() {
+    const now = !view.state.doc.eq(original);
+    if (dirty !== now) post('dirty', { value: dirty = now });
+  }
+  function createPanel(editor) {
+    const dom = document.querySelector('#search').content.firstElementChild.cloneNode(true);
+    const field = dom.querySelector('input');
+    field.placeholder = labels.find;
+    field.setAttribute('aria-label', labels.find);
+    field.value = editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to).slice(0, 256);
+    const update = () => editor.dispatch({ effects: cm.setSearchQuery.of(new cm.SearchQuery({
+      search: field.value, literal: true
+    })) });
+    const go = previous => {
+      update();
+      (previous ? cm.findPrevious : cm.findNext)(editor);
+    };
+    field.addEventListener('input', update);
+    field.addEventListener('keydown', e => {
+      const back = matches('SearchSubmitPrevious', e);
+      if (back || matches('SearchSubmitNext', e)) { e.preventDefault(); go(back); }
+    });
+    for (const name of ['previous', 'next', 'close']) {
+      const button = dom.querySelector('.' + name);
+      button.title = labels[name];
+      button.setAttribute('aria-label', button.title);
+      button.onclick = () => name === 'close' ? cm.closeSearchPanel(editor) : go(name === 'previous');
+    }
+    return { dom, top: true, mount() { queueMicrotask(update); } };
+  }
+  function language(kind) {
+    if (kind === 'json') return cm.json();
+    if (kind === 'sh') return cm.StreamLanguage.define(cm.shell);
+    if (kind === 'ini') return cm.StreamLanguage.define(cm.properties);
+    if (kind === 'log') return cm.StreamLanguage.define({
+      token(stream) {
+        if (stream.match(/^(?:ERROR|FATAL|FAIL|PANIC)\b/i)) return 'keyword';
+        if (stream.match(/^(?:WARN|WARNING)\b/i)) return 'number';
+        if (stream.match(/^(?:INFO|OK|PASS)\b/i)) return 'string';
+        if (stream.match(/^\d{2}:\d{2}:\d{2}(?:\.\d+)?/)) return 'propertyName';
+        stream.match(/^\w+/) || stream.next();
+        return null;
+      }
+    });
+    return [];
+  }
+  function load(data) {
+    labels = data.labels;
+    document.documentElement.lang = data.lang;
+    document.querySelector('#format').textContent = data.format;
+    const state = cm.EditorState.create({ doc: data.text, extensions: [
+      cm.lineNumbers(), cm.highlightActiveLine(), cm.highlightActiveLineGutter(), cm.drawSelection(),
+      cm.history({ minDepth: 24 }), cm.keymap.of([...cm.historyKeymap, ...cm.defaultKeymap]),
+      cm.bracketMatching(), language(data.kind), cm.syntaxHighlighting(paint),
+      cm.search({ top: true, createPanel }), lock.of([]),
+      cm.EditorView.contentAttributes.of({ 'aria-label': data.name, spellcheck: 'false' }),
+      cm.EditorState.transactionFilter.of(tr => {
+        if (tr.docChanged && (locked || tr.newDoc.length > data.limit)) {
+          if (!locked) post('limit');
+          return [];
+        }
+        return tr;
+      }),
+      cm.EditorView.updateListener.of(update => {
+        if (update.docChanged) changed();
+        if (update.selectionSet || update.docChanged) position(update.state);
+      })
+    ] });
+    original = state.doc;
+    dirty = locked = false;
+    if (view) view.setState(state);
+    else view = new cm.EditorView({ state, parent: document.querySelector('main') });
+    position(state);
+    if (data.focus) view.focus();
+    post('loaded');
+  }
+  const find = () => cm.openSearchPanel(view);
+  document.addEventListener('keydown', e => {
+    if (!view) return;
+    const tab = ['NextTab','PreviousTab','NewSerialTab','ReopenSerialTab'].find(action => matches(action, e));
+    const save = matches('SftpSave', e);
+    if (save || tab || matches('SearchFocus', e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return;
+      if (tab) post('shortcut', { action: tab });
+      else if (save) { if (!locked && dirty) post('save'); }
+      else find();
+    } else if (matches('SearchCancel', e) && cm.closeSearchPanel(view)) {
+      e.preventDefault();
+      view.focus();
+    } else if (matches('SearchNext', e) || matches('SearchPrevious', e)) {
+      e.preventDefault();
+      (matches('SearchPrevious', e) ? cm.findPrevious : cm.findNext)(view);
+    }
+  }, true);
+  const setLock = value => {
+    locked = value;
+    view.dispatch({ effects: lock.reconfigure(cm.EditorState.readOnly.of(value)) });
+  };
+  host.addEventListener('message', ({data}) => {
+    if (data.type === 'theme') document.documentElement.classList.toggle('light', data.light);
+    else if (data.type === 'load') load(data);
+    else if (data.type === 'find') find();
+    else if (data.type === 'focus') view?.focus();
+    else if (data.type === 'finish') {
+      if (data.saved) {
+        original = view.state.doc;
+        // Do not merge typing on either side of Ctrl+S into one undo step.
+        view.dispatch({ annotations: cm.isolateHistory.of('full') });
+      }
+      setLock(false);
+      changed();
+    }
+  });
+  post('ready');
+  return {
+    snapshot() { setLock(true); return view.state.doc.toString(); },
+    dirty() { return dirty; }
+  };
+})();

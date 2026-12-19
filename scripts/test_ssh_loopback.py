@@ -92,8 +92,11 @@ async def main(project, serial_rounds, native_commands, app, explorer):
             slow_closes = 0
 
             async def close(self, file_obj):
-                name = Path(os.fsdecode(file_obj.name)).name
+                path = Path(os.fsdecode(file_obj.name))
+                name = path.name
                 super().close(file_obj)
+                if path.parent == files / 'editor-race' and name.endswith('.part'):
+                    (path.parent / 'device.log').write_bytes(b'late writer')
                 if name not in ('slow-copy.bin', 'slow-verify.bin', 'failed-verify.bin'):
                     return
                 self.slow_closes += 1
