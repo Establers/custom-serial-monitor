@@ -801,8 +801,16 @@ public static partial class StartupHook
                 }
                 foreach (var field in new[] { "Date", "Time" })
                 {
+                    var caption = Field(view, field + "Label");
                     var label = Bounds(field + "Label");
                     var choices = Bounds(field + "Choices");
+                    var text = P(caption, "Text")?.ToString() ?? "";
+                    var singleLine = MeasureText(caption, text, double.PositiveInfinity);
+                    if (text.Length == 0 || label.Height > singleLine.Height + 1 || label.Height > choices.Height + 1 ||
+                        P(caption, "IsTextTrimmed") is true)
+                        Issue(field + " label is wrapped or clipped");
+                    if (field == "Time" && text is not ("시간" or "Time"))
+                        Issue("time label should use the short caption at every width");
                     if (choices.Width < 1 || choices.Left <= label.Right || choices.Right > N(view, "ActualWidth") + 1 ||
                         Math.Abs(label.Top + label.Height / 2 - choices.Top - choices.Height / 2) > 1)
                         Issue(field + " selectors do not fit next to their label");
@@ -860,8 +868,6 @@ public static partial class StartupHook
         if (!string.IsNullOrEmpty(filter) && !filter.Contains("dialog-footer", StringComparison.OrdinalIgnoreCase)) return;
         // All non-Modbus dialog classes and every plain-dialog button topology.
         // Modbus subclasses are covered by the existing full-content fixtures.
-        var navigation = New("SerialMonitor.WinUI.Views.LogNavigationDialog");
-        var view = New("SerialMonitor.WinUI.Views.LogNavigationView");
         var now = new DateTimeOffset(2026, 3, 12, 13, 45, 56, TimeSpan.Zero);
         var snapshot = JsonSerializer.Serialize(new { count = 2500, startTime = now.AddDays(-90).ToUnixTimeMilliseconds(),
             endTime = now.ToUnixTimeMilliseconds(), endId = "2500" });
@@ -871,11 +877,18 @@ public static partial class StartupHook
             bridge, null, (Func<DateTimeOffset>)(() => now), TimeZoneInfo.Utc);
         Call(model, "SetActive", true);
         await (Task)Call(model, "PrepareForOpenAsync", CancellationToken.None)!;
-        S(view, "ViewModel", model);
-        S(navigation,"Title","로그 위치 이동"); S(navigation,"Content",view);
-        S(navigation,"PrimaryButtonText","이동"); S(navigation,"SecondaryButtonText","돌아가기"); S(navigation,"CloseButtonText","취소");
-        S(navigation,"DefaultButton","Primary");
-        await FooterDialog(navigation, "dialog-footer-log-navigation" + suffix);
+        foreach (var narrow in new[] { false, true })
+        {
+            var navigation = New("SerialMonitor.WinUI.Views.LogNavigationDialog");
+            var view = New("SerialMonitor.WinUI.Views.LogNavigationView");
+            // A split tab can reach the content minimum even in a large window.
+            if (narrow) S(view, "Width", 280d);
+            S(view, "ViewModel", model);
+            S(navigation, "Title", "로그 위치 이동"); S(navigation, "Content", view);
+            S(navigation, "PrimaryButtonText", "이동"); S(navigation, "SecondaryButtonText", "돌아가기"); S(navigation, "CloseButtonText", "취소");
+            S(navigation, "DefaultButton", "Primary");
+            await FooterDialog(navigation, "dialog-footer-log-navigation" + (narrow ? "-narrow" : "") + suffix);
+        }
         var rule = New("SerialMonitor.WinUI.Models.LogRule");
         var sequences = Array.CreateInstance(FindType("SerialMonitor.WinUI.Models.CommandSequence"),0);
         await FooterDialog(New("SerialMonitor.WinUI.Views.LogRuleDialog", rule, Array.Empty<string>(), sequences), "dialog-footer-log-rule" + suffix);
