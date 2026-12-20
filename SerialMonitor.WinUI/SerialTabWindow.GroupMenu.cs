@@ -9,9 +9,6 @@ namespace SerialMonitor.WinUI;
 
 internal sealed partial class SerialTabWindow
 {
-    private string ZoomLabel => _workspace.Zoomed ? UiText.Get("GroupRestore", "Restore groups") :
-        UiText.Get("GroupZoom", "Maximize group");
-
     private static string DropLabel(TabDrop side) => side switch
     {
         TabDrop.Left => UiText.Get("GroupLeft", "Split left"),
@@ -95,10 +92,8 @@ internal sealed partial class SerialTabWindow
         }
         if (_bars.Count > 1)
         {
-            Option(ZoomLabel, () => ToggleZoom(view));
-            if (SplitMode && view is MainWindow)
-                Option(_toolsOpen ? UiText.Get("GroupHideTools", "Hide tools") : UiText.Get("GroupTools", "Show tools"),
-                    () => { Select(view); ToggleTools(); });
+            if (_workspace.Zoomed)
+                Option(UiText.Get("GroupRestore", "Restore groups"), () => ToggleZoom(view));
             Option(UiText.Get("GroupMerge", "Join all groups"), () =>
             {
                 _workspace.Select(view);

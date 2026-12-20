@@ -2456,7 +2456,6 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="LogSearchSelected" xml:space="preserve"><value>Search selected text</value></data>
   <data name="GroupLayout" xml:space="preserve"><value>Split or move tabs</value></data>
   <data name="GroupRestore" xml:space="preserve"><value>Restore groups</value></data>
-  <data name="GroupZoom" xml:space="preserve"><value>Maximize group</value></data>
   <data name="GroupLeft" xml:space="preserve"><value>Split left</value></data>
   <data name="GroupRight" xml:space="preserve"><value>Split right</value></data>
   <data name="GroupTop" xml:space="preserve"><value>Split up</value></data>

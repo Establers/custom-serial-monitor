@@ -36,15 +36,16 @@ public static partial class StartupHook
             var strip = Get(bar, "Strip");
             var add = Box(Named(strip, "AddButton"));
             var split = Box(Get(bar, "Layout"));
+            var tools = Box(Get(bar, "Tools"));
             var settings = Box(Get(bar, "Settings"));
             var middle = row.Top + row.Height / 2;
             var corner = row.Top == 0 && Math.Abs(row.Right - Box(layout).Right) < 1;
             var inset = corner ? (int)Get(title, "RightInset") / scale : 0;
-            Check(add.Right <= split.Left && split.Right <= settings.Left &&
+            Check(add.Right <= split.Left && split.Right <= tools.Left && tools.Width > 0 && tools.Right <= settings.Left &&
                 Math.Abs(row.Right - settings.Right - 2 - inset) < 1.1,
                 "Only the top-right group leaves room for window controls");
             Check(Hit(row.Left + 14, middle) == client, "Tab strip receives pointer input");
-            foreach (var button in new[] { add, split, settings })
+            foreach (var button in new[] { add, split, tools, settings })
                 Check(Hit(button.Left + button.Width / 2, middle) == client, "Group button receives clicks");
             if (corner || split.Left - add.Right > 8)
                 Check(Hit((add.Right + split.Left) / 2, middle) == (row.Top == 0 ? caption : client),
@@ -179,10 +180,39 @@ public static partial class StartupHook
         }
         else CheckTabBackgrounds(host);
         CheckTabTitleBar(host, app);
+        object Tools(object page) => Get(((IList)Field(host, "_bars")).Cast<object>()
+            .Single(bar => Get(Get(bar, "Pane"), "Selected") == page), "Tools");
+        bool Visible(object control) => Get(control, "Visibility").ToString() == "Visible";
+        string ToolsLabel(object page) => (string)Xaml("Automation.AutomationProperties")
+            .GetMethod("GetName")!.Invoke(null, [Tools(page)])!;
+        async Task PressTools(object page, bool open)
+        {
+            var button = Tools(page);
+            await Until(() => (bool)Get(button, "IsLoaded") && (double)Get(button, "ActualWidth") > 0 &&
+                Visible(button) && (bool)Get(button, "IsEnabled"), "Serial tools button laid out and available");
+            Press(button);
+            await Until(() => Field(host, "_active") == page && Visible(Field(page, "InspectorPanel")) == open,
+                $"Tools button sets the intended panel visibility to {open}");
+            Check(Visible(Named(button, "PanelFill")) == open, "Panel icon follows the selected tab's tools");
+        }
+        var hide = ToolsLabel(window);
+        await PressTools(window, false);
+        var show = ToolsLabel(window);
+        Check(hide.Length > 0 && show.Length > 0 && hide != show, "Tools button names the next action");
+        await PressTools(window, true);
+        Check(Get(Field(window, "InspectorTabView"), "SelectedItem") == toolTab, "Reopening preserves the tool tab");
         await CheckSplitDirectionsAsync(host, pages, pointer ? app : 0);
         if (!(bool)Field(window, "_isInspectorCollapsed")) Call(window, "ToggleInspectorCollapsed");
+        Check(ToolsLabel(window) == show, "Collapsing at the divider also updates the tools button");
         Move(2, 0, "Right");
         Check(Count() == 2 && Shown(0) && Shown(2), "Independent visible terminals");
+        await PressTools(window, true);
+        await PressTools(pages[2], true);
+        Check(!Visible(Field(window, "InspectorPanel")) && ToolsLabel(window) == show && ToolsLabel(pages[2]) == hide,
+            "An inactive group's button transfers the open panel and updates both buttons");
+        await PressTools(pages[2], false);
+        Check(!(bool)Field(host, "_toolsOpen") && (bool)Field(window, "_isInspectorCollapsed"),
+            "Shared tools leave single-tab collapse preferences intact");
         Move(3, 2, "Center");
         Move(4, 2, "Bottom");
         Call(host, "Select", pages[2]);
@@ -303,6 +333,11 @@ public static partial class StartupHook
         Check(Shown(3) && !Shown(0) && !Shown(1) && !Shown(4), "Zoom without closing");
         await Task.Delay(300);
         CheckTabTitleBar(host, app);
+        var wasOpen = Visible(Field(pages[3], "InspectorPanel"));
+        await PressTools(pages[3], !wasOpen);
+        await PressTools(pages[3], wasOpen);
+        Check((bool)Get(workspace, "Zoomed") && (bool)Field(host, "_toolsOpen"),
+            "Toggling the zoomed tab's tools preserves the split layout and shared tools");
         if (pointer)
         {
             var page = pages[3];
@@ -345,6 +380,7 @@ public static partial class StartupHook
         var ssh = Field(host, "_active");
         var side = host.GetType().Assembly.GetType("SerialMonitor.WinUI.Infrastructure.TabDrop")!;
         Call(host, "MoveTab", ssh, pages[2], Enum.Parse(side, "Right"), -1);
+        Check(!Visible(Tools(ssh)), "SSH has no serial tools button");
         Check(Count() == 3 && Field(host, "_active") == ssh && Field(ssh, "_connection") is null,
             "Disconnected SSH group active on exit");
         await InvokeAsync(host, "ShutdownWindowAsync");

@@ -2459,7 +2459,6 @@
   <data name="LogSearchSelected" xml:space="preserve"><value>선택한 텍스트 검색</value></data>
   <data name="GroupLayout" xml:space="preserve"><value>탭 분할 및 이동</value></data>
   <data name="GroupRestore" xml:space="preserve"><value>분할로 돌아가기</value></data>
-  <data name="GroupZoom" xml:space="preserve"><value>그룹 확대</value></data>
   <data name="GroupLeft" xml:space="preserve"><value>왼쪽으로 분할</value></data>
   <data name="GroupRight" xml:space="preserve"><value>오른쪽으로 분할</value></data>
   <data name="GroupTop" xml:space="preserve"><value>위로 분할</value></data>

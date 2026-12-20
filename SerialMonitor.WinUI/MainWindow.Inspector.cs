@@ -290,9 +290,11 @@ public sealed partial class MainWindow
         if (!args.KeyStatus.WasKeyDown && !_isInspectorResizeDragging) ToggleInspectorCollapsed();
     }
 
-    private void ToggleInspectorCollapsed()
+    internal bool IsInspectorVisible => InspectorPanel.Visibility == Visibility.Visible;
+
+    internal void ToggleInspectorCollapsed()
     {
-        if (IsClosingOrClosed) return;
+        if (IsClosingOrClosed || _splitMode) return;
         _liveInspectorResizeHeight = double.NaN;
         if (!_isInspectorCollapsed && InspectorExtent > InspectorCollapseThreshold)
         {

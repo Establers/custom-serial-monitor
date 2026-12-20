@@ -58,7 +58,12 @@ public sealed partial class MainWindow
 
         // Only move existing grid children. In particular, do not recreate the
         // WebView, tabs, view-models or the Protocol view's refresh subscription.
-        InspectorPanel.Visibility = _isInspectorCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        var visibility = _isInspectorCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        if (InspectorPanel.Visibility != visibility)
+        {
+            InspectorPanel.Visibility = visibility;
+            _host.UpdateToolsButtons();
+        }
         InspectorTabView.Visibility = InspectorPanel.Visibility;
         UpdateEventStatisticsVisibility();
         InspectorPanel.MinHeight = 0;

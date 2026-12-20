@@ -614,6 +614,18 @@
                 Value="Center" />
     </Style>
 
+    <DataTemplate x:Key="GroupToolsButtonTemplate">
+        <Button x:Name="GroupToolsButton" Style="{StaticResource CompactActionButtonStyle}" Margin="1,0,2,0">
+            <Grid Width="{StaticResource WorkbenchIconSize}" Height="{StaticResource WorkbenchIconSize}"
+                  CornerRadius="2" BorderThickness="1" BorderBrush="{Binding Foreground, ElementName=GroupToolsButton}">
+                <Grid Height="3" VerticalAlignment="Bottom" BorderThickness="0,1,0,0"
+                      BorderBrush="{Binding Foreground, ElementName=GroupToolsButton}">
+                    <Rectangle x:Name="PanelFill" Fill="{Binding Foreground, ElementName=GroupToolsButton}" />
+                </Grid>
+            </Grid>
+        </Button>
+    </DataTemplate>
+
     <Style x:Key="FooterNavigationStyle" TargetType="Button" BasedOn="{StaticResource CompactActionButtonStyle}">
         <Setter Property="Width" Value="20" />
         <Setter Property="Height" Value="20" />

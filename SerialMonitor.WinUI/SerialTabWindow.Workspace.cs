@@ -18,7 +18,7 @@ internal sealed partial class SerialTabWindow
     private double _toolsHeight = 208;
     private bool SplitMode => _bars.Count > 1 && !_workspace.Zoomed;
 
-    private sealed record GroupBar(Grid Row, TabView Strip, StackPanel Actions, Button Settings, Button Layout, Button Zoom)
+    private sealed record GroupBar(Grid Row, TabView Strip, StackPanel Actions, Button Settings, Button Layout, Button Tools)
     {
         internal Workspace.Pane? Pane { get; set; }
     }
@@ -78,9 +78,10 @@ internal sealed partial class SerialTabWindow
             return button;
         }
         var layout = AddButton("GroupLayoutButton", "\uE89F");
-        var zoom = AddButton("GroupZoomButton", "\uE740");
+        var tools = (Button)((DataTemplate)Application.Current.Resources["GroupToolsButtonTemplate"]).LoadContent();
+        actions.Children.Add(tools);
         var settings = AddButton("TabItemsButton", "\uE713", _bars.Count == 0 ? _tabSettings : null);
-        var bar = new GroupBar(row, strip, actions, settings, layout, zoom);
+        var bar = new GroupBar(row, strip, actions, settings, layout, tools);
         if (ExtendsContentIntoTitleBar)
         {
             var space = new Border();
@@ -119,9 +120,9 @@ internal sealed partial class SerialTabWindow
             PopulateLayoutMenu(flyout.Items, p.Selected);
             flyout.ShowAt(layout);
         };
-        zoom.Click += (_, _) =>
+        tools.Click += (_, _) =>
         {
-            if (bar.Pane is { } p) ToggleZoom(p.Selected);
+            if (bar.Pane?.Selected is MainWindow serial) ToggleTools(serial);
         };
         row.KeyDown += (_, e) =>
         {
@@ -144,7 +145,19 @@ internal sealed partial class SerialTabWindow
     private void EnableStrips(bool enabled)
     {
         foreach (var bar in _bars)
-            bar.Strip.IsEnabled = bar.Zoom.IsEnabled = bar.Layout.IsEnabled = bar.Settings.IsEnabled = enabled;
+            bar.Strip.IsEnabled = bar.Tools.IsEnabled = bar.Layout.IsEnabled = bar.Settings.IsEnabled = enabled;
+    }
+
+    internal void UpdateToolsButtons()
+    {
+        foreach (var bar in _bars)
+        {
+            if (bar.Pane?.Selected is not MainWindow serial) continue;
+            var button = bar.Tools;
+            var open = serial.IsInspectorVisible;
+            ((UIElement)button.FindName("PanelFill")).Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            Label(button, open ? UiText.Get("GroupHideTools", "Hide tools") : UiText.Get("GroupTools", "Show tools"));
+        }
     }
 
     // A TabViewItem must leave its previous strip before joining another. The pages
@@ -192,9 +205,7 @@ internal sealed partial class SerialTabWindow
             bar.Strip.SelectedItem = _items[pane.Selected];
             var visible = !_workspace.Zoomed || pane.Selected == _active;
             bar.Row.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-            bar.Zoom.Visibility = panes.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
-            ((FontIcon)bar.Zoom.Content).Glyph = _workspace.Zoomed ? "\uE73F" : "\uE740";
-            Label(bar.Zoom, ZoomLabel);
+            bar.Tools.Visibility = pane.Selected is MainWindow ? Visibility.Visible : Visibility.Collapsed;
             bar.Settings.Visibility = pane.Selected is RemoteEditorTab ? Visibility.Collapsed : Visibility.Visible;
             Label(bar.Settings, SettingsLabel(pane.Selected));
             Label(bar.Layout, UiText.Get("GroupLayout", "Split or move tabs"));
@@ -222,6 +233,7 @@ internal sealed partial class SerialTabWindow
                 if (view is MainWindow window)
                     window.SetSplitPresentation(split ? _tools : null, _toolsOpen);
             }
+            UpdateToolsButtons();
             if (serial is not null) ApplyTheme(serial, serial.Content is FrameworkElement root ? root.RequestedTheme : ElementTheme.Default);
             next.RefreshHeader();
             SizeTools();
@@ -233,8 +245,20 @@ internal sealed partial class SerialTabWindow
 
     private void ToggleTools()
     {
-        if (Blocked || !SplitMode) return;
-        _toolsOpen = !_toolsOpen;
+        if (SplitMode && _active is MainWindow serial) ToggleTools(serial);
+    }
+
+    private void ToggleTools(MainWindow serial)
+    {
+        if (Blocked) return;
+        if (!SplitMode)
+        {
+            serial.ToggleInspectorCollapsed();
+            return;
+        }
+        // An inactive pane's button opens its own tools, even if a different pane's tools are visible.
+        _toolsOpen = !serial.IsInspectorVisible;
+        _workspace.Select(serial);
         RefreshWorkspace();
     }
 
