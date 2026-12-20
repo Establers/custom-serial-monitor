@@ -156,6 +156,11 @@ public static partial class StartupHook
         Check(hide.Length > 0 && show.Length > 0 && hide != show, "Tools button names the next action");
         await PressTools(window, true);
         Check(Get(Field(window, "InspectorTabView"), "SelectedItem") == toolTab, "Reopening preserves the tool tab");
+        if (!pointer)
+        {
+            await CheckToolPanelSpaceAsync(host, window, show, hide);
+            await CheckTerminalFramesAsync(host, window, Tools(window), app, "single");
+        }
         await CheckSplitDirectionsAsync(host, pages, pointer ? app : 0);
         if (!pointer) await CheckNarrowHeadersAsync(host, app, pages);
         if (!(bool)Field(window, "_isInspectorCollapsed")) Call(window, "ToggleInspectorCollapsed");
@@ -163,6 +168,7 @@ public static partial class StartupHook
         Move(2, 0, "Right");
         Check(Count() == 2 && Shown(0) && Shown(2), "Independent visible terminals");
         await PressTools(window, true);
+        if (!pointer) await CheckTerminalFramesAsync(host, window, Tools(window), app, "split");
         await PressTools(pages[2], true);
         Check(!Visible(Field(window, "InspectorPanel")) && ToolsLabel(window) == show && ToolsLabel(pages[2]) == hide,
             "An inactive group's button transfers the open panel and updates both buttons");
@@ -285,22 +291,27 @@ public static partial class StartupHook
         Check((bool)Get(selectedTab, "IsSelected") && !(bool)Get(selectedTab, "UseSystemFocusVisuals"),
             "Cycling keeps the selected tab without a second system focus outline");
         await Task.Delay(300);
-        if (pointer) await DragGroupAsync(app, selectedTab, selectedTab, .25, .5, clicks: 2);
-        Check(Shown(3) && Shown(0) && Shown(1) && Shown(4) && ((IList)Field(host, "_dividers")).Count == 3,
-            "Selecting a tab again keeps all four groups and their dividers visible");
+        var targetTab = items[pages[2]]!;
+        Check(!(bool)Get(targetTab, "IsSelected") && !Shown(2), "The target tab starts unselected");
+        if (pointer) await DragGroupAsync(app, targetTab, targetTab, .25, .5, clicks: 2);
+        else Call(host, "Select", pages[2]);
+        await Until(() => Field(host, "_active") == pages[2] && (bool)Get(targetTab, "IsSelected") &&
+            !(bool)Get(selectedTab, "IsSelected") && Shown(2) && !Shown(3), "The target tab became active");
+        Check(Shown(0) && Shown(1) && Shown(4) && ((IList)Field(host, "_dividers")).Count == 3,
+            "Changing the selected tab keeps all four groups and their dividers visible");
         CheckTabTitleBar(host, app);
-        Check((bool)Field(host, "_toolsOpen") && Visible(Field(pages[3], "InspectorPanel")),
-            "Reselecting a tab preserves its shared tools");
+        Check((bool)Field(host, "_toolsOpen") && Visible(Field(pages[2], "InspectorPanel")) &&
+            !Visible(Field(pages[3], "InspectorPanel")), "Shared tools follow the new selection");
         if (pointer)
         {
-            var page = pages[3];
+            var page = pages[2];
             Call(page, "FocusSearchBox", "group check");
             await Until(() => Get(Field(page, "SearchTextBox"), "FocusState").ToString() != "Unfocused",
                 "Search focused in the selected group");
             PostSetupKey(0x1b, 1);
             await Until(() => Get(Field(page, "SearchBar"), "Visibility").ToString() == "Collapsed",
                 "Escape dismisses search in a split group");
-            Check(Shown(3) && Shown(0) && Shown(1) && Shown(4), "Search dismissal keeps the split");
+            Check(Shown(2) && Shown(0) && Shown(1) && Shown(4), "Search dismissal keeps the split");
         }
         CheckTabBackgrounds(host);
         if (pointer) await DragGroupAsync(app, items[pages[1]]!, pages[0], .5, .56);

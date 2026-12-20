@@ -14,10 +14,15 @@ public static partial class StartupHook
         var pixels = new byte[buffer.Length];
         using (var reader = DataReader.FromBuffer(buffer)) reader.ReadBytes(pixels);
         Check(pixels.Length > 0 && pixels.Max() > pixels.Min(), fileName + " rendered");
+        await WritePixelsAsync(fileName, pixels, (int)Get(bitmap, "PixelWidth"), (int)Get(bitmap, "PixelHeight"),
+            BitmapAlphaMode.Premultiplied);
+    }
+
+    private static async Task WritePixelsAsync(string fileName, byte[] pixels, int width, int height, BitmapAlphaMode alpha)
+    {
         using var stream = new InMemoryRandomAccessStream();
         var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
-        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
-            (uint)(int)Get(bitmap, "PixelWidth"), (uint)(int)Get(bitmap, "PixelHeight"), 96, 96, pixels);
+        encoder.SetPixelData(BitmapPixelFormat.Bgra8, alpha, (uint)width, (uint)height, 96, 96, pixels);
         await encoder.FlushAsync();
         await WritePngAsync(stream, fileName);
     }

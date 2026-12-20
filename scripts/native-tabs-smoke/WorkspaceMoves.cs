@@ -70,6 +70,9 @@ public static partial class StartupHook
                 await Until(() => (int)Get(vm, "LastTxByteCount") >= 8 && (string)Get(commands, "CurrentCommandText") == "",
                     "MOCK send completed in the new pane");
                 Set(commands, "CurrentCommandText", draft);
+                // Keyboard focus on the recording button leaves its tooltip over the
+                // tab that starts the next drag. Keep both pointer ownership checks.
+                if (app != 0) FocusGroupControl(Field(moving, "CommandTextBox"));
             }
             if (app != 0)
                 await DragGroupAsync(app, items[moving]!, original, .5, .5);

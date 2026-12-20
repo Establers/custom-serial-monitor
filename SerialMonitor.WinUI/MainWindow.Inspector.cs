@@ -61,7 +61,7 @@ public sealed partial class MainWindow
 
     private void InspectorResizeHandle_PointerPressed(object sender, PointerRoutedEventArgs args)
     {
-        if (IsClosingOrClosed) return;
+        if (IsClosingOrClosed || !CanShowInspector) return;
         var point = args.GetCurrentPoint(MainContentGrid);
         if (_activeDockPointerId is not null || _isInspectorResizeDragging ||
             !point.Properties.IsLeftButtonPressed ||
@@ -290,7 +290,7 @@ public sealed partial class MainWindow
 
     internal void ToggleInspectorCollapsed()
     {
-        if (IsClosingOrClosed || _splitMode) return;
+        if (IsClosingOrClosed || _splitMode || !CanShowInspector) return;
         _liveInspectorResizeHeight = double.NaN;
         if (!_isInspectorCollapsed && InspectorExtent > InspectorCollapseThreshold)
         {

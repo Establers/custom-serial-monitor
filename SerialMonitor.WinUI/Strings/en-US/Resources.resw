@@ -2465,6 +2465,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="GroupMove" xml:space="preserve"><value>Move to group {0} · {1}</value></data>
   <data name="GroupHideTools" xml:space="preserve"><value>Hide tools</value></data>
   <data name="GroupTools" xml:space="preserve"><value>Show tools</value></data>
+  <data name="GroupToolsNoRoom" xml:space="preserve"><value>Enlarge the window to show tools</value></data>
   <data name="GroupMerge" xml:space="preserve"><value>Join all groups</value></data>
   <data name="GroupUndo" xml:space="preserve"><value>Undo layout change</value></data>
   <data name="GroupToolGrip" xml:space="preserve"><value>Drag to resize tools or double-click to toggle</value></data>

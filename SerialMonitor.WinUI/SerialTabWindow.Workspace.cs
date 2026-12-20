@@ -181,8 +181,11 @@ internal sealed partial class SerialTabWindow
     private void EnableStrips(bool enabled)
     {
         foreach (var bar in Headers)
+        {
             bar.Picker.IsEnabled = bar.Close.IsEnabled = bar.Add.IsEnabled =
-                bar.Strip.IsEnabled = bar.Tools.IsEnabled = bar.Layout.IsEnabled = bar.Settings.IsEnabled = enabled;
+                bar.Strip.IsEnabled = bar.Layout.IsEnabled = bar.Settings.IsEnabled = enabled;
+            UpdateToolsButton(bar);
+        }
     }
 
     internal void UpdateToolsButtons()
@@ -193,9 +196,11 @@ internal sealed partial class SerialTabWindow
     private static void UpdateToolsButton(GroupBar bar)
     {
         if (bar.Pane?.Selected is not MainWindow serial) return;
+        bar.Tools.IsEnabled = bar.Strip.IsEnabled && serial.CanShowInspector;
         var open = serial.IsInspectorVisible;
         ((UIElement)bar.Tools.FindName("PanelFill")).Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        Label(bar.Tools, open ? UiText.Get("GroupHideTools", "Hide tools") : UiText.Get("GroupTools", "Show tools"));
+        Label(bar.Tools, !serial.CanShowInspector ? UiText.Get("GroupToolsNoRoom", "Enlarge the window to show tools") :
+            open ? UiText.Get("GroupHideTools", "Hide tools") : UiText.Get("GroupTools", "Show tools"));
     }
 
     private static void SetHeaderActions(GroupBar bar, IConnectionTab view)

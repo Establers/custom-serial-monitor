@@ -2468,6 +2468,7 @@
   <data name="GroupMove" xml:space="preserve"><value>그룹 {0}으로 이동 · {1}</value></data>
   <data name="GroupHideTools" xml:space="preserve"><value>도구 패널 접기</value></data>
   <data name="GroupTools" xml:space="preserve"><value>도구 패널 열기</value></data>
+  <data name="GroupToolsNoRoom" xml:space="preserve"><value>도구 패널을 열려면 창을 키우세요</value></data>
   <data name="GroupMerge" xml:space="preserve"><value>모두 합치기</value></data>
   <data name="GroupUndo" xml:space="preserve"><value>배치 실행 취소</value></data>
   <data name="GroupToolGrip" xml:space="preserve"><value>끌어서 도구 패널 크기 조절 · 두 번 클릭해 접기 또는 펼치기</value></data>

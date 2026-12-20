@@ -9,6 +9,8 @@ namespace SerialMonitor.WinUI;
 public sealed partial class MainWindow
 {
     private InspectorDockPosition _inspectorDockPosition = InspectorDockPosition.Bottom;
+    private bool _hasInspectorSpace;
+    internal bool CanShowInspector => _splitMode || _hasInspectorSpace;
     private double _lastExpandedInspectorWidth = double.NaN;
     private uint? _activeDockPointerId;
     private bool _dockDragMoved;
@@ -50,17 +52,23 @@ public sealed partial class MainWindow
         if (_splitMode) return;
         var bottom = _inspectorDockPosition == InspectorDockPosition.Bottom;
         var left = _inspectorDockPosition == InspectorDockPosition.Left;
-        var extent = _isInspectorCollapsed ? 0 :
+        // A window resize may hide the panel temporarily. Keep the user's saved
+        // collapse state and size so the next larger layout can restore them.
+        var expanded = ExpandedInspectorExtent(_inspectorDockPosition);
+        var hasSpace = expanded > InspectorCollapseThreshold &&
+            MainContentGrid.ActualWidth > 0 && MainContentGrid.ActualHeight > 0;
+        var extent = _isInspectorCollapsed || !hasSpace ? 0 :
             _isInspectorResizeDragging && double.IsFinite(_liveInspectorResizeHeight)
                 ? Math.Clamp(_liveInspectorResizeHeight, 0, MaximumInspectorExtent(_inspectorDockPosition))
-                : ExpandedInspectorExtent(_inspectorDockPosition);
+                : expanded;
         var mainColumn = left ? 2 : 0;
 
         // Only move existing grid children. In particular, do not recreate the
         // WebView, tabs, view-models or the Protocol view's refresh subscription.
-        var visibility = _isInspectorCollapsed ? Visibility.Collapsed : Visibility.Visible;
-        if (InspectorPanel.Visibility != visibility)
+        var visibility = extent > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_hasInspectorSpace != hasSpace || InspectorPanel.Visibility != visibility)
         {
+            _hasInspectorSpace = hasSpace;
             InspectorPanel.Visibility = visibility;
             _host.UpdateToolsButtons();
         }
@@ -97,10 +105,10 @@ public sealed partial class MainWindow
         InspectorResizeTrackBorder.Height = bottom ? InspectorDockLayout.SplitterSize : double.NaN;
         InspectorResizeTrackBorder.HorizontalAlignment = bottom ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
         InspectorResizeTrackBorder.VerticalAlignment = bottom ? VerticalAlignment.Center : VerticalAlignment.Stretch;
-        var grip = _isInspectorCollapsed ? 68 : 36;
+        var grip = IsInspectorVisible ? 36 : 68;
         InspectorResizeTrackGrip.Width = bottom ? grip : 2;
         InspectorResizeTrackGrip.Height = bottom ? 2 : grip;
-        InspectorResizeTrackGrip.Opacity = _isInspectorCollapsed ? 0.85 : 0.5;
+        InspectorResizeTrackGrip.Opacity = IsInspectorVisible ? 0.5 : 0.85;
     }
 
     private void DockInspector(InspectorDockPosition position)

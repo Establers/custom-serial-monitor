@@ -96,9 +96,9 @@ internal sealed partial class SerialTabWindow
         if (Blocked || bar.Pane is not { } pane) return;
         menu.Items.Clear();
         var view = pane.Selected;
-        void Add(string name, string label, Action action)
+        void Add(string name, string label, Action action, bool enabled = true)
         {
-            var entry = new MenuFlyoutItem { Name = name, Text = label };
+            var entry = new MenuFlyoutItem { Name = name, Text = label, IsEnabled = enabled };
             entry.Click += (_, _) =>
             {
                 if (!Blocked && _items.ContainsKey(view)) action();
@@ -115,7 +115,7 @@ internal sealed partial class SerialTabWindow
             PopulateLayoutMenu(layout.Items, view);
             menu.Items.Add(layout);
             if (view is MainWindow serial)
-                Add("TabTools", AutomationProperties.GetName(bar.Tools), () => ToggleTools(serial));
+                Add("TabTools", AutomationProperties.GetName(bar.Tools), () => ToggleTools(serial), bar.Tools.IsEnabled);
             if (view is not RemoteEditorTab)
                 Add("TabSettings", SettingsLabel(view), async () => { Select(view); await view.ShowTabSettingsAsync(); });
             menu.Items.Add(new MenuFlyoutSeparator());
