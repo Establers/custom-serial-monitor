@@ -5,7 +5,7 @@
     <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
         <FontIcon x:Name="Icon" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                   AutomationProperties.AccessibilityView="Raw" />
-        <TextBlock x:Name="Heading" Grid.Column="1" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
+        <TextBlock x:Name="Heading" Grid.Column="1" FontWeight="Normal" FontSize="15" VerticalAlignment="Center" />
         <TextBlock x:Name="Address" Grid.Column="2" TextAlignment="Right" TextTrimming="CharacterEllipsis"
                    FontSize="12" FontWeight="Normal" VerticalAlignment="Center" Margin="6,0,0,0"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

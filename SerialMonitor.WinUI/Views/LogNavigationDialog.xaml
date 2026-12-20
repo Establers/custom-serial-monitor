@@ -63,7 +63,7 @@
                 <Setter Property="Foreground" Value="{ThemeResource NavigationPrimaryForeground}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource NavigationButtonBorderBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="FontWeight" Value="Normal" />
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
                 <Setter Property="VerticalContentAlignment" Value="Center" />
                 <Setter Property="UseSystemFocusVisuals" Value="True" />

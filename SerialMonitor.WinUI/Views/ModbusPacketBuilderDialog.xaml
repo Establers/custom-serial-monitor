@@ -34,7 +34,7 @@
     </ContentDialog.Resources>
     <ContentDialog.TitleTemplate>
         <DataTemplate>
-            <TextBlock Text="{Binding}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding}" FontSize="14" FontWeight="Normal" TextWrapping="Wrap" />
         </DataTemplate>
     </ContentDialog.TitleTemplate>
 

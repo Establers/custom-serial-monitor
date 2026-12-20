@@ -445,7 +445,7 @@
                     <TextBlock x:Name="CheckGlyph"
                                Text="✓"
                                FontSize="10"
-                               FontWeight="SemiBold"
+                               FontWeight="Normal"
                                Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
                                Opacity="0"
                                HorizontalAlignment="Center"
@@ -992,8 +992,11 @@
                 Value="{StaticResource CompactCheckBoxTemplate}" />
     </Style>
 
+    <Style x:Key="SectionHeadingTextStyle" TargetType="TextBlock">
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
     <DataTemplate x:Key="CompactExpanderHeaderTemplate">
-        <TextBlock Text="{Binding}" FontSize="12" TextWrapping="Wrap" />
+        <TextBlock Style="{StaticResource SectionHeadingTextStyle}" Text="{Binding}" FontSize="12" TextWrapping="Wrap" />
     </DataTemplate>
     <Style x:Key="CompactExpanderStyle" TargetType="Expander">
         <Setter Property="infra:ExpanderHeaderLayout.Padding" Value="8,0,0,0" />
@@ -1007,7 +1010,7 @@
         <Setter Property="HeaderTemplate" Value="{StaticResource CompactExpanderHeaderTemplate}" />
     </Style>
     <DataTemplate x:Key="ModbusExpanderHeaderTemplate">
-        <TextBlock Text="{Binding}" FontSize="11" TextWrapping="Wrap" />
+        <TextBlock Style="{StaticResource SectionHeadingTextStyle}" Text="{Binding}" FontSize="11" TextWrapping="Wrap" />
     </DataTemplate>
     <Style x:Key="ModbusExpanderStyle" TargetType="Expander" BasedOn="{StaticResource CompactExpanderStyle}">
         <Setter Property="infra:ExpanderHeaderLayout.Padding" Value="5,0,5,0" />
@@ -1031,7 +1034,7 @@
         <Setter Property="VerticalAlignment" Value="Top" />
     </Style>
     <DataTemplate x:Key="ModbusDialogTitleTemplate">
-        <TextBlock Text="{Binding}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding}" FontSize="14" FontWeight="Normal" TextWrapping="Wrap" />
     </DataTemplate>
     <!-- Put the overlay scrollbar in the dialog's 12-DIP gutter. The form and
          footer keep the same right edge even when the preview expands. -->
@@ -1274,7 +1277,7 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                 </Grid.RowDefinitions>
-                                <ContentControl x:Name="Title" Margin="{ThemeResource ContentDialogTitleMargin}" Content="{TemplateBinding Title}" ContentTemplate="{TemplateBinding TitleTemplate}" FontSize="20" FontFamily="{StaticResource ContentControlThemeFontFamily}" FontWeight="SemiBold" Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Left" VerticalAlignment="Top" IsTabStop="False">
+                                <ContentControl x:Name="Title" Margin="{ThemeResource ContentDialogTitleMargin}" Content="{TemplateBinding Title}" ContentTemplate="{TemplateBinding TitleTemplate}" FontSize="20" FontFamily="{StaticResource ContentControlThemeFontFamily}" FontWeight="Normal" Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Left" VerticalAlignment="Top" IsTabStop="False">
                                     <ContentControl.Template>
                                         <ControlTemplate TargetType="ContentControl">
                                             <ContentPresenter Content="{TemplateBinding Content}"

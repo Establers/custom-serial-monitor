@@ -7,7 +7,7 @@
     <Border Style="{StaticResource CompactToolbarBorderStyle}">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Padding="9,8">
             <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="2">
-                <TextBlock x:Name="Heading" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock x:Name="Heading" FontSize="15" FontWeight="Normal" VerticalAlignment="Center" />
                 <Button x:Name="AddCommand" Grid.Column="1" Click="AddClick" Style="{StaticResource CompactActionButtonStyle}">
                     <FontIcon Glyph="&#xE710;" FontSize="12" />
                 </Button>
@@ -42,7 +42,7 @@
                             <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1"
                                     Padding="3,7,6,9">
                                 <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" RowSpacing="2">
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
+                                    <TextBlock Text="{Binding Name}" FontWeight="Normal" FontSize="13" VerticalAlignment="Center"
                                                TextTrimming="CharacterEllipsis" infra:AppToolTipService.ToolTip="{Binding Name}" />
                                     <Button x:Name="EditCommand" Grid.Column="1" Click="EditClick" DataContextChanged="CommandActionChanged"
                                             Style="{StaticResource CompactActionButtonStyle}">

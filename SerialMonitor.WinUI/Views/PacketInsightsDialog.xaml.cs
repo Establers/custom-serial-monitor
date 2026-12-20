@@ -53,10 +53,7 @@ public sealed partial class PacketInsightsDialog : ContentDialog
         {
             var cell = new Run { Text = (i < frame.Length ? frame.Bytes.Span[i].ToString("X2") : "--") + " " };
             if (Array.BinarySearch(_data.Differences, i) >= 0)
-            {
                 cell.Foreground = Comparison.Foreground;
-                cell.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
-            }
             Hex.Inlines.Add(cell);
         }
         Hex.Inlines.Add(new LineBreak());

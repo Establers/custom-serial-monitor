@@ -8,7 +8,7 @@
     </ContentDialog.Resources>
     <ScrollViewer Style="{StaticResource ModbusProductDialogScrollStyle}">
         <StackPanel Style="{StaticResource ModbusProductDialogBodyStyle}">
-            <TextBlock x:Name="Channel" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock x:Name="Channel" FontWeight="Normal" TextWrapping="Wrap" />
             <StackPanel x:Name="Trend" Spacing="8">
                 <TextBlock x:Name="Delta" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
                 <Border Background="{ThemeResource InspectorBodyBrush}" CornerRadius="4" Padding="8">

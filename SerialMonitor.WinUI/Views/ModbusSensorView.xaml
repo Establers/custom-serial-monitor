@@ -30,7 +30,7 @@
      <Flyout x:Name="ResponseTestFlyout" Opening="ResponseTest_Opening" Placement="BottomEdgeAlignedLeft"
              FlyoutPresenterStyle="{StaticResource CompactFlyoutPresenterStyle}">
       <StackPanel x:Name="ResponseTestPanel" Width="296" Spacing="8">
-       <TextBlock Text="{Binding TestTarget}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+       <TextBlock Text="{Binding TestTarget}" FontSize="12" FontWeight="Normal" TextWrapping="Wrap" />
        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
         <TextBlock Text="시험 종류" Style="{StaticResource CompactFormLabelStyle}" />
         <ComboBox Grid.Column="1" x:Name="ResponseTestSelector" ItemsSource="{Binding TestModes}" IsEnabled="{Binding CanEditTest}"

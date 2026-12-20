@@ -9,7 +9,7 @@
     <ScrollViewer Style="{StaticResource ModbusProductDialogScrollStyle}">
         <StackPanel Style="{StaticResource ModbusProductDialogBodyStyle}">
             <StackPanel Spacing="4">
-                <TextBlock x:Name="Heading" TextWrapping="Wrap" FontWeight="SemiBold" />
+                <TextBlock x:Name="Heading" TextWrapping="Wrap" FontWeight="Normal" />
                 <TextBlock x:Name="SourceText" MaxLines="2" TextTrimming="CharacterEllipsis" Style="{StaticResource ModbusHintStyle}" />
                 <TextBlock x:Uid="ModbusReviewHelp" Style="{StaticResource ModbusHintStyle}" />
             </StackPanel>
@@ -30,15 +30,15 @@
             <TextBlock x:Name="Feedback" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
             <StackPanel x:Name="Comparison" Spacing="4" Visibility="Collapsed">
                 <Grid x:Name="ComparisonHeader" ColumnDefinitions="*,*" Style="{StaticResource ModbusPreviewHeaderStyle}">
-                    <TextBlock x:Uid="ModbusReviewExample" FontWeight="SemiBold" />
-                    <TextBlock Grid.Column="1" x:Uid="ModbusReviewReceived" FontWeight="SemiBold" />
+                    <TextBlock x:Uid="ModbusReviewExample" FontWeight="Normal" />
+                    <TextBlock Grid.Column="1" x:Uid="ModbusReviewReceived" FontWeight="Normal" />
                 </Grid>
                 <ListView x:Name="ComparisonList" MaxHeight="156" SelectionMode="None" Padding="0" HorizontalContentAlignment="Stretch"
                           ItemContainerStyle="{StaticResource ModbusPreviewListItemStyle}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListView.ItemTemplate>
                         <DataTemplate>
                             <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,*" ColumnSpacing="8" RowSpacing="4" Padding="0,1">
-                                <TextBlock Grid.ColumnSpan="2" Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" FontSize="12" />
+                                <TextBlock Grid.ColumnSpan="2" Text="{Binding Label}" FontWeight="Normal" TextWrapping="Wrap" FontSize="12" />
                                 <TextBlock Grid.Row="1" Text="{Binding ExampleValue}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="12" />
                                 <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ReceivedValue}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="12" />
                             </Grid>
@@ -47,7 +47,7 @@
                 </ListView>
             </StackPanel>
             <StackPanel Spacing="4">
-                <TextBlock x:Uid="ModbusReviewChanges" FontWeight="SemiBold" />
+                <TextBlock x:Uid="ModbusReviewChanges" Style="{StaticResource SectionHeadingTextStyle}" />
                 <TextBlock x:Name="ChangeHint" Style="{StaticResource ModbusHintStyle}" AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
             <ListView x:Name="ChangesList" MaxHeight="132" SelectionMode="None" Padding="0" HorizontalContentAlignment="Stretch"

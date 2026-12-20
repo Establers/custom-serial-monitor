@@ -23,7 +23,7 @@
             <StackPanel x:Name="EditorPanel" Spacing="4" Margin="0,0,20,0">
                 <TextBlock Text="{Binding Help}" TextWrapping="Wrap" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="{Binding ListLabel}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding ListLabel}" FontWeight="Normal" VerticalAlignment="Center" />
                     <Button x:Name="ProductGroupsButton" x:Uid="ModbusProductGroups" Grid.Column="1" Style="{StaticResource GroupAction}">
                         <Button.Flyout>
                             <Flyout x:Name="ProductFlyout" Opening="ProductFlyout_Opening" Closed="ProductFlyout_Closed"

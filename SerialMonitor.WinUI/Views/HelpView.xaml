@@ -19,16 +19,16 @@
         </Style>
         <Style x:Key="HelpLabel" TargetType="TextBlock" BasedOn="{StaticResource HelpText}">
             <Setter Property="Foreground" Value="{ThemeResource HelpTitleBrush}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontWeight" Value="Normal" />
         </Style>
         <Style x:Key="HelpLink" TargetType="Button" BasedOn="{StaticResource CompactActionButtonStyle}">
             <Setter Property="Foreground" Value="{ThemeResource HelpTitleBrush}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontWeight" Value="Normal" />
         </Style>
         <DataTemplate x:Key="TopicTemplate">
             <Border Padding="0,5" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                 <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="6" RowSpacing="2">
-                    <TextBlock Text="{Binding Title}" Style="{StaticResource HelpText}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource HelpText}" FontWeight="Normal" />
                     <Button Grid.Column="1" Style="{StaticResource HelpLink}" Content="{Binding Link}" Click="OpenTab_Click"
                             Visibility="{Binding Link, Converter={StaticResource NonEmptyTextVisibility}}" />
                     <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Body}" Style="{StaticResource HelpText}" />
@@ -93,8 +93,8 @@
                                 <ColumnDefinition Width="*" MinWidth="132" MaxWidth="212" />
                                 <ColumnDefinition Width="3*" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Uid="HelpKeyColumn" Style="{StaticResource HelpText}" FontWeight="SemiBold" />
-                            <TextBlock x:Uid="HelpActionColumn" Grid.Column="1" Style="{StaticResource HelpText}" FontWeight="SemiBold" />
+                            <TextBlock x:Uid="HelpKeyColumn" Style="{StaticResource HelpText}" FontWeight="Normal" />
+                            <TextBlock x:Uid="HelpActionColumn" Grid.Column="1" Style="{StaticResource HelpText}" FontWeight="Normal" />
                         </Grid>
                         <ItemsControl x:Name="Keys" IsTabStop="False">
                             <ItemsControl.ItemTemplate>

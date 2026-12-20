@@ -83,7 +83,7 @@
                                 <Flyout x:Name="FilterFlyout" Opening="FilterFlyout_Opening" Placement="BottomEdgeAlignedRight"
                                         FlyoutPresenterStyle="{StaticResource CompactFlyoutPresenterStyle}">
                                     <StackPanel x:Name="FilterEditorPanel" Width="320" Spacing="6">
-                                        <TextBlock Text="{Binding FilterTitle}" FontSize="14" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding FilterTitle}" FontSize="14" FontWeight="Normal" />
                                         <Grid ColumnDefinitions="84,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
                                             <TextBlock Text="{Binding FilterUnitLabel}" FontSize="12" VerticalAlignment="Center" />
                                             <TextBox Grid.Column="1" Text="{Binding FilterUnitText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -219,7 +219,7 @@
                                         <Grid Grid.Column="4">
                                             <TextBlock Text="{Binding StatusText}" Visibility="{Binding NeutralVisibility}" Style="{StaticResource CellText}" />
                                             <TextBlock Text="{Binding StatusText}" Visibility="{Binding ErrorVisibility}" Style="{StaticResource CellText}"
-                                                       Foreground="{ThemeResource ErrorTextBrush}" FontWeight="SemiBold" />
+                                                       Foreground="{ThemeResource ErrorTextBrush}" FontWeight="Normal" />
                                         </Grid>
                                         <TextBlock Grid.Column="5" Text="{Binding ExchangeText}" Width="{StaticResource ExchangeWidth}"
                                                    Visibility="{Binding ExchangeVisibility}" Style="{StaticResource CellText}" />
@@ -231,7 +231,7 @@
                         <ScrollViewer Visibility="{Binding EmptyStateVisibility}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                       VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch">
                             <StackPanel Padding="12,8" Spacing="3" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420">
-                                <TextBlock Text="{Binding EmptyTitle}" FontSize="12" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding EmptyTitle}" FontSize="12" FontWeight="Normal" TextAlignment="Center" TextWrapping="Wrap" />
                                 <TextBlock Text="{Binding EmptyLabel}" Visibility="{Binding EmptyLabel, Converter={StaticResource NonEmptyTextVisibility}}"
                                            FontSize="11" TextAlignment="Center" TextWrapping="Wrap"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -260,7 +260,7 @@
                             <Expander x:Name="DeviceValuesExpander" Header="{Binding DeviceValuesLabel}" IsExpanded="True"
                                       Visibility="{Binding DeviceValuesVisibility}" Style="{StaticResource PacketDetailsExpanderStyle}">
                                 <StackPanel Spacing="4">
-                                    <TextBlock Text="{Binding DeviceValuesHeading}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding DeviceValuesHeading}" FontSize="12" FontWeight="Normal" TextWrapping="Wrap" />
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
                                         <TextBlock Text="{Binding DeviceValuesHint}" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

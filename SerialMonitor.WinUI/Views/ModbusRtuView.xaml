@@ -64,7 +64,7 @@
                             <Flyout x:Name="SummaryFlyout" Placement="BottomEdgeAlignedLeft" Opening="SummaryFlyout_Opening" FlyoutPresenterStyle="{StaticResource CompactFlyoutPresenterStyle}">
                                 <ScrollViewer x:Name="SummaryScroll" MaxHeight="460" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel x:Name="SummaryPanel" Width="420" Spacing="6" Margin="0,0,16,0">
-                                        <TextBlock Text="{Binding MonitorDetailsLabel}" FontSize="14" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding MonitorDetailsLabel}" FontSize="14" FontWeight="Normal" />
                                         <TextBlock Text="{Binding ErrorHelp}" Visibility="{Binding ErrorVisibility}" Style="{StaticResource GuideBody}" Foreground="{ThemeResource ErrorTextBrush}" />
                                         <TextBlock Text="{Binding RangeAlert}" Visibility="{Binding RangeAlert, Converter={StaticResource NonEmptyTextVisibility}}" Style="{StaticResource GuideBody}" Foreground="{ThemeResource ErrorTextBrush}" />
                                         <Button x:Uid="OpenHistory" Click="History_Click" Style="{StaticResource Action}" />
@@ -83,7 +83,7 @@
                                 <ScrollViewer x:Name="SettingsScroll" MaxHeight="460" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <ContentControl x:Name="SettingsEditorRoot" IsEnabled="{Binding IsSettingsEnabled}" HorizontalContentAlignment="Stretch">
                                     <StackPanel x:Name="SettingsPanel" Width="360" Spacing="6" Margin="0,0,16,0">
-                                        <TextBlock Text="{Binding SettingsLabel}" FontSize="14" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding SettingsLabel}" FontSize="14" FontWeight="Normal" />
                                         <TextBlock Text="{Binding ReadSetupHelp}" Style="{StaticResource GuideBody}" />
                                         <TextBlock Text="{Binding TargetSettingsSummary}" FontSize="11" FontFamily="Consolas"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
@@ -159,7 +159,7 @@
                                     <ContentControl x:Name="WriteEditorRoot" IsEnabled="{Binding IsWriteEditorEnabled}" HorizontalContentAlignment="Stretch">
                                         <StackPanel x:Name="WritePanel" Width="340" Spacing="6" Margin="0,0,8,0">
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                <TextBlock Text="{Binding WriteEditorLabel}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding WriteEditorLabel}" FontSize="14" FontWeight="Normal" VerticalAlignment="Center" />
                                                 <Button Grid.Column="1" Content="?" Width="24" Padding="0" Style="{StaticResource Action}"
                                                         ToolTipService.ToolTip="{Binding UsageDetailsLabel}" AutomationProperties.Name="{Binding UsageDetailsLabel}">
                                                     <Button.Flyout>
@@ -205,7 +205,7 @@
                                 <ScrollViewer x:Name="CommandsScroll" MaxHeight="460" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel x:Name="CommandsPanel" Width="400" MinWidth="0" Spacing="5" Margin="0,0,8,0">
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                            <TextBlock Text="{Binding CommandsLabel}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding CommandsLabel}" FontWeight="Normal" VerticalAlignment="Center" />
                                             <Button Grid.Column="1" Content="?" Width="24" Padding="0" Style="{StaticResource Action}"
                                                     ToolTipService.ToolTip="{Binding UsageDetailsLabel}" AutomationProperties.Name="{Binding UsageDetailsLabel}">
                                                 <Button.Flyout>
@@ -235,7 +235,7 @@
                                         <TextBlock Text="{Binding Status}" Visibility="{Binding BusyVisibility}" Style="{StaticResource GuideBody}" />
                                         <Button Content="{Binding CommandEditorLabel}" Click="Commands_Click" IsEnabled="{Binding IsSettingsEnabled}" Style="{StaticResource Action}" HorizontalAlignment="Stretch" />
                                         <StackPanel Visibility="{Binding RecentCommandVisibility}" Spacing="5" MinWidth="0">
-                                            <TextBlock Text="{Binding RecentCommandCaption}" Style="{StaticResource GuideBody}" FontWeight="SemiBold" ToolTipService.ToolTip="{Binding RecentCommandSummary}" />
+                                            <TextBlock Text="{Binding RecentCommandCaption}" Style="{StaticResource GuideBody}" FontWeight="Normal" ToolTipService.ToolTip="{Binding RecentCommandSummary}" />
                                             <TextBlock Text="{Binding RecentCommandAlert}" Visibility="{Binding RecentCommandAlertVisibility}" Style="{StaticResource GuideBody}" Foreground="{ThemeResource ErrorTextBrush}" />
                                             <Expander Header="{Binding CommandResultDetailsLabel}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Style="{StaticResource ModbusExpanderStyle}">
                                                 <TextBlock Text="{Binding RecentCommandResults}" Style="{StaticResource GuideBody}" />
@@ -254,7 +254,7 @@
                                     FlyoutPresenterStyle="{StaticResource CompactFlyoutPresenterStyle}">
                                 <ScrollViewer x:Name="GuideScroll" MaxHeight="460" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel x:Name="GuidePanel" Width="420" Spacing="4" Margin="0,0,16,0">
-                                        <TextBlock Text="{Binding GuideTitle}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding GuideTitle}" FontSize="14" FontWeight="Normal" TextWrapping="Wrap" />
                                         <TextBlock Text="{Binding GuidePurpose}" Style="{StaticResource GuideBody}" />
                                         <TextBlock Text="{Binding GuideModesTitle}" Style="{StaticResource GuideHeading}" />
                                         <TextBlock Text="{Binding GuideModesHelp}" Style="{StaticResource GuideBody}" />
@@ -334,7 +334,7 @@
                                             <TextBlock Text="{Binding ChangeText}" Style="{StaticResource Cell}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                             <TextBlock Grid.Column="1" Text="{Binding ValueText}" Style="{StaticResource Cell}" FontFamily="Consolas" ToolTipService.ToolTip="{Binding ValueText}" />
                                         </Grid>
-                                        <TextBlock Grid.Column="4" Text="{Binding StatusText}" Style="{StaticResource Cell}" FontWeight="SemiBold" ToolTipService.ToolTip="{Binding StatusText}" />
+                                        <TextBlock Grid.Column="4" Text="{Binding StatusText}" Style="{StaticResource Cell}" FontWeight="Normal" ToolTipService.ToolTip="{Binding StatusText}" />
                                         <TextBlock Grid.Column="5" Text="{Binding UpdatedText}" Style="{StaticResource Cell}" FontFamily="Consolas" />
                                     </Grid>
                                 </DataTemplate>

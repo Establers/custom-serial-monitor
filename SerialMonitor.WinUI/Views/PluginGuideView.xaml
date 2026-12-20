@@ -24,7 +24,7 @@
                     Background="{ThemeResource LayerFillColorAltBrush}">
                 <Grid RowDefinitions="Auto,Auto" RowSpacing="4">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <TextBlock Text="{Binding Title}" FontSize="11" FontWeight="SemiBold"
+                        <TextBlock Text="{Binding Title}" FontSize="11" FontWeight="Normal"
                                    TextWrapping="Wrap" VerticalAlignment="Center"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <Button Grid.Column="1" Content="복사" Tag="{Binding Text}" Click="CopySnippet_Click"
@@ -42,7 +42,7 @@
             <Border Padding="0,5" BorderThickness="0,0,0,1"
                     BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                 <StackPanel Spacing="2">
-                    <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold"
+                    <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="Normal"
                                TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                     <TextBlock Text="{Binding Detail}" Style="{StaticResource GuideBody}" />
                 </StackPanel>
@@ -51,7 +51,7 @@
         <DataTemplate x:Key="SectionTemplate">
             <Border Style="{StaticResource GuideCard}" Margin="0,0,0,6">
                 <StackPanel>
-                    <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold"
+                    <TextBlock Text="{Binding Title}" FontSize="12" Style="{StaticResource SectionHeadingTextStyle}"
                                TextWrapping="Wrap" Margin="0,0,0,3"
                                AutomationProperties.HeadingLevel="Level2" />
                     <TextBlock Text="{Binding Body}" Style="{StaticResource GuideBody}" />
@@ -69,7 +69,7 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <StackPanel x:Name="WideNavigation" Grid.RowSpan="2" Spacing="6">
-                <TextBlock Text="Plugin 연결 가이드" FontSize="11" FontWeight="SemiBold" Margin="8,3,0,2"
+                <TextBlock Text="Plugin 연결 가이드" FontSize="11" FontWeight="Normal" Margin="8,3,0,2"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <ListView ItemsSource="{Binding Pages}" SelectedIndex="{Binding SelectedPageIndex, Mode=TwoWay}"
                           SelectionChanged="Page_SelectionChanged" SelectionMode="Single" IsItemClickEnabled="False"
@@ -98,7 +98,7 @@
                           HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
                           VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
                 <StackPanel HorizontalAlignment="Stretch">
-                    <TextBlock Text="{Binding PageTitle}" Visibility="{Binding Visibility, ElementName=WideNavigation}" FontSize="13" FontWeight="SemiBold"
+                    <TextBlock Text="{Binding PageTitle}" Visibility="{Binding Visibility, ElementName=WideNavigation}" FontSize="13" Style="{StaticResource SectionHeadingTextStyle}"
                                TextWrapping="Wrap" Margin="0,0,0,2"
                                AutomationProperties.HeadingLevel="Level1" />
                     <TextBlock Text="{Binding PageDescription}" Style="{StaticResource GuideBody}" Margin="0,0,0,6"
@@ -110,7 +110,7 @@
                         <Border Style="{StaticResource GuideCard}">
                             <StackPanel Spacing="5">
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                    <TextBlock Text="serialctl.exe 설치 경로" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock Text="serialctl.exe 설치 경로" FontSize="11" FontWeight="Normal" VerticalAlignment="Center" />
                                     <Button Grid.Column="1" Content="다시 찾기" Click="FindTool_Click" FontSize="11" Padding="8,2" />
                                 </Grid>
                                 <TextBox Text="{Binding ToolPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -128,17 +128,17 @@
                             <Border Style="{StaticResource GuideCard}">
                                 <StackPanel Spacing="5">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                        <TextBlock Text="현재 GUI 인스턴스" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <TextBlock Text="현재 GUI 인스턴스" FontSize="11" Style="{StaticResource SectionHeadingTextStyle}" VerticalAlignment="Center" />
                                         <Button Grid.Column="1" Content="ID 복사" Tag="{Binding InstanceId}" Click="CopySnippet_Click" FontSize="11" Padding="8,2" />
                                     </Grid>
                                     <TextBlock Text="{Binding InstanceId}" Style="{StaticResource GuideBody}" FontFamily="Consolas" />
-                                    <TextBlock Text="{Binding Activity}" Style="{StaticResource GuideBody}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Activity}" Style="{StaticResource GuideBody}" FontWeight="Normal" />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource GuideCard}">
                                 <StackPanel Spacing="5">
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                                        <TextBlock Text="외부 제어 허용 범위" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <TextBlock Text="외부 제어 허용 범위" FontSize="11" Style="{StaticResource SectionHeadingTextStyle}" VerticalAlignment="Center" />
                                         <ComboBox Grid.Column="1" ItemsSource="{Binding Scopes}" SelectedIndex="{Binding ScopeIndex, Mode=TwoWay}"
                                                   HorizontalAlignment="Stretch" IsEnabled="{Binding Ready}" FontSize="11"
                                                   AutomationProperties.Name="외부 제어 허용 범위" />
@@ -152,7 +152,7 @@
                             </Border>
                             <Border Style="{StaticResource GuideCard}">
                                 <StackPanel Spacing="5">
-                                    <TextBlock Text="최근 자동화 요청 · 최대 30건" FontSize="11" FontWeight="SemiBold" />
+                                    <TextBlock Text="최근 자동화 요청 · 최대 30건" FontSize="11" Style="{StaticResource SectionHeadingTextStyle}" />
                                     <TextBlock Text="{Binding History}" Style="{StaticResource GuideBody}" />
                                 </StackPanel>
                             </Border>
@@ -166,14 +166,14 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel x:Name="ClientField" Spacing="3">
-                                    <TextBlock Text="사용할 AI 도구" FontSize="11" FontWeight="SemiBold" />
+                                    <TextBlock Text="사용할 AI 도구" FontSize="11" FontWeight="Normal" />
                                     <ComboBox ItemsSource="{Binding Clients}" SelectedIndex="{Binding SelectedClientIndex, Mode=TwoWay}"
                                               SelectionChanged="Client_SelectionChanged" HorizontalAlignment="Stretch"
                                               FontSize="11" MinHeight="26" Height="26" Padding="5,2,8,2"
                                               AutomationProperties.Name="플러그인 클라이언트 선택" />
                                 </StackPanel>
                                 <StackPanel x:Name="ToolPathField" Grid.Column="1" Spacing="3" Visibility="{Binding ToolPathVisibility}">
-                                    <TextBlock Text="serialctl.exe 경로" FontSize="11" FontWeight="SemiBold" />
+                                    <TextBlock Text="serialctl.exe 경로" FontSize="11" FontWeight="Normal" />
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                                         <TextBox Text="{Binding ToolPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                  FontSize="11" FontFamily="Consolas" MinHeight="26" Height="26" Padding="6,3"

@@ -23,7 +23,7 @@
             <StackPanel x:Name="EditorPanel" Spacing="4" Margin="0,0,20,0">
                 <TextBlock Text="{Binding RangeSummary}" FontFamily="Consolas" FontSize="12" />
                 <TextBlock Text="{Binding Help}" TextWrapping="Wrap" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock Text="{Binding ListLabel}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding ListLabel}" FontWeight="Normal" />
                 <ListView x:Name="ItemList" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
                           SelectionMode="Single" MinHeight="24" MaxHeight="96" Padding="0"
                           AutomationProperties.Name="{Binding ListLabel}" HorizontalContentAlignment="Stretch">

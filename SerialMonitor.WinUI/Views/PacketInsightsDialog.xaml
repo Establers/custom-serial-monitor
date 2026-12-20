@@ -8,7 +8,7 @@
     </ContentDialog.Resources>
     <ScrollViewer Style="{StaticResource ModbusProductDialogScrollStyle}">
         <StackPanel Style="{StaticResource ModbusProductDialogBodyStyle}">
-            <TextBlock x:Name="Selected" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontWeight="SemiBold" />
+            <TextBlock x:Name="Selected" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontWeight="Normal" />
             <TextBlock x:Name="Pair" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
             <TextBlock x:Name="Latency" Style="{StaticResource ModbusHintStyle}" />
             <TextBlock x:Name="Comparison" TextWrapping="Wrap" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />

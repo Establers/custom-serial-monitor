@@ -7,7 +7,7 @@
             <FontIcon x:Name="ItemIcon" FontSize="14" VerticalAlignment="Top" Margin="1,2,1,0"
                       AutomationProperties.AccessibilityView="Raw" />
             <TextBlock x:Name="Target" Grid.Column="1" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="13">
-                <Run x:Name="ParentPath" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /><Run x:Name="ItemName" FontWeight="SemiBold" />
+                <Run x:Name="ParentPath" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /><Run x:Name="ItemName" FontWeight="Normal" />
             </TextBlock>
         </Grid>
 
