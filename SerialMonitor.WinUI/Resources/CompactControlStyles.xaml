@@ -75,9 +75,10 @@
         <Setter Property="Padding" Value="8,6" />
         <Setter Property="Background" Value="Transparent" />
     </Style>
+    <x:Double x:Key="WorkbenchToolTabHeight">26</x:Double>
     <Style x:Key="WorkbenchToolTabStyle" TargetType="TabViewItem">
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="MinHeight" Value="24" />
+        <Setter Property="MinHeight" Value="{StaticResource WorkbenchToolTabHeight}" />
         <Setter Property="MinWidth" Value="0" />
         <!-- Center the visible glyphs above the one-DIP selection rule. -->
         <Setter Property="Padding" Value="9,0,9,3" />
@@ -362,7 +363,7 @@
 
     <Style x:Key="PanelMoveHandleStyle" TargetType="infra:PanelMoveHandleControl">
         <Setter Property="MinWidth" Value="22" />
-        <Setter Property="MinHeight" Value="24" />
+        <Setter Property="MinHeight" Value="{StaticResource WorkbenchToolTabHeight}" />
         <Setter Property="Padding" Value="5,3" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Template">

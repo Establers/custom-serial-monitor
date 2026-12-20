@@ -130,7 +130,7 @@ public static partial class StartupHook
                 var tools = Control("InspectorPanel");
                 var eventsTab = Control("EventsTabViewItem");
                 var settingsTab = Control("SettingsTabViewItem");
-                Check(Near(eventsTab.Height, 24) && Near(eventsTab.Top, settingsTab.Top) &&
+                Check(Near(eventsTab.Height, 26) && Near(eventsTab.Top, settingsTab.Top) &&
                     Near(eventsTab.Bottom, settingsTab.Bottom) && Near(eventsTab.Height, Control("InspectorDockHandle").Height),
                     "Tool tabs and move handle share a compact row");
                 Check(Near(tx.Bottom, tools.Top) && Near(tools.Bottom, status.Top) &&
