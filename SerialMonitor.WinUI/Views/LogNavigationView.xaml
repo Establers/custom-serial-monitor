@@ -30,7 +30,7 @@
             <TextBlock Text="{Binding Converter={StaticResource TimePartConverter}, ConverterParameter=4}"
                        FontSize="{StaticResource TimePickerValueFontSize}" TextAlignment="Center" />
         </DataTemplate>
-        <Style x:Key="TimePartPickerItemStyle" TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
+        <Style x:Key="TimePartPickerItemStyle" TargetType="ComboBoxItem" BasedOn="{StaticResource CompactComboBoxItemStyle}">
             <Setter Property="IsTextScaleFactorEnabled" Value="False" />
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="MinHeight" Value="28" />
@@ -38,7 +38,7 @@
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
-        <Style x:Key="TimePartPickerStyle" TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
+        <Style x:Key="TimePartPickerStyle" TargetType="ComboBox" BasedOn="{StaticResource CompactPopupComboBoxStyle}">
             <Setter Property="IsTextScaleFactorEnabled" Value="False" />
             <Setter Property="FontSize" Value="{StaticResource TimePickerValueFontSize}" />
             <Setter Property="Height" Value="32" />

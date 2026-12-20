@@ -25,7 +25,7 @@
                 <Setter Property="CornerRadius" Value="4" />
                 <Setter Property="VerticalAlignment" Value="Center" />
             </Style>
-            <Style TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
+            <Style TargetType="ComboBox" BasedOn="{StaticResource CompactPopupComboBoxStyle}">
                 <Setter Property="FontSize" Value="11" />
                 <Setter Property="MinWidth" Value="0" />
                 <Setter Property="MinHeight" Value="24" />
@@ -35,7 +35,7 @@
                 <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="VerticalContentAlignment" Value="Center" />
             </Style>
-            <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
+            <Style TargetType="ComboBoxItem" BasedOn="{StaticResource CompactComboBoxItemStyle}">
                 <Setter Property="FontSize" Value="11" />
                 <Setter Property="MinHeight" Value="24" />
                 <Setter Property="Padding" Value="5,2,6,2" />

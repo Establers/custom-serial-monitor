@@ -4,6 +4,7 @@
     xmlns:infra="using:SerialMonitor.WinUI.Infrastructure">
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Default">
+            <Thickness x:Key="CompactMenuFocusThickness">1</Thickness>
             <SolidColorBrush x:Key="CompactMenuSurfaceBrush" Color="#202122" />
             <SolidColorBrush x:Key="CompactMenuEdgeBrush" Color="#343536" />
             <SolidColorBrush x:Key="CompactMenuSeparatorBrush" Color="#303132" />
@@ -12,6 +13,7 @@
             <SolidColorBrush x:Key="CompactMenuSelectedBrush" Color="#2C2D2E" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
+            <Thickness x:Key="CompactMenuFocusThickness">1</Thickness>
             <SolidColorBrush x:Key="CompactMenuSurfaceBrush" Color="#FAFAFD" />
             <SolidColorBrush x:Key="CompactMenuEdgeBrush" Color="#E4E5E6" />
             <SolidColorBrush x:Key="CompactMenuSeparatorBrush" Color="#EEEEF1" />
@@ -20,6 +22,7 @@
             <SolidColorBrush x:Key="CompactMenuSelectedBrush" Color="#EFEFF2" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
+            <Thickness x:Key="CompactMenuFocusThickness">2</Thickness>
             <StaticResource x:Key="CompactMenuSurfaceBrush" ResourceKey="SystemColorWindowColorBrush" />
             <StaticResource x:Key="CompactMenuEdgeBrush" ResourceKey="SystemColorWindowTextColorBrush" />
             <StaticResource x:Key="CompactMenuSeparatorBrush" ResourceKey="SystemColorWindowTextColorBrush" />
@@ -798,9 +801,10 @@
     <Thickness x:Key="CompactMenuRowMargin">4,0</Thickness>
     <Thickness x:Key="ComboBoxPadding">5,5,0,7</Thickness>
     <Thickness x:Key="ComboBoxItemThemePadding">5,2,10,2</Thickness>
-    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
+    <Style x:Key="CompactComboBoxItemStyle" TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
         <Setter Property="MinHeight" Value="{StaticResource CompactFormFieldHeight}" />
         <Setter Property="CornerRadius" Value="{StaticResource CompactMenuRowRadius}" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="{ThemeResource CompactMenuFocusThickness}" />
         <Setter Property="FontSize" Value="{StaticResource CompactMenuFontSize}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Template">
@@ -864,7 +868,7 @@
                         </VisualStateManager.VisualStateGroups>
                         <ContentPresenter x:Name="ContentPresenter" Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}" ContentTransitions="{TemplateBinding ContentTransitions}"
-                                          Foreground="{TemplateBinding Foreground}" FontSize="{StaticResource CompactMenuFontSize}"
+                                          Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}"
                                           HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                     </Grid>
@@ -872,6 +876,8 @@
             </Setter.Value>
         </Setter>
     </Style>
+
+    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource CompactComboBoxItemStyle}" />
 
     <!-- The compact template already provides a 1-DIP inset around the text viewport. -->
     <Style x:Key="CompactFormTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource CompactTextBoxStyle}">
@@ -919,6 +925,10 @@
         <Setter Property="Padding" Value="8,4,24,4" />
         <Setter Property="VerticalContentAlignment" Value="Top" />
         <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+    </Style>
+
+    <Style x:Key="CompactPopupComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
+        <Setter Property="infra:CompactDropDown.Background" Value="{ThemeResource CompactMenuSurfaceBrush}" />
     </Style>
 
     <Style x:Key="CompactComboBoxStyle"
@@ -1485,6 +1495,7 @@
 
     <Style x:Key="CompactMenuItemStyle" TargetType="MenuFlyoutItem" BasedOn="{StaticResource DefaultMenuFlyoutItemStyle}">
         <Setter Property="CornerRadius" Value="{StaticResource CompactMenuRowRadius}" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="{ThemeResource CompactMenuFocusThickness}" />
         <Setter Property="FontSize" Value="{StaticResource CompactMenuFontSize}" />
         <Setter Property="MinHeight" Value="{StaticResource CompactFormFieldHeight}" />
         <Setter Property="Template" Value="{StaticResource CompactMenuFlyoutItemTemplate}" />
@@ -1494,6 +1505,7 @@
     <Style TargetType="RadioMenuFlyoutItem" BasedOn="{StaticResource CompactMenuItemStyle}" />
     <Style TargetType="MenuFlyoutSubItem" BasedOn="{StaticResource DefaultMenuFlyoutSubItemStyle}">
         <Setter Property="CornerRadius" Value="{StaticResource CompactMenuRowRadius}" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="{ThemeResource CompactMenuFocusThickness}" />
         <Setter Property="FontSize" Value="{StaticResource CompactMenuFontSize}" />
         <Setter Property="MinHeight" Value="{StaticResource CompactFormFieldHeight}" />
         <Setter Property="Template" Value="{StaticResource CompactMenuFlyoutSubItemTemplate}" />
