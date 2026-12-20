@@ -217,9 +217,11 @@ internal sealed partial class SerialTabWindow
         {
             if (bar.Pane is not { } pane || !pane.Bounds.Contains(point.X, point.Y)) continue;
             var bounds = pane.Bounds;
-            var h = bar.Row.ActualHeight;
+            var header = bounds.Y == 0 ? _sharedHeader ?? bar : bar;
+            var h = header.Row.ActualHeight;
             if (point.Y < bounds.Y + h)
             {
+                if (header.Compact.Visibility == Visibility.Visible) return null;
                 if (point.X >= bounds.X + bar.Strip.ActualWidth) return null;
                 var index = 0;
                 var x = bounds.X;

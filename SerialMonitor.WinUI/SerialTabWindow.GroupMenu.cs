@@ -42,7 +42,9 @@ internal sealed partial class SerialTabWindow
         for (var node = FocusManager.GetFocusedElement(root) as DependencyObject;
              node is not null; node = VisualTreeHelper.GetParent(node))
             if (node == active.Page) return;
-        _items[active].Focus(FocusState.Programmatic);
+        var bar = _bars.FirstOrDefault(b => b.Pane?.Selected == active);
+        if (bar?.Compact.Visibility == Visibility.Visible) bar.Picker.Focus(FocusState.Programmatic);
+        else _items[active].Focus(FocusState.Programmatic);
     }
 
     private void AddGroupMenu(MenuFlyout menu, IConnectionTab view)

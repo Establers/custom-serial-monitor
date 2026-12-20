@@ -208,8 +208,15 @@ internal sealed partial class SerialTabWindow : Window
             await CloseTabAsync(view);
         };
         item.AddHandler(UIElement.PointerPressedEvent, close, true);
+        var captionToken = item.RegisterPropertyChangedCallback(AutomationProperties.NameProperty, (_, _) =>
+        {
+            foreach (var bar in _bars)
+                if (bar.Pane?.Selected == view && bar.Compact.Visibility == Visibility.Visible && _items.ContainsKey(view))
+                    SetCompactCaption(bar, view);
+        });
         view.ReleaseHeader = () =>
         {
+            item.UnregisterPropertyChangedCallback(AutomationProperties.NameProperty, captionToken);
             unsubscribe();
             AppToolTipService.SetToolTip(item, null);
             detachInput();

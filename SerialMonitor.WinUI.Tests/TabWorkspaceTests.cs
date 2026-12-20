@@ -190,6 +190,27 @@ public sealed class TabWorkspaceTests
         Assert.Equal(400, corner.Bounds.Width);
     }
 
+    [Theory]
+    [InlineData(171, 1.25)]
+    [InlineData(242, 1.75)]
+    [InlineData(138, 1.9f)]
+    [InlineData(138, 2.1f)]
+    [InlineData(311, 2.25)]
+    public void FractionalInsetAtNestedMinimumKeepsPreviewAndSplitInSync(int pixels, double scale)
+    {
+        _workspace.TopRightInset = 32 + pixels / scale;
+        var area = new PaneBounds(0, 0, Math.Round(1152 * scale) / scale, 560);
+        Assert.True(Move(1, 0, TabDrop.Right));
+        _workspace.Arrange(area);
+        var preview = _workspace.PreviewMove(_tabs[2], _workspace.Find(_tabs[1])!, TabDrop.Right, area);
+        Assert.True(Move(2, 1, TabDrop.Right));
+        _workspace.Arrange(area);
+        var right = _workspace.Find(_tabs[2])!.Bounds;
+        Assert.Equal(right, preview);
+        Assert.Equal(area.Width, right.X + right.Width, 8);
+        Assert.Equal(286, _workspace.Find(_tabs[1])!.Bounds.Width, 8);
+    }
+
     [Fact]
     public void InvalidLayoutCannotLoseOrDuplicateTabs()
     {

@@ -96,7 +96,8 @@ internal sealed class TabWorkspace<T> where T : class
             var a = FirstMinimum;
             var c = SecondMinimum;
             // A window can shrink below the combined minimum. Keep every pane reachable.
-            var size = available < a + c ? available * a / (a + c) :
+            // At equality the rounded sum minus c can be one ULP below a.
+            var size = available <= a + c ? available * a / (a + c) :
                 Math.Clamp(Math.Round(Fraction * available), a, available - c);
             if (Stacked)
             {

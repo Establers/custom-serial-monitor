@@ -72,7 +72,7 @@ try {
         $start.Environment['SERIAL_TABS_EXPLORER'] = Get-ExplorerTargets $explorer
     }
     $process = [Diagnostics.Process]::Start($start)
-    $timeout = if ($SoakSeconds) { ($SoakSeconds + 240) * 1000 } elseif ($GroupPointerChecks -or $WorkbenchChecks -or $FocusChecks) { 150000 } else { 90000 }
+    $timeout = if ($SoakSeconds) { ($SoakSeconds + 240) * 1000 } elseif ($GroupChecks -or $WorkbenchChecks -or $FocusChecks) { 150000 } else { 90000 }
     if (!$process.WaitForExit($timeout)) { throw "Native tab test timed out: $result" }
     if (!(Test-Path -LiteralPath $result)) { throw "Missing report (exit $($process.ExitCode)): $result" }
     $report = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json

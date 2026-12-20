@@ -2473,4 +2473,8 @@
   <data name="GroupUndo" xml:space="preserve"><value>배치 실행 취소</value></data>
   <data name="GroupToolGrip" xml:space="preserve"><value>끌어서 도구 패널 크기 조절 · 두 번 클릭해 접기 또는 펼치기</value></data>
   <data name="GroupGrip" xml:space="preserve"><value>끌거나 방향키로 그룹 크기 조절</value></data>
+  <data name="TabPickerLabel" xml:space="preserve"><value>탭 목록 및 작업</value></data>
+  <data name="TabPickerZoom" xml:space="preserve"><value>그룹 확대</value></data>
+  <data name="TabPickerGroup" xml:space="preserve"><value>그룹 {0} · {1}</value></data>
+  <data name="TabCloseCurrent" xml:space="preserve"><value>현재 탭 닫기</value></data>
 </root>

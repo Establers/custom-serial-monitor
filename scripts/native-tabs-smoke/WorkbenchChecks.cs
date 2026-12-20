@@ -43,6 +43,26 @@ public static partial class StartupHook
             var drop = workspace.GetType().Assembly.GetType("SerialMonitor.WinUI.Infrastructure.TabDrop")!;
             Call(host, "MoveTab", pages[i], pages[j], Enum.Parse(drop, side), -1);
         }
+        // A nested horizontal split at its exact minimum used to throw in
+        // Math.Clamp for a fractional caption inset, in both preview and commit.
+        foreach (var scale in new[] { 1.9f, 2.1f })
+        {
+            Set(bridge, "OverrideScale", scale);
+            Call(bridge, "MoveAndResize", new RectInt32(0, 0, (int)Math.Round(1152 * scale), (int)Math.Round(565 * scale)));
+            await Until(() => Math.Abs((double)Get(Get(layout, "XamlRoot"), "RasterizationScale") - scale) < .001 &&
+                Math.Abs((double)Get(layout, "ActualWidth") - 1152) < 1, $"Fractional XAML scale {scale:P0}");
+            Move(1, 0, "Right");
+            await Task.Delay(300);
+            var hit = Call(host, "HitTest", pages[2], new Point(1142, 240))!;
+            Check(Get(hit, "Side").ToString() == "Right", "Preview third column at fractional scale");
+            Move(2, 1, "Right");
+            await Task.Delay(300);
+            Check(((IList)Field(host, "_bars")).Count == 3 && (double)Get(pages[2], "ActualWidth") > 280,
+                "Three usable columns at fractional scale");
+            Call(workspace, "Undo");
+            Call(workspace, "Undo");
+            Call(host, "RefreshWorkspace");
+        }
         foreach (var scale in new[] { 1f, 1.25f, 1.5f, 1f })
         {
             Set(bridge, "OverrideScale", scale);

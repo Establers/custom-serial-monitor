@@ -2470,4 +2470,8 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="GroupUndo" xml:space="preserve"><value>Undo layout change</value></data>
   <data name="GroupToolGrip" xml:space="preserve"><value>Drag to resize tools or double-click to toggle</value></data>
   <data name="GroupGrip" xml:space="preserve"><value>Resize groups with the mouse or arrow keys</value></data>
+  <data name="TabPickerLabel" xml:space="preserve"><value>Tab list and actions</value></data>
+  <data name="TabPickerZoom" xml:space="preserve"><value>Maximize group</value></data>
+  <data name="TabPickerGroup" xml:space="preserve"><value>Group {0} · {1}</value></data>
+  <data name="TabCloseCurrent" xml:space="preserve"><value>Close current tab</value></data>
 </root>

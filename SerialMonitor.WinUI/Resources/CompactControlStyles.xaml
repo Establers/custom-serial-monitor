@@ -112,7 +112,7 @@
     <Thickness x:Key="TabViewItemHeaderCloseMargin">0</Thickness>
 
     <DataTemplate x:Key="ConnectionTabRowTemplate">
-        <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Top" Canvas.ZIndex="1"
+        <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Top" Canvas.ZIndex="1" MinHeight="{ThemeResource TabViewItemMinHeight}"
               Background="Transparent">
             <Grid.Resources>
                 <ResourceDictionary>
@@ -162,6 +162,31 @@
             <Border x:Name="ConnectionTabActionsEdge" Grid.Column="1"
                     Height="1" VerticalAlignment="Bottom" IsHitTestVisible="False"
                     Background="{ThemeResource TabViewBorderBrush}" />
+            <Grid x:Name="CompactTabs" Visibility="Collapsed"
+                  BorderBrush="{ThemeResource TabViewBorderBrush}" BorderThickness="0,0,0,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="230" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="TabPicker" Style="{ThemeResource CompactActionButtonStyle}"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MinWidth="0"
+                        Background="{ThemeResource TabViewItemHeaderBackgroundSelected}">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                        <Ellipse x:Name="CompactTabState" Width="7" Height="7" Margin="0,0,4,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="CompactTabName" Grid.Column="1" TextTrimming="CharacterEllipsis"
+                                   FontSize="{StaticResource WorkbenchIconSize}" />
+                        <FontIcon x:Name="CompactRecording" Grid.Column="2" Style="{ThemeResource SerialTabRecordingStyle}" />
+                        <FontIcon x:Name="CompactTabMenuIcon" Grid.Column="3" Margin="3,0,0,0" Glyph="&#xE70D;" FontSize="10" />
+                    </Grid>
+                </Button>
+                <Button x:Name="CompactTabClose" Grid.Column="1" Style="{ThemeResource CompactActionButtonStyle}">
+                    <FontIcon Glyph="&#xE711;" FontSize="{StaticResource WorkbenchIconSize}" />
+                </Button>
+                <Button x:Name="CompactTabAdd" Grid.Column="2" Style="{ThemeResource CompactActionButtonStyle}">
+                    <FontIcon Glyph="&#xE710;" FontSize="{StaticResource WorkbenchIconSize}" />
+                </Button>
+            </Grid>
             <StackPanel x:Name="ConnectionTabActions" Grid.Column="1" Orientation="Horizontal" />
         </Grid>
     </DataTemplate>

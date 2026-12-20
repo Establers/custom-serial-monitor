@@ -27,6 +27,11 @@ internal sealed partial class SerialTabWindow
     private sealed record GroupBar(Grid Row, TabView Strip, StackPanel Actions, Button Settings, Button Layout, Button Tools)
     {
         internal Workspace.Pane? Pane { get; set; }
+        internal Grid Compact { get; } = (Grid)Row.FindName("CompactTabs");
+        internal Button Picker { get; } = (Button)Row.FindName("TabPicker");
+        internal Button Close { get; } = (Button)Row.FindName("CompactTabClose");
+        internal Button Add { get; } = (Button)Row.FindName("CompactTabAdd");
+        internal TextBlock Caption { get; } = (TextBlock)Row.FindName("CompactTabName");
     }
 
     private static Guid? ProfileId(IConnectionTab view) => (view as MainWindow)?.Model.SerialTab?.Id;
@@ -99,12 +104,24 @@ internal sealed partial class SerialTabWindow
         _bars.Add(bar);
         _pages.Children.Add(row);
         row.SizeChanged += (_, _) => ArrangeWorkspace();
-        strip.AddTabButtonClick += (_, _) =>
+        void AddTab()
         {
             if (Blocked || bar.Pane is not { } p) return;
             Select(p.Selected);
             AddNew();
+        }
+        strip.AddTabButtonClick += (_, _) => AddTab();
+        bar.Add.Click += (_, _) => AddTab();
+        bar.Close.Click += async (_, _) =>
+        {
+            if (!Blocked && bar.Pane is { } p) await CloseTabAsync(p.Selected);
         };
+        Label(bar.Add, UiText.Get("TabNewConnection", "New tab"));
+        Label(bar.Close, UiText.Get("TabCloseCurrent", "Close current tab"));
+        var picker = new MenuFlyout();
+        picker.Opening += (_, _) => PopulateTabPicker(bar, picker);
+        picker.Closed += (_, _) => picker.Items.Clear();
+        bar.Picker.Flyout = picker;
         strip.TabCloseRequested += async (_, e) =>
         {
             if (e.Tab.Tag is IConnectionTab view) await CloseTabAsync(view);
@@ -153,7 +170,8 @@ internal sealed partial class SerialTabWindow
     private void EnableStrips(bool enabled)
     {
         foreach (var bar in _bars)
-            bar.Strip.IsEnabled = bar.Tools.IsEnabled = bar.Layout.IsEnabled = bar.Settings.IsEnabled = enabled;
+            bar.Picker.IsEnabled = bar.Close.IsEnabled = bar.Add.IsEnabled =
+                bar.Strip.IsEnabled = bar.Tools.IsEnabled = bar.Layout.IsEnabled = bar.Settings.IsEnabled = enabled;
     }
 
     internal void UpdateToolsButtons()
@@ -177,6 +195,9 @@ internal sealed partial class SerialTabWindow
         {
             var bar = _bars[i];
             bar.Pane = i < panes.Length ? panes[i] : null;
+            // A hidden picker must not keep a closed tab alive through its menu.
+            if (bar.Picker.ContextFlyout is { } menu && (bar.Pane is null || menu != _items[bar.Pane.Selected].ContextFlyout))
+                bar.Picker.ContextFlyout = null;
             var strip = bar.Strip;
             var resize = false;
             for (var j = strip.TabItems.Count - 1; j >= 0; j--)
@@ -211,8 +232,6 @@ internal sealed partial class SerialTabWindow
                 items.Insert(i, item);
             }
             bar.Strip.SelectedItem = _items[pane.Selected];
-            var visible = !_workspace.Zoomed || pane.Selected == _active;
-            bar.Row.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             bar.Tools.Visibility = pane.Selected is MainWindow ? Visibility.Visible : Visibility.Collapsed;
             bar.Settings.Visibility = pane.Selected is RemoteEditorTab ? Visibility.Collapsed : Visibility.Visible;
             Label(bar.Settings, SettingsLabel(pane.Selected));
@@ -311,13 +330,19 @@ internal sealed partial class SerialTabWindow
         _workspace.TopRightInset = TopRightInset;
         _workspace.Arrange(new PaneBounds(0, 0, _pages.ActualWidth, _pages.ActualHeight));
         _activeGroupStripe.Visibility = SplitMode ? Visibility.Visible : Visibility.Collapsed;
+        _sharedHeader = FindSharedHeader();
         foreach (var bar in _bars)
         {
-            if (bar.Pane is not { } p || bar.Row.Visibility != Visibility.Visible) continue;
+            if (bar.Pane is not { } p || _workspace.Zoomed && p.Selected != _active)
+            {
+                bar.Row.Visibility = Visibility.Collapsed;
+                continue;
+            }
             var b = p.Bounds;
-            bar.Actions.Margin = p.HeaderInset > 0 ? new Thickness(DragWidth, 0, p.HeaderInset - DragWidth, 0) : default;
-            Place(bar.Row, b);
-            var h = Math.Min(b.Height, bar.Row.ActualHeight);
+            var header = b.Y == 0 ? _sharedHeader ?? bar : bar;
+            if (header == bar) ArrangeHeader(bar, p);
+            else bar.Row.Visibility = Visibility.Collapsed;
+            var h = Math.Min(b.Height, header.Row.ActualHeight);
             if (SplitMode && p.Selected == _active)
                 Place(_activeGroupStripe, b with { Height = h });
             if (p.Selected is MainWindow serial)
