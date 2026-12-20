@@ -18,7 +18,7 @@ internal sealed partial class SerialTabWindow
     private double _toolsHeight = 208;
     private bool SplitMode => _bars.Count > 1 && !_workspace.Zoomed;
 
-    private sealed record GroupBar(Grid Row, TabView Strip, Button Settings, Button Layout, Button Zoom)
+    private sealed record GroupBar(Grid Row, TabView Strip, StackPanel Actions, Button Settings, Button Layout, Button Zoom)
     {
         internal Workspace.Pane? Pane { get; set; }
     }
@@ -27,6 +27,7 @@ internal sealed partial class SerialTabWindow
 
     private void InitializeWorkspace()
     {
+        InitializeTabTitleBar();
         _layout.RowDefinitions.Add(new RowDefinition());
         _layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _layout.Children.Add(_pages);
@@ -60,11 +61,12 @@ internal sealed partial class SerialTabWindow
     private void CreateGroupBar()
     {
         var row = (Grid)((DataTemplate)Application.Current.Resources["ConnectionTabRowTemplate"]).LoadContent();
+        var actions = (StackPanel)row.FindName("ConnectionTabActions");
         var strip = _bars.Count == 0 ? _strip : new TabView();
         strip.Padding = default;
         strip.TabWidthMode = TabViewWidthMode.Equal;
         strip.CanReorderTabs = strip.CanDragTabs = strip.AllowDrop = false;
-        row.Children.Add(strip);
+        row.Children.Insert(row.Children.IndexOf(actions), strip);
         Button AddButton(string name, string icon, Button? existing = null)
         {
             var button = existing ?? new Button();
@@ -72,15 +74,19 @@ internal sealed partial class SerialTabWindow
             button.Content = new FontIcon { Glyph = icon, FontSize = (double)Application.Current.Resources["WorkbenchIconSize"] };
             button.Margin = new Thickness(1, 0, 2, 0);
             button.Style = (Style)Application.Current.Resources["CompactActionButtonStyle"];
-            Grid.SetColumn(button, row.ColumnDefinitions.Count);
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(button);
+            actions.Children.Add(button);
             return button;
         }
         var layout = AddButton("GroupLayoutButton", "\uE89F");
         var zoom = AddButton("GroupZoomButton", "\uE740");
         var settings = AddButton("TabItemsButton", "\uE713", _bars.Count == 0 ? _tabSettings : null);
-        var bar = new GroupBar(row, strip, settings, layout, zoom);
+        var bar = new GroupBar(row, strip, actions, settings, layout, zoom);
+        if (ExtendsContentIntoTitleBar)
+        {
+            var space = new Border();
+            space.SizeChanged += (_, _) => QueueDragRegions();
+            strip.TabStripFooter = space;
+        }
         _bars.Add(bar);
         _pages.Children.Add(row);
         row.SizeChanged += (_, _) => ArrangeWorkspace();
@@ -270,11 +276,13 @@ internal sealed partial class SerialTabWindow
     private void ArrangeWorkspace()
     {
         if (_building || _pages.ActualWidth <= 0 || _pages.ActualHeight <= 0) return;
+        _workspace.TopRightInset = TopRightInset;
         _workspace.Arrange(new PaneBounds(0, 0, _pages.ActualWidth, _pages.ActualHeight));
         foreach (var bar in _bars)
         {
             if (bar.Pane is not { } p || bar.Row.Visibility != Visibility.Visible) continue;
             var b = p.Bounds;
+            bar.Actions.Margin = p.HeaderInset > 0 ? new Thickness(DragWidth, 0, p.HeaderInset - DragWidth, 0) : default;
             Place(bar.Row, b);
             var h = Math.Min(b.Height, bar.Row.ActualHeight);
             if (p.Selected is MainWindow serial)
@@ -286,5 +294,6 @@ internal sealed partial class SerialTabWindow
         }
         foreach (var grip in _dividers)
             Place(grip, ((Workspace.Split)grip.Tag).Handle);
+        QueueDragRegions();
     }
 }

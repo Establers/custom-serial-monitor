@@ -163,6 +163,34 @@ public sealed class TabWorkspaceTests
     }
 
     [Fact]
+    public void OnlyTheVisibleTopRightGroupReservesWindowControls()
+    {
+        Four();
+        var bounds = new PaneBounds(0, 0, 800, 600);
+        _workspace.TopRightInset = 170;
+        _workspace.Arrange(bounds);
+        var corner = _workspace.Find(_tabs[2])!;
+        Assert.Same(corner, Assert.Single(_workspace.Panes, p => p.HeaderInset > 0));
+        Assert.Equal(286 + 170, corner.Bounds.Width);
+        Assert.Equal(0, corner.Bounds.Y);
+        Assert.Equal(bounds.Width, corner.Bounds.X + corner.Bounds.Width);
+
+        _workspace.Select(_tabs[1]);
+        _workspace.ToggleZoom();
+        _workspace.Arrange(bounds);
+        Assert.Equal(170, _workspace.Find(_tabs[1])!.HeaderInset);
+        _workspace.ToggleZoom();
+        _workspace.Arrange(bounds);
+        Assert.Same(corner, Assert.Single(_workspace.Panes, p => p.HeaderInset > 0));
+
+        _workspace.Arrange(bounds with { Width = 1200 });
+        Assert.Equal(600, corner.Bounds.Width);
+        _workspace.TopRightInset = 0;
+        _workspace.Arrange(bounds);
+        Assert.Equal(400, corner.Bounds.Width);
+    }
+
+    [Fact]
     public void InvalidLayoutCannotLoseOrDuplicateTabs()
     {
         var invalid = new TabLayoutSettings
@@ -211,6 +239,7 @@ public sealed class TabWorkspaceTests
     {
         var side = Enum.Parse<TabDrop>(direction);
         Four();
+        _workspace.TopRightInset = 170;
         var bounds = new PaneBounds(0, 0, 903.2, 579.2);
         _workspace.Arrange(bounds);
         var source = _workspace.Find(_tabs[1])!;

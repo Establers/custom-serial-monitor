@@ -1,10 +1,57 @@
 using System.Collections;
 using System.Diagnostics;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 public static partial class StartupHook
 {
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendMessage(nint hwnd, uint msg, nint wParam, nint lParam);
+
+    private static void CheckTabTitleBar(object host, nint app)
+    {
+        var title = Get(Get(host, "AppWindow"), "TitleBar");
+        if (!(bool)title.GetType().GetMethod("IsCustomizationSupported")!.Invoke(null, null)!) return;
+        var layout = Field(host, "_layout");
+        var scale = (double)Get(Get(layout, "XamlRoot"), "RasterizationScale");
+        Check((bool)Get(host, "ExtendsContentIntoTitleBar") && (int)Get(title, "RightInset") > 0,
+            "System caption buttons share the tab row");
+        var origin = new Point();
+        Check(app != 0 && ClientToScreen(app, ref origin), "Tab window client coordinates");
+        Windows.Foundation.Rect Box(object element) => (Windows.Foundation.Rect)Call(
+            Call(element, "TransformToVisual", layout)!, "TransformBounds",
+            new Windows.Foundation.Rect(0, 0, (double)Get(element, "ActualWidth"), (double)Get(element, "ActualHeight")))!;
+        int Hit(double x, double y)
+        {
+            var screenX = origin.X + (int)Math.Round(x * scale);
+            var screenY = origin.Y + (int)Math.Round(y * scale);
+            return (int)SendMessage(app, 0x84, 0, (screenX & 0xffff) | (screenY << 16)); // WM_NCHITTEST
+        }
+        const int client = 1, caption = 2;
+        foreach (var bar in (IList)Field(host, "_bars"))
+        {
+            if (Get(Get(bar, "Row"), "Visibility").ToString() != "Visible") continue;
+            var row = Box(Get(bar, "Row"));
+            var strip = Get(bar, "Strip");
+            var add = Box(Named(strip, "AddButton"));
+            var split = Box(Get(bar, "Layout"));
+            var settings = Box(Get(bar, "Settings"));
+            var middle = row.Top + row.Height / 2;
+            var corner = row.Top == 0 && Math.Abs(row.Right - Box(layout).Right) < 1;
+            var inset = corner ? (int)Get(title, "RightInset") / scale : 0;
+            Check(add.Right <= split.Left && split.Right <= settings.Left &&
+                Math.Abs(row.Right - settings.Right - 2 - inset) < 1.1,
+                "Only the top-right group leaves room for window controls");
+            Check(Hit(row.Left + 14, middle) == client, "Tab strip receives pointer input");
+            foreach (var button in new[] { add, split, settings })
+                Check(Hit(button.Left + button.Width / 2, middle) == client, "Group button receives clicks");
+            if (corner || split.Left - add.Right > 8)
+                Check(Hit((add.Right + split.Left) / 2, middle) == (row.Top == 0 ? caption : client),
+                    "Only empty space on the top row moves the window");
+        }
+    }
+
     private static void CheckTabBackgrounds(object host)
     {
         foreach (var bar in (IList)Field(host, "_bars"))
@@ -131,6 +178,7 @@ public static partial class StartupHook
             }
         }
         else CheckTabBackgrounds(host);
+        CheckTabTitleBar(host, app);
         await CheckSplitDirectionsAsync(host, pages, pointer ? app : 0);
         if (!(bool)Field(window, "_isInspectorCollapsed")) Call(window, "ToggleInspectorCollapsed");
         Move(2, 0, "Right");
@@ -156,6 +204,20 @@ public static partial class StartupHook
         await Task.Delay(1600);
         Check(Field(host, "_active") == window, "Focused tab stays selected while split settles");
         CheckTabBackgrounds(host);
+        CheckTabTitleBar(host, app);
+        if (!pointer)
+        {
+            var appWindow = Get(host, "AppWindow");
+            var size = (Windows.Graphics.SizeInt32)Get(appWindow, "Size");
+            var scale = (double)Get(Get(window, "XamlRoot"), "RasterizationScale");
+            Call(appWindow, "Resize", new Windows.Graphics.SizeInt32((int)(680 * scale), size.Height));
+            await Task.Delay(500);
+            CheckTabTitleBar(host, app);
+            foreach (var bar in (IList)Field(host, "_bars"))
+                Check((double)Get(Get(bar, "Strip"), "ActualWidth") >= 140, "Narrow group retains usable tab space");
+            Call(appWindow, "Resize", size);
+            await Task.Delay(500);
+        }
         void CheckGrip(object divider, bool stacked)
         {
             var thickness = stacked ? "ActualHeight" : "ActualWidth";
@@ -239,6 +301,8 @@ public static partial class StartupHook
             "Cycling keeps the selected tab without a second system focus outline");
         Call(host, "ToggleZoom", pages[3]);
         Check(Shown(3) && !Shown(0) && !Shown(1) && !Shown(4), "Zoom without closing");
+        await Task.Delay(300);
+        CheckTabTitleBar(host, app);
         if (pointer)
         {
             var page = pages[3];

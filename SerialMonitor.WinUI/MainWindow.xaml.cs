@@ -652,7 +652,9 @@ public sealed partial class MainWindow : UserControl
                         : TitleBarTheme.Light;
                 var color = !_themeSettings.HighContrast ? (Root.Background as SolidColorBrush)?.Color : null;
                 AppWindow.TitleBar.BackgroundColor = color;
-                AppWindow.TitleBar.ButtonBackgroundColor = color;
+                var transparent = _host.ExtendsContentIntoTitleBar && !_themeSettings.HighContrast;
+                AppWindow.TitleBar.ButtonBackgroundColor = transparent ? Microsoft.UI.Colors.Transparent : color;
+                AppWindow.TitleBar.ButtonInactiveBackgroundColor = transparent ? Microsoft.UI.Colors.Transparent : null;
                 return;
             }
 

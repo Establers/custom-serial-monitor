@@ -40,7 +40,8 @@ internal sealed class TabWorkspace<T> where T : class
         public List<T> Tabs { get; } = [tab];
         public T Selected { get; internal set; } = tab;
         internal override IEnumerable<Pane> Leaves { get { yield return this; } }
-        internal override (double Width, double Height) Minimum => (286, MinimumPaneHeight);
+        internal double HeaderInset { get; set; }
+        internal override (double Width, double Height) Minimum => (286 + HeaderInset, MinimumPaneHeight);
         internal override void Arrange(PaneBounds bounds) => Bounds = bounds;
         internal override Node Copy()
         {
@@ -116,14 +117,28 @@ internal sealed class TabWorkspace<T> where T : class
     private readonly List<(Node Root, T Active)> _undo = [];
     public T? Active { get; private set; }
     public bool Zoomed { get; private set; }
+    public double TopRightInset { get; set; }
     public int RowCount => (int)((_root?.Minimum.Height ?? 0) / MinimumPaneHeight);
     public bool CanUndo => _undo.Count > 0;
     public IEnumerable<Pane> Panes => _root?.Leaves ?? Enumerable.Empty<Pane>();
     public Pane? Find(T tab) => Panes.FirstOrDefault(p => p.Tabs.Contains(tab));
     public void Arrange(PaneBounds bounds)
     {
-        if (Zoomed && Active is not null) Find(Active)?.Arrange(bounds);
-        else _root?.Arrange(bounds);
+        // The caption buttons occupy just one leaf. Account for them before
+        // clamping dividers, without changing the user's saved split ratios.
+        static void ReserveCorner(Node node, double inset)
+        {
+            if (node is Pane pane) pane.HeaderInset = inset;
+            else if (node is Split split)
+            {
+                ReserveCorner(split.First, split.Stacked ? inset : 0);
+                ReserveCorner(split.Second, split.Stacked ? 0 : inset);
+            }
+        }
+        var visible = Zoomed && Active is not null ? Find(Active) : _root;
+        if (visible is null) return;
+        ReserveCorner(visible, TopRightInset);
+        visible.Arrange(bounds);
     }
 
     public IEnumerable<Split> Dividers => Zoomed ? Enumerable.Empty<Split>() : Branches(_root);
@@ -222,7 +237,7 @@ internal sealed class TabWorkspace<T> where T : class
     {
         if (_root is null || !CanMove(tab, target, side) ||
             (side == TabDrop.Center && target.Tabs.Contains(tab))) return null;
-        var preview = new TabWorkspace<T> { _root = _root.Copy() };
+        var preview = new TabWorkspace<T> { _root = _root.Copy(), TopRightInset = TopRightInset };
         preview.MoveCore(tab, preview.Find(tab)!, preview.Find(target.Selected)!, side, -1);
         if (preview._root is Split && sharedToolsHeight is not null)
             viewport = viewport with { Height = Math.Max(0, viewport.Height - sharedToolsHeight(preview.RowCount)) };

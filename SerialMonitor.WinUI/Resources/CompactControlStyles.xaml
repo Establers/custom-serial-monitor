@@ -112,7 +112,7 @@
     <Thickness x:Key="TabViewItemHeaderCloseMargin">0</Thickness>
 
     <DataTemplate x:Key="ConnectionTabRowTemplate">
-        <Grid ColumnDefinitions="*" VerticalAlignment="Top" Canvas.ZIndex="1"
+        <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Top" Canvas.ZIndex="1"
               Background="Transparent">
             <Grid.Resources>
                 <ResourceDictionary>
@@ -149,16 +149,20 @@
                         <GradientStop Offset="1" Color="{ThemeResource ConnectionTabEdgeColor}" />
                     </LinearGradientBrush>
                     <Thickness x:Key="TabViewItemSeparatorMargin">0,2,0,1</Thickness>
+                    <x:Double x:Key="TabViewItemScrollButtonWidth">24</x:Double>
+                    <Thickness x:Key="TabViewItemLeftScrollButtonContainerPadding">0,0,0,3</Thickness>
+                    <Thickness x:Key="TabViewItemRightScrollButtonContainerPadding">0,0,0,3</Thickness>
                     <CornerRadius x:Key="OverlayCornerRadius">6</CornerRadius>
                 </ResourceDictionary>
             </Grid.Resources>
             <!-- The TabView draws its own bottom edge, including the open selected tab.
-                 Continue only under the adjacent layout, zoom and settings buttons. -->
-            <Border Grid.ColumnSpan="4" IsHitTestVisible="False"
+                 Continue under the group actions and the system caption buttons. -->
+            <Border Grid.ColumnSpan="2" IsHitTestVisible="False"
                     Background="{ThemeResource ConnectionTabRowTint}" />
-            <Border x:Name="ConnectionTabActionsEdge" Grid.Column="1" Grid.ColumnSpan="3"
+            <Border x:Name="ConnectionTabActionsEdge" Grid.Column="1"
                     Height="1" VerticalAlignment="Bottom" IsHitTestVisible="False"
                     Background="{ThemeResource TabViewBorderBrush}" />
+            <StackPanel x:Name="ConnectionTabActions" Grid.Column="1" Orientation="Horizontal" />
         </Grid>
     </DataTemplate>
 
