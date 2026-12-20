@@ -54,12 +54,10 @@ public sealed partial class MainWindow
     private double _lastInspectorClickX;
     private double _lastInspectorClickY;
     private uint? _activeInspectorResizePointerId;
-    private long _xtermResizeShieldGeneration;
 
     private const double InspectorCollapseThreshold = 56;
     private const double InspectorDragThreshold = 3;
     private const double InspectorDoubleClickDistance = 8;
-    private static readonly TimeSpan XtermResizeShieldDuration = TimeSpan.FromMilliseconds(110);
 
     private void InspectorResizeHandle_PointerPressed(object sender, PointerRoutedEventArgs args)
     {
@@ -97,8 +95,6 @@ public sealed partial class MainWindow
             return;
         }
 
-        Interlocked.Increment(ref _xtermResizeShieldGeneration);
-        XtermResizeShield.Visibility = Visibility.Collapsed;
         _activeInspectorResizePointerId = args.Pointer.PointerId;
         _isInspectorResizeDragging = true;
         args.Handled = true;
@@ -302,7 +298,6 @@ public sealed partial class MainWindow
         }
 
         _isInspectorCollapsed = !_isInspectorCollapsed;
-        BeginXtermResizeTransition();
         ApplyInspectorLayout();
         QueueXtermFit();
         QueueInspectorLayoutSave();
@@ -313,26 +308,5 @@ public sealed partial class MainWindow
         ApplyInspectorResize(inspectorHeight, persistExpandedHeight: true);
         QueueInspectorLayoutSave();
         QueueXtermFit();
-    }
-
-    private void BeginXtermResizeTransition()
-    {
-        var generation = Interlocked.Increment(ref _xtermResizeShieldGeneration);
-        XtermResizeShield.Visibility = Visibility.Visible;
-        _ = HideXtermResizeShieldAsync(generation);
-    }
-
-    private async Task HideXtermResizeShieldAsync(long generation)
-    {
-        await Task.Delay(XtermResizeShieldDuration).ConfigureAwait(false);
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (generation != Interlocked.Read(ref _xtermResizeShieldGeneration) || IsClosingOrClosed)
-            {
-                return;
-            }
-
-            XtermResizeShield.Visibility = Visibility.Collapsed;
-        });
     }
 }

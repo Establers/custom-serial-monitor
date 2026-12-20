@@ -1180,13 +1180,6 @@
                               SizeChanged="XtermLogWebView_SizeChanged" />
                 </Border>
 
-                <Border x:Name="XtermResizeShield"
-                        Grid.Row="1"
-                        Background="{ThemeResource XtermSurfaceBrush}"
-                        Visibility="Collapsed"
-                        IsHitTestVisible="False"
-                        Canvas.ZIndex="5" />
-
                 <Border x:Name="LogRestoreOverlay"
                         Grid.Row="1"
                         Background="{ThemeResource LogRestoreBackdropBrush}"

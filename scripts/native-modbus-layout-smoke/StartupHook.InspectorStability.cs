@@ -14,6 +14,18 @@ public static partial class StartupHook
         var tabs = Field(window, "InspectorTabView");
         var terminal = Field(window, "XtermLogWebView");
         var selected = P(tabs, "SelectedItem");
+        var surface = Field(window, "XtermLogSurface");
+        var siblings = ((System.Collections.IEnumerable)P(P(surface, "Parent")!, "Children")!).Cast<object>();
+        var getRow = FindType("Microsoft.UI.Xaml.Controls.Grid").GetMethod("GetRow")!;
+        var logRow = getRow.Invoke(null, [surface]);
+        void CheckTerminalVisible()
+        {
+            // Check immediately. A short-lived opaque overlay is gone by the time layout settles.
+            if (!Visible(terminal) || siblings.Any(child => child != surface &&
+                P(child, "Visibility")?.ToString() == "Visible" && P(child, "Background") is not null &&
+                Equals(getRow.Invoke(null, [child]), logRow)))
+                Issue("A panel transition hid the terminal or covered its log row.");
+        }
         void BeginResize(double extent)
         {
             SetField("_isInspectorResizeDragging", true);
@@ -27,17 +39,20 @@ public static partial class StartupHook
         for (var i = 0; i < 90; i++)
         {
             Invoke("DockInspector", Enum.Parse(dockType, new[] { "Left", "Right", "Bottom" }[i % 3]));
-            if (i % 5 == 0) { Invoke("ToggleInspectorCollapsed"); Invoke("ToggleInspectorCollapsed"); }
+            CheckTerminalVisible();
+            if (i % 5 == 0)
+            {
+                Invoke("ToggleInspectorCollapsed");
+                CheckTerminalVisible();
+                Invoke("ToggleInspectorCollapsed");
+                CheckTerminalVisible();
+            }
             await Task.Delay(10);
         }
         await Settle(panel);
-        // The shield has its own 110 ms deadline; layout settling alone is 100 ms.
-        for (var i = 0; i < 40 && P(Field(window, "XtermResizeShield"), "Visibility")?.ToString() != "Collapsed"; i++)
-            await Task.Delay(50);
         if (!ReferenceEquals(terminal, Field(window, "XtermLogWebView")) || !ReferenceEquals(selected, P(tabs, "SelectedItem")))
             Issue("Rapid docking replaced the terminal or selected tab.");
-        if (P(Field(window, "XtermResizeShield"), "Visibility")?.ToString() != "Collapsed")
-            Issue("Rapid docking left the terminal covered by its resize shield.");
+        CheckTerminalVisible();
         Results.Add(new { name = Case, transitions = 90 });
 
         Case = "inspector-bottom-drag-outside";
@@ -48,9 +63,9 @@ public static partial class StartupHook
         BeginResize(N(panel, "ActualHeight"));
         Invoke("UpdateInspectorResize", 100d, 180d);
         await Settle(panel);
-        if (N(terminal, "ActualHeight") <= initialHeight ||
-            P(Field(window, "XtermResizeShield"), "Visibility")?.ToString() != "Collapsed")
-            Issue("A held bottom drag left newly exposed terminal rows covered.");
+        CheckTerminalVisible();
+        if (N(terminal, "ActualHeight") <= initialHeight)
+            Issue("A held bottom drag did not expose more terminal rows.");
         for (var i = 0; i < 200; i++) Invoke("UpdateInspectorResize", -5000d, 5000d + i);
         await Settle(panel);
         if (Visible(panel) || !(bool)Field(window, "_isInspectorResizeDragging") ||

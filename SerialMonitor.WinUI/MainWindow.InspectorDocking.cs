@@ -114,7 +114,6 @@ public sealed partial class MainWindow
         _isInspectorCollapsed = false;
         _liveInspectorResizeHeight = double.NaN;
         ResetInspectorClickTracking();
-        BeginXtermResizeTransition();
         ApplyInspectorLayout();
         QueueXtermFit();
         QueueInspectorLayoutSave();
