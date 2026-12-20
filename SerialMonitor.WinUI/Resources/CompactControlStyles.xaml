@@ -148,7 +148,6 @@
                         <GradientStop Offset="1" Color="Transparent" />
                         <GradientStop Offset="1" Color="{ThemeResource ConnectionTabEdgeColor}" />
                     </LinearGradientBrush>
-                    <StaticResource x:Key="TabViewItemHeaderFontSize" ResourceKey="WorkbenchLabelSize" />
                     <Thickness x:Key="TabViewItemSeparatorMargin">0,2,0,1</Thickness>
                     <CornerRadius x:Key="OverlayCornerRadius">6</CornerRadius>
                 </ResourceDictionary>

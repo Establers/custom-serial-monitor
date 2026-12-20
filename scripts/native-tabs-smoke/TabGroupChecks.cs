@@ -26,8 +26,8 @@ public static partial class StartupHook
                 Check(labels.Length > 0 && labels.All(label =>
                     ((Windows.UI.Text.FontWeight)Get(label, "FontWeight")).Weight == 400),
                     "Selected and unselected tab labels keep normal weight");
-                Check(labels.All(label => (double)Get(label, "FontSize") == 11),
-                    "Compact tab captions and port names");
+                Check(labels.All(label => (double)Get(label, "FontSize") == 12),
+                    "Tab captions and port names use the default tab size");
                 Check(!Tree(header).Any(child => child.GetType().GetProperty("Name")?.GetValue(child) as string == "TabSelectionLine"),
                     "Tab labels have no selection underline");
             }
