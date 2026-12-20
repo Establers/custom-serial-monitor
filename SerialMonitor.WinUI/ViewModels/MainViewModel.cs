@@ -13147,7 +13147,10 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
     }
 
-    private void OnStatusTimerTick(DispatcherQueueTimer sender, object args)
+    private void OnStatusTimerTick(DispatcherQueueTimer sender, object args) =>
+        RuntimeDiagnostics.RunTimerTick(this, static owner => owner.RefreshStatusOnTick());
+
+    private void RefreshStatusOnTick()
     {
         if (IsShuttingDown) return;
         RefreshSerialControlLineProperties(onlyIfChanged: true);

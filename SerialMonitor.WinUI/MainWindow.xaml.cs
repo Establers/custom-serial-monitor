@@ -199,8 +199,6 @@ public sealed partial class MainWindow : UserControl
         _viewModel.EventNotificationRequested += OnEventNotificationRequested;
         _viewModel.TxSent += OnTxSent;
         _viewModel.ViewPauseDrainRequested += DrainXtermForViewPauseAsync;
-        AppWindow.Changed += OnAppWindowChanged;
-        _host.Activated += OnWindowActivated;
         Root.ActualThemeChanged += OnRootActualThemeChanged;
         _themeSettings.Changed += OnThemeSettingsChanged;
         ApplyTitleBarTheme();
@@ -236,7 +234,7 @@ public sealed partial class MainWindow : UserControl
             _logCopy.Cancel();
             _logMenu?.Hide();
         }
-        if (ProtocolTabViewItem.Content is Views.ProtocolView protocol) protocol.SetPageActive(active);
+        if (ProtocolTabViewItem.Content is Views.ProtocolView protocol) protocol.SetPageActive(active && !_isWindowMinimized);
         UpdateEventStatisticsVisibility();
         if (!active) InterruptInspectorInteraction();
         Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
@@ -313,20 +311,12 @@ public sealed partial class MainWindow : UserControl
         }
     }
 
-    private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
-    {
-        // A window notification can already be in flight when ReleaseTab
-        // unsubscribes. UnloadTab drops both the named controls and the model.
-        if (IsClosingOrClosed) return;
-        UpdateWindowMinimizedState(IsAppWindowCurrentlyMinimized());
-    }
-
-    private void OnWindowActivated(object sender, WindowActivatedEventArgs args)
+    internal void OnWindowStateChanged(bool minimized, WindowActivationState? activation)
     {
         if (IsClosingOrClosed) return;
-        if (args.WindowActivationState == WindowActivationState.Deactivated) InterruptInspectorInteraction();
-        UpdateWindowMinimizedState(IsAppWindowCurrentlyMinimized());
-        if (!_isWindowMinimized &&
+        if (activation == WindowActivationState.Deactivated) InterruptInspectorInteraction();
+        UpdateWindowMinimizedState(!_tabVisible || minimized);
+        if (activation.HasValue && !_isWindowMinimized &&
             !_xtermNeedsFullRerenderAfterRestore &&
             !HasSuspendedXtermWork())
         {
@@ -348,6 +338,8 @@ public sealed partial class MainWindow : UserControl
         }
 
         _isWindowMinimized = isMinimized;
+        if (ProtocolTabViewItem.Content is Views.ProtocolView protocol)
+            protocol.SetPageActive(!_backgroundTab && !isMinimized);
         _isVisualAppendSuspendedForMinimize = isMinimized;
         UpdateLogNavigationActivity();
         _viewModel.RecordWindowMinimizeState(isMinimized);
@@ -385,8 +377,6 @@ public sealed partial class MainWindow : UserControl
         _logRestoreProgress = null;
         _xtermSearchCancellation.Cancel();
         CancelPendingXtermAppendAcknowledgements();
-        AppWindow.Changed -= OnAppWindowChanged;
-        _host.Activated -= OnWindowActivated;
         Root.ActualThemeChanged -= OnRootActualThemeChanged;
         Root.PreviewKeyDown -= Root_PreviewSavedCommandKeyDown;
         Root.LayoutUpdated -= BackgroundLayout_Updated;
@@ -967,8 +957,7 @@ public sealed partial class MainWindow : UserControl
 
     private void RouteLiveXtermBatch(LogTextBatch batch)
     {
-        if (_viewModel.IsTerminalDirectInputEnabled || _displayedDirectInputSessionId != 0) return;
-        if (IsClosingOrClosed) return;
+        if (IsClosingOrClosed || _viewModel.IsTerminalDirectInputEnabled || _displayedDirectInputSessionId != 0) return;
         // A new WebView cannot acknowledge writes yet. Keep its first lines in
         // the same bounded queue as a background tab until navigation completes.
 
@@ -1361,6 +1350,7 @@ public sealed partial class MainWindow : UserControl
 
     private void QueueOrDeferVisibleLogRerender(string reason)
     {
+        if (IsClosingOrClosed) return;
         if (_viewModel.IsXtermAppendBackpressureActive &&
             ShouldDeferFullRerenderForBackpressure(reason))
         {
@@ -3147,6 +3137,7 @@ public sealed partial class MainWindow : UserControl
                     ? UiText.Get("LogRestoreTitle", "Restoring log view...")
                     : UiText.Get("LogRedrawTitle", "Redrawing log view..."),
                 overlayLineCount);
+            if (IsClosingOrClosed) return;
         }
 
         if (renderGeneration <= 0)
@@ -3164,7 +3155,7 @@ public sealed partial class MainWindow : UserControl
         await _xtermAppendGate.WaitAsync();
         try
         {
-            if (_viewModel.IsTerminalDirectInputEnabled || _displayedDirectInputSessionId != 0) return;
+            if (IsClosingOrClosed || _viewModel.IsTerminalDirectInputEnabled || _displayedDirectInputSessionId != 0) return;
             if (renderEntryXtermGeneration != Interlocked.Read(ref _xtermRenderGeneration))
             {
                 _viewModel.RecordFullXtermRerenderEndedAfterError(
@@ -3187,7 +3178,9 @@ public sealed partial class MainWindow : UserControl
                 return;
             }
 
-            if (!await WaitForXtermAppendQueueIdleAsync(TimeSpan.FromSeconds(5)))
+            var idle = await WaitForXtermAppendQueueIdleAsync(TimeSpan.FromSeconds(5));
+            if (IsClosingOrClosed) return;
+            if (!idle)
             {
                 _viewModel.RecordFullXtermRerenderEndedAfterError(
                     "busy",
@@ -3197,7 +3190,9 @@ public sealed partial class MainWindow : UserControl
                 return;
             }
             await SyncXtermScrollbackSizeAsync();
+            if (IsClosingOrClosed) return;
             previousScrollState = await GetXtermScrollStateAsync();
+            if (IsClosingOrClosed) return;
             var shouldScrollToBottomAfterRender =
                 !_viewModel.IsXtermAppendBackpressureActive &&
                 previousScrollState?.AtBottom == true;
@@ -3226,6 +3221,7 @@ public sealed partial class MainWindow : UserControl
             suppressedIntermediateAutoScrollCount = 0;
 
             var totalChars = await Task.Run(snapshot.Measure);
+            if (IsClosingOrClosed) return;
             _viewModel.RecordXtermAppendQueued(totalChars);
             var appendCompleted = false;
             try
@@ -3238,9 +3234,10 @@ public sealed partial class MainWindow : UserControl
             }
             finally
             {
-                _viewModel.RecordXtermAppendDequeued(totalChars);
+                if (!IsClosingOrClosed) _viewModel.RecordXtermAppendDequeued(totalChars);
             }
 
+            if (IsClosingOrClosed) return;
             if (!appendCompleted)
             {
                 if (xtermRenderGeneration != Interlocked.Read(ref _xtermRenderGeneration))
@@ -3263,9 +3260,11 @@ public sealed partial class MainWindow : UserControl
                 return;
             }
 
-            if (!await WaitForXtermAppendQueueIdleAsync(TimeSpan.FromSeconds(30)))
+            idle = await WaitForXtermAppendQueueIdleAsync(TimeSpan.FromSeconds(30));
+            if (IsClosingOrClosed) return;
+            if (!idle)
             {
-                if (!IsClosingOrClosed && xtermRenderGeneration == Interlocked.Read(ref _xtermRenderGeneration))
+                if (xtermRenderGeneration == Interlocked.Read(ref _xtermRenderGeneration))
                     MarkXtermFullRerenderNeeded("xterm full re-render completion interrupted");
                 _viewModel.RecordFullXtermRerenderEndedAfterError(
                     "timeout",
@@ -3303,6 +3302,7 @@ public sealed partial class MainWindow : UserControl
                     : "unchanged";
             }
 
+            if (IsClosingOrClosed) return;
             _viewModel.RecordFullXtermRerenderCompleted(
                 _viewModel.Log.CurrentVisibleLineCount,
                 DateTimeOffset.Now - renderStartedAt,
@@ -3323,6 +3323,7 @@ public sealed partial class MainWindow : UserControl
         }
         catch (Exception ex)
         {
+            if (IsClosingOrClosed) return;
             _viewModel.RecordXtermAppendError($"xterm sync failed: {ex.Message}");
             _viewModel.RecordFullXtermRerenderEndedAfterError(
                 "error",
@@ -3345,9 +3346,9 @@ public sealed partial class MainWindow : UserControl
 
     private async Task<bool> AppendLogBatchToXtermAsync(LogTextBatch batch, long generation)
     {
-        if (_viewModel.IsTerminalDirectInputEnabled || _displayedDirectInputSessionId != 0) return true;
+        if (IsClosingOrClosed || _viewModel.IsTerminalDirectInputEnabled || _displayedDirectInputSessionId != 0) return true;
         var hasContent = !string.IsNullOrEmpty(batch.AppendedText) || batch.FirstRetainedLineId.HasValue;
-        if (!_isXtermReady || IsClosingOrClosed || !hasContent)
+        if (!_isXtermReady || !hasContent)
         {
             return !hasContent || IsClosingOrClosed;
         }
@@ -3370,7 +3371,7 @@ public sealed partial class MainWindow : UserControl
         await _xtermAppendGate.WaitAsync();
         try
         {
-            if (_viewModel.IsTerminalDirectInputEnabled || _displayedDirectInputSessionId != 0) return true;
+            if (IsClosingOrClosed || _viewModel.IsTerminalDirectInputEnabled || _displayedDirectInputSessionId != 0) return true;
             route = XtermAppendRoutingPolicy.GetRoute(
                 batch.EndDisplayedLineCount,
                 Interlocked.Read(ref _xtermSyncedThroughDisplayedLineCount),
@@ -3400,6 +3401,7 @@ public sealed partial class MainWindow : UserControl
 
             var appendCompleted = await ExecuteXtermAppendScriptAsync(batch.AppendedText, autoScroll,
                 firstRetainedLineId: batch.FirstRetainedLineId);
+            if (IsClosingOrClosed) return true;
             if (!appendCompleted)
             {
                 return generation != Interlocked.Read(ref _xtermRenderGeneration) &&
@@ -4066,6 +4068,7 @@ public sealed partial class MainWindow : UserControl
             await _xtermAppendGate.WaitAsync();
             try
             {
+                if (IsClosingOrClosed) return;
                 if (IsXtermVisualAppendSuspended())
                 {
                     MarkXtermClearNeededAfterRestore();
@@ -4078,6 +4081,7 @@ public sealed partial class MainWindow : UserControl
                 }
 
                 await ExecuteXtermScriptAsync("window.serialMonitorClear && window.serialMonitorClear();");
+                if (IsClosingOrClosed) return;
                 _xtermSyncedThroughDisplayedLineCount = clearedThroughDisplayedLineCount;
                 _viewModel.RecordRenderedSequenceState(
                     clearedThroughDisplayedLineCount,
@@ -4085,6 +4089,7 @@ public sealed partial class MainWindow : UserControl
             }
             catch (Exception ex)
             {
+                if (IsClosingOrClosed) return;
                 _viewModel.RecordXtermAppendError($"xterm clear failed: {ex.Message}");
                 QueueFullXtermRerender("xterm clear failed", debounce: false);
             }
@@ -4160,7 +4165,7 @@ public sealed partial class MainWindow : UserControl
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!_viewModel.IsCurrentXtermSearchRequest(request))
+            if (IsClosingOrClosed || !_viewModel.IsCurrentXtermSearchRequest(request))
             {
                 return;
             }
@@ -4191,7 +4196,7 @@ public sealed partial class MainWindow : UserControl
                 .AsTask(searchCancellationToken);
             searchStopwatch.Stop();
 
-            if (!_viewModel.IsCurrentXtermSearchRequest(request))
+            if (IsClosingOrClosed || !_viewModel.IsCurrentXtermSearchRequest(request))
             {
                 return;
             }
@@ -4229,12 +4234,13 @@ public sealed partial class MainWindow : UserControl
         }
         catch (OperationCanceledException) when (searchTimeoutCancellation?.IsCancellationRequested == true)
         {
+            if (IsClosingOrClosed) return;
             _viewModel.RecordXtermSearchError(
                 $"xterm search timed out after {XtermSearchTimeout.TotalSeconds:0.#} seconds; the selection request was discarded.");
         }
         catch (Exception ex)
         {
-            _viewModel.RecordXtermSearchError($"xterm search failed: {ex.Message}");
+            if (!IsClosingOrClosed) _viewModel.RecordXtermSearchError($"xterm search failed: {ex.Message}");
         }
         finally
         {

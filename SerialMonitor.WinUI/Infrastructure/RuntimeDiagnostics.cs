@@ -35,6 +35,20 @@ public static class RuntimeDiagnostics
         Writer.Enqueue(DiagnosticFile.Error, builder.ToString());
     }
 
+    // A synchronous exception escaping a WinRT timer can terminate in native
+    // dispatch before either application-level exception handler sees it.
+    internal static void RunTimerTick<T>(T owner, Action<T> tick,
+        [System.Runtime.CompilerServices.CallerMemberName] string member = "")
+    {
+        try { tick(owner); }
+        catch (Exception error)
+        {
+            RecordError($"{typeof(T).Name}.{member} (0x{error.HResult:X8})", error);
+            FlushBeforeFatalExit();
+            throw;
+        }
+    }
+
     public static string ReadLastError()
     {
         try

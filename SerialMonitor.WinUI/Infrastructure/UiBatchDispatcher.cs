@@ -132,7 +132,10 @@ public sealed class UiBatchDispatcher<T> : IDisposable
         ClearPending();
     }
 
-    private void OnTick(DispatcherQueueTimer sender, object args)
+    private void OnTick(DispatcherQueueTimer sender, object args) =>
+        RuntimeDiagnostics.RunTimerTick(this, static owner => owner.DrainBatch());
+
+    private void DrainBatch()
     {
         if (Volatile.Read(ref _disposed) || IsPaused || _queue.IsEmpty)
         {

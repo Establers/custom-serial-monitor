@@ -39,8 +39,19 @@ The group check starts and stops recording from a neighboring pane and verifies
 the saved MOCK data. The focus check exercises pointer and keyboard focus
 requests on visible controls without invoking their commands. It also checks
 programmatic focus, superseded requests, disconnected SSH tabs and notifications
-arriving after a panel unload or tab close. It uses the test window's own
-minimize and restore operations.
+arriving after a panel unload or tab close. It holds an xterm redraw across
+tab closure and minimizes and restores the test window before and after closing
+the Protocol page. The live tab must respond each time. The released page and
+its timers must stay idle.
+
+Keep window subscriptions on the tab host. A closed page can still receive
+native window changes after removing its handler. Forward events only to
+current pages and recheck the page lifetime when pending terminal work resumes.
+
+The focus check also injects a batch failure into its disposable process.
+The synchronous UI batch, status and Protocol timer callbacks record the
+managed exception, source and HRESULT in each instance's last_runtime_error.txt
+before rethrowing. The diagnostic write uses the bounded fatal-exit flush.
 
 Keep `GettingFocus` observational. Collapsing the old group's tools during that
 event can terminate the process. Record the requested input mode there and

@@ -134,8 +134,38 @@ public static partial class StartupHook
         Call(host, "Select", second);
         await CheckLateWindowCallbacksAsync(host, second, peer);
         Check(Field(host, "_active") == first, "Closing the active group retains its neighbor");
+        CheckTimerFailureReport(first);
         await InvokeAsync(host, "ShutdownWindowAsync");
         Check((bool)Field(host, "_allowClose"), "Clean shutdown after focus transfers");
+    }
+
+    private static void CheckTimerFailureReport(object page)
+    {
+        // Use this process's disposable diagnostics directory and invoke the
+        // real batch tick synchronously, so the test can catch the exception.
+        var assembly = page.GetType().Assembly;
+        var dispatcher = assembly.GetType("SerialMonitor.WinUI.Infrastructure.UiBatchDispatcher`1")!.MakeGenericType(typeof(int));
+        var constructor = dispatcher.GetConstructors().Single();
+        var arguments = constructor.GetParameters().Select(p => p.DefaultValue).ToArray();
+        arguments[0] = Get(page, "DispatcherQueue");
+        arguments[1] = TimeSpan.FromSeconds(30);
+        var failure = new InvalidOperationException("Timer diagnostic probe");
+        arguments[2] = (Action<IReadOnlyList<int>>)(_ => throw failure);
+        using var batch = (IDisposable)constructor.Invoke(arguments);
+        Call(batch, "Post", 1);
+        try
+        {
+            Call(batch, "OnTick", Field(batch, "_timer"), null);
+            throw new InvalidOperationException("Batch callback failure was swallowed");
+        }
+        catch (System.Reflection.TargetInvocationException error) when (error.InnerException == failure)
+        {
+            var diagnostics = assembly.GetType("SerialMonitor.WinUI.Infrastructure.RuntimeDiagnostics")!;
+            var report = (string)diagnostics.GetMethod("ReadLastError")!.Invoke(null, null)!;
+            Check(report.Contains(".OnTick") && report.Contains($"0x{failure.HResult:X8}") &&
+                report.Contains(failure.Message) && report.Contains("DrainBatch"),
+                "Timer recorded its source, HRESULT and managed stack before propagating the original failure");
+        }
     }
 
     private static void CheckReplacedHoverTimer(object button)
@@ -167,24 +197,53 @@ public static partial class StartupHook
         Set(tools, "SelectedItem", Field(page, "EventsTabViewItem"));
         await Until(() => !(bool)Get(protocol, "IsLoaded") && !Running(), "Protocol detached");
         // Replay callbacks already dispatched before the event was unsubscribed.
-        Call(protocol, "Host_Changed", app, null);
         Call(protocol, "Tabs_VisibilityChanged", tools, null);
         Check(!Running() && !(bool)Get(Get(model, "Protocol"), "IsVisible"), "Detached protocol remains idle");
         Set(tools, "SelectedItem", tab);
         await Until(Running, "Protocol timer resumes only after attachment");
-        await InvokeAsync(host, "CloseTabAsync", page);
-        Check(Field(page, "_viewModel") is null, "Closed tab released its model");
         var presenter = Get(app, "Presenter");
-        var minimized = (bool)Field(page, "_isWindowMinimized");
         try
         {
             Call(presenter, "Minimize");
-            await Until(() => Get(presenter, "State").ToString() == "Minimized", "Test window minimized");
-            Call(page, "OnAppWindowChanged", app, null);
-            Check((bool)Field(page, "_isWindowMinimized") == minimized, "Closed tab ignores late minimize");
+            await Until(() => (bool)Field(page, "_isWindowMinimized") && !Running(),
+                "Minimize pauses the open page and protocol timer");
         }
         finally { Call(presenter, "Restore"); }
-        Call(page, "OnAppWindowChanged", app, null);
+        await Until(() => !(bool)Field(page, "_isWindowMinimized") && Running(),
+            "Restore resumes the open page and protocol timer");
+
+        // Hold a real render at the append gate until its page has been released.
+        var gate = (SemaphoreSlim)Field(page, "_xtermAppendGate");
+        Check(await gate.WaitAsync(TimeSpan.FromSeconds(5)), "Acquire append gate before closing");
+        Task render;
+        try
+        {
+            render = InvokeAsync(page, "SyncXtermFromVisibleLogAsync", false, "filter", 0L);
+            Check(!render.IsCompleted, "Log redraw waiting for the append gate");
+            await InvokeAsync(host, "CloseTabAsync", page);
+            Check(Field(page, "_viewModel") is null, "Closed tab released its model");
+        }
+        finally { gate.Release(); }
+        await render.WaitAsync(TimeSpan.FromSeconds(5));
+        var batchType = model.GetType().Assembly.GetType("SerialMonitor.WinUI.ViewModels.LogTextBatch")!;
+        Call(page, "RouteLiveXtermBatch", Activator.CreateInstance(batchType, "late", 0, 1, 1L, null));
+        Call(page, "QueueOrDeferVisibleLogRerender", "filter");
+        Check(!(bool)Field(page, "_fullXtermRerenderRunning"), "Closed tab ignores delayed RX and redraw");
+
+        var remaining = Field(host, "_active");
+        var minimized = (bool)Field(page, "_isWindowMinimized");
+        for (var cycle = 0; cycle < 3; cycle++)
+        {
+            try
+            {
+                Call(presenter, "Minimize");
+                await Until(() => (bool)Field(remaining, "_isWindowMinimized"), "Live neighbor minimized");
+                Check((bool)Field(page, "_isWindowMinimized") == minimized, "Closed tab ignores minimize");
+            }
+            finally { Call(presenter, "Restore"); }
+            await Until(() => !(bool)Field(remaining, "_isWindowMinimized"), "Live neighbor restored");
+            Check(!Running(), "Closed protocol timer stays stopped after restore");
+        }
         Call(page, "OnRootActualThemeChanged", null, null);
         foreach (var property in new[] { "FileLoggingEnabled", "IsSequenceRunning", "ConnectionStateText", "SelectedAppTheme" })
             Call(page, "OnViewModelPropertyChanged", model, new PropertyChangedEventArgs(property));

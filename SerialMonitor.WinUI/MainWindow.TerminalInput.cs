@@ -72,7 +72,7 @@ public sealed partial class MainWindow
             await ExecuteXtermScriptAsync(
                 $"window.serialMonitorSetDirectInputLocked && window.serialMonitorSetDirectInputLocked({_viewModel.TerminalDirectInputSessionId}, {(_viewModel.IsTerminalDirectInputLocked ? "true" : "false")});");
         }
-        catch (Exception ex) { _viewModel.RecordXtermLayoutError($"Direct input lock failed: {ex.Message}"); }
+        catch (Exception ex) { ReportXtermLayoutError($"Direct input lock failed: {ex.Message}"); }
     }
 
     private async Task FocusXtermDirectInputAsync()
@@ -91,7 +91,7 @@ public sealed partial class MainWindow
             if (TryParseScriptBoolean(result) != true)
                 throw new InvalidOperationException("The terminal input cursor could not be focused.");
         }
-        catch (Exception ex) { _viewModel.RecordXtermLayoutError($"Direct input focus failed: {ex.Message}"); }
+        catch (Exception ex) { ReportXtermLayoutError($"Direct input focus failed: {ex.Message}"); }
     }
 
     private async Task SyncXtermDirectInputLocalEchoAsync()
@@ -102,7 +102,7 @@ public sealed partial class MainWindow
             await ExecuteXtermScriptAsync(
                 $"window.serialMonitorSetDirectInputLocalEcho && window.serialMonitorSetDirectInputLocalEcho({(_viewModel.TerminalDirectInputLocalEcho ? "true" : "false")});");
         }
-        catch (Exception ex) { _viewModel.RecordXtermLayoutError($"Direct input echo update failed: {ex.Message}"); }
+        catch (Exception ex) { ReportXtermLayoutError($"Direct input echo update failed: {ex.Message}"); }
     }
 
     private void TerminalDirectInputMenu_Opening(object sender, object args)
@@ -132,6 +132,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex)
         {
+            if (IsClosingOrClosed) return;
             _viewModel.IsTerminalDirectInputEnabled = false;
             _viewModel.RecordXtermLayoutError($"Console settings update failed: {ex.Message}");
         }
@@ -201,7 +202,7 @@ public sealed partial class MainWindow
             await _xtermAppendGate.WaitAsync();
             try
             {
-                if (!_viewModel.IsTerminalDirectInputEnabled || sessionId != _viewModel.TerminalDirectInputSessionId ||
+                if (IsClosingOrClosed || !_viewModel.IsTerminalDirectInputEnabled || sessionId != _viewModel.TerminalDirectInputSessionId ||
                     sessionId != _displayedDirectInputSessionId) return;
                 var text = _viewModel.DrainTerminalOutput(sessionId);
                 if (text.Length == 0) return;
@@ -213,7 +214,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex)
         {
-            if (_viewModel.IsTerminalDirectInputEnabled && sessionId == _viewModel.TerminalDirectInputSessionId)
+            if (!IsClosingOrClosed && _viewModel.IsTerminalDirectInputEnabled && sessionId == _viewModel.TerminalDirectInputSessionId)
             {
                 _viewModel.IsTerminalDirectInputEnabled = false;
                 _viewModel.RecordXtermAppendError($"Direct RX display stopped: {ex.Message}");
@@ -231,7 +232,7 @@ public sealed partial class MainWindow
         await _xtermAppendGate.WaitAsync(timeout.Token);
         try
         {
-            if (!_viewModel.IsTerminalDirectInputEnabled || sessionId != _displayedDirectInputSessionId)
+            if (IsClosingOrClosed || !_viewModel.IsTerminalDirectInputEnabled || sessionId != _displayedDirectInputSessionId)
                 throw new InvalidOperationException("The terminal input session changed before search.");
             var pending = _viewModel.DrainTerminalOutput(sessionId);
             if (pending.Length > 0 && !await ExecuteXtermAppendChunksAsync([new XtermAppendChunk(pending, 0)],

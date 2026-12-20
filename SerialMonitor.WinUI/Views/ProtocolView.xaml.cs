@@ -1,5 +1,4 @@
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -12,7 +11,6 @@ namespace SerialMonitor.WinUI.Views;
 public sealed partial class ProtocolView : UserControl
 {
     private DispatcherQueueTimer? _timer;
-    private AppWindow? _host;
     private long? _tabVisibilityToken;
     private TabView? _tabs;
     private TabViewItem? _tab;
@@ -86,8 +84,6 @@ public sealed partial class ProtocolView : UserControl
         }
         if (_tabs is not null)
             _tabVisibilityToken = _tabs.RegisterPropertyChangedCallback(VisibilityProperty, Tabs_VisibilityChanged);
-        _host = AppWindow.GetFromWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId);
-        if (_host is not null) _host.Changed += Host_Changed;
         _timer ??= DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(200);
         _timer.Tick -= Timer_Tick;
@@ -97,10 +93,6 @@ public sealed partial class ProtocolView : UserControl
 
     private void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs args) => UpdateVisibility();
     private void Tabs_VisibilityChanged(DependencyObject sender, DependencyProperty property) => UpdateVisibility();
-    private void Host_Changed(AppWindow sender, AppWindowChangedEventArgs args)
-    {
-        if (ReferenceEquals(sender, _host)) UpdateVisibility();
-    }
 
     private bool _pageActive = true;
 
@@ -112,12 +104,10 @@ public sealed partial class ProtocolView : UserControl
 
     private void UpdateVisibility()
     {
-        // Unloading clears _tabs and _host. A delayed notification must not
-        // interpret those missing parents as a visible stand-alone view.
+        // A detached view has no parent tab. It must stay idle.
         if (!IsLoaded) return;
         var visible = _pageActive &&
-                      (_tabs is null || (_tabs.Visibility == Visibility.Visible && ReferenceEquals(_tabs.SelectedItem, _tab))) &&
-                      _host?.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized };
+                      (_tabs is null || (_tabs.Visibility == Visibility.Visible && ReferenceEquals(_tabs.SelectedItem, _tab)));
         if (Model is { } model)
         {
             var restoreSelection = visible && !model.IsVisible;
@@ -136,7 +126,11 @@ public sealed partial class ProtocolView : UserControl
         if (!visible) _timer?.Stop();
         else if (_timer is { IsRunning: false }) _timer.Start();
     }
-    private void Timer_Tick(DispatcherQueueTimer sender, object args)
+
+    private void Timer_Tick(DispatcherQueueTimer sender, object args) =>
+        RuntimeDiagnostics.RunTimerTick(this, static owner => owner.RefreshVisibleProtocol());
+
+    private void RefreshVisibleProtocol()
     {
         if (!IsLoaded || !_pageActive || Model is not { IsVisible: true } model) return;
         if (!RefreshRole(model) && model.SelectedProtocolIndex != 0) model.Refresh();
@@ -294,8 +288,6 @@ public sealed partial class ProtocolView : UserControl
         if (_attachedModel is not null) _attachedModel.LatestRequested -= Model_LatestRequested;
         _attachedModel = null;
         if (_tabs is not null) _tabs.SelectionChanged -= Tabs_SelectionChanged;
-        if (_host is not null) _host.Changed -= Host_Changed;
-        _host = null;
         if (_tabVisibilityToken is long token) _tabs?.UnregisterPropertyChangedCallback(VisibilityProperty, token);
         _tabVisibilityToken = null;
         if (_timer is not null) { _timer.Stop(); _timer.Tick -= Timer_Tick; }
