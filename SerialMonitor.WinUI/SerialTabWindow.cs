@@ -101,7 +101,9 @@ internal sealed partial class SerialTabWindow : Window
 
     private static TabViewItem ConnectionTabItem(IConnectionTab view) => new()
     {
-        Tag = view, IsClosable = true
+        Tag = view, IsClosable = true,
+        // Ctrl+Tab still moves keyboard focus. The selected tab already has its own fill and edge.
+        UseSystemFocusVisuals = false
     };
 
     private static TextBlock TabCaption() => new()

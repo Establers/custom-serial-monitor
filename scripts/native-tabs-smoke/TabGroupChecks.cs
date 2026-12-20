@@ -234,6 +234,9 @@ public static partial class StartupHook
             Get(Field(pages[2], "InspectorPanel"), "Visibility").ToString() == "Visible", "Tools follow selected tab");
         Call(host, "Cycle", false);
         Check(Field(host, "_active") == pages[3] && Shown(0) && Shown(1) && Shown(4), "Cycle in focused group only");
+        var selectedTab = items[pages[3]]!;
+        Check((bool)Get(selectedTab, "IsSelected") && !(bool)Get(selectedTab, "UseSystemFocusVisuals"),
+            "Cycling keeps the selected tab without a second system focus outline");
         Call(host, "ToggleZoom", pages[3]);
         Check(Shown(3) && !Shown(0) && !Shown(1) && !Shown(4), "Zoom without closing");
         if (pointer)
