@@ -550,6 +550,12 @@ public static partial class StartupHook
             // Start both SSH comparisons from a usable serial console on both builds.
             // Window.Loaded can still leave the first WebView2 initialization in flight.
             await Until(() => (bool)Field(window, "_isXtermReady"), "First terminal ready");
+            if (Environment.GetEnvironmentVariable("SERIAL_TABS_FOCUS") == "1")
+            {
+                await CheckFocusTransfersAsync(host, window, a);
+                Finish();
+                return;
+            }
             if (Environment.GetEnvironmentVariable("SERIAL_TABS_WORKBENCH") == "1")
             {
                 await CheckWorkbenchAsync(host, window, a);

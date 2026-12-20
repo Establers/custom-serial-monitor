@@ -129,6 +129,7 @@ public static class AppToolTipService
 
         private void OnTimerTick(DispatcherQueueTimer sender, object args)
         {
+            if (!ReferenceEquals(sender, _timer)) return;
             StopTimer();
             if (_openedByMouse)
             {

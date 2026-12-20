@@ -252,6 +252,7 @@ public sealed partial class MainWindow : UserControl
         }
 
         _closeCleanupStarted = true;
+        if (ProtocolTabViewItem.Content is Views.ProtocolView protocol) protocol.SetPageActive(false);
         _logCopy.Cancel();
         _logMenu?.Hide();
         _backgroundCheck?.Cancel();
@@ -314,11 +315,15 @@ public sealed partial class MainWindow : UserControl
 
     private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
+        // A window notification can already be in flight when ReleaseTab
+        // unsubscribes. UnloadTab drops both the named controls and the model.
+        if (IsClosingOrClosed) return;
         UpdateWindowMinimizedState(IsAppWindowCurrentlyMinimized());
     }
 
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args)
     {
+        if (IsClosingOrClosed) return;
         if (args.WindowActivationState == WindowActivationState.Deactivated) InterruptInspectorInteraction();
         UpdateWindowMinimizedState(IsAppWindowCurrentlyMinimized());
         if (!_isWindowMinimized &&
@@ -567,13 +572,13 @@ public sealed partial class MainWindow : UserControl
 
     private void OnRootActualThemeChanged(FrameworkElement sender, object args)
     {
+        if (IsClosingOrClosed) return;
         ApplyTitleBarTheme();
         UpdateConnectionStateColor();
         UpdateFileLoggingActionColor();
         ApplyXtermDefaultBackgroundColor();
         _ = SyncXtermColorSchemeAsync();
         UpdateSequenceStateVisuals();
-        UpdateFileLoggingActionColor();
     }
 
     private void ApplySelectedTheme()
@@ -635,6 +640,7 @@ public sealed partial class MainWindow : UserControl
 
     private void ApplyTitleBarTheme()
     {
+        if (IsClosingOrClosed) return;
         try
         {
             if (AppWindowTitleBar.IsCustomizationSupported())
@@ -1148,7 +1154,10 @@ public sealed partial class MainWindow : UserControl
         }
         else
         {
-            DispatcherQueue.TryEnqueue(() => _viewModel.SetXtermAppendBackpressure(true));
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!IsClosingOrClosed) _viewModel.SetXtermAppendBackpressure(true);
+            });
         }
         _viewModel.RecordXtermAppendError(
             "xterm append acknowledgement failed; rebuilding from the retained visible buffer.");
@@ -2351,6 +2360,7 @@ public sealed partial class MainWindow : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (IsClosingOrClosed) return;
         if (args.PropertyName == nameof(MainViewModel.IsTerminalDirectInputEnabled))
         {
             UpdateTerminalDirectInputIcon();
@@ -2580,6 +2590,7 @@ public sealed partial class MainWindow : UserControl
 
     private void UpdateSequenceStateVisuals()
     {
+        if (IsClosingOrClosed) return;
         if (!DispatcherQueue.HasThreadAccess)
         {
             DispatcherQueue.TryEnqueue(UpdateSequenceStateVisuals);
@@ -2597,6 +2608,7 @@ public sealed partial class MainWindow : UserControl
 
     private void UpdateFileLoggingActionColor()
     {
+        if (IsClosingOrClosed) return;
         if (!DispatcherQueue.HasThreadAccess)
         {
             DispatcherQueue.TryEnqueue(UpdateFileLoggingActionColor);

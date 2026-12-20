@@ -97,7 +97,10 @@ public sealed partial class ProtocolView : UserControl
 
     private void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs args) => UpdateVisibility();
     private void Tabs_VisibilityChanged(DependencyObject sender, DependencyProperty property) => UpdateVisibility();
-    private void Host_Changed(AppWindow sender, AppWindowChangedEventArgs args) => UpdateVisibility();
+    private void Host_Changed(AppWindow sender, AppWindowChangedEventArgs args)
+    {
+        if (ReferenceEquals(sender, _host)) UpdateVisibility();
+    }
 
     private bool _pageActive = true;
 
@@ -109,6 +112,9 @@ public sealed partial class ProtocolView : UserControl
 
     private void UpdateVisibility()
     {
+        // Unloading clears _tabs and _host. A delayed notification must not
+        // interpret those missing parents as a visible stand-alone view.
+        if (!IsLoaded) return;
         var visible = _pageActive &&
                       (_tabs is null || (_tabs.Visibility == Visibility.Visible && ReferenceEquals(_tabs.SelectedItem, _tab))) &&
                       _host?.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized };
@@ -118,18 +124,21 @@ public sealed partial class ProtocolView : UserControl
             model.IsVisible = visible;
             if (restoreSelection) RefreshRole(model);
             if (restoreSelection && model.SelectedFrame is not null && (!model.IsFollowingLatest || model.IsDisplayPaused))
+            {
+                var generation = _viewGeneration;
                 DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
                 {
-                    if (Model is { IsVisible: true, SelectedFrame: { } selected })
+                    if (generation == _viewGeneration && IsLoaded && Model is { IsVisible: true, SelectedFrame: { } selected })
                         PacketList.ScrollIntoView(selected);
                 });
+            }
         }
         if (!visible) _timer?.Stop();
         else if (_timer is { IsRunning: false }) _timer.Start();
     }
     private void Timer_Tick(DispatcherQueueTimer sender, object args)
     {
-        if (Model is not { IsVisible: true } model) return;
+        if (!IsLoaded || !_pageActive || Model is not { IsVisible: true } model) return;
         if (!RefreshRole(model) && model.SelectedProtocolIndex != 0) model.Refresh();
     }
 

@@ -22,7 +22,7 @@ TX and search recall are saved by tab ID. Two windows restoring the same ID merg
 
 ## Automated checks
 
-After building the Release solution, run the two WinUI checks from the repository root.
+After building the Release solution, run the WinUI checks from the build workspace root.
 Each run uses a temporary profile. The first uses MOCK for concurrent recording and
 tab switching. The second exercises reset, shared edits, reopen and a simulated
 failure during shutdown while a sequence deletion is pending.
@@ -31,7 +31,20 @@ failure during shutdown while a sequence deletion is pending.
 $app = 'SerialMonitor.WinUI/bin/x64/Release/net11.0-windows10.0.19041.0/win10-x64/SerialMonitor.WinUI.exe'
 ./scripts/test_tabs_native.ps1 -AppPath $app
 ./scripts/test_tabs_native.ps1 -AppPath $app -ProfileChecks
+./scripts/test_tabs_native.ps1 -AppPath $app -GroupChecks
+./scripts/test_tabs_native.ps1 -AppPath $app -FocusChecks
 ```
+
+The group check starts and stops recording from a neighboring pane and verifies
+the saved MOCK data. The focus check exercises pointer and keyboard focus
+requests on visible controls without invoking their commands. It also checks
+programmatic focus, superseded requests, disconnected SSH tabs and notifications
+arriving after a panel unload or tab close. It uses the test window's own
+minimize and restore operations.
+
+Keep `GettingFocus` observational. Collapsing the old group's tools during that
+event can terminate the process. Record the requested input mode there and
+activate the target group only after focus lands on the intended control.
 
 For service and browser isolation checks, run these commands.
 

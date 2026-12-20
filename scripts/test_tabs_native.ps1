@@ -6,6 +6,7 @@ param(
     [switch]$GroupChecks,
     [switch]$GroupPointerChecks,
     [switch]$WorkbenchChecks,
+    [switch]$FocusChecks,
     [switch]$SftpProgress,
     [switch]$SftpExplorer,
     [ValidateSet("Before", "After")][string]$SshSetup,
@@ -16,6 +17,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if ($GroupPointerChecks) { $GroupChecks = $true }
+if ($FocusChecks -and ($WorkbenchChecks -or $GroupChecks -or $SoakSeconds -or $LifecycleChecks -or $ProfileChecks -or $SftpProgress -or $SshSetup -or $SshCommands)) {
+    throw 'Run the focus checks separately.'
+}
 if ($WorkbenchChecks -and ($GroupChecks -or $SoakSeconds -or $LifecycleChecks -or $ProfileChecks -or $SftpProgress -or $SshSetup -or $SshCommands)) {
     throw 'Run the workbench scale checks separately.'
 }
@@ -49,6 +53,7 @@ $start.Environment['SERIAL_TABS_TEST_RESULT'] = $result
 $start.Environment['SERIAL_TABS_GROUPS'] = [int]$GroupChecks.IsPresent
 $start.Environment['SERIAL_TABS_POINTER'] = [int]$GroupPointerChecks.IsPresent
 $start.Environment['SERIAL_TABS_WORKBENCH'] = [int]$WorkbenchChecks.IsPresent
+$start.Environment['SERIAL_TABS_FOCUS'] = [int]$FocusChecks.IsPresent
 $start.Environment['SERIAL_TABS_SSH_SETUP'] = $SshSetup
 $start.Environment['SERIAL_TABS_SSH_COMMANDS'] = $SshCommands
 $start.Environment['SERIAL_TABS_SFTP_PROGRESS'] = [int]$SftpProgress.IsPresent
@@ -67,7 +72,7 @@ try {
         $start.Environment['SERIAL_TABS_EXPLORER'] = Get-ExplorerTargets $explorer
     }
     $process = [Diagnostics.Process]::Start($start)
-    $timeout = if ($SoakSeconds) { ($SoakSeconds + 240) * 1000 } elseif ($GroupPointerChecks -or $WorkbenchChecks) { 150000 } else { 90000 }
+    $timeout = if ($SoakSeconds) { ($SoakSeconds + 240) * 1000 } elseif ($GroupPointerChecks -or $WorkbenchChecks -or $FocusChecks) { 150000 } else { 90000 }
     if (!$process.WaitForExit($timeout)) { throw "Native tab test timed out: $result" }
     if (!(Test-Path -LiteralPath $result)) { throw "Missing report (exit $($process.ExitCode)): $result" }
     $report = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json

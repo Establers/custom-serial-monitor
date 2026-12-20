@@ -73,13 +73,20 @@ internal sealed partial class SerialTabWindow
             args.Handled = true;
         }
         PointerEventHandler pointer = (_, _) => Activate();
-        // Switching groups can collapse the footer or inspector containing the
-        // old focus. WinUI forbids this during GettingFocus. Wait for GotFocus,
-        // ignoring stale notifications and programmatic WebView/header focus.
+        // GettingFocus is read-only: switching groups here can collapse the
+        // element losing focus. By GotFocus, WinUI may have promoted a
+        // programmatic request to Pointer or Keyboard, so keep the original intent.
+        DependencyObject? requested = null;
+        void RequestingFocus(UIElement sender, GettingFocusEventArgs args)
+        {
+            requested = args.FocusState is FocusState.Pointer or FocusState.Keyboard
+                ? args.NewFocusedElement : null;
+        }
         void Focused(object sender, RoutedEventArgs args)
         {
-            if (args.OriginalSource is UIElement { FocusState: FocusState.Pointer or FocusState.Keyboard } target &&
-                view.Page.XamlRoot is { } root && ReferenceEquals(FocusManager.GetFocusedElement(root), target))
+            if (requested is null || !ReferenceEquals(requested, args.OriginalSource)) return;
+            requested = null;
+            if (view.Page.XamlRoot is { } root && ReferenceEquals(FocusManager.GetFocusedElement(root), args.OriginalSource))
                 Activate();
         }
         // Handle the bubbling press before TabViewItem starts tracking a native drag.
@@ -95,6 +102,7 @@ internal sealed partial class SerialTabWindow
         }
         item.Loaded += BindSurface;
         view.Page.AddHandler(UIElement.PointerPressedEvent, pointer, true);
+        view.Page.GettingFocus += RequestingFocus;
         view.Page.GotFocus += Focused;
         return () =>
         {
@@ -103,6 +111,7 @@ internal sealed partial class SerialTabWindow
             item.Loaded -= BindSurface;
             surface?.RemoveHandler(UIElement.PointerPressedEvent, pressed);
             view.Page.RemoveHandler(UIElement.PointerPressedEvent, pointer);
+            view.Page.GettingFocus -= RequestingFocus;
             view.Page.GotFocus -= Focused;
         };
     }

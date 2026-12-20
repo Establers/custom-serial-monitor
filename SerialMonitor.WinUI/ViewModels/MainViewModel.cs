@@ -13149,6 +13149,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private void OnStatusTimerTick(DispatcherQueueTimer sender, object args)
     {
+        if (IsShuttingDown) return;
         RefreshSerialControlLineProperties(onlyIfChanged: true);
         RefreshSequenceTxActivity();
         // ProtocolView owns the visible role's presentation timer.
