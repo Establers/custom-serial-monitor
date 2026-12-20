@@ -222,9 +222,15 @@ internal sealed partial class SerialTabWindow
                 }
                 var old = pane.Tabs.IndexOf(tab);
                 if (old >= 0 && (index == old || index == old + 1)) return null;
-                var last = bounds.X + Math.Max(0, bar.Strip.ActualWidth - 3);
+                // Snap the origin before placing the two-DIP marker. At 150% DPI
+                // rounding both half-pixel edges separately can turn 3 pixels into 4.
+                var scale = bar.Row.XamlRoot.RasterizationScale;
+                var markerWidth = Math.Round(2 * scale) / scale;
+                var markerHeight = Math.Max(0, h - Math.Round(scale) / scale);
+                var last = bounds.X + Math.Max(0, bar.Strip.ActualWidth - markerWidth);
+                var markerX = Math.Round((x - markerWidth / 2) * scale) / scale;
                 return new(pane.Selected, TabDrop.Center, index,
-                    new PaneBounds(Math.Clamp(x, bounds.X, last), bounds.Y, 3, h));
+                    new PaneBounds(Math.Clamp(markerX, bounds.X, last), bounds.Y, markerWidth, markerHeight));
             }
             var body = bounds with { Y = bounds.Y + h, Height = bounds.Height - h };
             var side = body.Target(point.X, point.Y);

@@ -66,6 +66,21 @@ public static partial class StartupHook
             Call(host, "Select", window);
             await Task.Delay(500);
             CheckPaneEdges(host, scale, split: true);
+            var item = ((IDictionary)Field(host, "_items"))[window]!;
+            var edge = (Point)Call(Call(item, "TransformToVisual", Field(host, "_pages"))!,
+                "TransformPoint", new Point((double)Get(item, "ActualWidth"), 0))!;
+            var target = Call(host, "HitTest", pages[3], new Point(edge.X - 5, edge.Y + 10))!;
+            Call(host, "SetDropPreview", target);
+            Call(layout, "UpdateLayout");
+            var marker = Field(host, "_preview");
+            var origin = (Point)Call(Call(marker, "TransformToVisual", item)!, "TransformPoint", new Point())!;
+            var width = (double)Get(marker, "ActualWidth");
+            Check((int)Get(target, "Index") == 1 && Math.Round(width * scale) == Math.Round(2 * scale) &&
+                Math.Abs(origin.X + width / 2 - (double)Get(item, "ActualWidth")) * scale < 1 &&
+                Math.Abs(origin.Y) * scale < 1 &&
+                Math.Round(((double)Get(item, "ActualHeight") - (double)Get(marker, "ActualHeight")) * scale) == Math.Round(scale),
+                $"Insertion marker fits the last tab at {scale:P0}");
+            Call(host, "SetDropPreview", (object?)null);
             await Size(977, 703);
             CheckPaneEdges(host, scale, split: true);
             for (var i = 0; i < pages.Count; i++)
