@@ -944,7 +944,7 @@
                             <Grid ColumnDefinitions="*,Auto"
                                   ColumnSpacing="4">
                                 <TextBlock Text="{Binding CurrentVisibleFilterText}"
-                                           FontWeight="SemiBold"
+                                           FontWeight="Normal"
                                            TextTrimming="CharacterEllipsis"
                                            VerticalAlignment="Center" />
                                 <FontIcon Grid.Column="1"
