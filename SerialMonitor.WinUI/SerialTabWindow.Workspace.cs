@@ -23,7 +23,7 @@ internal sealed partial class SerialTabWindow
     private readonly ResizeHandleControl _toolsHandle = new();
     private bool _toolsOpen;
     private double _toolsHeight = 208;
-    private bool SplitMode => _bars.Count > 1 && !_workspace.Zoomed;
+    private bool SplitMode => _bars.Count > 1;
 
     private sealed record GroupBar(Grid Row, TabView Strip, StackPanel Actions, Button Settings, Button Layout, Button Tools)
     {
@@ -207,7 +207,7 @@ internal sealed partial class SerialTabWindow
     }
 
     // A TabViewItem must leave its previous strip before joining another. The pages
-    // themselves remain siblings in _pages, even through zoom and nested splits.
+    // themselves remain siblings in _pages, even through nested splits.
     private void SyncBars(Workspace.Pane[] panes)
     {
         // A previously scrolled TabView can retain its narrow viewport and
@@ -364,7 +364,7 @@ internal sealed partial class SerialTabWindow
         ArrangeSharedHeader();
         foreach (var bar in _bars)
         {
-            if (bar.Pane is not { } p || _workspace.Zoomed && p.Selected != _active)
+            if (bar.Pane is not { } p)
             {
                 bar.Row.Visibility = Visibility.Collapsed;
                 continue;

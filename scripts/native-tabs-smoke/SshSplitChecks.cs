@@ -15,6 +15,21 @@ public static partial class StartupHook
             Call(appWindow, "Resize", new Windows.Graphics.SizeInt32((int)(width * scale), (int)(height * scale)));
         void Split(object source, object destination, string side) =>
             Call(host, "MoveTab", source, destination, Enum.Parse(drop, side), -1);
+        var workspace = Field(host, "_workspace");
+        void Merge()
+        {
+            // Match the layout menu: the group invoking Merge supplies the selected tab.
+            Call(workspace, "Select", tab);
+            Call(workspace, "Merge");
+            Call(host, "RefreshWorkspace");
+            Call(host, "FocusActiveTab");
+        }
+        void UndoMerge()
+        {
+            Call(workspace, "Undo");
+            Call(host, "RefreshWorkspace");
+            Call(host, "FocusActiveTab");
+        }
         double Width(object e) => (double)Get(e, "ActualWidth");
         double Height(object e) => (double)Get(e, "ActualHeight");
         Point Origin(object e) => (Point)Call(Call(e, "TransformToVisual", tab)!, "TransformPoint", new Point())!;
@@ -34,7 +49,8 @@ public static partial class StartupHook
 
         Resize(1200, 800);
         await ConnectMock(Field(serial, "_viewModel"));
-        Split(tab, serial, "Right");
+        // Leave the caption buttons in the serial pane so the SSH pane can reach 300 DIP.
+        Split(tab, serial, "Left");
         var peer = Call(host, "OpenTab", Call(Field(host, "_group"), "NewTab"))!;
         await Until(() => (bool)Field(peer, "_isXtermReady"), "Peer loaded");
         Split(peer, tab, "Left");
@@ -51,13 +67,13 @@ public static partial class StartupHook
         Directory.CreateDirectory(Path.Combine(root, "files", "nav-cancel"));
         var pending = InvokeAsync(browser, "Navigate", "/nav-cancel", false);
         await Until(() => File.Exists(Path.Combine(root, "nav-started")), "Server holds real directory read");
-        Call(host, "ToggleZoom", tab);
+        Merge();
         await Task.Delay(350);
         CheckLayout(files, false);
         Check(Math.Abs(Width(files) - 368) < 1, "Original wide file panel");
         File.WriteAllText(Path.Combine(root, "nav-resume"), "");
         await pending;
-        Check((string)Get(Field(browser, "_path"), "Text") == "/nav-cancel", "SFTP read survived zoom");
+        Check((string)Get(Field(browser, "_path"), "Text") == "/nav-cancel", "SFTP read survived merging groups");
         // Exercise the panel's real PreviewKeyDown route without starting a
         // Windows Explorer drag or sending Escape outside this test process.
         var drag = browser.GetType().GetField("_drag", Members)!;
@@ -70,11 +86,12 @@ public static partial class StartupHook
                 FocusGroupControl(Field(browser, "_path"));
                 PostSetupKey(0x1b, 1);
                 await Until(() => cancellation.IsCancellationRequested, "Escape reaches SFTP drag cancellation");
-                Check((bool)Get(Field(host, "_workspace"), "Zoomed"), "SFTP cancellation preserves zoom");
+                Check(Field(host, "_active") == tab && (bool)Get(workspace, "CanUndo"),
+                    "SFTP cancellation keeps the active tab and layout history");
             }
             finally { drag.SetValue(browser, null); }
         }
-        Call(host, "ToggleZoom", tab);
+        UndoMerge();
         await Task.Delay(350);
         CheckLayout(files, true);
         Press(Field(browser, "_parent"));
@@ -83,7 +100,7 @@ public static partial class StartupHook
         Press(Named(files, "SftpHide"));
         await Until(() => Height(terminal) > Height(tab) * .7, "Terminal reclaims hidden panel space");
 
-        Call(host, "ToggleZoom", tab);
+        Merge();
         Press(Field(tab, "_commands"));
         await Until(() => Field(tab, "_commandPanel") is { } p &&
             Call(Field(p, "Commands"), "ContainerFromIndex", 0) is not null, "Command list loaded");
@@ -95,7 +112,7 @@ public static partial class StartupHook
         Press(RowButton("EditCommand"));
         var editor = Field(commands, "CommandText");
         Set(editor, "Text", "draft stays local");
-        Call(host, "ToggleZoom", tab);
+        UndoMerge();
         await Task.Delay(400);
         CheckLayout(commands, true);
         Check((string)Get(editor, "Text") == "draft stays local" &&

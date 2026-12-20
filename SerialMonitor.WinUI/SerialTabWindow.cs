@@ -53,7 +53,6 @@ internal sealed partial class SerialTabWindow : Window
         AppWindow.Resize(new SizeInt32(1200, 800));
         AppWindow.Closing += WindowClosing;
         _layout.PreviewKeyDown += OnShortcut;
-        _layout.KeyDown += OnWorkspaceKeyDown;
         RegisterNotifications();
     }
 

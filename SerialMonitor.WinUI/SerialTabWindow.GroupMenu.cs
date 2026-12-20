@@ -18,14 +18,6 @@ internal sealed partial class SerialTabWindow
         _ => UiText.Get("GroupJoin", "Move to this group")
     };
 
-    private void ToggleZoom(IConnectionTab view)
-    {
-        if (Blocked || !_items.ContainsKey(view)) return;
-        _workspace.Select(view);
-        _workspace.ToggleZoom();
-        RefreshWorkspace();
-    }
-
     private void MoveTab(IConnectionTab view, IConnectionTab destination, TabDrop side, int insert)
     {
         if (Blocked || _workspace.Find(destination) is not { } pane) return;
@@ -70,18 +62,18 @@ internal sealed partial class SerialTabWindow
             };
             items.Add(entry);
         }
-        if (!_workspace.Zoomed)
+        if (_bars.Count == Workspace.Limit)
+            Option(UiText.Get("GroupLimit", "Maximum of four groups"), () => { }, false);
+        else if (source.Tabs.Count == 1)
+            Option(UiText.Get("GroupNeedTab", "Add a tab to split this group"), () => { }, false);
+        else
         {
-            if (_bars.Count == Workspace.Limit)
-                Option(UiText.Get("GroupLimit", "Maximum of four groups"), () => { }, false);
-            else if (source.Tabs.Count == 1)
-                Option(UiText.Get("GroupNeedTab", "Add a tab to split this group"), () => { }, false);
-            else
-            {
-                foreach (var side in new[] { TabDrop.Right, TabDrop.Bottom, TabDrop.Left, TabDrop.Top })
-                    Option(DropLabel(side), () => MoveTab(view, view, side, -1));
-            }
+            foreach (var side in new[] { TabDrop.Right, TabDrop.Bottom, TabDrop.Left, TabDrop.Top })
+                Option(DropLabel(side), () => MoveTab(view, view, side, -1));
+        }
 
+        if (_bars.Count > 1)
+        {
             var index = 0;
             foreach (var destination in _workspace.Panes)
             {
@@ -91,11 +83,6 @@ internal sealed partial class SerialTabWindow
                 Option(UiText.Format("GroupMove", "Move to group {0} · {1}", index, target.TabLabel),
                     () => MoveTab(view, target, TabDrop.Center, -1));
             }
-        }
-        if (_bars.Count > 1)
-        {
-            if (_workspace.Zoomed)
-                Option(UiText.Get("GroupRestore", "Restore groups"), () => ToggleZoom(view));
             Option(UiText.Get("GroupMerge", "Join all groups"), () =>
             {
                 _workspace.Select(view);

@@ -24,7 +24,8 @@ $app = 'SerialMonitor.WinUI/bin/x64/Release/net11.0-windows10.0.19041.0/win10-x6
 ./scripts/test_tabs_native.ps1 -AppPath $app -GroupChecks -SoakSeconds 60
 ```
 
-첫 두 검사는 탭 5개로 그룹 분할·병합, TX 초안, 화면과 연결 유지, 확대, 도구 전환과 저장을 확인한다.
+첫 두 검사는 탭 5개로 그룹 분할·병합, TX 초안, 화면과 연결 유지, 도구 전환과 저장을 확인한다.
+포인터 검사에서는 탭을 두 번 클릭해도 네 그룹과 경계선이 모두 유지되는지 확인한다.
 세 번째 명령은 터미널 4개를 2×2로 계속 표시하고 선택한 그룹만 바꾸며 아래의 수신·저장 검사를 실행한다.
 `soak.json`의 `grouped` 값으로 일반 전환 시험과 구별한다.
 

@@ -48,15 +48,12 @@ public sealed class TabWorkspaceTests
     }
 
     [Fact]
-    public void ZoomCloseAndUndoDoNotRetainClosedTabs()
+    public void MergeCloseAndUndoDoNotRetainClosedTabs()
     {
         Four();
-        _workspace.ToggleZoom();
-        Assert.True(_workspace.Zoomed);
-        Assert.Empty(_workspace.Dividers);
-        _workspace.ToggleZoom();
         _workspace.Merge();
         Assert.Single(_workspace.Panes);
+        Assert.Empty(_workspace.Dividers);
         _workspace.Undo();
         Assert.Equal(4, _workspace.Panes.Count());
         _workspace.Remove(_tabs[1]);
@@ -175,12 +172,12 @@ public sealed class TabWorkspaceTests
         Assert.Equal(0, corner.Bounds.Y);
         Assert.Equal(bounds.Width, corner.Bounds.X + corner.Bounds.Width);
 
+        var original = _workspace.Panes.Select(p => p.Bounds).ToArray();
         _workspace.Select(_tabs[1]);
-        _workspace.ToggleZoom();
+        _workspace.Select(_tabs[1]);
         _workspace.Arrange(bounds);
-        Assert.Equal(170, _workspace.Find(_tabs[1])!.HeaderInset);
-        _workspace.ToggleZoom();
-        _workspace.Arrange(bounds);
+        Assert.Equal(original, _workspace.Panes.Select(p => p.Bounds));
+        Assert.Equal(3, _workspace.Dividers.Count());
         Assert.Same(corner, Assert.Single(_workspace.Panes, p => p.HeaderInset > 0));
 
         _workspace.Arrange(bounds with { Width = 1200 });

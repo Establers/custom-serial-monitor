@@ -128,7 +128,7 @@ public static partial class StartupHook
             foreach (var page in new[] { pages[1], pages[2], window })
             {
                 var item = items[page]!;
-                await DragGroupAsync(app, item, item, .25, .5, clickThenHover: true);
+                await DragGroupAsync(app, item, item, .25, .5, clicks: 1);
                 Check(Field(host, "_active") == page, "Click selects the tab before hovering over it");
                 CheckTabBackgrounds(host);
             }
@@ -284,36 +284,24 @@ public static partial class StartupHook
         var selectedTab = items[pages[3]]!;
         Check((bool)Get(selectedTab, "IsSelected") && !(bool)Get(selectedTab, "UseSystemFocusVisuals"),
             "Cycling keeps the selected tab without a second system focus outline");
-        Call(host, "ToggleZoom", pages[3]);
-        Check(Shown(3) && !Shown(0) && !Shown(1) && !Shown(4), "Zoom without closing");
         await Task.Delay(300);
+        if (pointer) await DragGroupAsync(app, selectedTab, selectedTab, .25, .5, clicks: 2);
+        Check(Shown(3) && Shown(0) && Shown(1) && Shown(4) && ((IList)Field(host, "_dividers")).Count == 3,
+            "Selecting a tab again keeps all four groups and their dividers visible");
         CheckTabTitleBar(host, app);
-        var wasOpen = Visible(Field(pages[3], "InspectorPanel"));
-        await PressTools(pages[3], !wasOpen);
-        await PressTools(pages[3], wasOpen);
-        Check((bool)Get(workspace, "Zoomed") && (bool)Field(host, "_toolsOpen"),
-            "Toggling the zoomed tab's tools preserves the split layout and shared tools");
+        Check((bool)Field(host, "_toolsOpen") && Visible(Field(pages[3], "InspectorPanel")),
+            "Reselecting a tab preserves its shared tools");
         if (pointer)
         {
             var page = pages[3];
             Call(page, "FocusSearchBox", "group check");
             await Until(() => Get(Field(page, "SearchTextBox"), "FocusState").ToString() != "Unfocused",
-                "Search focused in zoomed group");
+                "Search focused in the selected group");
             PostSetupKey(0x1b, 1);
             await Until(() => Get(Field(page, "SearchBar"), "Visibility").ToString() == "Collapsed",
-                "Escape dismisses search first");
-            Check((bool)Get(workspace, "Zoomed"), "Search dismissal preserves zoom");
-            FocusGroupControl(Field(page, "InspectorDockHandle"));
-            PostSetupKey(0x1b, 1);
-            await Task.Delay(200);
-            Check((bool)Get(workspace, "Zoomed"), "Inspector consumes Escape before the workspace");
-            FocusGroupControl(Field(page, "TabConnectionAction"));
-            PostSetupKey(0x1b, 1);
-            await Until(() => !(bool)Get(workspace, "Zoomed"), "Unhandled Escape restores the split");
+                "Escape dismisses search in a split group");
+            Check(Shown(3) && Shown(0) && Shown(1) && Shown(4), "Search dismissal keeps the split");
         }
-        else Call(host, "ToggleZoom", pages[3]);
-        Check(Shown(3) && Shown(0) && Shown(1) && Shown(4), "Restore after zoom");
-        await Task.Delay(300);
         CheckTabBackgrounds(host);
         if (pointer) await DragGroupAsync(app, items[pages[1]]!, pages[0], .5, .56);
         else Move(1, 0, "Center");
@@ -375,7 +363,7 @@ public static partial class StartupHook
             "Focus " + Get(control, "Name"));
 
     private static async Task DragGroupAsync(nint app, object from, object to, double u, double v,
-        bool cancel = false, bool clickThenHover = false, Action? inspectDrop = null)
+        bool cancel = false, int clicks = 0, Action? inspectDrop = null)
     {
         Point At(object control, double x, double y)
         {
@@ -398,13 +386,19 @@ public static partial class StartupHook
         Check(GetCursorPos(out var cursor) && GetAncestor(WindowFromPoint(cursor), 2) == app &&
             Math.Abs(cursor.X - start.X) < 3 && Math.Abs(cursor.Y - start.Y) < 3,
             "Cursor is still over the test control");
-        if (clickThenHover)
+        if (clicks > 0)
         {
             // Move across the same header after release, with no button down.
             try
             {
-                mouse_event(2, 0, 0, 0, 0);
-                mouse_event(4, 0, 0, 0, 0);
+                for (var i = 0; i < clicks; i++)
+                {
+                    if (i > 0) await Task.Delay(50);
+                    Check(GetCursorPos(out var at) && at == cursor && GetAncestor(WindowFromPoint(at), 2) == app,
+                        "Tab still owns the click");
+                    mouse_event(2, 0, 0, 0, 0);
+                    mouse_event(4, 0, 0, 0, 0);
+                }
                 await Until(() => (bool)Get(from, "IsSelected"), "Tab selected on release");
                 MoveMouse(end.X, end.Y);
                 await Task.Delay(150);

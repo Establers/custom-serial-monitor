@@ -120,9 +120,6 @@ internal sealed partial class SerialTabWindow
                 Add("TabSettings", SettingsLabel(view), async () => { Select(view); await view.ShowTabSettingsAsync(); });
             menu.Items.Add(new MenuFlyoutSeparator());
         }
-        if (_bars.Count > 1)
-            Add("TabZoom", _workspace.Zoomed ? UiText.Get("GroupRestore", "Restore groups") :
-                UiText.Get("TabPickerZoom", "Maximize group"), () => ToggleZoom(view));
         foreach (var group in _bars)
         {
             if (group.Pane is not { } source || (bar != _sharedHeader && group != bar)) continue;

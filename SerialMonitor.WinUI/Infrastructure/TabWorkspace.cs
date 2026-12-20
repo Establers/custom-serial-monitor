@@ -117,7 +117,6 @@ internal sealed class TabWorkspace<T> where T : class
     private Node? _root;
     private readonly List<(Node Root, T Active)> _undo = [];
     public T? Active { get; private set; }
-    public bool Zoomed { get; private set; }
     public double TopRightInset { get; set; }
     public int RowCount => (int)((_root?.Minimum.Height ?? 0) / MinimumPaneHeight);
     public bool CanUndo => _undo.Count > 0;
@@ -136,13 +135,12 @@ internal sealed class TabWorkspace<T> where T : class
                 ReserveCorner(split.Second, split.Stacked ? 0 : inset);
             }
         }
-        var visible = Zoomed && Active is not null ? Find(Active) : _root;
-        if (visible is null) return;
-        ReserveCorner(visible, TopRightInset);
-        visible.Arrange(bounds);
+        if (_root is null) return;
+        ReserveCorner(_root, TopRightInset);
+        _root.Arrange(bounds);
     }
 
-    public IEnumerable<Split> Dividers => Zoomed ? Enumerable.Empty<Split>() : Branches(_root);
+    public IEnumerable<Split> Dividers => Branches(_root);
     private static IEnumerable<Split> Branches(Node? node)
     {
         if (node is not Split split) yield break;
@@ -165,11 +163,6 @@ internal sealed class TabWorkspace<T> where T : class
         pane.Selected = Active = tab;
     }
 
-    public void ToggleZoom()
-    {
-        if (_root is Split) Zoomed = !Zoomed;
-    }
-
     public void Remove(T tab)
     {
         if (Find(tab) is not { } pane) return;
@@ -177,7 +170,6 @@ internal sealed class TabWorkspace<T> where T : class
         var neighbor = Active == tab && pane.Tabs.Count == 1 ? Neighbor(_root!, pane) : null;
         Detach(pane, tab);
         if (Active == tab) Active = pane.Tabs.Count > 0 ? pane.Selected : neighbor?.Selected;
-        if (_root is not Split) Zoomed = false;
     }
 
     // Focus stays in the branch that fills the vacated space.
@@ -263,7 +255,6 @@ internal sealed class TabWorkspace<T> where T : class
             _root = Replace(_root!, target, branch);
         }
         Active = tab;
-        Zoomed = false;
     }
 
     public void Merge()
@@ -274,7 +265,6 @@ internal sealed class TabWorkspace<T> where T : class
         var pane = new Pane(all[0]) { Selected = Active };
         pane.Tabs.AddRange(all.Skip(1));
         _root = pane;
-        Zoomed = false;
     }
 
     public void Remember()
@@ -289,7 +279,6 @@ internal sealed class TabWorkspace<T> where T : class
         if (!CanUndo) return;
         (_root, Active) = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
-        Zoomed = false;
     }
 
     public TabLayoutSettings? Save(Func<T, Guid?> key)

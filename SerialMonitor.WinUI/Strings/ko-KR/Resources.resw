@@ -2458,7 +2458,6 @@
   <data name="LogMenuMarker" xml:space="preserve"><value>빠른 마커 추가</value></data>
   <data name="LogSearchSelected" xml:space="preserve"><value>선택한 텍스트 검색</value></data>
   <data name="GroupLayout" xml:space="preserve"><value>탭 분할 및 이동</value></data>
-  <data name="GroupRestore" xml:space="preserve"><value>분할로 돌아가기</value></data>
   <data name="GroupLeft" xml:space="preserve"><value>왼쪽으로 분할</value></data>
   <data name="GroupRight" xml:space="preserve"><value>오른쪽으로 분할</value></data>
   <data name="GroupTop" xml:space="preserve"><value>위로 분할</value></data>
@@ -2474,7 +2473,6 @@
   <data name="GroupToolGrip" xml:space="preserve"><value>끌어서 도구 패널 크기 조절 · 두 번 클릭해 접기 또는 펼치기</value></data>
   <data name="GroupGrip" xml:space="preserve"><value>끌거나 방향키로 그룹 크기 조절</value></data>
   <data name="TabPickerLabel" xml:space="preserve"><value>탭 목록 및 작업</value></data>
-  <data name="TabPickerZoom" xml:space="preserve"><value>그룹 확대</value></data>
   <data name="TabPickerGroup" xml:space="preserve"><value>그룹 {0} · {1}</value></data>
   <data name="TabCloseCurrent" xml:space="preserve"><value>현재 탭 닫기</value></data>
 </root>

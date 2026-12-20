@@ -26,8 +26,7 @@ internal sealed partial class SerialTabWindow
     private readonly Storyboard _previewFade = new();
     private readonly Windows.UI.ViewManagement.UISettings _motionSettings = new();
     private Gesture? _gesture;
-    private long _lastClick;
-    private FrameworkElement? _clickedItem;
+    private long _lastToolsClick;
     private Point _lastPosition;
     private uint _lastPointer;
 
@@ -106,7 +105,6 @@ internal sealed partial class SerialTabWindow
         view.Page.GotFocus += Focused;
         return () =>
         {
-            if (_clickedItem == item) _clickedItem = null;
             if (_gesture?.Tab == view) EndGesture(true);
             item.Loaded -= BindSurface;
             surface?.RemoveHandler(UIElement.PointerPressedEvent, pressed);
@@ -282,7 +280,6 @@ internal sealed partial class SerialTabWindow
         if (!gesture.Moved && Math.Abs(dx) < 5 && Math.Abs(dy) < 5) return;
         if (gesture.Tab is { } tab)
         {
-            if (_workspace.Zoomed) return;
             SetDropPreview(HitTest(tab, point));
         }
         else if (gesture.Split is { } split)
@@ -304,31 +301,29 @@ internal sealed partial class SerialTabWindow
         if (Blocked) return;
         if (gesture.Tab is not { } tab)
         {
-            if (!gesture.Moved && gesture.Split is null && IsDoubleClick(_toolsHandle, gesture)) ToggleTools();
+            if (!gesture.Moved && gesture.Split is null && IsToolsDoubleClick(gesture)) ToggleTools();
             return;
         }
+        _lastToolsClick = 0;
         if (!_items.TryGetValue(tab, out var item)) return;
         if (gesture.Moved)
         {
-            _clickedItem = null;
             if (HitTest(tab, point) is { } target) MoveTab(tab, target.Tab, target.Side, target.Index);
             return;
         }
         Select(tab);
         item.Focus(FocusState.Pointer);
-        if (IsDoubleClick(item, gesture)) ToggleZoom(tab);
     }
 
-    private bool IsDoubleClick(FrameworkElement item, Gesture gesture)
+    private bool IsToolsDoubleClick(Gesture gesture)
     {
         var now = Environment.TickCount64;
-        var twice = ReferenceEquals(_clickedItem, item) && InspectorResizeInteractionPolicy.IsDoubleClick(
-            TimeSpan.FromMilliseconds(now - _lastClick), TimeSpan.FromMilliseconds(MainWindow.GetDoubleClickTime()),
+        var twice = _lastToolsClick != 0 && InspectorResizeInteractionPolicy.IsDoubleClick(
+            TimeSpan.FromMilliseconds(now - _lastToolsClick), TimeSpan.FromMilliseconds(MainWindow.GetDoubleClickTime()),
             _lastPointer, gesture.Pointer.PointerId, _lastPosition.X, _lastPosition.Y, gesture.Start.X, gesture.Start.Y, 8);
         _lastPointer = gesture.Pointer.PointerId;
-        _lastClick = now;
+        _lastToolsClick = twice ? 0 : now;
         _lastPosition = gesture.Start;
-        _clickedItem = twice ? null : item;
         return twice;
     }
 
@@ -347,14 +342,5 @@ internal sealed partial class SerialTabWindow
             _toolsOpen = gesture.WasOpen;
         }
         RefreshWorkspace();
-    }
-
-    private void OnWorkspaceKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        // Let search, inspector and file drag handlers consume Escape first.
-        if (e.Handled || e.KeyStatus.WasKeyDown || !_workspace.Zoomed || _active is null ||
-            Blocked || !AppShortcuts.Matches(AppShortcutAction.EditorCancel, e.Key)) return;
-        e.Handled = true;
-        ToggleZoom(_active);
     }
 }
