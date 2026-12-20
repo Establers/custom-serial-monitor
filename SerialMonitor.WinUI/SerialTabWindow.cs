@@ -184,7 +184,6 @@ internal sealed partial class SerialTabWindow : Window
     {
         view.RefreshHeader();
         var detachInput = BindGroupInput(view, item);
-        var detachSelection = BindTabSelection(item);
         var menu = new MenuFlyout();
         void ActionItem(string label, Action action)
         {
@@ -212,7 +211,6 @@ internal sealed partial class SerialTabWindow : Window
             unsubscribe();
             AppToolTipService.SetToolTip(item, null);
             detachInput();
-            detachSelection();
             item.RemoveHandler(UIElement.PointerPressedEvent, close);
             view.RefreshHeader = static () => { };
             view.ReleaseHeader = static () => { };

@@ -23,10 +23,9 @@ public static partial class StartupHook
                 var header = Get(item, "Header");
                 var labels = ((IEnumerable)Get(header, "Children")).Cast<object>()
                     .Where(child => child.GetType().Name == "TextBlock").ToArray();
-                var weight = selected ? 600 : 400;
                 Check(labels.Length > 0 && labels.All(label =>
-                    ((Windows.UI.Text.FontWeight)Get(label, "FontWeight")).Weight == weight),
-                    "Only the selected tab in each group has semibold text");
+                    ((Windows.UI.Text.FontWeight)Get(label, "FontWeight")).Weight == 400),
+                    "Selected and unselected tab labels keep normal weight");
                 Check(!Tree(header).Any(child => child.GetType().GetProperty("Name")?.GetValue(child) as string == "TabSelectionLine"),
                     "Tab labels have no selection underline");
             }
@@ -93,6 +92,9 @@ public static partial class StartupHook
         }
         await Task.Delay(600);
         Check(!(bool)Get(host, "Blocked"), "No modal window during split");
+        var toolTab = Get(Field(window, "InspectorTabView"), "SelectedItem");
+        Check(((Windows.UI.Text.FontWeight)Get(Named(toolTab, "HeaderPresenter"), "FontWeight")).Weight == 400,
+            "The selected tool tab keeps normal weight");
         if (pointer)
         {
             foreach (var page in new[] { pages[1], pages[2], window })

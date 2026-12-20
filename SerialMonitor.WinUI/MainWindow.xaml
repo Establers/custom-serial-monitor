@@ -195,8 +195,6 @@
                                             Value="{ThemeResource TabViewSelectedItemBorderBrush}" />
                                     <Setter Target="HeaderPresenter.Foreground"
                                             Value="{ThemeResource TabViewItemHeaderForegroundSelected}" />
-                                    <Setter Target="HeaderPresenter.FontWeight"
-                                            Value="SemiBold" />
                                 </VisualState.Setters>
                             </VisualState>
                             <VisualState x:Name="PointerOverSelected">
@@ -207,8 +205,6 @@
                                             Value="{ThemeResource TabViewSelectedItemBorderBrush}" />
                                     <Setter Target="HeaderPresenter.Foreground"
                                             Value="{ThemeResource TabViewItemHeaderForegroundSelected}" />
-                                    <Setter Target="HeaderPresenter.FontWeight"
-                                            Value="SemiBold" />
                                 </VisualState.Setters>
                             </VisualState>
                             <VisualState x:Name="PressedSelected">
@@ -219,8 +215,6 @@
                                             Value="{ThemeResource TabViewSelectedItemBorderBrush}" />
                                     <Setter Target="HeaderPresenter.Foreground"
                                             Value="{ThemeResource TabViewItemHeaderForegroundSelected}" />
-                                    <Setter Target="HeaderPresenter.FontWeight"
-                                            Value="SemiBold" />
                                 </VisualState.Setters>
                             </VisualState>
                         </VisualStateGroup>

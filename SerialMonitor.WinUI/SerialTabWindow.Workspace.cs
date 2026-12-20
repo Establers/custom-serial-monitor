@@ -130,20 +130,6 @@ internal sealed partial class SerialTabWindow
         };
     }
 
-    private static Action BindTabSelection(TabViewItem item)
-    {
-        var header = (Grid)item.Header;
-        var labels = header.Children.OfType<TextBlock>().ToArray();
-        void Update()
-        {
-            var weight = item.IsSelected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
-            foreach (var label in labels) label.FontWeight = weight;
-        }
-        Update();
-        var token = item.RegisterPropertyChangedCallback(TabViewItem.IsSelectedProperty, (_, _) => Update());
-        return () => item.UnregisterPropertyChangedCallback(TabViewItem.IsSelectedProperty, token);
-    }
-
     private static SolidColorBrush AccentBrush() => new(
         new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Accent));
 
