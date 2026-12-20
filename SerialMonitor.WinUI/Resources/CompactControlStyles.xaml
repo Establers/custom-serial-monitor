@@ -93,6 +93,8 @@
 
     <!-- Equal-width connection tabs. Let TabView reserve the add and scroll buttons.
          A square close button leaves room for the port and recording indicator. -->
+    <x:Double x:Key="WorkbenchLabelSize">11</x:Double>
+    <x:Double x:Key="WorkbenchIconSize">12</x:Double>
     <x:Double x:Key="TabViewItemMaxWidth">164</x:Double>
     <x:Double x:Key="TabViewItemMinWidth">140</x:Double>
     <x:Double x:Key="TabViewItemAddButtonWidth">24</x:Double>
@@ -136,6 +138,7 @@
                         <GradientStop Offset="1" Color="Transparent" />
                         <GradientStop Offset="1" Color="{ThemeResource ConnectionTabEdgeColor}" />
                     </LinearGradientBrush>
+                    <StaticResource x:Key="TabViewItemHeaderFontSize" ResourceKey="WorkbenchLabelSize" />
                     <Thickness x:Key="TabViewItemSeparatorMargin">0,2,0,1</Thickness>
                     <CornerRadius x:Key="OverlayCornerRadius">6</CornerRadius>
                 </ResourceDictionary>

@@ -18,7 +18,7 @@ internal sealed partial class SerialTabWindow
     private double _toolsHeight = 208;
     private bool SplitMode => _bars.Count > 1 && !_workspace.Zoomed;
 
-    private sealed record GroupBar(Grid Row, TabView Strip, Button Settings, Button Layout, Button Zoom, Border Accent)
+    private sealed record GroupBar(Grid Row, TabView Strip, Button Settings, Button Layout, Button Zoom)
     {
         internal Workspace.Pane? Pane { get; set; }
     }
@@ -69,7 +69,7 @@ internal sealed partial class SerialTabWindow
         {
             var button = existing ?? new Button();
             button.Name = name;
-            button.Content = new FontIcon { Glyph = icon, FontSize = 13 };
+            button.Content = new FontIcon { Glyph = icon, FontSize = (double)Application.Current.Resources["WorkbenchIconSize"] };
             button.Margin = new Thickness(1, 0, 2, 0);
             button.Style = (Style)Application.Current.Resources["CompactActionButtonStyle"];
             Grid.SetColumn(button, row.ColumnDefinitions.Count);
@@ -80,15 +80,7 @@ internal sealed partial class SerialTabWindow
         var layout = AddButton("GroupLayoutButton", "\uE89F");
         var zoom = AddButton("GroupZoomButton", "\uE740");
         var settings = AddButton("TabItemsButton", "\uE713", _bars.Count == 0 ? _tabSettings : null);
-        var accent = new Border
-        {
-            Width = 2, Margin = new Thickness(0, 4, 0, 4),
-            HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false,
-            Style = (Style)Application.Current.Resources["WorkbenchAccentStyle"]
-        };
-        Grid.SetColumnSpan(accent, row.ColumnDefinitions.Count);
-        row.Children.Add(accent);
-        var bar = new GroupBar(row, strip, settings, layout, zoom, accent);
+        var bar = new GroupBar(row, strip, settings, layout, zoom);
         _bars.Add(bar);
         _pages.Children.Add(row);
         row.SizeChanged += (_, _) => ArrangeWorkspace();
@@ -194,7 +186,6 @@ internal sealed partial class SerialTabWindow
             bar.Strip.SelectedItem = _items[pane.Selected];
             var visible = !_workspace.Zoomed || pane.Selected == _active;
             bar.Row.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-            bar.Accent.Visibility = SplitMode && _active == pane.Selected ? Visibility.Visible : Visibility.Collapsed;
             bar.Zoom.Visibility = panes.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
             ((FontIcon)bar.Zoom.Content).Glyph = _workspace.Zoomed ? "\uE73F" : "\uE740";
             Label(bar.Zoom, ZoomLabel);

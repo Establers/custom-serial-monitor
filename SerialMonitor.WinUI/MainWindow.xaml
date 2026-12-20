@@ -666,7 +666,7 @@
             <Grid x:Name="MainToolbar" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
                   SizeChanged="MainToolbar_SizeChanged">
                 <Grid x:Name="ConnectionBar" ColumnDefinitions="Auto,Auto,*,Auto">
-                    <Button x:Name="TabConnectionAction" Grid.Column="0" MinWidth="68" Margin="0,0,6,0"
+                    <Button x:Name="TabConnectionAction" FontSize="{StaticResource WorkbenchLabelSize}" Grid.Column="0" MinWidth="68" Margin="0,0,6,0"
                             Content="{Binding ConnectionButtonText}" Click="ConnectionButton_Click" />
                     <Button x:Uid="StaticUi002" x:Name="ConnectionToolbarScrollBackButton"
                             Grid.Column="1"
@@ -675,7 +675,7 @@
                             Click="ToolbarScrollBackButton_Click"
                             infra:AppToolTipService.ToolTip="Scroll connection controls left">
                         <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                  FontSize="12"
+                                  FontSize="{StaticResource WorkbenchIconSize}"
                                   UseLayoutRounding="False"
                                   Glyph="&#xE76B;" />
                     </Button>
@@ -738,7 +738,7 @@
                                     <TextBlock x:Name="FileLoggingToggleTextBlock"
                                                Text="{Binding FileLoggingToggleText}" />
                                     <FontIcon x:Name="FileLoggingIcon" Visibility="Collapsed" Glyph="&#xE7C8;"
-                                              FontSize="12" Foreground="{Binding Foreground, ElementName=FileLoggingToggleTextBlock}" />
+                                              FontSize="{StaticResource WorkbenchIconSize}" Foreground="{Binding Foreground, ElementName=FileLoggingToggleTextBlock}" />
                                 </Grid>
                             </Button>
                             <Button x:Uid="SaveLogHistoryToolbarButton"
@@ -751,7 +751,7 @@
                                     infra:AppToolTipService.ToolTip="Save all retained logs to a separate file, including filtered records. Available while live file logging continues.">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                     <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                              FontSize="12" Glyph="&#xE74E;" />
+                                              FontSize="{StaticResource WorkbenchIconSize}" Glyph="&#xE74E;" />
                                     <TextBlock x:Name="ExportLabel" x:Uid="SaveLogHistoryToolbarLabel" Text="Export logs..." />
                                 </StackPanel>
                             </Button>
@@ -796,7 +796,7 @@
                             Click="ToolbarScrollForwardButton_Click"
                             infra:AppToolTipService.ToolTip="Scroll connection controls right">
                         <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                  FontSize="12"
+                                  FontSize="{StaticResource WorkbenchIconSize}"
                                   UseLayoutRounding="False"
                                   Glyph="&#xE76C;" />
                     </Button>
@@ -829,20 +829,22 @@
                                 </ResourceDictionary.ThemeDictionaries>
                             </ResourceDictionary>
                         </ToggleButton.Resources>
-                        <PathIcon Width="16" Height="16"
-                                  Data="M 0,0 L 8,0 8,1.5 0,1.5 Z M 0,4 L 8,4 8,5.5 0,5.5 Z M 0,8 L 5,8 5,9.5 0,9.5 Z M 11,2 L 12.5,2 12.5,12 15,9.5 16,10.5 11.75,14.75 7.5,10.5 8.5,9.5 11,12 Z" />
+                        <Viewbox Width="{StaticResource WorkbenchIconSize}" Height="{StaticResource WorkbenchIconSize}">
+                            <PathIcon Width="16" Height="16"
+                                      Data="M 0,0 L 8,0 8,1.5 0,1.5 Z M 0,4 L 8,4 8,5.5 0,5.5 Z M 0,8 L 5,8 5,9.5 0,9.5 Z M 11,2 L 12.5,2 12.5,12 15,9.5 16,10.5 11.75,14.75 7.5,10.5 8.5,9.5 11,12 Z" />
+                        </Viewbox>
                     </ToggleButton>
                     <Button Style="{StaticResource NavigationIconButtonStyle}"
                             Command="{Binding ToggleLogRenderingPauseCommand}"
                             infra:AppToolTipService.ToolTip="{Binding PauseRenderingToolTip}">
                         <Grid>
                             <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                      FontSize="12"
+                                      FontSize="{StaticResource WorkbenchIconSize}"
                                       UseLayoutRounding="False"
                                       Glyph="&#xE769;"
                                       Visibility="{Binding PauseRenderingIconVisibility}" />
                             <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                      FontSize="12"
+                                      FontSize="{StaticResource WorkbenchIconSize}"
                                       UseLayoutRounding="False"
                                       Glyph="&#xE768;"
                                       Foreground="{ThemeResource ErrorTextBrush}"
@@ -855,7 +857,7 @@
                             AutomationProperties.Name="Clear screen"
                             infra:AppToolTipService.ToolTip="Clear logs and search results from the view. Event statistics and files are kept. In HEX mode, RX BUSY/IDLE measurement restarts.">
                         <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                  FontSize="14"
+                                  FontSize="{StaticResource WorkbenchIconSize}"
                                   UseLayoutRounding="False"
                                   Glyph="&#xE74D;" />
                     </Button>
@@ -865,15 +867,15 @@
                             infra:AppToolTipService.ToolTip="Go to time (Ctrl+G)"
                             Click="LogNavigateButton_Click">
                         <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                  FontSize="14"
+                                  FontSize="{StaticResource WorkbenchIconSize}"
                                   UseLayoutRounding="False"
                                   Glyph="&#xE917;" />
                     </Button>
-                    <Button x:Name="OpenSearchButton" x:Uid="OpenLogSearch" Style="{StaticResource ToolbarIconButtonStyle}"
+                    <Button x:Name="OpenSearchButton" FontSize="{StaticResource WorkbenchLabelSize}" x:Uid="OpenLogSearch" Style="{StaticResource ToolbarIconButtonStyle}"
                             Click="OpenSearch_Click" AutomationProperties.Name="Find in logs"
                             infra:AppToolTipService.ToolTip="Find in logs (Ctrl+F)">
                         <StackPanel Orientation="Horizontal" Spacing="4">
-                            <FontIcon Glyph="&#xE721;" FontSize="13" />
+                            <FontIcon Glyph="&#xE721;" FontSize="{StaticResource WorkbenchIconSize}" />
                             <TextBlock x:Name="SearchLauncherLabel" x:Uid="LogSearchLabel" Text="Find" />
                         </StackPanel>
                     </Button>
@@ -882,7 +884,7 @@
                                Text="Filter"
                                Style="{StaticResource CompactLabelTextStyle}" />
                     <Button x:Uid="VisibleFilterButton"
-                            x:Name="VisibleLogFilterButton"
+                            x:Name="VisibleLogFilterButton" FontSize="{StaticResource WorkbenchLabelSize}"
                             Style="{StaticResource ToolbarIconButtonStyle}"
                             Width="96"
                             HorizontalContentAlignment="Stretch"
@@ -994,7 +996,7 @@
                             Visibility="{Binding TerminalDirectInputVisibility}"
                             AutomationProperties.Name="Console settings menu"
                             infra:AppToolTipService.ToolTip="{Binding TerminalDirectInputMenuToolTip}">
-                        <FontIcon x:Name="TerminalDirectInputMenuIcon" FontSize="14" Glyph="&#xE756;" />
+                        <FontIcon x:Name="TerminalDirectInputMenuIcon" FontSize="{StaticResource WorkbenchIconSize}" Glyph="&#xE756;" />
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="TerminalDirectInputMenu_Opening" Closed="TerminalDirectInputMenu_Closed">
                                 <RadioMenuFlyoutItem x:Uid="TerminalDirectInputOnMenuItem"
