@@ -11,7 +11,6 @@ public sealed class EventStatisticsViewModel : ViewModelBase
 {
     private readonly EventStatistics _statistics;
     private long _revision = -1;
-    private int _sortIndex;
     private long _total;
     private long _ungrouped;
     private EventCollectionState _state;
@@ -60,17 +59,6 @@ public sealed class EventStatisticsViewModel : ViewModelBase
         ? UiText.Format("EventStatsTotal", "{0:N0} total", _total)
         : UiText.Format("EventStatsOverflow", "{0:N0} total · {1:N0} ungrouped (row limit)", _total, _ungrouped);
 
-    public int SortIndex
-    {
-        get => _sortIndex;
-        set
-        {
-            if (value is not (0 or 1) || !SetProperty(ref _sortIndex, value)) return;
-            _revision = -1;
-            Refresh();
-        }
-    }
-
     internal void Refresh(EventCollectionState? state = null)
     {
         if (state is { } next && next != _state)
@@ -86,10 +74,9 @@ public sealed class EventStatisticsViewModel : ViewModelBase
             _autoReconnects = snapshot.AutoReconnects;
             OnPropertyChanged(nameof(Status));
         }
-        var sorted = SortIndex == 0
-            ? snapshot.Rows.OrderByDescending(row => row.Count).ThenByDescending(row => row.Latest)
-            : snapshot.Rows.OrderByDescending(row => row.Latest).ThenByDescending(row => row.Count);
-        Rows.ReplaceAll(sorted.ThenBy(row => row.Rule.Port, StringComparer.Ordinal)
+        Rows.ReplaceAll(snapshot.Rows.OrderByDescending(row => row.Latest)
+            .ThenByDescending(row => row.Count)
+            .ThenBy(row => row.Rule.Port, StringComparer.Ordinal)
             .ThenBy(row => row.Rule.Name, StringComparer.Ordinal)
             .Select(row => new EventStatisticsRow(row)));
         _revision = snapshot.Revision;

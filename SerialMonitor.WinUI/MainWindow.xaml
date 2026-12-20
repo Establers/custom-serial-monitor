@@ -1595,20 +1595,11 @@
                         <Grid RowDefinitions="Auto,*"
                               DataContext="{Binding EventStatistics}">
                             <Border Style="{StaticResource InspectorTabHeaderBorderStyle}">
-                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" RowDefinitions="Auto,Auto"
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" RowDefinitions="Auto,Auto"
                                       SizeChanged="EventSummary_SizeChanged">
                                     <TextBlock Text="{Binding Summary}" MaxWidth="140" Style="{StaticResource InspectorSectionHeaderTextStyle}"
                                                infra:AppToolTipService.ToolTip="{Binding Summary}" />
-                                    <ComboBox x:Name="EventSortSelector" Grid.Column="2" x:Uid="EventStatsSort" AutomationProperties.Name="Sort event statistics"
-                                              SelectedIndex="{Binding SortIndex, Mode=TwoWay}"
-                                              Style="{StaticResource CompactToolbarComboBoxStyle}">
-                                        <ComboBox.Resources>
-                                            <StaticResource x:Key="ComboBoxMinHeight" ResourceKey="CompactToolbarFieldHeight" />
-                                        </ComboBox.Resources>
-                                        <ComboBoxItem x:Uid="EventStatsByCount" Content="Most frequent" />
-                                        <ComboBoxItem x:Uid="EventStatsByLatest" Content="Most recent" />
-                                    </ComboBox>
-                                    <Button x:Name="ResetEventStatsButton" Grid.Column="3" x:Uid="EventStatsReset" Content="Reset statistics"
+                                    <Button x:Name="ResetEventStatsButton" Grid.Column="2" x:Uid="EventStatsReset" Content="Reset statistics"
                                             infra:AppToolTipService.ToolTip="Clear event statistics for all ports. Keep the connection, logs and rules."
                                             Command="{Binding ResetCommand}" Style="{StaticResource RuleActionButtonStyle}" />
                                     <TextBlock x:Name="EventSummaryStatus" Grid.Column="1" VerticalAlignment="Center" x:Uid="EventStatsStatus"
@@ -1622,15 +1613,20 @@
                                                   infra:HorizontalScrollInset.Enabled="True"
                                                   VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
                                         <Grid MinWidth="720" RowDefinitions="Auto,*">
-                                            <Grid ColumnDefinitions="64,*,76,86,86,86,124,124" Padding="8,3" Background="{ThemeResource WorkbenchRowBrush}">
-                                                <TextBlock x:Uid="EventStatsPort" Text="Port" Style="{StaticResource InspectorTableHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="1" x:Uid="EventStatsRule" Text="Rule" Style="{StaticResource InspectorTableHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="2" x:Uid="EventStatsCount" Text="Count" Style="{StaticResource InspectorTableHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="3" x:Uid="EventStatsMin" Text="Min interval" Style="{StaticResource InspectorTableHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="4" x:Uid="EventStatsMean" Text="Avg interval" Style="{StaticResource InspectorTableHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="5" x:Uid="EventStatsMax" Text="Max interval" Style="{StaticResource InspectorTableHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="6" x:Uid="EventStatsFirst" Text="First" Style="{StaticResource InspectorTableHeaderTextStyle}" />
-                                                <TextBlock Grid.Column="7" x:Uid="EventStatsLatest" Text="Latest" Style="{StaticResource InspectorTableHeaderTextStyle}" />
+                                            <Grid x:Name="EventTableHeader" ColumnDefinitions="64,*,76,86,86,86,124,124" Padding="8,3" Background="{ThemeResource WorkbenchRowBrush}">
+                                                <Grid.Resources>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource InspectorTableHeaderTextStyle}">
+                                                        <Setter Property="FontSize" Value="{StaticResource WorkbenchLabelSize}" />
+                                                    </Style>
+                                                </Grid.Resources>
+                                                <TextBlock x:Uid="EventStatsPort" Text="Port" />
+                                                <TextBlock Grid.Column="1" x:Uid="EventStatsRule" Text="Rule" />
+                                                <TextBlock Grid.Column="2" x:Uid="EventStatsCount" Text="Count" />
+                                                <TextBlock Grid.Column="3" x:Uid="EventStatsMin" Text="Min interval" />
+                                                <TextBlock Grid.Column="4" x:Uid="EventStatsMean" Text="Avg interval" />
+                                                <TextBlock Grid.Column="5" x:Uid="EventStatsMax" Text="Max interval" />
+                                                <TextBlock Grid.Column="6" x:Uid="EventStatsFirst" Text="First" />
+                                                <TextBlock Grid.Column="7" x:Uid="EventStatsLatest" Text="Latest" />
                                             </Grid>
                                             <ListView x:Name="EventTableRows" Grid.Row="1" ItemsSource="{Binding Rows}" SelectionMode="None"
                                                       ItemContainerStyle="{StaticResource CompactListViewItemStyle}">

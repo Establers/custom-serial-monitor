@@ -293,11 +293,13 @@ public static partial class StartupHook
         var inspector = Control("InspectorTabView");
         var previous = Get(inspector, "SelectedItem");
         Set(inspector, "SelectedItem", Control("EventsTabViewItem"));
-        await Until(() => Size("EventSortSelector") > 0 && Size("ResetEventStatsButton") > 0,
-            "Event sort and reset actions are visible");
-        Check(Math.Abs(Size("EventSortSelector") - Size("ResetEventStatsButton")) < 1 &&
-            (double)Get(Control("EventSortSelector"), "FontSize") == (double)Get(Control("ResetEventStatsButton"), "FontSize"),
-            "Event sort and reset actions share height and font size");
+        await Until(() => Size("EventTableHeader") > 0 && Size("ResetEventStatsButton") > 0,
+            "Event headers and reset action are visible");
+        var headings = Tree(Control("EventTableHeader")).Where(n => n.GetType().Name == "TextBlock").ToArray();
+        Check(headings.Length == 8 && headings.All(t => (double)Get(t, "FontSize") == 11 && !(bool)Get(t, "IsTextTrimmed")),
+            "All eight event headings fit at 11 DIP");
+        Check(!Tree(Get(Control("ResetEventStatsButton"), "Parent")).Any(n => n.GetType().Name == "ComboBox"),
+            "Event summary has no sort selector");
         Set(inspector, "SelectedItem", Control("SettingsTabViewItem"));
         var ending = Control("TxEndingSelector");
         await Until(() => (bool)Get(ending, "IsLoaded") && (bool)Get(ending, "IsEnabled"),

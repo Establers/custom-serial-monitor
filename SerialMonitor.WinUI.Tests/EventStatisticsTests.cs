@@ -37,12 +37,14 @@ public sealed class EventStatisticsTests
         for (var i = 0; i < 100_000; i++) stats.Record(rule, Start, stats.ResetGeneration);
         stats.Record(new EventRule { Name = "latest" }, Start.AddSeconds(1), stats.ResetGeneration);
         view.Refresh();
-        Assert.Equal("frequent", view.Rows[0].RuleName);
-        Assert.Equal(100_001, stats.Read(-1)!.Total);
-        Assert.Equal(TimeSpan.Zero, stats.Read(-1)!.Rows.Single(x => x.Rule.Name == "frequent").Average);
-        view.SortIndex = 1;
         Assert.Equal("latest", view.Rows[0].RuleName);
         Assert.Equal("—", view.Rows[0].Minimum);
+        Assert.Equal("frequent", view.Rows[1].RuleName);
+        Assert.Equal(100_001, stats.Read(-1)!.Total);
+        Assert.Equal(TimeSpan.Zero, stats.Read(-1)!.Rows.Single(x => x.Rule.Name == "frequent").Average);
+        stats.Record(rule, Start.AddSeconds(2), stats.ResetGeneration);
+        view.Refresh();
+        Assert.Equal("frequent", view.Rows[0].RuleName);
         view.ResetCommand.Execute(null);
         Assert.True(view.IsEmpty);
         Assert.Empty(view.Rows);

@@ -61,10 +61,10 @@ public sealed partial class MainWindow
     private void EventSummary_SizeChanged(object sender, SizeChangedEventArgs args)
     {
         if (args.NewSize.Width <= 0) return;
-        var stacked = args.NewSize.Width < 570;
+        var stacked = args.NewSize.Width < 470;
         Grid.SetRow(EventSummaryStatus, stacked ? 1 : 0);
         Grid.SetColumn(EventSummaryStatus, stacked ? 0 : 1);
-        Grid.SetColumnSpan(EventSummaryStatus, stacked ? 4 : 1);
+        Grid.SetColumnSpan(EventSummaryStatus, stacked ? 3 : 1);
         ((Grid)sender).RowSpacing = stacked ? 3 : 0;
     }
 

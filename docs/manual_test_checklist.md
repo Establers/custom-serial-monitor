@@ -604,8 +604,9 @@ LAB 부하 생성은 RTU 시험을 끝낸 다음 별도 구간에서 실행한�
 - [ ] Connect to MOCK. Enable Event for two rules and send repeated matches.
 - [ ] Check the first and latest log times per rule. A single match shows dashes for intervals.
 - [ ] Compare minimum, mean and maximum intervals against the source timestamps in Search.
-- [ ] Sort by most frequent and most recent. In a narrow side dock, verify that
-  port, rule and count appear first and the other columns scroll horizontally.
+- [ ] Trigger the less frequent rule and confirm it moves to the top. Trigger the
+  other rule and check that it moves up in turn. In a narrow side dock, verify
+  that port, rule and count appear first and the other columns scroll horizontally.
 - [ ] Pause the view, resume, clear the screen and stop file logging. Confirm
   that matching RX still increments counts and that the status follows Pause.
 - [ ] Disconnect and reconnect to the same port manually and automatically.

@@ -143,12 +143,9 @@
   <data name="EventStatsDisconnected" xml:space="preserve"><value>Disconnected</value></data>
   <data name="EventStatsNoRules" xml:space="preserve"><value>No event rules enabled for this mode</value></data>
   <data name="EventStatsPeriod" xml:space="preserve"><value>Since {0:MM-dd HH:mm:ss} · Auto reconnects {1:N0}</value></data>
-  <data name="EventStatsSort.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Sort event statistics</value></data>
   <data name="EventStatsStatus.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Disconnecting keeps your counts. Intervals exclude reconnect and input gaps. Pausing or clearing the view keeps collection running.</value></data>
   <data name="EventStatsReset.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Clear event statistics for all ports. Keep the connection, logs and rules.</value></data>
   <data name="EventStatsPort.Text" xml:space="preserve"><value>Port</value></data>
-  <data name="EventStatsByCount.Content" xml:space="preserve"><value>Most frequent</value></data>
-  <data name="EventStatsByLatest.Content" xml:space="preserve"><value>Most recent</value></data>
   <data name="EventStatsReset.Content" xml:space="preserve"><value>Reset statistics</value></data>
   <data name="EventStatsRule.Text" xml:space="preserve"><value>Rule</value></data>
   <data name="EventStatsCount.Text" xml:space="preserve"><value>Count</value></data>

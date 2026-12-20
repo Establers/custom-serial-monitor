@@ -143,12 +143,9 @@
   <data name="EventStatsDisconnected" xml:space="preserve"><value>연결 해제</value></data>
   <data name="EventStatsNoRules" xml:space="preserve"><value>현재 모드에 활성 이벤트 룰 없음</value></data>
   <data name="EventStatsPeriod" xml:space="preserve"><value>집계 시작 {0:MM-dd HH:mm:ss} · 자동 재연결 {1:N0}회</value></data>
-  <data name="EventStatsSort.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>이벤트 통계 정렬</value></data>
   <data name="EventStatsStatus.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>연결이 끊겨도 누적값은 유지됩니다. 재연결·누락 구간은 간격 계산에서 뺍니다. 화면을 멈추거나 지워도 계속 집계합니다.</value></data>
   <data name="EventStatsReset.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>모든 포트의 이벤트 통계를 초기화합니다. 연결, 로그, 룰은 유지됩니다.</value></data>
   <data name="EventStatsPort.Text" xml:space="preserve"><value>포트</value></data>
-  <data name="EventStatsByCount.Content" xml:space="preserve"><value>발생 횟수순</value></data>
-  <data name="EventStatsByLatest.Content" xml:space="preserve"><value>최근 발생순</value></data>
   <data name="EventStatsReset.Content" xml:space="preserve"><value>통계 초기화</value></data>
   <data name="EventStatsRule.Text" xml:space="preserve"><value>룰</value></data>
   <data name="EventStatsCount.Text" xml:space="preserve"><value>발생 횟수</value></data>
