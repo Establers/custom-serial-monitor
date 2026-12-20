@@ -18,7 +18,7 @@ public sealed partial class MainWindow
         var width = MainToolbar.ActualWidth;
         // In HEX mode reserve space for the grouping timeout and RX bus statistics.
         var hex = _viewModel.IsHexRxViewSelected;
-        var stacked = width < (hex ? 965 : 625);
+        var stacked = width < (hex ? 890 : 510);
         var compactSplit = _splitMode && stacked &&
             (width < 235 || Root.ActualHeight < TabWorkspace<IConnectionTab>.MinimumPaneHeight);
         LogActions.Visibility = compactSplit ? Visibility.Collapsed : Visibility.Visible;
@@ -29,17 +29,14 @@ public sealed partial class MainWindow
         LogActions.Margin = stacked ? new Thickness(0, 2, 0, 0) : default;
         LogActionDivider.Visibility = stacked ? Visibility.Collapsed : Visibility.Visible;
 
-        // Keep the full port and baud rate (including 1,000,000 bps) ahead of optional captions.
-        var captions = stacked ? width >= 340 : width >= (hex ? 1100 : 820);
-        SearchLauncherLabel.Visibility = FilterLabel.Visibility =
-            captions ? Visibility.Visible : Visibility.Collapsed;
-        VisibleLogFilterButton.Width = captions ? 96 : 64;
-        ExportLabel.Visibility = width >= (hex ? 1230 : 945) ? Visibility.Visible : Visibility.Collapsed;
+        VisibleLogFilterButton.Width = width < (hex ? 995 : 645) ? 64 : 96;
         TabConnectionAction.IsEnabled = _viewModel.CanToggleConnection || _viewModel.CanEditConnectionSettings;
-        ModeStatus.Visibility = hex || width < 480 || (!stacked && width < 725) ? Visibility.Collapsed : Visibility.Visible;
-        var iconOnly = width < 395;
-        FileLoggingToggleTextBlock.Visibility = iconOnly ? Visibility.Collapsed : Visibility.Visible;
-        FileLoggingIcon.Visibility = iconOnly ? Visibility.Visible : Visibility.Collapsed;
+        var retrying = _viewModel.IsAutoReconnectRunning;
+        ConnectIcon.Visibility = !retrying && !_viewModel.IsConnected ? Visibility.Visible : Visibility.Collapsed;
+        DisconnectIcon.Visibility = !retrying && _viewModel.IsConnected ? Visibility.Visible : Visibility.Collapsed;
+        CancelReconnectIcon.Visibility = retrying ? Visibility.Visible : Visibility.Collapsed;
+        ModeStatus.Visibility = hex || width < 340 || (!stacked && width < 600) ? Visibility.Collapsed : Visibility.Visible;
+        ConnectionStateTextBlock.Text = _viewModel.ToolbarConnectionText;
         ConnectionStateTextBlock.MaxWidth = 300;
         UpdateToolbarScrollButtons(ConnectionToolbarScrollViewer);
     }
@@ -50,17 +47,14 @@ public sealed partial class MainWindow
     {
         if (width <= 0 || IsClosingOrClosed) return;
         // Use the actual terminal column. The inspector can be docked on either side.
-        var stacked = _splitMode || width < 680;
-        var narrow = width < 350;
-        EndingLabel.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
-        TxEndingSelector.Width = narrow ? 64 : 78;
-        TxFields.MinWidth = narrow ? 256 : 306;
+        var stacked = _splitMode || width < 520;
+        TxFields.MinWidth = _splitMode ? 200 : 160;
         Grid.SetColumnSpan(CommandBar, stacked ? 2 : 1);
         Grid.SetRow(QuickBar, stacked ? 1 : 0);
         Grid.SetColumn(QuickBar, stacked ? 0 : 1);
         Grid.SetColumnSpan(QuickBar, stacked ? 2 : 1);
         QuickBar.Margin = stacked ? new Thickness(0, 2, 0, 0) : new Thickness(8, 0, 0, 0);
-        QuickBar.MaxWidth = stacked ? double.PositiveInfinity : Math.Min(width * 0.5, width - 372);
+        QuickBar.MaxWidth = stacked ? double.PositiveInfinity : Math.Min(width * 0.5, width - 260);
         ApplyInspectorLayout();
     }
 

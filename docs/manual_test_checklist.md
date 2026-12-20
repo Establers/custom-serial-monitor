@@ -516,8 +516,8 @@ LAB 부하 생성은 RTU 시험을 끝낸 다음 별도 구간에서 실행한�
 ## TX Manual Command
 
 - [ ] Connect to `MOCK` or hardware.
-- [ ] Enter a command in TX.
-- [ ] Choose TX ending.
+- [ ] Enter a command at the `>` prompt. In a split view, verify the destination port appears before `>`.
+- [ ] Choose the TX ending in **Settings → RX, TX and connection**. Verify the draft is preserved.
 - [ ] Click Send.
 - [ ] Confirm a TX line appears in xterm.
 - [ ] Confirm the TX line appears in the serial log file.
@@ -849,8 +849,8 @@ The report includes list/source selection checks, buffer eviction, and narrow/wi
 - [ ] Change the log folder or file name with LOG OFF. Confirm the apply status
   says the next logging start and its pending count clears after logging starts.
   Load or reset a profile and confirm earlier pending settings are cleared.
-- [ ] In HEX mode, the TX ending selector must be disabled both in the toolbar
-  and Settings. Return to Terminal and confirm the previous ending is retained.
+- [ ] In HEX mode, the TX ending selector in Settings must be disabled.
+  Return to Terminal and confirm the previous ending is retained.
 - [ ] Toggle timestamp visibility with retained logs and no incoming RX. Existing
   timestamps must disappear/reappear immediately; the tooltip must describe this.
 - [ ] Enter invalid numeric values such as `abc`, `-1`, `0` where invalid, and

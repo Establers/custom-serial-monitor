@@ -198,8 +198,13 @@ public static partial class StartupHook
         var selectors = controls.Where(n => n.GetType().Name == "ComboBox").ToArray();
         bool Offers(string source) => selectors.Any(n => ReferenceEquals(Get(n, "ItemsSource"), Get(model, source)));
         Check(Offers("RxLineEndingModes") && Offers("RxEncodingModes"), "RX ending and encoding remain in Settings");
+        Check(Get(Field(window, "ConnectIcon"), "Visibility").ToString() == "Visible" &&
+            Get(Field(window, "DisconnectIcon"), "Visibility").ToString() == "Collapsed",
+            "Disconnected toolbar offers connect");
         Check(!new[] { "BaudRates", "DataBitOptions", "ParityModes", "StopBitsModes", "HandshakeModes",
-            "RxDisplayModes", "TxLineEndingModes" }.Any(Offers), "No duplicate UART, mode or TX selectors in Settings");
+            "RxDisplayModes" }.Any(Offers), "No duplicate UART or mode selectors in Settings");
+        Check(!Tree(Field(window, "TxToolbarScrollViewer")).Any(n => n.GetType().Name == "ComboBox"),
+            "TX prompt has no inline line-ending selector");
         foreach (var line in new[] { "Dtr", "Rts" })
         {
             var label = Get(model, line + "ControlText");
@@ -209,10 +214,10 @@ public static partial class StartupHook
             Check((bool)Get(model, line + "Enable") != original, $"{line} still controls the disconnected tab");
             Set(output, "IsChecked", original);
         }
-        var ending = Tree(Field(window, "TxToolbarScrollViewer")).Single(n => n.GetType().Name == "ComboBox");
+        var ending = selectors.Single(n => ReferenceEquals(Get(n, "ItemsSource"), Get(model, "TxLineEndingModes")));
         var index = (int)Get(ending, "SelectedIndex");
         Set(ending, "SelectedIndex", index == 0 ? 1 : 0);
-        Check(Equals(Get(model, "SelectedTxLineEnding"), Get(ending, "SelectedItem")), "TX toolbar changes the line ending");
+        Check(Equals(Get(model, "SelectedTxLineEnding"), Get(ending, "SelectedItem")), "Settings changes the TX ending");
         Set(ending, "SelectedIndex", index);
         var follow = Field(window, "FollowLatestLogButton");
         var enabled = (bool)Get(follow, "IsChecked");
@@ -237,6 +242,23 @@ public static partial class StartupHook
         }
 
         Check(!Visible("SearchBar"), "Inactive search consumes no row");
+        Check((string)Get(Control("TxDestination"), "Text") == ">", "Single-pane TX uses a shell prompt");
+        Check(Visible("DisconnectIcon") && !Visible("ConnectIcon") && !Visible("CancelReconnectIcon"),
+            "Connected toolbar offers disconnect");
+        Check((string)Get(Control("ConnectionStateTextBlock"), "Text") ==
+            $"{Get(model, "SelectedPort")} · {Get(model, "SelectedBaudRate"):N0} bps",
+            "Connected summary contains just the port and baud rate");
+        var getName = Xaml("Automation.AutomationProperties").GetMethod("GetName")!;
+        var getTip = host.GetType().Assembly.GetType("SerialMonitor.WinUI.Infrastructure.AppToolTipService")!
+            .GetMethod("GetToolTip")!;
+        foreach (var name in new[] { "TabConnectionAction", "ToggleLogButton", "ExportLogButton", "OpenSearchButton" })
+        {
+            var action = Control(name);
+            Check(!string.IsNullOrWhiteSpace(getName.Invoke(null, [action])?.ToString()) &&
+                !string.IsNullOrWhiteSpace(getTip.Invoke(null, [action])?.ToString()) &&
+                (double)Get(action, "ActualWidth") == 24 && (double)Get(action, "ActualHeight") == 24,
+                $"Named icon button with tooltip: {name}");
+        }
         var overflows = new List<string>();
         foreach (var width in new[] { 1200, 900, 820, 610 })
         {
@@ -268,7 +290,18 @@ public static partial class StartupHook
         CheckMenuRows(presenter, "Serial console");
         Call(Get(console, "Flyout"), "Hide");
         await Until(() => OpenMenu(console) is null, "Console settings closed");
-        var ending = Tree(Control("TxToolbarScrollViewer")).Single(n => n.GetType().Name == "ComboBox");
+        var inspector = Control("InspectorTabView");
+        var previous = Get(inspector, "SelectedItem");
+        Set(inspector, "SelectedItem", Control("EventsTabViewItem"));
+        await Until(() => Size("EventSortSelector") > 0 && Size("ResetEventStatsButton") > 0,
+            "Event sort and reset actions are visible");
+        Check(Math.Abs(Size("EventSortSelector") - Size("ResetEventStatsButton")) < 1 &&
+            (double)Get(Control("EventSortSelector"), "FontSize") == (double)Get(Control("ResetEventStatsButton"), "FontSize"),
+            "Event sort and reset actions share height and font size");
+        Set(inspector, "SelectedItem", Control("SettingsTabViewItem"));
+        var ending = Control("TxEndingSelector");
+        await Until(() => (bool)Get(ending, "IsLoaded") && (bool)Get(ending, "IsEnabled"),
+            "Connected Terminal can change TX ending from Settings");
         Set(ending, "IsDropDownOpen", true);
         var popups = Xaml("Media.VisualTreeHelper").GetMethod("GetOpenPopupsForXamlRoot")!;
         object[] DropdownRows() => ((IEnumerable)popups.Invoke(null, [root])!).Cast<object>()
@@ -288,17 +321,25 @@ public static partial class StartupHook
             "TX dropdown highlights only the selected value");
         Set(ending, "IsDropDownOpen", false);
         await Until(() => DropdownRows().Length == 0, "TX endings closed");
+        Set(inspector, "SelectedItem", previous);
         await CheckLogMenuAsync(Control("XtermLogWebView"), model);
         Call(host, "Cycle", true);
         var idlePage = Field(host, "_active");
         var idle = Field(idlePage, "_viewModel");
         var originalMode = Get(idle, "SelectedRxDisplayMode");
+        var oldEnding = Get(idle, "SelectedTxLineEnding");
+        var idleInspector = Field(idlePage, "InspectorTabView");
+        var idlePrevious = Get(idleInspector, "SelectedItem");
+        Set(idleInspector, "SelectedItem", Field(idlePage, "SettingsTabViewItem"));
         Set(idle, "SelectedRxDisplayMode", Enum.Parse(originalMode.GetType(), "Hex"));
         await Task.Delay(350);
         Check((double)Get(Field(idlePage, "MainToolbar"), "ActualHeight") is > 0 and <= 28 &&
               (double)Get(Field(idlePage, "ConnectionToolbarScrollViewer"), "ScrollableWidth") < 1,
               "HEX statistics fit on one line at 1200");
+        Check(!(bool)Get(Field(idlePage, "TxEndingSelector"), "IsEnabled"), "HEX disables the TX ending");
         Set(idle, "SelectedRxDisplayMode", originalMode);
+        Check(Equals(Get(idle, "SelectedTxLineEnding"), oldEnding), "Mode switch keeps the TX ending");
+        Set(idleInspector, "SelectedItem", idlePrevious);
         Call(host, "Cycle", false);
         Press(Control("OpenSearchButton"));
         await Until(() => Visible("SearchBar") && Size("SearchTextBox") > 0, "Search opens on request");
@@ -367,6 +408,9 @@ public static partial class StartupHook
         Check((string)Get(Field(page, "_viewModel"), "FileLoggingStatus") == expectedStatus,
             $"File logging status is {expectedStatus}");
         var visible = expectedStatus == "ON";
+        var enabled = (bool)Get(Field(page, "_viewModel"), "FileLoggingEnabled");
+        Check((string)Get(Field(page, "FileLoggingIcon"), "Glyph") == (enabled ? "\uE71A" : "\uE7C8"),
+            $"Toolbar shows the logging action for {expectedStatus}");
         Check((string)Get(indicator, "Glyph") == "\uE7C8" &&
             Get(indicator, "Visibility").ToString() == (visible ? "Visible" : "Collapsed"),
             $"Recording icon is {(visible ? "visible" : "hidden")} for {expectedStatus}");

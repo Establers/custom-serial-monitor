@@ -95,6 +95,15 @@
          A square close button leaves room for the port and recording indicator. -->
     <x:Double x:Key="WorkbenchLabelSize">11</x:Double>
     <x:Double x:Key="WorkbenchIconSize">12</x:Double>
+    <Style x:Key="WorkbenchLineIconStyle" TargetType="Path">
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="Stroke" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+        <Setter Property="StrokeThickness" Value="2" />
+        <Setter Property="StrokeStartLineCap" Value="Round" />
+        <Setter Property="StrokeEndLineCap" Value="Round" />
+        <Setter Property="StrokeLineJoin" Value="Round" />
+    </Style>
     <x:Double x:Key="TabViewItemMaxWidth">164</x:Double>
     <x:Double x:Key="TabViewItemMinWidth">140</x:Double>
     <x:Double x:Key="TabViewItemAddButtonWidth">24</x:Double>
@@ -1009,6 +1018,13 @@
                 Value="Center" />
         <Setter Property="VerticalContentAlignment"
                 Value="Center" />
+    </Style>
+
+    <x:Double x:Key="CompactToolbarFieldHeight">22</x:Double>
+    <Style x:Key="CompactToolbarComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource CompactComboBoxStyle}">
+        <Setter Property="Height" Value="{StaticResource CompactToolbarFieldHeight}" />
+        <Setter Property="MinHeight" Value="{StaticResource CompactToolbarFieldHeight}" />
+        <Setter Property="FontSize" Value="{StaticResource WorkbenchLabelSize}" />
     </Style>
 
     <!-- Keep Modbus selectors on the same 24-DIP native template as the

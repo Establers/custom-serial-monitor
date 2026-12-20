@@ -2604,6 +2604,7 @@ public sealed partial class MainWindow : UserControl
         }
 
         // Color describes the button's action: start (accent), stop (red).
+        FileLoggingIcon.Glyph = _viewModel.FileLoggingEnabled ? "\uE71A" : "\uE7C8";
         var brushKey = _viewModel.FileLoggingEnabled
             ? "ErrorTextBrush"
             : "LoggingStartActionBrush";
@@ -2613,7 +2614,7 @@ public sealed partial class MainWindow : UserControl
             resources = themed;
         if (resources.TryGetValue(brushKey, out var resource) && resource is Brush brush)
         {
-            FileLoggingToggleTextBlock.Foreground = brush;
+            FileLoggingIcon.Foreground = brush;
             FileLoggingSettingsToggleTextBlock.Foreground = brush;
         }
     }

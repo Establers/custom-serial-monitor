@@ -8,7 +8,7 @@ public sealed partial class MainWindow
     private bool _splitMode;
 
     internal void UpdateTxDestination() =>
-        TxDestination.Text = _splitMode && Model.TabPort.Length > 0 ? $"TX · {Model.TabPort}" : "TX";
+        TxDestination.Text = _splitMode && Model.TabPort.Length > 0 ? $"{Model.TabPort} >" : ">";
 
     // Leave the terminal and TX editor in their original visual tree. Only the tool
     // panel and status strip use the window-wide rows while groups are visible.

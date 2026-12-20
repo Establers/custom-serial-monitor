@@ -44,10 +44,6 @@
     <value>Changes RX display and TX input together. Terminal uses text; HEX displays and sends exact bytes.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
-  <data name="VisibleFilterLabel.Text" xml:space="preserve">
-    <value>Filter</value>
-    <comment>Visible log filter toolbar label.</comment>
-  </data>
   <data name="VisibleFilterButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Select visible log filters</value>
     <comment>Accessible name for the visible log filter button.</comment>
@@ -575,7 +571,7 @@
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi261.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Change the HEX timeout in Settings under Receive and connection.</value>
+    <value>Change the HEX timeout in Settings under RX, TX and connection.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="QuickEndingGlobal" xml:space="preserve"><value>Use TX setting (Global)</value></data>
@@ -714,8 +710,8 @@
   <data name="HelpStart1" xml:space="preserve"><value>In Tab settings, choose Terminal for text or HEX for bytes.</value></data>
   <data name="HelpStart2" xml:space="preserve"><value>Match the COM port, baud rate and UART format to the device.</value></data>
   <data name="HelpStart3" xml:space="preserve"><value>Click Connect to see incoming data.</value></data>
-  <data name="HelpStart4" xml:space="preserve"><value>Type a command in TX. In Terminal, set Ending. Press Enter.</value></data>
-  <data name="HelpStart5" xml:space="preserve"><value>Click Start Logging to save new entries to a file.</value></data>
+  <data name="HelpStart4" xml:space="preserve"><value>In Terminal mode, check the TX ending in Settings. Type a command beside &gt; and press Enter.</value></data>
+  <data name="HelpStart5" xml:space="preserve"><value>Click the record icon in the toolbar to save new entries to a file.</value></data>
   <data name="HelpFeaturesTitle" xml:space="preserve"><value>Main features</value></data>
   <data name="HelpFeatureTerminal" xml:space="preserve"><value>Switching modes changes display and TX input and clears on-screen history.</value></data>
   <data name="HelpFeatureEvents" xml:space="preserve"><value>Check event counts and intervals by port and rule.</value></data>
@@ -974,7 +970,6 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="LogHistoryFinalizing" xml:space="preserve"><value>99% · Finishing log export...</value></data>
   <data name="LogHistoryCanceling" xml:space="preserve"><value>Canceling export...</value></data>
   <data name="LogHistoryCanceled" xml:space="preserve"><value>Log export was canceled.</value></data>
-  <data name="SaveLogHistoryToolbarLabel.Text" xml:space="preserve"><value>Export logs...</value></data>
   <data name="SaveLogHistoryToolbarButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Export logs</value></data>
   <data name="SaveLogHistoryToolbarButton.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Save all logs retained at the button click to a separate file, including filtered records. Records arriving while the save dialog is open are excluded. Available while live file logging continues.</value></data>
   <data name="LogHistoryPickerTitle" xml:space="preserve"><value>Export logs</value></data>
@@ -1245,9 +1240,9 @@ Review commands and Terminal/HEX mode before running.</value></data>
     <value>File rotation</value>
   </data>
   <data name="FormSerialBehavior.Text" xml:space="preserve">
-    <value>Receive and connection</value>
+    <value>RX, TX and connection</value>
   </data>
-  <data name="FormSerialBehavior.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>RX ending and encoding apply on the next connection. Set the TX ending beside the command input.</value></data>
+  <data name="FormSerialBehavior.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>RX ending and encoding apply on the next connection. TX ending applies to the next Terminal command.</value></data>
   <data name="FormBridgeTitle.Text" xml:space="preserve">
     <value>Serial bridge</value>
   </data>
@@ -1918,7 +1913,9 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="LabelPort.Text" xml:space="preserve"><value>Port</value></data>
   <data name="StaticUi007.PlaceholderText" xml:space="preserve"><value>Search visible log</value></data>
   <data name="LabelCommand.PlaceholderText" xml:space="preserve"><value>Command</value></data>
-  <data name="LabelEnding.Text" xml:space="preserve"><value>Ending</value></data>
+  <data name="LabelEnding.Text" xml:space="preserve"><value>TX ending</value></data>
+  <data name="TxEndingHexHint" xml:space="preserve"><value>HEX sends exactly the bytes you enter. Include 0D 0A if needed.</value></data>
+  <data name="TxEndingTerminalHint" xml:space="preserve"><value>Appended to the next command sent in Terminal mode.</value></data>
   <data name="StaticUi029.Content" xml:space="preserve"><value>Refresh</value></data>
   <data name="StaticUi030.Content" xml:space="preserve"><value>Prev</value></data>
   <data name="StaticUi031.Content" xml:space="preserve"><value>Next</value></data>
@@ -2182,7 +2179,6 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="CancelPendingLogSaving" xml:space="preserve"><value>Cancel pending logging</value></data>
   <data name="OpenLogSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Find in logs</value></data>
   <data name="OpenLogSearch.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Find in logs (Ctrl+F)</value></data>
-  <data name="LogSearchLabel.Text" xml:space="preserve"><value>Find</value></data>
   <data name="CloseLogSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Close search</value></data>
   <data name="CloseLogSearch.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Close search (Esc)</value></data>
   <data name="SerialTabArm" xml:space="preserve"><value>Allow rules on this port to send sequences automatically</value></data>

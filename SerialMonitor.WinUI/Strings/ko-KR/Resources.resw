@@ -44,10 +44,6 @@
     <value>RX 표시와 TX 입력을 함께 바꿉니다. Terminal은 텍스트, HEX는 바이트를 표시·전송합니다.</value>
     <comment>English: Changes RX display and TX input together. Terminal uses text; HEX displays and sends exact bytes.</comment>
   </data>
-  <data name="VisibleFilterLabel.Text" xml:space="preserve">
-    <value>필터</value>
-    <comment>English: Filter</comment>
-  </data>
   <data name="VisibleFilterButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>로그 필터 선택</value>
     <comment>English: Select visible log filters</comment>
@@ -574,8 +570,8 @@
     <comment>English: Scroll quick commands right</comment>
   </data>
   <data name="StaticUi261.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Settings → 수신 및 연결 → HEX 타임아웃</value>
-    <comment>English: Change the HEX timeout in Settings under Receive and connection.</comment>
+    <value>Settings → 송수신 및 연결 → HEX 타임아웃</value>
+    <comment>English: Change the HEX timeout in Settings under RX, TX and connection.</comment>
   </data>
   <data name="QuickEndingGlobal" xml:space="preserve"><value>TX 설정 따르기 (Global)</value></data>
   <data name="QuickEndingNone" xml:space="preserve"><value>줄 끝 없음 (None)</value></data>
@@ -713,8 +709,8 @@
   <data name="HelpStart1" xml:space="preserve"><value>탭 설정에서 문자는 Terminal, 바이트는 HEX를 고르세요.</value></data>
   <data name="HelpStart2" xml:space="preserve"><value>장치에 맞게 COM 포트, 통신 속도와 통신 형식을 선택하세요.</value></data>
   <data name="HelpStart3" xml:space="preserve"><value>연결을 누르면 수신 로그가 표시됩니다.</value></data>
-  <data name="HelpStart4" xml:space="preserve"><value>TX에 명령을 입력하고 Terminal에서는 줄 끝을 선택한 뒤 Enter를 누르세요.</value></data>
-  <data name="HelpStart5" xml:space="preserve"><value>파일로 남기려면 로그 저장 시작을 누르세요.</value></data>
+  <data name="HelpStart4" xml:space="preserve"><value>Terminal에서는 Settings에서 TX 줄 끝을 확인하세요. &gt; 옆에 명령을 입력하고 Enter를 누르세요.</value></data>
+  <data name="HelpStart5" xml:space="preserve"><value>새 로그를 파일로 남기려면 상단의 녹화 아이콘을 누르세요.</value></data>
   <data name="HelpFeaturesTitle" xml:space="preserve"><value>주요 기능</value></data>
   <data name="HelpFeatureTerminal" xml:space="preserve"><value>RX 표시와 TX 입력이 함께 바뀌며 화면 기록은 지워집니다.</value></data>
   <data name="HelpFeatureEvents" xml:space="preserve"><value>포트·룰별 이벤트 횟수와 최소·평균·최대 간격을 확인하세요.</value></data>
@@ -973,7 +969,6 @@
   <data name="LogHistoryFinalizing" xml:space="preserve"><value>99% · 로그 내보내기 마무리 중...</value></data>
   <data name="LogHistoryCanceling" xml:space="preserve"><value>로그 내보내기 취소 중…</value></data>
   <data name="LogHistoryCanceled" xml:space="preserve"><value>로그 내보내기 취소됨</value></data>
-  <data name="SaveLogHistoryToolbarLabel.Text" xml:space="preserve"><value>로그 내보내기...</value></data>
   <data name="SaveLogHistoryToolbarButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>로그 내보내기</value></data>
   <data name="SaveLogHistoryToolbarButton.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>클릭 시점에 남은 로그를 별도 파일에 저장합니다. 숨긴 줄은 포함하고 이후 수신분은 제외합니다. 실시간 저장 중에도 가능합니다.</value></data>
   <data name="LogHistoryPickerTitle" xml:space="preserve"><value>로그 내보내기</value></data>
@@ -1244,9 +1239,9 @@
     <value>파일 분할 저장</value>
   </data>
   <data name="FormSerialBehavior.Text" xml:space="preserve">
-    <value>수신 및 연결</value>
+    <value>송수신 및 연결</value>
   </data>
-  <data name="FormSerialBehavior.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>RX 줄 끝·인코딩은 다음 연결부터 적용됩니다. TX 줄 끝은 명령 입력칸 옆에서 바꾸세요.</value></data>
+  <data name="FormSerialBehavior.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>RX 줄 끝과 인코딩은 다음 연결부터, TX 줄 끝은 다음 Terminal 전송부터 적용됩니다.</value></data>
   <data name="FormBridgeTitle.Text" xml:space="preserve">
     <value>시리얼 브리지</value>
   </data>
@@ -1921,7 +1916,9 @@
   <data name="LabelPort.Text" xml:space="preserve"><value>포트</value></data>
   <data name="StaticUi007.PlaceholderText" xml:space="preserve"><value>화면 로그 검색</value></data>
   <data name="LabelCommand.PlaceholderText" xml:space="preserve"><value>전송할 명령</value></data>
-  <data name="LabelEnding.Text" xml:space="preserve"><value>줄 끝</value></data>
+  <data name="LabelEnding.Text" xml:space="preserve"><value>TX 줄 끝</value></data>
+  <data name="TxEndingHexHint" xml:space="preserve"><value>HEX는 입력한 바이트만 보냅니다. 필요하면 0D 0A를 직접 입력하세요.</value></data>
+  <data name="TxEndingTerminalHint" xml:space="preserve"><value>다음 Terminal 전송부터 명령 뒤에 붙습니다.</value></data>
   <data name="StaticUi029.Content" xml:space="preserve"><value>새로고침</value></data>
   <data name="StaticUi030.Content" xml:space="preserve"><value>이전</value></data>
   <data name="StaticUi031.Content" xml:space="preserve"><value>다음</value></data>
@@ -2185,7 +2182,6 @@
   <data name="CancelPendingLogSaving" xml:space="preserve"><value>저장 대기 취소</value></data>
   <data name="OpenLogSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>로그 검색</value></data>
   <data name="OpenLogSearch.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>로그 검색 (Ctrl+F)</value></data>
-  <data name="LogSearchLabel.Text" xml:space="preserve"><value>검색</value></data>
   <data name="CloseLogSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>검색창 닫기</value></data>
   <data name="CloseLogSearch.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>검색창 닫기 (Esc)</value></data>
   <data name="SerialTabArm" xml:space="preserve"><value>이 포트에서 RX가 룰과 일치하면 시퀀스 자동 송신 허용</value></data>

@@ -40,8 +40,8 @@ other tabs continue recording. Event detection is independent from file logging.
 
 ## Export Logs
 
-- Use **Export logs...** (Korean: **로그 내보내기...**) immediately to the right of
-  **Start Logging / Stop Logging** in the connection toolbar to save records
+- Use the **Export logs** icon (up arrow) immediately to the right of
+  the record/stop icon in the connection toolbar to save records
   received before Log Save was enabled. The same action remains available in
   the Log tab's Actions row and the LOG button's right-click menu.
 - Pressing Export logs immediately snapshots all records still retained in memory,

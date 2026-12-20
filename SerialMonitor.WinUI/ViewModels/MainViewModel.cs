@@ -2068,8 +2068,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public bool IsTxLineEndingEffective => SelectedTxSendMode != TxSendMode.Hex;
 
     public string TxLineEndingToolTip => SelectedTxSendMode == TxSendMode.Hex
-        ? "Ignored in HEX TX mode. Enter all bytes explicitly, including 0D 0A if needed."
-        : "Line ending appended after Terminal TX input.";
+        ? UiText.Get("TxEndingHexHint", "HEX sends exactly the bytes you enter. Include 0D 0A if needed.")
+        : UiText.Get("TxEndingTerminalHint", "Appended to the next command sent in Terminal mode.");
 
     private static RxDisplayMode NormalizeRxDisplayMode(RxDisplayMode mode)
     {
@@ -3169,6 +3169,11 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         : _isXtermAppendBackpressureActive
             ? "xterm append backlog"
             : "none";
+
+    internal string ToolbarConnectionText =>
+        !IsAutoReconnectRunning && _serialService.ConnectionState == SerialConnectionState.Connected
+            ? $"{SelectedPort} · {SelectedBaudRate:N0} bps"
+            : ConnectionStateText;
 
     public string ConnectionStateText
     {

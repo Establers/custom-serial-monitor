@@ -452,11 +452,11 @@
             <Style x:Key="RuleActionButtonStyle"
                    TargetType="Button">
                 <Setter Property="Height"
-                        Value="22" />
+                        Value="{StaticResource CompactToolbarFieldHeight}" />
                 <Setter Property="MinWidth"
                         Value="28" />
                 <Setter Property="MinHeight"
-                        Value="22" />
+                        Value="{StaticResource CompactToolbarFieldHeight}" />
                 <Setter Property="Padding"
                         Value="3,0" />
                 <Setter Property="FontSize"
@@ -666,8 +666,23 @@
             <Grid x:Name="MainToolbar" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
                   SizeChanged="MainToolbar_SizeChanged">
                 <Grid x:Name="ConnectionBar" ColumnDefinitions="Auto,Auto,*,Auto">
-                    <Button x:Name="TabConnectionAction" FontSize="{StaticResource WorkbenchLabelSize}" Grid.Column="0" MinWidth="68" Margin="0,0,6,0"
-                            Content="{Binding ConnectionButtonText}" Click="ConnectionButton_Click" />
+                    <Button x:Name="TabConnectionAction" Grid.Column="0" Margin="0,0,4,0"
+                            Style="{StaticResource NavigationIconButtonStyle}" Click="ConnectionButton_Click"
+                            AutomationProperties.Name="{Binding ConnectionButtonText}"
+                            infra:AppToolTipService.ToolTip="{Binding ConnectionButtonText}">
+                        <Grid>
+                            <Viewbox x:Name="ConnectIcon" Width="{StaticResource WorkbenchIconSize}" Height="{StaticResource WorkbenchIconSize}">
+                                <Path Style="{StaticResource WorkbenchLineIconStyle}"
+                                      Data="M9 6 L12 3 A3.54 3.54 0 0 1 17 8 L14 11 M6 9 L3 12 A3.54 3.54 0 0 0 8 17 L11 14 M7 13 L13 7" />
+                            </Viewbox>
+                            <Viewbox x:Name="DisconnectIcon" Width="{StaticResource WorkbenchIconSize}" Height="{StaticResource WorkbenchIconSize}" Visibility="Collapsed">
+                                <Path Style="{StaticResource WorkbenchLineIconStyle}"
+                                      Data="M10 5 L12 3 A3.54 3.54 0 0 1 17 8 L15 10 M5 10 L3 12 A3.54 3.54 0 0 0 8 17 L10 15 M2 5 L5 5 L5 2 M15 18 L15 15 L18 15" />
+                            </Viewbox>
+                            <FontIcon x:Name="CancelReconnectIcon" FontSize="{StaticResource WorkbenchIconSize}"
+                                      Visibility="Collapsed" Glyph="&#xE711;" />
+                        </Grid>
+                    </Button>
                     <Button x:Uid="StaticUi002" x:Name="ConnectionToolbarScrollBackButton"
                             Grid.Column="1"
                             Style="{StaticResource NavigationIconButtonStyle}"
@@ -694,7 +709,6 @@
                           ColumnDefinitions="Auto,Auto,Auto,Auto">
                         <TextBlock x:Name="ConnectionStateTextBlock"
                                        Grid.Column="0" TextTrimming="CharacterEllipsis"
-                                       Text="{Binding ConnectionStateText}"
                                        Style="{StaticResource CompactLabelTextStyle}"
                                        FontWeight="Normal"
                                        MinWidth="0"
@@ -707,13 +721,12 @@
                                    Text="{Binding SelectedRxDisplayMode, Converter={StaticResource DisplayModeNameConverter}}" />
                         <StackPanel Grid.Column="2"
                                     Orientation="Horizontal"
-                                    Spacing="4"
+                                    Spacing="2"
                                     VerticalAlignment="Center">
-                            <Button Height="24"
-                                    MinHeight="24"
+                            <Button x:Name="ToggleLogButton"
                                     Command="{Binding ToggleFileLoggingCommand}"
                                     AutomationProperties.Name="{Binding FileLoggingToggleText}"
-                                    Style="{StaticResource RuleActionButtonStyle}"
+                                    Style="{StaticResource NavigationIconButtonStyle}"
                                     infra:AppToolTipService.ToolTip="{Binding FileLoggingToolbarToolTip}">
                                 <Button.ContextFlyout>
                                     <MenuFlyout>
@@ -734,26 +747,17 @@
                                         </MenuFlyoutItem>
                                     </MenuFlyout>
                                 </Button.ContextFlyout>
-                                <Grid>
-                                    <TextBlock x:Name="FileLoggingToggleTextBlock"
-                                               Text="{Binding FileLoggingToggleText}" />
-                                    <FontIcon x:Name="FileLoggingIcon" Visibility="Collapsed" Glyph="&#xE7C8;"
-                                              FontSize="{StaticResource WorkbenchIconSize}" Foreground="{Binding Foreground, ElementName=FileLoggingToggleTextBlock}" />
-                                </Grid>
+                                <FontIcon x:Name="FileLoggingIcon" Glyph="&#xE7C8;" FontSize="{StaticResource WorkbenchIconSize}" />
                             </Button>
-                            <Button x:Uid="SaveLogHistoryToolbarButton"
-                                    Height="24"
-                                    MinHeight="24"
-                                    Style="{StaticResource RuleActionButtonStyle}"
+                            <Button x:Name="ExportLogButton" x:Uid="SaveLogHistoryToolbarButton"
+                                    Style="{StaticResource NavigationIconButtonStyle}"
                                     Click="SaveLogHistory_Click"
                                     IsEnabled="{Binding CanExportLogHistory}"
                                     AutomationProperties.Name="Export logs"
                                     infra:AppToolTipService.ToolTip="Save all retained logs to a separate file, including filtered records. Available while live file logging continues.">
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                              FontSize="{StaticResource WorkbenchIconSize}" Glyph="&#xE74E;" />
-                                    <TextBlock x:Name="ExportLabel" x:Uid="SaveLogHistoryToolbarLabel" Text="Export logs..." />
-                                </StackPanel>
+                                <Viewbox Width="{StaticResource WorkbenchIconSize}" Height="{StaticResource WorkbenchIconSize}">
+                                    <PathIcon Data="M8 0 L13 5 L11.9 6.1 L8.8 3 L8.8 11 L7.2 11 L7.2 3 L4.1 6.1 L3 5 Z M0 9 H1.6 V14.4 H14.4 V9 H16 V15 Q16 16 15 16 H1 Q0 16 0 15 Z" />
+                                </Viewbox>
                             </Button>
                         </StackPanel>
 
@@ -778,7 +782,7 @@
                                        MinWidth="{Binding HexGroupTimeoutHeaderMinWidth}"
                                        MaxLines="1"
                                        TextTrimming="None"
-                                       infra:AppToolTipService.ToolTip="Change the HEX timeout in Settings under Receive and connection." />
+                                       infra:AppToolTipService.ToolTip="Change the HEX timeout in Settings under RX, TX and connection." />
                             <TextBlock Grid.Column="2"
                                        Text="{Binding SerialBusUtilizationHeaderText}"
                                        Style="{StaticResource CompactLabelTextStyle}"
@@ -871,18 +875,11 @@
                                   UseLayoutRounding="False"
                                   Glyph="&#xE917;" />
                     </Button>
-                    <Button x:Name="OpenSearchButton" FontSize="{StaticResource WorkbenchLabelSize}" x:Uid="OpenLogSearch" Style="{StaticResource ToolbarIconButtonStyle}"
+                    <Button x:Name="OpenSearchButton" x:Uid="OpenLogSearch" Style="{StaticResource NavigationIconButtonStyle}"
                             Click="OpenSearch_Click" AutomationProperties.Name="Find in logs"
                             infra:AppToolTipService.ToolTip="Find in logs (Ctrl+F)">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <FontIcon Glyph="&#xE721;" FontSize="{StaticResource WorkbenchIconSize}" />
-                            <TextBlock x:Name="SearchLauncherLabel" x:Uid="LogSearchLabel" Text="Find" />
-                        </StackPanel>
+                        <FontIcon Glyph="&#xE721;" FontSize="{StaticResource WorkbenchIconSize}" />
                     </Button>
-                    <TextBlock x:Name="FilterLabel" x:Uid="VisibleFilterLabel"
-                               Margin="4,0,0,0"
-                               Text="Filter"
-                               Style="{StaticResource CompactLabelTextStyle}" />
                     <Button x:Uid="VisibleFilterButton"
                             x:Name="VisibleLogFilterButton" FontSize="{StaticResource WorkbenchLabelSize}"
                             Style="{StaticResource ToolbarIconButtonStyle}"
@@ -1291,8 +1288,8 @@
                                           SizeChanged="HorizontalToolbarScrollViewer_SizeChanged">
                             <Grid x:Name="TxFields" Width="{Binding ViewportWidth, ElementName=TxToolbarScrollViewer}"
                                   ColumnSpacing="3"
-                                  ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
-                                <TextBlock x:Name="TxDestination" Text="TX"
+                                  ColumnDefinitions="Auto,*,Auto,Auto">
+                                <TextBlock x:Name="TxDestination" Text="&gt;" FontFamily="Consolas"
                                            Style="{StaticResource CompactSectionTitleTextStyle}" />
                                 <TextBox x:Uid="LabelCommand" x:Name="CommandTextBox"
                                          Grid.Column="1"
@@ -1303,17 +1300,7 @@
                                          MinWidth="64"
                                          VerticalAlignment="Center"
                                          KeyDown="CommandTextBox_KeyDown" />
-                                <TextBlock x:Uid="LabelEnding" x:Name="EndingLabel" Grid.Column="2"
-                                           Text="Ending"
-                                           Style="{StaticResource CompactLabelTextStyle}" />
-                                <ComboBox x:Uid="TxEnding" x:Name="TxEndingSelector" Grid.Column="3"
-                                          AutomationProperties.Name="TX ending"
-                                          ItemsSource="{Binding TxLineEndingModes}"
-                                          SelectedItem="{Binding SelectedTxLineEnding, Mode=TwoWay}"
-                                          IsEnabled="{Binding IsTxLineEndingEffective}"
-                                          infra:AppToolTipService.ToolTip="{Binding TxLineEndingToolTip}"
-                                          Width="78" />
-                                <Button x:Uid="CommandSendButton" Grid.Column="4"
+                                <Button x:Uid="CommandSendButton" Grid.Column="2"
                                         Style="{StaticResource ToolbarIconButtonStyle}"
                                         AutomationProperties.Name="Send command"
                                         infra:AppToolTipService.ToolTip="Send command"
@@ -1322,7 +1309,7 @@
                                               FontSize="14"
                                               Glyph="&#xE724;" />
                                 </Button>
-                                <Button x:Uid="StaticUi247" Grid.Column="5"
+                                <Button x:Uid="StaticUi247" Grid.Column="3"
                                         Style="{StaticResource ToolbarIconButtonStyle}"
                                         AutomationProperties.Name="Command history"
                                         infra:AppToolTipService.ToolTip="Command history">
@@ -1610,13 +1597,16 @@
                                       SizeChanged="EventSummary_SizeChanged">
                                     <TextBlock Text="{Binding Summary}" MaxWidth="140" Style="{StaticResource InspectorSectionHeaderTextStyle}"
                                                infra:AppToolTipService.ToolTip="{Binding Summary}" />
-                                    <ComboBox Grid.Column="2" x:Uid="EventStatsSort" AutomationProperties.Name="Sort event statistics"
+                                    <ComboBox x:Name="EventSortSelector" Grid.Column="2" x:Uid="EventStatsSort" AutomationProperties.Name="Sort event statistics"
                                               SelectedIndex="{Binding SortIndex, Mode=TwoWay}"
-                                              Style="{StaticResource CompactComboBoxStyle}">
+                                              Style="{StaticResource CompactToolbarComboBoxStyle}">
+                                        <ComboBox.Resources>
+                                            <StaticResource x:Key="ComboBoxMinHeight" ResourceKey="CompactToolbarFieldHeight" />
+                                        </ComboBox.Resources>
                                         <ComboBoxItem x:Uid="EventStatsByCount" Content="Most frequent" />
                                         <ComboBoxItem x:Uid="EventStatsByLatest" Content="Most recent" />
                                     </ComboBox>
-                                    <Button Grid.Column="3" x:Uid="EventStatsReset" Content="Reset statistics"
+                                    <Button x:Name="ResetEventStatsButton" Grid.Column="3" x:Uid="EventStatsReset" Content="Reset statistics"
                                             infra:AppToolTipService.ToolTip="Clear event statistics for all ports. Keep the connection, logs and rules."
                                             Command="{Binding ResetCommand}" Style="{StaticResource RuleActionButtonStyle}" />
                                     <TextBlock x:Name="EventSummaryStatus" Grid.Column="1" VerticalAlignment="Center" x:Uid="EventStatsStatus"
@@ -2609,10 +2599,10 @@
                                         Width="{Binding ViewportWidth, ElementName=SettingsFormScrollViewer}">
                                 <Border Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
-                                        <TextBlock Text="Receive and connection"
+                                        <TextBlock Text="RX, TX and connection"
                                                    Style="{StaticResource FormCardTitleTextStyle}"
                                                    x:Uid="FormSerialBehavior"
-                                                   infra:AppToolTipService.ToolTip="RX ending and encoding apply on the next connection. Set the TX ending beside the command input." />
+                                                   infra:AppToolTipService.ToolTip="RX ending and encoding apply on the next connection. TX ending applies to the next Terminal command." />
                                         <Grid ColumnSpacing="6">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="96" />
@@ -2623,6 +2613,21 @@
                                                       ItemsSource="{Binding RxLineEndingModes}"
                                                       SelectedItem="{Binding SelectedRxLineEnding, Mode=TwoWay}"
                                                       IsEnabled="{Binding CanEditConnectionSettings}"
+                                                      Style="{StaticResource FormComboBoxStyle}" />
+                                        </Grid>
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Uid="LabelEnding" Text="TX ending" Style="{StaticResource FormLabelTextStyle}"
+                                                       infra:AppToolTipService.ToolTip="{Binding TxLineEndingToolTip}" />
+                                            <ComboBox x:Uid="TxEnding" x:Name="TxEndingSelector" Grid.Column="1"
+                                                      AutomationProperties.Name="TX ending"
+                                                      ItemsSource="{Binding TxLineEndingModes}"
+                                                      SelectedItem="{Binding SelectedTxLineEnding, Mode=TwoWay}"
+                                                      IsEnabled="{Binding IsTxLineEndingEffective}"
+                                                      infra:AppToolTipService.ToolTip="{Binding TxLineEndingToolTip}"
                                                       Style="{StaticResource FormComboBoxStyle}" />
                                         </Grid>
                                         <Grid ColumnSpacing="6">

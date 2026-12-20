@@ -32,9 +32,12 @@ public static partial class StartupHook
                     "Tab labels have no selection underline");
             }
             var canvas = Field(page, "CuteBackgroundCanvas");
-            Check(new[] { "TabConnectionAction", "ConnectionStateTextBlock", "FileLoggingToggleTextBlock",
-                "OpenSearchButton", "VisibleLogFilterButton" }.All(name => (double)Get(Field(page, name), "FontSize") == 11),
-                "Consistent connection and log action text");
+            Check(new[] { "ConnectionStateTextBlock", "VisibleLogFilterButton" }
+                .All(name => (double)Get(Field(page, name), "FontSize") == 11),
+                "Consistent connection and filter text");
+            Check((double)Get(Field(page, "FileLoggingIcon"), "FontSize") == 12 &&
+                (double)Get(Get(Field(page, "OpenSearchButton"), "Content"), "FontSize") == 12,
+                "Compact logging and search icons");
             Check((double)Get(Get(Get(bar, "Settings"), "Content"), "FontSize") == 12 &&
                 (double)Get(Field(page, "TerminalDirectInputMenuIcon"), "FontSize") == 12 &&
                 (double)Get(Get(Field(page, "FollowLatestLogButton"), "Content"), "Width") == 12,
@@ -53,6 +56,8 @@ public static partial class StartupHook
             if ((bool)Field(page, "_splitMode"))
             {
                 var commands = Field(page, "CommandsPanel");
+                Check((string)Get(Field(page, "TxDestination"), "Text") == "MOCK >",
+                    "Split prompt keeps the destination visible");
                 Check(Math.Abs(Origin(commands).X) < 1 &&
                     Math.Abs((double)Get(commands, "ActualWidth") - (double)Get(row, "ActualWidth")) < 1 &&
                     Math.Abs(Origin(commands).Y + (double)Get(commands, "ActualHeight") - (double)Get(page, "ActualHeight")) < 1,
