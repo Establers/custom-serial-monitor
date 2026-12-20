@@ -92,6 +92,17 @@ public static partial class StartupHook
         }
         await Task.Delay(600);
         Check(!(bool)Get(host, "Blocked"), "No modal window during split");
+        var preview = Field(host, "_preview");
+        var left = Call(host, "HitTest", pages[1], new Windows.Foundation.Point(10, 150));
+        Call(host, "SetDropPreview", left);
+        await Task.Delay(250);
+        var tint = Tree(preview).Single(c => c.GetType().Name == "Rectangle");
+        Check(Get(preview, "Visibility").ToString() == "Visible" && !(bool)Get(preview, "IsHitTestVisible") &&
+            Get(tint, "Stroke") is null && (double)Get(tint, "Opacity") is > 0 and < 1 &&
+            !Tree(preview).Any(c => c.GetType().Name == "TextBlock"),
+            "Split preview shows only a translucent fill");
+        Call(host, "SetDropPreview", (object?)null);
+        Check(Get(preview, "Visibility").ToString() == "Collapsed", "Split preview clears on exit");
         var toolTab = Get(Field(window, "InspectorTabView"), "SelectedItem");
         Check(((Windows.UI.Text.FontWeight)Get(Named(toolTab, "HeaderPresenter"), "FontWeight")).Weight == 400,
             "The selected tool tab keeps normal weight");

@@ -104,6 +104,27 @@
         <Setter Property="Background" Value="{ThemeResource CardStrokeColorDefaultSolidBrush}" />
     </Style>
 
+    <DataTemplate x:Key="TabDropPreviewTemplate">
+        <Grid IsHitTestVisible="False" Visibility="Collapsed" Canvas.ZIndex="20">
+            <Grid.Resources>
+                <ResourceDictionary>
+                    <ResourceDictionary.ThemeDictionaries>
+                        <ResourceDictionary x:Key="Default">
+                            <SolidColorBrush x:Key="TabDropFill" Color="#75A5BE" />
+                        </ResourceDictionary>
+                        <ResourceDictionary x:Key="Light">
+                            <SolidColorBrush x:Key="TabDropFill" Color="#2874BC" />
+                        </ResourceDictionary>
+                        <ResourceDictionary x:Key="HighContrast">
+                            <StaticResource x:Key="TabDropFill" ResourceKey="SystemColorHighlightColorBrush" />
+                        </ResourceDictionary>
+                    </ResourceDictionary.ThemeDictionaries>
+                </ResourceDictionary>
+            </Grid.Resources>
+            <Rectangle Fill="{ThemeResource TabDropFill}" />
+        </Grid>
+    </DataTemplate>
+
     <Style x:Key="SerialTabRecordingStyle" TargetType="FontIcon">
         <Setter Property="Margin" Value="6,0,0,0" />
         <Setter Property="VerticalAlignment" Value="Center" />

@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using SerialMonitor.WinUI.Infrastructure;
 using Windows.Foundation;
 using Workspace = SerialMonitor.WinUI.Infrastructure.TabWorkspace<SerialMonitor.WinUI.IConnectionTab>;
@@ -19,8 +20,10 @@ internal sealed partial class SerialTabWindow
     }
 
     private sealed record DropTarget(IConnectionTab Tab, TabDrop Side, int Index, PaneBounds Bounds);
-    private readonly Grid _preview = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
-    private readonly TextBlock _previewLabel = new() { TextWrapping = TextWrapping.Wrap };
+    private DropTarget? _dropTarget;
+    private readonly Grid _preview = (Grid)((DataTemplate)Application.Current.Resources["TabDropPreviewTemplate"]).LoadContent();
+    private readonly Storyboard _previewFade = new();
+    private readonly Windows.UI.ViewManagement.UISettings _motionSettings = new();
     private Gesture? _gesture;
     private long _lastClick;
     private FrameworkElement? _clickedItem;
@@ -29,17 +32,14 @@ internal sealed partial class SerialTabWindow
 
     private void InitializeGestures()
     {
-        var brush = AccentBrush();
-        _preview.Children.Add(new Border { Background = brush, Opacity = .28 });
-        _preview.Children.Add(new Border { BorderBrush = brush, BorderThickness = new Thickness(2) });
-        _preview.Children.Add(new Border
+        var fade = new DoubleAnimation
         {
-            Style = (Style)Application.Current.Resources["InspectorDockTargetStyle"],
-            Width = double.NaN,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-            Child = _previewLabel
-        });
-        Canvas.SetZIndex(_preview, 20);
+            From = 0, To = 1, Duration = TimeSpan.FromMilliseconds(130),
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(fade, _preview);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        _previewFade.Children.Add(fade);
         _pages.Children.Add(_preview);
         _layout.PointerMoved += OnWorkspaceMove;
         _layout.PointerReleased += OnWorkspaceRelease;
@@ -227,6 +227,22 @@ internal sealed partial class SerialTabWindow
         return null;
     }
 
+    private void SetDropPreview(DropTarget? target)
+    {
+        // A pointer can move many times inside the same drop zone.
+        if (target == _dropTarget) return;
+        _dropTarget = target;
+        _previewFade.Stop();
+        _preview.Visibility = target is null ? Visibility.Collapsed : Visibility.Visible;
+        if (target is null) return;
+
+        Place(_preview, target.Bounds);
+        // The narrow insertion marker stays solid and immediate during reordering.
+        var insertion = target.Index >= 0;
+        _preview.Children[0].Opacity = insertion ? 1 : .24;
+        if (!insertion && _motionSettings.AnimationsEnabled) _previewFade.Begin();
+    }
+
     private void OnWorkspaceMove(object sender, PointerRoutedEventArgs args)
     {
         if (_gesture is not { } gesture || gesture.Pointer.PointerId != args.Pointer.PointerId) return;
@@ -237,14 +253,7 @@ internal sealed partial class SerialTabWindow
         if (gesture.Tab is { } tab)
         {
             if (_workspace.Zoomed) return;
-            var target = HitTest(tab, point);
-            _preview.Visibility = target is null ? Visibility.Collapsed : Visibility.Visible;
-            if (target is not null)
-            {
-                _previewLabel.Text = target.Index < 0 ? DropLabel(target.Side) : "";
-                _preview.Children[2].Visibility = target.Index < 0 ? Visibility.Visible : Visibility.Collapsed;
-                Place(_preview, target.Bounds);
-            }
+            SetDropPreview(HitTest(tab, point));
         }
         else if (gesture.Split is { } split)
         {
@@ -298,7 +307,7 @@ internal sealed partial class SerialTabWindow
         if (_gesture is not { } gesture) return;
         _gesture = null;
         _layout.ReleasePointerCapture(gesture.Pointer);
-        _preview.Visibility = Visibility.Collapsed;
+        SetDropPreview(null);
         if (!cancel || !gesture.Moved || gesture.Tab is not null) return;
         if (gesture.Split is not null) _workspace.Undo();
         else
