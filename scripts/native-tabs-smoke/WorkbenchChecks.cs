@@ -65,7 +65,12 @@ public static partial class StartupHook
             Move(3, 0, "Top");
             Call(host, "Select", window);
             await Task.Delay(500);
-            CheckPaneEdges(host, scale, split: true);
+            foreach (var page in new[] { pages[1], pages[2], pages[3], window })
+            {
+                Call(host, "Select", page);
+                Call(layout, "UpdateLayout");
+                CheckPaneEdges(host, scale, split: true);
+            }
             var item = ((IDictionary)Field(host, "_items"))[window]!;
             var edge = (Point)Call(Call(item, "TransformToVisual", Field(host, "_pages"))!,
                 "TransformPoint", new Point((double)Get(item, "ActualWidth"), 0))!;
@@ -108,12 +113,22 @@ public static partial class StartupHook
         Check(Near(area.Left, status.Left) && Near(area.Right, status.Right) && Near(area.Bottom, status.Bottom),
             "Full-width status bar at window bottom");
         Check(bars.Count == (split ? 4 : 1), "Expected group count");
+        var stripe = Field(host, "_activeGroupStripe");
+        Check((Get(stripe, "Visibility").ToString() == "Visible") == split &&
+            !(bool)Get(stripe, "IsHitTestVisible"), "Active stripe only in split view and ignores pointer input");
         var panes = new List<Rect>();
         foreach (var bar in bars)
         {
             var page = Get(Get(bar, "Pane"), "Selected");
             Rect Control(string name) => Box(Field(page, name));
             var row = Box(Get(bar, "Row"));
+            if (split && page == Field(host, "_active"))
+            {
+                var mark = Box(stripe);
+                Check((double)Get(stripe, "Width") == 2 && Near(mark.Width, 2) &&
+                    Near(mark.Left, row.Left) && Near(mark.Top, row.Top) && Near(mark.Bottom, row.Bottom),
+                    "Active stripe follows the group and spans the entire tab row");
+            }
             var toolbar = Control("ConnectionToolbar");
             var web = Control("XtermLogWebView");
             var tx = Control("CommandsPanel");

@@ -11,6 +11,12 @@ internal sealed partial class SerialTabWindow
 {
     private readonly Workspace _workspace = new();
     private readonly List<GroupBar> _bars = [];
+    private readonly Border _activeGroupStripe = new()
+    {
+        Width = 2, HorizontalAlignment = HorizontalAlignment.Left,
+        IsHitTestVisible = false, Visibility = Visibility.Collapsed,
+        Style = (Style)Application.Current.Resources["WorkbenchAccentStyle"]
+    };
     private readonly List<ResizeHandleControl> _dividers = [];
     private readonly Grid _tools = new();
     private readonly ResizeHandleControl _toolsHandle = new();
@@ -31,6 +37,8 @@ internal sealed partial class SerialTabWindow
         _layout.RowDefinitions.Add(new RowDefinition());
         _layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _layout.Children.Add(_pages);
+        Canvas.SetZIndex(_activeGroupStripe, Workspace.Limit + 2);
+        _pages.Children.Add(_activeGroupStripe);
         InitializeGestures();
         Grid.SetRow(_toolsHandle, 1);
         Grid.SetRow(_tools, 1);
@@ -302,6 +310,7 @@ internal sealed partial class SerialTabWindow
         if (_building || _pages.ActualWidth <= 0 || _pages.ActualHeight <= 0) return;
         _workspace.TopRightInset = TopRightInset;
         _workspace.Arrange(new PaneBounds(0, 0, _pages.ActualWidth, _pages.ActualHeight));
+        _activeGroupStripe.Visibility = SplitMode ? Visibility.Visible : Visibility.Collapsed;
         foreach (var bar in _bars)
         {
             if (bar.Pane is not { } p || bar.Row.Visibility != Visibility.Visible) continue;
@@ -309,6 +318,8 @@ internal sealed partial class SerialTabWindow
             bar.Actions.Margin = p.HeaderInset > 0 ? new Thickness(DragWidth, 0, p.HeaderInset - DragWidth, 0) : default;
             Place(bar.Row, b);
             var h = Math.Min(b.Height, bar.Row.ActualHeight);
+            if (SplitMode && p.Selected == _active)
+                Place(_activeGroupStripe, b with { Height = h });
             if (p.Selected is MainWindow serial)
             {
                 serial.SetTabStripHeight(h);
