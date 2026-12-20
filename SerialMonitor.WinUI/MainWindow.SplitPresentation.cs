@@ -24,6 +24,8 @@ public sealed partial class MainWindow
             InspectorDockHandle.Visibility = normal;
             if (tools is not null)
             {
+                // Shared tools have their own space even if the previous dock did not.
+                UpdateNoticeAvailability();
                 InspectorPanel.DataContext = StatusFooter.DataContext = Model;
                 MainContentGrid.Children.Remove(InspectorPanel);
                 Root.Children.Remove(StatusFooter);

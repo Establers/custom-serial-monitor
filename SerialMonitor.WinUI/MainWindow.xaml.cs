@@ -4347,7 +4347,7 @@ public sealed partial class MainWindow : UserControl
 
     private void UpdateStatusButton_Click(object sender, RoutedEventArgs args)
     {
-        if (IsClosingOrClosed || _backgroundTab) return;
+        if (IsClosingOrClosed || _backgroundTab || !CanShowInspector) return;
         if (_splitMode)
         {
             if (!_host.ShowSplitTools(this)) return;

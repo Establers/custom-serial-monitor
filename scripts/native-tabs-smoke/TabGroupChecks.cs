@@ -165,8 +165,23 @@ public static partial class StartupHook
         if (!pointer) await CheckNarrowHeadersAsync(host, app, pages);
         if (!(bool)Field(window, "_isInspectorCollapsed")) Call(window, "ToggleInspectorCollapsed");
         Check(ToolsLabel(window) == show, "Collapsing at the divider also updates the tools button");
+        var update = Field(window, "UpdateStatusButton");
+        var shell = Get(host, "AppWindow");
+        var singleSize = (Windows.Graphics.SizeInt32)Get(shell, "Size");
+        if (!pointer)
+        {
+            var dpi = (double)Get(Get(window, "XamlRoot"), "RasterizationScale");
+            Call(shell, "Resize", new Windows.Graphics.SizeInt32((int)(960 * dpi), (int)(190 * dpi)));
+            await Until(() => !(bool)Get(update, "IsEnabled"), "Single-pane notice is constrained before splitting");
+        }
         Move(2, 0, "Right");
         Check(Count() == 2 && Shown(0) && Shown(2), "Independent visible terminals");
+        if (!pointer)
+        {
+            Check((bool)Get(update, "IsEnabled"), "Switching to shared tools re-enables the constrained notice");
+            Call(shell, "Resize", singleSize);
+            await Task.Delay(350);
+        }
         await PressTools(window, true);
         if (!pointer) await CheckTerminalFramesAsync(host, window, Tools(window), app, "split");
         await PressTools(pages[2], true);
@@ -259,16 +274,18 @@ public static partial class StartupHook
             PostSetupKey(0x27, 0x4d);
             await Until(() => Width() > minimum + 10, "First Right key moves the constrained divider");
         }
-        var update = Field(window, "UpdateStatusButton");
         Call(host, "Select", window);
-        Call(window, "UpdateStatusButton_Click", update, null);
+        Set(update, "Visibility", Enum.Parse(Xaml("Visibility"), "Visible"));
+        await Until(() => (bool)Get(update, "IsEnabled") && (double)Get(update, "ActualWidth") > 0,
+            "Update notice is actionable in the shared footer");
+        Press(update);
+        await Until(() => (bool)Field(host, "_toolsOpen"), "Update notice opens shared tools");
         Check((bool)Field(host, "_toolsOpen") && (bool)Field(window, "_isInspectorCollapsed") &&
             Get(Field(window, "InspectorPanel"), "Visibility").ToString() == "Visible" &&
             Get(Field(window, "InspectorTabView"), "SelectedItem") == Field(window, "AboutTabViewItem"),
             "Update opens shared About without changing the single-pane preference");
         if (pointer)
         {
-            Set(update, "Visibility", Enum.Parse(Xaml("Visibility"), "Visible"));
             await Task.Delay(350);
             foreach (var control in new[] { Field(window, "UpdateCheckButton"), update })
             {

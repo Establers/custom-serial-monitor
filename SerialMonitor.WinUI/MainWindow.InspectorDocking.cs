@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -46,6 +47,14 @@ public sealed partial class MainWindow
         ApplyInspectorLayout();
     }
 
+    private void UpdateNoticeAvailability()
+    {
+        if (UpdateStatusButton.IsEnabled == CanShowInspector) return;
+        UpdateStatusButton.IsEnabled = CanShowInspector;
+        AutomationProperties.SetHelpText(UpdateStatusButton, CanShowInspector ? string.Empty :
+            UiText.Get("GroupToolsNoRoom", "Enlarge the window to show tools"));
+    }
+
     private void ApplyInspectorLayout()
     {
         if (IsClosingOrClosed) return;
@@ -72,6 +81,7 @@ public sealed partial class MainWindow
             InspectorPanel.Visibility = visibility;
             _host.UpdateToolsButtons();
         }
+        UpdateNoticeAvailability();
         InspectorTabView.Visibility = InspectorPanel.Visibility;
         UpdateEventStatisticsVisibility();
         InspectorPanel.MinHeight = 0;
