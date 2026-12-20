@@ -73,11 +73,14 @@ internal sealed partial class SerialTabWindow
             args.Handled = true;
         }
         PointerEventHandler pointer = (_, _) => Activate();
-        // Reparenting a tab header and showing a WebView can both generate a
-        // programmatic focus transition. Neither changes the user's TX target.
-        void Focused(UIElement sender, GettingFocusEventArgs args)
+        // Switching groups can collapse the footer or inspector containing the
+        // old focus. WinUI forbids this during GettingFocus. Wait for GotFocus,
+        // ignoring stale notifications and programmatic WebView/header focus.
+        void Focused(object sender, RoutedEventArgs args)
         {
-            if (args.FocusState is FocusState.Pointer or FocusState.Keyboard) Activate();
+            if (args.OriginalSource is UIElement { FocusState: FocusState.Pointer or FocusState.Keyboard } target &&
+                view.Page.XamlRoot is { } root && ReferenceEquals(FocusManager.GetFocusedElement(root), target))
+                Activate();
         }
         // Handle the bubbling press before TabViewItem starts tracking a native drag.
         // The workspace captures the pointer, so the item won't receive the release.
@@ -92,7 +95,7 @@ internal sealed partial class SerialTabWindow
         }
         item.Loaded += BindSurface;
         view.Page.AddHandler(UIElement.PointerPressedEvent, pointer, true);
-        view.Page.GettingFocus += Focused;
+        view.Page.GotFocus += Focused;
         return () =>
         {
             if (_clickedItem == item) _clickedItem = null;
@@ -100,7 +103,7 @@ internal sealed partial class SerialTabWindow
             item.Loaded -= BindSurface;
             surface?.RemoveHandler(UIElement.PointerPressedEvent, pressed);
             view.Page.RemoveHandler(UIElement.PointerPressedEvent, pointer);
-            view.Page.GettingFocus -= Focused;
+            view.Page.GotFocus -= Focused;
         };
     }
 

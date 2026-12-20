@@ -63,6 +63,7 @@ public static partial class StartupHook
                 "Same editor, session and terminal after " + direction);
             if (direction == "Left")
             {
+                await CheckSplitLoggingFocusAsync(host, original, moving);
                 Check((string)Get(vm, "SelectedActualPortName") == "MOCK", "Test TX stays on MOCK");
                 Set(commands, "CurrentCommandText", "SPLIT-TX");
                 Call(Get(vm, "SendCommand"), "Execute", new object?[] { null });
@@ -86,5 +87,45 @@ public static partial class StartupHook
         Check(content.Contains("SPLIT-TX") && content.Contains("MOCK") && (long)Get(serial, "ReceivedByteCount") > received,
             "TX and continuing RX survive repeated split and merge");
         Call(host, "Select", original);
+    }
+
+    private static async Task CheckSplitLoggingFocusAsync(object host, object previous, object target)
+    {
+        var vm = Field(target, "_viewModel");
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(Output)!, "split-logs")).FullName;
+        await InvokeAsync(vm, "SetLogSaveDirectoryFromPickerAsync", folder);
+        Check((string)Get(vm, "LogSaveDirectory") == folder && (string)Get(vm, "SelectedActualPortName") == "MOCK",
+            "Split logging uses only the disposable MOCK destination");
+        var toggle = Tree(Field(target, "ConnectionToolbar")).Single(node => node.GetType().Name == "Button" &&
+            Get(node, "Command") == Get(vm, "ToggleFileLoggingCommand"));
+        foreach (var input in new[] { "Pointer", "Keyboard" })
+        {
+            Call(host, "Select", previous);
+            if (input == "Keyboard") Call(host, "ToggleTools");
+            await Task.Delay(300);
+            var oldFocus = Field(previous, input == "Pointer" ? "FooterForward" : "EventsTabViewItem");
+            if (input == "Pointer" && (!(bool)Get(oldFocus, "IsEnabled") || Get(oldFocus, "Visibility").ToString() != "Visible"))
+            {
+                // A wide window can fit the entire footer with no scroll buttons.
+                oldFocus = Field(previous, "UpdateStatusButton");
+                Set(oldFocus, "Visibility", Enum.Parse(Xaml("Visibility"), "Visible"));
+                await Task.Delay(150);
+            }
+            FocusGroupControl(oldFocus);
+            // Moving focus collapses the old shared surface. It must happen only
+            // after the focus transfer, before the toolbar command is invoked.
+            Check((bool)Call(toggle, "Focus", Enum.Parse(Xaml("FocusState"), input))!, "Focus log toggle by " + input);
+            await Until(() => Field(host, "_active") == target, "Focus selects the intended serial group");
+            Press(toggle);
+            await Until(() => (bool)Get(vm, "FileLoggingActive"), "Start logging from the other group");
+            var path = (string)Get(vm, "CurrentSerialLogPath");
+            Check(!(bool)Get(Field(previous, "_viewModel"), "FileLoggingEnabled") &&
+                Path.GetDirectoryName(path) == folder, "Only the target tab starts logging");
+            await Until(() => new FileInfo(path) is { Exists: true, Length: > 0 }, "MOCK log receives data");
+            Press(toggle);
+            await Until(() => !(bool)Get(vm, "FileLoggingEnabled") && (bool)Get(toggle, "IsEnabled"), "Stop logging");
+            Check((await File.ReadAllTextAsync(path)).Contains("MOCK"), "MOCK RX written to disk");
+            if (input == "Keyboard") Call(host, "ToggleTools");
+        }
     }
 }
