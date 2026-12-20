@@ -35,7 +35,7 @@ public static partial class StartupHook
         var width = Box(layout).Width;
         var moved = false;
         var previous = new List<Rect>();
-        foreach (var bar in (IList)Field(host, "_bars"))
+        foreach (var bar in (IEnumerable)Get(host, "Headers"))
         {
             if (!ShownInRow(Get(bar, "Row"))) continue;
             var row = Box(Get(bar, "Row"));
@@ -109,7 +109,7 @@ public static partial class StartupHook
             await Task.Delay(450);
             CheckTabTitleBar(host, hwnd, merged);
         }
-        object ActiveBar() => ((IList)Field(host, "_bars")).Cast<object>().Single(b => ShownInRow(Get(b, "Row")));
+        object ActiveBar() => Field(host, "_sharedHeader");
         async Task<object[]> OpenList()
         {
             var picker = Get(ActiveBar(), "Picker");
@@ -119,6 +119,35 @@ public static partial class StartupHook
             return ((IEnumerable)Get(menu, "Items")).Cast<object>().ToArray();
         }
         void Invoke(object item) => Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), item)!, "Invoke");
+
+        // Keep the window width fixed and let each intermediate TabView finish
+        // scrolling before invoking the real layout menu. A resize can mask stale bounds.
+        var bars = (IList)Field(host, "_bars");
+        await Size(1200);
+        foreach (var count in new[] { 4, 2, 4 })
+        {
+            for (var i = 1; i < count; i++)
+            {
+                Split(i);
+                await Task.Delay(780);
+            }
+            var target = pages[count - 1];
+            var owner = bars.Cast<object>().Single(b => Get(Get(b, "Pane"), "Selected") == target);
+            Press(Get(owner, "Layout"));
+            await Task.Delay(500);
+            var root = Get(Field(host, "_layout"), "XamlRoot");
+            var popups = (IEnumerable)Xaml("Media.VisualTreeHelper").GetMethod("GetOpenPopupsForXamlRoot")!.Invoke(null, [root])!;
+            Invoke(popups.Cast<object>().SelectMany(p => Tree(Get(p, "Child"))).First(n =>
+                n.GetType().Name == "MenuFlyoutItem" && Get(n, "Text").ToString() is "모두 합치기" or "Join all groups"));
+            await Until(() => bars.Count == 1, "Join all groups from the menu");
+            await Task.Delay(700);
+            CheckTabTitleBar(host, hwnd, allTabs: true);
+            var strip = Get(bars[0]!, "Strip");
+            Check(Field(host, "_active") == target && Get(Get(strip, "SelectedItem"), "Tag") == target,
+                "Menu merge preserves the selected tab and active terminal");
+            await Size(1350, merged: true);
+            await Size(1200, merged: true);
+        }
 
         for (var cycle = 0; cycle < 3; cycle++)
         {
@@ -169,6 +198,61 @@ public static partial class StartupHook
             Call(host, "RefreshWorkspace");
             await Task.Delay(300);
         }
+        Call(host, "Select", pages[0]);
+        Split(1);
+        await Size(558);
+        Check(bars.Cast<object>().All(b => ShownInRow(Get(b, "Row"))), "Two independent group labels at 558 DIP");
+        var bottom = Enum.Parse(right.GetType(), "Bottom");
+        Call(host, "MoveTab", pages[2], pages[0], bottom, -1);
+        Call(host, "MoveTab", pages[3], pages[1], bottom, -1);
+        Call(host, "Select", pages[1]);
+        await Size(420);
+        if (Field(host, "_sharedHeader") is not null)
+        {
+            var target = pages[3];
+            Invoke((await OpenList()).Single(i => Get(i, "Tag") == target));
+            await Until(() => Field(host, "_active") == target, "Pick bottom right from the shared row");
+            await Task.Delay(400);
+            CheckTabTitleBar(host, hwnd);
+            var pane = Call(workspace, "Find", target)!;
+            Check(Get(ActiveBar(), "Pane") == pane && ((string)Get(Get(ActiveBar(), "Caption"), "Text")).Contains("전원부"),
+                "Shared caption and buttons belong to the bottom-right group");
+            foreach (var command in new[] { "Settings", "Close" })
+            {
+                Press(Get(ActiveBar(), command));
+                await Until(() => (bool)Get(host, "Blocked"), "Shared " + command);
+                await Task.Delay(350);
+                var dialog = Dialog(target);
+                var text = Get(dialog, "Title") + " " + Get(dialog, "Content");
+                Check(text.Contains("전원부") && !text.Contains("메인보드"), "Dialog targets only the selected lower group");
+                Call(dialog, "Hide");
+                await Until(() => !(bool)Get(host, "Blocked"), "Dismiss shared dialog");
+            }
+            // Neither idle tab asks for confirmation. A wrong click would silently
+            // discard the top-left tab, even though the lower one was selected.
+            Call(host, "Select", pages[0]);
+            var upper = Call(host, "OpenTab", Call(Field(host, "_group"), "NewTab"))!;
+            await Until(() => (bool)Field(upper, "_isXtermReady"), "Idle upper tab ready");
+            Invoke((await OpenList()).Single(i => Get(i, "Tag") == target));
+            await Until(() => Field(host, "_active") == target, "Return to lower group");
+            await Task.Delay(350);
+            Press(Get(ActiveBar(), "Add"));
+            await Until(() => (bool)Get(host, "Blocked"), "Add from shared row");
+            await Task.Delay(350);
+            Press(Named(Dialog(target), "SecondaryButton"));
+            var items = (IDictionary)Field(host, "_items");
+            await Until(() => items.Count == 7 && !(bool)Get(host, "Blocked"), "Create idle tab without connecting");
+            var lower = Field(host, "_active");
+            Check(Call(workspace, "Find", lower) == pane, "New tab opens in the bottom-right group");
+            await Until(() => (bool)Field(lower, "_isXtermReady"), "Idle lower tab ready");
+            Press(Get(ActiveBar(), "Close"));
+            await Until(() => items.Count == 6 && !(bool)Get(host, "Blocked"), "Close idle tab from shared row");
+            Check(items.Contains(upper) && !items.Contains(lower), "Only the idle lower tab closed");
+            await InvokeAsync(host, "CloseTabAsync", upper);
+        }
+        Call(host, "Select", pages[0]);
+        Call(workspace, "Merge");
+        Call(host, "RefreshWorkspace");
         Call(app, "Resize", initial);
         await Task.Delay(400);
         Check(pages.All(page => (bool)Get(Field(page, "_viewModel"), "IsConnected")), "Every MOCK tab remains connected");

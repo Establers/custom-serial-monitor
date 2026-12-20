@@ -19,8 +19,11 @@ public sealed partial class MainWindow
         // In HEX mode reserve space for the grouping timeout and RX bus statistics.
         var hex = _viewModel.IsHexRxViewSelected;
         var stacked = width < (hex ? 890 : 510);
+        var tight = _splitMode && width < 235;
+        // Six 24-DIP actions and the narrow filter fit beside one another.
         var compactSplit = _splitMode && stacked &&
-            (width < 235 || Root.ActualHeight < TabWorkspace<IConnectionTab>.MinimumPaneHeight);
+            (width < 196 || Root.ActualHeight < TabWorkspace<IConnectionTab>.MinimumPaneHeight);
+        LogActions.Spacing = tight ? 0 : 2;
         LogActions.Visibility = compactSplit ? Visibility.Collapsed : Visibility.Visible;
         Grid.SetColumnSpan(ConnectionBar, stacked ? 2 : 1);
         Grid.SetColumn(LogActions, stacked ? 0 : 1);
@@ -29,17 +32,21 @@ public sealed partial class MainWindow
         LogActions.Margin = stacked ? new Thickness(0, 2, 0, 0) : default;
         LogActionDivider.Visibility = stacked ? Visibility.Collapsed : Visibility.Visible;
 
-        VisibleLogFilterButton.Width = width < (hex ? 995 : 645) ? 64 : 96;
+        VisibleLogFilterButton.Width = tight ? 48 : width < (hex ? 995 : 645) ? 64 : 96;
         TabConnectionAction.IsEnabled = _viewModel.CanToggleConnection || _viewModel.CanEditConnectionSettings;
         var retrying = _viewModel.IsAutoReconnectRunning;
         ConnectIcon.Visibility = !retrying && !_viewModel.IsConnected ? Visibility.Visible : Visibility.Collapsed;
         DisconnectIcon.Visibility = !retrying && _viewModel.IsConnected ? Visibility.Visible : Visibility.Collapsed;
         CancelReconnectIcon.Visibility = retrying ? Visibility.Visible : Visibility.Collapsed;
         ModeStatus.Visibility = hex || width < 340 || (!stacked && width < 600) ? Visibility.Collapsed : Visibility.Visible;
-        ConnectionStateTextBlock.Text = _viewModel.ToolbarConnectionText;
+        ConnectionStateTextBlock.Text = _splitMode && width < 340 && string.IsNullOrWhiteSpace(_viewModel.SelectedPort)
+            ? UiText.Get("TabChoosePort", "Choose a port") : _viewModel.ToolbarConnectionText;
         ConnectionStateTextBlock.MaxWidth = 300;
         UpdateToolbarScrollButtons(ConnectionToolbarScrollViewer);
     }
+
+    private void ConnectionText_SizeChanged(object sender, SizeChangedEventArgs args) =>
+        UpdateToolbarScrollButtons(ConnectionToolbarScrollViewer);
 
     private void CommandsPanel_SizeChanged(object sender, SizeChangedEventArgs args) => ArrangeCommands(args.NewSize.Width);
 
@@ -48,7 +55,7 @@ public sealed partial class MainWindow
         if (width <= 0 || IsClosingOrClosed) return;
         // Use the actual terminal column. The inspector can be docked on either side.
         var stacked = _splitMode || width < 520;
-        TxFields.MinWidth = _splitMode ? 200 : 160;
+        TxFields.MinWidth = _splitMode ? 184 : 160;
         Grid.SetColumnSpan(CommandBar, stacked ? 2 : 1);
         Grid.SetRow(QuickBar, stacked ? 1 : 0);
         Grid.SetColumn(QuickBar, stacked ? 0 : 1);

@@ -18,8 +18,6 @@ internal sealed partial class SerialTabWindow : Window
 {
     private readonly Grid _layout = new();
     private readonly Grid _pages = new();
-    private readonly Button _tabSettings = new();
-    private readonly TabView _strip = new();
     private readonly Dictionary<IConnectionTab, TabViewItem> _items = [];
     private readonly LinkedList<ClosedTab> _closed = new();
     private readonly Action<MainWindow?> _selected;
@@ -210,7 +208,7 @@ internal sealed partial class SerialTabWindow : Window
         item.AddHandler(UIElement.PointerPressedEvent, close, true);
         var captionToken = item.RegisterPropertyChangedCallback(AutomationProperties.NameProperty, (_, _) =>
         {
-            foreach (var bar in _bars)
+            foreach (var bar in Headers)
                 if (bar.Pane?.Selected == view && bar.Compact.Visibility == Visibility.Visible && _items.ContainsKey(view))
                     SetCompactCaption(bar, view);
         });

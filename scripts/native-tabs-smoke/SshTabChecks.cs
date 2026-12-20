@@ -31,7 +31,7 @@ public static partial class StartupHook
         Check(!(bool)Call(store, "HasPassword", login)!, "Create tab does not save an unverified password");
         var ssh = Field(host, "_active");
         var items = (IDictionary)Field(host, "_items");
-        var strip = Field(host, "_strip");
+        var strip = Get(((IList)Field(host, "_bars"))[0]!, "Strip");
         var serialItem = items[serial]!;
         await CheckTabWidthsAsync(strip, serialItem, items[ssh]!);
         Check(ssh.GetType().Name == "SshTab" && tabs.Count == count && Get(group, "Active") is null,

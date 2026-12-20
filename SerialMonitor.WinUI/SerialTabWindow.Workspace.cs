@@ -11,6 +11,7 @@ internal sealed partial class SerialTabWindow
 {
     private readonly Workspace _workspace = new();
     private readonly List<GroupBar> _bars = [];
+    private IEnumerable<GroupBar> Headers => _sharedHeader is null ? _bars : _bars.Append(_sharedHeader);
     private readonly Border _activeGroupStripe = new()
     {
         Width = 2, HorizontalAlignment = HorizontalAlignment.Left,
@@ -68,21 +69,21 @@ internal sealed partial class SerialTabWindow
         {
             if (e.WindowActivationState == WindowActivationState.Deactivated) EndGesture(true);
         };
-        CreateGroupBar();
+        _bars.Add(CreateGroupBar());
     }
 
-    private void CreateGroupBar()
+    private GroupBar CreateGroupBar()
     {
         var row = (Grid)((DataTemplate)Application.Current.Resources["ConnectionTabRowTemplate"]).LoadContent();
         var actions = (StackPanel)row.FindName("ConnectionTabActions");
-        var strip = _bars.Count == 0 ? _strip : new TabView();
+        var strip = new TabView();
         strip.Padding = default;
         strip.TabWidthMode = TabViewWidthMode.Equal;
         strip.CanReorderTabs = strip.CanDragTabs = strip.AllowDrop = false;
         row.Children.Insert(row.Children.IndexOf(actions), strip);
-        Button AddButton(string name, string icon, Button? existing = null)
+        Button AddButton(string name, string icon)
         {
-            var button = existing ?? new Button();
+            var button = new Button();
             button.Name = name;
             button.Content = new FontIcon { Glyph = icon, FontSize = (double)Application.Current.Resources["WorkbenchIconSize"] };
             button.Margin = new Thickness(1, 0, 2, 0);
@@ -93,7 +94,7 @@ internal sealed partial class SerialTabWindow
         var layout = AddButton("GroupLayoutButton", "\uE89F");
         var tools = (Button)((DataTemplate)Application.Current.Resources["GroupToolsButtonTemplate"]).LoadContent();
         actions.Children.Add(tools);
-        var settings = AddButton("TabItemsButton", "\uE713", _bars.Count == 0 ? _tabSettings : null);
+        var settings = AddButton("TabItemsButton", "\uE713");
         var bar = new GroupBar(row, strip, actions, settings, layout, tools);
         if (ExtendsContentIntoTitleBar)
         {
@@ -101,7 +102,6 @@ internal sealed partial class SerialTabWindow
             space.SizeChanged += (_, _) => QueueDragRegions();
             strip.TabStripFooter = space;
         }
-        _bars.Add(bar);
         _pages.Children.Add(row);
         row.SizeChanged += (_, _) => ArrangeWorkspace();
         void AddTab()
@@ -126,9 +126,19 @@ internal sealed partial class SerialTabWindow
         {
             if (e.Tab.Tag is IConnectionTab view) await CloseTabAsync(view);
         };
+        // Reparented items can still carry their old group's selection while
+        // WinUI creates the new list. The workspace owns the initial selection.
+        var loaded = false;
+        strip.Loaded += (_, _) =>
+        {
+            if (bar.Pane is { } pane && _items.TryGetValue(pane.Selected, out var selected))
+                strip.SelectedItem = selected;
+            loaded = true;
+        };
+        strip.Unloaded += (_, _) => loaded = false;
         strip.SelectionChanged += (_, _) =>
         {
-            if (!_building && !Blocked && strip.SelectedItem is TabViewItem { Tag: IConnectionTab view } &&
+            if (loaded && !_building && !Blocked && strip.SelectedItem is TabViewItem { Tag: IConnectionTab view } &&
                 bar.Pane?.Tabs.Contains(view) == true && bar.Pane.Selected != view) Select(view);
         };
         settings.Click += async (_, _) =>
@@ -159,6 +169,7 @@ internal sealed partial class SerialTabWindow
                 serial.FocusSearchBox("tab strip");
             }
         };
+        return bar;
     }
 
     private static void Label(FrameworkElement control, string text)
@@ -169,28 +180,50 @@ internal sealed partial class SerialTabWindow
 
     private void EnableStrips(bool enabled)
     {
-        foreach (var bar in _bars)
+        foreach (var bar in Headers)
             bar.Picker.IsEnabled = bar.Close.IsEnabled = bar.Add.IsEnabled =
                 bar.Strip.IsEnabled = bar.Tools.IsEnabled = bar.Layout.IsEnabled = bar.Settings.IsEnabled = enabled;
     }
 
     internal void UpdateToolsButtons()
     {
-        foreach (var bar in _bars)
-        {
-            if (bar.Pane?.Selected is not MainWindow serial) continue;
-            var button = bar.Tools;
-            var open = serial.IsInspectorVisible;
-            ((UIElement)button.FindName("PanelFill")).Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-            Label(button, open ? UiText.Get("GroupHideTools", "Hide tools") : UiText.Get("GroupTools", "Show tools"));
-        }
+        foreach (var bar in Headers) UpdateToolsButton(bar);
+    }
+
+    private static void UpdateToolsButton(GroupBar bar)
+    {
+        if (bar.Pane?.Selected is not MainWindow serial) return;
+        var open = serial.IsInspectorVisible;
+        ((UIElement)bar.Tools.FindName("PanelFill")).Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        Label(bar.Tools, open ? UiText.Get("GroupHideTools", "Hide tools") : UiText.Get("GroupTools", "Show tools"));
+    }
+
+    private static void SetHeaderActions(GroupBar bar, IConnectionTab view)
+    {
+        bar.Tools.Visibility = view is MainWindow ? Visibility.Visible : Visibility.Collapsed;
+        bar.Settings.Visibility = view is RemoteEditorTab ? Visibility.Collapsed : Visibility.Visible;
+        Label(bar.Settings, SettingsLabel(view));
+        Label(bar.Layout, UiText.Get("GroupLayout", "Split or move tabs"));
     }
 
     // A TabViewItem must leave its previous strip before joining another. The pages
     // themselves remain siblings in _pages, even through zoom and nested splits.
     private void SyncBars(Workspace.Pane[] panes)
     {
-        while (_bars.Count < panes.Length) CreateGroupBar();
+        // A previously scrolled TabView can retain its narrow viewport and
+        // offset after joining groups. Recreate just the header, keeping the
+        // existing tab items, pages, sessions and selection.
+        if (panes.Length == 1 && _bars.Count > 1)
+        {
+            foreach (var old in _bars)
+            {
+                old.Pane = null;
+                old.Strip.TabItems.Clear();
+                _pages.Children.Remove(old.Row);
+            }
+            _bars.Clear();
+        }
+        while (_bars.Count < panes.Length) _bars.Add(CreateGroupBar());
         for (var i = 0; i < _bars.Count; i++)
         {
             var bar = _bars[i];
@@ -229,13 +262,11 @@ internal sealed partial class SerialTabWindow
                 if (i < items.Count && ReferenceEquals(items[i], item)) continue;
                 var old = items.IndexOf(item);
                 if (old >= 0) items.RemoveAt(old);
+                item.IsSelected = pane.Tabs[i] == pane.Selected;
                 items.Insert(i, item);
             }
             bar.Strip.SelectedItem = _items[pane.Selected];
-            bar.Tools.Visibility = pane.Selected is MainWindow ? Visibility.Visible : Visibility.Collapsed;
-            bar.Settings.Visibility = pane.Selected is RemoteEditorTab ? Visibility.Collapsed : Visibility.Visible;
-            Label(bar.Settings, SettingsLabel(pane.Selected));
-            Label(bar.Layout, UiText.Get("GroupLayout", "Split or move tabs"));
+            SetHeaderActions(bar, pane.Selected);
         }
     }
 
@@ -330,7 +361,7 @@ internal sealed partial class SerialTabWindow
         _workspace.TopRightInset = TopRightInset;
         _workspace.Arrange(new PaneBounds(0, 0, _pages.ActualWidth, _pages.ActualHeight));
         _activeGroupStripe.Visibility = SplitMode ? Visibility.Visible : Visibility.Collapsed;
-        _sharedHeader = FindSharedHeader();
+        ArrangeSharedHeader();
         foreach (var bar in _bars)
         {
             if (bar.Pane is not { } p || _workspace.Zoomed && p.Selected != _active)
@@ -340,7 +371,7 @@ internal sealed partial class SerialTabWindow
             }
             var b = p.Bounds;
             var header = b.Y == 0 ? _sharedHeader ?? bar : bar;
-            if (header == bar) ArrangeHeader(bar, p);
+            if (ReferenceEquals(header, bar)) ArrangeHeader(bar, p);
             else bar.Row.Visibility = Visibility.Collapsed;
             var h = Math.Min(b.Height, header.Row.ActualHeight);
             if (SplitMode && p.Selected == _active)

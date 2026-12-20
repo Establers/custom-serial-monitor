@@ -14,24 +14,33 @@ internal sealed partial class SerialTabWindow
     private const double NativeWidth = 310;
     private GroupBar? _sharedHeader;
 
-    private GroupBar? FindSharedHeader()
+    private void ArrangeSharedHeader()
     {
-        if (!SplitMode) return null;
-        GroupBar? selected = null;
-        var share = false;
-        foreach (var bar in _bars)
+        // Keep a picker per pane whenever the name, close and add fit.
+        // A shared row has its own presenter: its position is independent
+        // of the active pane, which can also be in the bottom row.
+        if (SplitMode && _active is { } active &&
+            _bars.Any(b => b.Pane is { Bounds.Y: 0 } p && p.Bounds.Width - p.HeaderInset < 128) &&
+            _workspace.Find(active) is { } pane)
         {
-            if (bar.Pane is not { Bounds.Y: 0 } pane) continue;
-            if (selected is null || pane.Selected == _active) selected = bar;
-            share |= pane.Bounds.Width - pane.HeaderInset < CompactWidth;
+            _sharedHeader ??= CreateGroupBar();
+            _sharedHeader.Pane = pane;
+            SetHeaderActions(_sharedHeader, active);
+            UpdateToolsButton(_sharedHeader);
+            ArrangeHeader(_sharedHeader, pane);
         }
-        return share ? selected : null;
+        else if (_sharedHeader is { } previous)
+        {
+            _sharedHeader = null;
+            previous.Pane = null;
+            _pages.Children.Remove(previous.Row);
+        }
     }
 
     private void ArrangeHeader(GroupBar bar, Workspace.Pane pane)
     {
-        var shared = bar == _sharedHeader;
-        var bounds = shared ? pane.Bounds with { X = 0, Width = _pages.ActualWidth } : pane.Bounds;
+        var shared = ReferenceEquals(bar, _sharedHeader);
+        var bounds = shared ? new PaneBounds(0, 0, _pages.ActualWidth, _pages.ActualHeight) : pane.Bounds;
         var inset = shared ? _workspace.TopRightInset : pane.HeaderInset;
         var width = bounds.Width - inset;
         // A native strip needs a whole tab plus the add and both scroll buttons.
@@ -80,7 +89,7 @@ internal sealed partial class SerialTabWindow
     }
 
     private string GroupLabel(GroupBar bar, string text) =>
-        UiText.Format("TabPickerGroup", "Group {0} · {1}", _bars.IndexOf(bar) + 1, text);
+        UiText.Format("TabPickerGroup", "Group {0} · {1}", _bars.FindIndex(b => b.Pane == bar.Pane) + 1, text);
 
     private void PopulateTabPicker(GroupBar bar, MenuFlyout menu)
     {

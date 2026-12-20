@@ -14,6 +14,8 @@ public static partial class StartupHook
         Call(source, "Initialize", Get(app, "Id"));
         var bridge = Get(source, "SiteBridge");
         Set(host, "Content", Activator.CreateInstance(Xaml("Controls.Grid"))!);
+        var custom = (bool)Get(host, "ExtendsContentIntoTitleBar");
+        if (custom) await Until(() => Field(host, "_captionRoot") is null, "Original title root detached");
         Set(source, "Content", layout);
         Call(bridge, "Show");
         Call(bridge, "MoveInZOrderAtTop");
@@ -26,6 +28,8 @@ public static partial class StartupHook
             await Task.Delay(350);
         }
         await Size(1200, 800);
+        if (custom) await Until(() => ReferenceEquals(Field(host, "_captionRoot"), Get(layout, "XamlRoot")),
+            "The title bar tracks the rehosted XAML root");
         var pages = new List<object> { window };
         for (var i = 0; i < 4; i++)
         {
@@ -53,6 +57,12 @@ public static partial class StartupHook
                 Math.Abs((double)Get(layout, "ActualWidth") - 1152) < 1, $"Fractional XAML scale {scale:P0}");
             Move(1, 0, "Right");
             await Task.Delay(300);
+            if (custom)
+            {
+                var inset = (int)Get(Get(app, "TitleBar"), "RightInset");
+                Check(inset > 0 && Math.Abs((double)Get(workspace, "TopRightInset") - (32 + inset / (double)scale)) < .001,
+                    $"Caption inset uses the actual {scale:P0} layout scale");
+            }
             var hit = Call(host, "HitTest", pages[2], new Point(1142, 240))!;
             Check(Get(hit, "Side").ToString() == "Right", "Preview third column at fractional scale");
             Move(2, 1, "Right");

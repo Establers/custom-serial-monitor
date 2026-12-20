@@ -708,6 +708,7 @@
                           ColumnSpacing="4"
                           ColumnDefinitions="Auto,Auto,Auto,Auto">
                         <TextBlock x:Name="ConnectionStateTextBlock"
+                                       SizeChanged="ConnectionText_SizeChanged"
                                        Grid.Column="0" TextTrimming="CharacterEllipsis"
                                        Style="{StaticResource CompactLabelTextStyle}"
                                        FontWeight="Normal"

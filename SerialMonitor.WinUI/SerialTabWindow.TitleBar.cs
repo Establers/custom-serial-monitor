@@ -68,9 +68,9 @@ internal sealed partial class SerialTabWindow
         int Left(FrameworkElement element) => Pixels(element.TransformToVisual(_pages).TransformPoint(default).X);
         var limit = Pixels(_pages.ActualWidth) - AppWindow.TitleBar.RightInset;
         var regions = new List<RectInt32>();
-        foreach (var bar in _bars)
+        foreach (var bar in Headers)
         {
-            if (bar.Row.Visibility != Visibility.Visible || bar.Pane?.Bounds.Y != 0) continue;
+            if (bar.Row.Visibility != Visibility.Visible || (bar != _sharedHeader && bar.Pane?.Bounds.Y != 0)) continue;
             int start;
             if (bar.Compact.Visibility == Visibility.Visible)
             {
@@ -80,7 +80,10 @@ internal sealed partial class SerialTabWindow
             }
             else if (bar.Strip.TabStripFooter is FrameworkElement { IsLoaded: true } footer) start = Left(footer);
             else continue;
-            var end = bar.Actions.Visibility == Visibility.Visible ? Math.Min(limit, Left(bar.Actions)) : limit;
+            // An overflow menu hides this pane's action stack. Its drag gap must
+            // still end at this pane's edge, before any neighbouring picker.
+            var end = Math.Min(limit, bar.Actions.Visibility == Visibility.Visible
+                ? Left(bar.Actions) : Left(bar.Row) + Pixels(bar.Row.ActualWidth));
             if (end > start) regions.Add(new RectInt32(start, 0, end - start, Pixels(bar.Row.ActualHeight)));
         }
         // Windows can interpret an empty caption list as the entire title bar.

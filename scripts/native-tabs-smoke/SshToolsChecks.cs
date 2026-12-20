@@ -42,7 +42,7 @@ public static partial class StartupHook
         await WritePngAsync(stream, "ssh-sample.png");
         await CheckSshMenuAsync(Get(Field(tab, "_terminal"), "View"), Script);
         var originalSize = (int)Get(Field(serial, "_viewModel"), "XtermFontSize");
-        Press(Field(Field(tab, "_host"), "_tabSettings"));
+        Press(Get(((System.Collections.IList)Field(Field(tab, "_host"), "_bars"))[0]!, "Settings"));
         await Until(() => (bool)Get(tab, "HasDialog"), "The selected SSH tab opens its settings from the shared gear");
         Check((bool)Get(tab, "HasDialog"), "SSH settings open: " + Get(tab, "Status"));
         await Task.Delay(450);
