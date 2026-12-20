@@ -40,8 +40,55 @@
     <!-- Preserve a horizontal fallback below the smallest supported side dock. -->
     <Style x:Key="CompactInspectorFormStyle" TargetType="StackPanel">
         <Setter Property="MinWidth" Value="288" />
-        <Setter Property="Padding" Value="4" />
-        <Setter Property="Spacing" Value="4" />
+    </Style>
+
+    <!-- Each row owns one edge. The surfaces reach the pane bounds, with the
+         inset applied to their contents only. Dialogs retain their own styles. -->
+    <Style x:Key="WorkbenchRowStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource WorkbenchBarBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource WorkbenchLineBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="Padding" Value="6,2" />
+    </Style>
+    <Style x:Key="WorkbenchCommandsStyle" TargetType="Border" BasedOn="{StaticResource WorkbenchRowStyle}">
+        <Setter Property="Padding" Value="8,2,6,2" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style x:Key="WorkbenchSharedToolsStyle" TargetType="Grid">
+        <Setter Property="Background" Value="{ThemeResource WorkbenchBaseBrush}" />
+    </Style>
+    <x:Double x:Key="WorkbenchFooterHeight">24</x:Double>
+    <Style x:Key="WorkbenchFooterStyle" TargetType="Border" BasedOn="{StaticResource WorkbenchRowStyle}">
+        <Setter Property="Padding" Value="8,1,6,1" />
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+        <Setter Property="MinHeight" Value="{StaticResource WorkbenchFooterHeight}" />
+        <Setter Property="Background" Value="{ThemeResource WorkbenchFooterBrush}" />
+    </Style>
+    <Style x:Key="InspectorTabHeaderBorderStyle" TargetType="Border" BasedOn="{StaticResource WorkbenchRowStyle}">
+        <Setter Property="Padding" Value="8,2,6,2" />
+        <Setter Property="Background" Value="{ThemeResource WorkbenchRowBrush}" />
+    </Style>
+    <Style x:Key="InspectorTabBodyBorderStyle" TargetType="Border">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style x:Key="FormCardBorderStyle" TargetType="Border" BasedOn="{StaticResource InspectorTabHeaderBorderStyle}">
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style x:Key="WorkbenchToolTabStyle" TargetType="TabViewItem">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="9,0" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="CornerRadius" Value="0" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{ThemeResource TabViewItemHeaderForeground}" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
 
     <!-- Equal-width connection tabs. Let TabView reserve the add and scroll buttons.
@@ -54,25 +101,25 @@
 
     <DataTemplate x:Key="ConnectionTabRowTemplate">
         <Grid ColumnDefinitions="*" VerticalAlignment="Top" Canvas.ZIndex="1"
-              Background="{ThemeResource CompactSurfaceBrush}">
+              Background="Transparent">
             <Grid.Resources>
                 <ResourceDictionary>
                     <ResourceDictionary.ThemeDictionaries>
                         <ResourceDictionary x:Key="Default">
-                            <Color x:Key="ConnectionTabEdgeColor">#88909EAE</Color>
+                            <Color x:Key="ConnectionTabEdgeColor">#242526</Color>
                             <SolidColorBrush x:Key="TabViewBorderBrush" Color="{StaticResource ConnectionTabEdgeColor}" />
-                            <SolidColorBrush x:Key="ConnectionTabRowTint" Color="#40101620" />
-                            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#B012161C" />
-                            <SolidColorBrush x:Key="TabViewItemSeparator" Color="#608697AA" />
-                            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#40202932" />
+                            <SolidColorBrush x:Key="ConnectionTabRowTint" Color="#80272829" />
+                            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#B30C0D0E" />
+                            <SolidColorBrush x:Key="TabViewItemSeparator" Color="#0DFFFFFF" />
+                            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#663E3F40" />
                         </ResourceDictionary>
                         <ResourceDictionary x:Key="Light">
-                            <Color x:Key="ConnectionTabEdgeColor">#70455466</Color>
+                            <Color x:Key="ConnectionTabEdgeColor">#E4E5E6</Color>
                             <SolidColorBrush x:Key="TabViewBorderBrush" Color="{StaticResource ConnectionTabEdgeColor}" />
-                            <SolidColorBrush x:Key="ConnectionTabRowTint" Color="#24E1E6EC" />
-                            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#BDFFFFFF" />
-                            <SolidColorBrush x:Key="TabViewItemSeparator" Color="#50455466" />
-                            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#50FFFFFF" />
+                            <SolidColorBrush x:Key="ConnectionTabRowTint" Color="#80E6E6E9" />
+                            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#E6FFFFFF" />
+                            <SolidColorBrush x:Key="TabViewItemSeparator" Color="#11000000" />
+                            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#1A37373C" />
                         </ResourceDictionary>
                         <ResourceDictionary x:Key="HighContrast">
                             <StaticResource x:Key="ConnectionTabEdgeColor" ResourceKey="SystemColorHighlightColor" />
@@ -103,10 +150,12 @@
         </Grid>
     </DataTemplate>
 
-    <Style x:Key="VerticalGroupDividerStyle" TargetType="Border">
-        <Setter Property="Background" Value="{ThemeResource CardStrokeColorDefaultSolidBrush}" />
+    <Style x:Key="WorkbenchDividerStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource WorkbenchLineBrush}" />
     </Style>
-
+    <Style x:Key="WorkbenchAccentStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource WorkbenchAccentBrush}" />
+    </Style>
     <DataTemplate x:Key="TabDropPreviewTemplate">
         <Grid IsHitTestVisible="False" Visibility="Collapsed" Canvas.ZIndex="20">
             <Grid.Resources>
@@ -547,6 +596,15 @@
                 Value="Center" />
         <Setter Property="VerticalContentAlignment"
                 Value="Center" />
+    </Style>
+
+    <Style x:Key="FooterNavigationStyle" TargetType="Button" BasedOn="{StaticResource CompactActionButtonStyle}">
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="MinHeight" Value="20" />
+        <Setter Property="MinWidth" Value="20" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Visibility" Value="Collapsed" />
     </Style>
 
     <ControlTemplate x:Key="SearchOptionToggleTemplate"

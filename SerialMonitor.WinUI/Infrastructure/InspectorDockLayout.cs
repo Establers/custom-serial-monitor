@@ -5,7 +5,10 @@ internal enum InspectorDockPosition { Bottom, Left, Right }
 // Geometry only: no view creation, serial work, or profile writes during a drag.
 internal static class InspectorDockLayout
 {
-    public const double SplitterSize = 6;
+    // Only the visible rule takes layout space. The hit target straddles it.
+    public const double SplitterSize = 1;
+    // Tool tabs, summary (possibly two lines), table headings and at least one row.
+    public const double PreferredBottomHeight = 140;
     public const double MinimumLogWidth = 280;
     public const double MinimumSideWidth = 320;
 
@@ -26,9 +29,12 @@ internal static class InspectorDockLayout
     }
 
     public static double MaximumExtent(InspectorDockPosition position, double width, double height, double commandsHeight)
-        => Math.Max(0, position == InspectorDockPosition.Bottom
-            ? height - commandsHeight - SplitterSize - 180
-            : width - SplitterSize - MinimumLogWidth);
+    {
+        if (position != InspectorDockPosition.Bottom) return Math.Max(0, width - SplitterSize - MinimumLogWidth);
+        var available = height - commandsHeight - SplitterSize;
+        var log = Math.Clamp(available - PreferredBottomHeight, 90, 180);
+        return Math.Max(0, available - log);
+    }
 
     public static double ResizeExtent(InspectorDockPosition position, double start, double dx, double dy, double maximum)
     {

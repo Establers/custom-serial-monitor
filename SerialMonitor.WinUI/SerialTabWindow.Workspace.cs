@@ -2,7 +2,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using SerialMonitor.WinUI.Infrastructure;
 using Workspace = SerialMonitor.WinUI.Infrastructure.TabWorkspace<SerialMonitor.WinUI.IConnectionTab>;
 
@@ -34,6 +33,7 @@ internal sealed partial class SerialTabWindow
         InitializeGestures();
         Grid.SetRow(_toolsHandle, 1);
         Grid.SetRow(_tools, 1);
+        _tools.Style = (Style)Application.Current.Resources["WorkbenchSharedToolsStyle"];
         _tools.RowDefinitions.Add(new RowDefinition());
         _tools.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _toolsHandle.Height = Workspace.Divider;
@@ -45,7 +45,11 @@ internal sealed partial class SerialTabWindow
         _layout.Children.Add(_toolsHandle);
         _layout.Children.Add(_tools);
         _layout.SizeChanged += (_, _) => SizeTools();
-        _pages.SizeChanged += (_, _) => ArrangeWorkspace();
+        _pages.SizeChanged += (_, _) =>
+        {
+            if (_gesture?.Tab is not null) EndGesture(true);
+            ArrangeWorkspace();
+        };
         Activated += (_, e) =>
         {
             if (e.WindowActivationState == WindowActivationState.Deactivated) EndGesture(true);
@@ -57,6 +61,7 @@ internal sealed partial class SerialTabWindow
     {
         var row = (Grid)((DataTemplate)Application.Current.Resources["ConnectionTabRowTemplate"]).LoadContent();
         var strip = _bars.Count == 0 ? _strip : new TabView();
+        strip.Padding = default;
         strip.TabWidthMode = TabViewWidthMode.Equal;
         strip.CanReorderTabs = strip.CanDragTabs = strip.AllowDrop = false;
         row.Children.Add(strip);
@@ -65,7 +70,7 @@ internal sealed partial class SerialTabWindow
             var button = existing ?? new Button();
             button.Name = name;
             button.Content = new FontIcon { Glyph = icon, FontSize = 13 };
-            button.Margin = new Thickness(2, 2, 3, 0);
+            button.Margin = new Thickness(1, 0, 2, 0);
             button.Style = (Style)Application.Current.Resources["CompactActionButtonStyle"];
             Grid.SetColumn(button, row.ColumnDefinitions.Count);
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -77,8 +82,9 @@ internal sealed partial class SerialTabWindow
         var settings = AddButton("TabItemsButton", "\uE713", _bars.Count == 0 ? _tabSettings : null);
         var accent = new Border
         {
-            Height = 2, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false,
-            Background = AccentBrush()
+            Width = 2, Margin = new Thickness(0, 4, 0, 4),
+            HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false,
+            Style = (Style)Application.Current.Resources["WorkbenchAccentStyle"]
         };
         Grid.SetColumnSpan(accent, row.ColumnDefinitions.Count);
         row.Children.Add(accent);
@@ -110,6 +116,7 @@ internal sealed partial class SerialTabWindow
         layout.Click += (_, _) =>
         {
             if (Blocked || bar.Pane is not { } p) return;
+            Select(p.Selected);
             var flyout = new MenuFlyout();
             PopulateLayoutMenu(flyout.Items, p.Selected);
             flyout.ShowAt(layout);
@@ -129,9 +136,6 @@ internal sealed partial class SerialTabWindow
             }
         };
     }
-
-    private static SolidColorBrush AccentBrush() => new(
-        new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Accent));
 
     private static void Label(FrameworkElement control, string text)
     {
@@ -188,7 +192,6 @@ internal sealed partial class SerialTabWindow
                 items.Insert(i, item);
             }
             bar.Strip.SelectedItem = _items[pane.Selected];
-            bar.Strip.Padding = SplitMode ? default : new Thickness(0, 2, 0, 0);
             var visible = !_workspace.Zoomed || pane.Selected == _active;
             bar.Row.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             bar.Accent.Visibility = SplitMode && _active == pane.Selected ? Visibility.Visible : Visibility.Collapsed;
@@ -245,20 +248,32 @@ internal sealed partial class SerialTabWindow
         return true;
     }
 
+    private double ToolsHeight(int rows)
+    {
+        if (!_toolsOpen) return (double)Application.Current.Resources["WorkbenchFooterHeight"];
+        // Leave the tab, connection and TX rows plus a few log lines in each pane.
+        var height = _layout.ActualHeight;
+        var limit = Math.Min(height * .48, height - 110 * rows);
+        return Math.Min(_toolsHeight, Math.Max(80, limit));
+    }
+
     private void SizeTools()
     {
         var show = SplitMode && _active is MainWindow;
         _tools.Visibility = _toolsHandle.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        if (show)
-            _tools.Height = _toolsOpen ? Math.Min(_toolsHeight, Math.Max(40, _layout.ActualHeight * .48)) : 26;
+        if (show) _tools.Height = ToolsHeight(_workspace.RowCount);
     }
 
     private void Place(FrameworkElement child, PaneBounds b)
     {
-        var x = Math.Max(0, b.X);
-        var y = Math.Max(0, b.Y);
-        child.Margin = new Thickness(x, y, Math.Max(0, _pages.ActualWidth - x - b.Width),
-            Math.Max(0, _pages.ActualHeight - y - b.Height));
+        // Snap the same absolute boundary for both neighbours. Rounding a width
+        // independently from its offset can leave a one-pixel seam at 125% DPI.
+        var parent = child == _preview ? _layout : _pages;
+        var scale = parent.XamlRoot?.RasterizationScale ?? 1;
+        double Snap(double edge) => Math.Round(edge * scale) / scale;
+        child.Margin = new Thickness(Math.Max(0, Snap(b.X)), Math.Max(0, Snap(b.Y)),
+            Math.Max(0, parent.ActualWidth - Snap(b.X + b.Width)),
+            Math.Max(0, parent.ActualHeight - Snap(b.Y + b.Height)));
     }
 
     private void ArrangeWorkspace()

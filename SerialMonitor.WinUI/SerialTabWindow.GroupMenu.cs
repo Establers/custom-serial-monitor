@@ -1,4 +1,7 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using SerialMonitor.WinUI.Infrastructure;
 using Workspace = SerialMonitor.WinUI.Infrastructure.TabWorkspace<SerialMonitor.WinUI.IConnectionTab>;
 
@@ -29,7 +32,20 @@ internal sealed partial class SerialTabWindow
     private void MoveTab(IConnectionTab view, IConnectionTab destination, TabDrop side, int insert)
     {
         if (Blocked || _workspace.Find(destination) is not { } pane) return;
-        if (_workspace.Move(view, pane, side, insert)) RefreshWorkspace();
+        if (!_workspace.Move(view, pane, side, insert)) return;
+        RefreshWorkspace();
+        FocusActiveTab();
+    }
+
+    private void FocusActiveTab()
+    {
+        if (_active is not { } active || _layout.XamlRoot is not { } root) return;
+        // Preserve a TX caret or terminal selection in the moving page. Otherwise
+        // route the next shortcut to the new group, never to another port's editor.
+        for (var node = FocusManager.GetFocusedElement(root) as DependencyObject;
+             node is not null; node = VisualTreeHelper.GetParent(node))
+            if (node == active.Page) return;
+        _items[active].Focus(FocusState.Programmatic);
     }
 
     private void AddGroupMenu(MenuFlyout menu, IConnectionTab view)
@@ -88,12 +104,14 @@ internal sealed partial class SerialTabWindow
                 _workspace.Select(view);
                 _workspace.Merge();
                 RefreshWorkspace();
+                FocusActiveTab();
             });
         }
         if (_workspace.CanUndo) Option(UiText.Get("GroupUndo", "Undo layout change"), () =>
         {
             _workspace.Undo();
             RefreshWorkspace();
+            FocusActiveTab();
         });
     }
 }

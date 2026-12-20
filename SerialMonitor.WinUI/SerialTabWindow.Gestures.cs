@@ -17,6 +17,7 @@ internal sealed partial class SerialTabWindow
         double Initial, bool WasOpen, double SavedToolsHeight = 0)
     {
         public bool Moved { get; set; }
+        public ResizeHandleControl? Grip { get; init; }
     }
 
     private sealed record DropTarget(IConnectionTab Tab, TabDrop Side, int Index, PaneBounds Bounds);
@@ -40,7 +41,8 @@ internal sealed partial class SerialTabWindow
         Storyboard.SetTarget(fade, _preview);
         Storyboard.SetTargetProperty(fade, "Opacity");
         _previewFade.Children.Add(fade);
-        _pages.Children.Add(_preview);
+        Grid.SetRowSpan(_preview, 2);
+        _layout.Children.Add(_preview);
         _layout.PointerMoved += OnWorkspaceMove;
         _layout.PointerReleased += OnWorkspaceRelease;
         _layout.PointerCaptureLost += (_, e) =>
@@ -129,10 +131,11 @@ internal sealed partial class SerialTabWindow
     private static void SetGripDirection(ResizeHandleControl grip, bool stacked)
     {
         grip.SetHorizontal(!stacked);
-        const double inset = (Workspace.Divider - 2) / 2;
+        const double inset = Workspace.Divider / 2;
         var target = (Border)grip.Content;
-        target.Padding = stacked ? new Thickness(0, inset, 0, inset) : new Thickness(inset, 0, inset, 0);
-        ((Border)target.Child).Style = stacked ? null : (Style)Application.Current.Resources["VerticalGroupDividerStyle"];
+        target.Padding = stacked ? new Thickness(0, inset - 1, 0, inset) : new Thickness(inset - 1, 0, inset, 0);
+        var line = (Border)target.Child;
+        ((Border)line.Child).Margin = stacked ? new Thickness(0, -1, 0, -1) : new Thickness(-1, 0, -1, 0);
     }
 
     private void ConfigureGrip(ResizeHandleControl grip)
@@ -141,18 +144,18 @@ internal sealed partial class SerialTabWindow
         grip.IsTabStop = true;
         grip.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         grip.VerticalContentAlignment = VerticalAlignment.Stretch;
-        var highlight = new Border { Background = AccentBrush(), Opacity = 0 };
+        var highlight = new Border { Style = (Style)Application.Current.Resources["WorkbenchAccentStyle"], Opacity = 0 };
         // ContentControl's default template only hit-tests the presenter, not its padding.
         grip.Content = new Border
         {
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            Child = new Border { Child = highlight }
+            Child = new Border { Child = highlight, Style = (Style)Application.Current.Resources["WorkbenchDividerStyle"] }
         };
         if (tools) SetGripDirection(grip, stacked: true);
         AutomationProperties.SetName(grip, tools ? UiText.Get("GroupToolGrip", "Drag to resize tools or double-click to toggle") :
             UiText.Get("GroupGrip", "Resize groups with the mouse or arrow keys"));
-        grip.PointerEntered += (_, _) => highlight.Opacity = .8;
-        grip.PointerExited += (_, _) => highlight.Opacity = 0;
+        grip.PointerEntered += (_, _) => highlight.Opacity = .9;
+        grip.PointerExited += (_, _) => { if (_gesture?.Grip != grip) highlight.Opacity = 0; };
         grip.PointerPressed += (_, e) =>
         {
             if (Blocked || _gesture is not null) return;
@@ -160,7 +163,8 @@ internal sealed partial class SerialTabWindow
             if (!point.Properties.IsLeftButtonPressed || !_layout.CapturePointer(e.Pointer)) return;
             var s = grip.Tag as Workspace.Split;
             _gesture = new(e.Pointer, point.Position, null, s, s?.VisibleFraction ?? _tools.ActualHeight,
-                _toolsOpen, _toolsHeight);
+                _toolsOpen, _toolsHeight) { Grip = grip };
+            highlight.Opacity = 1;
             e.Handled = true;
         };
         grip.KeyDown += (_, e) =>
@@ -183,7 +187,7 @@ internal sealed partial class SerialTabWindow
                 split.Resize(split.VisibleFraction + delta * .04);
                 ArrangeWorkspace();
             }
-            else ResizeTools((_toolsOpen ? _tools.Height : 26) - delta * 30);
+            else ResizeTools(_tools.ActualHeight - delta * 30);
         };
     }
 
@@ -204,6 +208,7 @@ internal sealed partial class SerialTabWindow
             var h = bar.Row.ActualHeight;
             if (point.Y < bounds.Y + h)
             {
+                if (point.X >= bounds.X + bar.Strip.ActualWidth) return null;
                 var index = 0;
                 var x = bounds.X;
                 foreach (var peer in pane.Tabs)
@@ -215,14 +220,19 @@ internal sealed partial class SerialTabWindow
                     index++;
                     x += item.ActualWidth;
                 }
+                var old = pane.Tabs.IndexOf(tab);
+                if (old >= 0 && (index == old || index == old + 1)) return null;
+                var last = bounds.X + Math.Max(0, bar.Strip.ActualWidth - 3);
                 return new(pane.Selected, TabDrop.Center, index,
-                    new PaneBounds(Math.Clamp(x, bounds.X, Math.Max(bounds.X, bounds.X + bounds.Width - 3)), bounds.Y, 3, h));
+                    new PaneBounds(Math.Clamp(x, bounds.X, last), bounds.Y, 3, h));
             }
             var body = bounds with { Y = bounds.Y + h, Height = bounds.Height - h };
             var side = body.Target(point.X, point.Y);
-            if (side == TabDrop.Center && pane.Tabs.Contains(tab)) return null;
-            return _workspace.CanMove(tab, pane, side)
-                ? new(pane.Selected, side, -1, side == TabDrop.Center ? bounds : bounds.Preview(side)) : null;
+            if (_dropTarget is { Index: -1 } previous && previous.Tab == pane.Selected && previous.Side == side)
+                return previous;
+            var viewport = new PaneBounds(0, 0, _layout.ActualWidth, _layout.ActualHeight);
+            return _workspace.PreviewMove(tab, pane, side, viewport, tab is MainWindow ? ToolsHeight : null) is { } preview
+                ? new(pane.Selected, side, -1, preview) : null;
         }
         return null;
     }
@@ -306,6 +316,7 @@ internal sealed partial class SerialTabWindow
     {
         if (_gesture is not { } gesture) return;
         _gesture = null;
+        if (gesture.Grip?.Content is Border { Child: Border { Child: Border highlight } }) highlight.Opacity = 0;
         _layout.ReleasePointerCapture(gesture.Pointer);
         SetDropPreview(null);
         if (!cancel || !gesture.Moved || gesture.Tab is not null) return;

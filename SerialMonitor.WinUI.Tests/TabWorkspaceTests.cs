@@ -198,7 +198,55 @@ public sealed class TabWorkspaceTests
             Assert.Equal(TabDrop.Center, b.Target(b.X + b.Width / 2, b.Y + b.Height / 2));
             Assert.Equal(TabDrop.Right, b.Target(b.X + b.Width - 1, b.Y + b.Height / 2));
             Assert.Equal(TabDrop.Bottom, b.Target(b.X + b.Width / 2, b.Y + b.Height - 1));
-            Assert.Equal(b.Width / 2, b.Preview(TabDrop.Left).Width);
         }
+    }
+
+    [Theory]
+    [InlineData("Left")]
+    [InlineData("Right")]
+    [InlineData("Top")]
+    [InlineData("Bottom")]
+    [InlineData("Center")]
+    public void PreviewMatchesCommittedLayoutWhenSourceDisappears(string direction)
+    {
+        var side = Enum.Parse<TabDrop>(direction);
+        Four();
+        var bounds = new PaneBounds(0, 0, 903.2, 579.2);
+        _workspace.Arrange(bounds);
+        var source = _workspace.Find(_tabs[1])!;
+        var target = _workspace.Find(_tabs[2])!;
+        var original = target.Bounds;
+        var active = _workspace.Active;
+        var preview = _workspace.PreviewMove(_tabs[1], target, side, bounds);
+        Assert.Same(active, _workspace.Active);
+        Assert.Same(source, _workspace.Find(_tabs[1]));
+        Assert.Equal(original, target.Bounds);
+        Assert.True(Move(1, 2, side));
+        _workspace.Arrange(bounds);
+        Assert.Equal(_workspace.Find(_tabs[1])!.Bounds, preview);
+        Assert.DoesNotContain(source, _workspace.Panes);
+        Assert.Same(_tabs[1], _workspace.Active);
+    }
+
+    [Fact]
+    public void ClosingActivePaneSelectsTheTabInTheExpandingSibling()
+    {
+        Four();
+        _workspace.Select(_tabs[3]);
+        _workspace.Select(_tabs[4]);
+        _workspace.Remove(_tabs[4]);
+        Assert.Same(_tabs[3], _workspace.Active);
+        Assert.Equal(3, _workspace.Panes.Count());
+    }
+
+    [Fact]
+    public void InvalidAndSameGroupCenterDropsHaveNoPreviewOrHistory()
+    {
+        var bounds = new PaneBounds(0, 0, 900, 600);
+        Assert.Null(_workspace.PreviewMove(_tabs[0], _workspace.Find(_tabs[0])!, TabDrop.Center, bounds));
+        Assert.NotNull(_workspace.PreviewMove(_tabs[0], _workspace.Find(_tabs[0])!, TabDrop.Bottom, bounds));
+        Assert.False(_workspace.CanUndo);
+        Four();
+        Assert.Null(_workspace.PreviewMove(_tabs[0], _workspace.Find(_tabs[2])!, TabDrop.Top, bounds));
     }
 }

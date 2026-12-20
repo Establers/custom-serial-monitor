@@ -828,6 +828,8 @@
   <data name="HelpRestoreBody" xml:space="preserve"><value>Disconnect and choose Profile → Load to reopen the last saved version. Closing without saving after a reset keeps that version.</value></data>
   <data name="HelpBackupTitle" xml:space="preserve"><value>How do I restore unsaved edits from a profile backup?</value></data>
   <data name="HelpBackupBody" xml:space="preserve"><value>Close all app windows. In %LOCALAPPDATA%\SerialMonitor\profiles, rename the current default.json for safekeeping. Copy the desired default.json.before-reset-*.json as default.json and reopen the app.</value></data>
+  <data name="FooterBack.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Scroll status left</value></data>
+  <data name="FooterForward.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Scroll status right</value></data>
   <data name="FooterCopyStatusMenuItem.Text" xml:space="preserve">
     <value>Copy status</value>
     <comment>Footer context-menu command.</comment>

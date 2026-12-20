@@ -60,8 +60,7 @@ public sealed partial class ProtocolView : UserControl
         PacketWorkspace.ColumnDefinitions[1].Width = narrow ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
         PacketWorkspace.RowDefinitions[0].Height = new GridLength(narrow ? 2 : 1, GridUnitType.Star);
         PacketWorkspace.RowDefinitions[1].Height = narrow ? new GridLength(3, GridUnitType.Star) : new GridLength(0);
-        PacketWorkspace.ColumnSpacing = narrow ? 0 : 6;
-        PacketWorkspace.RowSpacing = narrow ? 6 : 0;
+        DetailsPanel.BorderThickness = narrow ? new Thickness(0, 1, 0, 0) : new Thickness(1, 0, 0, 0);
         Grid.SetColumn(DetailsPanel, narrow ? 0 : 1);
         Grid.SetRow(DetailsPanel, narrow ? 1 : 0);
     }

@@ -12,12 +12,8 @@
             <Setter Property="IsTextSelectionEnabled" Value="True" />
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
         </Style>
-        <Style x:Key="GuideCard" TargetType="Border">
-            <Setter Property="Padding" Value="8" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
+        <Style x:Key="GuideCard" TargetType="Border" BasedOn="{StaticResource FormCardBorderStyle}">
+            <Setter Property="Padding" Value="0,6" />
         </Style>
         <DataTemplate x:Key="SnippetTemplate">
             <Border Margin="0,6,0,0" Padding="6" CornerRadius="4"
@@ -62,7 +58,7 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <Grid x:Name="GuideRoot" Padding="6">
+    <Grid x:Name="GuideRoot" Padding="0,6,8,0">
         <Grid RowDefinitions="Auto,*" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="NavigationColumn" Width="140" />

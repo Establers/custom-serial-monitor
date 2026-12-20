@@ -31,7 +31,8 @@ public sealed partial class MainWindow
         var bottom = position == InspectorDockPosition.Bottom;
         var remembered = bottom ? _lastExpandedInspectorHeight : _lastExpandedInspectorWidth;
         var desired = double.IsFinite(remembered) ? remembered : bottom
-            ? (MainContentGrid.ActualHeight - ContentCommandsRow.ActualHeight - InspectorDockLayout.SplitterSize) / 3
+            ? Math.Max(InspectorDockLayout.PreferredBottomHeight,
+                (MainContentGrid.ActualHeight - ContentCommandsRow.ActualHeight - InspectorDockLayout.SplitterSize) / 3)
             : Math.Max(InspectorDockLayout.MinimumSideWidth, MainContentGrid.ActualWidth * 0.4);
         return Math.Clamp(desired, 0, MaximumInspectorExtent(position));
     }
@@ -62,7 +63,6 @@ public sealed partial class MainWindow
         UpdateEventStatisticsVisibility();
         InspectorPanel.MinHeight = 0;
         ContentLogRow.Height = new GridLength(1, GridUnitType.Star);
-        ContentResizeHandleRow.Height = new GridLength(bottom ? InspectorDockLayout.SplitterSize : 0);
         ContentInspectorRow.Height = new GridLength(bottom ? extent : 0);
         LogColumn.Width = left ? new GridLength(extent) : new GridLength(1, GridUnitType.Star);
         InspectorSplitterColumn.Width = new GridLength(bottom ? 0 : InspectorDockLayout.SplitterSize);
@@ -73,18 +73,25 @@ public sealed partial class MainWindow
         Grid.SetRow(InspectorPanel, bottom ? 3 : 0);
         Grid.SetRowSpan(InspectorPanel, bottom ? 1 : 4);
 
+        SetInspectorSeparator(bottom);
+    }
+
+    private void SetInspectorSeparator(bool bottom)
+    {
+        InspectorPanel.BorderThickness = bottom && !_splitMode ? new Thickness(0, 1, 0, 0) : default;
+        ContentResizeHandleRow.Height = new GridLength(bottom ? InspectorDockLayout.SplitterSize : 0);
         foreach (var element in new FrameworkElement[] { InspectorResizeTrack, InspectorResizeHandle })
         {
             Grid.SetRow(element, bottom ? 1 : 0);
             Grid.SetRowSpan(element, bottom ? 1 : 4);
             Grid.SetColumn(element, bottom ? 0 : 1);
+            element.Margin = bottom ? new Thickness(0, -3, 0, -3) : new Thickness(-3, 0, -3, 0);
         }
         InspectorResizeHandle.SetHorizontal(!bottom);
-        InspectorResizeHandle.Width = bottom ? double.NaN : 20;
-        InspectorResizeHandle.Height = bottom ? 20 : double.NaN;
-        InspectorResizeHandle.HorizontalAlignment = bottom ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
-        InspectorResizeHandle.VerticalAlignment = bottom ? VerticalAlignment.Bottom : VerticalAlignment.Stretch;
-        InspectorResizeTrackBorder.BorderThickness = bottom ? new Thickness(0, 1, 0, 1) : new Thickness(1, 0, 1, 0);
+        InspectorResizeTrackBorder.Width = bottom ? double.NaN : InspectorDockLayout.SplitterSize;
+        InspectorResizeTrackBorder.Height = bottom ? InspectorDockLayout.SplitterSize : double.NaN;
+        InspectorResizeTrackBorder.HorizontalAlignment = bottom ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+        InspectorResizeTrackBorder.VerticalAlignment = bottom ? VerticalAlignment.Center : VerticalAlignment.Stretch;
         var grip = _isInspectorCollapsed ? 68 : 36;
         InspectorResizeTrackGrip.Width = bottom ? grip : 2;
         InspectorResizeTrackGrip.Height = bottom ? 2 : grip;

@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
 const { PNG } = require('pngjs');
 
 const themes = {
-  dark: { background: '#0c0d0e', foreground: '#d6d6d6', pageBackground: 'rgb(12, 13, 14)', pageForeground: 'rgb(214, 214, 214)' },
+  dark: { background: '#121314', foreground: '#d6d6d6', pageBackground: 'rgb(18, 19, 20)', pageForeground: 'rgb(214, 214, 214)' },
   light: { background: '#ffffff', foreground: '#1b1b1b', pageBackground: 'rgb(255, 255, 255)', pageForeground: 'rgb(27, 27, 27)' }
 };
 

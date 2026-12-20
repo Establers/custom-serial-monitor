@@ -68,7 +68,7 @@ function patternImage() {
       settings => window.serialMonitorSetBackground(settings), { source: source ? host + source : '', opacity, layout }), true);
     const visible = async expected => page.waitForFunction(value =>
       document.documentElement.dataset.terminalBackground === String(value), expected);
-    const assertPixel = async (color, opacity, base = [12, 13, 14]) => {
+    const assertPixel = async (color, opacity, base = [18, 19, 20]) => {
       const png = PNG.sync.read(await page.screenshot());
       const offset = (300 * png.width + 900) * 4;
       for (let channel = 0; channel < 3; channel++) {
@@ -102,7 +102,7 @@ function patternImage() {
 
     await set('red.png?v=1', 0);
     await visible(false);
-    assert.equal(await page.evaluate(() => terminal.options.theme.background), '#0c0d0e');
+    assert.equal(await page.evaluate(() => terminal.options.theme.background), '#121314');
     await assertPixel(red, 0);
     await set('red.png?v=1', 1);
     await visible(true);
@@ -127,7 +127,7 @@ function patternImage() {
         const sx = (x + 0.5 - rect.left + (1200 * scale - rect.width) / 2) / scale;
         const sy = (y + 0.5 - rect.top + (900 * scale - rect.height) / 2) / scale;
         const inside = x >= rect.left && y >= rect.top && x < rect.left + rect.width && y < rect.top + rect.height;
-        const expected = inside ? [20 + sx / 1199 * 200, 30 + sy / 899 * 180, 60] : [12, 13, 14];
+        const expected = inside ? [20 + sx / 1199 * 200, 30 + sy / 899 * 180, 60] : [18, 19, 20];
         const offset = (y * png.width + x) * 4;
         for (let channel = 0; channel < 3; channel++)
           assert.ok(Math.abs(png.data[offset + channel] - expected[channel]) < 3,

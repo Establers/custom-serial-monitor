@@ -14,11 +14,9 @@ public sealed partial class MainWindow
     // across the whole pane, including the crop shared with xterm.
     internal void SetTabStripHeight(double height)
     {
-        var padding = Root.Padding;
-        var top = padding.Bottom + height;
-        if (padding.Top == top) return;
-        Root.Padding = new Thickness(padding.Left, top, padding.Right, padding.Bottom);
-        CuteBackgroundCanvas.Margin = new Thickness(-padding.Left, -top, -padding.Right, -padding.Bottom);
+        if (Root.Padding.Top == height) return;
+        Root.Padding = new Thickness(0, height, 0, 0);
+        CuteBackgroundCanvas.Margin = new Thickness(0, -height, 0, 0);
     }
 
     private void CuteBackgroundCanvas_SizeChanged(object sender, SizeChangedEventArgs args) => UpdateCuteBackgroundLayout();

@@ -28,7 +28,7 @@ public sealed class InspectorDockLayoutTests
     public void SideResizeRespectsOppositeEdgesAndKeepsLogSpace()
     {
         var maximum = InspectorDockLayout.MaximumExtent(InspectorDockPosition.Left, 800, 600, 80);
-        Assert.Equal(514, maximum);
+        Assert.Equal(519, maximum);
         Assert.Equal(450, InspectorDockLayout.ResizeExtent(InspectorDockPosition.Left, 400, 50, 0, maximum));
         Assert.Equal(350, InspectorDockLayout.ResizeExtent(InspectorDockPosition.Right, 400, 50, 0, maximum));
         Assert.Equal(maximum, InspectorDockLayout.ResizeExtent(InspectorDockPosition.Left, 400, 5000, 0, maximum));
@@ -47,7 +47,8 @@ public sealed class InspectorDockLayoutTests
     public void BottomResizeLeavesCommandsAndTerminalVisible()
     {
         var maximum = InspectorDockLayout.MaximumExtent(InspectorDockPosition.Bottom, 800, 600, 80);
-        Assert.Equal(334, maximum);
+        Assert.Equal(339, maximum);
+        Assert.Equal(140, InspectorDockLayout.MaximumExtent(InspectorDockPosition.Bottom, 603, 289, 54));
         Assert.Equal(250, InspectorDockLayout.ResizeExtent(InspectorDockPosition.Bottom, 200, 100, -50, maximum));
         Assert.Equal(0, InspectorDockLayout.MaximumExtent(InspectorDockPosition.Bottom, 800, 100, 80));
     }

@@ -34,7 +34,7 @@
 
     :root {
       color-scheme: dark;
-      --page-background: #0c0d0e;
+      --page-background: #121314;
       --page-foreground: #d6d6d6;
       --selection-background: #375a7f;
       --selection-foreground: #ffffff;
@@ -126,7 +126,8 @@
 
     #terminal {
       position: absolute;
-      inset: 0;
+      /* Keep the image and scrollbar edge-to-edge. Inset only the cell grid. */
+      inset: 2px 0 0 6px;
       z-index: 1;
       overflow: hidden;
       background: var(--terminal-surface-background, var(--page-background));
@@ -279,7 +280,7 @@
   <script src="./hex-selection.js"></script>
   <script>
     const darkTerminalTheme = {
-      background: '#0c0d0e',
+      background: '#121314',
       foreground: '#d6d6d6',
       scrollbarSliderBackground: '#7a86984d',
       scrollbarSliderHoverBackground: '#7a869873',
@@ -287,7 +288,7 @@
       selectionBackground: '#375a7f',
       selectionForeground: '#ffffff',
       cursor: '#d6d6d6',
-      black: '#0c0d0e',
+      black: '#121314',
       red: '#d9534f',
       green: '#5cb85c',
       yellow: '#f0ad4e',
@@ -306,7 +307,7 @@
       // Index 16 is automatic text for highlighted backgrounds; 17-26 are
       // Red, Orange, Green, Yellow, Blue, Magenta, Cyan, White, Gray, Black backgrounds.
       extendedAnsi: [
-        '#0c0d0e',
+        '#121314',
         '#d9534f',
         '#d16a00',
         '#5cb85c',

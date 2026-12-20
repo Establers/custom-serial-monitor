@@ -644,6 +644,9 @@ public sealed partial class MainWindow : UserControl
                     : Root.ActualTheme == ElementTheme.Dark
                         ? TitleBarTheme.Dark
                         : TitleBarTheme.Light;
+                var color = !_themeSettings.HighContrast ? (Root.Background as SolidColorBrush)?.Color : null;
+                AppWindow.TitleBar.BackgroundColor = color;
+                AppWindow.TitleBar.ButtonBackgroundColor = color;
                 return;
             }
 
@@ -689,6 +692,7 @@ public sealed partial class MainWindow : UserControl
 
     private void Root_SizeChanged(object sender, SizeChangedEventArgs args)
     {
+        if (_splitMode) ArrangeToolbar();
         ApplyInspectorLayout();
     }
 
@@ -758,6 +762,7 @@ public sealed partial class MainWindow : UserControl
                    ReferenceEquals(sourceButton, TxToolbarScrollForwardButton) => TxToolbarScrollViewer,
             _ when ReferenceEquals(sourceButton, QuickToolbarScrollBackButton) ||
                    ReferenceEquals(sourceButton, QuickToolbarScrollForwardButton) => QuickToolbarScrollViewer,
+            _ when ReferenceEquals(sourceButton, FooterBack) || ReferenceEquals(sourceButton, FooterForward) => FooterScrollViewer,
             _ => null
         };
 
@@ -797,6 +802,11 @@ public sealed partial class MainWindow : UserControl
         {
             backButton = QuickToolbarScrollBackButton;
             forwardButton = QuickToolbarScrollForwardButton;
+        }
+        else if (ReferenceEquals(scrollViewer, FooterScrollViewer))
+        {
+            backButton = FooterBack;
+            forwardButton = FooterForward;
         }
         else
         {

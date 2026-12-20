@@ -43,8 +43,9 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Padding="4" RowDefinitions="Auto,*" RowSpacing="4">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+    <Grid RowDefinitions="Auto,*">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4" Padding="8,2,6,2"
+              BorderThickness="0,0,0,1" BorderBrush="{ThemeResource WorkbenchLineBrush}">
             <TextBox x:Name="Query" x:Uid="HelpSearch" Style="{StaticResource CompactTextBoxStyle}"
                      TextChanged="Query_TextChanged" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
             <Button x:Uid="StaticUi234" Grid.Column="1" Style="{StaticResource CompactActionButtonStyle}"
@@ -53,7 +54,7 @@
         <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
                       HorizontalContentAlignment="Stretch">
-            <StackPanel Spacing="4" Padding="0,0,8,4">
+            <StackPanel>
                 <TextBlock x:Name="Empty" x:Uid="HelpNoResults" Margin="8" Visibility="Collapsed"
                            Style="{StaticResource HelpText}" AutomationProperties.LiveSetting="Polite" />
                 <Expander x:Name="Start" Style="{StaticResource HelpExpander}" IsExpanded="True">

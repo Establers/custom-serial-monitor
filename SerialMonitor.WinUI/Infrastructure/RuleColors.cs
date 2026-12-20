@@ -44,7 +44,7 @@ internal static class RuleColors
             "Magenta" => light ? 0x7a1f7a : 0xb066d8,
             "White" => light ? 0x595959 : 0xd6d6d6,
             "Gray" => light ? 0x686868 : background ? 0x808080 : 0x6b6d70,
-            None => light ? 0xffffff : 0x0c0d0e,
+            None => light ? 0xffffff : 0x121314,
             _ => light ? 0x1b1b1b : 0xd6d6d6
         };
         return Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);

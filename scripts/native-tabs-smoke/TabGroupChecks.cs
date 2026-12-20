@@ -117,6 +117,7 @@ public static partial class StartupHook
             }
         }
         else CheckTabBackgrounds(host);
+        await CheckSplitDirectionsAsync(host, pages, pointer ? app : 0);
         if (!(bool)Field(window, "_isInspectorCollapsed")) Call(window, "ToggleInspectorCollapsed");
         Move(2, 0, "Right");
         Check(Count() == 2 && Shown(0) && Shown(2), "Independent visible terminals");
@@ -147,9 +148,9 @@ public static partial class StartupHook
             var target = Get(divider, "Content");
             var line = Get(target, "Child");
             Check(Math.Abs((double)Get(target, thickness) - 6) < 1 &&
-                Math.Abs((double)Get(line, thickness) - 2) < 1,
+                Math.Abs((double)Get(line, thickness) - 1) < 1,
                 "Thin workspace divider retains its drag target");
-            Check((Get(line, "Background") is null) == stacked, "Only vertical dividers have a permanent line");
+            Check(Get(line, "Background") is not null, "Both split directions have a visible boundary");
             Check(Xaml("Controls.ToolTipService").GetMethod("GetToolTip")!.Invoke(null, [divider]) is null &&
                 Xaml("Automation.AutomationProperties").GetMethod("GetName")!.Invoke(null, [divider]) is string { Length: > 0 },
                 "Workspace divider has an accessible name without a tooltip");
@@ -302,7 +303,7 @@ public static partial class StartupHook
             "Focus " + Get(control, "Name"));
 
     private static async Task DragGroupAsync(nint app, object from, object to, double u, double v,
-        bool cancel = false, bool clickThenHover = false)
+        bool cancel = false, bool clickThenHover = false, Action? inspectDrop = null)
     {
         Point At(object control, double x, double y)
         {
@@ -322,15 +323,14 @@ public static partial class StartupHook
         if (!GetCursorPos(out var saved)) throw new InvalidOperationException("No cursor");
         MoveMouse(start.X, start.Y);
         await Task.Delay(100);
-        Check(GetAncestor(WindowFromPoint(start), 2) == app, "Test app owns press");
+        Check(GetCursorPos(out var cursor) && GetAncestor(WindowFromPoint(cursor), 2) == app &&
+            Math.Abs(cursor.X - start.X) < 3 && Math.Abs(cursor.Y - start.Y) < 3,
+            "Cursor is still over the test control");
         if (clickThenHover)
         {
             // Move across the same header after release, with no button down.
             try
             {
-                Check(GetCursorPos(out var cursor) && GetAncestor(WindowFromPoint(cursor), 2) == app &&
-                    Math.Abs(cursor.X - start.X) < 3 && Math.Abs(cursor.Y - start.Y) < 3,
-                    "Cursor is still over the test tab");
                 mouse_event(2, 0, 0, 0, 0);
                 mouse_event(4, 0, 0, 0, 0);
                 await Until(() => (bool)Get(from, "IsSelected"), "Tab selected on release");
@@ -350,6 +350,7 @@ public static partial class StartupHook
                 MoveMouse(start.X + (end.X - start.X) * step / 12, start.Y + (end.Y - start.Y) * step / 12);
             }
             await Task.Delay(180);
+            inspectDrop?.Invoke();
             if (cancel)
             {
                 PostSetupKey(0x1b, 1);

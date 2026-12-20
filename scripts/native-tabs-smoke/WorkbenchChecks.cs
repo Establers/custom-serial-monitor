@@ -1,0 +1,133 @@
+using System.Collections;
+using Windows.Foundation;
+using Windows.Graphics;
+
+public static partial class StartupHook
+{
+    // Rehost the actual workbench in an island belonging to this disposable
+    // window. The bridge changes XAML rasterization, not the desktop DPI.
+    private static async Task CheckWorkbenchAsync(object host, object window, object vm)
+    {
+        var layout = Field(host, "_layout");
+        var app = Get(host, "AppWindow");
+        var source = Activator.CreateInstance(Xaml("Hosting.DesktopWindowXamlSource"))!;
+        Call(source, "Initialize", Get(app, "Id"));
+        var bridge = Get(source, "SiteBridge");
+        Set(host, "Content", Activator.CreateInstance(Xaml("Controls.Grid"))!);
+        Set(source, "Content", layout);
+        Call(bridge, "Show");
+        Call(bridge, "MoveInZOrderAtTop");
+        async Task Size(int width, int height)
+        {
+            Call(app, "Resize", new SizeInt32(width, height));
+            await Task.Delay(150);
+            var client = (SizeInt32)Get(app, "ClientSize");
+            Call(bridge, "MoveAndResize", new RectInt32(0, 0, client.Width, client.Height));
+            await Task.Delay(350);
+        }
+        await Size(1200, 800);
+        var pages = new List<object> { window };
+        for (var i = 0; i < 4; i++)
+        {
+            if (i > 0) pages.Add(Call(host, "OpenTab", Call(Field(host, "_group"), "NewTab"))!);
+            var model = Field(pages[i], "_viewModel");
+            Set(Get(model, "Commands"), "CurrentCommandText", $"draft {i}");
+            await ConnectMock(model);
+            await Until(() => (bool)Field(pages[i], "_isXtermReady"), "Ready for scale change");
+        }
+        Call(host, "Select", window);
+        if ((bool)Field(window, "_isInspectorCollapsed")) Call(window, "ToggleInspectorCollapsed");
+        var workspace = Field(host, "_workspace");
+        void Move(int i, int j, string side)
+        {
+            var drop = workspace.GetType().Assembly.GetType("SerialMonitor.WinUI.Infrastructure.TabDrop")!;
+            Call(host, "MoveTab", pages[i], pages[j], Enum.Parse(drop, side), -1);
+        }
+        foreach (var scale in new[] { 1f, 1.25f, 1.5f, 1f })
+        {
+            Set(bridge, "OverrideScale", scale);
+            await Until(() => Math.Abs((double)Get(Get(layout, "XamlRoot"), "RasterizationScale") - scale) < .01,
+                $"XAML at {scale:P0}");
+            foreach (var (theme, image, w, h) in new[] { ("Dark", false, 1200, 800), ("Light", true, 1200, 800),
+                         ("Light", false, 920, 640), ("Dark", true, 920, 640) })
+            {
+                Set(vm, "SelectedAppTheme", Enum.Parse(Get(vm, "SelectedAppTheme").GetType(), theme));
+                Set(vm, "CuteBackgroundMode", image);
+                await Size(w, h);
+                Check(Get(layout, "ActualTheme").ToString() == theme &&
+                      (double)Get(Field(window, "CuteBackgroundCanvas"), "Opacity") == (image ? 1 : 0),
+                    $"{theme} background={image} {w}x{h}");
+                CheckPaneEdges(host, scale, split: false);
+            }
+            await Size(1440, 920);
+            Move(1, 0, "Right");
+            Move(2, 1, "Bottom");
+            Move(3, 0, "Top");
+            Call(host, "Select", window);
+            await Task.Delay(500);
+            CheckPaneEdges(host, scale, split: true);
+            await Size(977, 703);
+            CheckPaneEdges(host, scale, split: true);
+            for (var i = 0; i < pages.Count; i++)
+                Check((bool)Get(Field(pages[i], "_viewModel"), "IsConnected") &&
+                    (string)Get(Field(pages[i], "CommandTextBox"), "Text") == $"draft {i}",
+                    "Scale and layout preserve the MOCK connection and TX draft");
+            Call(workspace, "Merge");
+            Call(host, "RefreshWorkspace");
+            await Task.Delay(350);
+        }
+        foreach (var page in pages) await InvokeAsync(Field(page, "_viewModel"), "DisconnectAsync", CancellationToken.None);
+        await InvokeAsync(host, "ShutdownWindowAsync");
+        GC.KeepAlive(source);
+    }
+
+    private static void CheckPaneEdges(object host, double scale, bool split)
+    {
+        var layout = Field(host, "_layout");
+        var bars = (IList)Field(host, "_bars");
+        Rect Box(object element) => (Rect)Call(Call(element, "TransformToVisual", layout)!, "TransformBounds",
+            new Rect(0, 0, (double)Get(element, "ActualWidth"), (double)Get(element, "ActualHeight")))!;
+        bool Near(double a, double b) => Math.Abs(a - b) * scale < 1.01;
+        var area = Box(layout);
+        var status = Box(Field(Field(host, "_active"), "StatusFooter"));
+        Check(Near(area.Left, status.Left) && Near(area.Right, status.Right) && Near(area.Bottom, status.Bottom),
+            "Full-width status bar at window bottom");
+        Check(bars.Count == (split ? 4 : 1), "Expected group count");
+        var panes = new List<Rect>();
+        foreach (var bar in bars)
+        {
+            var page = Get(Get(bar, "Pane"), "Selected");
+            Rect Control(string name) => Box(Field(page, name));
+            var row = Box(Get(bar, "Row"));
+            var toolbar = Control("ConnectionToolbar");
+            var web = Control("XtermLogWebView");
+            var tx = Control("CommandsPanel");
+            var input = Control("CommandTextBox");
+            var pane = new Rect(row.Left, row.Top, row.Width, tx.Bottom - row.Top);
+            Check(new[] { toolbar, web, tx }.All(r => Near(r.Left, row.Left) && Near(r.Right, row.Right)),
+                "Tab strip, toolbar, terminal and TX share both edges");
+            Check(Near(row.Bottom, toolbar.Top) && Near(toolbar.Bottom, web.Top) &&
+                Near(web.Bottom + 1, tx.Top) && web.Height > 45, "Only the resize line separates log and TX");
+            Check(input.Width >= 60 && input.Top >= tx.Top && input.Bottom <= tx.Bottom,
+                "Visible TX field stays in its row");
+            if (!split)
+            {
+                var tools = Control("InspectorPanel");
+                Check(Near(tx.Bottom, tools.Top) && Near(tools.Bottom, status.Top) &&
+                    Near(tools.Left, tx.Left) && Near(tools.Right, tx.Right), "Tools flush with TX and footer");
+                var events = Control("EventTableRows");
+                Check(events.Height >= 24 && events.Bottom <= tools.Bottom + 1,
+                    "Room for event data below the summary and column headers");
+            }
+            panes.Add(pane);
+        }
+        if (!split) return;
+        var rows = panes.OrderBy(p => p.Y).ThenBy(p => p.X).ToArray();
+        for (var i = 0; i < 4; i += 2)
+            Check(Near(rows[i].Left, area.Left) && Near(rows[i].Right, rows[i + 1].Left) &&
+                Near(rows[i + 1].Right, area.Right), "Two panes share one vertical boundary");
+        for (var i = 0; i < 2; i++)
+            Check(Near(rows[i].Top, area.Top) && Near(rows[i].Bottom, rows[i + 2].Top) &&
+                Near(rows[i + 2].Bottom, status.Top), "Two panes share one horizontal boundary");
+    }
+}

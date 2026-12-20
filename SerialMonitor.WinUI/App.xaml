@@ -11,12 +11,21 @@
 
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="WorkbenchBaseBrush" Color="#191A1B" />
+                    <SolidColorBrush x:Key="WorkbenchFooterBrush" Color="#99191A1B" />
+                    <SolidColorBrush x:Key="WorkbenchAccentBrush" Color="#297AA0" />
+                    <SolidColorBrush x:Key="WorkbenchBarBrush" Color="#800B0C0D" />
+                    <SolidColorBrush x:Key="WorkbenchPanelBrush" Color="#60191A1B" />
+                    <SolidColorBrush x:Key="WorkbenchLineBrush" Color="#242526" />
+                    <SolidColorBrush x:Key="WorkbenchRowBrush" Color="#80272829" />
+                    <SolidColorBrush x:Key="WorkbenchSelectedBrush" Color="#803F4041" />
+                    <SolidColorBrush x:Key="WorkbenchHoverBrush" Color="#663F4041" />
                     <SolidColorBrush x:Key="AppBackgroundBrush" Color="Transparent" />
                     <StaticResource x:Key="AppSurfaceBorderBrush" ResourceKey="CardStrokeColorDefaultBrush" />
                     <StaticResource x:Key="CompactButtonBackgroundBrush" ResourceKey="SubtleFillColorTransparentBrush" />
                     <SolidColorBrush x:Key="CompactButtonBorderBrush" Color="Transparent" />
                     <SolidColorBrush x:Key="AppAccentTintBrush" Color="#245B8DEF" />
-                    <SolidColorBrush x:Key="XtermSurfaceBrush" Color="#FF0C0D0E" />
+                    <SolidColorBrush x:Key="XtermSurfaceBrush" Color="#FF121314" />
                     <SolidColorBrush x:Key="CompactCheckBoxBorderBrush" Color="#FF7A7A7A" />
                     <SolidColorBrush x:Key="CompactCheckBoxFillBrush" Color="#FF101010" />
                     <SolidColorBrush x:Key="CompactCheckBoxPointerOverBrush" Color="#FFB8B8B8" />
@@ -32,8 +41,8 @@
                     <StaticResource x:Key="InspectorSectionBrush" ResourceKey="CardBackgroundFillColorDefaultBrush" />
                     <StaticResource x:Key="InspectorHeaderBrush" ResourceKey="LayerFillColorDefaultBrush" />
                     <StaticResource x:Key="InspectorBodyBrush" ResourceKey="LayerFillColorAltBrush" />
-                    <SolidColorBrush x:Key="BackgroundImageOverlayBrush" Color="#FF0C0D0E" />
-                    <SolidColorBrush x:Key="LogRestoreBackdropBrush" Color="#DD0C0D0E" />
+                    <SolidColorBrush x:Key="BackgroundImageOverlayBrush" Color="#FF121314" />
+                    <SolidColorBrush x:Key="LogRestoreBackdropBrush" Color="#DD121314" />
                     <SolidColorBrush x:Key="LogRestoreCardBrush" Color="#D916181A" />
                     <SolidColorBrush x:Key="LogRestoreCardBorderBrush" Color="#553A3D42" />
                     <SolidColorBrush x:Key="LogRestorePrimaryTextBrush" Color="#FFF2F2F2" />
@@ -50,6 +59,15 @@
                 </ResourceDictionary>
 
                 <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="WorkbenchBaseBrush" Color="#FAFAFD" />
+                    <SolidColorBrush x:Key="WorkbenchFooterBrush" Color="#80E6E6E9" />
+                    <SolidColorBrush x:Key="WorkbenchAccentBrush" Color="#0069CC" />
+                    <SolidColorBrush x:Key="WorkbenchBarBrush" Color="#B0FFFFFF" />
+                    <SolidColorBrush x:Key="WorkbenchPanelBrush" Color="#50FAFAFD" />
+                    <SolidColorBrush x:Key="WorkbenchLineBrush" Color="#E4E5E6" />
+                    <SolidColorBrush x:Key="WorkbenchRowBrush" Color="#80E6E6E9" />
+                    <SolidColorBrush x:Key="WorkbenchSelectedBrush" Color="#80D4D4D3" />
+                    <SolidColorBrush x:Key="WorkbenchHoverBrush" Color="#1A37373C" />
                     <SolidColorBrush x:Key="AppBackgroundBrush" Color="Transparent" />
                     <SolidColorBrush x:Key="AppSurfaceBorderBrush" Color="#30000000" />
                     <StaticResource x:Key="CompactButtonBackgroundBrush" ResourceKey="SubtleFillColorTransparentBrush" />
@@ -90,6 +108,15 @@
                 </ResourceDictionary>
 
                 <ResourceDictionary x:Key="HighContrast">
+                    <StaticResource x:Key="WorkbenchBaseBrush" ResourceKey="SystemColorWindowColorBrush" />
+                    <StaticResource x:Key="WorkbenchFooterBrush" ResourceKey="SystemColorWindowColorBrush" />
+                    <StaticResource x:Key="WorkbenchAccentBrush" ResourceKey="SystemColorHighlightColorBrush" />
+                    <StaticResource x:Key="WorkbenchBarBrush" ResourceKey="SystemColorWindowColorBrush" />
+                    <StaticResource x:Key="WorkbenchPanelBrush" ResourceKey="SystemColorWindowColorBrush" />
+                    <StaticResource x:Key="WorkbenchLineBrush" ResourceKey="SystemColorWindowTextColorBrush" />
+                    <StaticResource x:Key="WorkbenchRowBrush" ResourceKey="SystemColorWindowColorBrush" />
+                    <StaticResource x:Key="WorkbenchSelectedBrush" ResourceKey="SystemColorWindowColorBrush" />
+                    <StaticResource x:Key="WorkbenchHoverBrush" ResourceKey="SystemColorHighlightColorBrush" />
                     <SolidColorBrush x:Key="AppBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="AppSurfaceBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="CompactButtonBackgroundBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />

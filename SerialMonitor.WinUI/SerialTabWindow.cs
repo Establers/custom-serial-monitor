@@ -297,7 +297,11 @@ internal sealed partial class SerialTabWindow : Window
     {
         if (Blocked || _active is null || _workspace.Find(_active) is not { } pane) return;
         var next = InspectorTabNavigation.Move(pane.Tabs.IndexOf(_active), pane.Tabs.Count, previous);
-        if (next >= 0) Select(pane.Tabs[next]);
+        if (next >= 0)
+        {
+            Select(pane.Tabs[next]);
+            FocusActiveTab();
+        }
     }
 
     private void OnShortcut(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
@@ -397,6 +401,7 @@ internal sealed partial class SerialTabWindow : Window
     {
         if (Blocked || !_items.ContainsKey(view)) return;
         if (_items.Count == 1) { await ShutdownWindowAsync(); return; }
+        var wasActive = _active == view;
         _closing = true;
         try
         {
@@ -429,7 +434,13 @@ internal sealed partial class SerialTabWindow : Window
             serial.UnloadTab();
         }
         catch (Exception ex) { Report(ex); }
-        finally { EnableStrips(true); _closing = false; ArrangeWorkspace(); }
+        finally
+        {
+            EnableStrips(true);
+            _closing = false;
+            ArrangeWorkspace();
+            if (wasActive && !_items.ContainsKey(view)) FocusActiveTab();
+        }
     }
 
     private async void WindowClosing(AppWindow sender, AppWindowClosingEventArgs e)

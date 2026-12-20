@@ -16,21 +16,13 @@ internal readonly record struct PaneBounds(double X, double Y, double Width, dou
         return edge >= .25 ? TabDrop.Center : edge == u ? TabDrop.Left : edge == 1 - u ? TabDrop.Right :
             edge == v ? TabDrop.Top : TabDrop.Bottom;
     }
-
-    public PaneBounds Preview(TabDrop side) => side switch
-    {
-        TabDrop.Left => this with { Width = Width / 2 },
-        TabDrop.Right => this with { X = X + Width / 2, Width = Width / 2 },
-        TabDrop.Top => this with { Height = Height / 2 },
-        TabDrop.Bottom => this with { Y = Y + Height / 2, Height = Height / 2 },
-        _ => this
-    };
 }
 
 // Layout never owns or restarts a transport. Every tab occurs in exactly one leaf.
 internal sealed class TabWorkspace<T> where T : class
 {
     internal const int Limit = 4;
+    internal const double MinimumPaneHeight = 184;
     // The drag target straddles the shared edge and consumes no layout space.
     internal const double Divider = 6;
 
@@ -48,7 +40,7 @@ internal sealed class TabWorkspace<T> where T : class
         public List<T> Tabs { get; } = [tab];
         public T Selected { get; internal set; } = tab;
         internal override IEnumerable<Pane> Leaves { get { yield return this; } }
-        internal override (double Width, double Height) Minimum => (286, 184);
+        internal override (double Width, double Height) Minimum => (286, MinimumPaneHeight);
         internal override void Arrange(PaneBounds bounds) => Bounds = bounds;
         internal override Node Copy()
         {
@@ -124,6 +116,7 @@ internal sealed class TabWorkspace<T> where T : class
     private readonly List<(Node Root, T Active)> _undo = [];
     public T? Active { get; private set; }
     public bool Zoomed { get; private set; }
+    public int RowCount => (int)((_root?.Minimum.Height ?? 0) / MinimumPaneHeight);
     public bool CanUndo => _undo.Count > 0;
     public IEnumerable<Pane> Panes => _root?.Leaves ?? Enumerable.Empty<Pane>();
     public Pane? Find(T tab) => Panes.FirstOrDefault(p => p.Tabs.Contains(tab));
@@ -165,9 +158,19 @@ internal sealed class TabWorkspace<T> where T : class
     {
         if (Find(tab) is not { } pane) return;
         _undo.Clear();
+        var neighbor = Active == tab && pane.Tabs.Count == 1 ? Neighbor(_root!, pane) : null;
         Detach(pane, tab);
-        if (Active == tab) Active = pane.Tabs.Count > 0 ? pane.Selected : Panes.FirstOrDefault()?.Selected;
+        if (Active == tab) Active = pane.Tabs.Count > 0 ? pane.Selected : neighbor?.Selected;
         if (_root is not Split) Zoomed = false;
+    }
+
+    // Focus stays in the branch that fills the vacated space.
+    private static Pane? Neighbor(Node node, Pane pane)
+    {
+        if (node is not Split split) return null;
+        if (split.First == pane) return split.Second.Leaves.First();
+        if (split.Second == pane) return split.First.Leaves.Last();
+        return Neighbor(split.First, pane) ?? Neighbor(split.Second, pane);
     }
 
     private void Detach(Pane pane, T tab)
@@ -208,6 +211,27 @@ internal sealed class TabWorkspace<T> where T : class
             if (insert < 0 || insert == old) return false;
         }
         Remember();
+        MoveCore(tab, source, target, side, insert);
+        return true;
+    }
+
+    // A singleton source disappears before the new split is arranged. Compute
+    // the destination with that same layout algorithm, without moving live tabs.
+    public PaneBounds? PreviewMove(T tab, Pane target, TabDrop side, PaneBounds viewport,
+        Func<int, double>? sharedToolsHeight = null)
+    {
+        if (_root is null || !CanMove(tab, target, side) ||
+            (side == TabDrop.Center && target.Tabs.Contains(tab))) return null;
+        var preview = new TabWorkspace<T> { _root = _root.Copy() };
+        preview.MoveCore(tab, preview.Find(tab)!, preview.Find(target.Selected)!, side, -1);
+        if (preview._root is Split && sharedToolsHeight is not null)
+            viewport = viewport with { Height = Math.Max(0, viewport.Height - sharedToolsHeight(preview.RowCount)) };
+        preview.Arrange(viewport);
+        return preview.Find(tab)!.Bounds;
+    }
+
+    private void MoveCore(T tab, Pane source, Pane target, TabDrop side, int insert)
+    {
         Detach(source, tab);
         if (side == TabDrop.Center)
         {
@@ -224,7 +248,6 @@ internal sealed class TabWorkspace<T> where T : class
         }
         Active = tab;
         Zoomed = false;
-        return true;
     }
 
     public void Merge()

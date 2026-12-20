@@ -25,10 +25,7 @@
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         </Style>
         <Style x:Key="PanelBorder" TargetType="Border">
-            <Setter Property="Background" Value="{ThemeResource InspectorBodyBrush}" />
-            <Setter Property="BorderBrush" Value="{ThemeResource AppSurfaceBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="BorderBrush" Value="{ThemeResource WorkbenchLineBrush}" />
             <Setter Property="MinHeight" Value="0" />
         </Style>
         <Style x:Key="ToolbarButton" TargetType="Button" BasedOn="{StaticResource ModbusActionButtonStyle}">
@@ -46,13 +43,13 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Padding="6,4,6,6" RowDefinitions="Auto,*,Auto" MinHeight="0" MinWidth="0">
+    <Grid RowDefinitions="Auto,*,Auto" MinHeight="0" MinWidth="0">
         <TextBlock x:Name="RoleWarningText" Grid.Row="2" Text="{Binding RoleWarning}" Margin="0,5,0,0" FontSize="11" TextWrapping="Wrap"
                    Visibility="{Binding RoleWarning, Converter={StaticResource NonEmptyTextVisibility}}" />
         <Grid x:Name="SensorPanel" Grid.Row="1" Visibility="{Binding SensorVisibility}">
             <views:ModbusSensorView DataContext="{Binding Sensor}" />
         </Grid>
-        <Border Background="{ThemeResource InspectorHeaderBrush}" CornerRadius="4" Padding="6,4" Margin="0,0,0,5">
+        <Border Style="{StaticResource InspectorTabHeaderBorderStyle}">
             <Grid RowDefinitions="Auto,Auto">
                 <Grid x:Name="ProtocolToolbar" ColumnDefinitions="270,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10">
                     <views:ProtocolViewSelector x:Name="PresentationSelector" ItemsSource="{Binding PresentationOptions}" DisplayMemberPath="Label"
@@ -166,7 +163,7 @@
             <views:ModbusRtuView DataContext="{Binding Modbus}" />
         </Grid>
 
-        <Grid x:Name="PacketWorkspace" Grid.Row="1" ColumnSpacing="6" MinHeight="0" MinWidth="0" Visibility="{Binding PacketAnalysisVisibility}">
+        <Grid x:Name="PacketWorkspace" Grid.Row="1" MinHeight="0" MinWidth="0" Visibility="{Binding PacketAnalysisVisibility}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="3*" />
                 <ColumnDefinition Width="2*" />

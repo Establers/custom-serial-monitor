@@ -6,9 +6,7 @@
     xmlns:views="using:SerialMonitor.WinUI.Views">
 
     <Grid x:Name="Root" x:Load="True"
-          Background="{ThemeResource AppBackgroundBrush}"
-          Padding="4"
-          RowSpacing="4"
+          Background="{ThemeResource WorkbenchBaseBrush}"
           Loaded="Root_Loaded"
           LayoutUpdated="BackgroundLayout_Updated"
           SizeChanged="Root_SizeChanged"
@@ -252,38 +250,6 @@
                 </Grid>
             </ControlTemplate>
 
-            <Style TargetType="TabViewItem">
-                <Setter Property="FontSize"
-                        Value="12" />
-                <Setter Property="MinHeight"
-                        Value="26" />
-                <Setter Property="MinWidth"
-                        Value="0" />
-                <Setter Property="MaxWidth"
-                        Value="86" />
-                <Setter Property="Padding"
-                        Value="8,0" />
-                <Setter Property="Margin"
-                        Value="1,0" />
-                <Setter Property="CornerRadius"
-                        Value="4" />
-                <Setter Property="Background"
-                        Value="Transparent" />
-                <Setter Property="BorderBrush"
-                        Value="Transparent" />
-                <Setter Property="BorderThickness"
-                        Value="1" />
-                <Setter Property="Foreground"
-                        Value="{ThemeResource TabViewItemHeaderForeground}" />
-                <Setter Property="UseSystemFocusVisuals"
-                        Value="True" />
-                <Setter Property="Template"
-                        Value="{StaticResource CompactTabViewItemTemplate}" />
-                <Setter Property="HorizontalContentAlignment"
-                        Value="Center" />
-                <Setter Property="VerticalContentAlignment"
-                        Value="Center" />
-            </Style>
             <Style x:Key="ToolbarIconButtonStyle"
                    TargetType="Button">
                 <Setter Property="Height"
@@ -391,11 +357,6 @@
                 <Setter Property="TextTrimming"
                         Value="CharacterEllipsis" />
             </Style>
-            <Style x:Key="CompactSurfaceBorderStyle" TargetType="Border"
-                   BasedOn="{StaticResource CompactToolbarBorderStyle}">
-                <Setter Property="Padding"
-                        Value="3,4" />
-            </Style>
             <Style x:Key="RuleHeaderTextStyle"
                    TargetType="TextBlock">
                 <Setter Property="FontSize"
@@ -427,15 +388,6 @@
                 <Setter Property="MaxLines"
                         Value="1" />
             </Style>
-            <Style x:Key="InspectorTabGridStyle"
-                   TargetType="Grid">
-                <Setter Property="Padding"
-                        Value="4" />
-                <Setter Property="RowSpacing"
-                        Value="3" />
-                <Setter Property="MinWidth"
-                        Value="0" />
-            </Style>
             <Style x:Key="InspectorSectionBorderStyle"
                    TargetType="Border">
                 <Setter Property="Background"
@@ -454,28 +406,6 @@
                         Value="InnerBorderEdge" />
                 <Setter Property="UseLayoutRounding"
                         Value="True" />
-            </Style>
-            <Style x:Key="InspectorTabHeaderBorderStyle"
-                   TargetType="Border"
-                   BasedOn="{StaticResource CompactSurfaceBorderStyle}">
-                <Setter Property="Background"
-                        Value="{ThemeResource InspectorHeaderBrush}" />
-                <Setter Property="CornerRadius"
-                        Value="4" />
-                <Setter Property="Padding"
-                        Value="4,2" />
-                <Setter Property="MinHeight"
-                        Value="24" />
-            </Style>
-            <Style x:Key="InspectorTabBodyBorderStyle"
-                   TargetType="Border"
-                   BasedOn="{StaticResource InspectorSectionBorderStyle}">
-                <Setter Property="Background"
-                        Value="{ThemeResource InspectorBodyBrush}" />
-                <Setter Property="Padding"
-                        Value="0" />
-                <Setter Property="MinHeight"
-                        Value="0" />
             </Style>
             <Style x:Key="InspectorSectionHeaderTextStyle"
                    TargetType="TextBlock"
@@ -584,7 +514,7 @@
                 <Setter Property="CornerRadius"
                         Value="4" />
                 <Setter Property="Background"
-                        Value="{ThemeResource AppAccentTintBrush}" />
+                        Value="{ThemeResource WorkbenchHoverBrush}" />
                 <Setter Property="BorderBrush"
                         Value="{ThemeResource CompactButtonBorderBrush}" />
                 <Setter Property="BorderThickness"
@@ -655,10 +585,6 @@
                 <Setter Property="TextWrapping" Value="Wrap" />
             </Style>
             <!-- Shared form presentation is scoped to Log, Settings, and Bridge. -->
-            <Style x:Key="FormCardBorderStyle" TargetType="Border" BasedOn="{StaticResource InspectorSectionBorderStyle}">
-                <Setter Property="Padding" Value="6" />
-                <Setter Property="CornerRadius" Value="4" />
-            </Style>
             <Style x:Key="FormCardTitleTextStyle" TargetType="TextBlock" BasedOn="{StaticResource InspectorSectionHeaderTextStyle}">
                 <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="FontSize" Value="12" />
@@ -722,7 +648,6 @@
 
         <Canvas x:Name="CuteBackgroundCanvas"
                 Grid.RowSpan="3"
-                Margin="-4"
                 IsHitTestVisible="False"
                 SizeChanged="CuteBackgroundCanvas_SizeChanged"
                 Opacity="{Binding CuteBackgroundLayerOpacity}">
@@ -737,7 +662,7 @@
                    Opacity="{Binding CuteBackgroundOpacity}" />
         </Canvas>
 
-        <Border Style="{StaticResource CompactToolbarBorderStyle}">
+        <Border x:Name="ConnectionToolbar" Style="{StaticResource WorkbenchRowStyle}">
             <Grid x:Name="MainToolbar" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
                   SizeChanged="MainToolbar_SizeChanged">
                 <Grid x:Name="ConnectionBar" ColumnDefinitions="Auto,Auto,*,Auto">
@@ -809,8 +734,12 @@
                                         </MenuFlyoutItem>
                                     </MenuFlyout>
                                 </Button.ContextFlyout>
-                                <TextBlock x:Name="FileLoggingToggleTextBlock"
-                                           Text="{Binding FileLoggingToggleText}" />
+                                <Grid>
+                                    <TextBlock x:Name="FileLoggingToggleTextBlock"
+                                               Text="{Binding FileLoggingToggleText}" />
+                                    <FontIcon x:Name="FileLoggingIcon" Visibility="Collapsed" Glyph="&#xE7C8;"
+                                              FontSize="12" Foreground="{Binding Foreground, ElementName=FileLoggingToggleTextBlock}" />
+                                </Grid>
                             </Button>
                             <Button x:Uid="SaveLogHistoryToolbarButton"
                                     Height="24"
@@ -882,6 +811,24 @@
                                   IsChecked="{Binding IsAutoScrollEnabled, Mode=TwoWay}"
                                   AutomationProperties.Name="Follow latest logs"
                                   infra:AppToolTipService.ToolTip="{Binding AutoScrollToolTip}">
+                        <ToggleButton.Resources>
+                            <ResourceDictionary>
+                                <ResourceDictionary.ThemeDictionaries>
+                                    <ResourceDictionary x:Key="Default">
+                                        <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="WorkbenchAccentBrush" />
+                                        <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="White" />
+                                        <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#3088B1" />
+                                        <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="White" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="Light">
+                                        <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="WorkbenchAccentBrush" />
+                                        <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="White" />
+                                        <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#005CB5" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="HighContrast" />
+                                </ResourceDictionary.ThemeDictionaries>
+                            </ResourceDictionary>
+                        </ToggleButton.Resources>
                         <PathIcon Width="16" Height="16"
                                   Data="M 0,0 L 8,0 8,1.5 0,1.5 Z M 0,4 L 8,4 8,5.5 0,5.5 Z M 0,8 L 5,8 5,9.5 0,9.5 Z M 11,2 L 12.5,2 12.5,12 15,9.5 16,10.5 11.75,14.75 7.5,10.5 8.5,9.5 11,12 Z" />
                     </ToggleButton>
@@ -1095,7 +1042,7 @@
                 <RowDefinition x:Name="ContentLogRow"
                                Height="2*" />
                 <RowDefinition x:Name="ContentResizeHandleRow"
-                               Height="6" />
+                               Height="1" />
                 <RowDefinition x:Name="ContentCommandsRow"
                                Height="Auto" />
                 <RowDefinition x:Name="ContentInspectorRow"
@@ -1114,8 +1061,8 @@
                   Grid.Column="0"
                   RowSpacing="0"
                   RowDefinitions="Auto,*">
-                <Border x:Name="SearchBar" Grid.Row="0" Visibility="Collapsed" Margin="0,0,0,4"
-                        Style="{StaticResource CompactToolbarBorderStyle}" PreviewKeyDown="SearchBar_KeyDown">
+                <Border x:Name="SearchBar" Grid.Row="0" Visibility="Collapsed"
+                        Style="{StaticResource WorkbenchRowStyle}" PreviewKeyDown="SearchBar_KeyDown">
                     <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="4">
                         <Button x:Uid="StaticUi006" x:Name="LogToolbarScrollBackButton"
                                 Grid.Column="0"
@@ -1229,10 +1176,8 @@
 
                 <Border x:Name="XtermLogSurface"
                         Grid.Row="1"
-                        Background="{ThemeResource XtermSurfaceBrush}"
-                        CornerRadius="4,4,0,0">
+                        Background="{ThemeResource XtermSurfaceBrush}">
                     <WebView2 x:Name="XtermLogWebView"
-                              MinHeight="140"
                               SizeChanged="XtermLogWebView_SizeChanged" />
                 </Border>
 
@@ -1318,9 +1263,9 @@
                 </Border>
             </Grid>
 
-            <Grid x:Name="CommandsPanel" Grid.Row="2" Grid.Column="0" Margin="0,2,0,4"
+            <Grid x:Name="CommandsPanel" Grid.Row="2" Grid.Column="0"
                   SizeChanged="CommandsPanel_SizeChanged">
-                <Border Style="{StaticResource CompactToolbarBorderStyle}">
+                <Border Style="{StaticResource WorkbenchCommandsStyle}">
                     <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
                         <Grid x:Name="CommandBar" ColumnDefinitions="Auto,*,Auto">
                             <Button x:Uid="StaticUi242" x:Name="TxToolbarScrollBackButton"
@@ -1342,10 +1287,9 @@
                                           VerticalScrollBarVisibility="Disabled"
                                           ViewChanged="HorizontalToolbarScrollViewer_ViewChanged"
                                           SizeChanged="HorizontalToolbarScrollViewer_SizeChanged">
-                            <Grid Width="{Binding ViewportWidth, ElementName=TxToolbarScrollViewer}"
-                                  MinWidth="306"
-                                  ColumnSpacing="4"
-                                  ColumnDefinitions="Auto,*,Auto,82,Auto,Auto">
+                            <Grid x:Name="TxFields" Width="{Binding ViewportWidth, ElementName=TxToolbarScrollViewer}"
+                                  ColumnSpacing="3"
+                                  ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
                                 <TextBlock x:Name="TxDestination" Text="TX"
                                            Style="{StaticResource CompactSectionTitleTextStyle}" />
                                 <TextBox x:Uid="LabelCommand" x:Name="CommandTextBox"
@@ -1354,19 +1298,19 @@
                                          PlaceholderText="Command"
                                          Style="{StaticResource CompactTextBoxStyle}"
                                          AcceptsReturn="False"
-                                         MinWidth="100"
+                                         MinWidth="64"
                                          VerticalAlignment="Center"
                                          KeyDown="CommandTextBox_KeyDown" />
-                                <TextBlock x:Uid="LabelEnding" Grid.Column="2"
+                                <TextBlock x:Uid="LabelEnding" x:Name="EndingLabel" Grid.Column="2"
                                            Text="Ending"
                                            Style="{StaticResource CompactLabelTextStyle}" />
-                                <ComboBox x:Uid="TxEnding" Grid.Column="3"
+                                <ComboBox x:Uid="TxEnding" x:Name="TxEndingSelector" Grid.Column="3"
                                           AutomationProperties.Name="TX ending"
                                           ItemsSource="{Binding TxLineEndingModes}"
                                           SelectedItem="{Binding SelectedTxLineEnding, Mode=TwoWay}"
                                           IsEnabled="{Binding IsTxLineEndingEffective}"
                                           infra:AppToolTipService.ToolTip="{Binding TxLineEndingToolTip}"
-                                          MinWidth="78" />
+                                          Width="78" />
                                 <Button x:Uid="CommandSendButton" Grid.Column="4"
                                         Style="{StaticResource ToolbarIconButtonStyle}"
                                         AutomationProperties.Name="Send command"
@@ -1548,13 +1492,20 @@
             <Grid x:Name="InspectorPanel"
                   Grid.Row="3"
                   Grid.Column="0"
-                  Background="Transparent"
+                  Background="{ThemeResource WorkbenchPanelBrush}"
+                  BorderBrush="{ThemeResource WorkbenchLineBrush}"
+                  BorderThickness="0,1,0,0"
                   RowSpacing="0"
                   RowDefinitions="*"
-                  MinHeight="160">
-                <Border Grid.Row="0"
-                        Background="{ThemeResource InspectorBackdropBrush}"
-                        IsHitTestVisible="False" />
+                  MinHeight="0">
+                <!-- Keep the tool tab template with its panel when it moves to the shared split row. -->
+                <Grid.Resources>
+                    <Style TargetType="TabViewItem" BasedOn="{StaticResource WorkbenchToolTabStyle}">
+                        <Setter Property="Template" Value="{StaticResource CompactTabViewItemTemplate}" />
+                    </Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource CompactActionButtonStyle}" />
+                    <Style TargetType="ComboBox" BasedOn="{StaticResource CompactComboBoxStyle}" />
+                </Grid.Resources>
                 <TabView x:Name="InspectorTabView"
                          Grid.Row="0"
                          Margin="0"
@@ -1615,34 +1566,18 @@
                         <ResourceDictionary>
                             <ResourceDictionary.ThemeDictionaries>
                                 <ResourceDictionary x:Key="Default">
-                                    <StaticResource x:Key="TabViewBackground"
-                                                    ResourceKey="SubtleFillColorTransparentBrush" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundSelected"
-                                                    ResourceKey="LayerOnMicaBaseAltFillColorDefaultBrush" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver"
-                                                    ResourceKey="LayerOnMicaBaseAltFillColorSecondaryBrush" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPressed"
-                                                    ResourceKey="LayerOnMicaBaseAltFillColorDefaultBrush" />
-                                    <SolidColorBrush x:Key="TabViewItemSeparator"
-                                                     Color="Transparent" />
-                                    <StaticResource x:Key="TabViewSelectedItemBorderBrush"
-                                                    ResourceKey="CardStrokeColorDefaultBrush" />
-                                    <Thickness x:Key="TabViewSelectedItemBorderThickness">1</Thickness>
+                                    <StaticResource x:Key="TabViewBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                                    <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="WorkbenchSelectedBrush" />
+                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver" ResourceKey="WorkbenchHoverBrush" />
+                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPressed" ResourceKey="WorkbenchSelectedBrush" />
+                                    <StaticResource x:Key="TabViewSelectedItemBorderBrush" ResourceKey="TextFillColorSecondaryBrush" />
                                 </ResourceDictionary>
                                 <ResourceDictionary x:Key="Light">
-                                    <StaticResource x:Key="TabViewBackground"
-                                                    ResourceKey="SubtleFillColorTransparentBrush" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundSelected"
-                                                    ResourceKey="InspectorHeaderBrush" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver"
-                                                    ResourceKey="CompactSurfaceBrush" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPressed"
-                                                    ResourceKey="InspectorHeaderBrush" />
-                                    <SolidColorBrush x:Key="TabViewItemSeparator"
-                                                     Color="Transparent" />
-                                    <StaticResource x:Key="TabViewSelectedItemBorderBrush"
-                                                    ResourceKey="AppSurfaceBorderBrush" />
-                                    <Thickness x:Key="TabViewSelectedItemBorderThickness">1</Thickness>
+                                    <StaticResource x:Key="TabViewBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                                    <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="WorkbenchSelectedBrush" />
+                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver" ResourceKey="WorkbenchHoverBrush" />
+                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPressed" ResourceKey="WorkbenchSelectedBrush" />
+                                    <StaticResource x:Key="TabViewSelectedItemBorderBrush" ResourceKey="TextFillColorSecondaryBrush" />
                                 </ResourceDictionary>
                                 <ResourceDictionary x:Key="HighContrast">
                                     <StaticResource x:Key="TabViewBackground"
@@ -1660,12 +1595,13 @@
                                     <Thickness x:Key="TabViewSelectedItemBorderThickness">1,1,1,0</Thickness>
                                 </ResourceDictionary>
                             </ResourceDictionary.ThemeDictionaries>
-                            <Thickness x:Key="TabViewHeaderPadding">0,2,0,2</Thickness>
+                            <Thickness x:Key="TabViewHeaderPadding">0</Thickness>
+                            <SolidColorBrush x:Key="TabViewBorderBrush" Color="Transparent" />
                         </ResourceDictionary>
                     </TabView.Resources>
                     <TabViewItem x:Name="EventsTabViewItem" x:Uid="StaticUi020" Header="Events" IsClosable="False"
                                  infra:AppToolTipService.ToolTip="Review event counts and intervals by port and rule. Use Search for retained logs.">
-                        <Grid Style="{StaticResource InspectorTabGridStyle}" RowDefinitions="Auto,*"
+                        <Grid RowDefinitions="Auto,*"
                               DataContext="{Binding EventStatistics}">
                             <Border Style="{StaticResource InspectorTabHeaderBorderStyle}">
                                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" RowDefinitions="Auto,Auto"
@@ -1688,10 +1624,11 @@
                             </Border>
                             <Border Grid.Row="1" Style="{StaticResource InspectorTabBodyBorderStyle}">
                                 <Grid>
-                                    <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+                                    <ScrollViewer x:Name="EventTableScrollViewer" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+                                                  infra:HorizontalScrollInset.Enabled="True"
                                                   VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-                                        <Grid MinWidth="750" RowDefinitions="Auto,*">
-                                            <Grid ColumnDefinitions="64,*,76,86,86,86,124,124" Padding="6,3">
+                                        <Grid MinWidth="720" RowDefinitions="Auto,*">
+                                            <Grid ColumnDefinitions="64,*,76,86,86,86,124,124" Padding="8,3" Background="{ThemeResource WorkbenchRowBrush}">
                                                 <TextBlock x:Uid="EventStatsPort" Text="Port" Style="{StaticResource InspectorTableHeaderTextStyle}" />
                                                 <TextBlock Grid.Column="1" x:Uid="EventStatsRule" Text="Rule" Style="{StaticResource InspectorTableHeaderTextStyle}" />
                                                 <TextBlock Grid.Column="2" x:Uid="EventStatsCount" Text="Count" Style="{StaticResource InspectorTableHeaderTextStyle}" />
@@ -1701,11 +1638,11 @@
                                                 <TextBlock Grid.Column="6" x:Uid="EventStatsFirst" Text="First" Style="{StaticResource InspectorTableHeaderTextStyle}" />
                                                 <TextBlock Grid.Column="7" x:Uid="EventStatsLatest" Text="Latest" Style="{StaticResource InspectorTableHeaderTextStyle}" />
                                             </Grid>
-                                            <ListView Grid.Row="1" ItemsSource="{Binding Rows}" SelectionMode="None"
+                                            <ListView x:Name="EventTableRows" Grid.Row="1" ItemsSource="{Binding Rows}" SelectionMode="None"
                                                       ItemContainerStyle="{StaticResource CompactListViewItemStyle}">
                                                 <ListView.ItemTemplate>
                                                     <DataTemplate>
-                                                        <Grid ColumnDefinitions="64,*,76,86,86,86,124,124" Padding="4,0">
+                                                        <Grid ColumnDefinitions="64,*,76,86,86,86,124,124" Padding="6,0">
                                                             <TextBlock Text="{Binding Port}" Margin="0,0,6,0" Style="{StaticResource CompactCellTextStyle}"
                                                                        infra:AppToolTipService.ToolTip="{Binding Port}" />
                                                             <TextBlock Grid.Column="1" Text="{Binding RuleName}" Margin="0,0,6,0" Style="{StaticResource CompactCellTextStyle}"
@@ -1738,7 +1675,7 @@
                     <TabViewItem x:Name="SearchTabViewItem" x:Uid="StaticUi027" Header="Search"
                                  IsClosable="False"
                                  infra:AppToolTipService.ToolTip="Review matches from the retained in-memory log. Double-click a result or press Enter to jump to it.">
-                        <Grid Style="{StaticResource InspectorTabGridStyle}"
+                        <Grid
                               MinWidth="0"
                               RowDefinitions="Auto,*">
                             <Border Style="{StaticResource InspectorTabHeaderBorderStyle}">
@@ -1825,7 +1762,7 @@
                     <TabViewItem x:Name="SequencesTabViewItem" x:Uid="StaticUi032" Header="Sequences"
                                  IsClosable="False"
                                  infra:AppToolTipService.ToolTip="Create and run ordered command sequences with per-step delays.">
-                        <Grid Style="{StaticResource InspectorTabGridStyle}"
+                        <Grid
                               MinHeight="0"
                               VerticalAlignment="Stretch"
                               RowDefinitions="Auto,Auto,*">
@@ -2124,7 +2061,7 @@
                                  Header="Rules"
                                  IsClosable="False"
                                  infra:AppToolTipService.ToolTip="Create matching rules for events, highlights, filters, and optional notifications.">
-                        <Grid Style="{StaticResource InspectorTabGridStyle}"
+                        <Grid
                               MinHeight="0"
                               VerticalAlignment="Stretch"
                               RowDefinitions="Auto,*">
@@ -3284,8 +3221,7 @@
                                             Background="{ThemeResource ControlFillColorDefaultBrush}"
                                             BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
                                 </Grid>
-                                <Border Grid.Row="1" Background="{ThemeResource InspectorSectionBrush}"
-                                        BorderBrush="{ThemeResource AppSurfaceBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7">
+                                <Border Grid.Row="1" Style="{StaticResource FormCardBorderStyle}" Padding="0,6">
                                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                                         <Grid Width="16" Height="16" VerticalAlignment="Center">
                                             <FontIcon Glyph="{Binding StatusGlyph}" FontSize="14" Visibility="{Binding StatusGlyphVisibility}" />
@@ -3341,10 +3277,9 @@
 
             <Grid x:Name="InspectorResizeTrack" Grid.Row="1"
                   Grid.Column="0"
-                  Background="{ThemeResource CompactSurfaceBrush}"
+                  Canvas.ZIndex="29"
                   IsHitTestVisible="False">
-                <Border x:Name="InspectorResizeTrackBorder" BorderBrush="{ThemeResource AppSurfaceBorderBrush}"
-                        BorderThickness="0,1,0,1" />
+                <Border x:Name="InspectorResizeTrackBorder" Background="{ThemeResource WorkbenchLineBrush}" />
                 <Border x:Name="InspectorResizeTrackGrip" Width="36"
                         Height="2"
                         Background="{ThemeResource NavigationButtonForegroundBrush}"
@@ -3357,8 +3292,6 @@
             <infra:ResizeHandleControl x:Uid="StaticUi241" x:Name="InspectorResizeHandle"
                                        Grid.Row="1"
                                        Grid.Column="0"
-                                       Height="20"
-                                       VerticalAlignment="Bottom"
                                        Canvas.ZIndex="30"
                                        IsTabStop="True"
                                        KeyDown="InspectorResizeHandle_KeyDown"
@@ -3403,13 +3336,15 @@
         </Grid>
 
         <Border x:Name="StatusFooter" Grid.Row="2"
-                MinHeight="22"
-                Style="{StaticResource CompactSurfaceBorderStyle}"
-                Padding="2">
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                <ScrollViewer HorizontalScrollBarVisibility="Auto"
-                              VerticalScrollBarVisibility="Disabled">
-                    <TextBlock x:Uid="StaticUi260" Text="{Binding FooterStatusText}"
+                Style="{StaticResource WorkbenchFooterStyle}">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+              <Grid ColumnDefinitions="*,Auto,Auto">
+                <ScrollViewer x:Name="FooterScrollViewer" HorizontalScrollBarVisibility="Hidden" Margin="0,0,4,0"
+                              HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled"
+                              VerticalScrollBarVisibility="Disabled" VerticalContentAlignment="Center"
+                              SizeChanged="HorizontalToolbarScrollViewer_SizeChanged"
+                              ViewChanged="HorizontalToolbarScrollViewer_ViewChanged">
+                    <TextBlock x:Uid="StaticUi260" Text="{Binding FooterStatusText}" SizeChanged="FooterText_SizeChanged"
                                FontSize="11"
                                TextWrapping="NoWrap"
                                TextTrimming="CharacterEllipsis"
@@ -3424,10 +3359,20 @@
                         </TextBlock.ContextFlyout>
                     </TextBlock>
                 </ScrollViewer>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button Grid.Column="1" x:Name="FooterBack" x:Uid="FooterBack"
+                        Style="{StaticResource FooterNavigationStyle}" Click="ToolbarScrollBackButton_Click">
+                    <FontIcon Glyph="&#xE76B;" FontSize="11" />
+                </Button>
+                <Button Grid.Column="2" x:Name="FooterForward" x:Uid="FooterForward"
+                        Style="{StaticResource FooterNavigationStyle}" Click="ToolbarScrollForwardButton_Click">
+                    <FontIcon Glyph="&#xE76C;" FontSize="11" />
+                </Button>
+              </Grid>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                     <TextBlock x:Uid="AutomationStatus" Text="{Binding AutomationStatusText}" FontSize="11" VerticalAlignment="Center"
                                MaxWidth="250" TextTrimming="CharacterEllipsis" infra:AppToolTipService.ToolTip="Local AI/CLI control uses this app's serial connection. RX captures are independent of the log view." />
-                    <Button x:Uid="StopAutomation" Content="Stop AI" Command="{Binding CancelAutomationCommand}" Height="18" MinHeight="18"
+                    <Button x:Uid="StopAutomation" Visibility="{x:Bind _viewModel.IsAutomationBusy, Mode=OneWay}"
+                            Content="Stop AI" Command="{Binding CancelAutomationCommand}" Height="18" MinHeight="18"
                             Padding="6,0" FontSize="11" infra:AppToolTipService.ToolTip="Stop RX capture. Already sent commands cannot be undone." />
                 </StackPanel>
                 <Button x:Name="UpdateStatusButton" Grid.Column="2" Visibility="{Binding NotificationVisibility}"

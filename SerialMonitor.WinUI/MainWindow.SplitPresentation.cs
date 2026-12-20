@@ -6,7 +6,6 @@ namespace SerialMonitor.WinUI;
 public sealed partial class MainWindow
 {
     private bool _splitMode;
-    private (Thickness Padding, double Spacing, Thickness Commands) _singlePaneLayout;
 
     internal void UpdateTxDestination() =>
         TxDestination.Text = _splitMode && Model.TabPort.Length > 0 ? $"TX · {Model.TabPort}" : "TX";
@@ -21,15 +20,10 @@ public sealed partial class MainWindow
             InterruptInspectorInteraction();
             _splitMode = split;
             var normal = split ? Visibility.Collapsed : Visibility.Visible;
-            QuickBar.Visibility = InspectorResizeHandle.Visibility = InspectorResizeTrack.Visibility = normal;
+            QuickBar.Visibility = InspectorResizeHandle.Visibility = InspectorResizeTrackGrip.Visibility = normal;
             InspectorDockHandle.Visibility = normal;
             if (tools is not null)
             {
-                _singlePaneLayout = (Root.Padding, Root.RowSpacing, CommandsPanel.Margin);
-                // ArrangeWorkspace reserves the tab strip again after switching modes.
-                Root.Padding = default;
-                Root.RowSpacing = 0;
-                CommandsPanel.Margin = new Thickness(0, 2, 0, 0);
                 InspectorPanel.DataContext = StatusFooter.DataContext = Model;
                 MainContentGrid.Children.Remove(InspectorPanel);
                 Root.Children.Remove(StatusFooter);
@@ -45,17 +39,14 @@ public sealed partial class MainWindow
                 StatusFooter.PreviewKeyDown += Root_PreviewSavedCommandKeyDown;
                 StatusFooter.KeyDown += Root_KeyDown;
                 InspectorColumn.Width = InspectorSplitterColumn.Width = new GridLength(0);
-                ContentInspectorRow.Height = ContentResizeHandleRow.Height = new GridLength(0);
+                ContentInspectorRow.Height = new GridLength(0);
+                SetInspectorSeparator(bottom: true);
                 LogColumn.Width = new GridLength(1, GridUnitType.Star);
                 Grid.SetColumn(LogPanel, 0);
                 Grid.SetColumn(CommandsPanel, 0);
             }
             else
             {
-                var padding = _singlePaneLayout.Padding;
-                Root.Padding = new Thickness(padding.Left, 0, padding.Right, padding.Bottom);
-                Root.RowSpacing = _singlePaneLayout.Spacing;
-                CommandsPanel.Margin = _singlePaneLayout.Commands;
                 var parent = (Grid)InspectorPanel.Parent;
                 InspectorPanel.PreviewKeyDown -= Root_PreviewSavedCommandKeyDown;
                 InspectorPanel.KeyDown -= Root_KeyDown;
