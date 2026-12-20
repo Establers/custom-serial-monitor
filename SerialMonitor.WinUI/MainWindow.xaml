@@ -1585,6 +1585,8 @@
                                 </ResourceDictionary>
                             </ResourceDictionary.ThemeDictionaries>
                             <Thickness x:Key="TabViewHeaderPadding">0</Thickness>
+                            <Thickness x:Key="TabViewItemLeftScrollButtonContainerPadding">8,0,3,0</Thickness>
+                            <Thickness x:Key="TabViewItemRightScrollButtonContainerPadding">3,0,8,0</Thickness>
                             <SolidColorBrush x:Key="TabViewBorderBrush" Color="Transparent" />
                         </ResourceDictionary>
                     </TabView.Resources>

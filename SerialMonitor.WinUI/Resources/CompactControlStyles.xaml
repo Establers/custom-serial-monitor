@@ -77,9 +77,10 @@
     </Style>
     <Style x:Key="WorkbenchToolTabStyle" TargetType="TabViewItem">
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="MinHeight" Value="24" />
         <Setter Property="MinWidth" Value="0" />
-        <Setter Property="Padding" Value="9,0" />
+        <!-- Center the visible glyphs above the one-DIP selection rule. -->
+        <Setter Property="Padding" Value="9,0,9,3" />
         <Setter Property="Margin" Value="0" />
         <Setter Property="CornerRadius" Value="0" />
         <Setter Property="BorderThickness" Value="0,0,0,1" />
