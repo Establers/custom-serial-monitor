@@ -1015,14 +1015,14 @@ public static partial class StartupHook
                 copy.SetValue(dialog, (Func<string,CancellationToken,Task>)((text, _) => { copied = text; return Task.CompletedTask; }));
                 void ClickCopy() => InvokePrimary(dialog);
                 ClickCopy();
-                for (var attempt=0; attempt<80 && P(Field(dialog,"CopyStatus"),"Text")?.ToString()?.StartsWith("복사했어요") != true; attempt++) await Task.Delay(25);
+                for (var attempt=0; attempt<80 && P(Field(dialog,"CopyStatus"),"Text")?.ToString()?.StartsWith("복사 완료") != true; attempt++) await Task.Delay(25);
                 if (copied?.Contains("schemaVersion") != true || !copied.Contains("통신 프로토콜 자료")) Issue("AI guide copy is missing the protocol instructions or JSON example");
-                if (P(Field(dialog,"CopyStatus"),"Text")?.ToString()?.StartsWith("복사했어요") != true || ((IAsyncInfo)operation).Status != AsyncStatus.Started)
+                if (P(Field(dialog,"CopyStatus"),"Text")?.ToString()?.StartsWith("복사 완료") != true || ((IAsyncInfo)operation).Status != AsyncStatus.Started)
                     Issue("AI guide did not keep its success feedback inside the open dialog");
                 copy.SetValue(dialog, (Func<string,CancellationToken,Task>)((_,_) => Task.FromException(new IOException("Test clipboard unavailable"))));
                 ClickCopy();
-                for (var attempt=0; attempt<80 && P(Field(dialog,"CopyStatus"),"Text")?.ToString()?.StartsWith("복사하지 못했어요") != true; attempt++) await Task.Delay(25);
-                if (P(Field(dialog,"CopyStatus"),"Text")?.ToString()?.StartsWith("복사하지 못했어요") != true) Issue("AI guide did not display clipboard failure");
+                for (var attempt=0; attempt<80 && P(Field(dialog,"CopyStatus"),"Text")?.ToString()?.StartsWith("복사 실패") != true; attempt++) await Task.Delay(25);
+                if (P(Field(dialog,"CopyStatus"),"Text")?.ToString()?.StartsWith("복사 실패") != true) Issue("AI guide did not display clipboard failure");
                 await Probe(dialog, name+"-copy-feedback");
             }
             if (name.StartsWith("device-editor", StringComparison.Ordinal))

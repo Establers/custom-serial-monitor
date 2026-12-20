@@ -212,9 +212,13 @@ public static partial class StartupHook
                 var add = Field(dialog, "AddProductGroupsButton");
                 for (var i = 0; i < 100 && P(add, "IsEnabled") is not true; i++) await Task.Delay(20);
                 S(Field(dialog, "ProductUnit"), "Text", "12");
+                // TextChanged can still be queued after UpdateLayout under load.
+                var preview = Field(dialog, "RangePreview");
+                bool TargetVisible() => P(preview, "Text")?.ToString()?.StartsWith("ID 12 · FC") == true;
+                for (var i = 0; i < 100 && !TargetVisible(); i++) await Task.Delay(20);
                 await Settle(content);
                 if (P(add, "IsEnabled") is not true || P(Field(dialog, "IncludeGroups"), "IsChecked") is not false ||
-                    P(Field(dialog, "RangePreview"), "Text")?.ToString()?.StartsWith("ID 12 · FC") != true)
+                    !TargetVisible())
                     Issue("read group preview must show the chosen target without enabling polling");
                 await CaptureFlyoutSurface(content, "definitions-groups" + suffix);
                 InvokeDefinitionButton(add);
