@@ -12,10 +12,6 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="StaticUi001.Text" xml:space="preserve">
-    <value>로그 화면 복원 중</value>
-    <comment>English: Restoring log view</comment>
-  </data>
   <data name="StaticUi002.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>연결 컨트롤을 왼쪽으로 스크롤</value>
     <comment>English: Scroll connection controls left</comment>
@@ -125,10 +121,6 @@
   <data name="StaticUi018.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>로그 컨트롤을 오른쪽으로 스크롤</value>
     <comment>English: Scroll log controls right</comment>
-  </data>
-  <data name="StaticUi019.Text" xml:space="preserve">
-    <value>로그 화면 준비 중</value>
-    <comment>English: Preparing log view</comment>
   </data>
   <data name="StaticUi020.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>포트·룰별 발생 횟수와 간격을 확인합니다. 원문은 Search에서 찾으세요.</value>
@@ -685,14 +677,6 @@
     <value>로그 화면 갱신 중</value>
     <comment>English: Redrawing log view</comment>
   </data>
-  <data name="LogRestorePreparing" xml:space="preserve">
-    <value>로그 화면 준비 중</value>
-    <comment>English: Preparing log view</comment>
-  </data>
-  <data name="LogRestoreLineCountFormat" xml:space="preserve">
-    <value>{0:N0}줄</value>
-    <comment>English: {0:N0} lines</comment>
-  </data>
   <data name="HexFtdiHelpNotice" xml:space="preserve">
     <value>HEX 자동값(8N1) · 115200bps는 4ms, 9600bps는 6ms입니다. FTDI는 장치 관리자에서 Latency Timer를 2ms로 바꾸고 재연결하세요. 패킷이 나뉘거나 드라이버가 16ms라면 HEX 타임아웃을 늘리세요.</value>
     <comment>Korean essential help text.</comment>
@@ -845,13 +829,6 @@
   <data name="FooterStatusCopied" xml:space="preserve">
     <value>하단 상태를 복사했습니다.</value>
     <comment>English: Footer status copied to clipboard.</comment>
-  </data>
-  <data name="LogRestoreEstimating" xml:space="preserve">
-    <value>계산 중</value>
-  </data>
-  <data name="LogRestoreProgressFormat" xml:space="preserve">
-    <value>{0:N0}줄 · {1}
-경과&#160;{2}&#8195;·&#8195;남은 시간&#160;{3}</value>
   </data>
   <data name="SearchVisibleLogButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>검색</value>

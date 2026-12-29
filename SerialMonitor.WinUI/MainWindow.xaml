@@ -1177,12 +1177,9 @@
                               SizeChanged="XtermLogWebView_SizeChanged" />
                 </Border>
 
-                <Border x:Name="LogRestoreOverlay"
-                        Grid.Row="1"
+                <Border x:Name="LogRestoreOverlay" Grid.Row="1"
                         Background="{ThemeResource XtermSurfaceBrush}"
-                        SizeChanged="LogRestoreOverlay_SizeChanged"
-                        Visibility="Collapsed"
-                        IsHitTestVisible="True">
+                        Visibility="Collapsed" IsHitTestVisible="True">
                     <Border.Resources>
                         <Storyboard x:Name="LogRestoreSpin" RepeatBehavior="Forever">
                             <!-- The 22 DIP circle measures 24.5 stroke widths. Reveal 10% to 85% of it. -->
@@ -1200,37 +1197,33 @@
                                 <SplineDoubleKeyFrame KeyTime="0:0:1.5" Value="630" KeySpline="0.42,0.19 0.58,0.81" />
                             </DoubleAnimationUsingKeyFrames>
                         </Storyboard>
+                        <Storyboard x:Name="LogRestoreSlide" RepeatBehavior="Forever">
+                            <DoubleAnimation Storyboard.TargetName="LogRestoreOffset" Storyboard.TargetProperty="X"
+                                             From="0" To="120" Duration="0:0:1" AutoReverse="True">
+                                <DoubleAnimation.EasingFunction>
+                                    <SineEase EasingMode="EaseInOut" />
+                                </DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                        </Storyboard>
                     </Border.Resources>
-                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <StackPanel MaxWidth="320">
-                            <StackPanel x:Name="LogRestoreHeading" HorizontalAlignment="Center" Spacing="10">
-                                <Ellipse x:Name="LogRestoreArc" Width="22" Height="22" HorizontalAlignment="Center"
-                                         Stroke="{ThemeResource LogRestoreAccentBrush}" StrokeThickness="2.5"
-                                         StrokeDashCap="Round" StrokeDashArray="24.5,24.5" StrokeDashOffset="19">
-                                    <Ellipse.RenderTransform>
-                                        <RotateTransform x:Name="LogRestoreRotation" CenterX="11" CenterY="11" Angle="-90" />
-                                    </Ellipse.RenderTransform>
-                                </Ellipse>
-                                <TextBlock x:Uid="StaticUi001" x:Name="LogRestoreOverlayTitle"
-                                           Text="Restoring log view" AutomationProperties.LiveSetting="Polite"
-                                           Foreground="{ThemeResource LogRestorePrimaryTextBrush}"
-                                           FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
-                                           TextAlignment="Center" TextWrapping="Wrap" />
-                            </StackPanel>
-                            <!-- Reserve the second line and bar while the first estimate is pending. -->
-                            <TextBlock x:Uid="StaticUi019" x:Name="LogRestoreOverlayDetail"
-                                       Text="Preparing log view"
-                                       Foreground="{ThemeResource LogRestoreSecondaryTextBrush}"
-                                       Margin="0,4,0,0" MinHeight="40" LineHeight="20"
-                                       LineStackingStrategy="BlockLineHeight"
-                                       FontSize="12" Typography.NumeralAlignment="Tabular"
-                                       TextAlignment="Center" TextWrapping="Wrap" />
-                            <Grid x:Name="LogRestoreTrack" Height="3" Margin="0,8,0,0">
-                                <ProgressBar x:Name="LogRestoreProgressBar"
-                                             Visibility="Collapsed"
-                                             Foreground="{ThemeResource LogRestoreAccentBrush}"
-                                             Background="{ThemeResource LogRestoreTrackBrush}"
-                                             AutomationProperties.Name="{Binding Text, ElementName=LogRestoreOverlayTitle}" />
+                    <Viewbox Margin="16,0" StretchDirection="DownOnly" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel Width="180" Spacing="14">
+                            <Ellipse x:Name="LogRestoreArc" Width="22" Height="22" HorizontalAlignment="Center"
+                                     Stroke="{ThemeResource LogRestoreAccentBrush}" StrokeThickness="2.5"
+                                     StrokeDashCap="Round" StrokeDashArray="24.5,24.5" StrokeDashOffset="19">
+                                <Ellipse.RenderTransform>
+                                    <RotateTransform x:Name="LogRestoreRotation" CenterX="11" CenterY="11" Angle="-90" />
+                                </Ellipse.RenderTransform>
+                            </Ellipse>
+                            <Grid Height="4" Background="{ThemeResource LogRestoreTrackBrush}" CornerRadius="2">
+                                <ProgressBar x:Name="LogRestoreProgressBar" MinHeight="4" CornerRadius="2"
+                                             Foreground="{ThemeResource LogRestoreAccentBrush}" Background="Transparent" />
+                                <Border x:Name="LogRestorePending" Width="60" HorizontalAlignment="Left"
+                                        Background="{ThemeResource LogRestoreAccentBrush}" CornerRadius="2">
+                                    <Border.RenderTransform>
+                                        <TranslateTransform x:Name="LogRestoreOffset" X="60" />
+                                    </Border.RenderTransform>
+                                </Border>
                             </Grid>
                         </StackPanel>
                     </Viewbox>

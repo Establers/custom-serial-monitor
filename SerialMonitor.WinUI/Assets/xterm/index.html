@@ -39,8 +39,6 @@
       --selection-background: #375a7f;
       --selection-foreground: #ffffff;
       --scrollbar-thumb: #7a86984d;
-      --overlay-foreground: #f2f2f2;
-      --overlay-detail: #c8cdd2;
       --restore-accent: #78abff;
       --restore-track: #363a40;
       --selection-hint-background: #25282c;
@@ -56,8 +54,6 @@
       --selection-background: #add6ff;
       --selection-foreground: #000000;
       --scrollbar-thumb: #58616d4d;
-      --overlay-foreground: #1b1b1b;
-      --overlay-detail: #5d5d5d;
       --restore-accent: #2563cf;
       --restore-track: #e3e7ed;
       --selection-hint-background: #f7f7f7;
@@ -74,8 +70,6 @@
         --selection-background: Highlight;
         --selection-foreground: HighlightText;
         --scrollbar-thumb: ButtonText;
-        --overlay-foreground: CanvasText;
-        --overlay-detail: CanvasText;
         --restore-accent: CanvasText;
         --restore-track: Canvas;
         --selection-hint-background: Canvas;
@@ -187,39 +181,62 @@
       inset: 0;
       z-index: 20000;
       display: none;
+      flex-direction: column;
+      gap: clamp(4px, 100vh - 26px, 14px);
       align-items: center;
       justify-content: center;
       background: var(--page-background);
-      font-family: "Segoe UI", "Malgun Gothic", sans-serif;
-      color: var(--overlay-foreground);
-      text-align: center;
     }
 
-    #restoreOverlay.visible {
-      display: flex;
-    }
-
-    .restore-status {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      width: fit-content;
-      max-width: min(320px, 100%);
-    }
-
-    .restore-heading {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
-    }
+    #restoreOverlay.visible { display: flex; }
 
     .restore-spinner { color: var(--restore-accent); }
+
+    #restoreOverlayProgress {
+      position: relative;
+      width: min(180px, 100% - 32px);
+      height: 4px;
+      overflow: hidden;
+      border-radius: 2px;
+      background: var(--restore-track);
+    }
+
+    #restoreOverlayProgress span,
+    #restoreOverlayProgress::before {
+      display: block;
+      height: 100%;
+      background: var(--restore-accent);
+      border-radius: inherit;
+    }
+
+    #restoreOverlayProgress span {
+      transform: translateX(calc(var(--progress, 0%) - 100%));
+    }
+
+    /* Keep the moving segment separate so the first measured fill starts at zero. */
+    #restoreOverlayProgress:not([aria-valuenow])::before {
+      content: "";
+      position: absolute;
+      width: calc(100% / 3);
+      transform: translateX(100%);
+    }
+
+    @media (forced-colors: active) {
+      #restoreOverlayProgress { outline: 1px solid CanvasText; }
+    }
 
     @media (prefers-reduced-motion: no-preference) {
       .restore-spinner circle {
         transform-origin: center;
         animation: restore-spin 1.5s linear infinite, restore-sweep 1.5s ease-in-out infinite;
+      }
+
+      #restoreOverlayProgress:not([aria-valuenow])::before {
+        animation: restore-slide 1s ease-in-out infinite alternate;
+      }
+
+      #restoreOverlayProgress[aria-valuenow] span {
+        transition: transform 400ms ease-in-out;
       }
     }
 
@@ -235,56 +252,9 @@
       100% { stroke-dasharray: 10 100; stroke-dashoffset: -75; }
     }
 
-    #restoreOverlayTitle {
-      font-size: 13px;
-      font-weight: 600;
-      line-height: 18px;
-    }
-
-    #restoreOverlayDetail {
-      /* Keep the spinner in place when the first time estimate arrives. */
-      min-height: 40px;
-      margin-top: 4px;
-      white-space: pre-line;
-      color: var(--overlay-detail);
-      font-size: 12px;
-      font-variant-numeric: tabular-nums;
-      line-height: 20px;
-    }
-
-    #restoreOverlayProgress {
-      appearance: none;
-      margin-top: 8px;
-      width: 100%;
-      height: 3px;
-      border: 0;
-      border-radius: 2px;
-      overflow: hidden;
-    }
-
-    #restoreOverlayProgress:indeterminate { visibility: hidden; }
-    #restoreOverlayProgress::-webkit-progress-bar { background: var(--restore-track); }
-    #restoreOverlayProgress::-webkit-progress-value { background: var(--restore-accent); }
-
-    /* Match the native overlay in split panes and when search is open. */
-    @media (max-height: 111px) {
-      .restore-heading { flex-direction: row; }
-    }
-
-    @media (max-height: 79px) {
-      #restoreOverlayDetail { line-height: 16px; min-height: 32px; }
-      #restoreOverlayProgress { display: none; }
-    }
-
-    /* Keep hour-long estimates on one line in narrow splits. */
-    @media (max-width: 239px) {
-      #restoreOverlayDetail { font-size: 11px; }
-    }
-
-    @media (max-height: 57px) {
-      .restore-spinner { width: 16px; height: 16px; }
-      #restoreOverlayTitle { line-height: 16px; }
-      #restoreOverlayDetail { margin-top: 0; min-height: 30px; line-height: 15px; }
+    @keyframes restore-slide {
+      from { transform: translateX(0); }
+      to { transform: translateX(200%); }
     }
 
     #hexSelectionHint {
@@ -311,17 +281,11 @@
   <img id="terminalBackground" alt="" aria-hidden="true" hidden>
   <div id="terminal"></div>
   <div id="restoreOverlay" aria-hidden="true">
-    <div class="restore-status">
-      <div class="restore-heading">
-        <svg class="restore-spinner" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
-          <circle cx="11" cy="11" r="9.75" pathLength="100" fill="none" stroke="currentColor"
-                  stroke-width="2.5" stroke-linecap="round" stroke-dasharray="22 100" transform="rotate(-90 11 11)"/>
-        </svg>
-        <div id="restoreOverlayTitle" role="status">로그 화면 복원 중</div>
-      </div>
-      <div id="restoreOverlayDetail">Preparing log view</div>
-      <progress id="restoreOverlayProgress" max="100" aria-label="Restore progress"></progress>
-    </div>
+    <svg class="restore-spinner" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+      <circle cx="11" cy="11" r="9.75" pathLength="100" fill="none" stroke="currentColor"
+              stroke-width="2.5" stroke-linecap="round" stroke-dasharray="22 100" transform="rotate(-90 11 11)"/>
+    </svg>
+    <div id="restoreOverlayProgress" role="progressbar"><span></span></div>
   </div>
   <div id="hexSelectionHint" aria-hidden="true"></div>
   <script src="./app-shortcuts.json.js"></script>
@@ -803,8 +767,7 @@
     const terminalElement = document.getElementById('terminal');
     const hexSelectionHint = document.getElementById('hexSelectionHint');
     const restoreOverlay = document.getElementById('restoreOverlay');
-    const restoreOverlayTitle = document.getElementById('restoreOverlayTitle');
-    const restoreOverlayDetail = document.getElementById('restoreOverlayDetail');
+    const restoreProgress = document.getElementById('restoreOverlayProgress');
 
     function resetParsedLogLineIds(resetNavigation = true) {
       pendingRetentionId = null;
@@ -1935,10 +1898,10 @@
       };
     };
 
-    window.serialMonitorShowRestoreOverlay = function (title, detail) {
-      document.getElementById('restoreOverlayProgress').removeAttribute('value');
-      restoreOverlayTitle.textContent = String(title || '로그 화면 복원 중');
-      restoreOverlayDetail.textContent = String(detail || 'Preparing log view');
+    window.serialMonitorShowRestoreOverlay = function (title) {
+      restoreProgress.setAttribute('aria-label', title || 'Restoring log view');
+      restoreProgress.removeAttribute('aria-valuenow');
+      restoreProgress.style.removeProperty('--progress');
       restoreOverlay.classList.add('visible');
       restoreOverlay.setAttribute('aria-hidden', 'false');
       return true;
@@ -1950,13 +1913,16 @@
       return true;
     };
 
-    window.serialMonitorUpdateRestoreProgress = function (detail, percent) {
+    window.serialMonitorUpdateRestoreProgress = function (percent) {
       if (!restoreOverlay.classList.contains('visible')) return false;
-      restoreOverlayDetail.textContent = String(detail);
-      const bar = document.getElementById('restoreOverlayProgress');
-      bar.setAttribute('aria-label', restoreOverlayTitle.textContent);
-      if (percent === null || !Number.isFinite(percent)) bar.removeAttribute('value');
-      else bar.value = Math.max(0, Math.min(100, percent));
+      if (Number.isFinite(percent) && percent > 0) {
+        const value = Math.min(100, percent);
+        restoreProgress.setAttribute('aria-valuenow', String(value));
+        restoreProgress.style.setProperty('--progress', value + '%');
+      } else {
+        restoreProgress.removeAttribute('aria-valuenow');
+        restoreProgress.style.removeProperty('--progress');
+      }
       return true;
     };
 

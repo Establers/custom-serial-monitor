@@ -15,7 +15,11 @@ public static partial class StartupHook
             (() => {
                 const idle = window.serialMonitorGetAppendQueueState;
                 const covered = () => document.getElementById('restoreOverlay').classList.contains('visible');
-                window.serialMonitorGetAppendQueueState = () => covered() ? { queueLength: 1, writing: true } : idle();
+                const initialRows = getParsedLogLineIdCount();
+                let waiting = true;
+                window.serialMonitorGetAppendQueueState = () =>
+                    covered() && (waiting || getParsedLogLineIdCount() > initialRows) ? { queueLength: 1, writing: true } : idle();
+                window.startRestore = () => { waiting = false; };
                 window.releaseRestore = () => { window.serialMonitorGetAppendQueueState = idle; };
                 const begin = window.serialMonitorBeginReplaceLog;
                 window.serialMonitorBeginReplaceLog = (...args) => {
@@ -36,23 +40,31 @@ public static partial class StartupHook
         Call(host, "Select", page);
         var overlay = Field(page, "LogRestoreOverlay");
         var bar = Field(page, "LogRestoreProgressBar");
+        var pending = Field(page, "LogRestorePending");
         var spin = Field(page, "LogRestoreSpin");
+        var slide = Field(page, "LogRestoreSlide");
         await Until(() => Get(overlay, "Visibility").ToString() == "Visible" &&
-            Get(bar, "Visibility").ToString() == "Visible", "Delta shows progress after its first tick");
-        var detail = Field(page, "LogRestoreOverlayDetail");
-        await Until(() => (double)Get(bar, "ActualWidth") > 0 &&
-            Math.Abs((double)Get(detail, "ActualWidth") - (double)Get(bar, "ActualWidth")) < 1,
-            "Native progress track follows the timing text");
+            (double)Get(bar, "ActualWidth") > 0 && Get(pending, "Visibility").ToString() == "Visible",
+            "Delta shows the moving bar before its first acknowledgement");
+        Check((double)Get(Field(page, "LogRestoreArc"), "ActualWidth") > 0 &&
+            Tree(overlay).Count(el => el.GetType().Name == "ProgressBar") == 1 &&
+            !Tree(overlay).Any(el => el.GetType().Name is "TextBlock" or "Image"),
+            "Restore shows only the spinner and progress bar");
         // Request the same redraw as a timestamp toggle without changing the other tabs' settings.
         Call(page, "QueueFullXtermRerender", "timestamp display change", false, false);
         await Until(() => (bool)Field(page, "_fullXtermRerenderRunning"), "Redraw queued during restore");
+        // Allow the write, then hold the final idle check through a progress tick.
+        await Script("window.startRestore()");
+        await Until(() => (double)Get(bar, "Value") > 0 && Get(pending, "Visibility").ToString() == "Collapsed" &&
+            Call(slide, "GetCurrentState")!.ToString() == "Stopped", "Measured progress replaced the moving segment");
         await Script("window.releaseRestore()");
         await Until(() => !(bool)Field(page, "_fullXtermRerenderRunning"), "Full redraw finished");
         Check(await Script("window.redrawCovered") == "true", "Delta completion does not hide the full redraw");
         Check(Get(overlay, "Visibility").ToString() == "Collapsed" && Call(spin, "GetCurrentState")!.ToString() == "Stopped" &&
-            !(bool)Get(Field(page, "_logRestoreProgressTimer"), "IsRunning"), "Native spinner and timer stopped");
+            Call(slide, "GetCurrentState")!.ToString() == "Stopped" &&
+            !(bool)Get(Field(page, "_logRestoreProgressTimer"), "IsRunning"), "Native animations and timer stopped");
         Check(await Script("document.getElementById('restoreOverlay').getAnimations({subtree:true}).length") == "0",
-            "Web spinner stopped");
+            "Web progress animation stopped");
         await InvokeAsync(host, "CloseTabAsync", page);
     }
 }

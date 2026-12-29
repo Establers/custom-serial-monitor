@@ -13,14 +13,18 @@ const { chromium } = require('playwright');
     await page.goto(pathToFileURL(path.resolve(__dirname, '../SerialMonitor.WinUI/Assets/xterm/index.html')).href);
     const overlay = page.locator('#restoreOverlay');
     const spinner = overlay.locator('.restore-spinner');
-    const bar = page.locator('#restoreOverlayProgress');
-    const detail = page.locator('#restoreOverlayDetail');
-    await page.evaluate(() => window.serialMonitorShowRestoreOverlay('로그 화면 복원 중', '1,000,000줄'));
-    assert.equal(await overlay.locator('img').count(), 0);
-    assert.equal(await bar.isVisible(), false);
-    const start = await spinner.boundingBox();
-    assert.ok(start && start.width <= 24 && start.width === start.height);
-    assert.ok(Math.abs(start.x + start.width / 2 - page.viewportSize().width / 2) < 0.5, 'Centered spinner');
+    const bar = overlay.getByRole('progressbar');
+    const fill = bar.locator('span');
+    await page.evaluate(() => window.serialMonitorShowRestoreOverlay('로그 화면 복원 중'));
+    assert.equal(await overlay.innerText(), '');
+    assert.equal(await overlay.locator('img, canvas').count(), 0);
+    assert.equal(await bar.count(), 1);
+    assert.equal(await spinner.count(), 1);
+    assert.equal(await bar.getAttribute('aria-label'), '로그 화면 복원 중');
+    assert.equal(await bar.getAttribute('aria-valuenow'), null);
+    const start = await bar.boundingBox();
+    const initialSpinner = await spinner.boundingBox();
+    assert.ok(initialSpinner.width <= 24 && initialSpinner.width === initialSpinner.height);
     const sweep = await spinner.evaluate(async el => {
       const arc = el.querySelector('circle');
       const animations = arc.getAnimations();
@@ -45,56 +49,57 @@ const { chromium } = require('playwright');
       'The blue arc must grow to nearly a full circle and shrink again');
     assert.notEqual(short.start, long.start);
     assert.ok(Math.abs(closing.start - short.start - 1) < 0.03, 'The tail must return smoothly across the loop');
-    async function checkTrackWidth() {
-      const text = await detail.boundingBox();
-      const track = await bar.boundingBox();
-      assert.ok(Math.abs(track.x - text.x) < 1 && Math.abs(track.width - text.width) < 1,
-        'The progress track must align with the timing text');
+    const update = value => page.evaluate(n => window.serialMonitorUpdateRestoreProgress(n), value);
+    const sliding = () => bar.evaluate(el => el.getAnimations({ subtree: true })
+      .some(a => a.animationName === 'restore-slide' && a.playState === 'running'));
+    await update(0);
+    assert.ok(await sliding());
+    for (const percent of [12, 42]) {
+      const width = await fill.evaluate(async (el, value) => {
+        window.serialMonitorUpdateRestoreProgress(value);
+        const transition = el.getAnimations().find(a => a instanceof CSSTransition && a.transitionProperty === 'transform');
+        if (!transition) throw Error('Expected a smooth fill transition');
+        await transition.finished;
+        const rail = el.parentElement.getBoundingClientRect();
+        return (el.getBoundingClientRect().right - rail.left) / rail.width;
+      }, percent);
+      assert.equal(await sliding(), false);
+      assert.equal(await bar.getAttribute('aria-valuenow'), String(percent));
+      assert.ok(Math.abs(width - percent / 100) < 0.01);
     }
-    await page.evaluate(() => window.serialMonitorUpdateRestoreProgress(
-      '1,000,000줄 · 42%\n경과\u00a000:05\u2003·\u2003남은 시간\u00a0~00:07', 42));
-    assert.deepEqual(await spinner.boundingBox(), start, 'Time and progress must not shift the spinner');
-    assert.equal(await bar.isVisible(), true);
-    await checkTrackWidth();
-    assert.equal(await bar.evaluate(el => el.value), 42);
-    assert.match(await detail.innerText(), /42%\n경과\s00:05.*~00:07/);
+    assert.equal(await overlay.innerText(), '');
+    assert.deepEqual(await bar.boundingBox(), start);
+    assert.deepEqual(await spinner.boundingBox(), initialSpinner);
     const output = path.resolve(__dirname, '../artifacts/restore-progress-preview.png');
     fs.mkdirSync(path.dirname(output), { recursive: true });
     await overlay.screenshot({ path: output });
-    await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' });
-    assert.equal(await spinner.evaluate(el => el.getAnimations({ subtree: true }).length), 0);
-    assert.equal(await spinner.isVisible(), true);
-    await page.evaluate(() => {
-      window.serialMonitorShowRestoreOverlay('Restoring log view', '1,000,000 lines');
-      window.serialMonitorUpdateRestoreProgress(
-        '1,000,000 lines · 42%\nElapsed\u00a001:05:15\u2003·\u2003Remaining\u00a0~01:27:00', 42);
-    });
-    for (const [width, height] of [[220, 160], [220, 112], [320, 90], [220, 90], [320, 60], [220, 60], [320, 50]]) {
+    for (const [width, height] of [[460, 320], [220, 60], [320, 50], [140, 36]]) {
       await page.setViewportSize({ width, height });
-      const showTrack = height >= 80;
-      assert.equal(await bar.isVisible(), showTrack);
-      if (showTrack) await checkTrackWidth();
-      for (const element of [spinner, overlay.getByRole('status'), detail, bar]) {
-        if (element === bar && !showTrack) continue;
-        const box = await element.boundingBox();
-        assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height,
-          `${element} clipped in ${width}×${height}: ${JSON.stringify(box)}`);
-      }
-      assert.ok(await overlay.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight));
+      const box = await bar.boundingBox();
+      const arc = await spinner.boundingBox();
+      assert.ok(box && box.height > 0 && box.height <= 4 && box.width > 0 && box.width <= Math.min(180, width - 32));
+      assert.ok(Math.abs(box.x + box.width / 2 - width / 2) < 1);
+      assert.ok(Math.abs(arc.x + arc.width / 2 - width / 2) < 1);
+      assert.ok(arc.y >= 0 && arc.y + arc.height < box.y && box.y + box.height <= height);
+      assert.ok(Math.abs(arc.y - (height - box.y - box.height)) < 1);
     }
+    await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' });
+    await update(100);
+    assert.equal(await bar.getAttribute('aria-valuenow'), '100');
     await page.evaluate(() => {
       window.serialMonitorHideRestoreOverlay();
-      window.serialMonitorShowRestoreOverlay('로그 화면 복원 중', 'Preparing');
+      window.serialMonitorShowRestoreOverlay('Redrawing log view');
     });
-    assert.equal(await bar.getAttribute('value'), null);
-    assert.equal(await detail.innerText(), 'Preparing');
-    await page.evaluate(() => window.serialMonitorUpdateRestoreProgress('계산 중', null));
-    assert.equal(await bar.getAttribute('value'), null);
-    await page.evaluate(() => window.serialMonitorUpdateRestoreProgress('완료', 100));
-    assert.equal(await bar.evaluate(el => el.value), 100);
+    assert.equal(await bar.getAttribute('aria-label'), 'Redrawing log view');
+    assert.equal(await bar.getAttribute('aria-valuenow'), null);
+    assert.equal(await overlay.evaluate(el => el.getAnimations({ subtree: true }).length), 0);
+    assert.ok(await spinner.isVisible() && await bar.isVisible());
+    await update(75);
+    await update(null);
+    assert.equal(await bar.getAttribute('aria-valuenow'), null);
     await page.evaluate(() => window.serialMonitorHideRestoreOverlay());
     assert.equal(await overlay.isVisible(), false);
-    assert.equal(await page.evaluate(() => window.serialMonitorUpdateRestoreProgress('late update', 50)), false);
+    assert.equal(await update(50), false);
     assert.deepEqual(errors, []);
     console.log(`Progress overlay tests passed. Preview: ${output}`);
   } finally {

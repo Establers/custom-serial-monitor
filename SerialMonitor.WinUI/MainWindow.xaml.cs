@@ -83,7 +83,6 @@ public sealed partial class MainWindow : UserControl
     private LogRestoreProgress? _logRestoreProgress;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _logRestoreProgressTimer;
     private bool _updatingLogRestoreProgress;
-    private int _logRestoreProgressLineCount;
     private long _nextXtermAppendRequestId;
     private long _lastHiddenXtermRequestId;
     private int _pendingLiveXtermLines;
@@ -394,6 +393,7 @@ public sealed partial class MainWindow : UserControl
         _updates.Dispose();
         ReleaseTimer(ref _logRestoreProgressTimer, OnLogRestoreProgressTick);
         LogRestoreSpin.Stop();
+        LogRestoreSlide.Stop();
         _logRestoreProgress = null;
         _xtermSearchCancellation.Cancel();
         CancelPendingXtermAppendAcknowledgements();
@@ -1671,17 +1671,7 @@ public sealed partial class MainWindow : UserControl
         return isFullRender || lineCount >= LogRestoreOverlayLineThreshold;
     }
 
-    private void LogRestoreOverlay_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        // A split pane with search open may leave only two lines below the heading.
-        var height = e.NewSize.Height;
-        LogRestoreHeading.Orientation = height < 112 ? Orientation.Horizontal : Orientation.Vertical;
-        LogRestoreTrack.Visibility = height < 80 ? Visibility.Collapsed : Visibility.Visible;
-        LogRestoreOverlayDetail.LineHeight = height < 80 ? 16 : 20;
-        LogRestoreOverlayDetail.MinHeight = 2 * LogRestoreOverlayDetail.LineHeight;
-    }
-
-    private async Task ShowLogRestoreOverlayAsync(string title, int lineCount)
+    private async Task ShowLogRestoreOverlayAsync(string title)
     {
         if (!DispatcherQueue.HasThreadAccess)
         {
@@ -1690,7 +1680,7 @@ public sealed partial class MainWindow : UserControl
             {
                 try
                 {
-                    await ShowLogRestoreOverlayAsync(title, lineCount);
+                    await ShowLogRestoreOverlayAsync(title);
                     completion.TrySetResult();
                 }
                 catch (Exception ex)
@@ -1712,9 +1702,9 @@ public sealed partial class MainWindow : UserControl
         }
 
         _logRestoreProgress = new LogRestoreProgress(TimeProvider.System);
-        _logRestoreProgressLineCount = lineCount;
-        LogRestoreProgressBar.Visibility = Visibility.Collapsed;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(LogRestoreProgressBar, title);
         LogRestoreProgressBar.Value = 0;
+        LogRestorePending.Visibility = Visibility.Visible;
         if (_logRestoreProgressTimer is null)
         {
             _logRestoreProgressTimer = DispatcherQueue.CreateTimer();
@@ -1723,25 +1713,21 @@ public sealed partial class MainWindow : UserControl
         }
         _logRestoreProgressTimer.Start();
 
-        LogRestoreOverlayTitle.Text = string.IsNullOrWhiteSpace(title)
-            ? UiText.Get("LogRestoreTitle", "Restoring log view")
-            : title.Trim();
-        LogRestoreOverlayDetail.Text = lineCount > 0
-            ? UiText.Format("LogRestoreLineCountFormat", "{0:N0} lines", lineCount)
-            : UiText.Get("LogRestorePreparing", "Preparing log view");
         LogRestoreOverlay.Visibility = Visibility.Visible;
-        if (_motionSettings.AnimationsEnabled) LogRestoreSpin.Begin();
+        if (_motionSettings.AnimationsEnabled)
+        {
+            LogRestoreSpin.Begin();
+            LogRestoreSlide.Begin();
+        }
 
         if (_isXtermReady)
         {
             try
             {
-                var titleJson = JsonSerializer.Serialize(LogRestoreOverlayTitle.Text);
-                var detailJson = JsonSerializer.Serialize(LogRestoreOverlayDetail.Text);
                 // The next step awaits WebView2 queue state and the parser
                 // yields between writes. Do not add a fixed delay per switch.
                 await ExecuteXtermScriptAsync(
-                    $"window.serialMonitorShowRestoreOverlay && window.serialMonitorShowRestoreOverlay({titleJson}, {detailJson});");
+                    $"window.serialMonitorShowRestoreOverlay && window.serialMonitorShowRestoreOverlay({JsonSerializer.Serialize(title)});");
             }
             catch (Exception ex)
             {
@@ -1756,24 +1742,18 @@ public sealed partial class MainWindow : UserControl
         _updatingLogRestoreProgress = true;
         try
         {
-            var progress = _logRestoreProgress.Snapshot();
-            var percent = progress.Percent.HasValue
-                ? $"{Math.Floor(progress.Percent.Value):0}%"
-                : UiText.Get("LogRestorePreparing", "Preparing log view");
-            var elapsed = FormatRestoreDuration(progress.Elapsed);
-            var remaining = progress.Remaining.HasValue
-                ? $"~{FormatRestoreDuration(progress.Remaining.Value)}"
-                : UiText.Get("LogRestoreEstimating", "Estimating...");
-            var detail = UiText.Format("LogRestoreProgressFormat",
-                "{0:N0} lines · {1}\nElapsed\u00a0{2}\u2003·\u2003Remaining\u00a0{3}",
-                _logRestoreProgressLineCount, percent, elapsed, remaining);
-            LogRestoreOverlayDetail.Text = detail;
-            LogRestoreProgressBar.Visibility = progress.Percent.HasValue ? Visibility.Visible : Visibility.Collapsed;
-            LogRestoreProgressBar.Value = progress.Percent ?? 0;
+            var percent = _logRestoreProgress.Snapshot().Percent;
+            // Keep the bar moving until the first chunk is acknowledged.
+            if (percent is > 0 && LogRestorePending.Visibility == Visibility.Visible)
+            {
+                LogRestoreSlide.Stop();
+                LogRestorePending.Visibility = Visibility.Collapsed;
+            }
+            LogRestoreProgressBar.Value = percent ?? 0;
             if (_isXtermReady)
             {
                 await ExecuteXtermScriptAsync(
-                    $"window.serialMonitorUpdateRestoreProgress && window.serialMonitorUpdateRestoreProgress({JsonSerializer.Serialize(detail)}, {JsonSerializer.Serialize(progress.Percent)});");
+                    $"window.serialMonitorUpdateRestoreProgress && window.serialMonitorUpdateRestoreProgress({JsonSerializer.Serialize(percent)});");
             }
         }
         catch (Exception ex)
@@ -1786,11 +1766,6 @@ public sealed partial class MainWindow : UserControl
             _updatingLogRestoreProgress = false;
         }
     }
-
-    private static string FormatRestoreDuration(TimeSpan duration) =>
-        duration.TotalHours >= 1
-            ? $"{(long)duration.TotalHours}:{duration.Minutes:00}:{duration.Seconds:00}"
-            : $"{(long)duration.TotalMinutes:00}:{duration.Seconds:00}";
 
     private async Task HideLogRestoreOverlayAsync()
     {
@@ -1834,6 +1809,7 @@ public sealed partial class MainWindow : UserControl
         if (!IsClosingOrClosed)
         {
             LogRestoreSpin.Stop();
+            LogRestoreSlide.Stop();
             LogRestoreOverlay.Visibility = Visibility.Collapsed;
         }
     }
@@ -1866,9 +1842,7 @@ public sealed partial class MainWindow : UserControl
             ShouldShowLogRestoreOverlay(isFullRender: false, drained.LineCount);
         if (showRestoreOverlay)
         {
-            await ShowLogRestoreOverlayAsync(
-                UiText.Get("LogRestoreTitle", "Restoring log view"),
-                drained.LineCount);
+            await ShowLogRestoreOverlayAsync(UiText.Get("LogRestoreTitle", "Restoring log view"));
             if (IsClosingOrClosed) return;
         }
 
@@ -3181,8 +3155,7 @@ public sealed partial class MainWindow : UserControl
                 await ShowLogRestoreOverlayAsync(
                     isRestoreRender
                         ? UiText.Get("LogRestoreTitle", "Restoring log view")
-                        : UiText.Get("LogRedrawTitle", "Redrawing log view"),
-                    overlayLineCount);
+                        : UiText.Get("LogRedrawTitle", "Redrawing log view"));
             }
 
             if (IsClosingOrClosed || _viewModel.IsTerminalDirectInputEnabled || _displayedDirectInputSessionId != 0) return;

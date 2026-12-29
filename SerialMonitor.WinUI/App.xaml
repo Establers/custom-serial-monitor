@@ -44,8 +44,6 @@
                     <SolidColorBrush x:Key="BackgroundImageOverlayBrush" Color="#FF121314" />
                     <SolidColorBrush x:Key="LogRestoreAccentBrush" Color="#78ABFF" />
                     <SolidColorBrush x:Key="LogRestoreTrackBrush" Color="#363A40" />
-                    <SolidColorBrush x:Key="LogRestorePrimaryTextBrush" Color="#FFF2F2F2" />
-                    <SolidColorBrush x:Key="LogRestoreSecondaryTextBrush" Color="#FFC8CDD2" />
                     <StaticResource x:Key="InspectorBackdropBrush" ResourceKey="LayerOnMicaBaseAltFillColorDefaultBrush" />
                     <SolidColorBrush x:Key="ColorPreviewBorderBrush" Color="#FF767676" />
                     <SolidColorBrush x:Key="WarningTextBrush" Color="#FFFFC857" />
@@ -92,8 +90,6 @@
                     <SolidColorBrush x:Key="BackgroundImageOverlayBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="LogRestoreAccentBrush" Color="#2563CF" />
                     <SolidColorBrush x:Key="LogRestoreTrackBrush" Color="#E3E7ED" />
-                    <SolidColorBrush x:Key="LogRestorePrimaryTextBrush" Color="#FF1B1B1B" />
-                    <SolidColorBrush x:Key="LogRestoreSecondaryTextBrush" Color="#FF5D5D5D" />
                     <SolidColorBrush x:Key="InspectorBackdropBrush" Color="#08FFFFFF" />
                     <SolidColorBrush x:Key="ColorPreviewBorderBrush" Color="#FF707070" />
                     <SolidColorBrush x:Key="WarningTextBrush" Color="#FF8A4F00" />
@@ -139,8 +135,6 @@
                     <SolidColorBrush x:Key="BackgroundImageOverlayBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="LogRestoreAccentBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="LogRestoreTrackBrush" Color="{ThemeResource SystemColorWindowColor}" />
-                    <SolidColorBrush x:Key="LogRestorePrimaryTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-                    <SolidColorBrush x:Key="LogRestoreSecondaryTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="InspectorBackdropBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="ColorPreviewBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="WarningTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />

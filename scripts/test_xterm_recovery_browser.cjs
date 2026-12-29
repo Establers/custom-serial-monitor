@@ -176,7 +176,7 @@ async function checkPanelResize(page) {
     });
     await page.evaluate(() => {
       window.serialMonitorSetScrollback(1_000_000);
-      window.serialMonitorShowRestoreOverlay('Restoring log view...', '1,000,000 lines');
+      window.serialMonitorShowRestoreOverlay('Restoring log view');
       window.serialMonitorBeginReplaceLog();
     });
     const started = performance.now();
