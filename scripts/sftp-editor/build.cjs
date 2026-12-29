@@ -1,47 +1,52 @@
-// Rebuild the offline, third-party-only CodeMirror asset with npm ci && npm run build.
-// Application commands and the WebView bridge stay in the reviewed sftp-editor.js.
+// Only the editor, editing commands and offline tokenizers. Do not import
+// editor.main, language servers, external schemas or extension loaders.
 const { buildSync } = require('esbuild');
 const fs = require('node:fs');
 const path = require('node:path');
 const assets = path.resolve(__dirname, '../../SerialMonitor.WinUI/Assets/xterm');
-// Bundle a fixed set of parsers. Opening a remote file never fetches a module.
-const streams = {
-  clike: ['c', 'cpp', 'java', 'csharp', 'kotlin', 'scala', 'dart', 'objectiveC', 'objectiveCpp', 'shader'],
-  javascript: ['javascript', 'typescript', 'json'],
-  css: ['sCSS', 'less'], dockerfile: ['dockerFile'], mllike: ['fSharp'],
-  powershell: ['powerShell'], sql: ['standardSQL'], gas: ['gas', 'gasArm']
+const definitions = path.join(__dirname, 'node_modules/monaco-editor/esm/vs/languages/definitions');
+const languages = fs.readdirSync(definitions)
+  .filter(name => fs.existsSync(path.join(definitions, name, 'register.js'))).sort();
+const commands = [
+  'bracketMatching/browser/bracketMatching', 'clipboard/browser/clipboard', 'comment/browser/comment',
+  'contextmenu/browser/contextmenu', 'find/browser/findController', 'folding/browser/folding',
+  'indentation/browser/indentation', 'lineSelection/browser/lineSelection', 'linesOperations/browser/linesOperations',
+  'multicursor/browser/multicursor', 'readOnlyMessage/browser/contribution', 'tokenization/browser/tokenization',
+  'wordHighlighter/browser/wordHighlighter', 'wordOperations/browser/wordOperations',
+  'wordPartOperations/browser/wordPartOperations'
+];
+const common = {
+  absWorkingDir: __dirname, bundle: true, minify: true, target: 'es2022', format: 'iife',
+  // Keep literal whitespace in the bundled grammars escaped in the output.
+  supported: { 'template-literal': false },
+  legalComments: 'inline', loader: { '.ttf': 'dataurl' }, metafile: true
 };
-for (const mode of ['properties', 'shell', 'python', 'go', 'rust', 'swift', 'ruby', 'perl', 'lua', 'r',
-  'julia', 'octave', 'groovy', 'haskell', 'vb', 'xml', 'sass', 'yaml', 'toml', 'cmake', 'nginx', 'protobuf',
-  'diff', 'verilog', 'vhdl', 'tcl']) streams[mode] = [mode];
-const result = buildSync({
+const main = buildSync({
+  ...common, globalName: 'Monaco',
   stdin: { resolveDir: __dirname, contents: [
-    'export { EditorState, Compartment, Text } from "@codemirror/state"',
-    'export { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from "@codemirror/view"',
-    'export { syntaxHighlighting, HighlightStyle, StreamLanguage, bracketMatching } from "@codemirror/language"',
-    'export { history, historyKeymap, defaultKeymap, isolateHistory } from "@codemirror/commands"',
-    'export { search, SearchQuery, setSearchQuery, openSearchPanel, closeSearchPanel, findNext, findPrevious } from "@codemirror/search"',
-    'export { tags } from "@lezer/highlight"',
-    'export { jsonLanguage } from "@codemirror/lang-json"',
-    'export { javascriptLanguage, jsxLanguage, typescriptLanguage, tsxLanguage } from "@codemirror/lang-javascript"',
-    'export { cssLanguage } from "@codemirror/lang-css"',
-    'export { htmlLanguage } from "@codemirror/lang-html"',
-    'export { markdownLanguage } from "@codemirror/lang-markdown"',
-    'export { php } from "@codemirror/lang-php"',
-    ...Object.entries(streams).map(([mode, names]) =>
-      `import { ${names.join(',')} } from "@codemirror/legacy-modes/mode/${mode}"`),
-    `export const streams = { ${Object.values(streams).flat().join(',')} }`
-  ].join(';\n') },
-  bundle: true, format: 'iife', globalName: 'CodeMirror', minify: true, write: false,
-  metafile: true, target: 'es2022', legalComments: 'inline'
+    'if (location.search === "?ko") require("monaco-editor/nls/lang/ko")',
+    'const api = require("monaco-editor/editor/editor.api")',
+    'require("monaco-editor/editor/browser/coreCommands")',
+    'require("./node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon.css")',
+    'require("./node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon-modifiers.css")',
+    ...commands.map(name => 'require("monaco-editor/editor/contrib/' + name + '")'),
+    ...languages.map(name => 'require("monaco-editor/languages/definitions/' + name + '/register")'),
+    'const {createTokenizationSupport} = require("monaco-editor/languages/features/json/tokenization")',
+    'api.languages.register({id:"json",extensions:[".json",".jsonc",".jsonl",".ndjson"],aliases:["JSON"]})',
+    'api.languages.setTokensProvider("json", createTokenizationSupport(true))',
+    'module.exports = api'
+  ].join(';\n') }, outfile: path.join(assets, 'monaco.js')
 });
-const packages = new Set(Object.keys(result.metafile.inputs)
-  .map(name => name.match(/^node_modules\/((?:@[^/]+\/)?[^/]+)/)?.[1]).filter(Boolean));
-const notices = Array.from(packages).sort().map(name => {
-  const root = path.join(__dirname, 'node_modules', name);
-  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  const license = fs.readFileSync(path.join(root, 'LICENSE'), 'utf8').trim().replace(/[ \t]+$/gm, '');
-  return name + ' ' + pkg.version + '\n\n' + license;
-});
-fs.writeFileSync(path.join(assets, 'codemirror-licenses.txt'), notices.join('\n\n---\n\n') + '\n');
-fs.writeFileSync(path.join(assets, 'codemirror.js'), result.outputFiles[0].contents);
+const worker = buildSync({ ...common, outdir: assets, entryPoints: {'monaco-worker':'node_modules/monaco-editor/esm/vs/editor/editor.worker.js'} });
+const packages = new Set([main, worker].flatMap(bundle => Object.keys(bundle.metafile.inputs)
+  .map(file => file.match(/^node_modules\/((?:@[^/]+\/)?[^/]+)/)?.[1]).filter(Boolean)));
+const notices = [];
+for (const name of [...packages].sort()) {
+  const folder = path.join(__dirname, 'node_modules', name);
+  const pkg = JSON.parse(fs.readFileSync(path.join(folder, 'package.json'), 'utf8'));
+  const files = fs.readdirSync(folder).filter(f => /^(license|thirdpartynotices)(\.txt|\.md)?$/i.test(f));
+  if (!files.length) throw Error('Missing license for ' + name);
+  notices.push(name + ' ' + pkg.version, ...files.map(f =>
+    fs.readFileSync(path.join(folder, f), 'utf8').replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').trim()));
+}
+fs.writeFileSync(path.join(assets, 'monaco-licenses.txt'), notices.join('\n\n') + '\n');

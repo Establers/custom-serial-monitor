@@ -73,9 +73,9 @@ public static partial class StartupHook
             "Editor search needs no toolbar button");
         var web = Get(Control("Editor"), "CoreWebView2");
         async Task<string> Script(string js) => await (IAsyncOperation<string>)Call(web, "ExecuteScriptAsync", js)!;
-        const string doc = "CodeMirror.EditorView.findFromDOM(document.querySelector('.cm-content'))";
-        async Task Replace(string text) => await Script("((v) => v.dispatch({changes:{from:0,to:v.state.doc.length,insert:" +
-            JsonSerializer.Serialize(text) + "}}))(" + doc + ")");
+        const string doc = "Monaco.editor.getEditors()[0]";
+        async Task Replace(string text) => await Script("((v) => v.executeEdits('test',[{range:v.getModel().getFullModelRange(),text:" +
+            JsonSerializer.Serialize(text) + "}]))(" + doc + ")");
         async Task CaptureEditor(string name)
         {
             await Task.Delay(350);
@@ -86,26 +86,28 @@ public static partial class StartupHook
             await (IAsyncAction)capture.Invoke(web, [format, stream])!;
             await WritePngAsync(stream, name + ".png");
         }
-        Check(JsonSerializer.Deserialize<string>(await Script(doc + ".state.doc.toString()")) == source &&
+        Check(JsonSerializer.Deserialize<string>(await Script(doc + ".getValue()")) == source &&
             !Dirty() && !(bool)Get(Control("SaveButton"), "IsEnabled"), "Loaded the exact remote text without edits");
         var maxBytes = (int)Field(editor, "_file").GetType().GetField("MaxBytes")!.GetRawConstantValue()!;
         var full = source.PadRight(maxBytes - (System.Text.Encoding.UTF8.GetByteCount(source) - source.Length));
         await File.WriteAllTextAsync(path, full);
         await InvokeAsync(editor, "ChangeAsync", true);
-        await Until(() => Get(Control("SaveButton"), "Visibility").ToString() == "Collapsed" && !Busy(),
+        await Until(() => Get(Control("SaveButton"), "Visibility").ToString() == "Collapsed" &&
+            !Busy() && (bool)Field(editor, "_ready"),
             "Reload makes a file at the size limit read-only");
         await CaptureEditor("sftp-read-only");
-        Check((bool)Get(Control("ReloadButton"), "IsEnabled") && await Script(doc + ".state.readOnly") == "true",
+        Check((bool)Get(Control("ReloadButton"), "IsEnabled") && await Script(doc + ".getRawOptions().readOnly") == "true",
             "Read-only mode leaves reload available");
         await Replace("attempted edit");
         await Script("document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true}))");
         await InvokeAsync(editor, "ChangeAsync", false);
         Check(!Dirty() && !Busy() && (string)Get(Control("Notice"), "Text") == "" &&
-            await Script(doc + ".state.doc.length") == full.Length.ToString() && File.ReadAllText(path) == full,
+            await Script(doc + ".getModel().getValueLength()") == full.Length.ToString() && File.ReadAllText(path) == full,
             "Read-only input and save leave both copies unchanged without a warning");
         await File.WriteAllTextAsync(path, source);
         await InvokeAsync(editor, "ChangeAsync", true);
-        await Until(() => Get(Control("SaveButton"), "Visibility").ToString() == "Visible" && !Busy(),
+        await Until(() => Get(Control("SaveButton"), "Visibility").ToString() == "Visible" &&
+            !Busy() && (bool)Field(editor, "_ready"),
             "Reload restores editing after a file shrinks");
         Call(host, "Select", tab);
         await InvokeAsync(browser, "Navigate", "/config", false);
@@ -119,7 +121,7 @@ public static partial class StartupHook
             "No backup option in the editor toolbar");
         await Script("document.dispatchEvent(new KeyboardEvent('keydown',{key:'g', ctrlKey:true}))");
         await GoToEditorLineAsync(serial, editor, 4, true);
-        Check(await Script("remoteEditor.lines()[0]") == "4" && Dirty(), "Ctrl+G moved CodeMirror without losing edits");
+        Check(await Script("remoteEditor.lines()[0]") == "4" && Dirty(), "Ctrl+G moved Monaco without losing edits");
         await CaptureEditor("sftp-editor");
         await InvokeAsync(browser, "Navigate", "/", false);
         var tabItem = ((System.Collections.IDictionary)Field(host, "_items"))[editor]!;
@@ -134,24 +136,24 @@ public static partial class StartupHook
             (string)Get(Field(browser,"_path"),"Text") == "/config" && (int)Get(files,"SelectedIndex") == 0,
             "Original tab opens the exact parent and selects the source");
         Call(host, "Select", editor);
-        Check(Dirty() && JsonSerializer.Deserialize<string>(await Script(doc + ".state.doc.toString()")) == edited,
+        Check(Dirty() && JsonSerializer.Deserialize<string>(await Script(doc + ".getValue()")) == edited,
             "Opening source folder preserves local edits");
         Set(editor, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Light"));
         await CaptureEditor("sftp-editor-light");
         Set(editor, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
         await Script("document.dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true}))");
         await Task.Delay(250);
-        Check(await Script("!!document.querySelector('.find input')") == "true", "Ctrl+F opens file search");
-        await Script("document.querySelector('.find input').value='sensor'; document.querySelector('.find input').dispatchEvent(new Event('input'))");
+        const string find = "document.querySelector('.find-widget .find-part textarea, .find-widget .find-part input')";
+        Check(await Script("!!" + find) == "true", "Ctrl+F opens file search");
+        await Script(find + ".value='sensor'; " + find + ".dispatchEvent(new Event('input'))");
         await CaptureEditor("sftp-editor-find");
-        await Script("CodeMirror.closeSearchPanel(" + doc + ")");
+        await Script(doc + ".trigger('keyboard','closeFindWidget')");
         await Script("document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true}))");
         await Until(() => !Busy() && !Dirty(), "Ctrl+S saves through SFTP");
         Check(File.ReadAllText(path) == edited && folder.GetFiles().Length == 1, "Save does not leave extra files");
-        await Script("document.querySelector('.cm-content').dispatchEvent(new KeyboardEvent('keydown'," +
-            "{key:'z',code:'KeyZ',keyCode:90,ctrlKey:true,bubbles:true,cancelable:true}))");
+        await Script(doc + ".trigger('keyboard','undo')");
         await Until(Dirty, "Ctrl+Z works after saving");
-        Check(JsonSerializer.Deserialize<string>(await Script(doc + ".state.doc.toString()")) == source &&
+        Check(JsonSerializer.Deserialize<string>(await Script(doc + ".getValue()")) == source &&
             File.ReadAllText(path) == edited, "Undo changes only the open document");
         await Script("document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true}))");
         await Until(() => !Busy() && !Dirty(), "Save after undo");
@@ -166,10 +168,10 @@ public static partial class StartupHook
         var conflictNotice = (string)Get(Control("Notice"), "Text");
         await CaptureElementAsync(Control("Notice"), "sftp-editor-conflict.png");
         var limit = $"{maxBytes / (1024 * 1024)} MiB";
-        await Script("((v) => v.dispatch({changes:{from:0,to:v.state.doc.length,insert:'한'.repeat(" +
-            (maxBytes / 3 + 1) + ")}}))(" + doc + ")");
+        await Script("((v) => v.executeEdits('test',[{range:v.getModel().getFullModelRange(),text:'한'.repeat(" +
+            (maxBytes / 3 + 1) + ")}]))(" + doc + ")");
         await Until(() => ((string)Get(Control("Notice"), "Text")).Contains(limit), "Reject oversized UTF-8 input");
-        Check(await Script(doc + ".state.doc.toString()") == "\"local edits\"" && Dirty() &&
+        Check(await Script(doc + ".getValue()") == "\"local edits\"" && Dirty() &&
             ((string)Get(Control("Notice"), "Text")).Contains(conflictNotice), "Size warning preserves edits and conflict");
         await Replace("smaller edit");
         await Until(() => (string)Get(Control("Notice"), "Text") == conflictNotice, "A valid edit clears only the size warning");
@@ -183,9 +185,9 @@ public static partial class StartupHook
         await Until(() => (bool)Get(editor, "HasDialog"), "Reload also confirms replacing edits");
         await Task.Delay(400);
         Confirm(Dialog(serial));
-        await Until(() => !Busy() && !Dirty(), "Reload replaces the local snapshot");
+        await Until(() => !Busy() && !Dirty() && (bool)Field(editor, "_ready"), "Reload replaces the local snapshot");
         await Task.Delay(200);
-        Check(await Script(doc + ".state.doc.toString()") == "\"other writer\"", "Reload reads the latest version");
+        Check(await Script(doc + ".getValue()") == "\"other writer\"", "Reload reads the latest version");
         var savedStatus = (string)Get(Control("StateLabel"), "Text");
         File.WriteAllText(Path.Combine(root, "hold-on-save"), "");
         await Replace("confirmed after cancel");
@@ -209,7 +211,7 @@ public static partial class StartupHook
         await CaptureElementAsync(Control("Toolbar"), "sftp-editor-unconfirmed-toolbar.png");
         Check(Dirty() && (string)Get(Control("Notice"), "Text") != conflictNotice &&
             (string)Get(Control("StateLabel"), "Text") != savedStatus &&
-            await Script(doc + ".state.doc.toString()") == "\"new content\"",
+            await Script(doc + ".getValue()") == "\"new content\"",
             "Unconfirmed save keeps edits and differs from a pre-save conflict");
         var discard = InvokeAsync(host, "CloseTabAsync", editor);
         await Until(() => (bool)Get(editor, "HasDialog"), "Unconfirmed save still prompts before close");
@@ -241,7 +243,7 @@ public static partial class StartupHook
         Check(await Script("document.querySelector('#format').textContent.startsWith('C ')") == "true",
             "A C extension selects the source language");
         await Task.Delay(250);
-        var colors = await Script("new Set([...document.querySelectorAll('.cm-line span')].map(el => getComputedStyle(el).color)).size");
+        var colors = await Script("new Set([...document.querySelectorAll('.view-line span[class*=mtk]')].map(el => getComputedStyle(el).color)).size");
         Check(int.Parse(colors) >= 3, "Default C view distinguishes directives, comments and types");
         Check(!(bool)Get(highlighted, "Dirty") && File.ReadAllBytes(path).SequenceEqual(original),
             "Highlighting alone preserves BOM, Korean comments and CRLF");
@@ -256,184 +258,83 @@ public static partial class StartupHook
         Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), openPlain)!, "Invoke");
         await Until(() => Field(host, "_active") != tab, "Plain text action opens a new editor");
         var editor = Field(host, "_active");
-        await Until(() => (bool)Field(editor, "_ready"), "Native editor ready");
-        Check(!Tree(editor).Any(node => node.GetType().Name == "WebView2"), "Plain text stays on the native editor");
-        var plain = Field(editor, "_plain");
-        var text = Named(plain, "PlainText");
-        string Content() => (string)Get(text, "Text");
+        await Until(() => (bool)Field(editor, "_ready"), "Monaco plain text ready");
+        core = Get(Named(editor, "Editor"), "CoreWebView2");
+        const string view = "Monaco.editor.getEditors()[0]";
+        async Task<string?> Content() => JsonSerializer.Deserialize<string>(await Script(view + ".getValue()"));
         bool Dirty() => (bool)Get(editor, "Dirty");
-        string Notice() => (string)Get(Named(editor, "Notice"), "Text");
-        async Task UndoAsync() => await PressControlKeyAsync(0x5a, 0x2c);
-        async Task RedoAsync() => await PressControlKeyAsync(0x59, 0x15);
-        var oversized = new string('한', 350000);
-        void RejectPaste()
-        {
-            var before = Content();
-            var dirty = Dirty();
-            Call(text, "Select", 0, 0);
-            Set(text, "SelectedText", oversized);
-            Check(Content() == before && Dirty() == dirty, "Rejected paste leaves the document and dirty state unchanged");
-            Check(Notice().Contains("MiB") && Get(Named(editor, "Notice"), "Visibility").ToString() == "Visible",
-                "Every oversized paste shows the size limit");
-        }
-        Check(Content() == code.Replace("\r\n", "\r") && !Dirty(), "CRLF source and tabs survived the native load");
-        Check(!(bool)Get(text, "CanUndo"), "Opening a document is not an edit");
-        FocusGroupControl(text);
-        await PressControlKeyAsync(0x47, 0x22);
+        var lf = code.ReplaceLineEndings("\n");
+        Check(await Script(view + ".getModel().getLanguageId()") == "\"plaintext\"" &&
+            await Content() == lf && !Dirty(), "Plain text mode uses the same editor and keeps tabs and CRLF");
+        await Script("document.querySelector('#cursor').click()");
         await GoToEditorLineAsync(serial, editor, 4, false);
-        Check((int)Get(text,"SelectionStart") == Content().IndexOf("int rate", StringComparison.Ordinal) &&
-            !Dirty() && ((string)Get(Named(plain,"Position"),"Text")).Contains("4"), "Native Ctrl+G moves to the line without editing");
-        await CaptureElementAsync(plain, "sftp-cursor.png");
-        var anchor = Content().IndexOf("int rate", StringComparison.Ordinal);
-        await PressControlKeyAsync(0x23, 0x4f, shift: true); // Ctrl+Shift+End
-        await CaptureElementAsync(plain, "sftp-selection-end.png");
-        Check((int)Get(text, "SelectionStart") == anchor && (int)Get(text, "SelectionLength") == Content().Length - anchor,
-            "Forward selection starts on line four and ends on the blank last line");
-        Check(((string)Get(Named(plain, "Position"), "Text")).Contains("5"), "Position follows the caret to line five");
-        await PressControlKeyAsync(0x24, 0x47, shift: true); // Ctrl+Shift+Home
-        Check((int)Get(text, "SelectionStart") == 0 && (int)Get(text, "SelectionLength") == anchor,
-            "Reversing a selection preserves its anchor");
-        await PressControlKeyAsync(0x23, 0x4f, shift: true);
-        Press(Named(plain, "JumpToLine"));
-        await GoToEditorLineAsync(serial, editor, 1, false, current: 5);
-        Check((int)Get(text, "SelectionStart") == 0, "Position button jumps back to the first line");
-        Call(text, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"));
-        await PressQuickFindAsync();
-        var query = Named(plain, "Query");
-        await Until(() => Get(query, "FocusState").ToString() != "Unfocused", "Ctrl+F focuses native search");
-        Set(query, "Text", "missing");
-        Press(Named(plain, "Next"));
-        await Until(() => Get(Named(plain, "NoMatches"), "Visibility").ToString() == "Visible", "No match reported");
-        Call(query, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"));
-        Set(query, "Text", "rate");
-        PostSetupKey(13, 0x1c);
-        await Until(() => (string)Get(text, "SelectedText") == "RATE", "Search ignores case");
-        Press(Named(plain, "Previous"));
-        await Until(() => (int)Get(text, "SelectionStart") == Content().LastIndexOf("RATE", StringComparison.Ordinal),
-            "Previous wraps to the last match");
-        await CaptureElementAsync(plain, "source-search.png");
-        PostSetupKey(27, 1);
-        await Until(() => Get(Named(plain, "FindRow"), "Visibility").ToString() == "Collapsed", "Esc closes native search");
-        Call(text, "SelectAll");
-        Set(text, "SelectedText", "");
-        await Until(Dirty, "Empty document marked modified");
-        await Task.Delay(80);
+        Check(await Script("remoteEditor.lines()[0]") == "4" && !Dirty(), "Clicking the cursor indicator goes to a line");
+
+        // Open two files on one connection. A pristine hidden editor can move,
+        // but simultaneous split panes and any tab with undo history cannot.
+        await File.WriteAllTextAsync(Path.Combine(folder.FullName, "sample.py"), "print('ready')\n");
+        Call(host, "Select", tab);
+        await InvokeAsync(browser, "Navigate", "/config", false);
+        var python = ((Array)Get(files,"ItemsSource")).Cast<object>().Select(row => Get(row,"Entry"))
+            .Single(file => (string)Get(file,"Name") == "sample.py");
+        var shared = Field(editor, "_web");
+        await Script("window.firstModel = Monaco.editor.getEditors()[0].getModel(); true");
+        await InvokeAsync(browser, "OpenItemAsync", python);
+        var other = Field(host, "_active");
+        await Until(() => (bool)Field(other, "_ready"), "Second file loaded");
+        Check(Field(editor, "_web") is null && Field(other, "_web") == shared &&
+            await Content() == "print('ready')\n" && await Script(view + ".getModel().getLanguageId()") == "\"python\"",
+            "Unedited documents reuse a single Monaco editor");
+        Call(host, "Select", editor);
+        await Until(() => (bool)Field(editor, "_ready"), "Original file restored");
+        Check(Field(editor, "_web") == shared && await Content() == lf && await Script("remoteEditor.lines()[0]") == "4" &&
+            await Script(view + ".getModel() === window.firstModel") == "true",
+            "Returning restores the same Monaco model and cursor");
+        var side = host.GetType().Assembly.GetType("SerialMonitor.WinUI.Infrastructure.TabDrop")!;
+        Call(host, "MoveTab", other, editor, Enum.Parse(side, "Right"), -1);
+        await Until(() => (bool)Field(other, "_ready"), "Split file ready");
+        Check(Field(other, "_web") != shared && Field(editor, "_web") == shared && await Content() == lf &&
+            await Script("Monaco.editor.getModels().length") == "1",
+            "Split editors have independent views");
+        await InvokeAsync(host, "CloseTabAsync", other);
+        Call(host, "Select", editor);
+
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        await Script(view + ".setSelection(" + view + ".getModel().getFullModelRange());" +
+            view + ".trigger('keyboard','paste',{text:'int sensor = 123;\\n'.repeat(24000),pasteOnNewLine:false})");
+        var insertMs = timer.ElapsedMilliseconds;
+        await Until(Dirty, "Large paste received");
+        var expected = string.Concat(Enumerable.Repeat("int sensor = 123;\n", 24000));
+        var tickMs = timer.ElapsedMilliseconds;
+        await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(Output)!, "bulk-edit.json"),
+            JsonSerializer.Serialize(new { lines = 24000, chars = expected.Length, insertMs, tickMs }));
+        Check(await Content() == expected && await Script("document.querySelectorAll('.view-line').length < 500") == "true",
+            "Bulk paste replaces all rows and layout remains bounded");
         await InvokeAsync(editor, "ChangeAsync", false);
-        Check(!Dirty() && File.ReadAllBytes(path).SequenceEqual(new byte[] { 0xef, 0xbb, 0xbf }), "Empty save retains BOM");
-        await UndoAsync();
-        await Until(Dirty, "Native undo after save");
-        RejectPaste();
-        await InvokeAsync(editor, "ChangeAsync", false);
-        Check(!Dirty() && Notice() == "" && File.ReadAllBytes(path).SequenceEqual(original),
-            "Undo and save restores exact bytes and clears the size warning");
-        Call(text, "Select", 0, 1);
-        Set(text, "SelectedText", "X");
-        var edited = Content();
-        Check(Dirty() && edited.StartsWith("Xdefine"), "One character replaced");
-        RejectPaste();
-        await InvokeAsync(editor, "ChangeAsync", false);
-        Check(!Dirty() && Notice() == "", "Save clears a warning without losing the valid change");
-        RejectPaste();
-        await UndoAsync();
-        Check(Dirty() && Content() == code.Replace("\r\n", "\r"), "Ctrl+Z restores the source after rejected paste and save");
-        await RedoAsync();
-        Check(!Dirty() && Content() == edited, "Ctrl+Y restores the saved content");
-        var menu = Get(text, "ContextFlyout");
-        Call(plain, "PopulateMenu", menu);
-        var items = ((System.Collections.IEnumerable)Get(menu, "Items")).Cast<object>().ToArray();
-        Check((bool)Get(items[0], "IsEnabled") && !(bool)Get(items[1], "IsEnabled") &&
-            !string.IsNullOrEmpty((string)Get(items[0], "Text")), "Context menu uses the document's undo/redo state");
-        RejectPaste();
-        await File.WriteAllTextAsync(path, "externally modified");
-        Call(text, "SelectAll");
-        Set(text, "SelectedText", "local changes");
-        Check(Dirty() && Notice() == "", "An accepted edit clears the new size warning");
-        await InvokeAsync(editor, "ChangeAsync", false);
-        Check(Dirty() && File.ReadAllText(path) == "externally modified" && Content() == "local changes",
-            "Native edits survive a save conflict");
-        var conflict = Notice();
-        await UndoAsync();
-        await Until(() => !Dirty(), "Undo conflict edits");
-        RejectPaste();
-        Check(conflict.Length > 0 && Notice().EndsWith(conflict, StringComparison.Ordinal),
-            "Size warning preserves a pending conflict");
-        Set(text, "SelectedText", "x");
-        Check(Dirty() && Notice() == conflict, "Clearing the size warning retains the conflict alone");
-        await UndoAsync();
-        await Until(() => !Dirty(), "Undo the accepted edit");
-        await InvokeAsync(editor, "ChangeAsync", true);
-        Check(Content() == "externally modified" && !Dirty() && !(bool)Get(text, "CanUndo"),
-            "Reload resets native history");
-        await File.WriteAllTextAsync(path, "\uFEFFint x;\r\n");
-        await InvokeAsync(editor, "ChangeAsync", true);
-        await CheckWindowedSourceAsync(editor, plain, text, path);
+        Check(!Dirty() && File.ReadAllBytes(path).SequenceEqual(
+            System.Text.Encoding.UTF8.GetBytes("\uFEFF" + expected.ReplaceLineEndings("\r\n"))),
+            "Save preserves the BOM, CRLF, and final empty line");
+        Call(host, "Select", tab);
+        await InvokeAsync(browser, "OpenItemAsync", python);
+        var reopened = Field(host, "_active");
+        await Until(() => (bool)Field(reopened, "_ready"), "Reopened second file ready");
+        Check(Field(editor, "_web") == shared && Field(reopened, "_web") != shared,
+            "Saving a document keeps the original model for undo");
+        await InvokeAsync(host, "CloseTabAsync", reopened);
+        Call(host, "Select", editor);
+        await Script(view + ".trigger('keyboard','undo')");
+        await Until(Dirty, "Undo crosses the save boundary");
+        Check(await Content() == lf, "Undo restored the original text");
+        await Script(view + ".trigger('keyboard','redo')");
+        await Until(() => !Dirty(), "Redo restored the saved state");
+        Check(await Content() == expected, "Redo restored all rows");
         await File.WriteAllTextAsync(path, new string('x', 1048576));
         await InvokeAsync(editor, "ChangeAsync", true);
-        Check((bool)Get(Field(editor, "_file"), "IsReadOnly") && Field(editor, "_plain") is null &&
-            Get(Named(editor, "SaveButton"), "Visibility").ToString() == "Collapsed",
-            "Source growing to the read-only threshold switches to the viewer");
-        Check(Content().Length == 0 && !(bool)Get(text, "CanUndo"), "Detached editor retains no buffer or undo history");
+        await Until(() => (bool)Field(editor, "_ready") && (bool)Get(Field(editor, "_file"), "IsReadOnly"),
+            "Reload at the size limit");
+        Check(Get(Named(editor, "SaveButton"), "Visibility").ToString() == "Collapsed" &&
+            await Script(view + ".getRawOptions().readOnly") == "true", "Plain text stays in Monaco when it becomes read-only");
         await InvokeAsync(host, "CloseTabAsync", editor);
         Call(host, "Select", tab);
-    }
-
-    private static async Task CheckWindowedSourceAsync(object editor, object plain, object box, string path)
-    {
-        var sample = string.Concat(Enumerable.Repeat("int sensor = 123;\r", 24000));
-        string Document() => (string)Call(Field(plain, "_document"), "Snapshot")!;
-        bool Dirty() => (bool)Get(editor, "Dirty");
-        void Focus() => Call(box, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"));
-        Focus();
-        await PressControlKeyAsync(0x41, 0x1e); // Ctrl+A
-        // Feed a real text data package through the Paste handler without
-        // replacing anything on the system clipboard.
-        var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
-        package.SetText(sample.Replace("\r", "\r\n"));
-        var timer = System.Diagnostics.Stopwatch.StartNew();
-        await InvokeAsync(plain, "PasteAsync", package.GetView());
-        var insertMs = timer.ElapsedMilliseconds;
-        await Task.Delay(16);
-        var tickMs = timer.ElapsedMilliseconds;
-        await Until(() => !(bool)Field(plain, "_pending"), "Bulk edit drawn");
-        await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(Output)!, "bulk-edit.json"),
-            JsonSerializer.Serialize(new { lines = 24000, chars = sample.Length, insertMs, tickMs }));
-        var expected = sample.Replace('\r', '\n');
-        Check(Dirty() && Document() == expected && ((string)Get(box, "Text")).Length < 16384,
-            "24,000 lines accepted without laying out the pasted document");
-        await InvokeAsync(editor, "ChangeAsync", false);
-        Check(!Dirty() && File.ReadAllBytes(path).SequenceEqual(System.Text.Encoding.UTF8.GetBytes(
-            "\uFEFF" + sample.Replace("\r", "\r\n"))), "Bulk save preserves BOM and CRLF");
-        Focus();
-        await PressControlKeyAsync(0x24, 0x47); // Ctrl+Home
-        Check((int)Field(plain, "_start") == 0, "Home reaches beginning of full document");
-        Call(plain, "ScrollToRow", 11980, false);
-        await Task.Delay(140);
-        Check(Math.Abs((int)Field(plain, "_top") - 11980) <= 2, "Scrollbar reaches the middle");
-        var scroll = Field(plain, "_scroll");
-        var bottom = (double)Get(scroll, "ScrollableHeight");
-        Call(scroll, "ChangeView", null, bottom - 16d, null, true);
-        await Task.Delay(120);
-        Check((int)Field(plain, "_top") > 12010 && Document() == expected && !Dirty(),
-            "Scrolling through a window boundary keeps the document intact");
-        Call(box, "Select", 50 * 18 + 5, 0);
-        await Task.Delay(60);
-        var at = (int)Field(plain, "_start");
-        Check(at > 200000 && at < 230000, "Selection uses document coordinates");
-        Set(box, "SelectedText", "\t한글 🐈");
-        Check(Document() == expected.Insert(at, "\t한글 🐈"), "Mid-file edit keeps off-screen bytes");
-        await PressControlKeyAsync(0x23, 0x4f); // Ctrl+End
-        Check((int)Field(plain, "_start") == Document().Length, "End reaches the final blank line");
-        await PressControlKeyAsync(0x5a, 0x2c);
-        Check(!Dirty() && Document() == expected, "Undo across windows reaches the saved version");
-        await PressControlKeyAsync(0x5a, 0x2c);
-        Check(Dirty() && Document() == "int x;\n", "Undo restores pre-paste source after save");
-        await PressControlKeyAsync(0x59, 0x15);
-        Check(!Dirty() && Document() == expected, "Redo restores all 24,000 rows");
-        await PressControlKeyAsync(0x41, 0x1e);
-        Set(box, "SelectedText", "short");
-        await Until(() => !(bool)Field(plain, "_pending"), "Entire selection replaced");
-        Check(Document() == "short", "Ctrl+A replacement includes off-screen rows");
-        await PressControlKeyAsync(0x5a, 0x2c);
-        Check(!Dirty() && Document() == expected, "Undo full selection replacement");
     }
 }

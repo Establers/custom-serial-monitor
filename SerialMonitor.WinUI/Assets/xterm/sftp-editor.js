@@ -1,302 +1,216 @@
 'use strict';
 
 const remoteEditor = (() => {
-  const cm = CodeMirror, t = cm.tags, host = window.chrome.webview;
-  const post = (type, fields = {}) => host.postMessage({ type, ...fields });
-  const lock = new cm.Compartment();
-  const syntax = new cm.Compartment();
-  // Ligature shaping can stall horizontal and vertical scrolling even without
-  // syntax spans. Scope the cheaper rendering to the same dense documents.
-  const skipped = cm.EditorView.contentAttributes.of({ class: 'dense' });
-  const utf8 = new TextEncoder();
-  const byteCounts = new WeakMap();
-  const paint = cm.HighlightStyle.define([
-    { tag: [t.variableName, t.propertyName, t.attributeName, t.labelName], color: 'var(--key)' },
-    { tag: [t.string, t.character, t.attributeValue, t.regexp, t.monospace], color: 'var(--string)' },
-    { tag: [t.number, t.color, t.unit, t.inserted], color: 'var(--number)' },
-    { tag: [t.keyword, t.bool, t.null, t.atom, t.modifier, t.tagName, t.heading], color: 'var(--keyword)' },
-    { tag: [t.controlKeyword, t.meta, t.macroName, t.annotation, t.deleted], color: 'var(--directive)' },
-    { tag: [t.typeName, t.className, t.namespace], color: 'var(--type)' },
-    { tag: [t.definition(t.variableName), t.standard(t.variableName), t.function(t.variableName),
-      t.function(t.propertyName)], color: 'var(--function)' },
-    { tag: t.comment, color: 'var(--comment)' }
-  ]);
-  let view, original, dirty = false, locked = false, readOnly = false, labels;
-  const matches = (action, event) => serialMonitorShortcuts.matches(action, event);
+  const host = window.chrome.webview;
+  const {editor: api, Range} = Monaco;
   const cursor = document.querySelector('#cursor');
-  function askLine() {
-    if (view && !locked) post('goToLine');
+  const utf8 = new TextEncoder();
+  let editor, id, original, labels, dirty, edited, locked, parked, readOnly, limited, composing;
+  let theme = 'vs-dark';
+  const post = (type, fields = {}) => host.postMessage({ type, id, ...fields });
+  const matches = (action, event) => serialMonitorShortcuts.matches(action, event);
+  window.MonacoEnvironment = { getWorker: () => new Worker('monaco-worker.js') };
+
+  function position() {
+    const p = editor.getPosition();
+    if (p) cursor.textContent = labels.line + ' ' + p.lineNumber + '  ·  ' + labels.column + ' ' + p.column;
   }
-  cursor.addEventListener('click', askLine);
-  const position = state => {
-    const offset = state.selection.main.head, line = state.doc.lineAt(offset);
-    cursor.textContent = labels.line + ' ' + line.number + '  ·  ' + labels.column + ' ' + (offset - line.from + 1);
-  };
-  function changed() {
-    const now = !view.state.doc.eq(original);
+  function showLimit(value) {
+    if (limited !== value) post('limit', { value: limited = value });
+  }
+  function changed(model, value) {
+    const now = model.getValueLength() !== original.length || (value ?? model.getValue()) !== original;
     if (dirty !== now) post('dirty', { value: dirty = now });
   }
-  function fits(tr, data) {
-    // CodeMirror stores LF without a BOM. Reserve the bytes added on save.
-    const doc = tr.newDoc, previous = tr.startState.doc;
-    const budget = data.limit - (data.bom ? 3 : 0) - (data.crlf ? doc.lines - 1 : 0);
-    if (doc.length > budget) return false;
-    if (doc.length * 3 <= budget) return true; // At most three UTF-8 bytes per UTF-16 unit.
 
-    // Immutable document keys also work across undo. Only encode the changed
-    // ranges when typing near the limit, without retaining old documents.
-    let bytes = byteCounts.get(previous);
-    if (bytes === undefined) bytes = utf8.encode(doc.toString()).length;
-    else tr.changes.iterChanges((from, to, _start, _end, inserted) => {
-      bytes += utf8.encode(inserted.toString()).length - utf8.encode(previous.sliceString(from, to)).length;
-    });
-    if (bytes > budget) return false;
-    byteCounts.set(doc, bytes);
-    return true;
-  }
-  function createPanel(editor) {
-    const dom = document.querySelector('#search').content.firstElementChild.cloneNode(true);
-    const field = dom.querySelector('input');
-    field.placeholder = labels.find;
-    field.setAttribute('aria-label', labels.find);
-    field.value = editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to).slice(0, 256);
-    const update = () => editor.dispatch({ effects: cm.setSearchQuery.of(new cm.SearchQuery({
-      search: field.value, literal: true
-    })) });
-    const go = previous => {
-      update();
-      (previous ? cm.findPrevious : cm.findNext)(editor);
+  // SFTP's size limit is on disk, including BOM and the original line endings.
+  // Let Monaco handle IME and undo. Only check the final composed text.
+  let checkSize;
+  function watch(model, {limit, crlf, bom, bytes}) {
+    let accepted = original, reverting = false;
+    const budget = limit - (bom ? 3 : 0);
+    let ceiling = bytes - (bom ? 3 : 0);
+    checkSize = event => {
+      if (composing || reverting || model.isDisposed()) return;
+      const value = model.getValue();
+      // An inserted UTF-16 unit costs at most three bytes, including LF
+      // saved as CRLF. Only encode the file near the limit or after IME.
+      let next = event && Number.isSafeInteger(ceiling)
+        ? event.changes.reduce((sum, c) => sum + c.text.length * 3 - c.rangeLength, ceiling)
+        : value.length * 3;
+      if (next >= budget - 64)
+        next = utf8.encode(value).length + (crlf ? model.getLineCount() - 1 : 0);
+      if (next > budget) {
+        reverting = true;
+        showLimit(true);
+        // Wait for the current command to finish recording its undo entry.
+        queueMicrotask(async () => {
+          if (model.isDisposed()) return;
+          try { await model.undo(); }
+          catch { /* A grouped command may have no independent undo entry. */ }
+          if (!model.isDisposed() && model.getValue() !== accepted) model.setValue(accepted);
+          reverting = false;
+        });
+        return;
+      }
+      if (next >= budget - 64) model.pushStackElement();
+      ceiling = next;
+      accepted = value;
+      edited = true;
+      showLimit(false);
+      changed(model, value);
     };
-    field.addEventListener('input', update);
-    field.addEventListener('keydown', e => {
-      const back = matches('SearchSubmitPrevious', e);
-      if (back || matches('SearchSubmitNext', e)) { e.preventDefault(); go(back); }
-    });
-    for (const name of ['previous', 'next', 'close']) {
-      const button = dom.querySelector('.' + name);
-      button.title = labels[name];
-      button.setAttribute('aria-label', button.title);
-      button.onclick = () => name === 'close' ? cm.closeSearchPanel(editor) : go(name === 'previous');
-    }
-    return { dom, top: true, mount() { queueMicrotask(update); } };
   }
-  // Only enable syntax, not completion, automatic tag insertion or language keymaps.
-  const languages = new Map([
-    ['json', cm.jsonLanguage], ['js', cm.javascriptLanguage], ['jsx', cm.jsxLanguage],
-    ['ts', cm.typescriptLanguage], ['tsx', cm.tsxLanguage], ['html', cm.htmlLanguage],
-    ['css', cm.cssLanguage], ['markdown', cm.markdownLanguage]
-  ]);
-  const largeSources = new Map([
-    ['js', cm.StreamLanguage.define(cm.streams.javascript)],
-    ['ts', cm.StreamLanguage.define(cm.streams.typescript)],
-    ['json', cm.StreamLanguage.define(cm.streams.json)]
-  ]);
-  const streams = {
-    ...cm.streams, sh: cm.streams.shell, ini: cm.streams.properties, sql: cm.streams.standardSQL,
-    batch: {
-      token(stream) {
-        if (stream.eatSpace()) return null;
-        if (stream.match(/^(?:@?rem\b|::).*/i)) return 'comment';
-        if (stream.match(/^:[\w.-]+/)) return 'def';
-        if (stream.match(/^@?(?:echo|set|setlocal|endlocal|for|in|do|if|else|goto|call|exit|cd|copy|move|del|pause|start|errorlevel|exist)\b/i))
-          return 'keyword';
-        if (stream.match(/^(?:%[\w.]+%|!\w+!|%[%~]?\w)/)) return 'variableName';
-        if (stream.match(/^"[^"]*"?/)) return 'string';
-        if (!stream.eatWhile(/[\w.-]/)) stream.next();
-        return null;
-      }
-    },
-    make: {
-      token(stream) {
-        if (stream.eatSpace()) return null;
-        if (stream.match(/^#.*/)) return 'comment';
-        if (stream.match(/^(?:-?include|ifdef|ifndef|ifeq|ifneq|endif|else|export|override|define|endef)\b/)) return 'keyword';
-        if (stream.match(/^\$(?:\([^)]*\)|\{[^}]*\}|.)/)) return 'variableName';
-        if (stream.match(/^(?:"(?:[^"\\]|\\.)*"|'[^']*')/)) return 'string';
-        if (stream.match(/^[\w./%-]+/)) {
-          if (stream.match(/^\s*[:?+]?=/, false)) return 'variableName';
-          if (stream.match(/^\s*:/, false)) return 'def';
-        } else stream.next();
-        return null;
-      }
-    },
-    log: {
-      token(stream) {
-        if (stream.match(/^(?:ERROR|FATAL|FAIL|PANIC)\b/i)) return 'keyword';
-        if (stream.match(/^(?:WARN|WARNING)\b/i)) return 'number';
-        if (stream.match(/^(?:INFO|OK|PASS)\b/i)) return 'string';
-        if (stream.match(/^\d{2}:\d{2}:\d{2}(?:\.\d+)?/)) return 'propertyName';
-        stream.match(/^\w+/) || stream.next();
-        return null;
-      }
-    }
-  };
-  function language(kind) {
-    if (!languages.has(kind)) {
-      if (kind === 'php') languages.set(kind, cm.php({ baseLanguage: cm.htmlLanguage }).language);
-      else if (Object.hasOwn(streams, kind)) languages.set(kind, cm.StreamLanguage.define(streams[kind]));
-      else return [];
-    }
-    return languages.get(kind);
+  function lock(value) {
+    locked = value;
+    editor.updateOptions({readOnly:readOnly || locked});
   }
-  // A few visible lines of generated code can expand to tens of thousands of
-  // spans. Look for >8 Ki UTF-16 units in any 48 lines, including a single line.
-  // Jump over all the windows that fit, without flattening the document.
-  function dense(doc, from, to) {
-    const width = 8192, rows = 48;
-    if (doc.length <= width) return false;
-    let first = Math.max(1, doc.lineAt(from).number - rows + 1);
-    const last = doc.lineAt(to).number;
-    while (first <= last) {
-      const edge = doc.line(first).from + width;
-      if (edge >= doc.length) break;
-      const line = doc.lineAt(edge).number;
-      if (line - first < rows) return true;
-      first = line - rows + 1;
-    }
-    return false;
-  }
-  const largeSource = 128 * 1024;
-  const maxParagraph = 128 * 1024;
-  // Markdown parses an entire paragraph in one step, even across short lines.
-  function longParagraph(doc, from, to) {
-    if (doc.length <= maxParagraph) return false;
-    const text = doc.sliceString(Math.max(0, from - maxParagraph), Math.min(doc.length, to + maxParagraph));
-    let start = 0, end;
-    while ((end = text.indexOf('\n\n', start)) !== -1) {
-      if (end - start > maxParagraph) return true;
-      start = end + 2;
-    }
-    return text.length - start > maxParagraph;
-  }
-  function highlighting(kind, doc, changes) {
-    if (kind === 'txt') return [];
-    const heavy = (from, to) => dense(doc, from, to) || (kind === 'markdown' && longParagraph(doc, from, to));
-    let skip = false;
-    if (changes) changes.iterChangedRanges((_a, _b, from, to) => { skip ||= heavy(from, to); });
-    else skip = heavy(0, doc.length);
-    if (skip) return skipped;
-    if (doc.length > largeSource && largeSources.has(kind)) return largeSources.get(kind);
-    return language(kind);
-  }
-  function adjustSyntax(kind) {
-    return cm.EditorState.transactionExtender.of(tr => {
-      if (!tr.docChanged || kind === 'txt') return null;
-      // Reconfigure before the parser sees a large paste. Only a previously
-      // skipped document needs a full recheck to safely restore highlighting.
-      const previous = syntax.get(tr.startState);
-      const next = highlighting(kind, tr.newDoc, previous === skipped ? null : tr.changes);
-      return next === previous ? null : { effects: syntax.reconfigure(next) };
-    });
-  }
-  function showFormat(format, mode) {
-    document.querySelector('#format').textContent = mode === skipped
-      ? (labels.skipped || 'Highlighting skipped') + '   ·   ' + format : format;
+  // Monaco detects extensions, special filenames and first-line markers.
+  // Only fill gaps for common shell startup files and extensionless scripts.
+  function languageHint({plainText, name, text}) {
+    if (plainText) return 'plaintext';
+    if (/^\.(?:bashrc|zshrc|profile|bash_profile)$|\.(?:zsh|ksh)$/i.test(name)) return 'shell';
+    if (/^(?:Dockerfile\..+|Containerfile)$/i.test(name)) return 'dockerfile';
+    if (/\.(?:ino|inl|ipp)$/i.test(name)) return 'cpp';
+    if (/\.(?:cfg|conf|service|timer|env)$/i.test(name)) return 'ini';
+    if (name.includes('.') || !text.startsWith('#!')) return undefined;
+    const first = text.slice(2,258).split(/[\r\n]/,1)[0].trim().split(/\s+/);
+    let command = first.shift().split('/').pop();
+    if (command === 'env') command = first.find(s => !s.startsWith('-') && !s.includes('='));
+    if (/^(?:sh|bash|dash|ksh|zsh)$/.test(command)) return 'shell';
+    if (/^python(?:[23](?:\.\d+)?)?$/.test(command)) return 'python';
+    if (/^node(?:js)?$/.test(command)) return 'javascript';
+    if (command === 'pwsh') return 'powershell';
+    if (['ruby','perl','lua','php'].includes(command)) return command;
+    return undefined;
   }
   function load(data) {
+    const keepPrevious = parked;
+    id = data.id;
+    const uri = Monaco.Uri.from({scheme:'inmemory',authority:String(id),path:'/' + data.name});
+    const cached = api.getModel(uri);
+    if (!cached && data.text === null) { post('missing'); return; }
     labels = data.labels;
     cursor.title = labels.goToLine || 'Go to line (Ctrl+G)';
-    readOnly = !!data.readOnly;
-    const { limit, bom, crlf } = data;
-    const budget = { limit, bom, crlf };
-    let limited = false;
-    const showLimit = value => {
-      if (limited !== value) post('limit', { value: limited = value });
-    };
     document.documentElement.lang = data.lang;
-    document.documentElement.classList.toggle('log', data.kind === 'log');
-    const { kind, format } = data;
-    const doc = cm.Text.of(data.text.split('\n'));
-    const mode = highlighting(kind, doc);
-    showFormat(format, mode);
-    const state = cm.EditorState.create({ doc, extensions: [
-      cm.lineNumbers(), cm.highlightActiveLine(), cm.highlightActiveLineGutter(), cm.drawSelection(),
-      readOnly ? [] : cm.history({ minDepth: 24 }), cm.keymap.of([...cm.historyKeymap, ...cm.defaultKeymap]),
-      cm.bracketMatching(), syntax.of(mode), adjustSyntax(kind), cm.syntaxHighlighting(paint),
-      cm.search({ top: true, createPanel }), lock.of(cm.EditorState.readOnly.of(readOnly)),
-      cm.EditorView.editable.of(!readOnly),
-      cm.EditorView.contentAttributes.of({
-        'aria-label': data.name, 'aria-readonly': String(readOnly), spellcheck: 'false', tabindex: '0'
-      }),
-      cm.EditorState.transactionFilter.of(tr => {
-        if (!tr.docChanged) return tr;
-        if (readOnly || locked) return [];
-        if (!fits(tr, budget)) {
-          showLimit(true);
-          return [];
-        }
-        return tr;
-      }),
-      cm.EditorView.updateListener.of(update => {
-        if (update.docChanged || locked) showLimit(false);
-        if (syntax.get(update.startState) !== syntax.get(update.state)) showFormat(format, syntax.get(update.state));
-        if (update.docChanged) changed();
-        if (update.selectionSet || update.docChanged) position(update.state);
-      })
-    ] });
-    original = state.doc;
-    // The verified SFTP length already includes its original BOM and newlines.
-    // Seed the first edit without flattening and re-encoding the entire buffer.
-    if (!readOnly && Number.isSafeInteger(data.bytes))
-      byteCounts.set(original, data.bytes - (bom ? 3 : 0) - (crlf ? original.lines - 1 : 0));
-    dirty = locked = false;
-    if (view) view.setState(state);
-    else view = new cm.EditorView({ state, parent: document.querySelector('main') });
-    position(state);
-    if (data.focus) view.focus();
+    readOnly = !!data.readOnly;
+    original = cached ? cached.getValue() : data.text;
+    dirty = edited = locked = parked = limited = composing = false;
+
+    // The host has already decoded the file's optional BOM. Any leading
+    // U+FEFF left in this string is content, including on a read-only page.
+    const model = cached || api.createModel(original, languageHint(data), uri);
+    const language = model.getLanguageId();
+    const title = language === 'plaintext' ? 'TXT' :
+      (Monaco.languages.getLanguages().find(item => item.id === language)?.aliases?.[0] || language);
+    document.querySelector('#format').textContent = title + '   ·   ' + data.format;
+    if (!cached && original.startsWith('\uFEFF')) model.applyEdits([{ range:new Range(1,1,1,1), text:'\uFEFF' }]);
+    model.updateOptions({trimAutoWhitespace:false});
+    watch(model, data);
+    const options = { readOnly, ariaLabel:data.name };
+    if (!editor) {
+      editor = api.create(document.querySelector('main'), {
+        ...options, model, theme, editContext:false, automaticLayout:true,
+        fontFamily:'"JetBrains Mono", Consolas, "Malgun Gothic", monospace', fontSize:13, lineHeight:20,
+        fontLigatures:false, padding:{top:9,bottom:9}, minimap:{enabled:false}, stickyScroll:{enabled:false},
+        scrollBeyondLastLine:false, maxTokenizationLineLength:2000, folding:true,
+        bracketPairColorization:{enabled:true}, renderLineHighlight:'all',
+        links:false, dragAndDrop:false, dropIntoEditor:{enabled:false}, pasteAs:{enabled:false},
+        quickSuggestions:false, wordBasedSuggestions:'off', suggestOnTriggerCharacters:false,
+        unusualLineTerminators:'off', trimAutoWhitespace:false, formatOnPaste:false, formatOnType:false,
+        unicodeHighlight:{nonBasicASCII:false}, find:{addExtraSpaceOnTop:false}
+      });
+      editor.onDidChangeCursorPosition(position);
+      editor.onDidChangeModelContent(event => checkSize(event));
+      editor.onDidCompositionStart(() => { editor.pushUndoStop(); composing = true; });
+      editor.onDidCompositionEnd(() => { composing = false; checkSize(); });
+    } else {
+      const previous = editor.getModel();
+      editor.updateOptions(options);
+      editor.setModel(model);
+      if (!keepPrevious && previous !== model) previous.dispose();
+    }
+    editor.layout();
+    if (data.viewState) editor.restoreViewState(data.viewState);
+    editor.render(true);
+    position();
+    if (data.focus) editor.focus();
     post('loaded');
   }
-  const find = () => cm.openSearchPanel(view);
-  document.addEventListener('keydown', e => {
-    if (!view) return;
-    const tab = ['NextTab','PreviousTab','NewSerialTab','ReopenSerialTab'].find(action => matches(action, e));
-    const save = matches('SftpSave', e);
-    const jump = matches('GoTo', e);
-    if (save || tab || jump || matches('SearchFocus', e)) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.repeat) return;
-      if (tab) post('shortcut', { action: tab });
-      else if (save) { if (!readOnly && !locked && dirty) post('save'); }
-      else if (jump) askLine();
-      else find();
-    } else if (matches('SearchCancel', e) && cm.closeSearchPanel(view)) {
-      e.preventDefault();
-      view.focus();
-    } else if (matches('SearchNext', e) || matches('SearchPrevious', e)) {
-      e.preventDefault();
-      (matches('SearchPrevious', e) ? cm.findPrevious : cm.findNext)(view);
-    }
-  }, true);
-  const setLock = value => {
-    locked = value;
-    view.dispatch({ effects: lock.reconfigure(cm.EditorState.readOnly.of(readOnly || value)) });
-  };
+
+  // Chromium's EditContext can split a single text insertion into individual
+  // keystrokes. Use the textarea path and keep a committed string atomic.
+  document.addEventListener('beforeinput', event => {
+    if (!editor || composing || event.isComposing || !event.cancelable ||
+        event.inputType !== 'insertText' || !(event.data?.length > 1) ||
+        !editor.hasTextFocus()) return;
+    event.preventDefault();
+    if (readOnly || locked) return;
+    editor.pushUndoStop();
+    editor.executeEdits('sftp',editor.getSelections().map(range =>
+      ({range,text:event.data,forceMoveMarkers:true})));
+    editor.pushUndoStop();
+  },true);
+  const find = () => editor.trigger('sftp','actions.find');
+  const jump = () => { if (editor && !locked) post('goToLine'); };
+  cursor.addEventListener('click',jump);
+  document.addEventListener('keydown', event => {
+    if (!editor) return;
+    const tab = ['NextTab','PreviousTab','NewSerialTab','ReopenSerialTab'].find(name => matches(name,event));
+    const save = matches('SftpSave',event), go = matches('GoTo',event);
+    const previous = matches('SearchPrevious',event), next = matches('SearchNext',event);
+    if (!tab && !save && !go && !previous && !next && !matches('SearchFocus',event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat && !previous && !next) return;
+    if (tab) post('shortcut',{action:tab});
+    else if (save) { if (dirty && !locked && !readOnly) post('save'); }
+    else if (go) jump();
+    else if (previous || next) editor.trigger('sftp', previous ? 'editor.action.previousMatchFindAction' : 'editor.action.nextMatchFindAction');
+    else find();
+  },true);
+
   host.addEventListener('message', ({data}) => {
-    if (data.type === 'theme') document.documentElement.classList.toggle('light', data.light);
-    else if (data.type === 'load') load(data);
-    else if (data.type === 'find') find();
-    else if (data.type === 'goToLine' && view && !locked && Number.isInteger(data.line) &&
-             data.line >= 1 && data.line <= view.state.doc.lines) {
-      const anchor = view.state.doc.line(data.line).from;
-      view.dispatch({ selection: { anchor }, scrollIntoView: true });
-      view.focus();
-    }
-    else if (data.type === 'focus') view?.focus();
-    else if (data.type === 'finish') {
-      if (data.saved) {
-        original = view.state.doc;
-        // Do not merge typing on either side of Ctrl+S into one undo step.
-        view.dispatch({ annotations: cm.isolateHistory.of('full') });
+    if (data.type === 'theme') {
+      theme = data.light ? 'vs' : 'vs-dark';
+      document.documentElement.classList.toggle('light',data.light);
+      api.setTheme(theme);
+    } else if (data.type === 'dispose') {
+      const model = api.getModels().find(m => m.uri.authority === String(data.id));
+      if (model && model !== editor?.getModel()) model.dispose();
+    } else if (data.type === 'load') {
+      try { load(data); } catch { post('failed'); }
+    } else if (editor) {
+      const model = editor.getModel();
+      if (data.type === 'focus') editor.focus();
+      else if (data.type === 'resume' && parked) { parked = false; lock(false); }
+      else if (data.type === 'find') find();
+      else if (data.type === 'goToLine' && !locked && Number.isInteger(data.line) &&
+               data.line >= 1 && data.line <= model.getLineCount()) {
+        editor.setPosition({lineNumber:data.line,column:1});
+        editor.revealLineInCenterIfOutsideViewport(data.line);
+        editor.focus();
+      } else if (data.type === 'finish') {
+        if (data.saved) {
+          original = model.getValue();
+          editor.pushUndoStop();
+        }
+        lock(false);
+        changed(model);
       }
-      setLock(false);
-      changed();
     }
   });
   post('ready');
   return {
-    lines() { return [view.state.doc.lineAt(view.state.selection.main.head).number, view.state.doc.lines]; },
-    snapshot() { setLock(true); return view.state.doc.toString(); },
-    dirty() { return dirty; }
+    lines() { return [editor.getPosition().lineNumber,editor.getModel().getLineCount()]; },
+    snapshot() { parked = false; lock(true); return editor.getModel().getValue(); },
+    dirty() { return dirty || composing; },
+    park() {
+      // Never transfer edited models, even after saving. They own undo history.
+      if (!editor || edited || locked || composing || document.querySelector('.find-widget.visible')) return null;
+      const state = editor.saveViewState();
+      if (state) { parked = true; lock(true); }
+      return state;
+    }
   };
 })();

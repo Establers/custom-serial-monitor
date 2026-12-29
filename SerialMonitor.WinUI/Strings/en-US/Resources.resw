@@ -2277,7 +2277,6 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpReadOnlyHint" xml:space="preserve"><value>Files of {0} MiB or more open read-only.</value></data>
   <data name="SftpPreviousPage" xml:space="preserve"><value>Previous section</value></data>
   <data name="SftpNextPage" xml:space="preserve"><value>Next section</value></data>
-  <data name="SftpFindPage" xml:space="preserve"><value>Find in this section</value></data>
   <data name="SftpViewChanged" xml:space="preserve"><value>Could not read this section. Reload the file from the device.</value></data>
   <data name="SftpEditorBusy" xml:space="preserve"><value>Wait for the current SFTP operation to finish.</value></data>
   <data name="SftpEditorLimit" xml:space="preserve"><value>Close an editor tab first. Up to 8 files can be open.</value></data>
@@ -2285,10 +2284,8 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpEditorTooLarge" xml:space="preserve"><value>Only this edit was skipped. Keep the file under {0} MiB.</value></data>
   <data name="SftpEditorSave" xml:space="preserve"><value>Save remote</value></data>
   <data name="SftpEditorReload" xml:space="preserve"><value>Reload from device</value></data>
-  <data name="SftpEditorFind" xml:space="preserve"><value>Find in file</value></data>
   <data name="SftpEditorLine" xml:space="preserve"><value>Ln</value></data>
   <data name="SftpEditorColumn" xml:space="preserve"><value>Col</value></data>
-  <data name="SftpEditorHighlightSkipped" xml:space="preserve"><value>Highlighting skipped</value></data>
   <data name="SftpEditorLoading" xml:space="preserve"><value>Loading…</value></data>
   <data name="SftpEditorError" xml:space="preserve"><value>Editor error</value></data>
   <data name="SftpEditorWorking" xml:space="preserve"><value>Working…</value></data>

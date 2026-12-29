@@ -19,15 +19,8 @@ public sealed partial class RemoteEditorTab
         var file = _file;
         try
         {
-            int current, count;
-            if (_plain is not null)
-                (current, count) = (_plain.CurrentLineNumber, _plain.LineCount);
-            else
-            {
-                var json = await _core!.ExecuteScriptAsync("remoteEditor.lines()").AsTask().WaitAsync(TimeSpan.FromSeconds(2));
-                if (JsonSerializer.Deserialize<int[]>(json) is not [var line, var lines]) return;
-                (current, count) = (line, lines);
-            }
+            var json = await _core!.ExecuteScriptAsync("remoteEditor.lines()").AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+            if (JsonSerializer.Deserialize<int[]>(json) is not [var current, var count]) return;
             if (_closed || !_active || !_ready || Busy || _file != file || HasDialog) return;
             var input = SshUi.Input("SftpLineNumber", current.ToString(CultureInfo.InvariantCulture), 9);
             var title = file.PageCount > 1 ? UiText.Get("SftpGoToSectionLine", "Go to line in this section") : JumpTitle;
@@ -41,12 +34,9 @@ public sealed partial class RemoteEditorTab
             var result = await ShowDialogAsync(dialog);
             if (_closed || !_active || !_ready || Busy || _file != file) return;
             if (result == ContentDialogResult.Primary && number >= 1 && number <= count)
-            {
-                if (_plain is not null) _plain.GoToLine(number);
-                else Post(new { type = "goToLine", line = number });
-            }
-            if (_plain is not null) _plain.FocusDocument();
-            else { _web?.Focus(FocusState.Programmatic); Post(new { type = "focus" }); }
+                Post(new { type = "goToLine", line = number });
+            _web?.Focus(FocusState.Programmatic);
+            Post(new { type = "focus" });
         }
         catch (Exception ex) { if (!_closed) ReportError(ex.Message); }
         finally { _requestingLine = false; }

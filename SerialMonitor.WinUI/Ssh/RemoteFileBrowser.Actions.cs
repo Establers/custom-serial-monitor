@@ -103,8 +103,7 @@ internal sealed partial class RemoteFileBrowser
                     else
                     {
                         Add(items, "SftpEdit", "Edit text", () => OpenItemAsync(entry), "Enter");
-                        if (SftpSyntax.Detect(entry.Name) != SftpSyntax.Plain || !Path.HasExtension(entry.Name))
-                            Add(items, "SftpPlain", "Open as plain text", () => OpenTextAsync(entry, plain: true));
+                        Add(items, "SftpPlain", "Open as plain text", () => OpenTextAsync(entry, plain: true));
                     }
                 }
                 Add(items, "SftpDownload", "Download", () => PickDownloadAsync(entries));

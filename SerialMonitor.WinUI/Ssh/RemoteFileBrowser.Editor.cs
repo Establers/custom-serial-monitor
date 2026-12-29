@@ -24,7 +24,7 @@ internal sealed partial class RemoteFileBrowser
         {
             var file = await EditAsync((service, token) => service.ReadTextAsync(entry, token), false);
             if (!_closed)
-                _host.OpenEditor(_tab, this, file, plain ? SftpSyntax.Plain : SftpSyntax.Detect(entry.Name, file.Text));
+                _host.OpenEditor(_tab, this, file, plain);
         }
         catch (InvalidDataException) { Message(RemoteEditorTab.FormatError); }
     }
