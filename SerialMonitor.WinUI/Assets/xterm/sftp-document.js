@@ -17,7 +17,9 @@ class SftpDocument {
     this.dirty = this.locked = this.limited = this.composing = false;
     this.original = readOnly ? null : text;
     this.crlf = crlf;
-    this.budget = limit - (bom ? 3 : 0);
+    this.utf16 = data.codePage === 1200 || data.codePage === 1201;
+    this.korean = data.codePage === 949;
+    this.budget = limit - (bom ? (this.utf16 ? 2 : 3) : 0);
 
     const uri = Monaco.Uri.from({scheme:'inmemory',authority:String(id),path:'/' + name});
     const model = this.model = Monaco.editor.createModel(text, SftpDocument.languageHint(data), uri);
@@ -56,21 +58,27 @@ class SftpDocument {
     if (this.dirty !== changed) this.notify('dirty', this.dirty = changed);
   }
 
-  // A UTF-16 unit takes 1–3 UTF-8 bytes, including LF expanded to CRLF.
-  // Only scan ambiguous sizes after typing pauses, or immediately on save.
+  // Count normalized line endings in the original encoding. C# validates
+  // representability and the actual upload size before any remote write.
   checkSize(now = false) {
     clearTimeout(this.sizeTimer);
     const length = this.model.getValueLength();
     const extra = this.crlf ? this.model.getLineCount() - 1 : 0;
-    let limited = length + extra > this.budget;
+    let bytes = (length + extra) * (this.utf16 ? 2 : 1);
     // Undo to the saved text is always safe, even just before a tab split.
-    if (this.dirty && !limited && length * 3 > this.budget) {
+    if (this.dirty && !this.utf16 && bytes <= this.budget && length * (this.korean ? 2 : 3) > this.budget) {
       if (!now) {
         this.sizeTimer = setTimeout(() => this.checkSize(true), 200);
         return;
       }
-      limited = SftpDocument.utf8.encode(this.model.getValue()).length + extra > this.budget;
+      const text = this.model.getValue();
+      if (this.korean) {
+        // Each supported non-ASCII character in CP949 takes one extra byte.
+        for (let i = 0; i < text.length && bytes <= this.budget; i++)
+          if (text.charCodeAt(i) > 127) bytes++;
+      } else bytes = SftpDocument.utf8.encode(text).length + extra;
     }
+    const limited = bytes > this.budget;
     if (this.limited !== limited) this.notify('limit', this.limited = limited);
     return limited;
   }

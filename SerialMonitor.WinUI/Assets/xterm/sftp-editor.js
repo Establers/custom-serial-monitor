@@ -4,6 +4,11 @@ const remoteEditor = (() => {
   const host = window.chrome.webview;
   const {editor: api} = Monaco;
   const cursor = document.querySelector('#cursor');
+  const smaller = document.querySelector('#smaller');
+  const larger = document.querySelector('#larger');
+  const sizeButton = document.querySelector('#font-size');
+  const sizeKey = 'sftp.fontSize';
+  const defaultSize = 13;
   const documents = new Map();
   const post = (type, id, fields = {}) => host.postMessage({ type, id, ...fields });
   const matches = (action, event) => serialMonitorShortcuts.matches(action, event);
@@ -17,10 +22,30 @@ const remoteEditor = (() => {
     cursor.textContent = line + ' ' + p.lineNumber + '  ·  ' + column + ' ' + p.column;
   }
 
+  function fontSize(value) {
+    const size = Number(value);
+    return Number.isInteger(size) && size >= 10 && size <= 32 ? size : defaultSize;
+  }
+
+  function resize(size) {
+    size = Math.max(10, Math.min(32, size));
+    editor.updateOptions({fontSize:size, lineHeight:Math.round(size * 1.5)});
+    sizeButton.textContent = size + 'px';
+    smaller.disabled = size === 10;
+    larger.disabled = size === 32;
+  }
+
+  function zoom(delta) {
+    resize(delta ? editor.getRawOptions().fontSize + delta : defaultSize);
+    try { localStorage.setItem(sizeKey, editor.getRawOptions().fontSize); } catch { /* Storage is optional. */ }
+  }
+
   function create() {
+    let size = defaultSize;
+    try { size = fontSize(localStorage.getItem(sizeKey)); } catch { /* Use the default. */ }
     editor = api.create(document.querySelector('main'), {
       model:null, readOnly:true, theme, editContext:false, automaticLayout:true,
-      fontFamily:'"JetBrains Mono", Consolas, "Malgun Gothic", monospace', fontSize:13, lineHeight:20,
+      fontFamily:'"JetBrains Mono", Consolas, "Malgun Gothic", monospace', fontSize:size, lineHeight:Math.round(size * 1.5),
       fontLigatures:false, padding:{top:9,bottom:9}, minimap:{enabled:false}, stickyScroll:{enabled:false},
       scrollBeyondLastLine:false, maxTokenizationLineLength:2000, folding:true,
       bracketPairColorization:{enabled:true}, renderLineHighlight:'all',
@@ -29,6 +54,19 @@ const remoteEditor = (() => {
       unusualLineTerminators:'off', trimAutoWhitespace:false, formatOnPaste:false, formatOnType:false,
       unicodeHighlight:{nonBasicASCII:false}, find:{addExtraSpaceOnTop:false}
     });
+    resize(size);
+    window.addEventListener('storage', ({key,newValue}) => {
+      if (key === sizeKey) resize(fontSize(newValue));
+    });
+    for (const [button, delta] of [[smaller,-1],[sizeButton,0],[larger,1]]) {
+      button.addEventListener('click', () => { zoom(delta); editor.focus(); });
+    }
+    document.querySelector('main').addEventListener('wheel', event => {
+      if (!event.deltaY || !serialMonitorShortcuts.controlOnly(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      zoom(-Math.sign(event.deltaY));
+    }, {capture:true, passive:false});
     editor.onDidChangeCursorPosition(position);
     editor.onDidCompositionStart(() => { if (active) active.composing = true; });
     editor.onDidCompositionEnd(() => { if (active) active.composing = false; });
@@ -48,7 +86,11 @@ const remoteEditor = (() => {
     }
     document.documentElement.lang = doc.lang;
     cursor.title = doc.labels.goToLine || 'Go to line (Ctrl+G)';
-    document.querySelector('#format').textContent = doc.format;
+    smaller.title = doc.labels.smaller || 'Decrease font size';
+    larger.title = doc.labels.larger || 'Increase font size';
+    sizeButton.title = doc.labels.resetSize || 'Reset font size (13px)';
+    const format = document.querySelector('#format');
+    format.title = format.textContent = doc.format;
     editor.layout();
     if (doc.viewState) editor.restoreViewState(doc.viewState);
     doc.viewState = null;
@@ -141,9 +183,14 @@ const remoteEditor = (() => {
     if (doc === active) editor.updateOptions({readOnly:true});
     return doc;
   }
-  // Start with no model: a speculative warm-up must never create or read a file.
-  create();
-  post('ready');
+  // Monaco caches character widths on creation. Resolve the local font
+  // first so the caret and hit testing use the same face as the text.
+  async function start() {
+    try { await document.fonts.load('13px "JetBrains Mono"'); } catch { /* Use the fallback stack. */ }
+    create();
+    post('ready');
+  }
+  start();
   return {
     lines(id = active?.id) {
       return active?.id === id ? [editor.getPosition().lineNumber,active.model.getLineCount()] : null;

@@ -19,14 +19,17 @@ const { chromium } = require('playwright');
       };
     });
     const root = path.resolve(__dirname,'../SerialMonitor.WinUI/Assets/xterm');
-    await page.route('**/*', route => {
+    await page.route('**/*', async route => {
       const url = new URL(route.request().url());
+      // The editor used to cache fallback metrics before the bundled face loaded.
+      if (url.pathname.endsWith('.woff2')) await new Promise(resolve=>setTimeout(resolve,180));
       const file = path.resolve(root, '.' + url.pathname);
       if (url.origin === 'http://127.0.0.1' && file.startsWith(root + path.sep)) return route.fulfill({path:file});
       errors.push(url.href);
       return route.abort();
     });
     await page.goto('http://127.0.0.1/sftp-editor.html?ko');
+    await page.waitForFunction(()=>sent.length>0);
     assert.equal(await page.evaluate(() => sent[0]?.type),'ready');
     assert.equal(await page.evaluate(() => Monaco.editor.getModels().length),0,'No document during warmup');
     const send = data => page.evaluate(data => receive(data),data);
@@ -47,6 +50,42 @@ const { chromium } = require('playwright');
     const finish = saved => send({type:'finish',id:active,saved});
     const waitLimit = value => page.waitForFunction(({id,value}) =>
       sent.findLast(m=>m.type==='limit' && m.id===id)?.value===value,{id:active,value});
+    const sampleLine = 'AbcdefgABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    const checkCaret = async body => {
+      await load('txt',body);
+      await press('Control+End');
+      const hit = await page.evaluate(async ()=>{
+        await document.fonts.ready;
+        await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+        const range = document.createRange();
+        range.selectNodeContents(document.querySelector('.view-line'));
+        const line = range.getBoundingClientRect();
+        const caret = document.querySelector('.cursors-layer .cursor').getBoundingClientRect();
+        return {dx:caret.left-line.right,x:line.right-1,y:line.top+line.height/2};
+      });
+      assert.ok(Math.abs(hit.dx)<=2,'Caret drift '+hit.dx+' px for '+body);
+      await press('Home');
+      await page.mouse.click(hit.x,hit.y);
+      await page.keyboard.type('x');
+      assert.equal(await text(),body+'x');
+    };
+    await checkCaret(sampleLine);
+    await checkCaret('Abcdefg');
+    await checkCaret('한글! Abcdefg!?');
+    await page.locator('#larger').click();
+    const size = () => page.evaluate(()=>Monaco.editor.getEditors()[0].getRawOptions().fontSize);
+    assert.equal(await size(),14);
+    await checkCaret(sampleLine);
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0,-120);
+    await page.keyboard.up('Control');
+    await page.waitForFunction(()=>document.querySelector('#font-size').textContent==='15px');
+    await checkCaret('Abcdefg! 한글 Abcdefg');
+    await page.locator('#smaller').click();
+    assert.equal(await size(),14);
+    await page.locator('#font-size').click();
+    assert.equal(await size(),13);
+    await checkCaret(sampleLine);
     // Windows otherwise defaults to CRLF when there is no first newline to infer.
     const eol = () => page.evaluate(()=>Monaco.editor.getEditors()[0].getModel().getEOL());
     for (const body of ['', 'a', '한글', '\ufeffa', 'a\nb']) {
@@ -176,7 +215,10 @@ const { chromium } = require('playwright');
     assert.equal(await page.evaluate(()=>sent.at(-1).type),'loaded');
     for(const [body,last,options] of [
       ['한','글',{limit:6}], ['abc','😀',{limit:7}], ['a\n','b',{limit:4,crlf:true}],
-      ['한\n','🚀',{limit:12,bom:true,crlf:true}], ['\ufeffa','b',{limit:5}]
+      ['한\n','🚀',{limit:12,bom:true,crlf:true}], ['\ufeffa','b',{limit:5}],
+      ['한\n','글',{limit:6,codePage:949,crlf:true}],
+      ['한\n','🚀',{limit:12,codePage:1200,bom:true,crlf:true}],
+      ['a\n','글',{limit:8,codePage:1201,bom:true}]
     ]) {
       await load('c',body,options);
       await press('Control+End');

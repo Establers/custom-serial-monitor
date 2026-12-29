@@ -29,6 +29,7 @@ internal sealed partial class RemoteFileBrowser
             if (!_closed)
                 _host.OpenEditor(_tab, this, file, plain, surface);
         }
+        catch (RemoteTextException ex) { Message(RemoteEditorTab.TextError(ex.Reason)); }
         catch (InvalidDataException) { Message(RemoteEditorTab.FormatError); }
         finally { surface.DisposeIfUnused(); }
     }

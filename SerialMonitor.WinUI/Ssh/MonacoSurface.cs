@@ -43,6 +43,7 @@ internal sealed class MonacoSurface : IDisposable
             var core = _core = Web.CoreWebView2;
             core.Settings.AreDevToolsEnabled = core.Settings.AreHostObjectsAllowed = false;
             core.Settings.AreBrowserAcceleratorKeysEnabled = core.Settings.IsStatusBarEnabled = false;
+            core.Settings.IsZoomControlEnabled = false;
             core.SetVirtualHostNameToFolderMapping("editor.serialmonitor.local",
                 Path.Combine(AppContext.BaseDirectory, "Assets", "xterm"), CoreWebView2HostResourceAccessKind.Deny);
             core.NavigationStarting += NavigationStarting;

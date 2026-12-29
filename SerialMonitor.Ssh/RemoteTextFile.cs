@@ -8,17 +8,37 @@ public sealed class RemoteEditConflictException() : IOException("Remote file cha
 public sealed class RemoteSaveUnconfirmedException(Exception cause) :
     IOException("Could not confirm the remote save. Check the file and permissions on the device.", cause);
 
-// Only one bounded UTF-8 snapshot is retained. The editor uses LF internally.
+public enum RemoteTextError
+{
+    UnsupportedEncoding, PagedEncoding, Binary, LineEndings, SpecialPermissions, Unrepresentable, TooLarge
+}
+
+public sealed class RemoteTextException(RemoteTextError reason, Exception? cause = null) :
+    IOException(reason.ToString(), cause)
+{
+    public RemoteTextError Reason { get; } = reason;
+}
+
+// Keep one bounded snapshot with LF internally, and the exact format used on disk.
 public sealed class RemoteTextFile
 {
     public const int MaxBytes = 8 * 1024 * 1024;
     public bool IsReadOnly => Entry.Length >= MaxBytes;
     public long PageIndex { get; }
     public long PageCount => RemoteTextPages.Count(Entry.Length);
-    private static readonly UTF8Encoding Utf8 = new(false, true);
+    private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
+    private readonly Encoding _encoding;
     public RemoteEntry Entry { get; }
     public string Text { get; }
-    public bool Bom { get; }
+    public bool Bom => !_encoding.Preamble.IsEmpty;
+    public int CodePage => _encoding.CodePage;
+    public string EncodingName => CodePage switch
+    {
+        949 => "EUC-KR (CP949)",
+        1200 => "UTF-16 LE",
+        1201 => "UTF-16 BE",
+        _ => "UTF-8"
+    };
     public string NewLine { get; }
     internal int Owner { get; }
     internal int Group { get; }
@@ -29,15 +49,44 @@ public sealed class RemoteTextFile
         (Entry, Owner, Group) = (entry, owner, group);
         PageIndex = pageIndex;
         Digest = IsReadOnly ? [] : SHA256.HashData(bytes);
-        Bom = pageIndex == 0 && bytes.StartsWith(Encoding.UTF8.Preamble);
+        _encoding = DetectEncoding(bytes, pageIndex == 0, IsReadOnly);
         string raw;
-        try { raw = Utf8.GetString(bytes[(Bom ? 3 : 0)..]); }
-        catch (DecoderFallbackException ex) { throw new InvalidDataException("Not UTF-8 text.", ex); }
+        try
+        {
+            raw = _encoding.GetString(bytes[_encoding.Preamble.Length..]);
+            // Never accept a legacy mapping that would change untouched bytes on save.
+            if (CodePage == 949 && !_encoding.GetBytes(raw).AsSpan().SequenceEqual(bytes))
+                throw new RemoteTextException(RemoteTextError.UnsupportedEncoding);
+        }
+        catch (Exception ex) when (ex is DecoderFallbackException or EncoderFallbackException)
+        {
+            throw new RemoteTextException(IsReadOnly ? RemoteTextError.PagedEncoding : RemoteTextError.UnsupportedEncoding, ex);
+        }
         NewLine = raw.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         Text = raw.Replace("\r\n", "\n", StringComparison.Ordinal);
         if (NewLine == "\r\n" && raw.AsSpan().Count('\r') != raw.AsSpan().Count('\n'))
-            throw new InvalidDataException("Mixed line endings.");
+            throw new RemoteTextException(RemoteTextError.LineEndings);
         Validate(Text);
+    }
+
+    private static Encoding DetectEncoding(ReadOnlySpan<byte> bytes, bool firstPage, bool paged)
+    {
+        if (firstPage && bytes.StartsWith(Encoding.UTF8.Preamble)) return new UTF8Encoding(true, true);
+        // Independent pages only have UTF-8 character boundaries. Never guess
+        // a different encoding on a later page or strip a literal leading U+FEFF.
+        if (paged) return Utf8;
+        if (bytes.StartsWith(Encoding.UTF32.Preamble))
+            throw new RemoteTextException(RemoteTextError.UnsupportedEncoding);
+        if (bytes.StartsWith(Encoding.Unicode.Preamble)) return new UnicodeEncoding(false, true, true);
+        if (bytes.StartsWith(Encoding.BigEndianUnicode.Preamble)) return new UnicodeEncoding(true, true, true);
+        if (System.Text.Unicode.Utf8.IsValid(bytes)) return Utf8;
+
+        // Windows CP949 also maps standalone 80 and FF to a control and a
+        // private-use character. Neither is a valid EUC-KR/CP949 text byte.
+        if (bytes.ContainsAny((byte)0x80, (byte)0xff))
+            throw new RemoteTextException(RemoteTextError.UnsupportedEncoding);
+        return CodePagesEncodingProvider.Instance.GetEncoding(949,
+            EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)!;
     }
 
     // Saving updates the conflict baseline, but does not reopen the document.
@@ -45,7 +94,7 @@ public sealed class RemoteTextFile
     internal RemoteTextFile(RemoteEntry entry, int owner, int group, RemoteTextFile previous, string text, byte[] digest)
     {
         (Entry, Owner, Group, Digest) = (entry, owner, group, digest);
-        (Text, Bom, NewLine) = (text, previous.Bom, previous.NewLine);
+        (Text, _encoding, NewLine) = (text, previous._encoding, previous.NewLine);
     }
 
     private static void Validate(string text)
@@ -53,37 +102,41 @@ public sealed class RemoteTextFile
         // ESC is data here. Device logs can contain ANSI color sequences.
         foreach (var c in text)
             if (char.IsControl(c) && c is not ('\n' or '\t' or '\u001b'))
-                throw new InvalidDataException("Expected UTF-8 text with LF or CRLF line endings.");
+                throw new RemoteTextException(c == '\r' ? RemoteTextError.LineEndings : RemoteTextError.Binary);
     }
 
     internal byte[] Encode(string text)
     {
         if (IsReadOnly) throw new InvalidOperationException("The remote file is open read-only.");
-        if (text.Length >= MaxBytes) throw TooLarge();
+        if (text.Length >= MaxBytes) throw new RemoteTextException(RemoteTextError.TooLarge);
         Validate(text);
+        if (CodePage == 949 && text.Contains('\uF8F7')) // would emit the reserved byte FF
+            throw new RemoteTextException(RemoteTextError.Unrepresentable);
         // Encode directly into the upload buffer. Expanding LF and prepending
         // the BOM as strings can otherwise require two extra document copies.
-        var length = Utf8.GetByteCount(text) + (Bom ? 3 : 0) + (NewLine == "\r\n" ? text.AsSpan().Count('\n') : 0);
-        if (length >= MaxBytes) throw TooLarge();
+        int length;
+        try { length = _encoding.GetByteCount(text) + _encoding.Preamble.Length; }
+        catch (EncoderFallbackException ex) { throw new RemoteTextException(RemoteTextError.Unrepresentable, ex); }
+        var crlf = NewLine == "\r\n" ? _encoding.GetBytes(NewLine) : [];
+        if (crlf.Length != 0) length += text.AsSpan().Count('\n') * _encoding.GetByteCount("\r");
+        if (length >= MaxBytes) throw new RemoteTextException(RemoteTextError.TooLarge);
         var bytes = new byte[length];
-        if (Bom) Encoding.UTF8.Preamble.CopyTo(bytes);
-        var offset = Bom ? 3 : 0;
+        _encoding.Preamble.CopyTo(bytes);
+        var offset = _encoding.Preamble.Length;
         var remaining = text.AsSpan();
-        if (NewLine == "\r\n")
+        if (crlf.Length != 0)
         {
             int end;
             while ((end = remaining.IndexOf('\n')) >= 0)
             {
-                offset += Utf8.GetBytes(remaining[..end], bytes.AsSpan(offset));
-                bytes[offset++] = (byte)'\r';
-                bytes[offset++] = (byte)'\n';
+                offset += _encoding.GetBytes(remaining[..end], bytes.AsSpan(offset));
+                crlf.CopyTo(bytes.AsSpan(offset));
+                offset += crlf.Length;
                 remaining = remaining[(end + 1)..];
             }
         }
-        Utf8.GetBytes(remaining, bytes.AsSpan(offset));
+        _encoding.GetBytes(remaining, bytes.AsSpan(offset));
         return bytes;
-
-        static InvalidDataException TooLarge() => new($"Text must be under {MaxBytes / (1024 * 1024)} MiB.");
     }
 }
 
@@ -106,8 +159,8 @@ public sealed partial class SftpService
         token.ThrowIfCancellationRequested();
         var item = await ReadRegularFileAsync(path, token).ConfigureAwait(false);
         if (selected is not null) CheckSelection(selected, item);
-        if (item.Length < 0 || !IsPermissionMode(ReadMode(item)))
-            throw new InvalidDataException("Unsupported file size or special permissions.");
+        if (item.Length < 0) throw new InvalidDataException("Invalid remote file size.");
+        if (!IsPermissionMode(ReadMode(item))) throw new RemoteTextException(RemoteTextError.SpecialPermissions);
         page = Math.Min(page, RemoteTextPages.Count(item.Length) - 1);
         var input = await OpenReadAsync(path, token).ConfigureAwait(false);
         ReadOnlyMemory<byte> data;

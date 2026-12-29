@@ -23,8 +23,27 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     internal bool Dirty { get; private set; }
     internal string ModeGlyph => _file.IsReadOnly ? "\uE72E" : "\uE70F";
     private const int MaxMiB = RemoteTextFile.MaxBytes / (1024 * 1024);
-    internal static string FormatError => UiText.Get("SftpEditorFormat",
-        "Open a UTF-8 text file with LF or CRLF and no special permission bits.");
+    internal static string FormatError => UiText.Get("SftpEditorFormat", "Could not process the text.");
+
+    internal static string TextError(RemoteTextError reason, string? encoding = null) => reason switch
+    {
+        RemoteTextError.UnsupportedEncoding => UiText.Get("SftpEditorEncoding",
+            "Unknown encoding. Use UTF-8, EUC-KR (CP949), or UTF-16 with a BOM."),
+        RemoteTextError.PagedEncoding => UiText.Format("SftpEditorPagedEncoding",
+            "Only UTF-8 files can be viewed in sections at {0} MiB or larger.", MaxMiB),
+        RemoteTextError.Binary => UiText.Get("SftpEditorBinary",
+            "The file contains unsupported control characters. For UTF-16, check the BOM."),
+        RemoteTextError.LineEndings => UiText.Get("SftpEditorLineEndings",
+            "Inconsistent or unsupported line endings. Use LF or CRLF throughout the file."),
+        RemoteTextError.SpecialPermissions => UiText.Get("SftpEditorSpecialPermissions",
+            "Cannot edit files with setuid, setgid or sticky permissions."),
+        RemoteTextError.Unrepresentable when encoding is not null => UiText.Format("SftpEditorUnrepresentable",
+            "Could not save. Replace or remove characters that {0} cannot encode.", encoding),
+        RemoteTextError.TooLarge => UiText.Format("SftpEditorTooLarge",
+            "Keep editing. Reduce the file to under {0} MiB to save.", MaxMiB),
+        _ => FormatError
+    };
+
     public FrameworkElement Page => this;
     public string TabLabel { get; }
     public bool HasDialog => _dialogs.IsActive;
@@ -125,8 +144,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         if (_closed) return;
         if (_tooLarge)
         {
-            var warning = UiText.Format("SftpEditorTooLarge",
-                "Keep editing. Reduce the file to under {0} MiB to save.", MaxMiB);
+            var warning = TextError(RemoteTextError.TooLarge);
             message = message.Length == 0 ? warning : warning + "\n" + message;
         }
         Notice.Text = message;
@@ -134,8 +152,12 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         AppToolTipService.SetToolTip(Notice, message);
     }
 
+    private void ShowInputWarning(string warning) =>
+        ShowNotice(_notice.Length == 0 ? warning : warning + "\n" + _notice);
+
     private void ShowError(Exception ex) => ReportError(ex switch
     {
+        RemoteTextException text => TextError(text.Reason, _file.EncodingName),
         IOException when _file.IsReadOnly => UiText.Get("SftpViewChanged", "Could not read this section. Reload the file from the device."),
         RemoteSaveUnconfirmedException => UiText.Get("SftpEditorUnconfirmed",
             "Could not confirm the save. Check the file contents and permissions on the device before retrying."),
@@ -209,6 +231,10 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             locked = Dirty = _unconfirmed = _tooLarge = false;
             if (Owner is not null && !_failed) ReportError("");
         }
+        catch (RemoteTextException ex) when (ex.Reason == RemoteTextError.Unrepresentable)
+        {
+            ShowInputWarning(TextError(ex.Reason, _file.EncodingName));
+        }
         catch (RemoteSaveUnconfirmedException ex)
         {
             _unconfirmed = true;
@@ -228,7 +254,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
 
     private string FileFormat()
     {
-        var encoding = _file.Bom ? "UTF-8 BOM" : "UTF-8";
+        var encoding = _file.EncodingName + (_file.Bom ? " BOM" : "");
         var eol = _file.NewLine == "\r\n" ? "CRLF" : "LF";
         return $"{encoding}   ·   {eol}";
     }
@@ -245,11 +271,14 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             id = DocumentId, plainText = _plainText, transfer, show = Surface.Current == this,
             format = FileFormat(),
             readOnly = _file.IsReadOnly, limit = RemoteTextFile.MaxBytes - 1,
-            bom = _file.Bom, crlf = _file.NewLine == "\r\n",
+            codePage = _file.CodePage, bom = _file.Bom, crlf = _file.NewLine == "\r\n",
             lang = System.Globalization.CultureInfo.CurrentUICulture.Name,
             labels = new
             {
                 goToLine = JumpLabel,
+                smaller = UiText.Get("SftpEditorSmaller", "Decrease editor font size (Ctrl+wheel down)"),
+                larger = UiText.Get("SftpEditorLarger", "Increase editor font size (Ctrl+wheel up)"),
+                resetSize = UiText.Get("SftpEditorResetSize", "Reset editor font size (13px)"),
                 line = UiText.Get("SftpEditorLine", "Ln"), column = UiText.Get("SftpEditorColumn", "Col")
             }
         });
@@ -275,6 +304,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             case "dirty" when !_file.IsReadOnly:
                 Dirty = data.GetProperty("value").GetBoolean();
                 _hasEdits |= Dirty;
+                if (!Dirty) ShowNotice(_notice);
                 Update();
                 break;
             case "limit" when !_file.IsReadOnly:
@@ -283,8 +313,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
                 Update();
                 break;
             case "pasteLimit" when !_file.IsReadOnly:
-                var warning = UiText.Get("SftpEditorPasteTooLarge", "Paste skipped. Paste smaller sections at a time.");
-                ShowNotice(_notice.Length == 0 ? warning : warning + "\n" + _notice);
+                ShowInputWarning(UiText.Get("SftpEditorPasteTooLarge", "Paste skipped. Paste smaller sections at a time."));
                 break;
             case "save" when _active && _ready && Surface.Current == this && !_file.IsReadOnly: _ = ChangeAsync(false); break;
             case "goToLine" when _active && _ready && Surface.Current == this: _ = GoToLineAsync(); break;

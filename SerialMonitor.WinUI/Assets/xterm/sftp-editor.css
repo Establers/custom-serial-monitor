@@ -12,8 +12,13 @@ html, body { margin:0; height:100%; overflow:hidden; }
 body { display:flex; flex-direction:column; color:var(--text); background:var(--page); font:12px "Segoe UI",sans-serif; }
 #editor { flex:1; min-height:0; }
 footer { color:var(--dim); background:var(--bar); border-color:var(--edge); }
-footer { display:flex; justify-content:space-between; align-items:center; padding:4px 10px; border-top:1px solid var(--edge); font-variant-numeric:tabular-nums; }
-#cursor { flex:none; border:0; padding:0; background:none; color:inherit; font:inherit; white-space:nowrap; cursor:pointer; }
+footer { display:flex; align-items:center; gap:10px; padding:2px 8px; border-top:1px solid var(--edge); font-variant-numeric:tabular-nums; }
+footer button { flex:none; border:0; padding:0; background:none; color:inherit; font:inherit; white-space:nowrap; cursor:pointer; }
 #cursor:hover { color:var(--text); text-decoration:underline; }
-#format { margin-left:6px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-@media(max-width:340px) { footer { font-size:11px; padding:4px 6px; } }
+#format { margin-left:auto; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#zoom { flex:none; display:flex; border-left:1px solid var(--edge); padding-left:6px; }
+#zoom button { min-width:24px; height:22px; border-radius:4px; font-size:16px; }
+#zoom #font-size { min-width:36px; font-size:inherit; }
+#zoom button:hover:enabled { color:var(--text); background:var(--edge); }
+#zoom button:disabled { opacity:.45; cursor:default; }
+@media(max-width:400px) { footer { font-size:11px; padding:2px 4px; gap:4px; } #zoom { padding-left:2px; } }

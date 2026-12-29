@@ -5,6 +5,101 @@ namespace SerialMonitor.Core.Tests;
 
 public sealed partial class SshSessionTests
 {
+    private static RemoteTextFile OpenEditorBytes(string hex, bool paged = false, long page = 0)
+    {
+        var bytes = Convert.FromHexString(hex);
+        var entry = new RemoteEntry("test", "/test", false, true, paged ? RemoteTextFile.MaxBytes : bytes.Length);
+        return new RemoteTextFile(entry, 0, 0, bytes, page);
+    }
+
+    [Theory]
+    [InlineData("616263", 65001, "abc")]
+    [InlineData("C2A3", 65001, "£")] // valid as CP949 too, UTF-8 wins
+    [InlineData("C7D1B1DB0D0A8141", 949, "한글\n갂")] // standard EUC-KR plus a CP949 extension
+    [InlineData("FFFE5CD50D000A003DD800DE", 1200, "한\n😀")]
+    [InlineData("FEFFD55C000D000AD83DDE00", 1201, "한\n😀")]
+    public void EditorDecodesAndRestoresOriginalBytes(string hex, int codePage, string expected)
+    {
+        var file = OpenEditorBytes(hex);
+        Assert.Equal(codePage, file.CodePage);
+        Assert.Equal(expected, file.Text);
+        Assert.Equal(codePage is 1200 or 1201, file.Bom);
+        Assert.Equal(Convert.FromHexString(hex), file.Encode(file.Text));
+    }
+
+    [Theory]
+    [InlineData("FF")] // the .NET CP949 provider otherwise maps this to a private-use character
+    [InlineData("EFBBBFC7D1")] // UTF-8 BOM must not fall back to CP949
+    [InlineData("FFFE00D8")] // unpaired high surrogate
+    [InlineData("FEFF41")] // truncated UTF-16 code unit
+    [InlineData("FFFE000041000000")] // UTF-32 LE starts with the UTF-16 LE BOM
+    public void EditorRejectsMalformedOrUnsupportedEncodings(string hex) =>
+        Assert.Equal(RemoteTextError.UnsupportedEncoding,
+            Assert.Throws<RemoteTextException>(() => OpenEditorBytes(hex)).Reason);
+
+    [Fact]
+    public void EditorPagesNeverSwitchEncodingOrStripContentAtALaterBoundary()
+    {
+        Assert.Equal(RemoteTextError.PagedEncoding,
+            Assert.Throws<RemoteTextException>(() => OpenEditorBytes("FFFE4100", paged: true)).Reason);
+        Assert.Equal(RemoteTextError.PagedEncoding,
+            Assert.Throws<RemoteTextException>(() => OpenEditorBytes("C7D1", paged: true, page: 1)).Reason);
+        Assert.Equal("\uFEFFa", OpenEditorBytes("EFBBBF61", paged: true, page: 1).Text);
+    }
+
+    [Theory]
+    [InlineData("C7D10D0A", 1)]
+    [InlineData("FFFE0D000A00", 2)]
+    [InlineData("FEFF000D000A", 2)]
+    public void EditorCapIncludesEncodedLineEndingsAndBom(string hex, int width)
+    {
+        var file = OpenEditorBytes(hex);
+        var fitting = new string('가', RemoteTextFile.MaxBytes / 2 - width * 2) + "\n" + (width == 1 ? "a" : "");
+        Assert.Equal(RemoteTextFile.MaxBytes - width, file.Encode(fitting).Length);
+        Assert.Equal(RemoteTextError.TooLarge,
+            Assert.Throws<RemoteTextException>(() => file.Encode(fitting + "x")).Reason);
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task EditorSavesCp949WithoutReplacingUnrepresentableCharacters()
+    {
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
+        using var files = await ssh.OpenFilesAsync(Token);
+        var folder = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "editor-cp949"));
+        var path = Path.Combine(folder.FullName, "device.ini");
+        var original = Convert.FromHexString("C7D1B1DB0D0A"); // 한글 followed by CRLF
+        await File.WriteAllBytesAsync(path, original, Token);
+        var entry = Assert.Single((await files.ListAsync("/editor-cp949", Token)).Entries);
+        var opened = await files.ReadTextAsync(entry, Token);
+        Assert.Equal(949, opened.CodePage);
+        Assert.Equal("한글\n", opened.Text);
+        foreach (var invalid in new[] { "보드😀", "\uF8F7", "\u20A9" })
+        {
+            var error = await Assert.ThrowsAsync<RemoteTextException>(() => files.SaveTextAsync(opened, invalid, Token));
+            Assert.Equal(RemoteTextError.Unrepresentable, error.Reason);
+            Assert.Equal(original, await File.ReadAllBytesAsync(path, Token));
+        }
+        var ascii = await files.SaveTextAsync(opened, "test", Token);
+        Assert.Equal(949, ascii.CodePage);
+        var saved = await files.SaveTextAsync(ascii, opened.Text + "갂", Token);
+        Assert.Equal(Convert.FromHexString("C7D1B1DB0D0A8141"), await File.ReadAllBytesAsync(path, Token));
+        Assert.Equal(saved.Text, (await files.ReloadTextAsync(saved, Token)).Text);
+        await Assert.ThrowsAsync<RemoteEditConflictException>(() => files.SaveTextAsync(ascii, "stale", Token));
+        Assert.Single(folder.GetFiles());
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task EditorReportsSpecialPermissionsSeparatelyFromTheFileFormat()
+    {
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
+        using var files = await ssh.OpenFilesAsync(Token);
+        var folder = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "permissions"));
+        await File.WriteAllTextAsync(Path.Combine(folder.FullName, "special"), "text", Token);
+        var entry = (await files.ListAsync("/permissions", Token)).Entries.Single(x => x.Name == "special");
+        Assert.Equal(RemoteTextError.SpecialPermissions,
+            (await Assert.ThrowsAsync<RemoteTextException>(() => files.ReadTextAsync(entry, Token))).Reason);
+    }
+
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task EditorOpensFilesAtTheByteLimitReadOnlyAndReevaluatesOnReload()
     {
@@ -29,7 +124,8 @@ public sealed partial class SshSessionTests
         var editable = await files.ReloadTextAsync(preview, Token);
         Assert.False(editable.IsReadOnly);
         var normalized = "한\n" + exact[4..];
-        await Assert.ThrowsAsync<InvalidDataException>(() => files.SaveTextAsync(editable, normalized, Token));
+        Assert.Equal(RemoteTextError.TooLarge,
+            (await Assert.ThrowsAsync<RemoteTextException>(() => files.SaveTextAsync(editable, normalized, Token))).Reason);
         Assert.Equal("\uFEFFsmall\r\n", Encoding.UTF8.GetString(await File.ReadAllBytesAsync(path, Token)));
         var saved = await files.SaveTextAsync(editable, normalized[..^1], Token);
         Assert.Equal(RemoteTextFile.MaxBytes - 1, saved.Entry.Length);
@@ -275,7 +371,7 @@ public sealed partial class SshSessionTests
     }
 
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
-    public async Task EditingRejectsBinaryInvalidUtf8MixedEndingsAndOversizeData()
+    public async Task EditingDistinguishesBinaryUnsupportedEncodingMixedEndingsAndOversizeData()
     {
         using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
         using var files = await ssh.OpenFilesAsync(Token);
@@ -283,15 +379,22 @@ public sealed partial class SshSessionTests
         var path = Path.Combine(folder.FullName, "input.sh");
         async Task<RemoteTextFile> Open() =>
             await files.ReadTextAsync(Assert.Single((await files.ListAsync("/editor-bounds", Token)).Entries), Token);
-        foreach (byte[] bytes in new byte[][] { [0, 1], [0xff, 0x81], "a\r\nb\n"u8.ToArray(), new byte[RemoteTextFile.MaxBytes + 1] })
+        foreach (var (bytes, reason) in new (byte[], RemoteTextError)[]
+        {
+            ([0, 1], RemoteTextError.Binary),
+            ([0xff, 0x81], RemoteTextError.UnsupportedEncoding),
+            ("a\r\nb\n"u8.ToArray(), RemoteTextError.LineEndings),
+            ("a\rb"u8.ToArray(), RemoteTextError.LineEndings),
+            (new byte[RemoteTextFile.MaxBytes + 1], RemoteTextError.Binary)
+        })
         {
             await File.WriteAllBytesAsync(path, bytes, Token);
-            await Assert.ThrowsAsync<InvalidDataException>(Open);
+            Assert.Equal(reason, (await Assert.ThrowsAsync<RemoteTextException>(Open)).Reason);
         }
         await File.WriteAllBytesAsync(path, [], Token);
         var empty = await Open();
-        await Assert.ThrowsAsync<InvalidDataException>(() =>
-            files.SaveTextAsync(empty, new string('한', RemoteTextFile.MaxBytes / 3 + 1), Token));
+        Assert.Equal(RemoteTextError.TooLarge, (await Assert.ThrowsAsync<RemoteTextException>(() =>
+            files.SaveTextAsync(empty, new string('한', RemoteTextFile.MaxBytes / 3 + 1), Token))).Reason);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
         stop.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => files.SaveTextAsync(empty, "cancel", stop.Token));

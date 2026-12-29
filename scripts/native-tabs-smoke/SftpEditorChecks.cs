@@ -88,6 +88,23 @@ public static partial class StartupHook
         }
         Check(JsonSerializer.Deserialize<string>(await Script(doc + ".getValue()")) == source &&
             !Dirty() && !(bool)Get(Control("SaveButton"), "IsEnabled"), "Loaded the exact remote text without edits");
+        await Replace("Abcdefg\nABCDEFGHIJKLMNOPQRSTUVWXYZ\n한글 입력과 기호 !@#\nAbcdefg 한글 Abcdefg");
+        await Script(doc + ".focus();" + doc + ".setPosition({lineNumber:1,column:8});" + doc + ".updateOptions({cursorBlinking:'solid'})");
+        await CaptureEditor("sftp-editor-caret");
+        Check(await Script("""
+            (() => {
+                const range = document.createRange();
+                range.selectNodeContents(document.querySelector('.view-line'));
+                const caret = document.querySelector('.cursors-layer .cursor');
+                return Math.abs(caret.getBoundingClientRect().left - range.getBoundingClientRect().right) <= 2;
+            })()
+            """) == "true", "Caret aligns with the end of the rendered English text");
+        await Script("document.querySelector('#larger').click()");
+        Check(await Script(doc + ".getRawOptions().fontSize") == "14", "Monaco font size increases");
+        await Script("document.querySelector('#font-size').click()");
+        Check(await Script(doc + ".getRawOptions().fontSize") == "13", "Monaco font size resets");
+        await Replace(source);
+        await Until(() => !Dirty(), "Restored original");
         const int maxBytes = 8 * 1024 * 1024;
         var full = source.PadRight(maxBytes - (System.Text.Encoding.UTF8.GetByteCount(source) - source.Length));
         await File.WriteAllTextAsync(path, full);
@@ -395,6 +412,27 @@ public static partial class StartupHook
             Check(!Dirty() && File.ReadAllBytes(path).SequenceEqual(System.Text.Encoding.UTF8.GetBytes(singleLine + "\nb")),
                 "First newline saves as LF and preserves the original BOM");
         }
+        var cp949 = System.Text.CodePagesEncodingProvider.Instance.GetEncoding(949)!;
+        var korean = cp949.GetBytes("테스트\r\n장비");
+        await File.WriteAllBytesAsync(path, korean);
+        await InvokeAsync(editor, "ChangeAsync", true);
+        await Until(() => (bool)Field(editor, "_ready"), "CP949 file ready");
+        Check(await Content() == "테스트\n장비" &&
+            await Script("document.querySelector('#format').textContent.includes('CP949')") == "true",
+            "Shows the Korean encoding and normalized line endings");
+        await Script(view + ".trigger('keyboard','type',{text:'😀'})");
+        await Until(Dirty, "Added a character outside CP949");
+        await InvokeAsync(editor, "ChangeAsync", false);
+        Check(Dirty() && (await Content())!.Contains("😀") && File.ReadAllBytes(path).SequenceEqual(korean) &&
+            ((string)Get(Named(editor, "Notice"), "Text")).Contains("CP949"),
+            "An unencodable character keeps the draft and leaves the original bytes intact");
+        await Script(view + ".trigger('keyboard','undo')");
+        await Until(() => !Dirty() && (string)Get(Named(editor, "Notice"), "Text") == "", "Undo restores CP949 text and clears warning");
+        await Script(view + ".setPosition({lineNumber:2,column:3});" + view + ".trigger('keyboard','type',{text:' 확인'})");
+        await Until(Dirty, "Edited a Korean file");
+        await InvokeAsync(editor, "ChangeAsync", false);
+        Check(!Dirty() && File.ReadAllBytes(path).SequenceEqual(cp949.GetBytes("테스트\r\n장비 확인")) &&
+            (string)Get(Named(editor, "Notice"), "Text") == "", "Saving keeps CP949 and CRLF");
         // Start two bytes below the limit, including the original BOM and CRLFs.
         var large = "\uFEFF" + string.Concat(Enumerable.Repeat(new string('x', 126) + "\r\n", maxBytes / 128 - 1)) +
             new string('y', 120) + "한";

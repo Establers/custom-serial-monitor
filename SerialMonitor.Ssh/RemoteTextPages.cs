@@ -39,7 +39,7 @@ internal static class RemoteTextPages
         var first = at;
         while ((bytes[first] & 0xc0) == 0x80)
         {
-            if (at - first == 3) throw new InvalidDataException("Not UTF-8 text.");
+            if (at - first == 3) throw new RemoteTextException(RemoteTextError.PagedEncoding);
             first--;
         }
         return first;
