@@ -3155,16 +3155,7 @@ public sealed partial class MainWindow : UserControl
         var clearCount = 0;
         var visibilityToggleCount = 0;
         var overlayLineCount = _viewModel.Log.CurrentVisibleLineCount;
-        var showRestoreOverlay = ShouldShowLogRestoreOverlay(isRestoreRender, overlayLineCount);
-        if (showRestoreOverlay)
-        {
-            await ShowLogRestoreOverlayAsync(
-                isRestoreRender
-                    ? UiText.Get("LogRestoreTitle", "Restoring log view")
-                    : UiText.Get("LogRedrawTitle", "Redrawing log view"),
-                overlayLineCount);
-            if (IsClosingOrClosed) return;
-        }
+        var showRestoreOverlay = false;
 
         if (renderGeneration <= 0)
         {
@@ -3181,6 +3172,19 @@ public sealed partial class MainWindow : UserControl
         await _xtermAppendGate.WaitAsync();
         try
         {
+            // Delta restores share this overlay. Keep show and hide inside the same gate,
+            // and recheck the display state after the WebView2 call.
+            showRestoreOverlay = !IsClosingOrClosed && _isXtermReady &&
+                ShouldShowLogRestoreOverlay(isRestoreRender, overlayLineCount);
+            if (showRestoreOverlay)
+            {
+                await ShowLogRestoreOverlayAsync(
+                    isRestoreRender
+                        ? UiText.Get("LogRestoreTitle", "Restoring log view")
+                        : UiText.Get("LogRedrawTitle", "Redrawing log view"),
+                    overlayLineCount);
+            }
+
             if (IsClosingOrClosed || _viewModel.IsTerminalDirectInputEnabled || _displayedDirectInputSessionId != 0) return;
             if (renderEntryXtermGeneration != Interlocked.Read(ref _xtermRenderGeneration))
             {

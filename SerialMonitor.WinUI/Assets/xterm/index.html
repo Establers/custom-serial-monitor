@@ -276,6 +276,17 @@
       #restoreOverlayProgress { display: none; }
     }
 
+    /* Keep hour-long estimates on one line in narrow splits. */
+    @media (max-width: 239px) {
+      #restoreOverlayDetail { font-size: 11px; }
+    }
+
+    @media (max-height: 57px) {
+      .restore-spinner { width: 16px; height: 16px; }
+      #restoreOverlayTitle { line-height: 16px; }
+      #restoreOverlayDetail { margin-top: 0; min-height: 30px; line-height: 15px; }
+    }
+
     #hexSelectionHint {
       position: fixed;
       z-index: 15000;

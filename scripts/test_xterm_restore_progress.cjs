@@ -69,12 +69,13 @@ const { chromium } = require('playwright');
       window.serialMonitorUpdateRestoreProgress(
         '1,000,000 lines · 42%\nElapsed\u00a001:05:15\u2003·\u2003Remaining\u00a0~01:27:00', 42);
     });
-    for (const [width, height] of [[220, 160], [320, 90], [320, 60]]) {
+    for (const [width, height] of [[220, 160], [220, 112], [320, 90], [220, 90], [320, 60], [220, 60], [320, 50]]) {
       await page.setViewportSize({ width, height });
-      assert.equal(await bar.isVisible(), height !== 60);
-      if (height !== 60) await checkTrackWidth();
+      const showTrack = height >= 80;
+      assert.equal(await bar.isVisible(), showTrack);
+      if (showTrack) await checkTrackWidth();
       for (const element of [spinner, overlay.getByRole('status'), detail, bar]) {
-        if (element === bar && height === 60) continue;
+        if (element === bar && !showTrack) continue;
         const box = await element.boundingBox();
         assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height,
           `${element} clipped in ${width}×${height}: ${JSON.stringify(box)}`);
