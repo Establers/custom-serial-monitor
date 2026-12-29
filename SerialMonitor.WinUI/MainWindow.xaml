@@ -666,7 +666,7 @@
             <Grid x:Name="MainToolbar" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
                   SizeChanged="MainToolbar_SizeChanged">
                 <Grid x:Name="ConnectionBar" ColumnDefinitions="Auto,Auto,*,Auto">
-                    <Button x:Name="TabConnectionAction" Grid.Column="0" Margin="0,0,4,0"
+                    <Button x:Name="TabConnectionAction" Grid.Column="0"
                             Style="{StaticResource NavigationIconButtonStyle}" Click="ConnectionButton_Click"
                             AutomationProperties.Name="{Binding ConnectionButtonText}"
                             infra:AppToolTipService.ToolTip="{Binding ConnectionButtonText}">
@@ -707,16 +707,16 @@
                     <Grid MinWidth="{Binding ViewportWidth, ElementName=ConnectionToolbarScrollViewer}"
                           ColumnSpacing="4"
                           ColumnDefinitions="Auto,Auto,Auto,Auto">
-                        <TextBlock x:Name="ConnectionStateTextBlock"
-                                       SizeChanged="ConnectionText_SizeChanged"
-                                       Grid.Column="0" TextTrimming="CharacterEllipsis"
-                                       Style="{StaticResource CompactLabelTextStyle}"
-                                       FontWeight="Normal"
-                                       MinWidth="0"
-                                       MaxLines="1"
-                                       TextAlignment="Left"
-                                       HorizontalAlignment="Left"
-                                       infra:AppToolTipService.ToolTip="{Binding CompactConnectionStatusText}" />
+                        <Button x:Name="ConnectionSettingsButton" x:Uid="ConnectionSettingsButton"
+                                Style="{StaticResource ToolbarIconButtonStyle}"
+                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                Click="ConnectionSettingsButton_Click" SizeChanged="ConnectionText_SizeChanged"
+                                AutomationProperties.Name="Tab settings"
+                                AutomationProperties.HelpText="{Binding CompactConnectionStatusText}"
+                                infra:AppToolTipService.ToolTip="{Binding CompactConnectionStatusText}">
+                            <TextBlock x:Name="ConnectionStateTextBlock" MaxWidth="300" MaxLines="1"
+                                       Style="{StaticResource CompactLabelTextStyle}" Opacity="1" />
+                        </Button>
                         <TextBlock Grid.Column="1" x:Name="ModeStatus"
                                    Style="{StaticResource CompactLabelTextStyle}" Margin="2,0,6,0"
                                    Text="{Binding SelectedRxDisplayMode, Converter={StaticResource DisplayModeNameConverter}}" />
@@ -2417,16 +2417,11 @@
                                  Header="Log"
                                  IsClosable="False"
                                  infra:AppToolTipService.ToolTip="Configure file logging, log paths, file names, and rotation.">
-                        <ScrollViewer x:Name="LogFormScrollViewer"
-                                      Padding="0"
-                                      HorizontalScrollMode="Enabled"
-                                      HorizontalScrollBarVisibility="Auto"
-                                      VerticalScrollBarVisibility="Auto">
-                            <StackPanel Style="{StaticResource CompactInspectorFormStyle}"
-                                        Width="{Binding ViewportWidth, ElementName=LogFormScrollViewer}">
-                                <Border Style="{StaticResource FormCardBorderStyle}">
+                        <views:InspectorFormView x:Name="LogForm" x:Uid="LogForm" Title="Log settings">
+                            <views:InspectorFormView.Sections>
+                                <Border Style="{StaticResource FormCardBorderStyle}" AutomationProperties.LabeledBy="{x:Bind LogCaptureHeading}">
                                     <StackPanel Spacing="4">
-                                        <TextBlock Text="Capture"
+                                        <TextBlock x:Name="LogCaptureHeading" Text="Capture"
                                                    Style="{StaticResource FormCardTitleTextStyle}"
                                                    x:Uid="FormLogCapture" />
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
@@ -2492,10 +2487,10 @@
                                         </Grid>
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource FormCardBorderStyle}">
+                                <Border Style="{StaticResource FormCardBorderStyle}" AutomationProperties.LabeledBy="{x:Bind LogDestinationHeading}">
                                     <StackPanel Spacing="4">
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                            <TextBlock x:Uid="FormLogDestination" Text="Save location" Style="{StaticResource FormCardTitleTextStyle}" />
+                                            <TextBlock x:Name="LogDestinationHeading" x:Uid="FormLogDestination" Text="Save location" Style="{StaticResource FormCardTitleTextStyle}" />
                                             <TextBlock x:Uid="StaticUi110" Grid.Column="1" Text="Edit with logging off"
                                                        Style="{StaticResource FormHintTextStyle}"
                                                        infra:AppToolTipService.ToolTip="Stop logging to change the folder or file name. Changes apply when logging starts again." />
@@ -2536,10 +2531,10 @@
                                         </Grid>
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource FormCardBorderStyle}">
+                                <Border Style="{StaticResource FormCardBorderStyle}" AutomationProperties.LabeledBy="{x:Bind LogRotationHeading}">
                                     <StackPanel Spacing="4">
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                            <TextBlock x:Uid="FormLogRotation" Text="File rotation" Style="{StaticResource FormCardTitleTextStyle}" />
+                                            <TextBlock x:Name="LogRotationHeading" x:Uid="FormLogRotation" Text="File rotation" Style="{StaticResource FormCardTitleTextStyle}" />
                                             <TextBlock x:Uid="StaticUi116" Grid.Column="1" Text="New file on start · No daily split"
                                                        Style="{StaticResource FormHintTextStyle}"
                                                        infra:AppToolTipService.ToolTip="Saving starts a new file. It stays open past midnight. Set a size limit to split the log into multiple files." />
@@ -2574,24 +2569,19 @@
                                         </Grid>
                                     </StackPanel>
                                 </Border>
-                            </StackPanel>
-                        </ScrollViewer>
+                            </views:InspectorFormView.Sections>
+                        </views:InspectorFormView>
                     </TabViewItem>
 
                     <TabViewItem x:Name="SettingsTabViewItem" x:Uid="StaticUi124"
                                  Header="Settings"
                                  IsClosable="False"
                                  infra:AppToolTipService.ToolTip="Configure reception, control lines, display and profiles. Use Tab settings for the port, baud rate, UART format and mode.">
-                        <ScrollViewer x:Name="SettingsFormScrollViewer"
-                                      Padding="0"
-                                      HorizontalScrollMode="Enabled"
-                                      HorizontalScrollBarVisibility="Auto"
-                                      VerticalScrollBarVisibility="Auto">
-                            <StackPanel Style="{StaticResource CompactInspectorFormStyle}"
-                                        Width="{Binding ViewportWidth, ElementName=SettingsFormScrollViewer}">
-                                <Border Style="{StaticResource FormCardBorderStyle}">
+                        <views:InspectorFormView x:Name="SettingsForm" x:Uid="SettingsForm" Title="Settings">
+                            <views:InspectorFormView.Sections>
+                                <Border Style="{StaticResource FormCardBorderStyle}" AutomationProperties.LabeledBy="{x:Bind SerialBehaviorHeading}">
                                     <StackPanel Spacing="4">
-                                        <TextBlock Text="RX, TX and connection"
+                                        <TextBlock x:Name="SerialBehaviorHeading" Text="RX, TX and connection"
                                                    Style="{StaticResource FormCardTitleTextStyle}"
                                                    x:Uid="FormSerialBehavior"
                                                    infra:AppToolTipService.ToolTip="RX ending and encoding apply on the next connection. TX ending applies to the next Terminal command." />
@@ -2712,10 +2702,10 @@
                                         </Grid>
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource FormCardBorderStyle}">
+                                <Border Style="{StaticResource FormCardBorderStyle}" AutomationProperties.LabeledBy="{x:Bind SerialLinesHeading}">
                                     <StackPanel Spacing="4">
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                            <TextBlock x:Uid="SerialControlLines" Text="Serial control lines" Style="{StaticResource FormCardTitleTextStyle}" />
+                                            <TextBlock x:Name="SerialLinesHeading" x:Uid="SerialControlLines" Text="Serial control lines" Style="{StaticResource FormCardTitleTextStyle}" />
                                             <TextBlock x:Uid="StaticUi126"
                                                        Text="Changes apply live"
                                                        Style="{StaticResource FormHintTextStyle}"
@@ -2790,9 +2780,9 @@
                                                    infra:AppToolTipService.ToolTip="{Binding SerialControlLineHint}" />
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource FormCardBorderStyle}">
+                                <Border Style="{StaticResource FormCardBorderStyle}" AutomationProperties.LabeledBy="{x:Bind AppearanceHeading}">
                                     <StackPanel Spacing="4">
-                                        <TextBlock x:Uid="LabelAppearance" Text="Appearance" Style="{StaticResource FormCardTitleTextStyle}" />
+                                        <TextBlock x:Name="AppearanceHeading" x:Uid="LabelAppearance" Text="Appearance" Style="{StaticResource FormCardTitleTextStyle}" />
                                         <Grid ColumnSpacing="6">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="96" />
@@ -2833,9 +2823,9 @@
                                         </Grid>
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource FormCardBorderStyle}">
+                                <Border Style="{StaticResource FormCardBorderStyle}" AutomationProperties.LabeledBy="{x:Bind TerminalHeading}">
                                     <StackPanel Spacing="4">
-                                        <TextBlock x:Uid="LabelUiXterm" Text="UI / xterm" Style="{StaticResource FormCardTitleTextStyle}" />
+                                        <TextBlock x:Name="TerminalHeading" x:Uid="LabelUiXterm" Text="UI / xterm" Style="{StaticResource FormCardTitleTextStyle}" />
                                         <Grid ColumnSpacing="6">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="96" />
@@ -3019,10 +3009,10 @@
                                         </Grid>
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource FormCardBorderStyle}">
+                                <Border Style="{StaticResource FormCardBorderStyle}" AutomationProperties.LabeledBy="{x:Bind ProfileHeading}">
                                     <StackPanel Spacing="4">
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                            <TextBlock x:Uid="LabelProfile" Text="Profile" Style="{StaticResource FormCardTitleTextStyle}" />
+                                            <TextBlock x:Name="ProfileHeading" x:Uid="LabelProfile" Text="Profile" Style="{StaticResource FormCardTitleTextStyle}" />
                                             <TextBlock x:Uid="StaticUi186"
                                                        Text="Load/reset disabled while connected"
                                                        Style="{StaticResource FormHintTextStyle}"
@@ -3085,8 +3075,8 @@
                                         </Grid>
                                     </StackPanel>
                                 </Border>
-                            </StackPanel>
-                        </ScrollViewer>
+                            </views:InspectorFormView.Sections>
+                        </views:InspectorFormView>
                     </TabViewItem>
 
                     <TabViewItem x:Uid="StaticUi204" x:Name="TestTabViewItem"

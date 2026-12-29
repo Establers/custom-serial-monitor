@@ -35,15 +35,18 @@ public sealed partial class MainWindow
         VisibleLogFilterButton.Width = tight ? 48 : width < (hex ? 995 : 645) ? 64 : 96;
         TabConnectionAction.IsEnabled = _viewModel.CanToggleConnection || _viewModel.CanEditConnectionSettings;
         var retrying = _viewModel.IsAutoReconnectRunning;
+        ConnectionSettingsButton.IsEnabled = !retrying && (_viewModel.CanEditConnectionSettings || _viewModel.IsConnected);
         ConnectIcon.Visibility = !retrying && !_viewModel.IsConnected ? Visibility.Visible : Visibility.Collapsed;
         DisconnectIcon.Visibility = !retrying && _viewModel.IsConnected ? Visibility.Visible : Visibility.Collapsed;
         CancelReconnectIcon.Visibility = retrying ? Visibility.Visible : Visibility.Collapsed;
         ModeStatus.Visibility = hex || width < 340 || (!stacked && width < 600) ? Visibility.Collapsed : Visibility.Visible;
-        ConnectionStateTextBlock.Text = _splitMode && width < 340 && string.IsNullOrWhiteSpace(_viewModel.SelectedPort)
+        ConnectionStateTextBlock.Text = string.IsNullOrWhiteSpace(_viewModel.SelectedPort)
             ? UiText.Get("TabChoosePort", "Choose a port") : _viewModel.ToolbarConnectionText;
-        ConnectionStateTextBlock.MaxWidth = 300;
         UpdateToolbarScrollButtons(ConnectionToolbarScrollViewer);
     }
+
+    private async void ConnectionSettingsButton_Click(object sender, RoutedEventArgs args) =>
+        await ShowTabSettingsAsync();
 
     private void ConnectionText_SizeChanged(object sender, SizeChangedEventArgs args) =>
         UpdateToolbarScrollButtons(ConnectionToolbarScrollViewer);

@@ -134,17 +134,40 @@ public static partial class StartupHook
                     if (N(contents[i]!, "ActualWidth") > N(panel, "ActualWidth") + 1)
                         Issue($"Tab {i} content exceeds the dock width without a viewport.");
                     CheckControls(contents[i]!, i, panelBounds);
-                    if (P(contents[i]!, "Name") is "SettingsFormScrollViewer" or "LogFormScrollViewer" or "BridgeFormScrollViewer")
+                    if (P(contents[i]!, "Name") is "BridgeFormScrollViewer" && N(contents[i]!, "ScrollableWidth") > 1)
+                        Issue("Bridge form requires horizontal scrolling above the compact minimum width.");
+                    if (contents[i]!.GetType().Name == "InspectorFormView")
                     {
                         var form = contents[i]!;
-                        if (N(form, "ScrollableWidth") > 1)
-                            Issue($"{P(form, "Name")} requires horizontal scrolling above the compact minimum width.");
-                        if (ReferenceEquals(form, Field(window, "LogFormScrollViewer")))
+                        var scroll = Field(form, "FormScrollViewer");
+                        var wide = Field(form, "WideSections");
+                        var compact = Field(form, "CompactSections");
+                        var narrow = N(form, "ActualWidth") < 680;
+                        if (Visible(wide) == narrow || Visible(compact) != narrow)
+                            Issue("The form must show only the navigation that fits its dock.");
+                        var pages = ((IEnumerable)P(form, "Sections")!).Cast<object>().ToArray();
+                        var logForm = ReferenceEquals(form, Field(window, "LogForm"));
+                        if (pages.Length != (logForm ? 3 : 5))
+                            Issue("Unexpected number of form sections.");
+                        for (var page = 0; page < pages.Length; page++)
                         {
-                            var browse = Field(window, "BrowseLogFolderButton");
-                            if (!Visible(browse) || Bounds(browse).Right > Bounds(form).Right + 1)
-                                Issue("Log folder picker is outside the form after resizing.");
+                            S(narrow ? compact : wide, "SelectedIndex", page);
+                            await Settle(form);
+                            if (N(wide, "SelectedIndex") != page || N(compact, "SelectedIndex") != page ||
+                                !pages.Where(Visible).SequenceEqual([pages[page]]))
+                                Issue($"Section {page} of {P(form, "Name")} does not match the navigation.");
+                            if (N(scroll, "ScrollableWidth") > 1 || N(scroll, "VerticalOffset") > 1)
+                                Issue($"Section {page} of {P(form, "Name")} is scrolled or exceeds the dock width.");
+                            CheckControls(pages[page], i, panelBounds);
+                            if (logForm && page == 1)
+                            {
+                                var browse = Field(window, "BrowseLogFolderButton");
+                                if (!Visible(browse) || Bounds(browse).Right > Bounds(scroll).Right + 1)
+                                    Issue("Log folder picker is outside the form after resizing.");
+                            }
                         }
+                        S(narrow ? compact : wide, "SelectedIndex", 0);
+                        await Settle(form);
                     }
                     if (Tree(contents[i]!).Contains(Field(window, "SequenceRepeatCountTextBox")))
                     {
@@ -154,7 +177,7 @@ public static partial class StartupHook
                         if (actions.Length != 2 || actions.Any(e => Bounds(e).Right > panelBounds.Right + 1))
                             Issue("Sequence run and stop must be visible without horizontal scrolling.");
                     }
-                    if (ReferenceEquals(contents[i], Field(window, "SettingsFormScrollViewer")))
+                    if (ReferenceEquals(contents[i], Field(window, "SettingsForm")))
                     {
                         var settings = contents[i]!;
                         var selector = Tree(settings).Single(e => e.GetType().Name == "ComboBox" && Visible(e) &&

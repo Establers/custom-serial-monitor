@@ -68,25 +68,10 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Grid x:Name="WideNavigation" Grid.RowSpan="3" RowDefinitions="Auto,*" RowSpacing="6">
-                <TextBlock Text="Plugin 연결 가이드" FontSize="11" FontWeight="Normal" Margin="8,3,0,2"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock Text="Plugin 연결 가이드" Style="{StaticResource InspectorNavigationTitleStyle}" />
                 <ListView Grid.Row="1" ItemsSource="{Binding Pages}" SelectedIndex="{Binding SelectedPageIndex, Mode=TwoWay}"
-                          SelectionChanged="Page_SelectionChanged" SelectionMode="Single" IsItemClickEnabled="False"
-                          FontSize="11" HorizontalContentAlignment="Stretch"
-                          AutomationProperties.Name="Plugin 가이드 목차">
-                    <ListView.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding}" FontSize="11" TextWrapping="Wrap" />
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                    <ListView.ItemContainerStyle>
-                        <Style TargetType="ListViewItem">
-                            <Setter Property="MinHeight" Value="28" />
-                            <Setter Property="Padding" Value="8,4" />
-                            <Setter Property="CornerRadius" Value="4" />
-                        </Style>
-                    </ListView.ItemContainerStyle>
-                </ListView>
+                          SelectionChanged="Page_SelectionChanged" Style="{StaticResource InspectorNavigationListStyle}"
+                          AutomationProperties.Name="Plugin 가이드 목차" />
             </Grid>
             <ComboBox x:Name="CompactNavigation" Grid.Column="1" Visibility="Collapsed" Margin="0,0,0,6"
                       ItemsSource="{Binding Pages}" SelectedIndex="{Binding SelectedPageIndex, Mode=TwoWay}"

@@ -190,8 +190,11 @@ public static class StartupHook
             var core = webView.GetType().GetProperty("CoreWebView2")!.GetValue(webView)!;
             // Bindings in unselected tab content are not active until loaded.
             var tabs = Field(window, "InspectorTabView");
-            tabs.GetType().GetProperty("SelectedIndex")!.SetValue(tabs, 7);
+            tabs.GetType().GetProperty("SelectedItem")!.SetValue(tabs, Field(window, "SettingsTabViewItem"));
             await Task.Delay(250);
+            var settings = Field(window, "SettingsForm");
+            var sections = Field(settings, "WideSections");
+            sections.GetType().GetProperty("SelectedIndex")!.SetValue(sections, 3);
             vm.GetType().GetProperty("CuteBackgroundMode")!.SetValue(vm, true);
             vm.GetType().GetProperty("CuteBackgroundImagePath")!.SetValue(vm, "");
             void SetPosition(int value)
@@ -230,6 +233,9 @@ public static class StartupHook
             var custom = Environment.GetEnvironmentVariable("SERIAL_BG_NATIVE_CUSTOM");
             if (!string.IsNullOrEmpty(custom))
             {
+                // WebView2 maps the running profile's preset folder, including in isolated UI checks.
+                var profile = (string)vm.GetType().GetProperty("CurrentProfilePath")!.GetValue(vm)!;
+                custom = Path.Combine(profile + ".backgrounds", Path.GetFileName(custom));
                 var customSource = Environment.GetEnvironmentVariable("SERIAL_BG_NATIVE_CUSTOM_SOURCE")!;
                 await File.WriteAllBytesAsync(custom, await File.ReadAllBytesAsync(customSource));
                 vm.GetType().GetProperty("CuteBackgroundImagePath")!.SetValue(vm, custom);
@@ -278,7 +284,7 @@ public static class StartupHook
             var positionPicker = Field(window, "BackgroundAnchorPicker");
             positionPicker.GetType().GetMethod("StartBringIntoView", Type.EmptyTypes)!.Invoke(positionPicker, null);
             await Task.Delay(500);
-            await CaptureElementAsync(Field(window, "SettingsFormScrollViewer"), Output + ".settings.png");
+            await CaptureElementAsync(Field(settings, "FormScrollViewer"), Output + ".settings.png");
             // Render native menus over the real wallpaper in both themes.
             // Root captures supplement the separate WebView screenshots above.
             appWindow.GetType().GetMethod("Resize")!.Invoke(appWindow, [new SizeInt32(1000, 900)]);

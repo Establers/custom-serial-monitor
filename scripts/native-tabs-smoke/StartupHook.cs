@@ -192,8 +192,13 @@ public static partial class StartupHook
         var inspector = Field(window, "InspectorTabView");
         var previous = Get(inspector, "SelectedItem");
         Set(inspector, "SelectedItem", Field(window, "SettingsTabViewItem"));
-        var form = Field(window, "SettingsFormScrollViewer");
+        var settings = Field(window, "SettingsForm");
+        var form = Field(settings, "FormScrollViewer");
         await Until(() => (double)Get(form, "ViewportHeight") > 0, "Settings panel is visible");
+        var sections = Field(settings, "WideSections");
+        var pages = ((IEnumerable)Get(settings, "Sections")).Cast<object>().ToArray();
+        Check(pages.Length == 5 && pages.Single(ShownInRow) == pages[0] &&
+            Tree(pages[0]).Contains(Field(window, "TxEndingSelector")), "Settings opens on RX, TX and connection");
         var controls = Tree(form).ToArray();
         var selectors = controls.Where(n => n.GetType().Name == "ComboBox").ToArray();
         bool Offers(string source) => selectors.Any(n => ReferenceEquals(Get(n, "ItemsSource"), Get(model, source)));
@@ -205,6 +210,9 @@ public static partial class StartupHook
             "RxDisplayModes" }.Any(Offers), "No duplicate UART or mode selectors in Settings");
         Check(!Tree(Field(window, "TxToolbarScrollViewer")).Any(n => n.GetType().Name == "ComboBox"),
             "TX prompt has no inline line-ending selector");
+        Set(sections, "SelectedIndex", 1);
+        Check(pages.Single(ShownInRow) == pages[1] && Tree(pages[1]).Contains(Field(window, "SerialLinesHeading")),
+            "Serial control lines replace the connection form");
         foreach (var line in new[] { "Dtr", "Rts" })
         {
             var label = Get(model, line + "ControlText");
@@ -214,6 +222,7 @@ public static partial class StartupHook
             Check((bool)Get(model, line + "Enable") != original, $"{line} still controls the disconnected tab");
             Set(output, "IsChecked", original);
         }
+        Set(sections, "SelectedIndex", 0);
         var ending = selectors.Single(n => ReferenceEquals(Get(n, "ItemsSource"), Get(model, "TxLineEndingModes")));
         var index = (int)Get(ending, "SelectedIndex");
         Set(ending, "SelectedIndex", index == 0 ? 1 : 0);
@@ -607,6 +616,16 @@ public static partial class StartupHook
                 return;
             }
             Set(Get(a, "SerialTab"), "Alias", "메인보드");
+            var portAction = Field(window, "ConnectionSettingsButton");
+            Check(Get(portAction, "Content") == Field(window, "ConnectionStateTextBlock") &&
+                string.IsNullOrWhiteSpace((string?)Get(a, "SelectedPort")), "Port prompt is a button on a blank tab");
+            Press(portAction);
+            await Task.Delay(450);
+            var portDialog = Dialog(window);
+            Check((bool)Get(Named(portDialog, "TabPort"), "IsEnabled") && !(bool)Get(a, "IsConnected"),
+                "Pressing the prompt opens the port chooser without connecting");
+            Call(portDialog, "Hide");
+            await Until(() => !(bool)Get(window, "HasDialog"), "Port chooser closed");
             await CheckConfirmationAsync(window, "ConfirmDeleteAsync", "빠른 명령 삭제", "‘상태 조회’ 명령을 삭제할까요?");
             await CheckConfirmationAsync(window, "ConfirmProfileResetAsync");
             await CheckConfirmationAsync(window, "ShowDisconnectConfirmationAsync");
@@ -678,7 +697,7 @@ public static partial class StartupHook
             await Until(() => (bool)Field(third, "_isXtermReady"), "New tab terminal ready");
             Check((long)Get(idle, "XtermAppendErrorCount") == 0, "Immediate connection avoids premature append errors");
             var connection = (int)Get(idle, "ConnectionRevision");
-            var serialOptions = InvokeAsync(third, "ShowTabSettingsAsync");
+            Press(Field(third, "ConnectionSettingsButton"));
             await Task.Delay(480);
             var serialDialog = Dialog(third);
             Check(Get(serialDialog, "DefaultButton").ToString() == "Primary", "Enter applies live port settings");
@@ -686,7 +705,8 @@ public static partial class StartupHook
             Set(Named(serialDialog, "TabBaud"), "SelectedItem", 115200);
             Check(HasFormat(Get(serial, "AppliedConfiguration"), true), "Editing a live format has no immediate effect");
             Confirm(serialDialog);
-            await serialOptions;
+            await Until(() => !(bool)Get(third, "HasDialog") && (int)Get(idle, "SelectedBaudRate") == 115200,
+                "The connected port label opens live settings without disconnecting");
             Check(HasFormat(Get(serial, "AppliedConfiguration"), false) && (int)Get(idle, "SelectedBaudRate") == 115200 &&
                 (int)Get(idle, "ConnectionRevision") == connection, "Apply speed and framing together without reconnecting");
             await InvokeAsync(idle, "DisconnectAsync", CancellationToken.None);
@@ -803,7 +823,7 @@ public static partial class StartupHook
             await Until(() => (bool)Field(reopened, "_isXtermReady") && (double)Get(Field(reopened, "Root"), "ActualHeight") > 0,
                 "Reopened tab is rendered");
             await CheckLogBatchesAsync(c);
-            var options = InvokeAsync(reopened, "ShowTabSettingsAsync");
+            Press(Field(reopened, "ConnectionSettingsButton"));
             await Task.Delay(500);
             await Capture("options");
             var settingsDialog = Dialog(reopened);
@@ -814,7 +834,8 @@ public static partial class StartupHook
             Set(newBaud, "SelectedItem", 9600);
             Set(mode, "SelectedItem", Enum.Parse(Get(c, "SelectedRxDisplayMode").GetType(), "Hex"));
             Call(settingsDialog, "Hide");
-            await options;
+            await Until(() => !(bool)Get(reopened, "HasDialog") && !(bool)Get(c, "IsConnected"),
+                "Cancelling settings from the disconnected port label keeps the port closed");
             Check(HasFormat(Get(c, "SerialConfiguration"), false), "Cancel preserves UART format");
             Check((int)Get(c, "SelectedBaudRate") != 9600 && !(bool)Get(c, "IsHexRxViewSelected"),
                 "Cancelled mode and speed edits do not modify the terminal");

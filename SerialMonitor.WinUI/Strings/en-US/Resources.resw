@@ -1227,6 +1227,9 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ProtocolFilterFunctionError" xml:space="preserve"><value>Enter a function code in HEX from 00 to FF, or leave it empty.</value></data>
   <data name="ProtocolNoMatches" xml:space="preserve"><value>No matching packets</value></data>
   <data name="ProtocolNoMatchesHelp" xml:space="preserve"><value>Change or reset the filters. Analysis continues in the background.</value></data>
+  <data name="ConnectionSettingsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Open tab settings</value></data>
+  <data name="LogForm.Title" xml:space="preserve"><value>Log settings</value></data>
+  <data name="SettingsForm.Title" xml:space="preserve"><value>Settings</value></data>
   <data name="FormLogCapture.Text" xml:space="preserve">
     <value>Capture</value>
   </data>

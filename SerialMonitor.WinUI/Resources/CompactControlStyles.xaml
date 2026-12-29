@@ -42,6 +42,34 @@
         <Setter Property="MinWidth" Value="288" />
     </Style>
 
+    <Style x:Key="InspectorNavigationTitleStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Margin" Value="8,3,0,2" />
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style x:Key="InspectorNavigationListStyle" TargetType="ListView">
+        <Setter Property="SelectionMode" Value="Single" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="ItemTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" FontSize="11" TextWrapping="Wrap" />
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="ItemContainerStyle">
+            <Setter.Value>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="MinHeight" Value="28" />
+                    <Setter Property="Padding" Value="8,4" />
+                    <Setter Property="CornerRadius" Value="4" />
+                </Style>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Each row owns one edge. The surfaces reach the pane bounds, with the
          inset applied to their contents only. Dialogs retain their own styles. -->
     <Style x:Key="WorkbenchRowStyle" TargetType="Border">

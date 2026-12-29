@@ -1,0 +1,25 @@
+<UserControl
+    x:Class="SerialMonitor.WinUI.Views.InspectorFormView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Loaded="Form_Loaded" SizeChanged="Form_SizeChanged">
+    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,*">
+        <Grid x:Name="WideNavigation" Grid.RowSpan="2" Width="140" Margin="0,6,0,0"
+              RowDefinitions="Auto,*" RowSpacing="6">
+            <TextBlock x:Name="NavigationTitle" Style="{StaticResource InspectorNavigationTitleStyle}" />
+            <ListView x:Name="WideSections" Grid.Row="1" Style="{StaticResource InspectorNavigationListStyle}"
+                      AutomationProperties.LabeledBy="{Binding ElementName=NavigationTitle}"
+                      SelectionChanged="Section_SelectionChanged" />
+        </Grid>
+        <ComboBox x:Name="CompactSections" Grid.Column="1" Visibility="Collapsed" Margin="8,6,8,0"
+                  Style="{StaticResource CompactFormComboBoxStyle}"
+                  AutomationProperties.Name="{Binding Text, ElementName=NavigationTitle}"
+                  SelectedIndex="{Binding SelectedIndex, ElementName=WideSections, Mode=TwoWay}" />
+        <ScrollViewer x:Name="FormScrollViewer" Grid.Column="1" Grid.Row="1"
+                      HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="SectionStack" Style="{StaticResource CompactInspectorFormStyle}"
+                        Width="{Binding ViewportWidth, ElementName=FormScrollViewer}" />
+        </ScrollViewer>
+    </Grid>
+</UserControl>
