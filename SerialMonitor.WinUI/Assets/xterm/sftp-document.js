@@ -1,83 +1,5 @@
 'use strict';
 
-function countCharacters(text, character) {
-  let count = 0;
-  for (let i = text.indexOf(character); i >= 0; i = text.indexOf(character, i + 1)) count++;
-  return count;
-}
-
-// Monaco's public model has one EOL for every line. For mixed files only,
-// associate separator markers with its undo versions, never a copy of the text.
-class MixedEndings {
-  constructor(markers, crlf, version) {
-    this.preferred = crlf ? 'C' : 'L';
-    this.initial = this.saved = markers;
-    this.initialVersion = version;
-    this.revisions = [];
-    this.record(version, markers);
-  }
-
-  record(version, markers, crs = countCharacters(markers, 'C')) {
-    this.markers = markers;
-    this.version = version;
-    this.crs = crs;
-    this.revisions.push({version, markers, crs});
-    // Limit the total, not just the latest length: replacing a large file
-    // with a small one must not make older large entries free.
-    let budget = 4 * 1024 * 1024;
-    for (let i = this.revisions.length - 1; i >= 0; i--) {
-      budget -= this.revisions[i].markers.length;
-      if (this.revisions.length - i > 128 || (budget < 0 && i < this.revisions.length - 2)) {
-        this.revisions.splice(0,i+1);
-        break;
-      }
-    }
-  }
-
-  change(event, version, dirty) {
-    const previous = this.version;
-    this.version = version;
-    const restoring = event.isUndoing || event.isRedoing;
-    if (restoring) {
-      const known = this.revisions.findLast(item => item.version <= version);
-      const restored = !dirty ? this.saved : version === this.initialVersion ? this.initial : known?.markers;
-      if (restored != null) {
-        if (this.markers !== restored)
-          this.crs = restored === known?.markers ? known.crs : countCharacters(restored, 'C');
-        this.markers = restored;
-        return;
-      }
-    } else {
-      while (this.revisions.length && this.revisions.at(-1).version > previous) this.revisions.pop();
-    }
-    // Changes are ordered from the end of the old buffer towards the start.
-    // Preserve paired separators on replacement. Only new ones use the default.
-    let next = this.markers, crs = this.crs;
-    for (const {range,text} of event.changes) {
-      const removed = range.endLineNumber - range.startLineNumber;
-      const added = countCharacters(text,'\n') - removed;
-      const end = range.endLineNumber - 1;
-      if (added > 0) {
-        next = next.slice(0,end) + this.preferred.repeat(added) + next.slice(end);
-        if (this.preferred === 'C') crs += added;
-      } else if (added < 0) {
-        crs -= countCharacters(next.slice(end+added,end),'C');
-        next = next.slice(0,end+added) + next.slice(end);
-      }
-    }
-    if (!dirty && next !== this.saved) {
-      next = this.saved;
-      crs = countCharacters(next,'C');
-    }
-    if (restoring) {
-      // Outside the cache, apply Monaco's ranges without inserting an old
-      // version into the ordered list. Redo can still find the newer entries.
-      this.markers = next;
-      this.crs = crs;
-    } else if (next !== this.markers) this.record(version, next, crs);
-  }
-}
-
 // One document owns exactly one Monaco model. The editor can switch models
 // without copying text or losing the native undo stack.
 class SftpDocument {
@@ -93,17 +15,16 @@ class SftpDocument {
     this.lang = lang;
     this.viewState = transfer?.viewState;
     this.dirty = this.locked = this.limited = this.composing = false;
-    this.original = readOnly ? null : text;
-    this.crlf = crlf;
+    this.savedCrlf = !!crlf;
     this.utf16 = data.codePage === 1200 || data.codePage === 1201;
     this.korean = data.codePage === 949;
     this.budget = limit - (bom ? (this.utf16 ? 2 : 3) : 0);
 
     const uri = Monaco.Uri.from({scheme:'inmemory',authority:String(id),path:'/' + name});
     const model = this.model = Monaco.editor.createModel(text, SftpDocument.languageHint(data), uri);
-    // Without a newline Monaco uses the OS default. Keep the model LF;
-    // RemoteTextFile.Encode applies the file's original line endings on save.
-    model.setEOL(Monaco.editor.EndOfLineSequence.LF);
+    // Keep Monaco's native EOL in sync with the file. Only the SFTP bridge
+    // uses LF-normalized text so a single-line file can keep its preference.
+    model.setEOL(this.savedCrlf ? Monaco.editor.EndOfLineSequence.CRLF : Monaco.editor.EndOfLineSequence.LF);
     const language = model.getLanguageId();
     const title = language === 'plaintext' ? 'TXT' :
       (Monaco.languages.getLanguages().find(item => item.id === language)?.aliases?.[0] || language);
@@ -113,43 +34,45 @@ class SftpDocument {
     if (text.startsWith('\uFEFF')) model.applyEdits([{ range:new Monaco.Range(1,1,1,1), text:'\uFEFF' }]);
     model.updateOptions({trimAutoWhitespace:false});
     if (readOnly) return;
+    // Compare in the model's native EOL. Converting a whole CRLF document
+    // to LF on every same-length edit would allocate on the typing path.
+    this.original = this.savedCrlf ? model.getValue() : text;
     this.savedVersion = model.getAlternativeVersionId();
-    if (data.mixedEndings != null)
-      this.endings = new MixedEndings(data.mixedEndings, crlf, this.savedVersion);
-    if (transfer?.draft != null && transfer.draft !== text) {
-      // Splitting creates a new runtime. Keep the on-disk baseline as the
-      // first undo stop, even if the transferred draft is empty.
-      this.limited = null; // The source may have had a pending size check.
-      model.pushEditOperations(null,[{range:model.getFullModelRange(), text:transfer.draft}],()=>null);
+    if (transfer?.draft != null) {
+      this.limited = null;
+      // Keep the disk contents as the first undo stop in the new surface.
+      if (transfer.crlf !== this.savedCrlf) model.pushEOL(transfer.crlf
+        ? Monaco.editor.EndOfLineSequence.CRLF : Monaco.editor.EndOfLineSequence.LF);
+      if (transfer.draft !== text)
+        model.pushEditOperations(null,[{range:model.getFullModelRange(), text:transfer.draft}],()=>null);
       model.pushStackElement();
-      if (this.endings) this.endings.record(model.getAlternativeVersionId(), transfer.mixedEndings);
       this.markDirty();
     }
     if (this.dirty) this.checkSize();
-    model.onDidChangeContent(event => {
+    model.onDidChangeContent(() => {
       this.markDirty();
-      this.endings?.change(event, model.getAlternativeVersionId(), this.dirty);
       this.checkSize();
     });
     model.onWillDispose(() => clearTimeout(this.sizeTimer));
   }
 
   get blocked() { return this.readOnly || this.locked || !!this.moving; }
+  get crlf() { return this.model.getEOL() === '\r\n'; }
+  get text() { return this.model.getValue(Monaco.editor.EndOfLinePreference.LF); }
 
   markDirty() {
     const m = this.model;
     const changed = m.getAlternativeVersionId() !== this.savedVersion &&
-      (m.getValueLength() !== this.original.length || m.getValue() !== this.original);
+      (this.crlf !== this.savedCrlf || m.getValueLength() !== this.original.length || m.getValue() !== this.original);
     if (this.dirty !== changed) this.notify('dirty', this.dirty = changed);
   }
 
-  // Count normalized line endings in the original encoding. C# validates
-  // representability and the actual upload size before any remote write.
+  // Monaco includes the selected line endings in both length and value.
+  // C# checks the encoded upload size and representability before writing.
   checkSize(now = false) {
     clearTimeout(this.sizeTimer);
     const length = this.model.getValueLength();
-    const extra = this.endings?.crs ?? (this.crlf ? this.model.getLineCount() - 1 : 0);
-    let bytes = (length + extra) * (this.utf16 ? 2 : 1);
+    let bytes = length * (this.utf16 ? 2 : 1);
     // Undo to the saved text is always safe, even just before a tab split.
     if (this.dirty && !this.utf16 && bytes <= this.budget && length * (this.korean ? 2 : 3) > this.budget) {
       if (!now) {
@@ -161,7 +84,7 @@ class SftpDocument {
         // Each supported non-ASCII character in CP949 takes one extra byte.
         for (let i = 0; i < text.length && bytes <= this.budget; i++)
           if (text.charCodeAt(i) > 127) bytes++;
-      } else bytes = SftpDocument.utf8.encode(text).length + extra;
+      } else bytes = SftpDocument.utf8.encode(text).length;
     }
     const limited = bytes > this.budget;
     if (this.limited !== limited) this.notify('limit', this.limited = limited);
@@ -171,7 +94,7 @@ class SftpDocument {
   finish(saved) {
     if (saved) {
       this.original = this.model.getValue();
-      if (this.endings) this.endings.saved = this.endings.markers;
+      this.savedCrlf = this.crlf;
       this.savedVersion = this.model.getAlternativeVersionId();
       this.model.pushStackElement();
       this.markDirty();

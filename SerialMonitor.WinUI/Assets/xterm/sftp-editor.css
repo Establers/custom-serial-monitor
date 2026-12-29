@@ -16,6 +16,10 @@ footer { display:flex; align-items:center; gap:10px; padding:2px 8px; border-top
 footer button { flex:none; border:0; padding:0; background:none; color:inherit; font:inherit; white-space:nowrap; cursor:pointer; }
 #cursor:hover { color:var(--text); text-decoration:underline; }
 #format { margin-left:auto; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#eol { flex:none; border:0; border-radius:4px; padding:2px; color:inherit; background:var(--bar); font:inherit; }
+#eol:enabled { cursor:pointer; }
+#eol:hover:enabled { color:var(--text); background:var(--edge); }
+#eol:disabled { opacity:1; appearance:none; }
 #zoom { flex:none; display:flex; border-left:1px solid var(--edge); padding-left:6px; }
 #zoom button { min-width:24px; height:22px; border-radius:4px; font-size:16px; }
 #zoom #font-size { min-width:36px; font-size:inherit; }

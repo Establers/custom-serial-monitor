@@ -28,43 +28,60 @@ public sealed partial class SshSessionTests
     }
 
     [Theory]
-    [InlineData("610D0A620A630D0A", "a\nb\nc\n", "CLC")]
-    [InlineData("EFBBBF0A0D0A0A", "\n\n\n", "LCL")]
-    [InlineData("C7D10AB1DB0D0A", "한\n글\n", "LC")]
-    [InlineData("FFFE61000D000A0062000A00", "a\nb\n", "CL")]
-    [InlineData("FEFF0061000A0062000D000A", "a\nb\n", "LC")]
-    public void MixedEndingsRoundTripInTheDetectedEncoding(string hex, string text, string endings)
+    [InlineData("a\r\nb\nc", "\n")]
+    [InlineData("a\r\nb\nc\r\n", "\r\n")]
+    [InlineData("a\nb\r\nc\n", "\n")]
+    [InlineData("a\rb\nc", "\n")]
+    [InlineData("a\rb\rc", "\r\n")]
+    [InlineData("a\r\nb\rc\n", "\r\n")]
+    public void EditorUsesOneLineEndingLikeVsCode(string raw, string expected)
+    {
+        var file = OpenEditorBytes(Convert.ToHexString(Encoding.UTF8.GetBytes(raw)));
+        Assert.Equal(expected, file.NewLine);
+        Assert.Equal(raw.ReplaceLineEndings("\n"), file.Text);
+        Assert.Equal(Encoding.UTF8.GetBytes(raw.ReplaceLineEndings(expected)), file.Encode(file.Text));
+    }
+
+    [Theory]
+    [InlineData("", "SSH-2.0-OpenSSH_for_Windows_9.5", "\r\n")]
+    [InlineData("a", "SSH-2.0-OpenSSH_for_Windows_9.5", "\r\n")]
+    [InlineData("a\n", "SSH-2.0-OpenSSH_for_Windows_9.5", "\n")]
+    [InlineData("a", "SSH-2.0-OpenSSH_9.2p1 Debian", "\n")]
+    [InlineData("a\r\n", "SSH-2.0-OpenSSH_9.2p1 Debian", "\r\n")]
+    [InlineData("", null, "\n")]
+    public void ServerDefaultAppliesOnlyWithoutLineBreaks(string raw, string? serverVersion, string expected)
+    {
+        var bytes = Encoding.UTF8.GetBytes(raw);
+        var entry = new RemoteEntry("test", "/test", false, true, bytes.Length);
+        var file = new RemoteTextFile(entry, 0, 0, bytes, serverVersion: serverVersion);
+        Assert.Equal(expected, file.NewLine);
+        Assert.Equal(Encoding.UTF8.GetBytes("x" + expected + "y"), file.Encode("x\ny"));
+    }
+
+    [Theory]
+    [InlineData("EFBBBF0A0D0A", "EFBBBF0A0A", "EFBBBF0D0A0D0A")]
+    [InlineData("C7D10AB1DB0D0A", "C7D10AB1DB0A", "C7D10D0AB1DB0D0A")]
+    [InlineData("FFFE61000D000A0062000A00", "FFFE61000A0062000A00", "FFFE61000D000A0062000D000A00")]
+    [InlineData("FEFF0061000A0062000D000A", "FEFF0061000A0062000A", "FEFF0061000D000A0062000D000A")]
+    public void ChangingEolPreservesEncodingAndBom(string hex, string lf, string crlf)
     {
         var file = OpenEditorBytes(hex);
-        Assert.Equal(text, file.Text);
-        Assert.Equal(endings, file.MixedEndings);
-        Assert.Equal("LF + CRLF", file.LineEndingName);
-        Assert.Equal(Convert.FromHexString(hex), file.Encode(text));
-        var changed = file.Encode("z" + text);
-        var reopened = new RemoteTextFile(file.Entry, 0, 0, changed);
-        Assert.Equal("z" + text, reopened.Text);
-        Assert.Equal(endings, reopened.MixedEndings);
+        Assert.Equal(Convert.FromHexString(lf), file.Encode(file.Text));
+        Assert.Equal(Convert.FromHexString(crlf), file.Encode(file.Text, crlf: true));
     }
 
     [Fact]
-    public void MixedEndingsUseTheOriginalByteBudgetAndRejectInvalidMetadata()
+    public void SizeLimitCountsEverySelectedLineEnding()
     {
         var file = OpenEditorBytes("0D0A0A0D0A");
-        Assert.Equal("\r\n", file.NewLine);
-        var fits = new string('x', RemoteTextFile.MaxBytes - 6) + "\n\n\n";
+        var fits = new string('x', RemoteTextFile.MaxBytes - 7) + "\n\n\n";
         Assert.Equal(RemoteTextFile.MaxBytes - 1, file.Encode(fits).Length);
         Assert.Equal(RemoteTextError.TooLarge, Assert.Throws<RemoteTextException>(() => file.Encode(fits + "x")).Reason);
-        Assert.Equal("x\r\ny\nz\n"u8.ToArray(), file.Encode("x\ny\nz\n", "CLL"));
-        Assert.Throws<InvalidDataException>(() => file.Encode("x\ny\nz\n", "CL"));
-        Assert.Throws<InvalidDataException>(() => file.Encode("x\ny\nz\n", "CLX"));
-        Assert.Throws<InvalidDataException>(() => OpenEditorBytes("0A").Encode("x\n", "C"));
-        var page = OpenEditorBytes("0D0A0A0D0A", paged: true);
-        Assert.Equal("LF + CRLF", page.LineEndingName);
-        Assert.Null(page.MixedEndings);
+        Assert.Equal(RemoteTextFile.MaxBytes - 3, file.Encode(fits + "x", crlf: false).Length);
     }
 
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
-    public async Task EditorSavesMixedLineEndingsAndKeepsItsConflictBaseline()
+    public async Task MixedFilesStayUntouchedUntilEditedAndEolOnlySavesCheckForConflicts()
     {
         using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
         using var files = await ssh.OpenFilesAsync(Token);
@@ -77,19 +94,35 @@ public sealed partial class SshSessionTests
         Assert.Equal("\n", file.NewLine);
         Assert.Same(file, await files.SaveTextAsync(file, file.Text, Token));
         Assert.Equal(Encoding.UTF8.GetBytes(source), await File.ReadAllBytesAsync(path, Token));
-        var edited = await files.SaveTextAsync(file, "one\n새 줄\n둘\nTHREE", Token, "CLL");
-        Assert.Equal("CLL", edited.MixedEndings);
-        Assert.Equal("\uFEFFone\r\n새 줄\n둘\nTHREE"u8.ToArray(), await File.ReadAllBytesAsync(path, Token));
-        var restored = await files.SaveTextAsync(edited, file.Text, Token, file.MixedEndings);
-        Assert.Equal(Encoding.UTF8.GetBytes(source), await File.ReadAllBytesAsync(path, Token));
-        var uniform = await files.SaveTextAsync(restored, "one\n둘", Token, "C");
-        Assert.Equal("CRLF", uniform.LineEndingName);
-        Assert.Equal("\uFEFFone\r\n둘"u8.ToArray(), await File.ReadAllBytesAsync(path, Token));
-        restored = await files.SaveTextAsync(uniform, file.Text, Token, file.MixedEndings);
+        var edited = await files.SaveTextAsync(file, "one\n새 줄\n둘\nTHREE", Token);
+        Assert.Equal("\uFEFFone\n새 줄\n둘\nTHREE"u8.ToArray(), await File.ReadAllBytesAsync(path, Token));
+        var converted = await files.SaveTextAsync(edited, edited.Text, Token, crlf: true);
+        Assert.Equal("\r\n", converted.NewLine);
+        Assert.Equal("\uFEFFone\r\n새 줄\r\n둘\r\nTHREE"u8.ToArray(), await File.ReadAllBytesAsync(path, Token));
         await File.AppendAllTextAsync(path, "!", Token);
-        await Assert.ThrowsAsync<RemoteEditConflictException>(() => files.SaveTextAsync(restored, "mine", Token, ""));
-        Assert.Equal(Encoding.UTF8.GetBytes(source + "!"), await File.ReadAllBytesAsync(path, Token));
+        await Assert.ThrowsAsync<RemoteEditConflictException>(() =>
+            files.SaveTextAsync(converted, converted.Text, Token, crlf: false));
+        Assert.Equal("\uFEFFone\r\n새 줄\r\n둘\r\nTHREE!"u8.ToArray(), await File.ReadAllBytesAsync(path, Token));
         Assert.Single(folder.GetFiles());
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task EditorEolPreferenceWorksWithoutRewritingAnEmptyFile()
+    {
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
+        using var files = await ssh.OpenFilesAsync(Token);
+        var folder = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "empty-eol"));
+        var path = Path.Combine(folder.FullName, "empty.txt");
+        await File.WriteAllTextAsync(path, "", Token);
+        var entry = Assert.Single((await files.ListAsync("/empty-eol", Token)).Entries);
+        var file = await files.ReadTextAsync(entry, Token);
+        Assert.Equal("\n", file.NewLine);
+        var picked = await files.SaveTextAsync(file, "", Token, crlf: true);
+        Assert.Equal("\r\n", picked.NewLine);
+        Assert.Equal(entry, picked.Entry);
+        Assert.Equal(0, new FileInfo(path).Length);
+        await files.SaveTextAsync(picked, "one\ntwo", Token);
+        Assert.Equal("one\r\ntwo"u8.ToArray(), await File.ReadAllBytesAsync(path, Token));
     }
 
     [Theory]
@@ -436,7 +469,7 @@ public sealed partial class SshSessionTests
     }
 
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
-    public async Task EditingDistinguishesBinaryUnsupportedEncodingBareCrAndOversizeData()
+    public async Task EditingDistinguishesBinaryUnsupportedEncodingAndOversizeData()
     {
         using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
         using var files = await ssh.OpenFilesAsync(Token);
@@ -448,8 +481,6 @@ public sealed partial class SshSessionTests
         {
             ([0, 1], RemoteTextError.Binary),
             ([0xff, 0x81], RemoteTextError.UnsupportedEncoding),
-            ("a\r\nb\nc\rd"u8.ToArray(), RemoteTextError.LineEndings),
-            ("a\rb"u8.ToArray(), RemoteTextError.LineEndings),
             (new byte[RemoteTextFile.MaxBytes + 1], RemoteTextError.Binary)
         })
         {

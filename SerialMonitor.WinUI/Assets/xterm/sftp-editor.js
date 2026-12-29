@@ -4,6 +4,7 @@ const remoteEditor = (() => {
   const host = window.chrome.webview;
   const {editor: api} = Monaco;
   const cursor = document.querySelector('#cursor');
+  const eol = document.querySelector('#eol');
   const smaller = document.querySelector('#smaller');
   const larger = document.querySelector('#larger');
   const sizeButton = document.querySelector('#font-size');
@@ -67,14 +68,26 @@ const remoteEditor = (() => {
       event.stopPropagation();
       zoom(-Math.sign(event.deltaY));
     }, {capture:true, passive:false});
+    eol.addEventListener('change', () => {
+      if (!active || active.blocked || active.composing) return updateEol();
+      const model = active.model;
+      model.pushStackElement();
+      model.pushEOL(eol.value === 'CRLF' ? api.EndOfLineSequence.CRLF : api.EndOfLineSequence.LF);
+      model.pushStackElement();
+      editor.focus();
+    });
+    editor.onDidChangeModelContent(event => {
+      if (event.isEolChange || event.isUndoing || event.isRedoing) updateEol();
+    });
     editor.onDidChangeCursorPosition(position);
     editor.onDidCompositionStart(() => { if (active) active.composing = true; });
     editor.onDidCompositionEnd(() => { if (active) active.composing = false; });
   }
 
-  function displayFormat(doc) {
-    const format = document.querySelector('#format');
-    format.title = format.textContent = doc.language + '   ·   ' + doc.format;
+  function updateEol() {
+    if (!active) return;
+    eol.value = active.crlf ? 'CRLF' : 'LF';
+    eol.disabled = active.blocked;
   }
 
   function show(doc, focus) {
@@ -94,7 +107,11 @@ const remoteEditor = (() => {
     smaller.title = doc.labels.smaller || 'Decrease font size';
     larger.title = doc.labels.larger || 'Increase font size';
     sizeButton.title = doc.labels.resetSize || 'Reset font size (13px)';
-    displayFormat(doc);
+    const format = document.querySelector('#format');
+    format.title = format.textContent = doc.language + '   ·   ' + doc.format;
+    eol.title = doc.labels.eol || 'Select end of line sequence';
+    eol.setAttribute('aria-label', eol.title);
+    updateEol();
     editor.layout();
     if (doc.viewState) editor.restoreViewState(doc.viewState);
     doc.viewState = null;
@@ -165,14 +182,10 @@ const remoteEditor = (() => {
       } catch { post('failed',id); }
     } else if (type === 'resume' && doc?.moving) {
       doc.moving = false;
-      if (active === doc) editor.updateOptions({readOnly:doc.blocked});
+      if (active === doc) setReadOnly(doc);
     } else if (type === 'finish' && doc) {
       doc.finish(data.saved);
-      if (data.format) {
-        doc.format = data.format;
-        if (active === doc) displayFormat(doc);
-      }
-      if (active === doc) editor.updateOptions({readOnly:doc.blocked});
+      if (active === doc) setReadOnly(doc);
     } else if (active && (id == null || active.id === id)) {
       if (type === 'focus') editor.focus();
       else if (type === 'find') find();
@@ -184,11 +197,16 @@ const remoteEditor = (() => {
       }
     }
   });
+  function setReadOnly(doc) {
+    editor.updateOptions({readOnly:doc.blocked});
+    updateEol();
+  }
+
   function lock(id) {
     const doc = documents.get(id);
     if (!doc || doc.readOnly || doc.composing) return null;
     doc.locked = true;
-    if (doc === active) editor.updateOptions({readOnly:true});
+    if (doc === active) setReadOnly(doc);
     return doc;
   }
   // Monaco caches character widths on creation. Resolve the local font
@@ -207,8 +225,7 @@ const remoteEditor = (() => {
       const doc = lock(id);
       if (!doc) return null;
       if (doc.checkSize(true)) return false;
-      const text = doc.model.getValue();
-      return doc.endings ? [text, doc.endings.markers] : text;
+      return {text:doc.text, crlf:doc.crlf};
     },
     lockForReload(id) {
       return lock(id)?.dirty ?? null;
@@ -222,15 +239,14 @@ const remoteEditor = (() => {
       if (!doc || doc.dirty || doc.locked || doc.composing ||
           doc.model.canUndo() || doc.model.canRedo()) return null;
       doc.moving = true;
-      if (active === doc) editor.updateOptions({readOnly:true});
+      if (active === doc) setReadOnly(doc);
       return {viewState:active === doc ? editor.saveViewState() : doc.viewState};
     },
     transfer(id) {
       const doc = documents.get(id);
       if (!doc || doc.composing || doc.locked) return null;
       return {viewState:doc === active ? editor.saveViewState() : doc.viewState,
-        draft:doc.dirty ? doc.model.getValue() : null,
-        mixedEndings:doc.dirty ? doc.endings?.markers : null};
+        draft:doc.dirty ? doc.text : null, crlf:doc.crlf};
     }
   };
 })();

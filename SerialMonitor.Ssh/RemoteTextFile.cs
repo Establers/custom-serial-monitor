@@ -10,7 +10,7 @@ public sealed class RemoteSaveUnconfirmedException(Exception cause) :
 
 public enum RemoteTextError
 {
-    UnsupportedEncoding, PagedEncoding, Binary, LineEndings, SpecialPermissions, Unrepresentable, TooLarge
+    UnsupportedEncoding, PagedEncoding, Binary, SpecialPermissions, Unrepresentable, TooLarge
 }
 
 public sealed class RemoteTextException(RemoteTextError reason, Exception? cause = null) :
@@ -19,7 +19,7 @@ public sealed class RemoteTextException(RemoteTextError reason, Exception? cause
     public RemoteTextError Reason { get; } = reason;
 }
 
-// Keep one bounded snapshot with LF internally, and the exact format used on disk.
+// A bounded LF snapshot, the original encoding, and one EOL for the next save.
 public sealed class RemoteTextFile
 {
     public const int MaxBytes = 8 * 1024 * 1024;
@@ -40,15 +40,12 @@ public sealed class RemoteTextFile
         _ => "UTF-8"
     };
     public string NewLine { get; }
-    // Monaco has a single EOL per model. Only a mixed file needs a marker
-    // for each line break (C = CRLF, L = LF). New lines use NewLine.
-    public string? MixedEndings { get; }
-    public string LineEndingName { get; }
     internal int Owner { get; }
     internal int Group { get; }
     internal byte[] Digest { get; }
 
-    internal RemoteTextFile(RemoteEntry entry, int owner, int group, ReadOnlySpan<byte> bytes, long pageIndex = 0)
+    internal RemoteTextFile(RemoteEntry entry, int owner, int group, ReadOnlySpan<byte> bytes, long pageIndex = 0,
+        string? serverVersion = null)
     {
         (Entry, Owner, Group) = (entry, owner, group);
         PageIndex = pageIndex;
@@ -66,22 +63,16 @@ public sealed class RemoteTextFile
         {
             throw new RemoteTextException(IsReadOnly ? RemoteTextError.PagedEncoding : RemoteTextError.UnsupportedEncoding, ex);
         }
-        Text = raw.Replace("\r\n", "\n", StringComparison.Ordinal);
+        // The SFTP bridge uses LF. Match VS Code's text buffer selection
+        // before normalizing: CRLF and bare CR both count towards CRLF.
+        var cr = raw.AsSpan().Count('\r');
+        Text = cr == 0 ? raw : raw.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
         Validate(Text);
-        var crlf = raw.Length - Text.Length;
-        var breaks = crlf == 0 ? 0 : Text.AsSpan().Count('\n');
-        NewLine = crlf * 2 > breaks ? "\r\n" : "\n";
-        LineEndingName = DescribeEndings(breaks, crlf);
-        if (!IsReadOnly && crlf > 0 && crlf < breaks)
-        {
-            MixedEndings = string.Create(breaks, raw, static (markers, source) =>
-            {
-                var index = 0;
-                for (int i = 0; i < source.Length; i++)
-                    if (source[i] == '\n')
-                        markers[index++] = i > 0 && source[i - 1] == '\r' ? 'C' : 'L';
-            });
-        }
+        var breaks = Text.AsSpan().Count('\n');
+        var crlf = breaks == 0
+            ? serverVersion?.StartsWith("SSH-2.0-OpenSSH_for_Windows", StringComparison.OrdinalIgnoreCase) == true
+            : cr * 2 > breaks;
+        NewLine = crlf ? "\r\n" : "\n";
     }
 
     private static Encoding DetectEncoding(ReadOnlySpan<byte> bytes, bool firstPage, bool paged)
@@ -107,28 +98,21 @@ public sealed class RemoteTextFile
     // Saving updates the conflict baseline, but does not reopen the document.
     // An edit may remove every newline or insert a literal leading U+FEFF.
     internal RemoteTextFile(RemoteEntry entry, int owner, int group, RemoteTextFile previous, string text,
-        byte[] digest, string? mixedEndings)
+        byte[] digest, bool crlf)
     {
         (Entry, Owner, Group, Digest) = (entry, owner, group, digest);
-        (Text, _encoding, NewLine) = (text, previous._encoding, previous.NewLine);
-        MixedEndings = mixedEndings;
-        LineEndingName = mixedEndings is { Length: > 0 }
-            ? DescribeEndings(mixedEndings.Length, mixedEndings.AsSpan().Count('C'))
-            : NewLine == "\r\n" ? "CRLF" : "LF";
+        (Text, _encoding, NewLine) = (text, previous._encoding, crlf ? "\r\n" : "\n");
     }
-
-    private static string DescribeEndings(int breaks, int crlf) =>
-        crlf == 0 ? "LF" : crlf == breaks ? "CRLF" : "LF + CRLF";
 
     private static void Validate(string text)
     {
         // ESC is data here. Device logs can contain ANSI color sequences.
         foreach (var c in text)
             if (char.IsControl(c) && c is not ('\n' or '\t' or '\u001b'))
-                throw new RemoteTextException(c == '\r' ? RemoteTextError.LineEndings : RemoteTextError.Binary);
+                throw new RemoteTextException(RemoteTextError.Binary);
     }
 
-    internal byte[] Encode(string text, string? mixedEndings = null)
+    internal byte[] Encode(string text, bool? crlf = null)
     {
         if (IsReadOnly) throw new InvalidOperationException("The remote file is open read-only.");
         if (text.Length >= MaxBytes) throw new RemoteTextException(RemoteTextError.TooLarge);
@@ -140,29 +124,20 @@ public sealed class RemoteTextFile
         int length;
         try { length = _encoding.GetByteCount(text) + _encoding.Preamble.Length; }
         catch (EncoderFallbackException ex) { throw new RemoteTextException(RemoteTextError.Unrepresentable, ex); }
-        mixedEndings ??= MixedEndings;
-        if (mixedEndings is not null && (MixedEndings is null ||
-            mixedEndings.Length != text.AsSpan().Count('\n') || mixedEndings.AsSpan().ContainsAnyExcept('C', 'L')))
-            throw new InvalidDataException("The line endings do not match the edited text.");
-        var crlfCount = mixedEndings is null
-            ? (NewLine == "\r\n" ? text.AsSpan().Count('\n') : 0)
-            : mixedEndings.AsSpan().Count('C');
-        length += crlfCount * _encoding.GetByteCount("\r");
+        var useCrlf = crlf ?? (NewLine == "\r\n");
+        if (useCrlf) length += text.AsSpan().Count('\n') * _encoding.GetByteCount("\r");
         if (length >= MaxBytes) throw new RemoteTextException(RemoteTextError.TooLarge);
         var bytes = new byte[length];
         _encoding.Preamble.CopyTo(bytes);
         var offset = _encoding.Preamble.Length;
         var remaining = text.AsSpan();
-        if (crlfCount != 0)
+        if (useCrlf)
         {
-            var crlf = _encoding.GetBytes("\r\n");
-            var lf = _encoding.GetBytes("\n");
-            var line = 0;
+            var eol = _encoding.GetBytes("\r\n");
             int end;
             while ((end = remaining.IndexOf('\n')) >= 0)
             {
                 offset += _encoding.GetBytes(remaining[..end], bytes.AsSpan(offset));
-                var eol = mixedEndings is null || mixedEndings[line++] == 'C' ? crlf : lf;
                 eol.CopyTo(bytes.AsSpan(offset));
                 offset += eol.Length;
                 remaining = remaining[(end + 1)..];
@@ -199,7 +174,8 @@ public sealed partial class SftpService
         ReadOnlyMemory<byte> data;
         try { data = await RemoteTextPages.ReadAsync(input, item.Length, page, token).ConfigureAwait(false); }
         finally { await CloseReadAsync(input, token).ConfigureAwait(false); }
-        var result = new RemoteTextFile(Describe(item), item.UserId, item.GroupId, data.Span, page);
+        var result = new RemoteTextFile(Describe(item), item.UserId, item.GroupId, data.Span, page,
+            _client.ConnectionInfo.ServerVersion);
         if (result.IsReadOnly) await CheckMetadataAsync(item, token).ConfigureAwait(false);
         else await VerifyRemoteAsync(item, result.Digest, IgnoreProgress, token).ConfigureAwait(false);
         return result;
@@ -208,11 +184,15 @@ public sealed partial class SftpService
     private static void IgnoreProgress(TransferProgress _) { }
 
     public async Task<RemoteTextFile> SaveTextAsync(RemoteTextFile file, string text, CancellationToken token,
-        string? mixedEndings = null)
+        bool? crlf = null)
     {
         token.ThrowIfCancellationRequested();
-        mixedEndings ??= file.MixedEndings;
-        var bytes = file.Encode(text, mixedEndings);
+        var wasCrlf = file.NewLine == "\r\n";
+        var useCrlf = crlf ?? wasCrlf;
+        // Don't expand the original mixed line endings on an unchanged file.
+        // The normalized version could even exceed the byte limit.
+        var unchanged = !file.IsReadOnly && text == file.Text && (useCrlf == wasCrlf || !text.Contains('\n'));
+        var bytes = unchanged ? null : file.Encode(text, useCrlf);
         var path = file.Entry.Path;
         var directory = ParentOf(path);
         var original = await ReadRegularFileAsync(path, token).ConfigureAwait(false);
@@ -220,7 +200,12 @@ public sealed partial class SftpService
             !(await RemoteDigestAsync(original, TransferStage.CheckingDestination, IgnoreProgress, token)
                 .ConfigureAwait(false)).AsSpan().SequenceEqual(file.Digest))
             throw new RemoteEditConflictException();
-        if (text == file.Text) return file;
+        if (bytes is null)
+        {
+            // A single-line document can change its preferred EOL without a remote write.
+            return useCrlf == wasCrlf ? file :
+                new RemoteTextFile(file.Entry, file.Owner, file.Group, file, text, file.Digest, useCrlf);
+        }
 
         // PublishAsync verifies the original again immediately before POSIX rename.
         using var input = new MemoryStream(bytes, writable: false);
@@ -237,7 +222,7 @@ public sealed partial class SftpService
                 ReadMode(saved) != file.Entry.Mode)
                 throw new IOException("File size, owner, group or mode changed after replacement.");
             await VerifyRemoteAsync(saved, digest, IgnoreProgress, confirmation.Token).ConfigureAwait(false);
-            return new RemoteTextFile(Describe(saved), saved.UserId, saved.GroupId, file, text, digest, mixedEndings);
+            return new RemoteTextFile(Describe(saved), saved.UserId, saved.GroupId, file, text, digest, useCrlf);
         }
         catch (Exception ex) { throw new RemoteSaveUnconfirmedException(ex); }
     }

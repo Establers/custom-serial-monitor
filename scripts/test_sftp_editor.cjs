@@ -40,97 +40,97 @@ const { chromium } = require('playwright');
       active = ++id;
       const ext = {python:'py',javascript:'js',typescript:'ts',rust:'rs',shell:'sh'};
       await send({type:'load',id,text,limit:8*1024*1024-1,focus:true,name:'app.'+(ext[language]||language),
-        format:'UTF-8 · LF',lang:'ko-KR',labels:{line:'행',column:'열',goToLine:'행 이동'},...options});
+        format:'UTF-8',lang:'ko-KR',labels:{line:'행',column:'열',goToLine:'행 이동'},...options});
       await page.waitForFunction(id=>sent.some(m=>m.type==='loaded' && m.id===id),id);
     };
-    const text = () => page.evaluate(() => Monaco.editor.getEditors()[0].getModel().getValue());
+    const text = () => page.evaluate(() => Monaco.editor.getEditors()[0].getModel().getValue(Monaco.editor.EndOfLinePreference.LF));
     const dirty = () => page.evaluate(() => remoteEditor.dirty());
-    const snapshot = () => page.evaluate(() => remoteEditor.snapshot());
+    const takeSnapshot = () => page.evaluate(() => remoteEditor.snapshot());
+    const snapshot = async () => { const result = await takeSnapshot(); return result?.text ?? result; };
     const press = key => page.keyboard.press(key);
     const finish = saved => send({type:'finish',id:active,saved});
     const waitLimit = value => page.waitForFunction(({id,value}) =>
       sent.findLast(m=>m.type==='limit' && m.id===id)?.value===value,{id:active,value});
-    // Mixed files stay LF inside Monaco. Only the save/transfer message
-    // carries the per-break CRLF (C) and LF (L) markers.
-    const mixed = {mixedEndings:'CLC', crlf:true, format:'UTF-8 · LF + CRLF',limit:12};
-    await load('txt','a\nb\nc\nd',mixed);
-    assert.deepEqual(await snapshot(),['a\nb\nc\nd','CLC']);
-    await finish(false);
-    await press('End');
-    await page.keyboard.type('x');
-    assert.deepEqual(await snapshot(),['ax\nb\nc\nd','CLC']);
-    await finish(false);
-    await page.evaluate(()=>Monaco.editor.getEditors()[0].setPosition({lineNumber:2,column:2}));
-    await press('Enter');
-    assert.deepEqual(await snapshot(),['ax\nb\n\nc\nd','CCLC']);
-    await finish(false);
-    await page.keyboard.type('!');
+    const eol = () => page.evaluate(()=>Monaco.editor.getEditors()[0].getModel().getEOL());
+    const picker = page.locator('#eol');
+    const selectEol = value => picker.selectOption(value);
+    // Compare the server-side normalization fixtures against the bundled
+    // Monaco buffer, including ties and classic Mac line endings.
+    for (const [raw,crlf] of [
+      ['a\r\nb\nc',false], ['a\r\nb\nc\r\n',true], ['a\nb\r\nc\n',false],
+      ['a\rb\nc',false], ['a\rb\rc',true], ['a\r\nb\rc\n',true]
+    ]) {
+      const expected = await page.evaluate(raw=>{
+        const model=Monaco.editor.createModel(raw,'plaintext');
+        try { return model.getValue(); } finally { model.dispose(); }
+      },raw);
+      await load('txt',raw.replace(/\r\n?/g,'\n'),{crlf});
+      assert.equal(await page.evaluate(()=>Monaco.editor.getEditors()[0].getModel().getValue()),expected);
+      assert.equal(await picker.inputValue(),crlf?'CRLF':'LF');
+      assert.equal(await dirty(),false);
+    }
+    await load('txt','a\nb\nc',{limit:6});
+    await selectEol('CRLF');
+    assert.equal(await eol(),'\r\n');
+    assert.equal(await dirty(),true);
     await waitLimit(true);
-    await press('Backspace');
+    assert.equal(await snapshot(),false,'EOL conversion can exceed the upload limit');
+    assert.equal(await picker.isDisabled(),true);
+    await finish(false);
+    await press('Control+z');
     await waitLimit(false);
-    const mixedTransfer = await page.evaluate(id=>remoteEditor.transfer(id),active);
-    await load('txt','a\nb\nc\nd',{...mixed,transfer:mixedTransfer});
-    assert.deepEqual(await snapshot(),['ax\nb\n\nc\nd','CCLC']);
-    await finish(true);
-    await press('Control+z');
-    assert.deepEqual(await snapshot(),['a\nb\nc\nd','CLC'],'Undo across save restores the original separators');
-    await finish(false);
+    assert.equal(await picker.inputValue(),'LF');
+    assert.equal(await dirty(),false);
     await press('Control+y');
-    assert.deepEqual(await snapshot(),['ax\nb\n\nc\nd','CCLC']);
-    await finish(false);
-    await load('txt','a\nb\nc\nd',{mixedEndings:'LCC',crlf:true});
-    await page.keyboard.type('u');
-    await press('End');
-    await press('Delete');
-    assert.deepEqual(await snapshot(),['uab\nc\nd','CC']);
-    await finish(false);
-    await press('Control+z');
-    assert.deepEqual(await snapshot(),['ua\nb\nc\nd','LCC'],'A partial undo must restore the deleted LF');
+    assert.equal(await picker.inputValue(),'CRLF');
+    await selectEol('LF');
+    assert.equal(await dirty(),false);
+    await load('txt','가\n나\n',{codePage:949,limit:8});
+    await selectEol('CRLF');
+    const onlyEol = await page.evaluate(id=>remoteEditor.transfer(id),active);
+    assert.equal(onlyEol.crlf,true);
+    await load('txt','가\n나\n',{codePage:949,limit:8,transfer:onlyEol});
+    assert.deepEqual(await takeSnapshot(),{text:'가\n나\n',crlf:true});
     await finish(true);
+    assert.equal(await dirty(),false);
+    await press('Control+z');
+    assert.equal(await picker.inputValue(),'LF');
+    assert.equal(await dirty(),true);
     await press('Control+y');
-    assert.deepEqual(await snapshot(),['uab\nc\nd','CC']);
+    assert.equal(await dirty(),false);
+    await load('txt','a\nb',{bom:true,codePage:1201,limit:9});
+    await selectEol('CRLF');
+    assert.equal(await snapshot(),false,'Count both bytes of a UTF-16 CR');
+    await finish(false);
+    await load('txt','a\nb');
+    await selectEol('CRLF');
+    await press('Control+End');
+    await page.keyboard.type('!');
+    const both = await page.evaluate(id=>remoteEditor.transfer(id),active);
+    await load('txt','a\nb',{transfer:both});
+    assert.deepEqual(await takeSnapshot(),{text:'a\nb!',crlf:true});
     await finish(false);
     await press('Control+z');
-    await press('Control+Home');
-    await press('Enter');
-    assert.deepEqual(await snapshot(),['\nua\nb\nc\nd','CLCC'],'Editing after undo drops the old redo branch');
-    await finish(false);
-    await load('txt','a\nb\nc\nd',{mixedEndings:'CLC',crlf:true});
+    assert.equal(await text(),'a\nb');
+    assert.equal(await eol(),'\n');
+    assert.equal(await dirty(),false);
+    await load('txt','a\nb',{readOnly:true,crlf:true});
+    assert.equal(await picker.isDisabled(),true);
+    assert.equal(await picker.inputValue(),'CRLF');
+    await load('txt','a\nb\nc');
     await page.evaluate(()=>{
-      const view = Monaco.editor.getEditors()[0];
-      view.setSelections([new Monaco.Selection(1,2,1,2), new Monaco.Selection(3,2,3,2)]);
-    });
-    await press('Enter');
-    assert.deepEqual(await snapshot(),['a\n\nb\nc\n\nd','CCLCC'],'Multi-cursor changes use pre-edit ranges');
-    await finish(false);
-    // Evict old separator records, then traverse both ends of the native undo stack.
-    await load('txt','a\nb\nc',{mixedEndings:'CL'});
-    await page.evaluate(()=>{
-      const v = Monaco.editor.getEditors()[0];
-      for (let i=0;i<160;i++) {
+      const v=Monaco.editor.getEditors()[0];
+      v.executeEdits('test',[{range:new Monaco.Range(1,1,1,1),text:'u'}]);
+      v.pushUndoStop();
+      v.executeEdits('test',[{range:new Monaco.Range(1,3,2,1),text:''}]);
+      v.pushUndoStop();
+      for(let i=0;i<140;i++){
         v.executeEdits('test',[{range:new Monaco.Range(1,1,1,1),text:'\n'}]);
         v.pushUndoStop();
       }
-      for (let i=0;i<160;i++) v.trigger('keyboard','undo');
+      for(let i=0;i<141;i++) v.trigger('keyboard','undo');
     });
-    assert.deepEqual(await snapshot(),['a\nb\nc','CL']);
-    await finish(false);
-    await page.evaluate(()=>{
-      const v = Monaco.editor.getEditors()[0];
-      for (let i=0;i<160;i++) v.trigger('keyboard','redo');
-    });
-    assert.deepEqual(await snapshot(),['\n'.repeat(160)+'a\nb\nc','L'.repeat(160)+'CL']);
-    await finish(false);
-    await load('txt','한\n글\n',{mixedEndings:'CL',codePage:949,limit:8});
-    await press('End');
-    await press('Enter');
-    assert.deepEqual(await snapshot(),['한\n\n글\n','LCL']);
-    await finish(false);
-    await load('txt','a\nb\n',{mixedEndings:'CL',codePage:1201,bom:true,limit:12});
-    assert.deepEqual(await snapshot(),['a\nb\n','CL']);
-    await finish(false);
-    await press('Enter');
-    assert.equal(await snapshot(),false,'Account for UTF-16 CR bytes in mixed files');
+    assert.deepEqual(await takeSnapshot(),{text:'ua\nb\nc',crlf:false});
     await finish(false);
     const sampleLine = 'AbcdefgABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     const checkCaret = async body => {
@@ -168,8 +168,7 @@ const { chromium } = require('playwright');
     await page.locator('#font-size').click();
     assert.equal(await size(),13);
     await checkCaret(sampleLine);
-    // Windows otherwise defaults to CRLF when there is no first newline to infer.
-    const eol = () => page.evaluate(()=>Monaco.editor.getEditors()[0].getModel().getEOL());
+    // Empty files and files without an EOL use the host-provided default.
     for (const body of ['', 'a', '한글', '\ufeffa', 'a\nb']) {
       await load('txt',body);
       await press('Control+End');
@@ -188,8 +187,8 @@ const { chromium } = require('playwright');
     const transfer = await page.evaluate(id => remoteEditor.transfer(id),active);
     assert.equal(transfer.draft,'한글\nb');
     await load('txt','한글',{bom:true,crlf:true,limit:12,transfer});
-    assert.equal(await eol(),'\n');
-    assert.equal(await snapshot(),'한글\nb');
+    assert.equal(await eol(),'\r\n');
+    assert.deepEqual(await takeSnapshot(),{text:'한글\nb',crlf:true});
     await finish(false);
     await press('Control+z');
     assert.equal(await text(),'한글');
@@ -338,7 +337,7 @@ const { chromium } = require('playwright');
     await press('Backspace');
     await press('Backspace');
     await waitLimit(false);
-    assert.equal(await page.evaluate(()=>remoteEditor.snapshot().length),maxBytes-1);
+    assert.equal(await page.evaluate(()=>remoteEditor.snapshot().text.length),maxBytes-1);
     await finish(true);
     assert.equal(await dirty(),false);
     await load('txt','한\nx',{limit:9,bom:true,crlf:true});

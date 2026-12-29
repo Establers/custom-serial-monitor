@@ -110,25 +110,27 @@ public static partial class StartupHook
         await InvokeAsync(editor, "ChangeAsync", true);
         await Until(() => (bool)Field(editor, "_ready") && (string)Get(Control("Notice"), "Text") == "",
             "Mixed LF and CRLF reload without a format error");
-        Check(await Script("document.querySelector('#format').textContent.includes('LF + CRLF')") == "true" &&
-            JsonSerializer.Deserialize<string>(await Script(doc + ".getValue()")) == source && !Dirty(),
-            "Mixed file reports both line endings and starts clean");
+        Check(await Script("document.querySelector('#eol').value") == "\"LF\"" &&
+            JsonSerializer.Deserialize<string>(await Script(doc + ".getValue()")) == source && !Dirty() &&
+            File.ReadAllText(path) == mixed, "The editor chooses LF without changing the mixed file on disk");
         await CaptureEditor("mixed-reload");
-        await Replace(source.Replace("1000", "1200"));
+        var normalized = source.Replace("1000", "1200");
+        await Replace(normalized);
         await Until(Dirty, "Edited a value in a mixed file");
         await InvokeAsync(editor, "ChangeAsync", false);
-        Check(!Dirty() && File.ReadAllText(path) == mixed.Replace("1000", "1200"),
-            "Saving changes only the edited value, preserving every separator");
-        await Script(doc + ".setPosition({lineNumber:1,column:1});" + doc + ".trigger('keyboard','type',{text:'\\n'})");
-        await Until(Dirty, "Inserted a line before the CRLF");
+        Check(!Dirty() && File.ReadAllText(path) == normalized, "First edited save normalizes every line to LF");
+        await Script("const picker=document.querySelector('#eol'); picker.value='CRLF'; picker.dispatchEvent(new Event('change'))");
+        await Until(Dirty, "Changing only EOL enables saving");
+        await CaptureEditor("selected-crlf");
         await InvokeAsync(editor, "ChangeAsync", false);
-        Check(!Dirty() && File.ReadAllText(path) == "\n" + mixed.Replace("1000", "1200"),
-            "New line uses majority LF without changing the original CRLF");
+        Check(!Dirty() && File.ReadAllText(path) == normalized.ReplaceLineEndings("\r\n"),
+            "EOL-only change converts the entire file to CRLF");
         await Script(doc + ".trigger('keyboard','undo')");
-        await Until(Dirty, "Undo the added line across a save");
+        await Until(Dirty, "Undo EOL conversion across a save");
+        Check(await Script("document.querySelector('#eol').value") == "\"LF\"", "EOL selector follows undo");
         await InvokeAsync(editor, "ChangeAsync", false);
-        Check(!Dirty() && File.ReadAllText(path) == mixed.Replace("1000", "1200"),
-            "Undo restores mixed bytes exactly");
+        Check(!Dirty() && File.ReadAllText(path) == normalized, "Undo and save restores LF");
+
         const int maxBytes = 8 * 1024 * 1024;
         var full = source.PadRight(maxBytes - (System.Text.Encoding.UTF8.GetByteCount(source) - source.Length));
         await File.WriteAllTextAsync(path, full);
@@ -137,7 +139,8 @@ public static partial class StartupHook
             !Busy() && (bool)Field(editor, "_ready"),
             "Reload makes a file at the size limit read-only");
         await CaptureEditor("sftp-read-only");
-        Check((bool)Get(Control("ReloadButton"), "IsEnabled") && await Script(doc + ".getRawOptions().readOnly") == "true",
+        Check((bool)Get(Control("ReloadButton"), "IsEnabled") && await Script(doc + ".getRawOptions().readOnly") == "true" &&
+            await Script("document.querySelector('#eol').disabled") == "true",
             "Read-only mode leaves reload available");
         await Replace("attempted edit");
         await Script("document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true}))");
@@ -334,7 +337,8 @@ public static partial class StartupHook
         await Until(() => (bool)Field(editor, "_ready"), "Monaco plain text ready");
         core = Get(Named(editor, "Editor"), "CoreWebView2");
         const string view = "Monaco.editor.getEditors()[0]";
-        async Task<string?> Content() => JsonSerializer.Deserialize<string>(await Script(view + ".getValue()"));
+        async Task<string?> Content() => JsonSerializer.Deserialize<string>(
+            await Script(view + ".getModel().getValue(Monaco.editor.EndOfLinePreference.LF)"));
         bool Dirty() => (bool)Get(editor, "Dirty");
         var lf = code.ReplaceLineEndings("\n");
         Check(await Script(view + ".getModel().getLanguageId()") == "\"plaintext\"" &&

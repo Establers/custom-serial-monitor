@@ -135,7 +135,7 @@ public static partial class StartupHook
                 return [];
             }
             var edits = new List<double>();
-            var at = int.Parse(await Script("benchView.getModel().getValueLength()")) - 2;
+            var at = int.Parse(await Script("benchView.getModel().getValueLength() - benchView.getModel().getEOL().length - 1"));
             for (var i = 1; i <= 15; i++)
             {
                 var timer = Stopwatch.StartNew();
