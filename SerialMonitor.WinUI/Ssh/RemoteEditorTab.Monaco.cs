@@ -12,7 +12,7 @@ public sealed partial class RemoteEditorTab
     private bool _presenting, _hasModel, _hasEdits;
     private sealed record EditorTransfer(JsonElement? ViewState, JsonElement? Display, bool Crlf, string? Draft);
     private EditorTransfer? _parkedState;
-    private long _loadId, _activation;
+    private long _loadId;
     private bool _loadTimedOut;
 
     internal bool CanConsolidate => !_presenting && CanPark;
@@ -63,7 +63,6 @@ public sealed partial class RemoteEditorTab
 
     public void SetTabState(bool visible, bool active)
     {
-        if (_active && !active) _activation++;
         if (!visible || !active) CloseEditMenu();
         var focus = !_active && active;
         _active = active;

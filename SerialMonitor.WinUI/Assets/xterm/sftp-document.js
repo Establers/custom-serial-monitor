@@ -11,7 +11,6 @@ class SftpDocument {
     this.name = name;
     this.notify = (type, value) => notify(type, id, {value});
     this.readOnly = !!readOnly;
-    this.online = data.online !== false;
     this.labels = labels;
     this.lang = lang;
     this.viewState = transfer?.viewState;

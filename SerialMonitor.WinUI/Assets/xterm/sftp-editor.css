@@ -10,7 +10,7 @@
 * { box-sizing:border-box; }
 html, body { margin:0; height:100%; overflow:hidden; }
 body { display:flex; flex-direction:column; color:var(--text); background:var(--page); font:12px "Segoe UI",sans-serif; }
-#editor, #comparison, #diff { flex:1; min-height:0; min-width:0; }
+#editor { flex:1; min-height:0; min-width:0; }
 #editor .sticky-widget .sticky-line-content {
   width:var(--sftp-heading-width); padding-right:6px; overflow:hidden; text-overflow:ellipsis;
 }
@@ -18,40 +18,13 @@ body { display:flex; flex-direction:column; color:var(--text); background:var(--
   content:""; position:absolute; inset:0 0 0 auto; width:var(--sftp-scrollbar);
   pointer-events:none; background:var(--vscode-editor-background); z-index:3;
 }
-footer[hidden] { display:none; }
-#comparison:not([hidden]) { position:absolute; inset:0; z-index:100; background:var(--page); display:flex; flex-direction:column; }
-#diff-bar { display:flex; align-items:center; gap:4px; padding:4px 7px; background:var(--bar); border-bottom:1px solid var(--edge); flex-wrap:wrap; }
-#diff-label { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-weight:600; }
-#diff-count { color:var(--dim); margin-right:auto; padding:0 6px; }
-#diff .sftp-selected-change { box-shadow:inset 2px 0 var(--vscode-focusBorder,#3794ff); }
-#diff .sftp-gutter { top:0; overflow:hidden; pointer-events:none; z-index:4; }
-#diff .sftp-revert {
-  position:absolute; left:0; width:100%; display:grid; place-items:center; padding:0;
-  pointer-events:auto; cursor:pointer; border:0; border-radius:4px; background:none;
-  color:#94c7f8;
-}
-.light #diff .sftp-revert { color:#24659c; }
-#diff .sftp-revert[aria-current=true] { background:color-mix(in srgb,currentColor 10%,transparent); }
-#diff-bar button svg, #diff .sftp-revert svg {
-  display:block; width:16px; height:16px; max-width:100%; max-height:100%; pointer-events:none;
-  stroke:currentColor; stroke-width:1; stroke-linecap:round; stroke-linejoin:round; fill:none;
-}
-#diff .sftp-revert .undo, #diff .sftp-revert.is-undo .copy-right { display:none; }
-#diff .sftp-revert.is-undo .undo { display:inline; }
-#diff .sftp-revert:hover, #diff .sftp-revert:focus-visible { background:var(--edge); color:var(--text); }
-#diff .sftp-revert:focus-visible { outline:1px solid var(--vscode-focusBorder,#3794ff); outline-offset:-1px; }
-#diff-bar button { display:grid; place-items:center; font:inherit; color:inherit; border:none; border-radius:4px; background:transparent; min-width:28px; min-height:28px; padding:4px 6px; }
-#diff-bar button[hidden] { display:none; }
-#diff-bar button:hover:enabled { background:var(--edge); cursor:pointer; }
-#diff-bar button:disabled { opacity:.5; }
 footer { color:var(--dim); background:var(--bar); border-color:var(--edge); }
 footer { display:flex; align-items:center; gap:4px; padding:2px 6px; border-top:1px solid var(--edge); font-variant-numeric:tabular-nums; }
 footer button { flex:none; border:0; padding:0; background:none; color:inherit; font:inherit; white-space:nowrap; cursor:pointer; }
-#cursor, #indent, #language, #compare { height:22px; padding:0 5px; border-radius:4px; }
+#cursor, #indent, #language { height:22px; padding:0 5px; border-radius:4px; }
 #format { margin-left:auto; display:flex; min-width:0; align-items:center; white-space:nowrap; }
 #language, #encoding, #cursor { overflow:hidden; text-overflow:ellipsis; }
 #cursor, #language { flex:0 1 auto; min-width:36px; }
-#compare { color:var(--text); background:var(--edge); }
 footer button:hover:enabled, footer button:focus-visible { color:var(--text); background:var(--edge); }
 #encoding { display:inline-block; flex:0 1 auto; min-width:52px; height:22px; padding:0 6px; border-radius:4px; }
 #encoding:hover:enabled, #encoding:focus-visible { color:var(--text); background:var(--edge); }
@@ -69,4 +42,4 @@ footer button:hover:enabled, footer button:focus-visible { color:var(--text); ba
 #zoom button:disabled { opacity:.45; cursor:default; }
 @media(max-width:560px) { footer { font-size:11px; padding:2px; gap:1px; } #zoom { padding-left:2px; } #indent { display:none; } }
 @media(max-width:385px) { #zoom button:not(#font-size) { display:none; } #encoding { padding:0 3px; } }
-@media(max-width:330px) { #compare, #zoom { display:none; } }
+@media(max-width:330px) { #zoom { display:none; } }

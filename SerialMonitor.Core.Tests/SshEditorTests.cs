@@ -522,7 +522,7 @@ public sealed partial class SshSessionTests
         await File.WriteAllTextAsync(path, "old", Token);
         var opened = await files.ReadTextAsync(Assert.Single((await files.ListAsync("/editor-conflict", Token)).Entries), Token);
         Assert.False(await files.HasTextMetadataChangedAsync(opened, Token));
-        Assert.True(opened.SameVersion(await files.ReloadTextAsync(opened, Token)));
+        Assert.Equal(opened.Text, (await files.ReloadTextAsync(opened, Token)).Text);
         var time = File.GetLastWriteTimeUtc(path);
         await File.WriteAllTextAsync(path, "new", Token);
         File.SetLastWriteTimeUtc(path, time);
@@ -532,7 +532,7 @@ public sealed partial class SshSessionTests
         Assert.Single(folder.GetFiles());
         var newer = await files.ReloadTextAsync(opened, Token);
         Assert.Equal("new", newer.Text);
-        Assert.False(opened.SameVersion(newer));
+        Assert.Equal("old", opened.Text);
         await File.AppendAllTextAsync(path, " content", Token);
         Assert.True(await files.HasTextMetadataChangedAsync(newer, Token));
         File.Delete(path);

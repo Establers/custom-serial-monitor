@@ -41,10 +41,6 @@ public sealed class RemoteTextFile
     internal int Group { get; }
     internal byte[] Digest { get; }
 
-    public bool SameVersion(RemoteTextFile other) =>
-        !IsReadOnly && !other.IsReadOnly && Entry == other.Entry && Owner == other.Owner &&
-        Group == other.Group && Digest.AsSpan().SequenceEqual(other.Digest);
-
     internal RemoteTextFile(RemoteEntry entry, int owner, int group, ReadOnlySpan<byte> bytes, long pageIndex = 0,
         string? serverVersion = null, RemoteTextEncoding encoding = RemoteTextEncoding.Auto)
     {

@@ -2289,13 +2289,8 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpEditorBinary" xml:space="preserve"><value>Unsupported control characters. For UTF-16 without a BOM, choose the encoding manually.</value></data>
   <data name="SftpEditorSelectEol" xml:space="preserve"><value>Select line endings for the entire file on save</value></data>
   <data name="SftpEditorWordWrap" xml:space="preserve"><value>Word Wrap</value></data>
-  <data name="SftpEditorCompare" xml:space="preserve"><value>Compare with saved</value></data>
-  <data name="SftpEditorWatchFailed" xml:space="preserve"><value>Could not check the device file. Try Compare with device file.</value></data>
-  <data name="SftpEditorCompareDevice" xml:space="preserve"><value>Compare with device file</value></data>
-  <data name="SftpCompareTab" xml:space="preserve"><value>Compare with another saved file</value></data>
-  <data name="SftpCompareSnapshot" xml:space="preserve"><value>Device snapshot</value></data>
-  <data name="SftpEditorChanged" xml:space="preserve"><value>The device file changed or was removed. Compare before saving.</value></data>
-  <data name="SftpCompareLarge" xml:space="preserve"><value>The device file is too large to compare. Your edits are unchanged.</value></data>
+  <data name="SftpEditorWatchFailed" xml:space="preserve"><value>Could not check the device file. Saving will check again.</value></data>
+  <data name="SftpEditorChanged" xml:space="preserve"><value>Device file changed or was removed. Copy any edits before reloading.</value></data>
   <data name="SftpEditorCommands" xml:space="preserve"><value>Command Palette…</value></data>
   <data name="SftpEditorMinimap" xml:space="preserve"><value>Toggle Minimap</value></data>
   <data name="SftpEditorWhitespace" xml:space="preserve"><value>Toggle Render Whitespace</value></data>

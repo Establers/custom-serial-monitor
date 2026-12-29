@@ -233,7 +233,6 @@ $requiredAssets = @(
     "Assets\xterm\sftp-editor.html",
     "Assets\xterm\sftp-editor.css",
     "Assets\xterm\sftp-document.js",
-    "Assets\xterm\sftp-compare.js",
     "Assets\xterm\sftp-view.js",
     "Assets\xterm\sftp-editor.js",
     "Assets\xterm\compact-scrollback.js",

@@ -147,9 +147,7 @@ const remoteEditor = (() => {
       unusualLineTerminators:'off', trimAutoWhitespace:false, formatOnPaste:false, formatOnType:false,
       unicodeHighlight:{nonBasicASCII:false}, find:{addExtraSpaceOnTop:false}
     });
-    view = new SftpView(editor,() => active,() => {
-      if (active?.online && !active.blocked && !active.composing) post('compareRemote',active.id);
-    });
+    view = new SftpView(editor,() => active);
     resize(size);
     window.addEventListener('storage', ({key,newValue}) => {
       if (key === sizeKey) resize(fontSize(newValue));
@@ -251,8 +249,6 @@ const remoteEditor = (() => {
       return toggleDisplay('wordWrap');
     }
     if (action === 'commands') return commands();
-    if (action === 'compare') return view.showComparison();
-    if (action === 'compareRemote') return editor.trigger('sftp','sftp.remoteCompare');
     if (active.blocked && action !== 'copy' && action !== 'selectAll') return;
     editor.focus();
     if (action === 'paste') {
@@ -288,7 +284,6 @@ const remoteEditor = (() => {
     menuRequest++;
     if (!editor.getAction('sftp.goToLine')) registerCommands(doc.labels);
     if (active && active !== doc) {
-      view.compare.close();
       dismissCommands();
       active.viewState = editor.saveViewState();
       active.composing = false;
@@ -323,7 +318,6 @@ const remoteEditor = (() => {
     if (!doc) return;
     if (doc === active) {
       clearTimeout(countTimer);
-      view.compare.close();
       dismissCommands();
       active = null;
       editor.setModel(null);
@@ -375,14 +369,6 @@ const remoteEditor = (() => {
   });
   document.addEventListener('keydown', event => {
     if (!active) return;
-    if (view.compare.doc && matches('SearchCancel',event) && !event.target.closest?.('.find-widget')) {
-      event.preventDefault();
-      event.stopPropagation();
-      view.compare.close(true);
-      return;
-    }
-    if (view.compare.doc && !matches('NextTab',event) && !matches('PreviousTab',event) &&
-        !matches('NewSerialTab',event) && !matches('ReopenSerialTab',event)) return;
     const wrap = matches('SftpWordWrap',event);
     if (wrap || matches('SftpCommandPalette',event)) {
       event.preventDefault();
@@ -416,11 +402,10 @@ const remoteEditor = (() => {
     const buffer = event.getBuffer();
     try {
       if (!header || (header.action === 'paste' && !currentMenu(header))) return;
-      if (header.type === 'comparison' && header.id !== active?.id) return;
+      if (header.type !== 'load' && header.action !== 'paste') return;
       const decoder = new TextDecoder('utf-16le',{ignoreBOM:true});
       const end = draftOffset < 0 ? buffer.byteLength : draftOffset * 2;
-      const target = header.type === 'comparison' ? header.other : header;
-      target.text = decoder.decode(new Uint8Array(buffer,0,end));
+      header.text = decoder.decode(new Uint8Array(buffer,0,end));
       if (draftOffset >= 0) header.transfer.draft = decoder.decode(new Uint8Array(buffer,end));
     } catch {
       if (header.type === 'load') post('failed',header.id,{load:header.load});
@@ -442,10 +427,6 @@ const remoteEditor = (() => {
       document.documentElement.classList.toggle('light',data.light);
       if (editor) api.setTheme(theme);
     } else if (type === 'dispose') dispose(doc);
-    else if (type === 'offline' && doc) {
-      doc.online = false;
-      if (doc === active) view.update();
-    }
     else if (type === 'load' || type === 'show') {
       try {
         if (type === 'load') {
@@ -465,13 +446,11 @@ const remoteEditor = (() => {
       if (active === doc) setReadOnly(doc);
     } else if (active && (id == null || active.id === id)) {
       if (type === 'cancelMenu') menuRequest++;
-      else if (type === 'focus') (view.compare.diff?.getModifiedEditor() || editor).focus();
-      else if (type === 'comparison' && doc === active) view.showComparison(data.other);
+      else if (type === 'focus') editor.focus();
       else if (type === 'contextMenuResult' && data.action === 'paste') runMenu(data);
-      else if (type === 'find') (view.compare.diff?.getModifiedEditor() || editor).trigger('sftp','actions.find');
+      else if (type === 'find') find();
       else if (type === 'goToLine' && !active.locked && Number.isInteger(data.line) &&
                data.line >= 1 && data.line <= active.model.getLineCount()) {
-        view.compare.close();
         editor.setPosition({lineNumber:data.line,column:1});
         editor.revealLineInCenterIfOutsideViewport(data.line);
         editor.focus();
@@ -480,7 +459,6 @@ const remoteEditor = (() => {
   }
   function setReadOnly(doc) {
     menuRequest++;
-    if (doc.blocked) view.compare.close();
     if (doc.blocked) dismissCommands();
     editor.updateOptions({readOnly:doc.blocked});
     view.update();

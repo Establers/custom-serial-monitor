@@ -103,7 +103,7 @@ public static partial class StartupHook
         var menu = await WebMenuAsync(view, 115, 40);
         CheckMenuRows(menu, "Monaco");
         Check(HasAction(menu, "changeAll") && HasAction(menu, "cut") && HasAction(menu, "paste") &&
-            HasAction(menu, "compare") && HasAction(menu, "compareRemote") && !HasAction(menu, "format") &&
+            !HasAction(menu, "compare") && !HasAction(menu, "compareRemote") && !HasAction(menu, "format") &&
             (string)Get(ActionNamed(menu, "copy")!, "KeyboardAcceleratorTextOverride") == "Ctrl+C" &&
             await Script(doc + ".getSelection().toString()") == "\"[2,4 -> 2,10]\"",
             "Editor menu keeps the selected word, Monaco commands and shortcut hints");
@@ -356,39 +356,24 @@ public static partial class StartupHook
         await Script("document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true}))");
         await Until(() => !Busy() && !Dirty(), "Save after undo");
         Check(File.ReadAllText(path) == source && folder.GetFiles().Length == 1, "Undo and save restored the remote original");
-        await Replace("local edits");
-        await Until(Dirty, "Edit again");
-        // Simulate the temporary disappearance of a file during another
-        // writer's rename. Never change the baseline on a comparison.
+        // A missing file must not dismiss or replace the open document.
         File.Move(path, path + ".away");
         await InvokeAsync(editor, "CheckDeviceAsync");
-        await InvokeAsync(editor, "CompareDeviceAsync");
-        Check((bool)Field(editor, "_remoteChanged") && !Busy() && Dirty() &&
-            await Script(doc + ".getValue()") == "\"local edits\"" &&
-            await Script("document.querySelector('#comparison').hidden") == "true",
-            "Missing device file keeps the editor available and the local draft intact");
+        Check((bool)Field(editor, "_remoteChanged") && !Busy() && !Dirty() &&
+            JsonSerializer.Deserialize<string>(await Script(doc + ".getValue()")) == source &&
+            (string)Get(Control("Notice"), "Text") != "", "Missing file leaves the original open with a warning");
         File.Move(path + ".away", path);
-        await InvokeAsync(editor, "CompareDeviceAsync");
-        await Script("document.querySelector('#close-diff').click()");
-        Check(!(bool)Field(editor, "_remoteChanged") && Dirty() && (string)Get(Control("Notice"), "Text") == "",
-            "Explicit comparison with the restored original clears a stale warning");
-        File.WriteAllText(path, "other writer");
+        await InvokeAsync(editor, "ChangeAsync", true);
+        await Until(() => (bool)Field(editor, "_ready") && !(bool)Field(editor, "_remoteChanged") &&
+            (string)Get(Control("Notice"), "Text") == "", "Reloading the restored file clears the warning");
+        await Replace("local edits");
+        await Until(Dirty, "Edit again");
         Check((bool)Get(Field(editor, "_watch"), "IsRunning"), "Active editor watches the device file");
+        File.WriteAllText(path, "other writer");
         await InvokeAsync(editor, "CheckDeviceAsync");
-        await Until(() => Get(Control("CompareDevice"), "Visibility").ToString() == "Visible",
-            "External change offers a comparison before saving");
-        Check(Dirty() && await Script(doc + ".getValue()") == "\"local edits\"" && !(bool)Get(Field(editor, "_watch"), "IsRunning"),
-            "Metadata change stops polling and preserves the draft");
-        Press(Control("CompareDevice"));
-        await Until(() => !Busy(), "Read device version");
-        await Task.Delay(300);
-        Check(await Script("!document.querySelector('#comparison').hidden && !document.querySelector('#diff .sftp-revert')") == "true" &&
-            await Script("Monaco.editor.getModels().some(m => m.getValue() === 'other writer')") == "true",
-            "Device comparison is read-only and uses the new bytes");
-        await CaptureEditor("sftp-compare-device");
-        await Script("document.querySelector('#close-diff').click()");
-        Check(await Script(doc + ".getValue()") == "\"local edits\"" && File.ReadAllText(path) == "other writer",
-            "Closing the comparison changes neither side");
+        Check((bool)Field(editor, "_remoteChanged") && Dirty() && (string)Get(Control("Notice"), "Text") != "" &&
+            !(bool)Get(Field(editor, "_watch"), "IsRunning") && await Script(doc + ".getValue()") == "\"local edits\"" &&
+            await Script("Monaco.editor.getModels().length") == "1", "Changed device file warns without replacing the draft");
         Press(Control("SaveButton"));
         await Until(() => !Busy() && Get(Control("Notice"), "Text").ToString() is { Length: > 0 },
             "Conflicting remote edit reported");

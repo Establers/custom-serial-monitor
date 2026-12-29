@@ -179,12 +179,6 @@ const { chromium } = require('playwright');
       assert.equal(await text(),base);
       assert.equal(await dirty(),false);
     }
-    const compared = '다른 파일\n'+base;
-    assert.ok(await sharedText({type:'comparison',id:active,other:{format:'UTF-8',crlf:false}},compared));
-    assert.ok(await page.evaluate(s=>Monaco.editor.getModels().some(m=>m.getValue()===s),compared));
-    await page.locator('#close-diff').click();
-    assert.equal(await text(),base);
-
     // A restored selection must not synchronously scan every line twice.
     const metric = await page.evaluate(()=>{
       const editor=Monaco.editor.getEditors()[0],model=editor.getModel();
@@ -806,7 +800,7 @@ const { chromium } = require('playwright');
     assert.ok((await text()).endsWith('한글'+'한'.repeat(100000)),'Pasting past the old 1 MiB limit succeeds');
     assert.ok(await snapshot());
     await finish(true);
-    await require('./test_sftp_tools.cjs')({page,load,press,text,dirty,send,select,openMenu,invoke,eol});
+    await require('./test_sftp_tools.cjs')({page,load,press,text,dirty,send,select,openMenu,eol});
     assert.deepEqual(errors,[]);
     console.log('PASS Monaco wrap, palette, suggestions, offline languages, view state, search, save, undo, read-only, UTF-8 limits and Korean IME');
   } finally { await browser.close(); }
