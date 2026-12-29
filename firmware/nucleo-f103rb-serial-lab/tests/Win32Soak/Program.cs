@@ -8,6 +8,7 @@ using Windows.Devices.SerialCommunication;
 if (args is ["offline"])
 {
     LabProtocol.SelfTest();
+    HexTiming.SelfTest();
     return 0;
 }
 if (args is not (["live", _, _, _] or ["live", _, _, _, "idle" or "rollback" or "rates"]) ||
@@ -48,6 +49,7 @@ async Task SampleAsync(string state, string? error = null)
         nativeIdleMs = options.UseNativeIdleTimeout ? options.IdleTimeoutMs : 0,
         elapsed = elapsed.Elapsed.TotalSeconds, session?.Batches, session?.Frames, session?.MaxDeliveryGapMs,
         session?.MaxHexGapMs, session?.IdleMarks, session?.EarlyIdleMarks, session?.RateChecks, hex?.Groups,
+        session?.HexTiming,
         raw = raw.Position, service.ReceivedByteCount, service.ReceivedChunkCount, service.WrittenByteCount,
         service.SerialOverrunErrorCount, service.SerialFrameErrorCount, service.SerialParityErrorCount,
         service.SerialRxOverErrorCount, service.SerialLineErrorBoundarySuppressionCount,

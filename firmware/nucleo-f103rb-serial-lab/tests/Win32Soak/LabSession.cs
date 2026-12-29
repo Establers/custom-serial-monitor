@@ -17,6 +17,7 @@ internal sealed class LabSession(SerialService service, FileStream raw, StreamWr
     internal int RateChecks { get; private set; }
     internal double MaxDeliveryGapMs { get; private set; }
     internal double MaxHexGapMs { get; private set; }
+    internal HexTiming HexTiming { get; } = new();
     internal long EarlyIdleMarks { get; private set; }
     internal long IdleMarks { get; private set; }
 
@@ -46,13 +47,17 @@ internal sealed class LabSession(SerialService service, FileStream raw, StreamWr
                 long now = Stopwatch.GetTimestamp();
                 var gap = Stopwatch.GetElapsedTime(last, now).TotalMilliseconds;
                 MaxDeliveryGapMs = Math.Max(MaxDeliveryGapMs, gap);
-                if (burst) MaxHexGapMs = Math.Max(MaxHexGapMs, gap);
-                last = now;
                 bool transferred = false;
                 try
                 {
                     if (chunk.StreamOffset != raw.Position + used || chunk.Length == 0 || chunk.Length > _buffer.Length - used)
                         throw new InvalidDataException($"Invalid chunk at {raw.Position + used}, got {chunk.StreamOffset}, size {chunk.Length}.");
+                    if (burst)
+                    {
+                        HexTiming.Observe(request, raw.Position + used, chunk.Length, last, chunk.ReceivedTimestamp, now);
+                        MaxHexGapMs = Math.Max(MaxHexGapMs, gap);
+                    }
+                    last = now;
                     chunk.Memory.CopyTo(_buffer.AsMemory(used));
                     used += chunk.Length;
                     _chunks++;

@@ -64,6 +64,11 @@ dotnet run --project $project -c Release --no-build -- live COM3 86400 ./f103rb-
 - `MaxDeliveryGapMs`는 각 송신 시작부터 첫 수신까지와 그 뒤 수신 조각 사이 간격의 최댓값이다.
   `MaxHexGapMs`는 `HEX n` 요청에만 적용한다. 이 값에는 UART 전송 시간과 스케줄링도 포함된다.
   `SerialRxOverErrorCount`는 버퍼 사용량 경고로 따로 기록한다. 오버런·프레이밍·패리티·연결 오류는 실패로 처리한다.
+- `HexTiming`은 해당 시점에 마지막으로 완료한 `HEX n` 요청의 관측값이다. `First`는 송신 시작부터 첫 읽기까지,
+  `LargestReadGap`과 `LargestConsumerGap`은 두 번째 조각부터 가장 긴 읽기 간격과 소비 간격을 나타낸다.
+  `LargestLag`는 읽은 뒤 검사기가 데이터를 꺼내기까지 가장 오래 걸린 조각이다. `Offset`은 `rx.bin`의 바이트 위치다.
+  각 표본에서 `ConsumerMs = ReadMs + LagMs - PreviousLagMs`다. 읽기 시각은 수신 스레드가 Windows의
+  읽기 결과를 확인한 시점이므로 USB 및 스케줄링 영향을 받는다. 실제 선로의 바이트 간격은 별도 계측이 필요하다.
 - `wire.jsonl`은 송신 시도 전 요청 번호, 내용과 수신 파일 오프셋을 남긴다. 요청 기록만으로 전송 성공을 판정할 수 없다.
   `rx.bin`은 수신 원본이며 24시간에 약 1GB를 사용한다.
 - Python 3.11 이상의 표준 라이브러리만 사용하는 [독립 검증기](audit.py)는 포트를 열지 않고 저장된 요청·응답,
