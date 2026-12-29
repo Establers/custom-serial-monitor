@@ -21,10 +21,10 @@ public static class AutomationToolRouter
         var instances = AutomationDiscovery.List();
         if (share is not null) instances = instances.Where(i => i.InstanceId == share.InstanceId).ToArray();
         if (operation == "list_instances")
-            return await AutomationTabDiscovery.ListAsync(instances, cancellationToken).ConfigureAwait(false);
+            return await AutomationTabDiscovery.ListAsync(instances, cancellationToken, share).ConfigureAwait(false);
         var selected = args.String("instanceId", defaultInstance);
         if (operation == "doctor")
-            return await AutomationDoctor.InspectAsync(instances, selected, readOnly, cancellationToken, share is not null).ConfigureAwait(false);
+            return await AutomationDoctor.InspectAsync(instances, selected, readOnly, cancellationToken, share).ConfigureAwait(false);
         if (selected is null && instances.Count != 1)
             throw new AutomationException(instances.Count == 0 ? "gui_not_running" : "instance_required",
                 instances.Count == 0 ? "Start the updated Serial Monitor GUI first." :

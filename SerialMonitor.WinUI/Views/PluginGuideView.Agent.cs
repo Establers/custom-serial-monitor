@@ -23,13 +23,13 @@ public sealed partial class PluginGuideView
     {
         _serial = serial;
         _host = host;
-        ResetShare(UiText.Get("EditorShareHint", "Use this port from an existing VS Code Remote-SSH session."));
+        ResetShare(UiText.Get("EditorShareHint", "Use this port from Linux terminals and VS Code Remote-SSH."));
     }
 
     private void ResetShare(string message)
     {
         _activeTarget = null;
-        EditorShare.Content = UiText.Get("EditorShareStart", "Share with VS Code");
+        EditorShare.Content = UiText.Get("EditorShareStart", "Share serial over SSH");
         EditorShare.IsEnabled = true;
         CopyAgentRequest.Visibility = Visibility.Collapsed;
         ShowShareStatus(message);
@@ -82,15 +82,15 @@ public sealed partial class PluginGuideView
             TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.WrapWholeWords };
             panel.Children.Add(SshUi.WithActions(Note($"{state.Port}   ·   {state.BaudRate} bps"), form.Shortcuts));
             panel.Children.Add(Note(UiText.Get("EditorShareServer",
-                "Enter the same Linux host and user as VS Code. This opens a separate SSH connection without a terminal.")));
+                "Enter the Linux server and account that will use this port. A separate SSH connection keeps your terminal open.")));
             panel.Children.Add(form.Panel);
             panel.Children.Add(allowTx);
             panel.Children.Add(Note(allowTx.IsEnabled
-                ? UiText.Get("SshAgentScope", "The Linux account can read this tab’s status and saved captures.")
+                ? UiText.Get("SshAgentScope", "This Linux account can read the current connection’s status and captures.")
                 : UiText.Get("SshAgentLimited", "Sending requires Full control in Plugin.")));
             panel.Children.Add(Note(UiText.Get("EditorShareConsent",
                 "Only share with a trusted account. Saves a Python 3 helper in ~/.cache/serial-monitor-ssh on the server.")));
-            var dialog = SshUi.Dialog(_serial, UiText.Get("EditorShareTitle", "Share with a Linux agent"),
+            var dialog = SshUi.Dialog(_serial, UiText.Get("SshAgentTitle", "Share a serial port with Linux"),
                 SshUi.Scroll(_serial, panel), UiText.Get("SshAgentStart", "Start sharing"));
             void Update() => dialog.IsPrimaryButtonEnabled = form.CanConnect;
             form.Changed += Update;
@@ -124,7 +124,7 @@ public sealed partial class PluginGuideView
         var queue = DispatcherQueue;
         var token = lifetime.Token;
         var timer = queue.CreateTimer();
-        var final = UiText.Get("EditorShareStopped", "Sharing stopped. Your VS Code session is still open.");
+        var final = UiText.Get("EditorShareStopped", "Sharing stopped. Your existing SSH session is unaffected.");
         timer.Interval = TimeSpan.FromMilliseconds(500);
         timer.Tick += (_, _) =>
         {
@@ -159,7 +159,7 @@ public sealed partial class PluginGuideView
                     CopyAgentRequest.Visibility = Visibility.Visible;
                     var access = target.ReadOnly ? UiText.Get("SshAgentRead", "Read-only") : UiText.Get("SshAgentWrite", "Send and receive");
                     var phase = state == SerialAgentState.Attached
-                        ? UiText.Format("SshAgentAttached", "{0} · Agent connected", target.Port)
+                        ? UiText.Format("SshAgentAttached", "{0} · Client connected", target.Port)
                         : UiText.Format("SshAgentWaiting", "{0} · Sharing", target.Port);
                     ShowShareStatus($"{phase}   ·   {access}   ·   {profile.DisplayAddress()}");
                 }), token);
@@ -194,7 +194,7 @@ public sealed partial class PluginGuideView
             package.SetText(EditorAgentPrompt.Create(target));
             Clipboard.SetContent(package);
             CopyAgentRequest.Content = UiText.Get("SshAgentCopied", "Copied");
-            _model.ActionStatus = UiText.Get("EditorSharePaste", "Paste the prompt into your current agent chat in VS Code.");
+            _model.ActionStatus = UiText.Get("EditorSharePaste", "Paste the prompt into your current agent chat.");
             ShowFeedback();
         }
         catch (Exception error)

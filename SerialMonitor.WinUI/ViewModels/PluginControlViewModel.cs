@@ -25,7 +25,8 @@ public sealed class PluginControlViewModel : ViewModelBase
     public Visibility RetryVisibility => _policy.RetryVisibility;
 
     // Fresh on every open, including reopening the same persisted tab.
-    public string InstanceId { get; } = $"instance-{Environment.ProcessId}-{Guid.NewGuid():N}";
+    // A share exposes this identifier to Linux. Local discovery carries the PID separately.
+    public string InstanceId { get; } = $"instance-{Guid.NewGuid():N}";
     public string Activity { get => _activity; private set => SetProperty(ref _activity, value); }
     public string History { get => _history; private set => SetProperty(ref _history, value); }
 

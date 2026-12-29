@@ -414,7 +414,9 @@ public sealed partial class AutomationCliMcpTests
         public static readonly byte[] ResponseBytes = [0x00, 0xFF, 0x80, 0x0D, 0x0A, 0x7F, 0x01, 0xAB, 0xAA, 0x55];
         public byte[]? ResponseOverride { get; set; }
         public string RxEncoding { get; set; } = "Utf8";
-        public CaptureConnection Connection => new(true, 1, 0);
+        public long Generation { get; set; } = 1;
+        public string? LastError { get; set; }
+        public CaptureConnection Connection => new(true, Generation, 0);
         public bool Reserved { get; private set; }
         public int SendCount { get; private set; }
         public int DisconnectCount { get; private set; }
@@ -487,7 +489,7 @@ public sealed partial class AutomationCliMcpTests
                     }
                     break;
             }
-            return Task.FromResult<object>(new AutomationDeviceState(true, "COM7", _baudRate, 1, RxEncoding, 0, Reserved, null,
+            return Task.FromResult<object>(new AutomationDeviceState(true, "COM7", _baudRate, Generation, RxEncoding, 0, Reserved, LastError,
                 Mode: Mode, ByteTimeoutMs: _byteTimeoutMs));
         }
     }

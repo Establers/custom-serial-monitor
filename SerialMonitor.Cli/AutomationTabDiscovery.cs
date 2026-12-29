@@ -5,7 +5,8 @@ namespace SerialMonitor.Cli;
 
 internal static class AutomationTabDiscovery
 {
-    public static async Task<AutomationResponse> ListAsync(IReadOnlyList<AutomationInstance> instances, CancellationToken token)
+    public static async Task<AutomationResponse> ListAsync(IReadOnlyList<AutomationInstance> instances, CancellationToken token,
+        SharedSerialSession? share = null)
     {
         // Never use responsiveness or the active tab to choose a target. Even a blocked
         // or closing tab must remain in discovery and count towards ambiguity.
@@ -24,7 +25,7 @@ internal static class AutomationTabDiscovery
                 {
                     deadline.Token.ThrowIfCancellationRequested();
                     var reply = await AutomationPipeClient.CallAsync(instance, "status",
-                        new { instance.InstanceId }, deadline.Token).ConfigureAwait(false);
+                        share?.StatusArguments ?? new { instance.InstanceId }, deadline.Token).ConfigureAwait(false);
                     if (!reply.Success) statusError = reply.Error?.Code ?? "status_failed";
                     else if (reply.Data.Deserialize<AutomationDeviceState>(AutomationJson.Options) is { } result &&
                         result.InstanceId == instance.InstanceId)
@@ -38,7 +39,9 @@ internal static class AutomationTabDiscovery
             }
             rows[index] = new
             {
-                instance.InstanceId, instance.PipeName, instance.ProcessId, instance.StartedAt, instance.ControlPipeName,
+                instance.InstanceId, pipeName = share is null ? instance.PipeName : null,
+                processId = share is null ? (int?)instance.ProcessId : null, instance.StartedAt,
+                controlPipeName = share is null ? instance.ControlPipeName : null,
                 tabName = state?.TabName, tabNumber = state?.TabNumber, isActiveTab = state?.IsActiveTab,
                 connected = state?.Connected, port = state?.Port, baudRate = state?.BaudRate, mode = state?.Mode, statusError
             };

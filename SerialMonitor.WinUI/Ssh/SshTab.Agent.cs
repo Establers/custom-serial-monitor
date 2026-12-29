@@ -24,7 +24,7 @@ internal sealed partial class SshTab
     private ContentDialog? _agentDialog;
     private SerialAgentTarget? _sharedTarget;
     private SerialAgentState? _agentState;
-    private const string Launcher = "python3 -I \"$HOME/.cache/serial-monitor-ssh/client-v1.py\"";
+    private const string Launcher = "python3 -I \"$HOME/.cache/serial-monitor-ssh/client-v2.py\"";
 
     private static TextBlock AgentNote(string text) => new()
     {
@@ -62,7 +62,7 @@ internal sealed partial class SshTab
                 transmit.IsChecked = false;
                 transmit.IsEnabled = index >= 0 && targets[index].Model.PluginControl.Access.Scope == AutomationScope.Full;
                 hint.Text = transmit.IsEnabled
-                    ? UiText.Get("SshAgentScope", "The Linux account can read this tab’s status and saved captures.")
+                    ? UiText.Get("SshAgentScope", "This Linux account can read the current connection’s status and captures.")
                     : UiText.Get("SshAgentLimited", "Status and saved captures only. Sending requires Full control in Plugin.");
             }
             if (targets.Length > 0)
@@ -78,7 +78,7 @@ internal sealed partial class SshTab
             else form.Children.Add(AgentNote(UiText.Get("SshAgentEmpty",
                 "Connect a serial tab in this window first. Allow at least read access in Plugin.")));
 
-            var dialog = Dialog(this, UiText.Get("SshAgentTitle", "Share a serial tab with Linux"), Scroll(this, form),
+            var dialog = Dialog(this, UiText.Get("SshAgentTitle", "Share a serial port with Linux"), Scroll(this, form),
                 targets.Length > 0 ? UiText.Get("SshAgentStart", "Start sharing") : "");
             if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary || _closed || session != _session ||
                 connection.IsCancellationRequested || selector.SelectedIndex < 0 || _sharing is not null) return;
@@ -143,7 +143,7 @@ internal sealed partial class SshTab
             var first = _agentState is null;
             _agentState = state;
             _agent.Content = state == SerialAgentState.Attached
-                ? UiText.Format("SshAgentAttached", "{0} · Agent connected", target.Port)
+                ? UiText.Format("SshAgentAttached", "{0} · Client connected", target.Port)
                 : UiText.Format("SshAgentWaiting", "{0} · Sharing", target.Port);
             if (first && _terminal.Active && !HasDialog) await ShowAgentInstructionsAsync();
         }
@@ -171,7 +171,7 @@ internal sealed partial class SshTab
             {
                 0 => $"codex mcp add serial-monitor-ssh -- {Launcher} mcp",
                 1 => $"claude mcp add --transport stdio --scope user serial-monitor-ssh -- {Launcher} mcp",
-                2 => $"{Launcher} status",
+                2 => $"{Launcher} --target {target.InstanceId}:{target.Generation} status",
                 _ => $"{Launcher} mcp"
             };
             copy.Content = UiText.Get("SshAgentCopy", "Copy command");

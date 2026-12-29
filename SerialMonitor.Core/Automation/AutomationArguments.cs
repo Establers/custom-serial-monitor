@@ -6,7 +6,7 @@ namespace SerialMonitor.Core.Automation;
 // In particular, a misspelled port/txMode must never fall back to an unsafe default.
 public static class AutomationArguments
 {
-    public static void Validate(string operation, JsonElement args)
+    public static void Validate(string operation, JsonElement args, bool allowReadScope = false)
     {
         if (operation is "modbus_build" or "modbus_decode" or "modbus_read" or "modbus_write")
         {
@@ -17,12 +17,14 @@ public static class AutomationArguments
         {
             "capabilities" => "summary",
             "list_instances" => "",
+            "status" when allowReadScope => "instanceId port sessionGeneration",
             "doctor" or "status" or "ports" or "disconnect" => "instanceId",
             "report" => "instanceId captureId runId",
             "cancel_capture" => "instanceId requestId",
             "get_control_lines" => "instanceId port",
             "set_control_line" => "instanceId port line enabled sessionGeneration",
             "list_commands" or "sequence_list" => "instanceId offset limit",
+            "list_captures" when allowReadScope => "instanceId offset limit requestId port sessionGeneration",
             "list_captures" => "instanceId offset limit requestId",
             "connect" => "instanceId port baudRate",
             "configure" => "instanceId port baudRate byteTimeoutMs dataBits parity stopBits handshake",
@@ -34,6 +36,7 @@ public static class AutomationArguments
             "send" => "instanceId sessionGeneration command txMode lineEnding port previewBytes format requestId",
             "send_and_capture" => "instanceId sessionGeneration command txMode lineEnding port previewBytes format durationMs requestId",
             "capture_rx" => "instanceId sessionGeneration port previewBytes format durationMs requestId",
+            "read_capture" when allowReadScope => "instanceId captureId offset limit format port sessionGeneration",
             "read_capture" or "read_live" => "instanceId captureId offset limit format",
             _ => throw new AutomationException("unknown_operation", "Unknown operation: " + operation)
         };
@@ -63,6 +66,9 @@ public static class AutomationArguments
                     Invalid(field.Name + " must contain 1.." + max + " characters.");
             }
         }
+        if (allowReadScope && operation is ("status" or "list_captures" or "read_capture") &&
+            seen.Contains("port") != seen.Contains("sessionGeneration"))
+            Invalid("A scoped read requires both port and sessionGeneration.");
         if (operation == "report" && seen.Contains("runId") == seen.Contains("captureId"))
             Invalid("Choose exactly one runId or captureId.");
         string[] required = operation switch

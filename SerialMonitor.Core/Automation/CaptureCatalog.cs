@@ -10,6 +10,11 @@ public sealed record CaptureSummary(string CaptureId, string? RequestId, string 
 public sealed record CaptureListPage(IReadOnlyList<CaptureSummary> Captures, int Offset, int NextOffset,
     bool HasMore, int TotalCount, bool CaptureInProgress, int SkippedCount, string? ActiveRequestId = null, string? ActiveCaptureId = null);
 
+internal readonly record struct CaptureSource(string Port, long Generation)
+{
+    internal bool Matches(CaptureResult result) => Port == result.Port && Generation == result.SessionGeneration;
+}
+
 // Only persisted metadata is enumerated. RX files are never loaded by a catalog
 // query, and malformed/oversized records cannot grow a reply or hide good records.
 internal static class CaptureCatalog
@@ -18,7 +23,7 @@ internal static class CaptureCatalog
     private const int CommandPreviewCharacters = 160;
 
     public static CaptureListPage Read(string directory, int offset, int limit, string? requestId,
-        bool inProgress, CancellationToken token)
+        bool inProgress, CancellationToken token, CaptureSource? source = null)
     {
         token.ThrowIfCancellationRequested();
         var entries = new List<CaptureSummary>();
@@ -41,6 +46,7 @@ internal static class CaptureCatalog
                     using var json = JsonDocument.Parse(bytes);
                     AutomationJsonValidation.ValidateStrings(json.RootElement);
                     var result = CaptureResultStorage.Deserialize(json.RootElement, directory, id);
+                    if (source is { } selected && !selected.Matches(result)) continue;
                     if (result.CaptureId != id || !Bounded(result.CaptureStatus, 128) ||
                         !Bounded(result.SendStatus, 128) || !Bounded(result.Port, 128) ||
                         !Bounded(result.TxMode, 16) || !Bounded(result.LineEnding, 16) ||
@@ -66,7 +72,7 @@ internal static class CaptureCatalog
         // last page remains useful; callers need not invent a retry of device TX.
         var page = ordered.Skip(offset).Take(limit).ToArray();
         var next = offset + page.Length;
-        return new(page, offset, next, next < ordered.Length, ordered.Length, inProgress, skipped);
+        return new(page, offset, next, next < ordered.Length, ordered.Length, inProgress, source is null ? skipped : 0);
     }
 
     private static bool Bounded(string? value, int maximum) => value is { Length: > 0 } && value.Length <= maximum;

@@ -35,6 +35,7 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
     private CancellationTokenSource? _operationStop;
     private string? _operationRequestId;
     private string? _operationCaptureId;
+    private CaptureSource? _operationSource;
     private bool _disposed;
     public string DirectoryPath { get; } = Path.GetFullPath(directory);
 
@@ -113,6 +114,7 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
                 _operationStop = null;
                 _operationRequestId = null;
                 _operationCaptureId = null;
+                _operationSource = null;
                 _operationGate.Release();
             }
         }
@@ -142,6 +144,7 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_active is not null) throw new AutomationException("busy", "Another capture is active.");
             _operationCaptureId = id;
+            _operationSource = new(port, initial.Generation);
             _active = session;
         }
         var sendStatus = send is null ? "not_requested" : "not_sent";
@@ -218,7 +221,10 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
     }
 
     public Task<CaptureListPage> ListAsync(int offset = 0, int limit = 10, string? requestId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) => ListAsync(offset, limit, requestId, null, cancellationToken);
+
+    internal Task<CaptureListPage> ListAsync(int offset, int limit, string? requestId, CaptureSource? source,
+        CancellationToken cancellationToken)
     {
         if (offset < 0 || limit is < 1 or > 100 || requestId is not null &&
             (string.IsNullOrWhiteSpace(requestId) || requestId.Length > 128))
@@ -229,12 +235,13 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
             string? activeRequestId, activeCaptureId;
             lock (_gate)
             {
-                inProgress = _operationStop is not null && (requestId is null || requestId == _operationRequestId);
+                inProgress = _operationStop is not null && (requestId is null || requestId == _operationRequestId) &&
+                    (source is null || source == _operationSource);
                 activeRequestId = inProgress ? _operationRequestId : null;
                 activeCaptureId = inProgress ? _operationCaptureId : null;
             }
             lock (_storageGate)
-                return CaptureCatalog.Read(DirectoryPath, offset, limit, requestId, inProgress, cancellationToken)
+                return CaptureCatalog.Read(DirectoryPath, offset, limit, requestId, inProgress, cancellationToken, source)
                     with { ActiveRequestId = activeRequestId, ActiveCaptureId = activeCaptureId };
         }, cancellationToken);
     }
