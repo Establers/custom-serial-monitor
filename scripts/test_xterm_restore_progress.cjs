@@ -21,11 +21,41 @@ const { chromium } = require('playwright');
     const start = await spinner.boundingBox();
     assert.ok(start && start.width <= 24 && start.width === start.height);
     assert.ok(Math.abs(start.x + start.width / 2 - page.viewportSize().width / 2) < 0.5, 'Centered spinner');
-    assert.equal(await spinner.evaluate(el => el.getAnimations({ subtree: true }).some(a => a.playState === 'running')), true);
+    const sweep = await spinner.evaluate(async el => {
+      const arc = el.querySelector('circle');
+      const animations = arc.getAnimations();
+      await Promise.all(animations.map(animation => animation.ready));
+      const running = animations.every(animation => animation.playState === 'running');
+      for (const animation of animations) animation.pause();
+      const samples = [0, 0.5, 0.99].map(phase => {
+        for (const animation of animations) {
+          animation.currentTime = phase * animation.effect.getTiming().duration;
+        }
+        const style = getComputedStyle(arc);
+        const matrix = new DOMMatrix(style.transform);
+        const turn = Math.atan2(matrix.b, matrix.a) / (2 * Math.PI);
+        const offset = parseFloat(style.strokeDashoffset) / arc.pathLength.baseVal;
+        return { length: parseFloat(style.strokeDasharray) / arc.pathLength.baseVal, start: turn - offset };
+      });
+      for (const animation of animations) animation.play();
+      return { running, samples };
+    });
+    const [short, long, closing] = sweep.samples;
+    assert.ok(sweep.running && short.length < 0.2 && long.length > 0.75 && closing.length < 0.2,
+      'The blue arc must grow to nearly a full circle and shrink again');
+    assert.notEqual(short.start, long.start);
+    assert.ok(Math.abs(closing.start - short.start - 1) < 0.03, 'The tail must return smoothly across the loop');
+    async function checkTrackWidth() {
+      const text = await detail.boundingBox();
+      const track = await bar.boundingBox();
+      assert.ok(Math.abs(track.x - text.x) < 1 && Math.abs(track.width - text.width) < 1,
+        'The progress track must align with the timing text');
+    }
     await page.evaluate(() => window.serialMonitorUpdateRestoreProgress(
       '1,000,000줄 · 42%\n경과\u00a000:05\u2003·\u2003남은 시간\u00a0~00:07', 42));
     assert.deepEqual(await spinner.boundingBox(), start, 'Time and progress must not shift the spinner');
     assert.equal(await bar.isVisible(), true);
+    await checkTrackWidth();
     assert.equal(await bar.evaluate(el => el.value), 42);
     assert.match(await detail.innerText(), /42%\n경과\s00:05.*~00:07/);
     const output = path.resolve(__dirname, '../artifacts/restore-progress-preview.png');
@@ -42,6 +72,7 @@ const { chromium } = require('playwright');
     for (const [width, height] of [[220, 160], [320, 90], [320, 60]]) {
       await page.setViewportSize({ width, height });
       assert.equal(await bar.isVisible(), height !== 60);
+      if (height !== 60) await checkTrackWidth();
       for (const element of [spinner, overlay.getByRole('status'), detail, bar]) {
         if (element === bar && height === 60) continue;
         const box = await element.boundingBox();

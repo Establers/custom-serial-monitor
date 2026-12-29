@@ -1185,22 +1185,32 @@
                         IsHitTestVisible="True">
                     <Border.Resources>
                         <Storyboard x:Name="LogRestoreSpin" RepeatBehavior="Forever">
-                            <DoubleAnimation Storyboard.TargetName="LogRestoreRotation"
-                                             Storyboard.TargetProperty="Angle"
-                                             From="0" To="360" Duration="0:0:0.9" />
+                            <!-- The 22 DIP circle measures 24.5 stroke widths. Reveal 10% to 85% of it. -->
+                            <DoubleAnimation Storyboard.TargetName="LogRestoreArc" Storyboard.TargetProperty="StrokeDashOffset"
+                                             From="22.05" To="3.675" Duration="0:0:0.75" AutoReverse="True"
+                                             EnableDependentAnimation="True">
+                                <DoubleAnimation.EasingFunction>
+                                    <SineEase EasingMode="EaseInOut" />
+                                </DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <!-- The tail catches up by 270 degrees as the arc shortens. -->
+                            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogRestoreRotation" Storyboard.TargetProperty="Angle">
+                                <LinearDoubleKeyFrame KeyTime="0:0:0" Value="-90" />
+                                <LinearDoubleKeyFrame KeyTime="0:0:0.75" Value="135" />
+                                <SplineDoubleKeyFrame KeyTime="0:0:1.5" Value="630" KeySpline="0.42,0.19 0.58,0.81" />
+                            </DoubleAnimationUsingKeyFrames>
                         </Storyboard>
                     </Border.Resources>
                     <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <StackPanel MaxWidth="320">
                             <StackPanel x:Name="LogRestoreHeading" HorizontalAlignment="Center" Spacing="10">
-                                <Path Width="22" Height="22" HorizontalAlignment="Center"
-                                      Data="M 2 11 A 9 9 0 0 1 8.67 2.31" Stretch="None"
-                                      Stroke="{ThemeResource LogRestoreAccentBrush}" StrokeThickness="3"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round">
-                                    <Path.RenderTransform>
-                                        <RotateTransform x:Name="LogRestoreRotation" CenterX="11" CenterY="11" />
-                                    </Path.RenderTransform>
-                                </Path>
+                                <Ellipse x:Name="LogRestoreArc" Width="22" Height="22" HorizontalAlignment="Center"
+                                         Stroke="{ThemeResource LogRestoreAccentBrush}" StrokeThickness="2.5"
+                                         StrokeDashCap="Round" StrokeDashArray="24.5,24.5" StrokeDashOffset="19">
+                                    <Ellipse.RenderTransform>
+                                        <RotateTransform x:Name="LogRestoreRotation" CenterX="11" CenterY="11" Angle="-90" />
+                                    </Ellipse.RenderTransform>
+                                </Ellipse>
                                 <TextBlock x:Uid="StaticUi001" x:Name="LogRestoreOverlayTitle"
                                            Text="Restoring log view" AutomationProperties.LiveSetting="Polite"
                                            Foreground="{ThemeResource LogRestorePrimaryTextBrush}"
@@ -1215,7 +1225,7 @@
                                        LineStackingStrategy="BlockLineHeight"
                                        FontSize="12" Typography.NumeralAlignment="Tabular"
                                        TextAlignment="Center" TextWrapping="Wrap" />
-                            <Grid x:Name="LogRestoreTrack" Width="160" Height="3" Margin="0,8,0,0">
+                            <Grid x:Name="LogRestoreTrack" Height="3" Margin="0,8,0,0">
                                 <ProgressBar x:Name="LogRestoreProgressBar"
                                              Visibility="Collapsed"
                                              Foreground="{ThemeResource LogRestoreAccentBrush}"
