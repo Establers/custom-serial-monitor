@@ -106,16 +106,53 @@ public sealed partial class SftpService
         return result;
     }
 
-    public Task<TransferResult> DownloadTreeAsync(IReadOnlyList<RemoteEntry> entries, string directory,
-        Func<string, Task<bool>> overwrite, Action<string, TransferProgress> progress, CancellationToken token) =>
-        DownloadItemsAsync(entries, directory, 0, overwrite, progress, token);
-
-    private async Task<TransferResult> DownloadItemsAsync(IReadOnlyList<RemoteEntry> entries, string directory, int depth,
+    public async Task<TransferResult> DownloadTreeAsync(IReadOnlyList<RemoteEntry> entries, string directory,
         Func<string, Task<bool>> overwrite, Action<string, TransferProgress> progress, CancellationToken token)
     {
-        CheckDepth(depth, token);
+        token.ThrowIfCancellationRequested();
+        if (entries is [{ File: true } single])
+        {
+            CheckDownloadDirectory(directory);
+            return await DownloadAsync(single, directory, overwrite, p => progress(single.Name, p), token)
+                .ConfigureAwait(false) ? new(1, 0) : new(0, 1);
+        }
+
+        using var plan = new DownloadPlan();
+        var initial = await PlanDownloadsAsync(entries, directory, 0, plan, token).ConfigureAwait(false);
+        var label = entries.Count == 1 ? entries[0].Name : "";
+        var batch = new DownloadBatch(plan, initial, p => progress(label, p));
+        using var prompt = new SemaphoreSlim(1, 1);
+        // Pipeline independent reads on this SFTP channel. Each worker owns its
+        // streams and .part file. A failure cancels and joins the other workers.
+        var options = new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = token };
+        await Parallel.ForEachAsync(plan.Files(), options, async (item, ct) =>
+        {
+            async Task<bool> Confirm(string path)
+            {
+                await prompt.WaitAsync(ct).ConfigureAwait(false);
+                try { return await overwrite(path).ConfigureAwait(false); }
+                finally { prompt.Release(); }
+            }
+
+            CheckDownloadDirectory(item.Directory);
+            var report = batch.Track(item.Entry.Length);
+            var saved = await DownloadAsync(item.Entry, item.Directory, Confirm, report, ct).ConfigureAwait(false);
+            batch.FinishFile(saved, item.Entry.Length);
+        }).ConfigureAwait(false);
+        return batch.Finish();
+    }
+
+    private static void CheckDownloadDirectory(string directory)
+    {
         if (File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint))
             throw new IOException($"Download directory is a link: {directory}");
+    }
+
+    private async Task<TransferResult> PlanDownloadsAsync(IReadOnlyList<RemoteEntry> entries, string directory,
+        int depth, DownloadPlan plan, CancellationToken token)
+    {
+        CheckDepth(depth, token);
+        CheckDownloadDirectory(directory);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in entries)
             if (!IsLocalName(entry.Name) || !names.Add(entry.Name))
@@ -131,11 +168,9 @@ public sealed partial class SftpService
                 var target = Path.Combine(directory, entry.Name);
                 Directory.CreateDirectory(target);
                 result += new TransferResult(1, 0) +
-                    await DownloadItemsAsync(children.Select(Describe).ToArray(), target, depth + 1, overwrite, progress, token).ConfigureAwait(false);
+                    await PlanDownloadsAsync(children.Select(Describe).ToArray(), target, depth + 1, plan, token).ConfigureAwait(false);
             }
-            else if (entry.File && await DownloadAsync(entry, directory, overwrite,
-                         p => progress(entry.Name, p), token).ConfigureAwait(false))
-                result += new TransferResult(1, 0);
+            else if (entry.File) plan.Add(entry, directory);
             else result += new TransferResult(0, 1);
         }
         return result;

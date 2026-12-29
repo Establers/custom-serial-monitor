@@ -31,6 +31,22 @@ internal sealed partial class RemoteFileBrowser
     private async Task PickDownloadAsync(RemoteEntry[] entries)
     {
         var folder = _folder;
+        if (entries is [{ Directory: true } selected])
+        {
+            var destination = await DestinationPicker.PickFolderAsync(WinRT.Interop.WindowNative.GetWindowHandle(_host),
+                selected.Name, UiText.Get("SftpDownloadFolder", "Download folder"),
+                UiText.Get("SftpSaveIn", "Save in"), UiText.Get("SftpFolderName", "Folder name"),
+                UiText.Get("SftpDownload", "Download"));
+            if (destination is null || !Current(folder)) return;
+            if (!SftpService.IsLocalName(destination.Name))
+            {
+                Message(UiText.Get("SftpInvalidFolderName", "Enter a valid Windows folder name."));
+                return;
+            }
+            // Only the top-level local name changes. Lookups keep the remote path.
+            await DownloadAsync([selected with { Name = destination.Name }], destination.Parent);
+            return;
+        }
         if (entries.Length > 0 && await Picker().PickSingleFolderAsync() is { } local && Current(folder))
             await DownloadAsync(entries, local.Path);
     }

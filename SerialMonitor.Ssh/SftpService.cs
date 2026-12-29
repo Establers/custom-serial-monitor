@@ -44,7 +44,8 @@ public sealed partial class SftpService : IDisposable
 {
     private readonly SftpClient _client;
     private string? _listedDirectory;
-    private Task _pendingReadClose = Task.CompletedTask;
+    private readonly Lock _closeGate = new();
+    private volatile Task _pendingReadClose = Task.CompletedTask;
     internal SftpService(SftpClient client) => _client = client;
     public bool Connected => _client.IsConnected && _pendingReadClose.IsCompleted;
     public void Dispose() => _client.Dispose();
@@ -305,7 +306,8 @@ public sealed partial class SftpService : IDisposable
             var input = await OpenReadAsync(entry.Path, token).ConfigureAwait(false);
             try
             {
-                await using var output = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true);
+                await using var output = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                    file.Length <= 65536 ? 1 : 65536, true);
                 owned = true;
                 await TransferStream.CopyAsync(input, output, file.Length, progress, token, digest).ConfigureAwait(false);
             }
@@ -349,7 +351,9 @@ public sealed partial class SftpService : IDisposable
         try { await close.WaitAsync(token).ConfigureAwait(false); }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            _pendingReadClose = ObserveCancelledCloseAsync(close);
+            // A cancelled batch can have several CLOSE replies outstanding.
+            lock (_closeGate)
+                _pendingReadClose = Task.WhenAll(_pendingReadClose, ObserveCancelledCloseAsync(close));
             throw;
         }
     }

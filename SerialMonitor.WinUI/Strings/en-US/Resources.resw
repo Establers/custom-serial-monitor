@@ -2270,6 +2270,11 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpUpload" xml:space="preserve"><value>Upload</value></data>
   <data name="SftpUploadFiles" xml:space="preserve"><value>Upload files</value></data>
   <data name="SftpDownload" xml:space="preserve"><value>Download</value></data>
+  <data name="SftpDownloadFolder" xml:space="preserve"><value>Download folder</value></data>
+  <data name="SftpSaveIn" xml:space="preserve"><value>Save in</value></data>
+  <data name="SftpFolderName" xml:space="preserve"><value>Folder name</value></data>
+  <data name="SftpInvalidFolderName" xml:space="preserve"><value>Enter a valid Windows folder name.</value></data>
+  <data name="SftpDownloadingBatch" xml:space="preserve"><value>Downloading and verifying…</value></data>
   <data name="SftpEdit" xml:space="preserve"><value>Edit text</value></data>
   <data name="SftpPlain" xml:space="preserve"><value>Open as plain text</value></data>
   <data name="SftpView" xml:space="preserve"><value>Open read-only</value></data>

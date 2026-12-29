@@ -4621,7 +4621,7 @@ public sealed partial class MainWindow : UserControl
 
     private async void SaveLogHistory_Click(object sender, RoutedEventArgs args)
     {
-        await _viewModel.ExportLogHistoryAsync(suggestedName => LogExportFilePicker.PickAsync(
+        await _viewModel.ExportLogHistoryAsync(suggestedName => DestinationPicker.PickLogAsync(
             WinRT.Interop.WindowNative.GetWindowHandle(_host),
             suggestedName,
             UiText.Get("LogHistoryPickerTitle", "Export logs"),

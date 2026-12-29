@@ -64,5 +64,40 @@ public static partial class StartupHook
         report.DynamicInvoke(Sample("Completed", size));
         await Task.Delay(200);
         Check((double)Get(bar, "Value") == 25, "Late completion cannot overwrite the next file with the same name");
+
+        var font = (double)Get(Field(ssh, "_connect"), "FontSize");
+        Check((double)Get(Field(ssh, "_commands"), "FontSize") == font && (double)Get(label, "FontSize") == font &&
+            (double)Get(speed, "FontSize") == font, "Transfer text matches Reconnect and Quick commands");
+        (double Left, double Width) BarBounds()
+        {
+            Call(footer, "UpdateLayout");
+            var point = (Windows.Foundation.Point)Call(Call(bar, "TransformToVisual", footer)!,
+                "TransformPoint", new Windows.Foundation.Point())!;
+            return (point.X, (double)Get(bar, "ActualWidth"));
+        }
+        var bounds = BarBounds();
+        var longName = (Delegate)Call(browser, "BeginFile", new string('W', 190) + ".dat", false, operation.Token)!;
+        longName.DynamicInvoke(Activator.CreateInstance(progressType, 5L, 10L, 900d, Enum.Parse(stageType, "Transferring")));
+        await Until(() => (double)Get(bar, "Value") == 50, "Long file name received");
+        Check(bounds.Width > 0 && bounds == BarBounds() && (bool)Get(label, "IsTextTrimmed"),
+            "Long names and short counters leave both ends of the bar fixed");
+        await CaptureElementAsync(footer, "sftp-progress-long.png");
+
+        var batch = (Delegate)Call(browser, "BatchProgress", false, operation.Token)!;
+        var sample = Sample("DownloadingBatch", size * 42 / 100);
+        Set(sample, "ProcessedItems", 840);
+        Set(sample, "TotalItems", 2000);
+        batch.DynamicInvoke("device-logs", sample);
+        await Until(() => (double)Get(bar, "Value") == 42 && ((string)Get(label, "Text")).Contains("device-logs"),
+            "Folder name and overall percentage are visible");
+        Check(((string)Get(speed, "Text")).Contains("840") && bounds == BarBounds(),
+            "Batch counter and single-file counter occupy the same slot");
+        await CaptureElementAsync(footer, "sftp-progress-batch.png");
+        Set(footer, "Width", 420d);
+        Check(BarBounds().Width > 60 && (double)Get(Field(browser, "_cancel"), "ActualWidth") > 0,
+            "Bar and cancel button remain available in a narrow SSH group");
+        await Until(() => ((string)Get(speed, "Text")).Contains("840/2000") && !(bool)Get(speed, "IsTextTrimmed"),
+            "Narrow groups keep the complete item count");
+        await CaptureElementAsync(footer, "sftp-progress-narrow.png");
     }
 }

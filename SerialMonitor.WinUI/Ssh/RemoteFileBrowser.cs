@@ -39,7 +39,12 @@ internal sealed partial class RemoteFileBrowser
     private readonly Button _cancel = Button(UiText.Get("DialogCancel", "Cancel"), "SftpCancel");
     private readonly TextBlock _message = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 100, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _speed = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
+    private readonly TextBlock _speed = new()
+    {
+        VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
+    };
+    private readonly ColumnDefinition _counterColumn;
+    private TransferProgress _counter;
     private readonly List<string> _history = [];
     private RemoteFolder? _folder;
     private SftpService? _files;
@@ -89,8 +94,15 @@ internal sealed partial class RemoteFileBrowser
         Panel.Child = grid;
         Resizer = new(Panel, "SftpResize", UiText.Get("SftpResize", "Resize files. Double-click to reset."));
         _list.PreviewKeyDown += FileKeys;
+        _message.FontSize = _speed.FontSize = _cancel.FontSize;
         var progress = WithActions(_message, _progress, _speed, _cancel);
+        // Only the available width determines the position of the bar. Neither
+        // the file name nor changing counters should move its endpoints.
         progress.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
+        _counterColumn = progress.ColumnDefinitions[2];
+        _counterColumn.Width = new GridLength(.85, GridUnitType.Star);
+        _counterColumn.MaxWidth = 268;
+        progress.SizeChanged += (_, _) => ShowCounter(_counter);
         progress.ColumnSpacing = 12;
         Footer.Child = progress;
         close.Click += (_, _) => _tab.HideFiles();
@@ -172,6 +184,7 @@ internal sealed partial class RemoteFileBrowser
         ScheduleSelectionInfo();
         _cancel.Content = Busy ? UiText.Get("DialogCancel", "Cancel") : "×";
         _progress.Visibility = _speed.Visibility = Transferring ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetColumnSpan(_message, Transferring ? 1 : 3);
     }
 
     private void Message(string message)
@@ -273,7 +286,7 @@ internal sealed partial class RemoteFileBrowser
         UpdateButtons();
         _progress.IsIndeterminate = transfer;
         _progress.Value = 0;
-        _speed.Text = "";
+        ShowCounter(default);
         // The shared footer resizes the SSH terminal. Keep directory reads inside the panel.
         Message(transfer ? UiText.Get("SftpWorking", "Accessing remote files…") : "");
         return _work = ExecuteAsync(work, _operation.Token, onError);
@@ -358,6 +371,7 @@ internal sealed partial class RemoteFileBrowser
         TransferStage.CheckingDestination => UiText.Get("SftpCheckingDestination", "Checking existing file…"),
         TransferStage.VerifyingRemote => UiText.Get("SftpVerifyingRemote", "Verifying remote file integrity…"),
         TransferStage.VerifyingLocal => UiText.Get("SftpVerifyingLocal", "Verifying local file integrity…"),
+        TransferStage.DownloadingBatch => UiText.Get("SftpDownloadingBatch", "Downloading and verifying…"),
         TransferStage.Saving => UiText.Get("SftpSaving", "Saving file…"),
         TransferStage.Completed => uploading ? UiText.Get("SftpUploaded", "Upload complete") :
             UiText.Get("SftpDownloaded", "Download complete"),
@@ -366,15 +380,21 @@ internal sealed partial class RemoteFileBrowser
 
     private Action<TransferProgress> BeginFile(string name, bool uploading, CancellationToken token)
     {
-        var label = (uploading ? "↑ " : "↓ ") + name;
-        Message(label);
+        var label = name.Length == 0 ? "" : (uploading ? "↑ " : "↓ ") + name;
+        if (label.Length > 0) Message(label);
         _progress.IsIndeterminate = true;
         _progress.Value = 0;
-        _speed.Text = "";
+        ShowCounter(default);
         var operation = _operation;
         var version = ++_fileVersion;
         TransferStage? lastStage = null;
-        return p => _queue.TryEnqueue(() =>
+        return p =>
+        {
+            if (_queue.HasThreadAccess) Render(p);
+            else _queue.TryEnqueue(() => Render(p));
+        };
+
+        void Render(TransferProgress p)
         {
             // File names and stage labels can repeat in a batch. Never let a
             // delayed update overwrite the next file or the final result.
@@ -382,13 +402,31 @@ internal sealed partial class RemoteFileBrowser
             if (lastStage != p.Stage)
             {
                 lastStage = p.Stage;
-                Message($"{StageLabel(p.Stage, uploading)}  {label}");
+                var stage = StageLabel(p.Stage, uploading);
+                Message(label.Length == 0 ? stage : $"{stage}  {label}");
             }
             _progress.IsIndeterminate = p.Percent is null;
             _progress.Value = p.Percent ?? 0;
-            _speed.Text = p.Percent is not { } percent ? "" : p.Stage == TransferStage.Completed ? "100%" :
-                $"{percent}%   {Size(p.Bytes)} / {Size(p.Length)}   {Size(p.BytesPerSecond)}/s";
-        });
+            ShowCounter(p);
+        }
+    }
+
+    private void ShowCounter(TransferProgress progress)
+    {
+        _counter = progress;
+        var value = progress.Percent is { } percent ? $"{percent}%" : "";
+        var details = value;
+        if (progress.Percent is >= 0 and < 100)
+        {
+            var batch = progress.Stage == TransferStage.DownloadingBatch;
+            var amount = batch ? $"{progress.ProcessedItems:N0} / {progress.TotalItems:N0}" :
+                $"{Size(progress.Bytes)} / {Size(progress.Length)}";
+            details = $"{value}   {amount}   {Size(progress.BytesPerSecond)}/s";
+            if (_counterColumn.ActualWidth >= 220) value = details;
+            else if (batch && _counterColumn.ActualWidth >= 92) value += $"  {progress.ProcessedItems}/{progress.TotalItems}";
+        }
+        _speed.Text = value;
+        AppToolTipService.SetToolTip(_speed, value == details ? null : details);
     }
 
     internal async Task StopAsync()

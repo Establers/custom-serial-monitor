@@ -10,18 +10,24 @@ public enum TransferStage
     VerifyingRemote,
     VerifyingLocal,
     Saving,
-    Completed
+    Completed,
+    DownloadingBatch
 }
 
-// Bytes and Length belong to the current pass. Only a successful move/rename
-// completes the operation, even for an empty file or an exact buffer multiple.
+// Bytes and Length belong to the current pass or the combined work of a batch.
+// Only publication completes the operation, including for an empty file.
 public readonly record struct TransferProgress(long Bytes, long Length, double BytesPerSecond,
     TransferStage Stage = TransferStage.Transferring)
 {
+    public int ProcessedItems { get; init; }
+    public int TotalItems { get; init; }
+
     public int? Percent => Stage switch
     {
         TransferStage.Completed => 100,
         TransferStage.Saving => null,
+        TransferStage.DownloadingBatch when Length == 0 && TotalItems > 0 =>
+            Math.Min(99, (int)(100d * ProcessedItems / TotalItems)),
         _ when Length == 0 => null,
         _ => Math.Min(99, (int)(100d * Bytes / Length))
     };
@@ -43,7 +49,9 @@ internal static class TransferStream
         token.ThrowIfCancellationRequested();
         progress(new(0, length, 0, stage));
         var clock = Stopwatch.StartNew();
-        var buffer = new byte[65536];
+        // Always probe EOF, including empty files. Tiny files do not need
+        // two full-size copy buffers allocated for transfer and verification.
+        var buffer = new byte[(int)Math.Clamp(length, 1, 65536)];
         long total = 0, next = 0;
         while (true)
         {
