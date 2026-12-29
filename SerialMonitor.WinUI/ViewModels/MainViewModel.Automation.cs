@@ -131,7 +131,7 @@ public sealed partial class MainViewModel
     private void OnCaptureConnectionChanged(object? sender, EventArgs args) =>
         _captures?.RefreshConnection(() => CaptureConnectionSnapshot);
 
-    private AutomationDeviceState AutomationState()
+    internal AutomationDeviceState AutomationState()
     {
         var settings = _serialService.IsConnected
             ? _lastSuccessfulSerialSettings ?? _currentSerialSettings

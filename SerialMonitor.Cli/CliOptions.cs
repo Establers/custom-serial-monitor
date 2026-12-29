@@ -7,7 +7,7 @@ public static class CliOptions
         var fields = command switch
         {
             "help" or "--help" or "-h" or "describe" or "instances" => "",
-            "mcp" => "instance tool-content read-only",
+            "mcp" => "instance tool-content read-only share-port share-generation",
             "doctor" or "status" or "ports" or "disconnect" => "instance",
             "export" => "instance capture run out",
             "cancel" => "instance request-id",

@@ -2490,4 +2490,30 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="TabPickerLabel" xml:space="preserve"><value>Tab list and actions</value></data>
   <data name="TabPickerGroup" xml:space="preserve"><value>Group {0} · {1}</value></data>
   <data name="TabCloseCurrent" xml:space="preserve"><value>Close current tab</value></data>
+  <data name="SshAgent" xml:space="preserve"><value>Share serial</value></data>
+  <data name="SshAgentTx" xml:space="preserve"><value>Allow sending commands and capturing RX</value></data>
+  <data name="SshAgentScope" xml:space="preserve"><value>The Linux account can read this tab’s status and saved captures.</value></data>
+  <data name="SshAgentLimited" xml:space="preserve"><value>Status and saved captures only. Sending requires Full control in Plugin.</value></data>
+  <data name="SshAgentTarget" xml:space="preserve"><value>Serial tab</value></data>
+  <data name="SshAgentConsent" xml:space="preserve"><value>Creates a Python 3 helper in ~/.cache/serial-monitor-ssh on this server. Share only with a trusted account. Disconnecting SSH or the device stops sharing.</value></data>
+  <data name="SshAgentEmpty" xml:space="preserve"><value>Connect a serial tab in this window first. Allow at least read access in Plugin.</value></data>
+  <data name="SshAgentTitle" xml:space="preserve"><value>Share a serial tab with Linux</value></data>
+  <data name="SshAgentStart" xml:space="preserve"><value>Start sharing</value></data>
+  <data name="SshAgentChanged" xml:space="preserve"><value>Connection or permissions changed. Select the tab again.</value></data>
+  <data name="SshAgentCancel" xml:space="preserve"><value>Cancel sharing</value></data>
+  <data name="SshAgentAttached" xml:space="preserve"><value>{0} · Agent connected</value></data>
+  <data name="SshAgentWaiting" xml:space="preserve"><value>{0} · Sharing</value></data>
+  <data name="SshAgentRead" xml:space="preserve"><value>Read-only</value></data>
+  <data name="SshAgentWrite" xml:space="preserve"><value>Send and receive</value></data>
+  <data name="SshAgentHint" xml:space="preserve"><value>Copy one command and run it in the Linux terminal. For MCP, restart your agent after registration. Only one client can connect at a time.</value></data>
+  <data name="SshAgentCopy" xml:space="preserve"><value>Copy command</value></data>
+  <data name="SshAgentCopied" xml:space="preserve"><value>Copied</value></data>
+  <data name="SshAgentReady" xml:space="preserve"><value>Serial sharing is on</value></data>
+  <data name="SshAgentStop" xml:space="preserve"><value>Stop sharing</value></data>
+  <data name="SshAgentClose" xml:space="preserve"><value>Close</value></data>
+  <data name="SshAgentMissing" xml:space="preserve"><value>Check tools/serialctl.exe in the installation folder.</value></data>
+  <data name="SshAgentBusy" xml:space="preserve"><value>This Linux account already has an active share.</value></data>
+  <data name="SshAgentDirectory" xml:space="preserve"><value>Check ~/.cache/serial-monitor-ssh permissions and files.</value></data>
+  <data name="SshAgentPython" xml:space="preserve"><value>Check Linux Python 3 and SSH command access.</value></data>
+  <data name="SshAgentFailed" xml:space="preserve"><value>Sharing failed. Check SSH and the serialctl version.</value></data>
 </root>

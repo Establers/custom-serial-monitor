@@ -13,13 +13,13 @@ internal sealed partial class SshToolbar : Panel
     private readonly Button[] _single, _connection, _tools;
 
     internal SshToolbar(TextBlock address, TextBlock status, Button find, Button connect,
-        Button commands, Button files, Button log, Button logFolder, Button disconnect)
+        Button commands, Button files, Button agent, Button log, Button logFolder, Button disconnect)
     {
         _address = address;
         _status = status;
-        _single = [find, connect, commands, files, log, logFolder, disconnect];
+        _single = [find, connect, commands, files, agent, log, logFolder, disconnect];
         _connection = [connect, disconnect];
-        _tools = [find, commands, files, log, logFolder];
+        _tools = [find, commands, files, agent, log, logFolder];
         Children.Add(address);
         Children.Add(status);
         foreach (var button in _single) Children.Add(button);

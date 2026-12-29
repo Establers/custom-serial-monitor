@@ -47,7 +47,10 @@ try
             };
             if (flags.TryGetValue("read-only", out var mode) && mode != "true")
                 throw new ArgumentException("Use --read-only without a value to restrict this MCP session.");
-            var server = new StdioMcpServer(flags.GetValueOrDefault("instance"), fullToolContent, flags.ContainsKey("read-only"));
+            var server = new StdioMcpServer(flags.GetValueOrDefault("instance"), fullToolContent, flags.ContainsKey("read-only"))
+            {
+                Share = SharedSerialSession.Parse(flags)
+            };
             await server.RunAsync(input, output, stop.Token);
             if (server.OutputFailed)
                 throw new IOException("MCP output failed or closed before all replies were delivered. Inspect GUI/capture state before retrying; TX is never replayed.");

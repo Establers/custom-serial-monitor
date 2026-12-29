@@ -59,9 +59,10 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _log.Click += async (_, _) => await ToggleLogAsync();
         _logFolder.Click += async (_, _) => await OpenLogFolderAsync();
         _files.Click += (_, _) => ToggleFiles();
+        _agent.Click += async (_, _) => await ShowAgentAsync();
         _commands.Click += async (_, _) => await ToggleCommandsAsync();
         _address.FontSize = _status.FontSize = _connect.FontSize;
-        var toolbar = new SshToolbar(_address, _status, _find, _connect, _commands, _files, _log, _logFolder, _disconnect);
+        var toolbar = new SshToolbar(_address, _status, _find, _connect, _commands, _files, _agent, _log, _logFolder, _disconnect);
         var layout = _layout;
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition());
@@ -182,6 +183,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     {
         var jobs = new List<string>();
         if (_connection is not null) jobs.Add("SSH");
+        if (_sharing is not null) jobs.Add("MCP");
         if (_browser?.Transferring == true) jobs.Add("SFTP");
         if (_outputLog is not null) jobs.Add(UiText.Get("SshLogTitle", "SSH output log"));
         return jobs;
@@ -215,6 +217,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _connect.Content = _attempted ? UiText.Get("SshReconnect", "Reconnect") : UiText.Get("ActionConnect", "Connect");
         _connect.IsEnabled = CanConfigure;
         _commands.IsEnabled = _files.IsEnabled = _session is not null && _connection is { IsCancellationRequested: false };
+        _agent.IsEnabled = _files.IsEnabled;
         UpdateLogButtons();
         _disconnect.IsEnabled = _connection is not null;
         _disconnect.Content = _connection is not null && _session is null ?
@@ -404,6 +407,8 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     {
         var session = _session;
         _session = null;
+        _agent.IsEnabled = false;
+        await StopAgentAsync();
         UpdateLogButtons();
         _commands.IsEnabled = _files.IsEnabled = _connect.IsEnabled = false;
         if (_commandPanel is not null)

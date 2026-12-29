@@ -246,6 +246,7 @@ $requiredAssets = @(
     "docs\automation-rx-check.md",
     "docs\agent_skills.md",
     "docs\agent_plugins.md",
+    "docs\ssh-serial-agent.md",
     "agent-plugin\.claude-plugin\marketplace.json",
     "agent-plugin\.agents\plugins\marketplace.json",
     "agent-plugin\plugins\serial-monitor\plugin.json",
@@ -317,6 +318,7 @@ AI sequence authoring
 AI device control
 -----------------
 - Open docs\agent_plugins.md for the Codex / Claude Code / Copilot plugin.
+- For a Linux build server, use Share serial in the SSH tab. See docs\ssh-serial-agent.md.
 - The agent-plugin folder is a local marketplace source; register and install it once using the app Plugin tab.
 - App upgrades refresh this bundled source. Reload/update the plugin in the AI host as directed by the guide.
 - SerialMonitorPlugin.zip is the standalone plugin marketplace download; Git updates use Establers/custom-serial-monitor.

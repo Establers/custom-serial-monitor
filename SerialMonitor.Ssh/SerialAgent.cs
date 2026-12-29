@@ -1,0 +1,143 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
+using Renci.SshNet;
+
+namespace SerialMonitor.Ssh;
+
+public sealed record SerialAgentTarget(string InstanceId, string Port, long Generation, bool ReadOnly);
+public enum SerialAgentState { Waiting, Attached }
+public enum SerialAgentError { Busy, UnsafeDirectory, PythonUnavailable, WorkerFailed, Disconnected }
+
+public sealed class SerialAgentException(SerialAgentError error) : IOException(error.ToString())
+{
+    public SerialAgentError Error { get; } = error;
+}
+
+public sealed partial class SshSession
+{
+    // Isolate flow control and shutdown from the interactive terminal. As with SFTP,
+    // authenticate to the exact verified host without another prompt or saved key.
+    public async Task ShareSerialAsync(string executable, SerialAgentTarget target,
+        Action<SerialAgentState> changed, CancellationToken token)
+    {
+        if (!Path.IsPathFullyQualified(executable) || !File.Exists(executable))
+            throw new FileNotFoundException("Missing serialctl.exe.");
+        using var client = new SshClient(Connection(_profile, _auth)) { KeepAliveInterval = TimeSpan.FromSeconds(15) };
+        client.HostKeyReceived += (_, e) => e.CanTrust = Fingerprint(e) == _fingerprint;
+        await client.ConnectAsync(token).ConfigureAwait(false);
+        await SerialAgent.RunAsync(client, executable, target, changed, token).ConfigureAwait(false);
+    }
+}
+
+internal static class SerialAgent
+{
+    private static string Source(string file)
+    {
+        using var stream = typeof(SerialAgent).Assembly.GetManifestResourceStream($"SerialMonitor.Ssh.Agent.{file}.py")
+            ?? throw new InvalidOperationException("Missing Linux agent resource.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd().ReplaceLineEndings("\n");
+    }
+
+    // Only shipped source enters the command. No label, terminal output, password,
+    // device text or remote request is ever interpolated into a shell command.
+    internal static string Bootstrap()
+    {
+        var source = "CLIENT_SOURCE = " + JsonSerializer.Serialize(Source("client")) + ".encode()\n" + Source("relay");
+        return "python3 -I -u -c '" + source.Replace("'", "'\"'\"'") + "'";
+    }
+
+    internal static ProcessStartInfo Worker(string executable, SerialAgentTarget target)
+    {
+        var info = new ProcessStartInfo(executable)
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
+            RedirectStandardOutput = true, RedirectStandardError = true,
+            WorkingDirectory = Path.GetDirectoryName(executable)!,
+            ArgumentList =
+            {
+                "mcp", "--instance", target.InstanceId, "--share-port", target.Port, "--share-generation",
+                target.Generation.ToString(CultureInfo.InvariantCulture)
+            }
+        };
+        if (target.ReadOnly) info.ArgumentList.Add("--read-only");
+        return info;
+    }
+
+    internal static async Task RunAsync(SshClient client, string executable, SerialAgentTarget target,
+        Action<SerialAgentState> changed, CancellationToken token)
+    {
+        var bootstrap = Bootstrap();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        Task disconnect = Task.CompletedTask;
+        // Interrupt a synchronous SSH channel open or write off the dispatcher.
+        using var registration = stop.Token.Register(() => disconnect = Task.Run(client.Disconnect));
+        try
+        {
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                using var command = client.CreateCommand(bootstrap);
+                stop.CancelAfter(TimeSpan.FromSeconds(20));
+                var execution = command.ExecuteAsync(stop.Token);
+                // Observe errors even if startup or one stream fails first.
+                Observe(execution);
+                using var input = command.CreateInputStream();
+                var output = command.OutputStream;
+                var diagnostics = command.ExtendedOutputStream.CopyToAsync(Stream.Null, stop.Token);
+                Observe(diagnostics);
+                var signal = new byte[1];
+                if (await output.ReadAsync(signal, stop.Token).ConfigureAwait(false) != 1 || signal[0] != 'R')
+                    throw new SerialAgentException(signal[0] switch
+                    {
+                        (byte)'B' => SerialAgentError.Busy,
+                        (byte)'P' => SerialAgentError.UnsafeDirectory,
+                        _ => SerialAgentError.PythonUnavailable
+                    });
+                stop.CancelAfter(Timeout.InfiniteTimeSpan);
+                changed(SerialAgentState.Waiting);
+                if (await output.ReadAsync(signal, stop.Token).ConfigureAwait(false) != 1 || signal[0] != 'C')
+                    throw new SerialAgentException(SerialAgentError.Disconnected);
+
+                changed(SerialAgentState.Attached);
+                await RelayAsync(Worker(executable, target), output, input, stop.Token).ConfigureAwait(false);
+                // Only reopen the listener after a clean client EOF. There is no
+                // transfer of requests, partial frames or MCP state to the next user.
+                await execution.WaitAsync(TimeSpan.FromSeconds(5), stop.Token).ConfigureAwait(false);
+                if (command.ExitStatus != 0) throw new SerialAgentException(SerialAgentError.Disconnected);
+            }
+        }
+        finally
+        {
+            await registration.DisposeAsync().ConfigureAwait(false);
+            await disconnect.ConfigureAwait(false);
+        }
+    }
+
+    private static void Observe(Task task) => _ = task.ContinueWith(t => _ = t.Exception,
+        CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+
+    private static async Task RelayAsync(ProcessStartInfo info, Stream remote, Stream input, CancellationToken token)
+    {
+        using var worker = Process.Start(info) ?? throw new SerialAgentException(SerialAgentError.WorkerFailed);
+        try
+        {
+            using var session = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var fromLinux = remote.CopyToAsync(worker.StandardInput.BaseStream, 32768, session.Token);
+            var fromWindows = worker.StandardOutput.BaseStream.CopyToAsync(input, 32768, session.Token);
+            Observe(fromLinux);
+            Observe(fromWindows);
+            Observe(worker.StandardError.BaseStream.CopyToAsync(Stream.Null, session.Token));
+            var done = await Task.WhenAny(fromLinux, fromWindows).WaitAsync(token).ConfigureAwait(false);
+            await done.ConfigureAwait(false);
+            if (done != fromLinux) throw new SerialAgentException(SerialAgentError.WorkerFailed);
+            await session.CancelAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!worker.HasExited) worker.Kill();
+            await worker.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        }
+    }
+}
