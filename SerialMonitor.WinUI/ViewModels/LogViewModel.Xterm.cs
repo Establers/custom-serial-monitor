@@ -10,25 +10,15 @@ public sealed partial class LogViewModel
     internal XtermSnapshot CaptureXtermSnapshot()
     {
         FlushActivePartialRxLineToNodes();
-        return _visibleLines.CaptureDisplay();
+        return _visibleLines.CaptureDisplay(VisibleCharacterCount);
     }
 
-    internal sealed class XtermSnapshot(IEnumerable<XtermRow> rows)
+    internal sealed class XtermSnapshot(IEnumerable<XtermRow> rows, int characters)
     {
         internal int Measure(CancellationToken cancellationToken = default)
         {
-            Span<char> digits = stackalloc char[20];
-            var length = 0;
-            var index = 0;
-            foreach (var row in rows)
-            {
-                if ((index++ & 1023) == 0) cancellationToken.ThrowIfCancellationRequested();
-                row.Id.TryFormat(digits, out var id, provider: CultureInfo.InvariantCulture);
-                row.Time.TryFormat(digits, out var time, provider: CultureInfo.InvariantCulture);
-                length += XtermLineIdentityOscPrefix.Length + id + 1 + time + XtermOscTerminator.Length
-                    + row.Text.Length + (row.HasEnding ? Environment.NewLine.Length : 0);
-            }
-            return length;
+            cancellationToken.ThrowIfCancellationRequested();
+            return characters;
         }
 
         internal IEnumerable<string> Chunks(int limit)
@@ -39,15 +29,15 @@ public sealed partial class LogViewModel
 
         // The caller reserves room for both signed Int64 values and the OSC framing.
         // Format directly to avoid boxing both numbers per row in Debug builds.
-        private static int WriteHeader(Span<char> destination, in XtermRow row)
+        internal static int WriteHeader(Span<char> destination, long lineId, long timestamp)
         {
             XtermLineIdentityOscPrefix.AsSpan().CopyTo(destination);
             var used = XtermLineIdentityOscPrefix.Length;
-            if (!row.Id.TryFormat(destination[used..], out var id, provider: CultureInfo.InvariantCulture))
+            if (!lineId.TryFormat(destination[used..], out var id, provider: CultureInfo.InvariantCulture))
                 throw new InvalidOperationException("Terminal row ID exceeds transfer limit.");
             used += id;
             destination[used++] = ',';
-            if (!row.Time.TryFormat(destination[used..], out var time, provider: CultureInfo.InvariantCulture))
+            if (!timestamp.TryFormat(destination[used..], out var time, provider: CultureInfo.InvariantCulture))
                 throw new InvalidOperationException("Terminal timestamp exceeds transfer limit.");
             used += time;
             XtermOscTerminator.AsSpan().CopyTo(destination[used..]);
@@ -56,22 +46,24 @@ public sealed partial class LogViewModel
 
         // Each MoveNext fills the same scratch space. The caller must finish
         // consuming it before advancing to the next acknowledged chunk.
-        internal IEnumerable<int> WriteChunks(XtermRestoreBuffer buffer)
+        internal IEnumerable<int> WriteChunks(XtermRestoreBuffer buffer, CancellationToken cancellationToken = default)
         {
             const int maxHeaderAndEnding = 64;
             var limit = buffer.Capacity;
             ArgumentOutOfRangeException.ThrowIfLessThan(limit, maxHeaderAndEnding);
             var used = 0;
             var empty = true;
+            var index = 0;
             foreach (var row in rows)
             {
+                if ((index++ & 255) == 0) cancellationToken.ThrowIfCancellationRequested();
                 empty = false;
                 if (used > 0 && used + row.Text.Length + maxHeaderAndEnding > limit)
                 {
                     yield return buffer.Commit(used);
                     used = 0;
                 }
-                used += WriteHeader(buffer.Characters[used..], row);
+                used += WriteHeader(buffer.Characters[used..], row.Id, row.Time);
                 var offset = 0;
                 var ending = row.HasEnding ? Environment.NewLine : "";
                 while (used + row.Text.Length - offset + ending.Length > limit)
@@ -84,6 +76,7 @@ public sealed partial class LogViewModel
                     row.Text.AsSpan(offset, count).CopyTo(buffer.Characters[used..]);
                     offset += count;
                     yield return buffer.Commit(used + count);
+                    cancellationToken.ThrowIfCancellationRequested();
                     used = 0;
                 }
                 row.Text.AsSpan(offset).CopyTo(buffer.Characters[used..]);

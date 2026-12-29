@@ -181,6 +181,16 @@ complete evidence and does not resend a failed transaction.
   The retained-data estimate is not a total process or rendering memory limit.
   Full original records continue through event detection, sequence RX evidence,
   and the asynchronous live file writer independently of screen retention.
+- The [full restore path](serial-restore-performance.md) freezes the visible
+  text length and the total length of OSC identity tags with the history pages.
+  A worker prepares the first chunk during browser reset. Once the current
+  chunk has been copied to a WebView mapping or JSON message, one more chunk
+  may be prepared in the same pooled buffer. UI pressure suppresses this
+  read-ahead. Only one parser request can be in flight. Cancellation waits
+  for pending formatting before returning the buffer to the pool.
+  After a reset the browser can put complete offscreen rows directly into
+  compact history and leave the original blank viewport for xterm. The parser
+  handles the screen tail and unsupported input in bounded slices.
 - The xterm navigation modules read the existing bounded OSC ID/timestamp ring.
   `log-navigation.js` resolves times/relative offsets/retained ordinals/percentages
   with binary searches for ordered timestamps.

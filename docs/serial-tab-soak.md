@@ -14,6 +14,25 @@ $app = 'SerialMonitor.WinUI/bin/x64/Release/net11.0-windows10.0.19041.0/win10-x6
 약 0.5GB의 로그를 생성한다. `-OutputDirectory`로 상위 폴더를 바꿀 수 있다. 일반 탭 검사와
 `-ProfileChecks`, `-LifecycleChecks`는 장시간 시험과 각각 따로 실행한다.
 
+## 복원 시간 측정
+
+[6차 복원 검사](serial-restore-performance.md)부터 `soak.json`의 `results[].restores`에
+탭별 최대 1,024개 표본을 남긴다. `full`은 전체 다시 그리기 여부다. WebView2에서 복원 안내를
+표시할 때부터 첫 성공 응답까지의 시간은 `firstMs`, 안내가 사라질 때까지는 `ms`로 기록한다.
+안내가 없거나 성공 응답이 없는 경우는 제외한다. 이 값은 탭 선택부터 계산하는 `fresh`와 구분한다.
+
+아래 방법은 WebView2를 준비한 뒤 시험용 WinUI 프로세스만 허용된 논리 프로세서 한 개로
+제한한다. `soak.json`에서 `singleCore`가 참인지 확인한다. PC 전체 CPU를 포화시키는 시험과는 다르다.
+
+```powershell
+$env:SERIAL_TABS_SINGLE_CORE = '1'
+try {
+    ./scripts/test_tabs_native.ps1 -AppPath $app -SoakSeconds 75 -RateMultiplier 6
+} finally {
+    Remove-Item Env:SERIAL_TABS_SINGLE_CORE
+}
+```
+
 ## 멈춤 감지와 최소화 복원
 
 `./scripts/test_tabs_native.ps1 -AppPath $app -StabilityChecks`를 단독 실행하면

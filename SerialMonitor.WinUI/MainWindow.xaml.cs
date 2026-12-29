@@ -3230,7 +3230,7 @@ public sealed partial class MainWindow : UserControl
             suppressedIntermediateAutoScrollCount = 0;
 
             var lifetime = _xtermSearchCancellation.Token;
-            var totalChars = await Task.Run(() => snapshot.Measure(lifetime), lifetime);
+            var totalChars = snapshot.Measure(lifetime);
             if (IsClosingOrClosed) return;
             _viewModel.RecordXtermAppendQueued(totalChars);
             var appendCompleted = false;
@@ -3525,7 +3525,8 @@ public sealed partial class MainWindow : UserControl
         return await parsed.WaitAsync(XtermLiveAppendAckTimeout, _xtermSearchCancellation.Token);
     }
 
-    private async Task<bool> PostRestoreBufferAsync(XtermRestoreBuffer buffer, long generation, bool replace, int lines)
+    private async Task<bool> PostRestoreBufferAsync(XtermRestoreBuffer buffer, long generation, bool replace, int lines,
+        Action? bufferCopied = null)
     {
         var core = XtermLogWebView.CoreWebView2;
         bool Current() => !IsClosingOrClosed && _isXtermReady && !IsXtermVisualAppendSuspended() &&
@@ -3549,6 +3550,9 @@ public sealed partial class MainWindow : UserControl
                 var header = string.Create(CultureInfo.InvariantCulture,
                     $"{{\"type\":\"terminalRestore\",\"requestId\":{requestId},\"replace\":{(replace ? "true" : "false")}}}");
                 core.PostSharedBufferToScript(mapping, CoreWebView2SharedBufferAccess.ReadOnly, header);
+                // Only the read-only mapping remains in flight. The formatter
+                // can reuse its own scratch space while the parser runs.
+                bufferCopied?.Invoke();
                 completed = await parsed.WaitAsync(XtermLiveAppendAckTimeout, _xtermSearchCancellation.Token);
             }
             else
@@ -3558,7 +3562,9 @@ public sealed partial class MainWindow : UserControl
                     ? XtermScript.ReplaceMessage(buffer.ToString(), requestId)
                     : XtermScript.AppendMessage(buffer.ToString(), false, requestId, null, catchUp: true));
                 if (parsed.IsCompleted || !Current()) return false;
-                completed = await PostXtermWriteAsync(message, parsed);
+                var posted = PostXtermWriteAsync(message, parsed);
+                bufferCopied?.Invoke();
+                completed = await posted;
             }
             if (!completed || IsClosingOrClosed || generation != Interlocked.Read(ref _xtermRenderGeneration))
                 return false;
@@ -3649,6 +3655,10 @@ public sealed partial class MainWindow : UserControl
         var completed = false;
         try
         {
+            var token = _xtermSearchCancellation.Token;
+            using var buffer = new XtermRestoreBuffer(Math.Clamp(totalChars + 64, 4096, XtermFullRenderTransportMaxChars));
+            await using var reader = new XtermRestoreReader(snapshot.WriteChunks(buffer, token), token);
+            reader.Prepare();
             var beginResult = await ExecuteXtermScriptAsync(
                 XtermScript.BeginReplace(Interlocked.Read(ref _nextXtermAppendRequestId)));
             if (TryParseScriptBoolean(beginResult) != true) return false;
@@ -3657,12 +3667,17 @@ public sealed partial class MainWindow : UserControl
             // Never queue a second full copy of the million-line snapshot in JS.
             // The 30-second deadline applies to each chunk's progress, not to
             // the total restore. Normal live appends remain behind _xtermAppendGate.
-            using var buffer = new XtermRestoreBuffer(Math.Clamp(totalChars + 64, 4096, XtermFullRenderTransportMaxChars));
-            using var chunks = snapshot.WriteChunks(buffer).GetEnumerator();
-            while (await Task.Run(chunks.MoveNext, _xtermSearchCancellation.Token))
+            var remaining = totalChars;
+            Action prepare = reader.Prepare;
+            while (await reader.ReadAsync() is int count)
             {
-                if (!await PostRestoreBufferAsync(buffer, expectedGeneration, replace: true, lines: 0)) return false;
-                _logRestoreProgress?.Advance(chunks.Current);
+                remaining -= count;
+                // Never post a second request before its predecessor is parsed.
+                // Avoid speculative CPU work while the UI is under pressure.
+                var next = remaining > 0 && !_host.Responsiveness.UnderPressure ? prepare : null;
+                if (!await PostRestoreBufferAsync(buffer, expectedGeneration, replace: true, lines: 0, bufferCopied: next))
+                    return false;
+                _logRestoreProgress?.Advance(count);
             }
 
             completed = !IsClosingOrClosed &&

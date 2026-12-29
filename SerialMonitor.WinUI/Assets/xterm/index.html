@@ -702,6 +702,8 @@
     let appendFrameId;
     let appendWriting = false;
     let replaceWriting = false;
+    let replaceWriterId = 0;
+    let firstReplaceWrite = false;
     let replaceOperationId = 0;
     let autoScrollEnabled = true;
     let hexSelectionHintEnabled = false;
@@ -949,7 +951,7 @@
 
     // Only completed rows outside the viewport can bypass the parser. The
     // storage adapter checks cursor, styles, scroll position and ring capacity.
-    function packHistoryPrefix(chunk) {
+    function packHistoryPrefix(chunk, afterReset = false) {
       if (!compactScrollback.appendHistory || !window.SerialMonitorSnapshotHistory ||
           lastParsedLogLineIsOpen || navigationRows.isBusy() || terminal.hasSelection?.()) return chunk;
       return window.SerialMonitorSnapshotHistory.appendPrefix(terminal, compactScrollback, chunk, rows => {
@@ -958,16 +960,16 @@
           if (!entry.wrapped) storeLogLineId(entry.id, entry.timestamp, row);
           row++;
         }
-      });
+      }, afterReset);
     }
 
-    function writeLogItem(item, complete) {
+    function writeLogItem(item, complete, afterReset = false) {
       const limit = 64 * 1024;
       // A live burst can also fill multiple screens. Keep normal frame pacing
       // and one parser tail. Larger writes must still yield between slices.
       const burst = item.directInputSessionId === undefined &&
         item.text.length >= 8192 && item.text.length <= limit;
-      const text = item.catchUp || burst ? packHistoryPrefix(item.text) : item.text;
+      const text = item.catchUp || burst ? packHistoryPrefix(item.text, afterReset) : item.text;
       // Large HEX records are already normalized. Keep the same request, OSC
       // context and final retention marker across all parser writes. Raw console
       // input and its local echo keep their original write boundaries.
@@ -983,6 +985,7 @@
         // Yield to input without a chain of nested timers (xterm already
         // schedules its own timer when its write buffer is empty).
         try {
+          if (generation !== replaceOperationId) return complete(new Error('write superseded'));
           if (!scheduler?.yield) window.setTimeout(next, 0);
           else if (performance.now() < deadline) next();
           else {
@@ -1078,7 +1081,9 @@
 
     function finishReplace(autoScroll, operationId, requestId) {
       if (operationId !== replaceOperationId) {
-        replaceWriting = false;
+        // Cancel alone still waits for the in-flight parse. A later Begin
+        // can already own this flag when the canceled callback arrives.
+        if (replaceWriterId === operationId) replaceWriting = false;
         postAppendResult({ requestId }, false, 'replacement canceled');
         queueAppendDrain();
         return;
@@ -1129,16 +1134,22 @@
         // normal frame pacing, but submit only one transport chunk at a time.
         // Clear can then stop a long restore after the current bounded chunk
         // instead of waiting for every chunk already queued inside xterm.
-        const chunk = packHistoryPrefix(replaceQueue[replaceQueueHead]);
+        const afterReset = firstReplaceWrite;
+        firstReplaceWrite = false;
+        const chunk = replaceQueue[replaceQueueHead];
         replaceQueue[replaceQueueHead++] = null;
-        terminal.write(chunk, () => {
+        // Keep the same bounded parser slices for large Unicode and HEX rows
+        // that cannot use packed history. One reply covers the entire chunk.
+        writeLogItem({ text: chunk, catchUp: true }, error => {
           try {
+            if (operationId !== replaceOperationId) return finishReplace(false, operationId, requestId);
+            if (error) return failReplace(error, requestId);
             onTerminalWriteParsed();
             commitReplaceQueue(autoScroll, operationId, requestId);
           } catch (error) {
             failReplace(error, requestId);
           }
-        });
+        }, afterReset);
       } catch (error) {
         failReplace(error, requestId);
       }
@@ -1705,6 +1716,7 @@
       // would then be prepended to the first restored log and shift its offsets.
       terminal.reset();
       navigationRows?.reset();
+      firstReplaceWrite = true;
       return true;
     };
 
@@ -1723,6 +1735,7 @@
       }
 
       replaceWriting = true;
+      replaceWriterId = replaceOperationId;
       commitReplaceQueue(!!autoScroll, replaceOperationId, requestId);
       return true;
     };

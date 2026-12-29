@@ -349,6 +349,42 @@ test('replacement callback failure releases writes and reports the failed redraw
   assert.equal(bridge.messages[1].success, true);
 });
 
+test('oversized fallback restores yield without splitting surrogate pairs, CRLF or the acknowledgement', () => {
+  const { window, terminal, pending, messages, renderedText, flush } = createBridge();
+  const payload = 'x'.repeat(65535) + '🙂' + '한'.repeat(65533) + '\r\n' + 'AA '.repeat(40000);
+  const parts = [];
+  const write = terminal.write;
+  terminal.write = (s, done) => { parts.push(s); write(s, done); };
+  window.serialMonitorBeginReplaceLog();
+  window.serialMonitorQueueReplaceChunk(payload);
+  window.serialMonitorCommitReplaceLog(false, 101);
+  window.serialMonitorAppendLog('next', true, 102);
+  pending.shift()();
+  assert.equal(messages.length, 0);
+  flush();
+  assert.ok(parts.every(p => p.length <= 65536 && !/[\ud800-\udbff\r]$/.test(p)));
+  assert.equal(renderedText(), payload + 'next');
+  assert.deepEqual(messages.map(m => [m.requestId, m.success]), [[101, true], [102, true]]);
+});
+
+test('an old parser callback cannot release a newer replacement or replay its canceled suffix', () => {
+  const { window, pending, messages, renderedText, flush } = createBridge();
+  window.serialMonitorBeginReplaceLog();
+  window.serialMonitorQueueReplaceChunk('x'.repeat(200000));
+  window.serialMonitorCommitReplaceLog(false, 1);
+  window.serialMonitorCancelPendingWrites(1);
+  window.serialMonitorBeginReplaceLog(1);
+  window.serialMonitorQueueReplaceChunk('new');
+  window.serialMonitorCommitReplaceLog(false, 2);
+  pending.shift()();
+  assert.equal(window.serialMonitorGetAppendQueueState().writing, true);
+  assert.equal(window.serialMonitorCommitReplaceLog(false, 3), false);
+  flush();
+  assert.ok(renderedText().length <= 65536 + 3);
+  assert.ok(renderedText().endsWith('new'));
+  assert.deepEqual(messages.map(m => [m.requestId, m.success]).sort(), [[1, false], [2, true]]);
+});
+
 test('a replacement is acknowledged only after all chunks have finished parsing', () => {
   const bridge = createBridge();
   bridge.window.serialMonitorBeginReplaceLog();

@@ -7,6 +7,121 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class XtermSnapshotTransferTests(ITestOutputHelper output)
 {
     [Fact]
+    public async Task OnePreparedChunkWaitsForTheConsumerAndNeverOverwritesTheNextChunk()
+    {
+        var log = new LogViewModel(100);
+        log.AddRange(new[] { LogLine.Rx(new string('한', 1024) + "🙂"), LogLine.Mark("end") });
+        var expected = log.GetXtermTextSnapshot();
+        var snapshot = log.CaptureXtermSnapshot();
+        using var buffer = new XtermRestoreBuffer(127);
+        var token = TestContext.Current.CancellationToken;
+        await using var reader = new XtermRestoreReader(snapshot.WriteChunks(buffer, token), token);
+        reader.Prepare();
+        var text = new System.Text.StringBuilder();
+        while (await reader.ReadAsync() is int length)
+        {
+            Assert.Equal(length, buffer.Length);
+            text.Append(buffer.ToString());
+            reader.Prepare();
+            reader.Prepare();
+            await Task.Yield();
+        }
+        Assert.Equal(expected, text.ToString());
+    }
+
+    [Fact]
+    public async Task InterruptedTransferWaitsForPendingWriterBeforeReturningTheBuffer()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        var token = TestContext.Current.CancellationToken;
+        IEnumerable<int> Block()
+        {
+            entered.SetResult();
+            if (!release.Wait(TimeSpan.FromSeconds(5), token)) throw new TimeoutException();
+            finished.SetResult();
+            yield return 0;
+        }
+        var reader = new XtermRestoreReader(Block(), token);
+        reader.Prepare();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+        var dispose = reader.DisposeAsync().AsTask();
+        try { Assert.False(dispose.IsCompleted); }
+        finally { release.Set(); }
+        await dispose;
+        Assert.True(finished.Task.IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public async Task CancellationStopsAStartedLargeRowBeforeItsNextSlice()
+    {
+        var log = new LogViewModel(100);
+        log.AddRange(new[] { LogLine.Rx(new string('x', 10000)) });
+        using var buffer = new XtermRestoreBuffer(256);
+        using var cancel = new CancellationTokenSource();
+        var snapshot = log.CaptureXtermSnapshot();
+        await using var reader = new XtermRestoreReader(snapshot.WriteChunks(buffer, cancel.Token), cancel.Token);
+        Assert.Equal(256, await reader.ReadAsync());
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => { await reader.ReadAsync(); });
+    }
+
+    [Fact]
+    public void MeasuringFrozenHistoryNeedsNoSecondEnumeration()
+    {
+        var log = new LogViewModel(100_000);
+        var page = Enumerable.Repeat(LogLine.Rx("sample"), 1000).ToArray();
+        for (var i = 0; i < 100; i++) log.AddStream(page, omitDelta: true);
+        var expected = log.GetXtermTextSnapshot().Length;
+        var snapshot = log.CaptureXtermSnapshot();
+        log.Clear();
+        var token = TestContext.Current.CancellationToken;
+        Assert.Equal(expected, snapshot.Measure(token));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        var total = 0;
+        for (var i = 0; i < 16; i++) total += snapshot.Measure(token);
+        var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        output.WriteLine($"Measure 100k x 16: {elapsed.TotalMicroseconds:F1} us, {allocated} bytes.");
+        Assert.Equal(expected * 16, total);
+        Assert.InRange(allocated, 0, 128);
+        // The isolated performance run must stay well below a single UI frame
+        // for all 16 reads together. Shared CI runs check only correctness.
+        if (Environment.GetEnvironmentVariable("SERIAL_RESTORE_PERF") == "1")
+            Assert.True(elapsed.TotalMilliseconds < 10, "Re-reading the size scanned the frozen history.");
+    }
+
+    [Fact]
+    public void FrozenLengthIncludesIdentityTagsAndLateChangesAfterRollover()
+    {
+        var log = new LogViewModel(1025);
+        log.SetHighlightRules(new[] { new HighlightRule { Keyword = "FAULT", ForegroundColor = "Red" } });
+        var timestamps = new[] { DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddMilliseconds(-1),
+            DateTimeOffset.FromUnixTimeMilliseconds(-1000000000000), DateTimeOffset.Now };
+        for (var i = 0; i < 12; i++)
+        {
+            var rows = Enumerable.Range(0, 901).Select(j =>
+                LogLine.Rx("sample 한글", timestamp: timestamps[j % timestamps.Length])).ToArray();
+            log.AddStream(rows, omitDelta: i % 2 == 0);
+            log.AddRange(new[] { LogLine.Rx("FA", isPartialRxSegment: true), LogLine.Tx("echo"),
+                LogLine.Rx("UL", isPartialRxSegment: true) });
+            var expected = log.GetXtermTextSnapshot();
+            var snapshot = log.CaptureXtermSnapshot();
+            log.AddRange(new[] { LogLine.Rx("T") });
+            Assert.Equal(expected.Length, snapshot.Measure(TestContext.Current.CancellationToken));
+            Assert.Equal(expected, string.Concat(snapshot.Chunks(1024)));
+            Assert.Equal(log.GetXtermTextSnapshot().Length, log.CaptureXtermSnapshot().Measure(TestContext.Current.CancellationToken));
+        }
+        log.SetCapacity(100);
+        log.RefreshVisibleFormatting();
+        Assert.Equal(log.GetXtermTextSnapshot().Length, log.CaptureXtermSnapshot().Measure(TestContext.Current.CancellationToken));
+        log.Clear();
+        Assert.Equal(0, log.CaptureXtermSnapshot().Measure(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public void FullRestoreSharesHistoryButFreezesLiveColorAndPartialChanges()
     {
         var log = new LogViewModel(100_000);

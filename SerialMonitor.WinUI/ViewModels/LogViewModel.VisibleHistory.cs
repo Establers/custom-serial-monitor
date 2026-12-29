@@ -39,6 +39,7 @@ public sealed partial class LogViewModel
 
         private readonly Queue<Page> _pages = new();
         private Page? _tail, _spare;
+        private long _identityCharacters;
         public int Count { get; private set; }
         public ref readonly VisibleLine LastLine => ref _tail!.Lines[_tail.End - 1];
         public Slot Last => new(_tail!, _tail!.End - 1, LastLine.Id);
@@ -52,6 +53,7 @@ public sealed partial class LogViewModel
                 _pages.Enqueue(_tail);
             }
             _tail.Lines[_tail.End++] = line;
+            _identityCharacters += line.IdentityLength;
             Count++;
         }
 
@@ -72,6 +74,7 @@ public sealed partial class LogViewModel
             var head = _pages.Peek();
             head.Edit(head.Start) = default;
             head.Start++;
+            _identityCharacters -= line.IdentityLength;
             Count--;
             if (head.Start == head.End)
             {
@@ -87,6 +90,7 @@ public sealed partial class LogViewModel
         {
             _pages.Clear();
             _tail = _spare = null;
+            _identityCharacters = 0;
             Count = 0;
         }
 
@@ -106,12 +110,13 @@ public sealed partial class LogViewModel
             return new Snapshot(CapturePages(), _pages.Peek().Start, Count);
         }
 
-        public XtermSnapshot CaptureDisplay()
+        public XtermSnapshot CaptureDisplay(long displayCharacters)
         {
-            if (_tail is null) return new(Array.Empty<XtermRow>());
+            if (_tail is null) return new(Array.Empty<XtermRow>(), 0);
             // Take ownership of the page references here, not when the
             // transfer worker begins enumerating them.
-            return new(DisplayRows(CapturePages(), _pages.Peek().Start));
+            return new(DisplayRows(CapturePages(), _pages.Peek().Start),
+                checked((int)(displayCharacters + _identityCharacters)));
         }
 
         private static IEnumerable<XtermRow> DisplayRows(VisibleLine[][] pages, int start)

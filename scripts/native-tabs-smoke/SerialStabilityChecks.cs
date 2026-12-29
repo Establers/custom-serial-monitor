@@ -46,6 +46,12 @@ public static partial class StartupHook
         await Task.Delay(200);
         await InvokeAsync(vm, "StartMockStressAsync");
         await Until(() => tab.Generated >= 1000, "Active reception");
+        // A regular MOCK line queued immediately before Start can reach the
+        // verification worker after the generator has switched to stress RX.
+        var malformed = Number(vm, "MockMalformedSequenceCount");
+        Call(vm, "VerifyMockSequenceLine", "INFO mock serial sample #13 on MOCK at 115200");
+        Call(vm, "VerifyMockSequenceLine", "WARN mock threshold reached #11");
+        Check(Number(vm, "MockMalformedSequenceCount") == malformed, "Delayed regular MOCK samples");
         await TrackLayoutCallsAsync(web);
         var bridgeRefreshes = 0;
         void ObserveStatus(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

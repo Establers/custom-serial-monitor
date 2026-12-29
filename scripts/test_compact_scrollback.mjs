@@ -78,6 +78,42 @@ test('painting plain and colored ASCII history reads packed cells without inflat
   } finally { storage.dispose(); terminal.dispose(); native.dispose(); }
 });
 
+test('first restore after reset archives complete rows and keeps a native cursor through fallback and resize', async () => {
+  require('../SerialMonitor.WinUI/Assets/xterm/line-highlighting.js');
+  require('../SerialMonitor.WinUI/Assets/xterm/snapshot-history.js');
+  const options = { cols: 31, rows: 9, scrollback: 150, convertEol: true };
+  const actual = new Terminal(options), expected = new Terminal(options);
+  const compact = install(actual, { hotRows: 4, cacheRows: 4 });
+  const row = (i, text) => '\x1b]777;' + i + ',-101\x07' + text + '\r\n';
+  const prefix = Array.from({ length: 64 }, (_, i) =>
+    row(i+1, i%3 === 0 ? 'x'.repeat(32) : i%3 === 1 ? '\x1b[31m한글 RED\x1b[0m' : '')).join('');
+  const tail = row(65, 'tab\t🙂') + 'ordinary\r\n'.repeat(10) + 'partial';
+  const pack = (text, record) =>
+    globalThis.SerialMonitorSnapshotHistory.appendPrefix(actual, compact, text, record, true);
+  try {
+    await Promise.all([write(actual, 'discard me'), write(expected, 'discard me')]);
+    actual.reset();
+    expected.reset();
+    let packed;
+    const rest = pack(prefix + tail, entries => { packed = entries; });
+    assert.equal(rest, tail);
+    assert.equal(packed.length, 86);
+    assert.equal(packed.filter(r => !r.wrapped).length, 64);
+    assert.equal(actual.buffer.active.baseY + actual.buffer.active.cursorY, 86);
+    await Promise.all([write(actual, rest), write(expected, prefix + tail)]);
+    compare(actual, expected);
+    for (const term of [actual, expected]) term.resize(19, 11);
+    await Promise.all([actual, expected].map(t => write(t, ' end\r\n' + 'more\r\n'.repeat(100))));
+    compact.compact(Infinity, Infinity);
+    compare(actual, expected);
+    actual.reset();
+    await write(actual, 'already visible\r');
+    const input = prefix + tail;
+    assert.equal(pack(input, () => assert.fail('overwrote a nonempty viewport')), input);
+    assert.equal(actual.buffer.active.getLine(0).translateToString(true), 'already visible');
+  } finally { compact.dispose(); actual.dispose(); expected.dispose(); }
+});
+
 test('snapshot history matches the native parser through wrapping, fallback, live RX, reflow and eviction', async () => {
   require('../SerialMonitor.WinUI/Assets/xterm/line-highlighting.js');
   require('../SerialMonitor.WinUI/Assets/xterm/snapshot-history.js');

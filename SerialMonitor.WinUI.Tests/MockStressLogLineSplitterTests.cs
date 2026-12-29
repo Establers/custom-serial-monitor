@@ -5,6 +5,21 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class MockStressLogLineSplitterTests
 {
+    [Theory]
+    [InlineData("INFO mock serial sample #0 on MOCK at 115200", false)]
+    [InlineData("INFO mock serial sample #13 on mock at 9600", false)]
+    [InlineData("WARN mock threshold reached #11", false)]
+    [InlineData("ERROR simulated fault #29", false)]
+    [InlineData("INFO mock serial sample", true)]
+    [InlineData("INFO mock serial sample #13 on MOCK at 115200 extra", true)]
+    [InlineData("INFO mock serial sample #x on MOCK at 115200", true)]
+    [InlineData("WARN mock threshold reached #13", true)]
+    [InlineData("00 INFO mock serial sample", true)]
+    [InlineData("ERROR simulated fault", true)]
+    [InlineData("FAULT mock bus fault", true)]
+    public void OnlyRegularSamplesMayLackAStressSequence(string text, bool malformed) =>
+        Assert.Equal(malformed, MockStressLogLineSplitter.LooksMalformed(text));
+
     [Fact]
     public void HexBurst_ExposesEveryContainedMockLine()
     {

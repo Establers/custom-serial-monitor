@@ -60,6 +60,33 @@ public static partial class StartupHook
                     const original = window[name];
                     window[name] = (...args) => { counts[key]++; return original(...args); };
                 }
+                // Time in the WebView clock domain, without polling over the bridge.
+                const restores = window.restoreSamples = [];
+                let current;
+                const show = window.serialMonitorShowRestoreOverlay;
+                const begin = window.serialMonitorBeginReplaceLog;
+                const hide = window.serialMonitorHideRestoreOverlay;
+                const parsed = postAppendResult;
+                window.serialMonitorShowRestoreOverlay = (...args) => {
+                    current = { start: performance.now(), full: false };
+                    return show(...args);
+                };
+                window.serialMonitorBeginReplaceLog = (...args) => {
+                    if (current) current.full = true;
+                    return begin(...args);
+                };
+                postAppendResult = (item, success, error) => {
+                    if (current && success) current.firstMs ??= performance.now() - current.start;
+                    return parsed(item, success, error);
+                };
+                window.serialMonitorHideRestoreOverlay = (...args) => {
+                    const result = hide(...args);
+                    if (current?.firstMs !== undefined && restores.length < 1024) {
+                        restores.push({ full: current.full, firstMs: current.firstMs, ms: performance.now() - current.start });
+                    }
+                    current = null;
+                    return result;
+                };
                 return true;
             })()
             """;
@@ -208,6 +235,17 @@ public static partial class StartupHook
     private static async Task RunSoakAsync(object host, object window, int seconds, int multiplier, bool grouped)
     {
         var tabs = await PrepareSoakAsync(host, window, multiplier);
+        var singleCore = Environment.GetEnvironmentVariable("SERIAL_TABS_SINGLE_CORE") == "1";
+        if (singleCore)
+        {
+            // Only this disposable app, after its WebViews have started.
+            using var app = Process.GetCurrentProcess();
+            var allowed = app.ProcessorAffinity.ToInt64();
+            var chosen = allowed & -allowed;
+            app.ProcessorAffinity = (nint)chosen;
+            app.Refresh();
+            Check(chosen != 0 && app.ProcessorAffinity.ToInt64() == chosen, "Single logical processor");
+        }
         if (grouped)
         {
             var drop = host.GetType().Assembly.GetType("SerialMonitor.WinUI.Infrastructure.TabDrop")!;
@@ -397,7 +435,9 @@ public static partial class StartupHook
             var counters = Counters(tab);
             var calls = await (Windows.Foundation.IAsyncOperation<string>)Call(tab.Web, "ExecuteScriptAsync", "window.layoutCalls")!;
             var layout = JsonSerializer.Deserialize<Dictionary<string, int>>(calls);
-            results.Add(new { counters, disk, screen, layout });
+            var sampleJson = await (Windows.Foundation.IAsyncOperation<string>)Call(tab.Web, "ExecuteScriptAsync", "window.restoreSamples")!;
+            var restores = JsonSerializer.Deserialize<JsonElement>(sampleJson);
+            results.Add(new { counters, disk, screen, layout, restores });
             var rows = Number(tab.Writer, "DurableLineCount");
             if (tab.Generated == 0 || disk.Count != tab.Generated || disk.Last != tab.Generated || disk.Gaps != 0 ||
                 disk.Rows != rows || rows != Number(tab.Writer, "AcceptedLineCount") ||
@@ -412,7 +452,7 @@ public static partial class StartupHook
         if (stalls + timeouts + screenGaps > 0) failures.Add("UI stall, stale terminal or live sequence gap");
         await File.WriteAllTextAsync(Path.Combine(folder, "soak.json"), JsonSerializer.Serialize(new
         {
-            grouped, duration, switches, timeouts, screenGaps, beat = beat.Summary(), select = select.Summary(),
+            grouped, singleCore, duration, switches, timeouts, screenGaps, beat = beat.Summary(), select = select.Summary(),
             sampledFullBlockingGc = blockingGc.Summary(),
             fresh = fresh.Summary(), slow, results, failures
         }, new JsonSerializerOptions { WriteIndented = true }));

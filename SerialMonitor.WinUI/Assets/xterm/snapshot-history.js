@@ -43,12 +43,12 @@
     return root.SerialMonitorCompactScrollback.pack(cells);
   }
 
-  function appendPrefix(terminal, storage, chunk, record) {
+  function appendPrefix(terminal, storage, chunk, record, afterReset = false) {
     const buffer = terminal.buffer.active;
     const cols = terminal.cols;
     const available = terminal.options.scrollback - buffer.baseY;
     if (available <= 0 || cols < 1 || cols > 65535 || buffer.cursorX !== 0 ||
-        buffer.cursorY !== terminal.rows - 1 || buffer.baseY !== buffer.viewportY) return chunk;
+        buffer.cursorY !== (afterReset ? 0 : terminal.rows - 1) || buffer.baseY !== buffer.viewportY) return chunk;
     // Leave at least one screen of line feeds in the native parser. Even a
     // partial final line and its continuation must retain native cursor state.
     let limit = chunk.length;
@@ -80,7 +80,7 @@
       }
       end = pattern.lastIndex;
     }
-    if (!rows.length || !storage.appendHistory(rows)) return chunk;
+    if (!rows.length || !storage.appendHistory(rows, afterReset)) return chunk;
     record(rows);
     return chunk.slice(end);
   }

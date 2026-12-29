@@ -331,27 +331,41 @@
       }
     }
 
-    // Only insert history behind a fresh bottom cursor. The caller leaves
-    // at least one screen for a normal write, including its scroll/paint events.
-    function appendHistory(rows) {
+    // The caller leaves at least one screen for the parser, including its
+    // normal scroll and paint events. Keep the native cursor rows intact.
+    function appendHistory(rows, afterReset = false) {
       const { _bufferService: service, _inputHandler: input } = terminal._core;
       const buffer = buffers.normal;
       const lines = buffer.lines;
       const last = lines.length - 1;
       if (disposed || failed || !rows.length || service.buffer !== buffer || service.isUserScrolling ||
           input?._parser?.currentState !== 0 || input._curAttrData?.fg !== 0 || input._curAttrData?.bg !== 0 ||
-          buffer.ydisp !== buffer.ybase || buffer.ybase + buffer.y !== last ||
-          buffer.x !== 0 || buffer.y !== terminal.rows - 1 || buffer.scrollTop !== 0 ||
-          buffer.scrollBottom !== buffer.y || lines.length + rows.length > lines.maxLength) return false;
-      const cursor = lines.get(last);
-      if (cursor.isWrapped || cursor.getTrimmedLength() !== 0) return false;
+          buffer.ydisp !== buffer.ybase || buffer.x !== 0 || buffer.scrollTop !== 0 ||
+          buffer.scrollBottom !== terminal.rows - 1 || lines.length + rows.length > lines.maxLength) return false;
+      const start = buffer.ybase + buffer.y;
+      if (afterReset) {
+        if (start !== 0 || lines.length !== terminal.rows || buffer.markers?.length) return false;
+      } else if (start !== last || buffer.y !== terminal.rows - 1) return false;
+
+      // On reset, xterm has a whole blank screen at row zero. Insert before it
+      // so the parser still sees a clean viewport. Validate before mutation.
+      const blanks = [];
+      for (let i = start; i <= last; i++) {
+        const blank = lines.get(i);
+        if (blank.isWrapped || blank.getTrimmedLength() !== 0) return false;
+        blanks.push(blank);
+      }
       for (let index = 0; index < rows.length; index++) {
         const line = archivedRow(terminal.cols, rows[index].packed);
         line.isWrapped = rows[index].wrapped;
-        if (index === 0) lines.set(last, line);
+        if (start + index <= last) lines.set(start + index, line);
         else lines.push(line);
       }
-      lines.push(cursor);
+      for (let i = 0; i < blanks.length; i++) {
+        const to = start + rows.length + i;
+        if (to <= last) lines.set(to, blanks[i]);
+        else lines.push(blanks[i]);
+      }
       buffer.ybase += rows.length;
       buffer.ydisp = buffer.ybase;
       return true;

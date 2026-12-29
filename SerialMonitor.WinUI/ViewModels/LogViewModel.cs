@@ -84,6 +84,7 @@ public sealed partial class LogViewModel : ViewModelBase
         public readonly int PayloadStart = payloadStart;
         public int Length = displayText.Length + (hasLineEnding ? Environment.NewLine.Length : 0);
         public bool HasLineEnding = hasLineEnding;
+        public byte IdentityLength;
         public readonly long Id = id;
         public readonly long Timestamp = timestamp;
         public readonly LogDirection Direction = direction;
@@ -951,16 +952,22 @@ public sealed partial class LogViewModel : ViewModelBase
         StringBuilder? appendedText = null)
     {
         var timestampUnixMilliseconds = timestamp.ToUnixTimeMilliseconds();
-        // A rebuild publishes its own snapshot. Only live batches need the OSC tag now.
+        var line = new VisibleLine(displayLine, searchableLine, payloadStart, lineId, timestampUnixMilliseconds, direction, hasLineEnding);
+        // Reuse the exact tag length when we already have a live delta.
+        // Hidden rows need only its size, never a second copy of the text.
         if (appendedText is not null)
         {
+            var start = appendedText.Length;
             AppendXtermLineIdentity(appendedText, lineId, timestampUnixMilliseconds);
+            line.IdentityLength = checked((byte)(appendedText.Length - start));
             appendedText.Append(displayLine);
             if (hasLineEnding) appendedText.Append(Environment.NewLine);
         }
-        // Uncolored display and search share the same string. Store the newline
-        // separately instead of keeping another full-length copy of every line.
-        var line = new VisibleLine(displayLine, searchableLine, payloadStart, lineId, timestampUnixMilliseconds, direction, hasLineEnding);
+        else
+        {
+            Span<char> tag = stackalloc char[64];
+            line.IdentityLength = checked((byte)XtermSnapshot.WriteHeader(tag, lineId, timestampUnixMilliseconds));
+        }
         _visibleLines.Enqueue(line);
         _visibleCharacterCount += line.Length;
         if (direction == LogDirection.Rx) _terminalHighlightLines.Enqueue(_visibleLines.Last);

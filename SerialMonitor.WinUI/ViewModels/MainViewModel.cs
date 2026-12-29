@@ -11224,7 +11224,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         if (!TryParseMockSequence(mockLineText, out var sequence))
         {
-            if (_serialService.IsMockStressRunning && LooksLikeMalformedMockStressLine(mockLineText))
+            if (_serialService.IsMockStressRunning && MockStressLogLineSplitter.LooksMalformed(mockLineText))
             {
                 Interlocked.Increment(ref _mockMalformedSequenceCount);
                 _lastMockSequenceError = $"Malformed mock sequence line: {mockLineText}";
@@ -11305,15 +11305,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
 
         return long.TryParse(text.AsSpan(0, index), NumberStyles.None, CultureInfo.InvariantCulture, out sequence);
-    }
-
-    private static bool LooksLikeMalformedMockStressLine(string text)
-    {
-        return text.Contains("mock", StringComparison.OrdinalIgnoreCase) &&
-            (text.Contains("serial sample", StringComparison.OrdinalIgnoreCase) ||
-                text.Contains("threshold reached", StringComparison.OrdinalIgnoreCase) ||
-                text.Contains("simulated fault", StringComparison.OrdinalIgnoreCase) ||
-                text.Contains("bus fault", StringComparison.OrdinalIgnoreCase));
     }
 
     private bool CanCopyEventContext()
