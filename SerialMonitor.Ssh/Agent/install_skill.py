@@ -1,0 +1,107 @@
+"""Install only the two bundled Codex skill files, on explicit user request."""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import stat
+import sys
+import tempfile
+
+
+# SHA-256 of the first distributed SKILL.md, normalized to LF. Accept only
+# known predecessors, never user edits or an unknown newer installation.
+PREVIOUS = {"0d124ca38dc7371b772197b2d5e2605458029f8f89f539aaf36133070b99f3d6"}
+
+
+def checked_directory(path):
+    path.mkdir(mode=0o700, exist_ok=True)
+    info = path.lstat()
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+            or info.st_mode & 0o022):
+        raise PermissionError()
+
+
+def read_owned(path):
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+            or info.st_size > 65536 or info.st_mode & 0o022 or info.st_nlink != 1):
+        raise PermissionError()
+    return path.read_bytes().replace(b"\r\n", b"\n")
+
+
+def install(skill, ui):
+    agents = Path.home() / ".agents"
+    skills = agents / "skills"
+    checked_directory(agents)
+    checked_directory(skills)
+    lock = os.open(skills, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # Stage outside the managed directory so abrupt SSH termination cannot
+        # leave an extra file that would block every future update. Prefer a
+        # location outside discovery, but keep rename on the same filesystem.
+        work = agents if agents.stat().st_dev == skills.stat().st_dev else skills
+        target = skills / "serial-monitor-ssh"
+        if os.path.lexists(target):
+            checked_directory(target)
+            if {p.name for p in target.iterdir()} != {"SKILL.md", "agents"}:
+                return "conflict"
+            checked_directory(target / "agents")
+            if {p.name for p in (target / "agents").iterdir()} != {"openai.yaml"}:
+                return "conflict"
+            if read_owned(target / "agents" / "openai.yaml") != ui:
+                return "conflict"
+            path = target / "SKILL.md"
+            old = read_owned(path)
+            if old == skill:
+                return "current"
+            if hashlib.sha256(old).hexdigest() not in PREVIOUS:
+                return "conflict"
+            # Only SKILL.md changed in the supported predecessor. Atomically
+            # replace that one file after rechecking for concurrent edits.
+            with tempfile.TemporaryDirectory(dir=work, prefix=".serial-monitor-ssh-") as scratch:
+                pending = Path(scratch) / "pending"
+                pending.write_bytes(skill)
+                if read_owned(path) != old:
+                    return "conflict"
+                os.replace(pending, path)
+            return "updated"
+
+        # Publish the complete directory only after both writes succeeded.
+        with tempfile.TemporaryDirectory(dir=work, prefix=".serial-monitor-ssh-") as scratch:
+            staging = Path(scratch) / "serial-monitor-ssh"
+            (staging / "agents").mkdir(parents=True)
+            (staging / "agents" / "openai.yaml").write_bytes(ui)
+            (staging / "SKILL.md").write_bytes(skill)
+            if os.path.lexists(target):
+                return "conflict"
+            staging.rename(target)
+        return "installed"
+    finally:
+        os.close(lock)
+
+
+def main():
+    os.umask(0o077)
+    line = sys.stdin.buffer.readline(65537)
+    if not line.endswith(b"\n") or len(line) > 65536:
+        raise ValueError("Invalid skill payload")
+    payload = json.loads(line)
+    skill = payload["skill"].encode("utf-8")
+    ui = payload["ui"].encode("utf-8")
+    if not skill.startswith(b"---\nname: serial-monitor-ssh\n") or not ui.startswith(b"interface:"):
+        raise ValueError("Unexpected skill")
+    try:
+        result = install(skill, ui)
+    except BlockingIOError:
+        result = "busy"
+    except (FileExistsError, PermissionError, NotADirectoryError):
+        result = "unsafe"
+    except OSError:
+        result = "failed"
+    print("serial-monitor-ssh:" + result, flush=True)
+
+
+if __name__ == "__main__":
+    main()

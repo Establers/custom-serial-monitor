@@ -64,10 +64,10 @@
                 <ColumnDefinition x:Name="NavigationColumn" Width="140" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <StackPanel x:Name="WideNavigation" Grid.RowSpan="3" Spacing="6">
+            <Grid x:Name="WideNavigation" Grid.RowSpan="3" RowDefinitions="Auto,*" RowSpacing="6">
                 <TextBlock Text="Plugin 연결 가이드" FontSize="11" FontWeight="Normal" Margin="8,3,0,2"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <ListView ItemsSource="{Binding Pages}" SelectedIndex="{Binding SelectedPageIndex, Mode=TwoWay}"
+                <ListView Grid.Row="1" ItemsSource="{Binding Pages}" SelectedIndex="{Binding SelectedPageIndex, Mode=TwoWay}"
                           SelectionChanged="Page_SelectionChanged" SelectionMode="Single" IsItemClickEnabled="False"
                           FontSize="11" HorizontalContentAlignment="Stretch"
                           AutomationProperties.Name="Plugin 가이드 목차">
@@ -84,19 +84,21 @@
                         </Style>
                     </ListView.ItemContainerStyle>
                 </ListView>
-            </StackPanel>
+            </Grid>
             <ComboBox x:Name="CompactNavigation" Grid.Column="1" Visibility="Collapsed" Margin="0,0,0,6"
                       ItemsSource="{Binding Pages}" SelectedIndex="{Binding SelectedPageIndex, Mode=TwoWay}"
                       SelectionChanged="Page_SelectionChanged" HorizontalAlignment="Stretch" FontSize="11" MinHeight="26"
                       AutomationProperties.Name="Plugin 가이드 목차" />
 
-            <Grid x:Name="EditorShareBar" Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,Auto,*"
-                  ColumnSpacing="6" RowDefinitions="Auto,Auto" Margin="0,0,0,6">
+            <Grid x:Name="EditorShareBar" Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto,*"
+                  ColumnSpacing="6" RowDefinitions="Auto,Auto,Auto" Margin="0,0,0,6">
                 <Button x:Name="EditorShare" Style="{StaticResource CompactDialogButtonStyle}"
                         Click="EditorShare_Click" />
                 <Button x:Name="CopyAgentRequest" Grid.Column="1" Style="{StaticResource CompactDialogPrimaryButtonStyle}"
                         Visibility="Collapsed" Click="CopyAgentRequest_Click" />
-                <TextBlock x:Name="EditorShareStatus" Grid.Column="2" VerticalAlignment="Center"
+                <Button x:Name="InstallLinuxSkill" Grid.Column="2" Style="{StaticResource CompactDialogButtonStyle}"
+                        Click="InstallLinuxSkill_Click" />
+                <TextBlock x:Name="EditorShareStatus" Grid.Column="3" VerticalAlignment="Center"
                            Style="{StaticResource GuideBody}" TextTrimming="CharacterEllipsis" MaxLines="2"
                            AutomationProperties.LiveSetting="Polite" />
             </Grid>
@@ -109,6 +111,8 @@
                                AutomationProperties.HeadingLevel="Level1" />
                     <TextBlock Text="{Binding PageDescription}" Style="{StaticResource GuideBody}" Margin="0,0,0,6"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock x:Name="LinuxSkillStatus" Style="{StaticResource GuideBody}" FontWeight="SemiBold"
+                               Visibility="{Binding LinuxSkillVisibility}" AutomationProperties.LiveSetting="Polite" />
 
                     <Button Visibility="{Binding PluginIntroVisibility}" Content="연결 상태와 외부 제어  →" Click="ShowControl_Click"
                             FontSize="11" Margin="0,0,0,6" Padding="8,2" />

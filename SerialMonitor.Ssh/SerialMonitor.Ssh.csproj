@@ -9,5 +9,7 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
     <InternalsVisibleTo Include="SerialMonitor.Core.Tests" />
     <EmbeddedResource Include="Agent/*.py" />
+    <EmbeddedResource Include="..\skills\serial-monitor-ssh\SKILL.md" LogicalName="SerialMonitor.Ssh.Agent.SKILL.md" />
+    <EmbeddedResource Include="..\skills\serial-monitor-ssh\agents\openai.yaml" LogicalName="SerialMonitor.Ssh.Agent.openai.yaml" />
   </ItemGroup>
 </Project>

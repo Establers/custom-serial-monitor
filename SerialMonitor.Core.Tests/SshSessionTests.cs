@@ -90,6 +90,47 @@ public sealed partial class SshSessionTests : IDisposable
     private static SshProfile Target => new("test", "127.0.0.1", int.Parse(Setting("PORT")), "test", null);
     private const string Skip = "Run scripts/test_ssh_loopback.py to provide an isolated SSH server.";
 
+    [Fact]
+    public void LinuxSkillPayloadHasOnlyTheTwoBundledTextFiles()
+    {
+        var bytes = LinuxSkillInstaller.Payload();
+        Assert.InRange(bytes.Length, 1, 65536);
+        Assert.Equal((byte)'\n', bytes[^1]);
+        using var payload = JsonDocument.Parse(bytes);
+        Assert.Equal(2, payload.RootElement.EnumerateObject().Count());
+        Assert.StartsWith("---\nname: serial-monitor-ssh\n", payload.RootElement.GetProperty("skill").GetString());
+        Assert.StartsWith("interface:\n", payload.RootElement.GetProperty("ui").GetString());
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task LoopbackInstallUsesSeparateChannelAndDoesNotEndTheActiveShare()
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(20));
+        var token = deadline.Token;
+        using var session = await SerialAgentConnection.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, token);
+        Assert.Equal(LinuxSkillResult.Installed, await session.InstallCodexSkillAsync(token));
+        var ready = new TaskCompletionSource<SerialAgentState>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var sentinel = Path.Combine(_root.FullName, "not-a-worker");
+        await File.WriteAllTextAsync(sentinel, "", token);
+        var serving = session.RunAsync(sentinel, new SerialAgentTarget("test", "MOCK", 1, true),
+            state => ready.TrySetResult(state), stop.Token);
+        try
+        {
+            if (await Task.WhenAny(ready.Task, serving).WaitAsync(token) == serving) await serving;
+            Assert.Equal(SerialAgentState.Waiting, await ready.Task.WaitAsync(token));
+            Assert.Equal(LinuxSkillResult.Current, await session.InstallCodexSkillAsync(token));
+            Assert.False(serving.IsCompleted);
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            try { await serving.WaitAsync(TimeSpan.FromSeconds(5), token); }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException) { }
+        }
+    }
+
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task LoopbackStandaloneShareVerifiesTheHostAndStopsWithoutClosingTheExistingShell()
     {

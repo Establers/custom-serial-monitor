@@ -14,14 +14,16 @@ public sealed class PluginGuideViewModel : ViewModelBase
     private string _toolPath = Path.Combine(AppContext.BaseDirectory, "tools", "serialctl.exe");
     private string _actionStatus = "";
 
-    public IReadOnlyList<string> Pages { get; } = ["빠른 시작", "업데이트", "사용 예시", "문제 해결", "연결 상태와 외부 제어"];
+    internal const int LinuxSkillPage = 5;
+    public IReadOnlyList<string> Pages { get; } = ["빠른 시작", "업데이트", "사용 예시", "문제 해결", "연결 상태와 외부 제어",
+        UiText.Get("LinuxSkillPage", "Linux Codex")];
     public IReadOnlyList<string> Clients { get; } =
         ["Claude Code CLI", "Codex 데스크톱 · CLI", "GitHub Copilot CLI", "VS Code · Claude Code", "VS Code · Codex (MCP 대안)", "VS Code · GitHub Copilot"];
 
     public int SelectedPageIndex
     {
         get => _selectedPageIndex;
-        set { if (value is >= 0 and < 5 && SetProperty(ref _selectedPageIndex, value)) Rebuild(); }
+        set { if (value >= 0 && value < Pages.Count && SetProperty(ref _selectedPageIndex, value)) Rebuild(); }
     }
 
     public int SelectedClientIndex
@@ -44,13 +46,15 @@ public sealed class PluginGuideViewModel : ViewModelBase
     public string ActionStatus { get => _actionStatus; set => SetProperty(ref _actionStatus, value); }
     public string MemoryPath => AgentMemoryStore.DefaultDirectory;
     public Visibility ControlVisibility => SelectedPageIndex == 4 ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility SetupVisibility => SelectedPageIndex is not (2 or 4) ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ToolPathVisibility => SelectedPageIndex == 3 || SelectedClientIndex == (int)PluginClient.CodexVsCode
+    public Visibility LinuxSkillVisibility => SelectedPageIndex == LinuxSkillPage ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SetupVisibility => SelectedPageIndex is not (2 or 4 or LinuxSkillPage) ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ToolPathVisibility => SelectedPageIndex == 3 || (SelectedPageIndex != LinuxSkillPage && SelectedClientIndex == (int)PluginClient.CodexVsCode)
         ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PluginIntroVisibility => SelectedPageIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
     public string PageTitle => Pages[SelectedPageIndex];
     public string PageDescription => SelectedPageIndex switch
     {
+        LinuxSkillPage => UiText.Get("LinuxSkillIntro", "Install once per Linux account. Your next Codex chat can use the skill without a long prompt."),
         4 => "이 창에 들어오는 CLI·MCP·AI 요청을 관리합니다.",
         1 => "플러그인은 아래 명령으로, 앱은 설치 프로그램으로 업데이트하세요.",
         2 => "COM7과 status는 실제 포트와 장치 명령으로 바꾸세요.",
@@ -162,14 +166,27 @@ public sealed class PluginGuideViewModel : ViewModelBase
         if (valid) _ = CheckPathAsync(path);
         Sections = SelectedPageIndex switch
         {
+            LinuxSkillPage => LinuxSkillGuide(),
             4 => [],
             1 => Updates((PluginClient)SelectedClientIndex, valid ? path : null),
             2 => Examples(), 3 => Troubleshooting(valid ? path : null), _ => QuickStart((PluginClient)SelectedClientIndex, valid ? path : null)
         };
         ActionStatus = "";
-        foreach (var property in new[] { nameof(Sections), nameof(ControlVisibility), nameof(PageTitle), nameof(PageDescription), nameof(SetupVisibility), nameof(ToolPathVisibility), nameof(PluginIntroVisibility), nameof(PathStatus), nameof(SourceUri) })
+        foreach (var property in new[] { nameof(Sections), nameof(ControlVisibility), nameof(LinuxSkillVisibility), nameof(PageTitle), nameof(PageDescription), nameof(SetupVisibility), nameof(ToolPathVisibility), nameof(PluginIntroVisibility), nameof(PathStatus), nameof(SourceUri) })
             OnPropertyChanged(property);
     }
+
+    private static IReadOnlyList<PluginGuideSection> LinuxSkillGuide() =>
+    [
+        PluginGuideSection.Text(UiText.Get("LinuxSkillGuideInstall", "1. Install or update over SSH"),
+            UiText.Get("LinuxSkillGuideAccount", "Select Install Linux skill. Use the same host and account as Codex. No COM connection or MCP registration is required.")),
+        new(UiText.Get("LinuxSkillGuideShare", "2. Share the port and check the connection"),
+            UiText.Get("LinuxSkillGuideTest", "Connect the board and select Share serial over SSH. Open a new Codex chat. For an existing chat, use Copy agent prompt."),
+            [new(UiText.Get("LinuxSkillExample", "New Codex chat"), UiText.Get("LinuxSkillPrompt",
+                "$serial-monitor-ssh Check the shared port without sending any commands."))], []),
+        PluginGuideSection.Text(UiText.Get("LinuxSkillGuideSafety", "When the board changes"),
+            UiText.Get("LinuxSkillGuideRecheck", "Start sharing again after reconnecting the board. Verify the new target before sending. Installation never grants TX permission."))
+    ];
 
     private static IReadOnlyList<PluginGuideSection> QuickStart(PluginClient client, string? path)
     {

@@ -22,6 +22,6 @@ Review logs for secrets before sharing them.
 <a id="ai-skill-install"></a>
 <a id="ai-plugin-install"></a>
 
-Working in a Linux terminal or VS Code Remote-SSH? On the connected serial tab, choose **Plugin → Share serial over SSH** and connect to the same Linux host and account. You can copy the prompt into an existing agent chat. Linux needs Python 3. Windows does not need an SSH server. [Serial sharing guide (Korean)](docs/ssh-serial-agent.md)
+For Codex on Linux, choose **Plugin → Install Linux skill** in the Windows app. Install once per Linux account. When using the board, choose **Share serial over SSH** and invoke `$serial-monitor-ssh` in a new Codex chat on that host. Linux needs Python 3. [Serial sharing guide (Korean)](docs/ssh-serial-agent.md)
 
 [Full guide (Korean)](README.ko.md) · [SSH & SFTP](docs/ssh-sftp.md) · [CLI & AI plugins](docs/agent_plugins.md) · [Build and test](docs/development-workflow.md) · [MIT license](LICENSE)

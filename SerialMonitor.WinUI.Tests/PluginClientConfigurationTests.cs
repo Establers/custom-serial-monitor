@@ -7,6 +7,24 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class PluginClientConfigurationTests
 {
+    [Fact]
+    public void LinuxSkillHasItsOwnGuideWithoutWindowsInstallerOrExecutableSettings()
+    {
+        var model = new PluginGuideViewModel
+        {
+            SelectedClientIndex = (int)PluginClient.CodexVsCode,
+            SelectedPageIndex = PluginGuideViewModel.LinuxSkillPage
+        };
+        Assert.Equal(Visibility.Visible, model.LinuxSkillVisibility);
+        Assert.Equal(Visibility.Collapsed, model.SetupVisibility);
+        Assert.Equal(Visibility.Collapsed, model.ToolPathVisibility);
+        var example = Assert.Single(model.Sections.SelectMany(section => section.Snippets));
+        Assert.StartsWith("$serial-monitor-ssh ", example.Text);
+        model.SelectedPageIndex = 0;
+        Assert.Equal(Visibility.Collapsed, model.LinuxSkillVisibility);
+        Assert.Equal(Visibility.Visible, model.ToolPathVisibility);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -27,7 +45,7 @@ public sealed class PluginClientConfigurationTests
         if (readOnly) Assert.DoesNotContain(" request ", prompt);
         else
         {
-            Assert.Contains(tool + " request --text \"$COMMAND\"", prompt);
+            Assert.Contains(tool + " request --text=\"$COMMAND\"", prompt);
             Assert.Contains("data.page.text", prompt);
             Assert.Contains("captures --request-id", prompt);
         }

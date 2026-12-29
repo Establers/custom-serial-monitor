@@ -16,6 +16,7 @@ public sealed partial class PluginGuideView
     private CancellationTokenSource? _shareLifetime;
     private Task _shareWork = Task.CompletedTask;
     private SerialAgentTarget? _activeTarget;
+    private SerialAgentConnection? _shareConnection;
     private SshProfile? _lastProfile;
     private bool _shuttingDown;
 
@@ -23,12 +24,15 @@ public sealed partial class PluginGuideView
     {
         _serial = serial;
         _host = host;
+        InstallLinuxSkill.Content = UiText.Get("LinuxSkillInstall", "Install Linux skill");
         ResetShare(UiText.Get("EditorShareHint", "Use this port from Linux terminals and VS Code Remote-SSH."));
     }
 
     private void ResetShare(string message)
     {
         _activeTarget = null;
+        _shareConnection = null;
+        InstallLinuxSkill.IsEnabled = true;
         EditorShare.Content = UiText.Get("EditorShareStart", "Share serial over SSH");
         EditorShare.IsEnabled = true;
         CopyAgentRequest.Visibility = Visibility.Collapsed;
@@ -55,7 +59,7 @@ public sealed partial class PluginGuideView
     {
         try
         {
-            if (_shuttingDown) return;
+            if (_shuttingDown || (_skillLifetime is not null && _shareLifetime is null)) return;
             if (_shareLifetime is not null)
             {
                 await CancelShareAsync();
@@ -108,6 +112,7 @@ public sealed partial class PluginGuideView
             }
             _lastProfile = profile;
             EditorShare.Content = UiText.Get("SshAgentCancel", "Cancel sharing");
+            InstallLinuxSkill.IsEnabled = false;
             ShowShareStatus(UiText.Format("EditorShareStarting", "Connecting to {0}…", profile.DisplayAddress()));
             _shareLifetime = new CancellationTokenSource();
             _shareWork = RunShareAsync(profile, login, target, _shareLifetime);
@@ -140,20 +145,15 @@ public sealed partial class PluginGuideView
             await Task.Run(async () =>
             {
                 if (!File.Exists(tool)) throw new FileNotFoundException("Missing serialctl.exe.", tool);
-                var secret = login.Secret;
-                string? savedPin = null;
-                if (login.UseSaved) (secret, savedPin) = await store.ReadPasswordAsync(profile, token);
-                using var connection = await SerialAgentConnection.ConnectAsync(profile, secret, store,
-                    (prompt, ct) => SshUi.ConfirmHostAsync(queue, _serial, prompt, ct, () => IsCurrent(target)), token, savedPin);
-                if (login.Save) await store.SavePasswordAsync(profile, secret, connection.HostFingerprint, token);
+                using var connection = await OpenAgentConnectionAsync(profile, login, store,
+                    (prompt, ct) => SshUi.ConfirmHostAsync(queue, _serial, prompt, ct, () => IsCurrent(target)), token);
                 login = default;
-                secret = "";
-                try { await store.RememberConnectionAsync(profile, token); }
-                catch (Exception error) when (!token.IsCancellationRequested) { RuntimeDiagnostics.RecordError("Agent.Recent", error); }
                 await connection.RunAsync(tool, target, state => queue.TryEnqueue(() =>
                 {
                     if (_shareLifetime != lifetime || token.IsCancellationRequested || !IsCurrent(target)) return;
                     _activeTarget = target;
+                    _shareConnection = connection;
+                    InstallLinuxSkill.IsEnabled = true;
                     EditorShare.Content = UiText.Get("SshAgentStop", "Stop sharing");
                     CopyAgentRequest.Content = UiText.Get("EditorShareCopy", "Copy agent prompt");
                     CopyAgentRequest.Visibility = Visibility.Visible;
@@ -185,6 +185,27 @@ public sealed partial class PluginGuideView
         }
     }
 
+    private static async Task<SerialAgentConnection> OpenAgentConnectionAsync(SshProfile profile, SshLogin login,
+        SshProfileStore store, Func<HostKeyPrompt, CancellationToken, Task<bool>> confirm, CancellationToken token)
+    {
+        var secret = login.Secret;
+        string? savedPin = null;
+        if (login.UseSaved) (secret, savedPin) = await store.ReadPasswordAsync(profile, token);
+        var connection = await SerialAgentConnection.ConnectAsync(profile, secret, store, confirm, token, savedPin);
+        try
+        {
+            if (login.Save) await store.SavePasswordAsync(profile, secret, connection.HostFingerprint, token);
+            try { await store.RememberConnectionAsync(profile, token); }
+            catch (Exception error) when (!token.IsCancellationRequested) { RuntimeDiagnostics.RecordError("Agent.Recent", error); }
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+    }
+
     private void CopyAgentRequest_Click(object sender, RoutedEventArgs e)
     {
         if (_activeTarget is not { } target || !IsCurrent(target) || _shareLifetime?.IsCancellationRequested != false) return;
@@ -209,6 +230,7 @@ public sealed partial class PluginGuideView
         if (_shareLifetime is { } lifetime && !lifetime.IsCancellationRequested)
         {
             EditorShare.IsEnabled = false;
+            InstallLinuxSkill.IsEnabled = false;
             CopyAgentRequest.Visibility = Visibility.Collapsed;
             await lifetime.CancelAsync();
         }
@@ -218,7 +240,7 @@ public sealed partial class PluginGuideView
     internal async Task StopSharingAsync()
     {
         _shuttingDown = true;
-        try { await CancelShareAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
+        try { await Task.WhenAll(CancelShareAsync(), CancelSkillAsync()).WaitAsync(TimeSpan.FromSeconds(5)); }
         catch (Exception error) { RuntimeDiagnostics.RecordError("Agent.Stop", error); }
     }
 }

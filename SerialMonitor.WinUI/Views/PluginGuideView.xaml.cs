@@ -122,10 +122,14 @@ public sealed partial class PluginGuideView : UserControl
     private void Guide_SizeChanged(object sender, SizeChangedEventArgs args)
     {
         var compact = args.NewSize.Width < 680;
-        var stacked = args.NewSize.Width < 480;
-        Grid.SetColumn(EditorShareStatus, stacked ? 0 : 2);
-        Grid.SetColumnSpan(EditorShareStatus, stacked ? 3 : 1);
-        Grid.SetRow(EditorShareStatus, stacked ? 1 : 0);
+        var stacked = args.NewSize.Width < 600;
+        var narrow = args.NewSize.Width < 410;
+        Grid.SetColumn(InstallLinuxSkill, narrow ? 0 : 2);
+        Grid.SetColumnSpan(InstallLinuxSkill, narrow ? 4 : 1);
+        Grid.SetRow(InstallLinuxSkill, narrow ? 1 : 0);
+        Grid.SetColumn(EditorShareStatus, stacked ? 0 : 3);
+        Grid.SetColumnSpan(EditorShareStatus, stacked ? 4 : 1);
+        Grid.SetRow(EditorShareStatus, narrow ? 2 : stacked ? 1 : 0);
         NavigationColumn.Width = new GridLength(compact ? 0 : 140);
         WideNavigation.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         CompactNavigation.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;

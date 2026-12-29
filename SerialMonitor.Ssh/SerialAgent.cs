@@ -33,6 +33,9 @@ public sealed class SerialAgentConnection : IDisposable
         return SerialAgent.RunAsync(_connection.Client, executable, target, changed, token);
     }
 
+    public Task<LinuxSkillResult> InstallCodexSkillAsync(CancellationToken token) =>
+        LinuxSkillInstaller.InstallAsync(_connection.Client, token);
+
     public void Dispose() => _connection.Dispose();
 }
 
@@ -59,9 +62,9 @@ internal static class SerialAgent
             throw new FileNotFoundException("Missing serialctl.exe.");
     }
 
-    private static string Source(string file)
+    internal static string Resource(string file)
     {
-        using var stream = typeof(SerialAgent).Assembly.GetManifestResourceStream($"SerialMonitor.Ssh.Agent.{file}.py")
+        using var stream = typeof(SerialAgent).Assembly.GetManifestResourceStream($"SerialMonitor.Ssh.Agent.{file}")
             ?? throw new InvalidOperationException("Missing Linux agent resource.");
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd().ReplaceLineEndings("\n");
@@ -71,9 +74,11 @@ internal static class SerialAgent
     // device text or remote request is ever interpolated into a shell command.
     internal static string Bootstrap()
     {
-        var source = "CLIENT_SOURCE = " + JsonSerializer.Serialize(Source("client")) + ".encode()\n" + Source("relay");
-        return "python3 -I -u -c '" + source.Replace("'", "'\"'\"'") + "'";
+        var source = "CLIENT_SOURCE = " + JsonSerializer.Serialize(Resource("client.py")) + ".encode()\n" + Resource("relay.py");
+        return PythonCommand(source);
     }
+
+    internal static string PythonCommand(string source) => "python3 -I -u -c '" + source.Replace("'", "'\"'\"'") + "'";
 
     internal static ProcessStartInfo Worker(string executable, SerialAgentTarget target)
     {

@@ -1,9 +1,11 @@
 """Run opt-in transport tests against an ephemeral SSH server. Requires asyncssh and bcrypt."""
 import argparse
 import asyncio
+import json
 import os
 from pathlib import Path
 import secrets
+import shlex
 import tempfile
 
 import asyncssh
@@ -172,6 +174,21 @@ async def main(project, serial_rounds, native_commands, app, explorer, editor_sa
         async def echo(process):
             # Never execute commands from a test client.
             if process.command:
+                if not process.term_type and process.command.startswith("python3 -I -u -c ") and "CLIENT_SOURCE = " not in process.command:
+                    repo = Path(__file__).resolve().parents[1]
+                    script = (repo / "SerialMonitor.Ssh/Agent/install_skill.py").read_text(encoding="utf-8")
+                    skill = repo / "skills/serial-monitor-ssh"
+                    expected = {"skill": (skill / "SKILL.md").read_text(encoding="utf-8"),
+                                "ui": (skill / "agents/openai.yaml").read_text(encoding="utf-8")}
+                    if (shlex.split(process.command) != ["python3", "-I", "-u", "-c", script]
+                            or json.loads(await process.stdin.readline()) != expected):
+                        process.exit(126)
+                        return
+                    marker = root / "skill-installed"
+                    process.stdout.write(b"serial-monitor-ssh:current\n" if marker.exists() else b"serial-monitor-ssh:installed\n")
+                    marker.touch()
+                    process.exit(0)
+                    return
                 if process.term_type or not process.command.startswith("python3 -I -u -c 'CLIENT_SOURCE = "):
                     process.exit(126)
                     return
