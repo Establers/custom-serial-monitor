@@ -6,6 +6,11 @@ public sealed record BridgeRxChunk(
     bool EndsAtNativeIdleBoundary,
     int AppliedIdleTimeoutMs)
 {
+    // Capture the first observation for queued reads. The shared clock only
+    // tells a live writer whether the driver is still collecting a tail.
+    internal long GroupTimestamp { get; init; }
+    internal NativeReadProgress? Progress { get; init; }
+
     // Zero keeps the original low-latency raw forwarding behavior. A positive
     // value asks the device-to-virtual writer to coalesce adjacent native RX
     // chunks with the same idle-gap rule used by the HEX log pipeline.

@@ -25,6 +25,7 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
     private bool _poll;
     private uint _receiveCapacity;
     private long _lastWarning;
+    private long _lastWriteCompleted;
     internal bool UsesPolling => _poll;
     private SafeFileHandle? _handle;
     private WindowsSerialControlLines? _control;
@@ -36,6 +37,7 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
     // The configuration owner holds driverGate. Later FIFO requests are
     // intentionally queued behind it and cannot count as driver backlog.
     public int BytesToWrite => checked((int)ReadStatus().OutQueue);
+    public long LastWriteCompletedTimestamp => Volatile.Read(ref _lastWriteCompleted);
     internal int PendingBytes => _tx?.PendingBytes ?? 0;
     internal SerialQueueSnapshot QueueSnapshot => _tx?.Snapshot() ?? default;
     internal SerialPortConfiguration ReadConfiguration() => Control.ReadConfiguration();
@@ -80,20 +82,17 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
         lock (_readDone)
         {
             var buffer = _buffer ??= new byte[64 * 1024];
-            int count = Read(buffer, cancellationToken, out long timestamp, out int requested, out long txStart);
-            var error = Interlocked.Exchange(ref _lineError, 0) != 0;
-            return NativeReadCompletion.FromRead(buffer.AsMemory(0, requested), count, timestamp,
-                _options.UseNativeIdleTimeout, error, _progress, txStart);
+            return Read(buffer, cancellationToken);
         }
     }
 
     // The bridge runs a dedicated reader and owns its own bounded buffer.
     ValueTask<int> IBridgePort.ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
     {
-        lock (_readDone) return new(Read(buffer.Span, cancellationToken, out _, out _, out _));
+        lock (_readDone) return new(Read(buffer, cancellationToken).Bytes.Length);
     }
 
-    private int Read(Span<byte> buffer, CancellationToken token, out long timestamp, out int requested, out long txStart)
+    private NativeReadCompletion Read(Memory<byte> buffer, CancellationToken token)
     {
         if (_readWaits is null || _readToken != token)
         {
@@ -132,19 +131,23 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
                 if (_progress is not null && ReadStatus().InQueue == 0) continue;
             }
             // A live baud change can happen while WaitCommEvent is pending.
-            _progress?.Begin(Stopwatch.GetTimestamp());
-            requested = ReadLimit(_options.UseNativeIdleTimeout ? _options.IdleTimeoutMs : 0, BaudRate, buffer.Length);
-            int count = Win32SerialIo.Read(Handle, buffer[..requested], _readDone, _stop, token, _readWaits);
-            timestamp = Stopwatch.GetTimestamp();
+            var firstObserved = Stopwatch.GetTimestamp();
+            _progress?.Begin(firstObserved);
+            int requested = ReadLimit(_options.UseNativeIdleTimeout ? _options.IdleTimeoutMs : 0, BaudRate, buffer.Length);
+            int count = Win32SerialIo.Read(Handle, buffer.Span[..requested], _readDone, _stop, token, _readWaits);
+            var timestamp = Stopwatch.GetTimestamp();
             if (count == 0)
             {
                 _progress?.Abandon();
                 continue;
             }
-            txStart = timing?.CaptureTxStart(timestamp) ?? 0;
-            // A line error can also complete a short native interval read.
-            if (_options.UseNativeIdleTimeout) ReadStatus();
-            return count;
+            var txStart = timing?.CaptureTxStart(timestamp) ?? 0;
+            // RX and CE_* can wake the same wait. Report loss before any
+            // observer can consume the bytes, including in immediate mode.
+            if (_options.UseNativeIdleTimeout || LineError is not null) ReadStatus();
+            var error = Interlocked.Exchange(ref _lineError, 0) != 0;
+            return NativeReadCompletion.FromRead(buffer[..requested], count, timestamp,
+                _options.UseNativeIdleTimeout, error, _progress, txStart, firstObserved);
         }
     }
 
@@ -207,7 +210,13 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
         // chunks while leaving room for a stalled CTS/DSR or XOFF to recover.
         token.ThrowIfCancellationRequested();
         timing?.MarkTxStart(Stopwatch.GetTimestamp());
-        try { WriteInParts(payload, Math.Clamp(BaudRate / 12, 1, 64 * 1024), _writePart!, token); }
+        try
+        {
+            WriteInParts(payload, Math.Clamp(BaudRate / 12, 1, 64 * 1024), _writePart!, token);
+            // Stamp the last part on the FIFO worker, before the caller's
+            // continuation or a slow status observer can run.
+            Volatile.Write(ref _lastWriteCompleted, Stopwatch.GetTimestamp());
+        }
         catch
         {
             timing?.MarkTxStart(0);

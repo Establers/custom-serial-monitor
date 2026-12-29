@@ -5,6 +5,10 @@ public interface ISerialExclusiveSession : IAsyncDisposable
 {
     long Generation { get; }
 
+    // Stopwatch ticks for the last successful driver write on this reservation.
+    // In-memory implementations can reply inline without a driver clock.
+    long? LastWriteCompletedTimestamp => null;
+
     Task SendAsync(byte[] payload, CancellationToken cancellationToken);
 
     // Fail closed after an unverified exchange without retiring a replacement

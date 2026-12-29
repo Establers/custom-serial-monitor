@@ -163,18 +163,20 @@ Remove-Item Env:SERIAL_COM0COM_STRESS_TEST
 
 This opt-in test sends 80 deterministic groups. Each group contains 2-8 packets
 of 24-96 bytes separated by random 3-5 ms gaps; groups are separated by 32-40
-ms. The Serial Monitor receive service opens `COM4` with an exact 15 ms native
-idle timeout and asserts all of the following:
+ms. The Serial Monitor receive service opens `COM4` with a 15 ms native
+idle timeout. The check passes when all five conditions hold.
 
-- every received byte matches in order;
-- every expected group corresponds to exactly one native read completion;
-- every completion is marked as an idle boundary;
-- received byte/chunk counters match;
-- serial and connection error counters remain zero.
+- Every received byte matches in order.
+- Each expected group corresponds to exactly one logical HEX line from `LogPipeline`.
+- Only short native reads end at an idle boundary when the driver reports no errors.
+- Received byte and chunk counters match the observed data.
+- Serial and connection error counters remain zero.
 
 The grouped check first reads through the expected byte count and compares
-the concatenated stream, then verifies all 80 boundaries individually. A split
-or merged read still fails the check even when the byte stream matches.
+the concatenated stream, then verifies all 80 logical boundaries individually.
+At 460800 bps and 15 ms a native read can hold up to 288 bytes. A longer burst
+can span several reads. Splitting or merging a logical group fails the check
+even when the byte stream matches.
 See the [burst review](serial-burst-review.md) for the observed timing variation.
 
 Use `--logger "console;verbosity=detailed"` to inspect the measured gaps in the

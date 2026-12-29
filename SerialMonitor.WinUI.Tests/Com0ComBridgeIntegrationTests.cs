@@ -10,6 +10,38 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class Com0ComBridgeIntegrationTests
 {
+    [Fact]
+    public async Task TwoPairs_NativeReadLimitDoesNotSplitTheLastHexPattern()
+    {
+        if (Environment.GetEnvironmentVariable("SERIAL_COM0COM_ROUTING_TEST") != "1") return;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var token = deadline.Token;
+        using var device = new Win32Peer("CNCB0", 115200);
+        using var partner = new Win32Peer("COM5", 115200);
+        device.Open();
+        partner.Open();
+        await using var serial = new SerialService();
+        await using var bridge = new SerialBridgeService();
+        var settings = new SerialSettings { PortName = "CNCA0", BaudRate = 115200 };
+        await serial.ConnectAsync(settings, new() { UseNativeIdleTimeout = true, IdleTimeoutMs = 40 }, token);
+        bridge.ConfigureDeviceToVirtualGrouping(40);
+        await bridge.StartAsync(new() { VirtualPortName = "COM4" }, settings,
+            (bytes, ct) => serial.SendBytesAsync(bytes, "", ct), token);
+        serial.RawBytesReceived += chunk => bridge.TryEnqueueDeviceChunk(chunk);
+        serial.SetRawBridgePriorityEnabled(true);
+
+        // One burst, a full 192-byte read and a two-byte native idle tail.
+        var packet = new byte[194];
+        Convert.FromHexString("DEADBEEF").CopyTo(packet, 190);
+        await device.WriteAsync(packet, token);
+        Assert.Equal(packet, await ReadExactlyAsync(partner, packet.Length, token));
+        await WaitUntilAsync(() => bridge.DeviceToVirtualByteCount == packet.Length, token);
+        Assert.Equal(1, bridge.DeviceToVirtualChunkCount);
+        Assert.Equal(0, bridge.DroppedDeviceToVirtualByteCount);
+        await bridge.StopAsync(token);
+        while (serial.ReceivedBytes.TryRead(out var chunk)) chunk.Dispose();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

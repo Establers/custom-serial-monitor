@@ -545,7 +545,7 @@ public sealed class LogPipeline : ILogPipeline
         // A full interval read can be followed by a partial read that
         // completes only after the driver itself has waited for idle.
         // Arrival of the next chunk or channel completion wakes us sooner.
-        if (_nativeProgress?.Started > lastReceivedTimestamp.Value)
+        if (_nativeProgress?.ContinuesGroup(lastReceivedTimestamp.Value, GetHexGroupTimeout()) == true)
             return TimeSpan.FromMilliseconds(100);
 
         return IdleGapBoundaryDetector.GetRemainingDelay(
@@ -594,7 +594,7 @@ public sealed class LogPipeline : ILogPipeline
             _nativeProgress = chunk.Progress;
             var observation = IdleGapBoundaryDetector.Observe(
                 lastReceivedTimestamp,
-                chunk.FirstObserved > 0 ? chunk.FirstObserved : chunk.ReceivedTimestamp,
+                chunk.GroupTimestamp,
                 GetHexGroupTimeout());
             var receivedTimestamp = Math.Max(chunk.ReceivedTimestamp, observation.NormalizedTimestamp);
             if (Volatile.Read(ref _hexGroupOpen) != 0 &&
@@ -737,7 +737,7 @@ public sealed class LogPipeline : ILogPipeline
         if (chunk.StreamOffset is not { } offset) return false;
         var expected = _nextRxStreamOffset;
         _nextRxStreamOffset = offset + chunk.Length;
-        if (offset == expected) return false;
+        if (offset == expected && !chunk.FollowsOverrun) return false;
 
         // Preserve accepted bytes on each side, but never decode or match across
         // missing input. A transport gap is independent of display segmentation.
@@ -746,9 +746,11 @@ public sealed class LogPipeline : ILogPipeline
         _lineParser.Clear();
         _terminalDecoder = null;
         await _logs.Writer.WriteAsync(LogLine.RxStreamBoundary(Interlocked.Increment(ref _sequenceNumber), chunk.ReceivedAt), cancellationToken);
-        var message = offset > expected
-            ? $"RX data gap: {offset - expected:N0} byte(s) omitted before parser input."
-            : "RX data gap: parser input moved backwards in the transport stream.";
+        var message = chunk.FollowsOverrun
+            ? "RX data gap: the serial driver reported an overrun. The number of lost bytes is unknown."
+            : offset > expected
+                ? $"RX data gap: {offset - expected:N0} byte(s) omitted before parser input."
+                : "RX data gap: parser input moved backwards in the transport stream.";
         await _logs.Writer.WriteAsync(LogLine.System(message), cancellationToken);
         Error?.Invoke(this, message);
         return true;

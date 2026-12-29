@@ -86,7 +86,21 @@ internal sealed class ModbusReceiveInbox : IDisposable
         EnsureConnection();
     }
 
-    public async Task<byte[]> ReadPollingFrameAsync(byte unitId, long requestStarted, CancellationToken cancellationToken)
+    private async ValueTask<ReceivedByteChunk> ReadResponseChunkAsync(long responseStart, CancellationToken token)
+    {
+        while (true)
+        {
+            EnsureConnection();
+            var chunk = await _chunks.Reader.ReadAsync(token).ConfigureAwait(false);
+            Interlocked.Add(ref _queuedBytes, -chunk.Length);
+            // An interval read can begin before TX and complete after it.
+            // Do not scan such a read for an apparently valid suffix.
+            var observed = chunk.FirstObserved > 0 ? chunk.FirstObserved : chunk.ReceivedTimestamp;
+            if (observed > responseStart) return chunk;
+        }
+    }
+
+    public async Task<byte[]> ReadPollingFrameAsync(byte unitId, long responseStart, CancellationToken cancellationToken)
     {
         var frame = new byte[256];
         var count = 0;
@@ -94,10 +108,7 @@ internal sealed class ModbusReceiveInbox : IDisposable
         byte[]? response = null;
         while (true)
         {
-            EnsureConnection();
-            var chunk = await _chunks.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-            Interlocked.Add(ref _queuedBytes, -chunk.Bytes.Length);
-            if (chunk.ReceivedTimestamp > 0 && chunk.ReceivedTimestamp < requestStarted) continue;
+            var chunk = await ReadResponseChunkAsync(responseStart, cancellationToken).ConfigureAwait(false);
             foreach (var value in chunk.Bytes)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -137,18 +148,14 @@ internal sealed class ModbusReceiveInbox : IDisposable
         }
     }
 
-    public async Task<byte[]> ReadFrameAsync(int normalLength, long requestStarted, CancellationToken cancellationToken)
+    public async Task<byte[]> ReadFrameAsync(int normalLength, long responseStart, CancellationToken cancellationToken)
     {
         var frame = new byte[256];
         var count = 0;
         var expected = normalLength;
         while (true)
         {
-            EnsureConnection();
-            var chunk = await _chunks.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-            Interlocked.Add(ref _queuedBytes, -chunk.Bytes.Length);
-            // A delayed observer must not attach an earlier read to this request.
-            if (chunk.ReceivedTimestamp > 0 && chunk.ReceivedTimestamp < requestStarted) continue;
+            var chunk = await ReadResponseChunkAsync(responseStart, cancellationToken).ConfigureAwait(false);
             foreach (var value in chunk.Bytes)
             {
                 if (count >= frame.Length) throw new ModbusExchangeException("Modbus response is too long.", true);

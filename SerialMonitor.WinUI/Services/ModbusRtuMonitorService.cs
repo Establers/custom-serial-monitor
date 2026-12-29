@@ -363,12 +363,15 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
         try
         {
             await lease.SendAsync(packet, deadline.Token).ConfigureAwait(false);
+            // Queue wait and flow-control stalls count toward the deadline,
+            // but data observed during them cannot be this request's reply.
+            var responseStart = Math.Max(started, lease.LastWriteCompletedTimestamp ?? 0);
             _transmitted?.Invoke(packet, lease.Generation);
             sent = true;
             var expectedLength = read is null ? 8 : 5 + (read.Function <= 2 ? (read.Quantity + 7) / 8 : read.Quantity * 2);
             var frame = recoverableRead
-                ? await inbox.ReadPollingFrameAsync(packet[0], started, deadline.Token).ConfigureAwait(false)
-                : await inbox.ReadFrameAsync(expectedLength, started, deadline.Token).ConfigureAwait(false);
+                ? await inbox.ReadPollingFrameAsync(packet[0], responseStart, deadline.Token).ConfigureAwait(false)
+                : await inbox.ReadFrameAsync(expectedLength, responseStart, deadline.Token).ConfigureAwait(false);
             if (LineErrors != errorCount) throw new ModbusExchangeException("Serial line errors occurred during the request.", true);
             var decoded = read is null ? ModbusResponseDecoder.DecodeWrite(packet, frame)
                 : ModbusResponseDecoder.DecodeRead(read.Request, frame);

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Threading.Channels;
 using SerialMonitor.Tools;
+using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
 
@@ -48,47 +49,63 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
         sender.Open();
         sender.DiscardOutBuffer();
 
+        var pipeline = new LogPipeline(new EncodingDecoder(), new LineParser());
+        pipeline.ConfigureRxDisplay(RxDisplayMode.Hex, idleTimeoutMs);
+        await pipeline.StartAsync(receiver.ReceivedBytes, new() { Encoding = RxEncodingMode.Hex }, timeout.Token);
+        var reads = new List<(int Length, bool Idle, long Timestamp)>();
+        receiver.BorrowedBytesReceived += (_, chunk) =>
+            reads.Add((chunk.Length, chunk.EndsAtNativeIdleBoundary, chunk.ReceivedTimestamp));
         var timing = new GroupTiming[groupCount];
         var expectedGroups = SendDeterministicGroups(sender, timing, timeout.Token);
         var expectedBytes = expectedGroups.SelectMany(group => group).ToArray();
-        var actualGroups = new List<ReceivedByteChunk>(groupCount);
-        // A merged group used to leave this test waiting for a nonexistent
-        // completion. A split could stop it before the final bytes arrived.
-        // Check the whole stream independently of the strict idle boundaries.
-        var received = 0;
-        while (received < expectedBytes.Length)
-        {
-            var chunk = await receiver.ReceivedBytes.ReadAsync(timeout.Token);
-            actualGroups.Add(chunk);
-            received += chunk.Bytes.Length;
-        }
-
         Assert.True(receiver.UsesNativeReceiveIdleTimeout);
         Assert.Equal(idleTimeoutMs, receiver.AppliedReceiveIdleTimeoutMs);
-        Assert.Equal(expectedBytes, actualGroups.SelectMany(chunk => chunk.Bytes).ToArray());
-        output.WriteLine($"All {received} bytes matched in order. Expected {groupCount} groups, received {actualGroups.Count}.");
-        ReportTiming(timing, expectedGroups, actualGroups);
+        // Wait for all bytes, not a specific number of ReadFile completions.
+        // The bounded trace fits in the log channel even if every read splits.
+        while (pipeline.HexEmittedByteCount < expectedBytes.Length)
+            await Task.Delay(1, timeout.Token);
+        await receiver.DisconnectAsync(timeout.Token);
+        await pipeline.DrainAsync(timeout.Token);
+        var actualGroups = new List<byte[]>(groupCount);
+        var pending = new List<byte>();
+        await foreach (var line in pipeline.Logs.ReadAllAsync(timeout.Token))
+        {
+            Assert.False(line.IsRxStreamBoundary);
+            if (line.IsPartialRxTerminator)
+            {
+                Assert.NotEmpty(pending);
+                actualGroups.Add(pending.ToArray());
+                pending.Clear();
+            }
+            else pending.AddRange(Assert.IsType<byte[]>(line.RawBytes));
+        }
+        Assert.Empty(pending);
+        Assert.Equal(expectedBytes, actualGroups.SelectMany(group => group).ToArray());
+        output.WriteLine($"All {expectedBytes.Length} bytes matched in order. {reads.Count} reads, {actualGroups.Count} HEX groups.");
+        var limit = Win32SerialTransport.ReadLimit(idleTimeoutMs, baudRate, 65536);
+        Assert.All(reads, read => Assert.Equal(read.Length < limit, read.Idle));
+        ReportTiming(timing, expectedGroups, actualGroups, reads);
         for (var index = 0; index < Math.Min(groupCount, actualGroups.Count); index++)
         {
-            if (expectedGroups[index].Length == actualGroups[index].Bytes.Length) continue;
-            output.WriteLine($"First differing boundary at group {index}: expected {expectedGroups[index].Length} bytes, received {actualGroups[index].Bytes.Length}.");
+            if (expectedGroups[index].Length == actualGroups[index].Length) continue;
+            output.WriteLine($"First differing boundary at group {index}: expected {expectedGroups[index].Length} bytes, received {actualGroups[index].Length}.");
             break;
         }
         Assert.Equal(groupCount, actualGroups.Count);
-        Assert.All(actualGroups, chunk => Assert.True(chunk.EndsAtNativeIdleBoundary));
         for (var index = 0; index < expectedGroups.Count; index++)
         {
-            Assert.Equal(expectedGroups[index], actualGroups[index].Bytes);
+            Assert.Equal(expectedGroups[index], actualGroups[index]);
         }
 
-        Assert.Equal(expectedGroups.Sum(group => (long)group.Length), receiver.ReceivedByteCount);
-        Assert.Equal(groupCount, receiver.ReceivedChunkCount);
+        Assert.Equal(expectedBytes.Length, receiver.ReceivedByteCount);
+        Assert.Equal(reads.Count, receiver.ReceivedChunkCount);
+        Assert.Equal(groupCount, pipeline.HexGroupFlushCount);
+        Assert.Equal(expectedBytes.Length, pipeline.HexEmittedByteCount);
         Assert.Equal(0, receiver.ConnectionErrorCount);
         Assert.Equal(0, receiver.SerialFrameErrorCount);
         Assert.Equal(0, receiver.SerialParityErrorCount);
         Assert.Equal(0, receiver.SerialOverrunErrorCount);
         Assert.Equal(0, receiver.SerialRxOverErrorCount);
-        await receiver.DisconnectAsync(timeout.Token);
     }
 
     [Fact]
@@ -154,7 +171,7 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
                     {
                         if (pendingActualOffset == pendingActual.Length)
                         {
-                            var actual = await receiver.ReceivedBytes.ReadAsync(timeout.Token);
+                            using var actual = await receiver.ReceivedBytes.ReadAsync(timeout.Token);
                             pendingActual = actual.Bytes;
                             pendingActualOffset = 0;
                         }
@@ -270,14 +287,19 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
 
     private readonly record struct GroupTiming(long Start, long LastWrite, double MaxInnerMs, int Queued);
 
-    private void ReportTiming(GroupTiming[] timing, IReadOnlyList<byte[]> expected, List<ReceivedByteChunk> actual)
+    private void ReportTiming(GroupTiming[] timing, IReadOnlyList<byte[]> expected, List<byte[]> actual,
+        List<(int Length, bool Idle, long Timestamp)> reads)
     {
         // Compare cumulative offsets so a single merge does not shift every
         // later match. Write returns after admission, not necessarily delivery.
         var boundaries = new Dictionary<int, long>();
+        var completions = new Dictionary<int, long>();
         var bytes = 0;
-        foreach (var chunk in actual)
-            boundaries[bytes += chunk.Bytes.Length] = chunk.ReceivedTimestamp;
+        foreach (var read in reads)
+            completions[bytes += read.Length] = read.Timestamp;
+        bytes = 0;
+        foreach (var group in actual)
+            boundaries[bytes += group.Length] = completions[bytes];
         bytes = 0;
         var shortest = double.MaxValue;
         for (int i = 0; i < timing.Length; i++)

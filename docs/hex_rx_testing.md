@@ -51,8 +51,8 @@ dotnet test SerialMonitor.WinUI.Tests\SerialMonitor.WinUI.Tests.csproj -c Releas
 `SerialMonitor.WinUI.Tests` verifies:
 
 - real `LogPipeline` grouping and output terminators;
-- multiple native read completions remain separate even when they accumulate
-  in the parser queue before the consumer runs;
+- native idle boundaries survive parser backlog. A full read and its short
+  tail can belong to the same logical group.
 - byte conservation through pipeline input, HEX acceptance, and HEX emission;
 - packets larger than the 64 KiB streaming segment remain one logical line;
 - interval reads use the requested inter-byte timeout when enabled;
@@ -82,8 +82,9 @@ after waiting for data so a live baud change takes effect on the next read.
 
 A full request does not establish an idle boundary. A short interval read
 without a line error can close a HEX group immediately. If the next read has
-already begun, the parser waits for it and compares the first observation
-against the previous completion instead of counting the driver's timeout twice.
+already begun inside the idle interval, the parser and grouped bridge writer
+compare that first observation with the previous completion. The bridge still
+limits each group to 100 ms or 1 MiB.
 This is host timing. Use a physical analyzer to measure gaps on the wire.
 
 The parser owns the pooled ReceivedByteChunk until Dispose. Read its Memory
@@ -130,7 +131,8 @@ recover every on-wire packet boundary. See `hex_timeout_usb_review.md` for the
 - `Frame` and `Parity` errors are recorded but never directly force a boundary.
 - The last driver signal records nearby RX byte/chunk counters so analyzer
   captures can be correlated without interpreting the payload.
-- An Overrun (CE_OVERRUN or CE_RXOVER) indicates loss. RXOver is a separate
+- An Overrun (CE_OVERRUN or CE_RXOVER) indicates loss. It ends parser and
+  rule continuity before the next chunk. RXOver is a separate
   pressure warning. The transport checks the available receive-queue size
   against its reported capacity or uses EV_RX80FULL when capacity is unknown.
   Warnings are limited to one per second per port. They do not invalidate

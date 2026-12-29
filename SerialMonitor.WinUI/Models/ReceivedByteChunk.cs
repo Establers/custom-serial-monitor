@@ -11,6 +11,12 @@ internal sealed class NativeReadProgress
     internal long Started => Volatile.Read(ref _started);
     internal void Begin(long timestamp) => Volatile.Write(ref _started, timestamp);
     internal void Abandon() => Volatile.Write(ref _started, 0);
+
+    internal bool ContinuesGroup(long lastCompletion, TimeSpan timeout)
+    {
+        var started = Started;
+        return started > lastCompletion && Stopwatch.GetElapsedTime(lastCompletion, started) < timeout;
+    }
 }
 
 public sealed class ReceivedByteChunk : IDisposable
@@ -47,11 +53,16 @@ public sealed class ReceivedByteChunk : IDisposable
     public byte[] Bytes => _owned ??= Memory.ToArray();
     internal NativeReadProgress? Progress { get; private init; }
     internal long FirstObserved { get; private init; }
+    // Only interval reads include the driver's idle wait. Keep immediate
+    // Terminal/HEX switching on the original completion clock.
+    internal long GroupTimestamp => Progress is not null && FirstObserved > 0 ? FirstObserved : ReceivedTimestamp;
+    internal bool FollowsOverrun { get; private init; }
     internal long TxStart { get; private init; }
     internal int Capacity => _rental?.Length ?? Length;
 
     internal static ReceivedByteChunk Rent(ReadOnlySpan<byte> source, long timestamp, bool idle, long offset,
-        ArrayPool<byte>? pool = null, NativeReadProgress? progress = null, long firstObserved = 0, long txStart = 0)
+        ArrayPool<byte>? pool = null, NativeReadProgress? progress = null, long firstObserved = 0, long txStart = 0,
+        bool followsOverrun = false)
     {
         pool ??= ArrayPool<byte>.Shared;
         var buffer = pool.Rent(source.Length);
@@ -63,13 +74,17 @@ public sealed class ReceivedByteChunk : IDisposable
             _pool = pool,
             Progress = progress,
             FirstObserved = firstObserved,
+            FollowsOverrun = followsOverrun,
             TxStart = txStart,
             Length = source.Length
         };
     }
 
     internal ReceivedByteChunk Snapshot() => _rental is null ? this :
-        new(Bytes, ReceivedTimestamp, EndsAtNativeIdleBoundary, receivedAt: ReceivedAt);
+        new(Bytes, ReceivedTimestamp, EndsAtNativeIdleBoundary, receivedAt: ReceivedAt)
+        {
+            FirstObserved = FirstObserved
+        };
 
     public void Dispose()
     {

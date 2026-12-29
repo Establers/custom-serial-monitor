@@ -1182,6 +1182,10 @@ public sealed partial class SerialService : ISerialService
             return;
         }
 
+        // The driver cannot say how many bytes were lost. Keep the real
+        // offsets and mark the next chunk in receive order for the parser.
+        if ((error & SerialLineError.Overrun) != 0)
+            Interlocked.Exchange(ref session.PendingOverrun, 1);
         _serialErrors.Record(
             error,
             DateTimeOffset.Now,
@@ -1232,7 +1236,8 @@ public sealed partial class SerialService : ISerialService
         token.ThrowIfCancellationRequested();
         if (!IsCurrentReceiveSession(session)) return;
         var chunk = ReceivedByteChunk.Rent(read.Bytes.Span, read.CompletedTimestamp,
-            read.EndsAtNativeIdleBoundary, session.PublishedBytes, session.Buffers, read.Progress, read.FirstObserved, read.TxStart);
+            read.EndsAtNativeIdleBoundary, session.PublishedBytes, session.Buffers, read.Progress, read.FirstObserved, read.TxStart,
+            followsOverrun: Interlocked.Exchange(ref session.PendingOverrun, 0) != 0);
         int length = chunk.Length;
         session.PublishedBytes += length;
         bool accepted = false;
@@ -1242,7 +1247,11 @@ public sealed partial class SerialService : ISerialService
             var bridge = IsRawBridgePriorityEnabled;
             if (bridge)
                 PublishRawBytesReceived(new BridgeRxChunk(chunk.Bytes, read.CompletedTimestamp,
-                    read.EndsAtNativeIdleBoundary, AppliedReceiveIdleTimeoutMs));
+                    read.EndsAtNativeIdleBoundary, AppliedReceiveIdleTimeoutMs)
+                {
+                    GroupTimestamp = chunk.GroupTimestamp,
+                    Progress = read.Progress
+                });
             accepted = session.Channel.Writer.TryWrite(chunk);
             if (!accepted && bridge)
             {
@@ -1544,6 +1553,7 @@ public sealed partial class SerialService : ISerialService
         // total retained). Disconnect releases the pool with the session.
         public System.Buffers.ArrayPool<byte>? Buffers { get; }
         public long PublishedBytes { get; set; }
+        public int PendingOverrun;
         public SerialRxTiming? Timing { get; }
         public TrafficNotifications Notifications { get; } = new();
         private readonly CancellationTokenSource _cancellation;

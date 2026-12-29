@@ -13,6 +13,40 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class SerialServiceVirtualDriverTests(ITestOutputHelper output)
 {
     [Com0comPair0Fact]
+    public async Task ValidReplyDuringCtsStallCannotVerifyTheSubsequentModbusReadback()
+    {
+        VerifyEmulatorEndpoint("CNCA0");
+        VerifyEmulatorEndpoint("CNCB0");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var token = deadline.Token;
+        await using var peer = new SerialService();
+        await using var master = new SerialService();
+        await peer.ConnectAsync(new() { PortName = "CNCB0", RtsEnable = true }, new(), token);
+        await master.ConnectAsync(new() { PortName = "CNCA0", Handshake = SerialHandshakeMode.Rts }, new(), token);
+        master.SetTransmitMode(SerialTransmitMode.DirectTest);
+        await using var monitor = new ModbusRtuMonitorService(master);
+        var write = monitor.WriteAsync(new() { Quantity = 1, TimeoutMs = 1500 }, 0, new ushort[] { 42 }, token);
+        var request = await ReadBytesAsync(peer, 8, token);
+        Assert.Equal("01060000002A0815", Convert.ToHexString(request));
+        await peer.SetControlLineAsync(SerialControlLine.Rts, false, peer.ReceiveSessionGeneration, token);
+        var port = GetOpenPort(master);
+        await WaitUntilAsync(() => !port.CreateControlLinePort().ReadInputs().Cts, token);
+        await peer.SendBytesAsync(request, "", token);
+        await WaitUntilAsync(() => master.ReceivedByteCount == 8 && port.PendingBytes > 0, token);
+
+        // Valid CRC and matching value, but FC03 has not reached the device yet.
+        await peer.SendBytesAsync(Convert.FromHexString("010302002A399B"), "", token);
+        await WaitUntilAsync(() => master.ReceivedByteCount == 15, token);
+        Assert.Equal(8, peer.ReceivedByteCount);
+        await peer.SetControlLineAsync(SerialControlLine.Rts, true, peer.ReceiveSessionGeneration, token);
+        Assert.Equal("010300000001840A", Convert.ToHexString(await ReadBytesAsync(peer, 8, token)));
+        await Assert.ThrowsAsync<ModbusExchangeException>(() => write.WaitAsync(token));
+        Assert.Equal(ModbusWriteState.NotVerified, monitor.GetSnapshot().WriteState);
+        Assert.False(monitor.GetSnapshot().ValuesCurrent);
+        Assert.False(master.IsConnected);
+    }
+
+    [Com0comPair0Fact]
     public async Task ContinuousIntervalReadsPreserveFullChunksAndShortIdleAfterBaudChange()
     {
         VerifyEmulatorEndpoint("CNCA0");
@@ -67,7 +101,9 @@ public sealed class SerialServiceVirtualDriverTests(ITestOutputHelper output)
         var waiting = Task.Run(() => reader.ReadNativeCompletion(token), token);
         await Task.Delay(50, token);
         await sender.SendBytesAsync([0x7F], "", token);
-        Assert.Equal(new byte[] { 0x7F }, (await waiting).Bytes.ToArray());
+        var read = await waiting;
+        Assert.Equal(new byte[] { 0x7F }, read.Bytes.ToArray());
+        Assert.InRange(read.FirstObserved, 1, read.CompletedTimestamp);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var idle = Task.Run(() => reader.ReadNativeCompletion(stop.Token), token);
         stop.CancelAfter(50);
@@ -706,7 +742,10 @@ public sealed class SerialServiceVirtualDriverTests(ITestOutputHelper output)
     {
         var bytes = new List<byte>();
         while (bytes.Count < length)
-            bytes.AddRange((await service.ReceivedBytes.ReadAsync(cancellationToken)).Bytes);
+        {
+            using var chunk = await service.ReceivedBytes.ReadAsync(cancellationToken);
+            bytes.AddRange(chunk.Memory.Span);
+        }
         Assert.Equal(length, bytes.Count);
         return bytes.ToArray();
     }

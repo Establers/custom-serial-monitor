@@ -21,6 +21,7 @@ internal interface ISerialTransport : ISerialPortIo
     event Action<ISerialTransport, SerialLineError>? LineError;
     int BaudRate { get; }
     int BytesToWrite { get; }
+    long LastWriteCompletedTimestamp { get; }
     NativeReadCompletion ReadNativeCompletion(CancellationToken cancellationToken);
     int ReadOpenPortBaudRate();
     void WriteOpenPortBaudRate(int baudRate);
@@ -50,10 +51,10 @@ internal readonly record struct NativeReadCompletion(
     long TxStart = 0)
 {
     internal static NativeReadCompletion FromRead(ReadOnlyMemory<byte> buffer, int count, long timestamp,
-        bool interval, bool lineError, NativeReadProgress? progress = null, long txStart = 0)
+        bool interval, bool lineError, NativeReadProgress? progress = null, long txStart = 0, long firstObserved = 0)
     {
         var shortRead = interval && count < buffer.Length;
         return new(buffer[..count], timestamp, shortRead && !lineError, shortRead && lineError,
-            progress, progress?.Started ?? 0, txStart);
+            progress, firstObserved > 0 ? firstObserved : progress?.Started ?? 0, txStart);
     }
 }

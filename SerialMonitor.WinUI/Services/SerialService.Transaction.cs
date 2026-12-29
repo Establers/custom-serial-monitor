@@ -40,7 +40,7 @@ public sealed partial class SerialService
             if (_tx.Held) throw new SerialTxBlockedException(_tx.Issue?.Message ?? "Incomplete TX.");
             if (_exclusiveSession is not null || _normalOperations != 0 || IsRawBridgePriorityEnabled)
                 throw new InvalidOperationException("Serial TX, a driver change, bridge or another exclusive session is active.");
-            return _exclusiveSession = new ExclusiveSession(this, owner, session.Generation);
+            return _exclusiveSession = new ExclusiveSession(this, owner, session.Generation, session.Port);
         }
     }
 
@@ -124,10 +124,12 @@ public sealed partial class SerialService
         public void Dispose() => Interlocked.Exchange(ref _owner, null)?.FinishSerialOperation(exclusive);
     }
 
-    private sealed class ExclusiveSession(SerialService service, string owner, long generation) : ISerialExclusiveSession
+    private sealed class ExclusiveSession(SerialService service, string owner, long generation, ISerialTransport? port)
+        : ISerialExclusiveSession
     {
         public string Owner { get; } = owner;
         public long Generation { get; } = generation;
+        public long? LastWriteCompletedTimestamp => port?.LastWriteCompletedTimestamp;
         public bool Closing { get; set; }
         public int ActiveOperations { get; set; }
         public TaskCompletionSource Closed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -9,6 +9,60 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class ModbusMonitorBoundaryTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnlyReadsObservedAfterDriverCompletionCanSatisfyTheRequest(bool polling)
+    {
+        var (serial, device) = Device();
+        device.Send = (request, _) =>
+        {
+            // RX can be queued both while waiting for CTS and while the
+            // successful WriteFile continuation is waiting for a worker.
+            long completed = System.Diagnostics.Stopwatch.GetTimestamp() + 100;
+            device.LastWriteCompletedTimestamp = completed;
+            device.EmitAt(ReadReply(request, [1, 2]), completed - 1, completed - 1);
+            device.EmitAt(ReadReply(request, [3, 4]), completed - 1, completed + 1);
+            device.EmitAt(ReadReply(request, [10, 20]), completed + 2, completed + 3);
+            return Task.CompletedTask;
+        };
+        await using var service = new ModbusRtuMonitorService(serial);
+        var run = service.RunAsync(Settings(interval: 60000), polling, TestContext.Current.CancellationToken);
+        if (polling)
+            await Until(() => service.GetSnapshot().SuccessCount + service.GetSnapshot().ErrorCount > 0);
+        else
+            await run;
+        var snapshot = service.GetSnapshot();
+        await service.StopAsync();
+        await run;
+        Assert.Equal(0, snapshot.ErrorCount);
+        Assert.True(snapshot.ValuesCurrent);
+        Assert.Equal(new ushort[] { 10, 20 }, snapshot.Values);
+    }
+
+    [Fact]
+    public async Task AReplyBeforeTheReadbackWriteCompletesCannotVerifyAChange()
+    {
+        var (serial, device) = Device();
+        device.Send = (request, _) =>
+        {
+            long completed = System.Diagnostics.Stopwatch.GetTimestamp() + 100;
+            device.LastWriteCompletedTimestamp = completed;
+            if (request[1] == 6)
+                device.EmitAt(request, completed + 1, completed + 2);
+            else
+                device.EmitAt(ReadReply(request, [42, 0]), completed - 1, completed - 1);
+            return Task.CompletedTask;
+        };
+        await using var service = new ModbusRtuMonitorService(serial);
+        await Assert.ThrowsAsync<ModbusExchangeException>(() =>
+            service.WriteAsync(Settings(timeout: 150), 10, new ushort[] { 42 }, TestContext.Current.CancellationToken));
+        Assert.Equal(new byte[] { 6, 3 }, device.Sent.Select(p => p[1]).ToArray());
+        Assert.Equal(ModbusWriteState.NotVerified, service.GetSnapshot().WriteState);
+        Assert.False(service.GetSnapshot().ValuesCurrent);
+        Assert.False(device.Connected);
+    }
+
     [Fact]
     public async Task AnOperationStartedOnThePreviousConnectionCannotSendOnAReplacementAcquiredLater()
     {
@@ -268,6 +322,13 @@ public sealed class ModbusMonitorBoundaryTests
         public int IdleTimeoutMs { get; set; } = 4;
         public SerialPortConfiguration Configuration { get; set; } = SerialPortConfiguration.FromSettings(new SerialSettings());
         public Func<byte[], CancellationToken, Task> Send { get; set; } = (_, _) => Task.CompletedTask;
+        public long? LastWriteCompletedTimestamp { get; set; }
+
+        public void EmitAt(byte[] bytes, long first, long last)
+        {
+            using var chunk = ReceivedByteChunk.Rent(bytes, last, false, 0, firstObserved: first);
+            _received?.Invoke(Generation, chunk.Snapshot());
+        }
 
         public void Emit(byte[] bytes, bool nativeBoundary = false) =>
             _received?.Invoke(Generation, ReceivedByteChunk.CaptureAt(bytes, System.Diagnostics.Stopwatch.GetTimestamp(), nativeBoundary));
@@ -310,6 +371,7 @@ public sealed class ModbusMonitorBoundaryTests
         private sealed class Lease(BoundarySerial serial, long generation) : ISerialExclusiveSession
         {
             public long Generation => generation;
+            public long? LastWriteCompletedTimestamp => serial.LastWriteCompletedTimestamp;
             public async Task SendAsync(byte[] payload, CancellationToken cancellationToken)
             {
                 cancellationToken.ThrowIfCancellationRequested();

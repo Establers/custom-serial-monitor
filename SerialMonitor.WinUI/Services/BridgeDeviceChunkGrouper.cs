@@ -27,6 +27,7 @@ internal sealed class BridgeDeviceChunkGrouper
     private long? _lastReceivedTimestamp;
     private int _groupTimeoutMs;
     private bool _endsAtNativeIdleBoundary;
+    private NativeReadProgress? _progress;
 
     public bool HasData => _byteCount > 0;
 
@@ -61,6 +62,7 @@ internal sealed class BridgeDeviceChunkGrouper
             ? Math.Max(_lastReceivedTimestamp.Value, chunk.ReceivedTimestamp)
             : chunk.ReceivedTimestamp;
         _endsAtNativeIdleBoundary = chunk.EndsAtNativeIdleBoundary;
+        _progress = chunk.Progress;
     }
 
     public BridgeGroupFlushReason? GetFlushReasonBeforeAppend(BridgeRxChunk chunk)
@@ -88,7 +90,7 @@ internal sealed class BridgeDeviceChunkGrouper
 
         var idleObservation = IdleGapBoundaryDetector.Observe(
             _lastReceivedTimestamp,
-            chunk.ReceivedTimestamp,
+            chunk.GroupTimestamp > 0 ? chunk.GroupTimestamp : chunk.ReceivedTimestamp,
             TimeSpan.FromMilliseconds(_groupTimeoutMs));
         if (idleObservation.StartsNewGroup)
         {
@@ -134,14 +136,16 @@ internal sealed class BridgeDeviceChunkGrouper
             throw new InvalidOperationException("Cannot wait for an empty bridge HEX group.");
         }
 
-        var idleDelay = IdleGapBoundaryDetector.GetRemainingDelay(
-            _lastReceivedTimestamp,
-            nowTimestamp,
-            TimeSpan.FromMilliseconds(_groupTimeoutMs));
         var latencyDelay = IdleGapBoundaryDetector.GetRemainingDelay(
             _firstReceivedTimestamp,
             nowTimestamp,
             MaxGroupLatency);
+        var timeout = TimeSpan.FromMilliseconds(_groupTimeoutMs);
+        // A full ReadFile can be followed by a short read which has already
+        // started but will complete only after the driver's idle wait.
+        if (_lastReceivedTimestamp is long last && _progress?.ContinuesGroup(last, timeout) == true)
+            return new BridgeGroupWait(latencyDelay, BridgeGroupFlushReason.MaximumLatency);
+        var idleDelay = IdleGapBoundaryDetector.GetRemainingDelay(_lastReceivedTimestamp, nowTimestamp, timeout);
 
         return idleDelay <= latencyDelay
             ? new BridgeGroupWait(idleDelay, BridgeGroupFlushReason.IdleTimeout)
@@ -183,6 +187,7 @@ internal sealed class BridgeDeviceChunkGrouper
         _lastReceivedTimestamp = null;
         _groupTimeoutMs = 0;
         _endsAtNativeIdleBoundary = false;
+        _progress = null;
         return grouped;
     }
 }
