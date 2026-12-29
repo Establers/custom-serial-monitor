@@ -87,15 +87,19 @@ const remoteEditor = (() => {
     }
   },true);
 
-  // Chromium's EditContext can split a single text insertion into individual
-  // keystrokes. Use the textarea path and keep a committed string atomic.
+  // Check even a single key before it can replace redo history. Leave normal
+  // typing to Monaco and keep multi-character commits atomic.
   document.addEventListener('beforeinput', event => {
     if (!active || active.composing || event.isComposing || !event.cancelable ||
-        event.inputType !== 'insertText' || !(event.data?.length > 1) ||
+        event.inputType !== 'insertText' || !event.data ||
         !editor.hasTextFocus()) return;
-    event.preventDefault();
     const selections = editor.getSelections();
-    if (!active.acceptsInsertion(event.data,selections)) return;
+    if (!active.acceptsInsertion(event.data,selections)) {
+      event.preventDefault();
+      return;
+    }
+    if (event.data.length === 1) return;
+    event.preventDefault();
     editor.pushUndoStop();
     editor.executeEdits('sftp',selections.map(range =>
       ({range,text:event.data,forceMoveMarkers:true})));
@@ -106,6 +110,11 @@ const remoteEditor = (() => {
   cursor.addEventListener('click',jump);
   document.addEventListener('keydown', event => {
     if (!active) return;
+    if (active.redoRejected && matches('DocumentRedo',event) && editor.hasTextFocus()) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const tab = ['NextTab','PreviousTab','NewSerialTab','ReopenSerialTab'].find(name => matches(name,event));
     const save = matches('SftpSave',event), go = matches('GoTo',event);
     const previous = matches('SearchPrevious',event), next = matches('SearchNext',event);

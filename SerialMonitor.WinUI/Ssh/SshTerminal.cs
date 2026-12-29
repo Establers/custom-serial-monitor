@@ -74,12 +74,15 @@ internal sealed class SshTerminal(SerialTabWindow host,
         else args.Handled = true;
     }
 
-    private void ProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args)
+    private void ProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args) =>
+        HandleProcessFailure(args.ProcessFailedKind);
+
+    private void HandleProcessFailure(CoreWebView2ProcessFailedKind kind)
     {
-        if (!CanReuse) return;
+        if (!CanReuse || !SshUi.LostWebViewDocument(kind)) return;
         _menu.Cancel();
         _startup.Retire();
-        fail(new IOException("WebView2: " + args.ProcessFailedKind));
+        fail(new IOException("WebView2: " + kind));
     }
 
     private void Message(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)

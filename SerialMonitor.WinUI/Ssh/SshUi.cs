@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.Web.WebView2.Core;
 using SerialMonitor.Ssh;
 using SerialMonitor.WinUI.Infrastructure;
 using Windows.Storage.Pickers;
@@ -9,6 +10,11 @@ namespace SerialMonitor.WinUI;
 
 internal static class SshUi
 {
+    // WebView2 can recover from GPU/utility exits and temporary hangs.
+    // Only loss of the browser or main renderer invalidates the document.
+    internal static bool LostWebViewDocument(CoreWebView2ProcessFailedKind kind) =>
+        kind is CoreWebView2ProcessFailedKind.BrowserProcessExited or CoreWebView2ProcessFailedKind.RenderProcessExited;
+
     internal static Style Style(string key) => (Style)Application.Current.Resources[key];
 
     internal static string AgentError(Exception error) => error switch

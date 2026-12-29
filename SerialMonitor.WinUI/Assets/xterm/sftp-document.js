@@ -42,6 +42,7 @@ class SftpDocument {
   }
 
   get blocked() { return this.readOnly || this.locked || !!this.moving; }
+  get redoRejected() { return this.rejectedRedoAt != null && this.rejectedRedoAt === this.acceptedVersion; }
 
   get contentBytes() {
     return SftpDocument.utf8.encode(this.model.getValue()).length +
@@ -54,6 +55,11 @@ class SftpDocument {
     if (this.blocked || this.reverting || this.composing) return false;
     const copies = selections.length;
     if (this.ceiling + text.length * 3 * copies <= this.budget) return true;
+    // Monaco may step over an auto-closed pair without inserting any bytes.
+    // Let it decide; checkSize still validates any real change.
+    if (!spread && text.length === 1 && ")]}'\"`".includes(text) &&
+        selections.every(s => s.isEmpty() && this.model.getLineContent(s.startLineNumber)[s.startColumn-1] === text))
+      return true;
 
     // Even CRLF normalization and distributing one line per cursor cannot
     // bring this much clipboard data under the file limit.
@@ -119,6 +125,10 @@ class SftpDocument {
       this.model.setValue(text.startsWith('\uFEFF') ? '\uFEFF' + text : text);
       if (state) view.restoreViewState(state);
       this.remember();
+    } else {
+      // Monaco cannot clear just one redo entry. Keep prior undo history and
+      // skip redo only at the version immediately before the rejected edit.
+      this.rejectedRedoAt = this.acceptedVersion;
     }
     this.reverting = false;
   }
@@ -138,6 +148,7 @@ class SftpDocument {
       return;
     }
     if (next >= this.budget - 64) this.model.pushStackElement();
+    if (!event?.isUndoing && !event?.isRedoing) this.rejectedRedoAt = null;
     this.ceiling = next;
     this.remember();
     if (this.limited) this.notify('limit', this.limited = false);

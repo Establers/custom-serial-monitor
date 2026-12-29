@@ -62,7 +62,13 @@ internal sealed class MonacoSurface : IDisposable
         if (!args.Cancel) _navigated = true;
     }
 
-    private void ProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args) => Fail();
+    private void ProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args) =>
+        HandleProcessFailure(args.ProcessFailedKind);
+
+    private void HandleProcessFailure(CoreWebView2ProcessFailedKind kind)
+    {
+        if (SshUi.LostWebViewDocument(kind)) Fail();
+    }
 
     private void Fail()
     {

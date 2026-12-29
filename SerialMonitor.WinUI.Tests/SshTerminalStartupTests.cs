@@ -1,8 +1,20 @@
+using Microsoft.Web.WebView2.Core;
+
 namespace SerialMonitor.WinUI.Tests;
 
 public sealed class SshTerminalStartupTests
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
+
+    [Theory]
+    [InlineData(CoreWebView2ProcessFailedKind.BrowserProcessExited, true)]
+    [InlineData(CoreWebView2ProcessFailedKind.RenderProcessExited, true)]
+    [InlineData(CoreWebView2ProcessFailedKind.RenderProcessUnresponsive, false)]
+    [InlineData(CoreWebView2ProcessFailedKind.GpuProcessExited, false)]
+    [InlineData(CoreWebView2ProcessFailedKind.UtilityProcessExited, false)]
+    [InlineData(CoreWebView2ProcessFailedKind.FrameRenderProcessExited, false)]
+    public void OnlyBrowserAndMainRendererExitLoseTheDocument(CoreWebView2ProcessFailedKind kind, bool lost) =>
+        Assert.Equal(lost, SshUi.LostWebViewDocument(kind));
 
     [Fact]
     public async Task FailedInitializationAndMissingReadyRequireANewRenderer()

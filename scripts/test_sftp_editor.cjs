@@ -156,6 +156,67 @@ const { chromium } = require('playwright');
       await ime.send('Input.insertText',{text:'글'});
       assert.equal(await text(),limit===6?'한글':'한');
     }
+    // Reject even a single keystroke before it can replace an existing redo
+    // entry. Check the version because undoing a rejected edit looks identical.
+    const version = () => page.evaluate(()=>Monaco.editor.getEditors()[0].getModel().getVersionId());
+    const full = 'a'.repeat(1048574);
+    await load('txt',full);
+    await press('Control+End');
+    await page.keyboard.type('b');
+    const atLimit = await version();
+    await page.keyboard.type('c');
+    assert.equal(await version(),atLimit,'A rejected key must not mutate the model');
+    assert.deepEqual(await page.evaluate(()=>sent.at(-1)),{type:'limit',id,value:true});
+    await press('Control+y');
+    assert.equal(await version(),atLimit,'Redo cannot replay rejected input');
+    await press('Control+z');
+    assert.equal(await text(),full);
+    await press('Control+y');
+    assert.equal(await text(),full+'b');
+    await press('Backspace');
+    await press('Control+z');
+    const beforeRejectedKey = await version();
+    await page.keyboard.type('d');
+    assert.equal(await version(),beforeRejectedKey);
+    await press('Control+y');
+    assert.equal(await text(),full,'Redo still deletes the last character');
+    await load('txt','한\nx',{limit:9,bom:true,crlf:true});
+    await press('Control+End');
+    await press('Shift+ArrowLeft');
+    await page.keyboard.type('z');
+    assert.equal(await text(),'한\nz','Replacing a selection still fits at the byte limit');
+    await load('c','1234',{limit:6});
+    await press('Control+End');
+    await page.keyboard.type('()');
+    assert.equal(await text(),'1234()');
+    assert.equal(await page.evaluate(()=>Monaco.editor.getEditors()[0].getPosition().column),7,
+      'At the limit, typing an auto-inserted closing bracket still moves past it');
+    // IME and Enter can bypass insertText. A rejected action must not trap
+    // redo, including after undoing and redoing an earlier valid change.
+    for (const input of ['ime','enter']) {
+      await load('txt','abc',{limit:4});
+      await press('Control+End');
+      await page.keyboard.type('d');
+      if (input === 'ime') {
+        await ime.send('Input.imeSetComposition',{text:'ㅎ',selectionStart:1,selectionEnd:1});
+        await ime.send('Input.insertText',{text:'한'});
+      } else await press('Enter');
+      assert.equal(await text(),'abcd');
+      const rejected = await version();
+      await press('Control+y');
+      assert.equal(await version(),rejected,input);
+      await press('Control+z');
+      assert.equal(await text(),'abc');
+      await press('Control+y');
+      assert.equal(await text(),'abcd');
+      const restored = await version();
+      await press('Control+Shift+z');
+      assert.equal(await version(),restored,input);
+      await press('Backspace');
+      await press('Control+z');
+      await press('Control+y');
+      assert.equal(await text(),'abc','A new valid change replaces the rejected redo');
+    }
     await ime.detach();
     // A rejected paste must never enter the model, not even briefly. In
     // particular, Monaco must still be able to redo the previous valid edit.
@@ -169,7 +230,6 @@ const { chromium } = require('playwright');
     await press('Control+End');
     await page.keyboard.type('ok');
     await press('Control+z');
-    const version = () => page.evaluate(()=>Monaco.editor.getEditors()[0].getModel().getVersionId());
     const before = await version();
     await paste('한'.repeat(350000));
     assert.equal(await version(),before,'Oversized paste never reaches the undo stack');

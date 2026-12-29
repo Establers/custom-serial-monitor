@@ -48,6 +48,20 @@ public static partial class StartupHook
                 view + ".trigger('keyboard','type',{text:'X'})");
             await Until(() => (bool)Get(tab, "Dirty"), "Draft ready");
         }
+        // Inject the same notification into the terminal and the shared
+        // editor without crashing an actual WebView2 process.
+        var surface = Get(anchor, "Surface");
+        var terminal = Field(Get(Get(anchor, "Owner"), "SourceTab"), "_terminal");
+        var kind = surface.GetType().GetMethod("HandleProcessFailure", Members)!.GetParameters()[0].ParameterType;
+        foreach (var name in new[] { "GpuProcessExited", "UtilityProcessExited", "FrameRenderProcessExited", "RenderProcessUnresponsive" })
+        {
+            var failure = Enum.Parse(kind, name);
+            Call(surface, "HandleProcessFailure", failure);
+            Call(terminal, "HandleProcessFailure", failure);
+            Check((bool)Get(terminal, "CanReuse") && (bool)Get(surface, "Usable") &&
+                new[] { other, anchor }.All(tab => (bool)Get(tab, "Dirty") && (bool)Get(Named(tab, "SaveButton"), "IsEnabled")),
+                name + " preserves the connection and both editable drafts");
+        }
         await Eval(anchor, """
             (() => {
               const transfer = remoteEditor.transfer;
