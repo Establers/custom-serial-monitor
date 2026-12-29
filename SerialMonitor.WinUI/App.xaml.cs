@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using SerialMonitor.Core.Automation;
 using SerialMonitor.WinUI.Infrastructure;
 
 namespace SerialMonitor.WinUI;
@@ -31,6 +32,15 @@ public partial class App : Application
             RuntimeDiagnostics.FlushBeforeFatalExit();
             throw;
         }
+
+        // A forced exit cannot withdraw the previous tabs. Sweep once per
+        // launch, off the UI thread and after the window is available.
+        try
+        {
+            await Task.Run(() => AutomationDiscovery.CleanupStale(
+                RuntimeInstanceStorage.Current.AutomationInstancesDirectory, CancellationToken.None));
+        }
+        catch (Exception ex) { RuntimeDiagnostics.RecordError("Automation.DiscoveryCleanup", ex); }
     }
 
     private static void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs args)

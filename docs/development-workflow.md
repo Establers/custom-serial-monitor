@@ -77,8 +77,9 @@ dotnet test SerialMonitor.WinUI\SerialMonitor.WinUI.sln -c Release --no-build -m
 `--no-build`는 같은 소스와 설정으로 빌드에 성공한 뒤에만 사용한다. 변경 범위에 맞는 검증이
 통과하면 불필요한 반복 실행 없이 변경 검토로 넘어간다. 문서만 바꾼 작업에 앱 전체 빌드를 요구하지 않는다.
 
-`SerialMonitor.WinUI.Tests`는 이벤트 캐시와 진단 파일을 `%TEMP%\SerialMonitor.WinUI.Tests`에 둔다.
-종료된 세션의 이벤트 캐시를 정리할 때 사용자 폴더에 접근하지 않도록 테스트 모듈에서 설정한다.
+`SerialMonitor.WinUI.Tests`와 임시 저장소를 사용하는 GUI 검사는 이벤트 캐시, 진단 파일, 탭 자동화 등록 및 캡처를
+`%TEMP%\SerialMonitor.WinUI.Tests`에 둔다. GUI 검사는 앱 초기화 전에 `SerialMonitor.UseTemporaryRuntimeStorage`를 켠다.
+탭을 닫으면 등록 파일이 삭제된다. 강제 종료로 남은 등록 파일은 다음 실행 시 해당 저장소에서만 정리한다.
 별도 프로세스로 실행하는 GUI의 프로필과 로그 경로는 각 검사 도구에서 분리한다.
 
 이번 변경 때문에 생긴 실패는 수정한 뒤 다시 확인한다. 기존 실패와 환경 제약은 근거와 영향을

@@ -45,8 +45,8 @@ public sealed partial class MainViewModel
         try
         {
             var instanceId = PluginControl.InstanceId;
-            _captures = new RxCaptureService(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "SerialMonitor", "automation", "captures", instanceId));
+            var storage = RuntimeInstanceStorage.Current;
+            _captures = new RxCaptureService(Path.Combine(storage.AutomationRoot, "captures", instanceId));
             _serialService.CaptureBytesReceived += OnCaptureBytes;
             _serialService.StatusChanged += OnCaptureConnectionChanged;
             var controller = _automationController = new AutomationController(new AutomationDeviceAdapter(this), _captures, PluginControl.Access);
@@ -58,7 +58,7 @@ public sealed partial class MainViewModel
             {
                 RuntimeDiagnostics.RecordError("AutomationPipeHost", ex);
                 RunOnUiThread(() => SetAutomationStatus("AI/CLI error: " + ex.Message));
-            }, supportsTabStatus: true);
+            }, storage.AutomationInstancesDirectory, supportsTabStatus: true);
             _automationHost.Start();
         }
         catch (Exception ex)

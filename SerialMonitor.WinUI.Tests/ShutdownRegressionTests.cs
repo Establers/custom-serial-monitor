@@ -124,6 +124,30 @@ public sealed class ShutdownRegressionTests
     }
 
     [Fact]
+    public async Task TemporaryTabPublishesOnlyInTestStorageAndWithdrawsOnClose()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests", "automation");
+        await using var serial = new SerialService();
+        var model = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
+        Set(model, "_serialService", serial);
+        model.StartAutomation(new WindowAutomationPolicy(new AutomationScopeStore(Path.Combine(root, "access.txt"))));
+        var id = model.PluginControl.InstanceId;
+        var path = Path.Combine(root, "instances", id + ".json");
+        try
+        {
+            var host = Assert.IsType<AutomationPipeHost>(Get(model, "_automationHost"));
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            while (!host.IsListening) await Task.Delay(10, timeout.Token);
+            Assert.True(File.Exists(path));
+            Assert.False(File.Exists(Path.Combine(AutomationDiscovery.DirectoryPath, id + ".json")));
+            Assert.Equal(Path.Combine(root, "captures", id), Assert.IsType<RxCaptureService>(Get(model, "_captures")).DirectoryPath);
+        }
+        finally { await (Task)Invoke(model, "StopAutomationAsync", CancellationToken.None)!; }
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
     public async Task AutomationHostStopFailureStillDisposesCaptureAndRemovesRxSubscriptions()
     {
         var root = Path.Combine(Path.GetTempPath(), nameof(ShutdownRegressionTests), Guid.NewGuid().ToString("N"));

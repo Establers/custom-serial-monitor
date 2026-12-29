@@ -20,12 +20,15 @@ internal sealed class RuntimeInstanceStorage
         WebViewUserDataFolder = Path.Combine(_webViewRoot, InstanceId);
         DiagnosticsDirectory = Path.Combine(root, "diagnostics", InstanceId);
         EventContextRoot = Path.Combine(root, "event-context");
+        AutomationRoot = Path.Combine(root, "automation");
     }
 
     public string InstanceId { get; }
     public string WebViewUserDataFolder { get; }
     public string DiagnosticsDirectory { get; }
     public string EventContextRoot { get; }
+    public string AutomationRoot { get; }
+    public string AutomationInstancesDirectory => Path.Combine(AutomationRoot, "instances");
 
     public Task PrepareWebViewDirectoryAsync(CancellationToken cancellationToken) => Task.Run(() =>
     {

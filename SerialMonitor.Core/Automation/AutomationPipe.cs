@@ -24,28 +24,56 @@ public static class AutomationDiscovery
     private static bool ValidId(string? id) => id is not null && id.StartsWith("instance-", StringComparison.Ordinal) &&
         id.Length <= 180 - "serialmonitor-".Length && id.All(c => char.IsLetterOrDigit(c) || c == '-');
 
-    public static IReadOnlyList<AutomationInstance> List(string? directory = null, string? instanceId = null)
+    public static IReadOnlyList<AutomationInstance> List(string? directory = null, string? instanceId = null) =>
+        Scan(directory ?? DirectoryPath, instanceId, cleanup: false, CancellationToken.None);
+
+    public static void CleanupStale(string directory, CancellationToken token) =>
+        Scan(directory, null, cleanup: true, token);
+
+    private static bool IsLive(AutomationInstance instance)
+    {
+        Process process;
+        try { process = Process.GetProcessById(instance.ProcessId); }
+        catch (ArgumentException) { return false; } // No process with this PID.
+        // Access failures propagate to the per-file catch. They never prove exit.
+        using (process)
+            return !process.HasExited &&
+                Math.Abs((new DateTimeOffset(process.StartTime.ToUniversalTime()) - instance.StartedAt).TotalSeconds) < 1;
+    }
+
+    private static bool IsTabRegistration(FileInfo file, AutomationInstance instance)
+    {
+        if (instance.ProcessId <= 0 || instance.StartedAt == default || file.Name != instance.InstanceId + ".json")
+            return false;
+        // Older versions included the PID before the unique tab ID.
+        var id = instance.InstanceId;
+        var prefix = id.Length == "instance-".Length + 32 ? "instance-" : $"instance-{instance.ProcessId}-";
+        return id.StartsWith(prefix, StringComparison.Ordinal) && Guid.TryParseExact(id.AsSpan(prefix.Length), "N", out _);
+    }
+
+    private static IReadOnlyList<AutomationInstance> Scan(string root, string? instanceId, bool cleanup, CancellationToken token)
     {
         var result = new List<AutomationInstance>();
-        var root = directory ?? DirectoryPath;
         if (!Directory.Exists(root) || (instanceId is not null && !ValidId(instanceId))) return result;
+        if (cleanup && File.GetAttributes(root).HasFlag(FileAttributes.ReparsePoint)) return result;
         // A pinned call only needs the file published by that tab. Still check
         // its contents and process lifetime on every call, including after a restart.
         IEnumerable<string> paths = instanceId is null
             ? Directory.EnumerateFiles(root, "*.json") : [Path.Combine(root, instanceId + ".json")];
         foreach (var path in paths)
         {
+            token.ThrowIfCancellationRequested();
             try
             {
-                if (new FileInfo(path).Length > 4096) continue;
+                var file = new FileInfo(path);
+                if (file.Length > 4096 || (cleanup && file.Attributes.HasFlag(FileAttributes.ReparsePoint))) continue;
                 var instance = JsonSerializer.Deserialize<AutomationInstance>(File.ReadAllText(path), AutomationJson.Options);
                 if (instance is null || !ValidId(instance.InstanceId) ||
                     (instanceId is not null && instance.InstanceId != instanceId) ||
                     instance.PipeName != "serialmonitor-" + instance.InstanceId ||
                     (instance.ControlPipeName is not null && !instance.HasControlPipe)) continue;
-                using var process = Process.GetProcessById(instance.ProcessId);
-                if (!process.HasExited && Math.Abs((new DateTimeOffset(process.StartTime.ToUniversalTime()) - instance.StartedAt).TotalSeconds) < 1)
-                    result.Add(instance);
+                if (IsLive(instance)) result.Add(instance);
+                else if (cleanup && IsTabRegistration(file, instance)) File.Delete(path);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
         }

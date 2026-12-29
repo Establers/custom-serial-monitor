@@ -1,10 +1,54 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using SerialMonitor.Core.Automation;
 
 namespace SerialMonitor.Core.Tests;
 
 public sealed class AutomationShutdownTests
 {
+    [Fact]
+    public async Task StartupRemovesOnlyAbandonedTabRegistrations()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var token = TestContext.Current.CancellationToken;
+            var id = "instance-" + Guid.NewGuid().ToString("N");
+            await using var host = new AutomationPipeHost(id, (_, _) => throw new InvalidOperationException(), _ => { }, root.FullName);
+            host.Start();
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(5));
+            while (!host.IsListening) await Task.Delay(10, deadline.Token);
+
+            string Write(string name, int pid, DateTimeOffset started, string? filename = null)
+            {
+                var path = Path.Combine(root.FullName, (filename ?? name) + ".json");
+                var instance = new AutomationInstance(name, "serialmonitor-" + name, pid, started);
+                File.WriteAllText(path, JsonSerializer.Serialize(instance, AutomationJson.Options));
+                return path;
+            }
+
+            var previous = host.Instance.StartedAt.AddHours(-1);
+            var gone = Write($"instance-{int.MaxValue}-{Guid.NewGuid():N}", int.MaxValue, previous);
+            var reused = Write($"instance-{Guid.NewGuid():N}", Environment.ProcessId, previous);
+            var other = Write($"instance-{Guid.NewGuid():N}", int.MaxValue, previous, $"instance-{Guid.NewGuid():N}");
+            var custom = Write("instance-custom", int.MaxValue, previous);
+            var invalid = Path.Combine(root.FullName, $"instance-{Guid.NewGuid():N}.json");
+            await File.WriteAllTextAsync(invalid, "{}", token);
+
+            Assert.Equal(host.Instance, Assert.Single(AutomationDiscovery.List(root.FullName)));
+            Assert.True(File.Exists(gone));
+            AutomationDiscovery.CleanupStale(root.FullName, token);
+            Assert.False(File.Exists(gone));
+            Assert.False(File.Exists(reused));
+            Assert.True(File.Exists(other));
+            Assert.True(File.Exists(custom));
+            Assert.True(File.Exists(invalid));
+            Assert.Equal(host.Instance, Assert.Single(AutomationDiscovery.List(root.FullName)));
+        }
+        finally { root.Delete(true); }
+    }
+
     [Fact]
     public async Task DiscoveryWithdrawalFailureCanReportAndReenterStopWithoutStartingCleanupTwice()
     {
