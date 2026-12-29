@@ -1,5 +1,106 @@
 'use strict';
 
+// A single overlay in Monaco's glyph margin also covers deleted lines, which
+// occupy view zones and have no line number in the modified model.
+class SftpRevertGutter {
+  constructor(editor, labels, revert) {
+    this.editor = editor;
+    this.labels = labels;
+    this.revert = revert;
+    this.node = document.createElement('div');
+    this.node.className = 'sftp-gutter';
+    this.buttons = new Map();
+    editor.addOverlayWidget(this);
+    const schedule = () => {
+      if (!this.frame && this.changes) this.frame = requestAnimationFrame(() => {
+        this.frame = 0;
+        this.render();
+      });
+    };
+    this.listeners = [editor.onDidScrollChange(schedule), editor.onDidLayoutChange(schedule),
+      editor.onDidChangeViewZones(schedule)];
+  }
+
+  getId() { return 'sftp.revertGutter'; }
+  getDomNode() { return this.node; }
+  getPosition() { return null; }
+
+  set(changes, side, active) {
+    if (this.changes !== changes) {
+      this.node.replaceChildren();
+      this.buttons.clear();
+      this.changes = changes;
+    }
+    this.side = side;
+    this.active = active;
+    this.render();
+  }
+
+  create(index) {
+    const change = this.changes[index], labels = this.labels;
+    const deleted = !change.modifiedEndLineNumber;
+    const start = deleted ? change.originalStartLineNumber : change.modifiedStartLineNumber;
+    const end = deleted ? change.originalEndLineNumber : change.modifiedEndLineNumber;
+    const button = document.querySelector('#revert-button').content.firstElementChild.cloneNode(true);
+    button.title = deleted ? labels.restoreDeletion : !change.originalEndLineNumber ? labels.removeAddition : labels.restore;
+    button.setAttribute('aria-label',labels.revertLabel(button.title,start === end ? start : start + '–' + end));
+    button.onmousedown = event => { event.preventDefault(); event.stopPropagation(); };
+    button.onmouseup = event => event.stopPropagation();
+    button.onclick = event => {
+      event.stopPropagation();
+      if (event.detail > 1 || this.buttons.get(index) !== button) return;
+      this.editor.focus();
+      this.revert(index,change);
+    };
+    this.buttons.set(index,button);
+    this.node.appendChild(button);
+    return button;
+  }
+
+  render() {
+    if (!this.changes?.length || !this.editor.getModel()) return;
+    const {height,glyphMarginLeft,glyphMarginWidth,contentWidth,horizontalScrollbarHeight} = this.editor.getLayoutInfo();
+    const bottom = height - (this.editor.getScrollWidth() > contentWidth ? horizontalScrollbarHeight : 0);
+    const row = this.editor.getOption(Monaco.editor.EditorOption.lineHeight);
+    const scroll = this.editor.getScrollTop();
+    Object.assign(this.node.style,{left:glyphMarginLeft+'px',width:glyphMarginWidth+'px',height:Math.max(0,bottom)+'px'});
+    const top = i => {
+      const c = this.changes[i], line = c.modifiedStartLineNumber;
+      if (!line) return -scroll;
+      return (c.modifiedEndLineNumber ? this.editor.getTopForLineNumber(line)
+        : this.editor.getBottomForLineNumber(line)) - scroll;
+    };
+    // Search the ordered hunks and keep only the visible buttons in the DOM.
+    let first = 0, end = this.changes.length;
+    while (first < end) {
+      const mid = (first + end) >>> 1;
+      if (top(mid) + row <= 0) first = mid + 1;
+      else end = mid;
+    }
+    for (; end < this.changes.length; end++) {
+      const y = top(end);
+      if (y >= bottom) break;
+      const button = this.buttons.get(end) || this.create(end);
+      button.style.top = y + 'px';
+      button.style.height = row + 'px';
+      button.setAttribute('aria-current',String(end === this.active));
+      button.classList.toggle('is-undo', !this.side || !this.changes[end].originalEndLineNumber);
+    }
+    for (const [index,button] of this.buttons) {
+      if (index >= first && index < end) continue;
+      button.remove();
+      this.buttons.delete(index);
+    }
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.frame);
+    for (const listener of this.listeners) listener.dispose();
+    this.set(null,false);
+    this.editor.removeOverlayWidget(this);
+  }
+}
+
 // The right pane shares the live model but is read-only. Only an explicit
 // restore against the saved baseline edits it, through the normal undo stack.
 class SftpComparison {
@@ -16,18 +117,14 @@ class SftpComparison {
     this.status = document.querySelector('#diff-count');
     this.previous = document.querySelector('#prev-change');
     this.next = document.querySelector('#next-change');
-    this.restore = document.querySelector('#restore-change');
     this.layout = document.querySelector('#diff-layout');
     const close = document.querySelector('#close-diff');
     this.previous.title = labels.previous;
     this.next.title = labels.next;
-    this.restore.textContent = labels.restore;
-    this.restore.title = labels.restoreHint;
     close.title = labels.close + ' (Esc)';
     for (const button of [close,this.previous,this.next]) button.setAttribute('aria-label',button.title);
     this.previous.onclick = () => this.move(-1);
     this.next.onclick = () => this.move(1);
-    this.restore.onclick = () => this.revert();
     close.onclick = () => this.close(true);
     this.layout.onclick = () => {
       this.preferSide = !this.preferSide;
@@ -42,6 +139,7 @@ class SftpComparison {
     if (this.side === side) return;
     this.side = side;
     this.diff?.updateOptions({renderSideBySide:side});
+    this.gutter?.set(this.changes,side,this.index);
     this.layout.textContent = side ? this.labels.inline : this.labels.side;
   }
 
@@ -57,7 +155,6 @@ class SftpComparison {
     title.textContent = (other?.label || this.labels.saved) + (a === b ? '' : ' (' + a + ')') +
       '  ↔  ' + this.labels.current + (a === b ? '' : ' (' + b + ')');
     title.title = title.textContent;
-    this.restore.hidden = !!other;
     this.editor.trigger('sftp','closeFindWidget');
     document.querySelector('main').inert = document.querySelector('footer').inert = true;
     this.panel.hidden = false;
@@ -78,9 +175,9 @@ class SftpComparison {
       const options = {
         automaticLayout:false, readOnly:true, originalEditable:false, renderSideBySide:this.side,
         useInlineViewWhenSpaceIsLimited:false, ignoreTrimWhitespace:false, maxComputationTime:3000,
-        maxFileSize:16, renderMarginRevertIcon:false, renderGutterMenu:false, contextmenu:false,
+        maxFileSize:16, glyphMargin:!other, renderMarginRevertIcon:false, renderGutterMenu:false, contextmenu:false,
         minimap:{enabled:false}, stickyScroll:{enabled:false}, links:false, dragAndDrop:false,
-        fontFamily,fontSize,lineHeight,fontLigatures:false,scrollBeyondLastLine:false,
+        fontFamily,fontSize,lineHeight,fontLigatures:false,lineNumbersMinChars:3,scrollBeyondLastLine:false,
         wordWrap:doc.displayOptions.wordWrap, maxTokenizationLineLength:2000, unusualLineTerminators:'off'
       };
       if (!this.widget) this.widget = Monaco.editor.createDiffEditor(this.host,options);
@@ -103,6 +200,11 @@ class SftpComparison {
       this.begin();
       this.viewModel = this.diff.createViewModel({original,modified:doc.model});
       this.diff.setModel(this.viewModel);
+      if (!other) {
+        this.gutter = new SftpRevertGutter(this.diff.getModifiedEditor(),this.labels,
+          (index,change) => this.revert(index,change));
+        this.gutter.set(this.changes,this.side,this.index);
+      }
       this.diff.getModifiedEditor().focus();
     } catch {
       this.failed(this.labels.failed);
@@ -131,26 +233,23 @@ class SftpComparison {
       const change = this.changes[this.index];
       const right = this.diff.getModifiedEditor();
       const line = Math.max(1,change.modifiedStartLineNumber);
-      right.revealLineInCenter(line);
-      const end = change.modifiedEndLineNumber || line;
+      if (!change.modifiedStartLineNumber) right.setScrollTop(0);
+      else right.revealLineInCenter(line);
+      const end = change.modifiedEndLineNumber;
       this.highlight ??= right.createDecorationsCollection();
-      this.highlight.set([{range:new Monaco.Range(line,1,end,1),
-        options:{isWholeLine:true,className:'sftp-selected-change'}}]);
-      this.restore.textContent = change.modifiedEndLineNumber ?
-        this.labels.restoreLines(line === end ? line : line + '–' + end) : this.labels.restoreDeletion;
+      // A deletion has no modified line. Never mark the preceding unchanged line.
+      this.highlight.set(end ? [{range:new Monaco.Range(line,1,end,1),
+        options:{isWholeLine:true,className:'sftp-selected-change'}}] : []);
     }
     this.update();
   }
 
   update() {
     const n = this.changes?.length;
-    if (!n) {
-      this.highlight?.clear();
-      this.restore.textContent = this.labels.restore;
-    }
+    if (!n) this.highlight?.clear();
+    this.gutter?.set(this.changes,this.side,this.index);
     this.status.textContent = !this.changes ? '…' : n ? this.labels.change + ' ' + (this.index + 1) + ' / ' + n : this.labels.same;
     this.previous.disabled = this.next.disabled = !n || n < 2;
-    this.restore.disabled = !n;
     this.layout.textContent = this.side ? this.labels.inline : this.labels.side;
   }
 
@@ -165,10 +264,11 @@ class SftpComparison {
     return end < model.getLineCount() ? new Monaco.Range(1,1,end+1,1) : new Monaco.Range(1,1,end,col(end));
   }
 
-  revert() {
-    const doc = this.doc, c = this.changes?.[this.index];
-    if (!c || this.restore.hidden || doc.blocked || this.editor.getModel() !== doc.model ||
+  revert(index,c) {
+    const doc = this.doc;
+    if (!this.gutter || this.changes?.[index] !== c || doc.blocked || this.editor.getModel() !== doc.model ||
         doc.model.getVersionId() !== this.version) return;
+    this.index = index;
     const first = c.modifiedEndLineNumber ? c.modifiedStartLineNumber : c.modifiedStartLineNumber+1;
     const preceding = first > 1;
     const source = SftpComparison.range(this.original,c.originalStartLineNumber,c.originalEndLineNumber,preceding);
@@ -188,6 +288,8 @@ class SftpComparison {
     this.observer.disconnect();
     this.subscription?.dispose();
     this.subscription = null;
+    this.gutter?.dispose();
+    this.gutter = null;
     this.highlight?.clear();
     this.highlight = null;
     this.diff?.setModel(null);

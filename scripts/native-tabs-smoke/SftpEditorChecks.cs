@@ -346,7 +346,7 @@ public static partial class StartupHook
         Press(Control("CompareDevice"));
         await Until(() => !Busy(), "Read device version");
         await Task.Delay(300);
-        Check(await Script("!document.querySelector('#comparison').hidden && document.querySelector('#restore-change').hidden") == "true" &&
+        Check(await Script("!document.querySelector('#comparison').hidden && !document.querySelector('#diff .sftp-revert')") == "true" &&
             await Script("Monaco.editor.getModels().some(m => m.getValue() === 'other writer')") == "true",
             "Device comparison is read-only and uses the new bytes");
         await CaptureEditor("sftp-compare-device");

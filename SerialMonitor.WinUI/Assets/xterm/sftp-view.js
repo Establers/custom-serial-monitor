@@ -7,16 +7,16 @@ const sftpUi = location.search === '?ko' ? {
   saved:'마지막 저장본', current:'편집본', compare:'마지막 저장본과 비교', remote:'장비 파일과 비교',
   previous:'이전 변경', next:'다음 변경', restore:'이 변경 되돌리기', inline:'한 화면', side:'나란히',
   close:'비교 닫기', same:'텍스트 동일', incomplete:'비교 미완료', failed:'비교 실패',
-  compareButton:'변경 비교', restoreHint:'편집본의 표시된 변경만 되돌립니다. 장비에는 저장하지 않습니다.',
-  restoreLines:lines => lines + '행 되돌리기', restoreDeletion:'삭제한 줄 복원', change:'변경', retry:'비교를 닫고 다시 시도하세요.'
+  compareButton:'변경 비교', removeAddition:'추가한 줄 제거', restoreDeletion:'삭제한 줄 복원',
+  revertLabel:(action,lines) => action + ' (' + lines + '행)', change:'변경', retry:'비교를 닫고 다시 시도하세요.'
 } : {
   language:'Change Language Mode', indent:'Change Indentation', spaces:'Spaces', tabs:'Tabs', selected:' selected',
   sticky:'Toggle Sticky Scroll', brackets:'Toggle Bracket Pair Guides', defaultMode:'As opened',
   saved:'Last saved', current:'Editor', compare:'Compare with Saved', remote:'Compare with Device File',
   previous:'Previous change', next:'Next change', restore:'Revert this change', inline:'Inline', side:'Side by side',
   close:'Close comparison', same:'Identical text', incomplete:'Comparison incomplete', failed:'Comparison failed',
-  compareButton:'Compare changes', restoreHint:'Revert the highlighted change in the editor. The device file stays unchanged.',
-  restoreLines:lines => 'Revert line ' + lines, restoreDeletion:'Restore deleted lines', change:'Change', retry:'Close the comparison and try again.'
+  compareButton:'Compare changes', removeAddition:'Remove added lines', restoreDeletion:'Restore deleted lines',
+  revertLabel:(action,lines) => action + ' (' + lines + ')', change:'Change', retry:'Close the comparison and try again.'
 };
 
 class SftpView {

@@ -15,10 +15,9 @@ module.exports = async function checkEditorTools({page,load,press,text,dirty,sen
     await box.locator('.monaco-list-row.focused').first().waitFor();
     await press('Enter');
   };
-  const restore = page.locator('#restore-change');
+  const restore = page.locator('#diff .sftp-revert');
   const close = page.locator('#close-diff');
-  const showChanges = () => page.waitForFunction(()=>!document.querySelector('#comparison').hidden &&
-    !document.querySelector('#restore-change').disabled);
+  const showChanges = () => restore.first().waitFor();
 
   await load('txt','alpha\nbeta',{crlf:true});
   await press('Control+Home');
@@ -83,6 +82,8 @@ module.exports = async function checkEditorTools({page,load,press,text,dirty,sen
     await chord('d');
     await showChanges();
     assert.equal(await modelCount(),2);
+    assert.equal(await restore.count(),1);
+    assert.ok(await restore.getAttribute('aria-label'));
     await restore.click();
     await page.waitForFunction(()=>!remoteEditor.dirty());
     await close.click();
@@ -96,17 +97,27 @@ module.exports = async function checkEditorTools({page,load,press,text,dirty,sen
   await replace('X\nb\nc\nd\ne\nf\nY');
   await page.locator('#compare').click();
   await showChanges();
-  assert.match(await restore.innerText(),/1행/);
+  assert.equal(await restore.count(),2);
+  assert.equal(await page.locator('#diff-bar #restore-change').count(),0);
+  assert.match(await restore.first().getAttribute('aria-label'),/1행/);
   await page.setViewportSize({width:380,height:300});
   await page.locator('#diff-layout').waitFor({state:'hidden'});
   assert.equal(await page.evaluate(()=>document.querySelector('#diff-bar').scrollWidth>innerWidth),false);
+  assert.equal(await page.locator('#diff .sftp-revert.is-undo').count(),2);
   await page.setViewportSize({width:880,height:500});
   await page.locator('#diff-layout').click();
-  await page.locator('#next-change').click();
-  assert.match(await restore.innerText(),/7행/);
-  await restore.click();
+  // Clicking a hunk must not depend on the toolbar's navigation index.
+  assert.match(await restore.nth(1).getAttribute('aria-label'),/7행/);
+  await restore.nth(1).click();
   assert.equal(await text(),'X\nb\nc\nd\ne\nf\ng');
+  await showChanges();
+  await restore.focus();
+  await press('Enter');
+  await page.waitForFunction(()=>!remoteEditor.dirty());
+  assert.equal(await restore.count(),0);
   await press('Escape');
+  await press('Control+z');
+  assert.equal(await text(),'X\nb\nc\nd\ne\nf\ng');
   await page.locator('#language').click();
   await pick('ini');
   const remote = await openMenu();
@@ -114,7 +125,8 @@ module.exports = async function checkEditorTools({page,load,press,text,dirty,sen
   assert.deepEqual(await page.evaluate(()=>sent.at(-1)),{type:'compareRemote',id:remote.id});
   await send({type:'comparison',id:remote.id,other:{label:'장비',text:'other',format:'UTF-8',crlf:false}});
   await close.waitFor();
-  assert.equal(await restore.isVisible(),false);
+  await page.waitForFunction(()=>document.querySelector('#diff-count').textContent.includes('1 / 1'));
+  assert.equal(await restore.count(),0);
   await load('txt','next tab',{},true);
   assert.equal(await close.isVisible(),false);
   assert.equal(await modelCount(),2);
@@ -122,6 +134,49 @@ module.exports = async function checkEditorTools({page,load,press,text,dirty,sen
   assert.equal(await close.isVisible(),false);
   await send({type:'dispose',id:remote.id});
   assert.equal(await modelCount(),1);
+  await load('txt','one\ntwo\nthree\nfour\nfive\nsix');
+  await replace('one\nthree\nfour\nfive\nsix\nseven');
+  await chord('d');
+  await showChanges();
+  const deleted = page.locator('#diff .sftp-revert[title="삭제한 줄 복원"]');
+  const added = page.locator('#diff .sftp-revert[title="추가한 줄 제거"]');
+  await deleted.waitFor();
+  await added.waitFor();
+  await page.locator('#next-change').click();
+  assert.equal(await added.getAttribute('aria-current'),'true');
+  await page.locator('#diff-layout').click();
+  await deleted.click();
+  await page.waitForFunction(()=>document.querySelectorAll('#diff .sftp-revert').length===1);
+  assert.equal(await text(),'one\ntwo\nthree\nfour\nfive\nsix\nseven');
+  await added.click();
+  await page.waitForFunction(()=>!remoteEditor.dirty());
+  await close.click();
+
+  // The visible gutter stays bounded on large diffs. Reverting a scrolled
+  // hunk must target that hunk even when the first is still selected.
+  const baseline = Array.from({length:1200},(_,i)=>'channel_'+i+'=default');
+  const modified = baseline.map((line,i)=>i%5 ? line : 'channel_'+i+'=changed');
+  await load('txt',baseline.join('\n'));
+  await replace(modified.join('\n'));
+  await chord('d');
+  await showChanges();
+  await page.evaluate(()=>{
+    const right=Monaco.editor.getDiffEditors()[0].getModifiedEditor();
+    right.setScrollTop(right.getTopForLineNumber(990));
+  });
+  const scrolled = page.locator('#diff .sftp-revert[aria-label*="(1001행)"]');
+  await scrolled.waitFor();
+  assert.ok(await restore.count()<20);
+  assert.ok(await scrolled.evaluate(button=>{
+    const right=Monaco.editor.getDiffEditors()[0].getModifiedEditor();
+    const top=right.getDomNode().getBoundingClientRect().top + right.getTopForLineNumber(1001) - right.getScrollTop();
+    return Math.abs(button.getBoundingClientRect().top - top)<1;
+  }));
+  await scrolled.click();
+  modified[1000]=baseline[1000];
+  assert.equal(await text(),modified.join('\n'));
+  await close.click();
+  assert.equal(await page.locator('#diff .sftp-gutter').count(),0);
   await load('txt','a\n'.repeat(20000));
   await replace('b\n'.repeat(20000));
   for(let i=0;i<8;i++) {

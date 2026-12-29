@@ -24,6 +24,19 @@ footer[hidden] { display:none; }
 #diff-label { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-weight:600; }
 #diff-count { color:var(--dim); margin-right:auto; padding:0 6px; }
 #diff .sftp-selected-change { box-shadow:inset 3px 0 var(--vscode-focusBorder,#3794ff); }
+#diff .sftp-gutter { top:0; overflow:hidden; pointer-events:none; z-index:4; }
+#diff .sftp-revert {
+  position:absolute; left:0; width:100%; display:grid; place-items:center; padding:0;
+  pointer-events:auto; cursor:pointer; border:0; border-radius:4px; background:none;
+  color:#8fc5f9;
+}
+.light #diff .sftp-revert { color:#155da0; }
+#diff .sftp-revert[aria-current=true] { background:color-mix(in srgb,currentColor 15%,transparent); }
+#diff .sftp-revert svg { width:min(100%,16px); height:min(100%,16px); pointer-events:none; }
+#diff .sftp-revert .undo, #diff .sftp-revert.is-undo .copy-right { display:none; }
+#diff .sftp-revert.is-undo .undo { display:inline; }
+#diff .sftp-revert:hover, #diff .sftp-revert:focus-visible { background:var(--edge); color:var(--text); }
+#diff .sftp-revert:focus-visible { outline:1px solid var(--vscode-focusBorder,#3794ff); outline-offset:-1px; }
 #diff-bar button { font:inherit; color:inherit; border:none; border-radius:4px; background:transparent; min-width:24px; padding:4px 6px; }
 #diff-bar button:hover:enabled { background:var(--edge); cursor:pointer; }
 #diff-bar button:disabled { opacity:.5; }
