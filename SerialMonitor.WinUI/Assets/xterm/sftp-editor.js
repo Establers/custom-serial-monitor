@@ -72,6 +72,11 @@ const remoteEditor = (() => {
     editor.onDidCompositionEnd(() => { if (active) active.composing = false; });
   }
 
+  function displayFormat(doc) {
+    const format = document.querySelector('#format');
+    format.title = format.textContent = doc.language + '   ·   ' + doc.format;
+  }
+
   function show(doc, focus) {
     if (active && active !== doc) {
       active.viewState = editor.saveViewState();
@@ -89,8 +94,7 @@ const remoteEditor = (() => {
     smaller.title = doc.labels.smaller || 'Decrease font size';
     larger.title = doc.labels.larger || 'Increase font size';
     sizeButton.title = doc.labels.resetSize || 'Reset font size (13px)';
-    const format = document.querySelector('#format');
-    format.title = format.textContent = doc.format;
+    displayFormat(doc);
     editor.layout();
     if (doc.viewState) editor.restoreViewState(doc.viewState);
     doc.viewState = null;
@@ -134,7 +138,7 @@ const remoteEditor = (() => {
     event.stopPropagation();
     if (event.repeat && !previous && !next) return;
     if (tab) post('shortcut',active.id,{action:tab});
-    else if (save) { if (active.dirty && !active.blocked) post('save',active.id); }
+    else if (save) { if (active.dirty && !active.blocked && !active.composing) post('save',active.id); }
     else if (go) jump();
     else if (previous || next) editor.trigger('sftp', previous ? 'editor.action.previousMatchFindAction' : 'editor.action.nextMatchFindAction');
     else find();
@@ -164,6 +168,10 @@ const remoteEditor = (() => {
       if (active === doc) editor.updateOptions({readOnly:doc.blocked});
     } else if (type === 'finish' && doc) {
       doc.finish(data.saved);
+      if (data.format) {
+        doc.format = data.format;
+        if (active === doc) displayFormat(doc);
+      }
       if (active === doc) editor.updateOptions({readOnly:doc.blocked});
     } else if (active && (id == null || active.id === id)) {
       if (type === 'focus') editor.focus();
@@ -198,7 +206,9 @@ const remoteEditor = (() => {
     snapshot(id = active?.id) {
       const doc = lock(id);
       if (!doc) return null;
-      return doc.checkSize(true) ? false : doc.model.getValue();
+      if (doc.checkSize(true)) return false;
+      const text = doc.model.getValue();
+      return doc.endings ? [text, doc.endings.markers] : text;
     },
     lockForReload(id) {
       return lock(id)?.dirty ?? null;
@@ -219,7 +229,8 @@ const remoteEditor = (() => {
       const doc = documents.get(id);
       if (!doc || doc.composing || doc.locked) return null;
       return {viewState:doc === active ? editor.saveViewState() : doc.viewState,
-        draft:doc.dirty ? doc.model.getValue() : null};
+        draft:doc.dirty ? doc.model.getValue() : null,
+        mixedEndings:doc.dirty ? doc.endings?.markers : null};
     }
   };
 })();

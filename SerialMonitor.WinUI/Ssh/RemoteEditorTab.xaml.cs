@@ -34,7 +34,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         RemoteTextError.Binary => UiText.Get("SftpEditorBinary",
             "The file contains unsupported control characters. For UTF-16, check the BOM."),
         RemoteTextError.LineEndings => UiText.Get("SftpEditorLineEndings",
-            "Inconsistent or unsupported line endings. Use LF or CRLF throughout the file."),
+            "Unsupported line ending. Use LF or CRLF instead of a bare CR."),
         RemoteTextError.SpecialPermissions => UiText.Get("SftpEditorSpecialPermissions",
             "Cannot edit files with setuid, setgid or sticky permissions."),
         RemoteTextError.Unrepresentable when encoding is not null => UiText.Format("SftpEditorUnrepresentable",
@@ -202,6 +202,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         {
             // Reload needs only a locked dirty flag, never a copy of the draft.
             var text = _file.Text;
+            string? mixedEndings = null;
             var discard = false;
             if (locked)
             {
@@ -209,6 +210,12 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
                 operation.Token.ThrowIfCancellationRequested();
                 if (reload) discard = JsonSerializer.Deserialize<bool>(raw);
                 else if (raw == "false") return; // Oversized draft stays in Monaco.
+                else if (_file.MixedEndings is not null)
+                {
+                    var parts = JsonSerializer.Deserialize<string[]>(raw);
+                    if (parts is not [not null, not null]) throw new InvalidDataException();
+                    (text, mixedEndings) = (parts[0], parts[1]);
+                }
                 else text = JsonSerializer.Deserialize<string>(raw) ?? throw new InvalidDataException();
             }
             if (discard)
@@ -223,7 +230,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             {
                 long index => files.ReadTextPageAsync(previous, index, token),
                 null when reload => files.ReloadTextAsync(previous, token),
-                _ => files.SaveTextAsync(previous, text, token)
+                _ => files.SaveTextAsync(previous, text, token, mixedEndings)
             }, !reload, operation.Token);
             if (_closed) return;
             if (reload) LoadText();
@@ -250,13 +257,16 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         }
     }
 
-    private void FinishSave(bool saved) => Post(new { type = "finish", id = DocumentId, saved });
+    private void FinishSave(bool saved) => Post(new
+    {
+        type = "finish", id = DocumentId, saved,
+        format = saved && _file.MixedEndings is not null ? FileFormat() : null
+    });
 
     private string FileFormat()
     {
         var encoding = _file.EncodingName + (_file.Bom ? " BOM" : "");
-        var eol = _file.NewLine == "\r\n" ? "CRLF" : "LF";
-        return $"{encoding}   ·   {eol}";
+        return $"{encoding}   ·   {_file.LineEndingName}";
     }
 
     private void LoadText(JsonElement? transfer = null)
@@ -272,6 +282,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             format = FileFormat(),
             readOnly = _file.IsReadOnly, limit = RemoteTextFile.MaxBytes - 1,
             codePage = _file.CodePage, bom = _file.Bom, crlf = _file.NewLine == "\r\n",
+            mixedEndings = _file.MixedEndings,
             lang = System.Globalization.CultureInfo.CurrentUICulture.Name,
             labels = new
             {

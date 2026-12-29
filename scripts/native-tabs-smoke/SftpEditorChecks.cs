@@ -105,6 +105,30 @@ public static partial class StartupHook
         Check(await Script(doc + ".getRawOptions().fontSize") == "13", "Monaco font size resets");
         await Replace(source);
         await Until(() => !Dirty(), "Restored original");
+        var mixed = source.Insert(source.IndexOf('\n'), "\r");
+        await File.WriteAllTextAsync(path, mixed);
+        await InvokeAsync(editor, "ChangeAsync", true);
+        await Until(() => (bool)Field(editor, "_ready") && (string)Get(Control("Notice"), "Text") == "",
+            "Mixed LF and CRLF reload without a format error");
+        Check(await Script("document.querySelector('#format').textContent.includes('LF + CRLF')") == "true" &&
+            JsonSerializer.Deserialize<string>(await Script(doc + ".getValue()")) == source && !Dirty(),
+            "Mixed file reports both line endings and starts clean");
+        await CaptureEditor("mixed-reload");
+        await Replace(source.Replace("1000", "1200"));
+        await Until(Dirty, "Edited a value in a mixed file");
+        await InvokeAsync(editor, "ChangeAsync", false);
+        Check(!Dirty() && File.ReadAllText(path) == mixed.Replace("1000", "1200"),
+            "Saving changes only the edited value, preserving every separator");
+        await Script(doc + ".setPosition({lineNumber:1,column:1});" + doc + ".trigger('keyboard','type',{text:'\\n'})");
+        await Until(Dirty, "Inserted a line before the CRLF");
+        await InvokeAsync(editor, "ChangeAsync", false);
+        Check(!Dirty() && File.ReadAllText(path) == "\n" + mixed.Replace("1000", "1200"),
+            "New line uses majority LF without changing the original CRLF");
+        await Script(doc + ".trigger('keyboard','undo')");
+        await Until(Dirty, "Undo the added line across a save");
+        await InvokeAsync(editor, "ChangeAsync", false);
+        Check(!Dirty() && File.ReadAllText(path) == mixed.Replace("1000", "1200"),
+            "Undo restores mixed bytes exactly");
         const int maxBytes = 8 * 1024 * 1024;
         var full = source.PadRight(maxBytes - (System.Text.Encoding.UTF8.GetByteCount(source) - source.Length));
         await File.WriteAllTextAsync(path, full);

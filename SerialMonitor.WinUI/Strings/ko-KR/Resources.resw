@@ -2287,7 +2287,7 @@
   <data name="SftpEditorEncoding" xml:space="preserve"><value>인코딩 확인 실패 · UTF-8, EUC-KR(CP949), BOM이 있는 UTF-16을 지원합니다.</value></data>
   <data name="SftpEditorPagedEncoding" xml:space="preserve"><value>{0} MiB 이상은 UTF-8 파일만 구간별로 볼 수 있습니다.</value></data>
   <data name="SftpEditorBinary" xml:space="preserve"><value>제어 문자가 포함돼 있습니다. UTF-16 파일은 BOM을 확인하세요.</value></data>
-  <data name="SftpEditorLineEndings" xml:space="preserve"><value>줄바꿈 형식 오류 · 파일 전체에 LF 또는 CRLF 한 종류만 사용하세요.</value></data>
+  <data name="SftpEditorLineEndings" xml:space="preserve"><value>단독 CR 줄바꿈은 지원하지 않습니다. LF 또는 CRLF로 바꾸세요.</value></data>
   <data name="SftpEditorSpecialPermissions" xml:space="preserve"><value>특수 권한 파일은 편집할 수 없습니다(setuid, setgid, sticky).</value></data>
   <data name="SftpEditorUnrepresentable" xml:space="preserve"><value>저장 실패 · {0}으로 표현할 수 없는 문자를 바꾸거나 지우세요.</value></data>
   <data name="SftpEditorSmaller" xml:space="preserve"><value>편집기 글자 축소 (Ctrl+휠 아래)</value></data>

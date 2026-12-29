@@ -50,6 +50,88 @@ const { chromium } = require('playwright');
     const finish = saved => send({type:'finish',id:active,saved});
     const waitLimit = value => page.waitForFunction(({id,value}) =>
       sent.findLast(m=>m.type==='limit' && m.id===id)?.value===value,{id:active,value});
+    // Mixed files stay LF inside Monaco. Only the save/transfer message
+    // carries the per-break CRLF (C) and LF (L) markers.
+    const mixed = {mixedEndings:'CLC', crlf:true, format:'UTF-8 · LF + CRLF',limit:12};
+    await load('txt','a\nb\nc\nd',mixed);
+    assert.deepEqual(await snapshot(),['a\nb\nc\nd','CLC']);
+    await finish(false);
+    await press('End');
+    await page.keyboard.type('x');
+    assert.deepEqual(await snapshot(),['ax\nb\nc\nd','CLC']);
+    await finish(false);
+    await page.evaluate(()=>Monaco.editor.getEditors()[0].setPosition({lineNumber:2,column:2}));
+    await press('Enter');
+    assert.deepEqual(await snapshot(),['ax\nb\n\nc\nd','CCLC']);
+    await finish(false);
+    await page.keyboard.type('!');
+    await waitLimit(true);
+    await press('Backspace');
+    await waitLimit(false);
+    const mixedTransfer = await page.evaluate(id=>remoteEditor.transfer(id),active);
+    await load('txt','a\nb\nc\nd',{...mixed,transfer:mixedTransfer});
+    assert.deepEqual(await snapshot(),['ax\nb\n\nc\nd','CCLC']);
+    await finish(true);
+    await press('Control+z');
+    assert.deepEqual(await snapshot(),['a\nb\nc\nd','CLC'],'Undo across save restores the original separators');
+    await finish(false);
+    await press('Control+y');
+    assert.deepEqual(await snapshot(),['ax\nb\n\nc\nd','CCLC']);
+    await finish(false);
+    await load('txt','a\nb\nc\nd',{mixedEndings:'LCC',crlf:true});
+    await page.keyboard.type('u');
+    await press('End');
+    await press('Delete');
+    assert.deepEqual(await snapshot(),['uab\nc\nd','CC']);
+    await finish(false);
+    await press('Control+z');
+    assert.deepEqual(await snapshot(),['ua\nb\nc\nd','LCC'],'A partial undo must restore the deleted LF');
+    await finish(true);
+    await press('Control+y');
+    assert.deepEqual(await snapshot(),['uab\nc\nd','CC']);
+    await finish(false);
+    await press('Control+z');
+    await press('Control+Home');
+    await press('Enter');
+    assert.deepEqual(await snapshot(),['\nua\nb\nc\nd','CLCC'],'Editing after undo drops the old redo branch');
+    await finish(false);
+    await load('txt','a\nb\nc\nd',{mixedEndings:'CLC',crlf:true});
+    await page.evaluate(()=>{
+      const view = Monaco.editor.getEditors()[0];
+      view.setSelections([new Monaco.Selection(1,2,1,2), new Monaco.Selection(3,2,3,2)]);
+    });
+    await press('Enter');
+    assert.deepEqual(await snapshot(),['a\n\nb\nc\n\nd','CCLCC'],'Multi-cursor changes use pre-edit ranges');
+    await finish(false);
+    // Evict old separator records, then traverse both ends of the native undo stack.
+    await load('txt','a\nb\nc',{mixedEndings:'CL'});
+    await page.evaluate(()=>{
+      const v = Monaco.editor.getEditors()[0];
+      for (let i=0;i<160;i++) {
+        v.executeEdits('test',[{range:new Monaco.Range(1,1,1,1),text:'\n'}]);
+        v.pushUndoStop();
+      }
+      for (let i=0;i<160;i++) v.trigger('keyboard','undo');
+    });
+    assert.deepEqual(await snapshot(),['a\nb\nc','CL']);
+    await finish(false);
+    await page.evaluate(()=>{
+      const v = Monaco.editor.getEditors()[0];
+      for (let i=0;i<160;i++) v.trigger('keyboard','redo');
+    });
+    assert.deepEqual(await snapshot(),['\n'.repeat(160)+'a\nb\nc','L'.repeat(160)+'CL']);
+    await finish(false);
+    await load('txt','한\n글\n',{mixedEndings:'CL',codePage:949,limit:8});
+    await press('End');
+    await press('Enter');
+    assert.deepEqual(await snapshot(),['한\n\n글\n','LCL']);
+    await finish(false);
+    await load('txt','a\nb\n',{mixedEndings:'CL',codePage:1201,bom:true,limit:12});
+    assert.deepEqual(await snapshot(),['a\nb\n','CL']);
+    await finish(false);
+    await press('Enter');
+    assert.equal(await snapshot(),false,'Account for UTF-16 CR bytes in mixed files');
+    await finish(false);
     const sampleLine = 'AbcdefgABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     const checkCaret = async body => {
       await load('txt',body);

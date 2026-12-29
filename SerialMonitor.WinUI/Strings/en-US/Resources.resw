@@ -2284,7 +2284,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpEditorEncoding" xml:space="preserve"><value>Unknown encoding. Use UTF-8, EUC-KR (CP949), or UTF-16 with a BOM.</value></data>
   <data name="SftpEditorPagedEncoding" xml:space="preserve"><value>Only UTF-8 files can be viewed in sections at {0} MiB or larger.</value></data>
   <data name="SftpEditorBinary" xml:space="preserve"><value>The file contains unsupported control characters. For UTF-16, check the BOM.</value></data>
-  <data name="SftpEditorLineEndings" xml:space="preserve"><value>Inconsistent or unsupported line endings. Use LF or CRLF throughout the file.</value></data>
+  <data name="SftpEditorLineEndings" xml:space="preserve"><value>Unsupported line ending. Use LF or CRLF instead of a bare CR.</value></data>
   <data name="SftpEditorSpecialPermissions" xml:space="preserve"><value>Cannot edit files with setuid, setgid or sticky permissions.</value></data>
   <data name="SftpEditorUnrepresentable" xml:space="preserve"><value>Could not save. Replace or remove characters that {0} cannot encode.</value></data>
   <data name="SftpEditorSmaller" xml:space="preserve"><value>Decrease editor font size (Ctrl+wheel down)</value></data>
