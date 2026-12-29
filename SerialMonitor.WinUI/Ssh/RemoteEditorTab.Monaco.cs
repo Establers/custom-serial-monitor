@@ -103,6 +103,15 @@ public sealed partial class RemoteEditorTab
             if (!Showing) return;
             await Surface.EnsureReadyAsync();
             if (!Showing) return;
+            // A shared WebView may still be restoring the previous model.
+            // Let a burst of tab selections settle behind that one request.
+            // A lost acknowledgement must not hold up the next visible tab.
+            if (Surface.Available && Surface.Current is { } previous && previous != this &&
+                previous._presenting && previous._hasModel && !previous._loaded.Task.IsCompleted)
+            {
+                await Task.WhenAny(previous._loaded.Task, Task.Delay(75));
+                if (!Showing) return;
+            }
             if (!Surface.Available && Surface.Current != this)
             {
                 try { await SplitAsync(); }

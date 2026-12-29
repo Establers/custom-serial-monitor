@@ -93,6 +93,21 @@ public static partial class StartupHook
         var surfaces = editors.Select(e => Get(e, "Surface")).Distinct().Count();
         Check(surfaces == 1 && await Script(editors[^1], "Monaco.editor.getModels().length") == count.ToString(),
             "Eight modified files use one WebView with independent models");
+        // Switch again before the previous view has acknowledged the model.
+        // Check both identity and edits after each burst, not only the tab label.
+        for (var pass = 0; pass < count; pass++)
+        {
+            for (var step = 1; step <= count; step++)
+            {
+                Call(host, "Select", editors[(pass + step * 3) % count]);
+                if (step % 3 != 0) await Task.Delay(4);
+            }
+            var last = editors[pass];
+            await Ready(last);
+            Check(await Script(last, view + ".getModel().uri.authority") == JsonSerializer.Serialize(Get(last, "DocumentId")) &&
+                await Script(last, $"{view}.getModel().getLineContent(1).startsWith('{pass}')") == "true",
+                "Rapid switch restores the selected tab's own dirty model");
+        }
         for (var i = 0; i < count; i++)
         {
             var editor = editors[i];
