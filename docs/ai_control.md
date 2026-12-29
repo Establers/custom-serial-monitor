@@ -10,7 +10,7 @@ GUI가 COM 포트를 소유합니다. `serialctl`과 MCP 서버는 같은 Window
 Named Pipe로 실행 중인 GUI에 요청하며 COM 포트를 별도로 열지 않습니다.
 원하는 탭의 **Plugin**에서 `instanceId`를 복사해 대상을 지정합니다. 한 창에서도 각 시리얼 탭이 별도 인스턴스로 표시됩니다.
 탭을 전환해도 지정한 대상은 바뀌지 않습니다. 탭을 닫았다가 열면 ID를 다시 확인하세요.
-탭을 닫으면 `%LOCALAPPDATA%\SerialMonitor\automation\instances`의 해당 등록 파일을 삭제합니다.
+CLI나 MCP가 목록을 조회하는 중에도 탭을 닫으면 `%LOCALAPPDATA%\SerialMonitor\automation\instances`의 해당 등록 파일을 삭제합니다.
 앱을 강제 종료해 남은 등록 파일은 다음 실행 시 프로세스 번호와 시작 시각을 확인해 정리합니다. 저장된 캡처와 로그는 유지됩니다.
 외부 제어 허용 범위는 같은 창에서 공유합니다. 연결, 캡처, 실행과 중지는 선택한 인스턴스에서 처리합니다.
 `instances`와 `serial_list_instances`는 `serial-tabs`를 지원하는 탭에서 읽기 권한으로 상태를 조회합니다.

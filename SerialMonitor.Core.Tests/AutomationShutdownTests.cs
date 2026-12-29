@@ -143,6 +143,38 @@ public sealed class AutomationShutdownTests
     }
 
     [Fact]
+    public async Task PollingATabDoesNotBlockWithdrawalWhileItsProcessStaysAlive()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        var errors = new ConcurrentQueue<Exception>();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        try
+        {
+            for (var round = 0; round < 40; round++)
+            {
+                var id = "instance-" + Guid.NewGuid().ToString("N");
+                await using var host = new AutomationPipeHost(id, (_, _) => throw new InvalidOperationException(), errors.Enqueue, root.FullName);
+                host.Start();
+                while (!host.IsListening) await Task.Delay(1, deadline.Token);
+
+                var seen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var poll = Task.Run(() =>
+                {
+                    while (host.IsListening && !deadline.IsCancellationRequested)
+                        if (AutomationDiscovery.List(root.FullName, id).Count > 0) seen.TrySetResult();
+                }, deadline.Token);
+                await seen.Task.WaitAsync(deadline.Token);
+                await host.StopAsync(deadline.Token);
+                await poll;
+                Assert.Empty(errors);
+                Assert.Empty(AutomationDiscovery.List(root.FullName, id));
+            }
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
     public async Task StopRacingStartupCannotRepublishDiscoveryOrLeaveTemporaryDescriptors()
     {
         var root = Path.Combine(Path.GetTempPath(), nameof(AutomationShutdownTests), Guid.NewGuid().ToString("N"));

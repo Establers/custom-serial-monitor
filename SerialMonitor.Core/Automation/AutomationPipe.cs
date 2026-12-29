@@ -66,8 +66,16 @@ public static class AutomationDiscovery
             try
             {
                 var file = new FileInfo(path);
-                if (file.Length > 4096 || (cleanup && file.Attributes.HasFlag(FileAttributes.ReparsePoint))) continue;
-                var instance = JsonSerializer.Deserialize<AutomationInstance>(File.ReadAllText(path), AutomationJson.Options);
+                if (cleanup && file.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+                // Registrations are published by rename. A concurrent lookup must
+                // let Windows withdraw the tab even while this read is in flight.
+                AutomationInstance? instance;
+                using (var input = file.Open(FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+                {
+                    if (input.Length > 4096) continue;
+                    using var reader = new StreamReader(input);
+                    instance = JsonSerializer.Deserialize<AutomationInstance>(reader.ReadToEnd(), AutomationJson.Options);
+                }
                 if (instance is null || !ValidId(instance.InstanceId) ||
                     (instanceId is not null && instance.InstanceId != instanceId) ||
                     instance.PipeName != "serialmonitor-" + instance.InstanceId ||
