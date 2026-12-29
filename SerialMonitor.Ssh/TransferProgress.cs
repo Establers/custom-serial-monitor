@@ -11,7 +11,8 @@ public enum TransferStage
     VerifyingLocal,
     Saving,
     Completed,
-    DownloadingBatch
+    DownloadingBatch,
+    UploadingBatch
 }
 
 // Bytes and Length belong to the current pass or the combined work of a batch.
@@ -26,7 +27,7 @@ public readonly record struct TransferProgress(long Bytes, long Length, double B
     {
         TransferStage.Completed => 100,
         TransferStage.Saving => null,
-        TransferStage.DownloadingBatch when Length == 0 && TotalItems > 0 =>
+        TransferStage.DownloadingBatch or TransferStage.UploadingBatch when Length == 0 && TotalItems > 0 =>
             Math.Min(99, (int)(100d * ProcessedItems / TotalItems)),
         _ when Length == 0 => null,
         _ => Math.Min(99, (int)(100d * Bytes / Length))

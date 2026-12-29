@@ -99,5 +99,16 @@ public static partial class StartupHook
         await Until(() => ((string)Get(speed, "Text")).Contains("840/2000") && !(bool)Get(speed, "IsTextTrimmed"),
             "Narrow groups keep the complete item count");
         await CaptureElementAsync(footer, "sftp-progress-narrow.png");
+        Set(footer, "Width", 960d);
+        var upload = (Delegate)Call(browser, "BatchProgress", true, operation.Token)!;
+        var sent = Sample("UploadingBatch", size * 60 / 100);
+        Set(sent, "ProcessedItems", 1200);
+        Set(sent, "TotalItems", 2000);
+        upload.DynamicInvoke("device-logs", sent);
+        await Until(() => (double)Get(bar, "Value") == 60 && ((string)Get(label, "Text")).Contains("↑ device-logs"),
+            "Folder upload keeps the selected folder name and upload direction");
+        await Until(() => ((string)Get(speed, "Text")).Contains($"{1200:N0} / {2000:N0}") && BarBounds() == bounds,
+            "Uploads use the same fixed bar and aggregate counters as downloads");
+        await CaptureElementAsync(footer, "sftp-progress-upload.png");
     }
 }

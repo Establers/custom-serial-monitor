@@ -2,18 +2,20 @@ using System.Diagnostics;
 
 namespace SerialMonitor.Ssh;
 
-internal sealed class DownloadBatch
+internal sealed class TransferBatch
 {
     private readonly Lock _gate = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly Action<TransferProgress> _progress;
+    private readonly TransferStage _stage;
     private readonly long _length;
     private readonly int _total;
     private TransferResult _result;
     private long _copied, _verified, _skippedBytes, _nextReport;
 
-    internal DownloadBatch(DownloadPlan plan, TransferResult initial, Action<TransferProgress> progress)
+    internal TransferBatch(TransferPlan plan, TransferResult initial, TransferStage stage, Action<TransferProgress> progress)
     {
+        _stage = stage;
         _length = plan.Length;
         _total = checked(plan.Count + initial.Completed + initial.Skipped);
         _result = initial;
@@ -21,8 +23,8 @@ internal sealed class DownloadBatch
         Report();
     }
 
-    // A file contributes half its weight for the download and half for the
-    // second read. A pass may finish between two throttled stream callbacks.
+    // For downloads the second read verifies the transferred bytes. For
+    // uploads it checks the old destination and must not count as new data.
     internal Action<TransferProgress> Track(long length)
     {
         long copied = 0, verified = 0;
@@ -57,9 +59,10 @@ internal sealed class DownloadBatch
         if (!finished && _clock.ElapsedMilliseconds < _nextReport) return;
         _nextReport = _clock.ElapsedMilliseconds + 100;
         var processed = _result.Completed + _result.Skipped;
-        var bytes = _skippedBytes + _verified + (_copied - _verified) / 2;
+        var bytes = _skippedBytes + (_stage == TransferStage.UploadingBatch
+            ? _copied : _verified + (_copied - _verified) / 2);
         _progress(new TransferProgress(bytes, _length, _copied / Math.Max(.001, _clock.Elapsed.TotalSeconds),
-            finished ? TransferStage.Completed : TransferStage.DownloadingBatch)
+            finished ? TransferStage.Completed : _stage)
         {
             ProcessedItems = processed,
             TotalItems = _total

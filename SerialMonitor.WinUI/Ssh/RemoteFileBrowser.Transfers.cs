@@ -86,13 +86,8 @@ internal sealed partial class RemoteFileBrowser
         TransferResult result = default;
         try
         {
-            result = await Task.Run(async () =>
-            {
-                TransferResult total = default;
-                foreach (var path in paths)
-                    total += await _files!.UploadTreeAsync(path, directory, p => ConfirmOverwriteAsync(p, token), progress, token);
-                return total;
-            }, token);
+            result = await Task.Run(() => _files!.UploadTreeAsync(paths, directory,
+                p => ConfirmOverwriteAsync(p, token), progress, token), token);
         }
         finally
         {

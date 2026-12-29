@@ -7,19 +7,17 @@ public sealed partial class SshSessionTests
     [Fact]
     public void LargeDownloadInventoryRetainsOrderAndNestedTargetsBeyondMemoryLimit()
     {
-        using var plan = new DownloadPlan();
+        using var plan = new TransferPlan();
         const int count = 10025;
+        var modified = DateTime.UtcNow;
+        TransferFile Item(int i) => new($"/logs/{i}.txt", $"{i}.txt", $"local/기록/{i}", i, i % 2 == 0, modified, 1);
         for (var i = 0; i < count; i++)
-            plan.Add(new RemoteEntry($"{i}.txt", $"/logs/{i}.txt", false, true, i), $"local/기록/{i}");
+            plan.Add(Item(i));
 
         Assert.Equal(count, plan.Count);
         Assert.Equal((long)count * (count - 1) / 2, plan.Length);
         var index = 0;
-        foreach (var (entry, directory) in plan.Files())
-        {
-            Assert.Equal(new RemoteEntry($"{index}.txt", $"/logs/{index}.txt", false, true, index), entry);
-            Assert.Equal($"local/기록/{index++}", directory);
-        }
+        foreach (var file in plan.Files()) Assert.Equal(Item(index++), file);
         Assert.Equal(count, index);
     }
 

@@ -64,27 +64,68 @@ public sealed partial class SftpService
         return entries;
     }
 
-    public async Task<TransferResult> UploadTreeAsync(string source, string directory, Func<string, Task<bool>> overwrite,
+    public Task<TransferResult> UploadTreeAsync(string source, string directory, Func<string, Task<bool>> overwrite,
+        Action<string, TransferProgress> progress, CancellationToken token) =>
+        UploadTreeAsync([source], directory, overwrite, progress, token);
+
+    public async Task<TransferResult> UploadTreeAsync(IReadOnlyList<string> sources, string directory, Func<string, Task<bool>> overwrite,
         Action<string, TransferProgress> progress, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         await CheckDirectoryAsync(directory, token).ConfigureAwait(false);
-        return await UploadItemAsync(source, directory, null, 0, overwrite, progress, token).ConfigureAwait(false);
+        if (sources.Count == 0) return default;
+        if (sources is [var single])
+        {
+            var attributes = File.GetAttributes(single);
+            if (attributes.HasFlag(FileAttributes.ReparsePoint)) return new(0, 1);
+            if (!attributes.HasFlag(FileAttributes.Directory))
+            {
+                var name = Path.GetFileName(single);
+                return await UploadAsync(single, directory, overwrite, p => progress(name, p), token)
+                    .ConfigureAwait(false) ? new(1, 0) : new(0, 1);
+            }
+        }
+
+        // Two different local trees with the same leaf would race for the same remote paths.
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in sources)
+        {
+            token.ThrowIfCancellationRequested();
+            var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+            if (!names.Add(name)) throw new IOException($"Duplicate destination: {Child(directory, name)}");
+        }
+        var listing = new Dictionary<string, ISftpFile>(StringComparer.Ordinal);
+        await foreach (var item in EntriesAsync(directory, strict: false, token).ConfigureAwait(false))
+        {
+            if (names.Contains(item.Name)) listing.Add(item.Name, item);
+            if (listing.Count == names.Count) break;
+        }
+
+        using var plan = new TransferPlan();
+        TransferResult initial = default;
+        foreach (var source in sources)
+            initial += await PlanUploadAsync(source, directory, listing, 0, plan, token).ConfigureAwait(false);
+        var label = sources.Count == 1 ? names.Single() : "";
+        return await TransferFilesAsync(plan, initial, TransferStage.UploadingBatch, overwrite,
+            p => progress(label, p), token).ConfigureAwait(false);
     }
 
-    private async Task<TransferResult> UploadItemAsync(string path, string directory,
-        Dictionary<string, ISftpFile>? listing, int depth,
-        Func<string, Task<bool>> overwrite, Action<string, TransferProgress> progress, CancellationToken token)
+    private async Task<TransferResult> PlanUploadAsync(string path, string directory,
+        Dictionary<string, ISftpFile> listing, int depth, TransferPlan plan, CancellationToken token)
     {
         CheckDepth(depth, token);
         var attributes = File.GetAttributes(path);
         if (attributes.HasFlag(FileAttributes.ReparsePoint)) return new(0, 1);
         var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
         var target = Child(directory, name);
-        var existing = listing is null ? await FindAsync(target, token).ConfigureAwait(false) : listing.GetValueOrDefault(name);
+        var existing = listing.GetValueOrDefault(name);
         if (!attributes.HasFlag(FileAttributes.Directory))
         {
-            var sent = await UploadKnownAsync(path, directory, existing, overwrite, p => progress(name, p), token).ConfigureAwait(false);
-            return sent ? new(1, 0) : new(0, 1);
+            if (existing is { IsRegularFile: false } or { IsSymbolicLink: true })
+                throw new IOException($"Destination is not a regular file: {target}");
+            var file = new FileInfo(path);
+            plan.Add(new(path, name, directory, file.Length, existing is not null, file.LastWriteTimeUtc, depth));
+            return default;
         }
         // One listing per folder, not a full SFTP scan for every sibling.
         // A file missing from this snapshot still uses non-overwriting rename.
@@ -102,7 +143,7 @@ public sealed partial class SftpService
         }
         var result = new TransferResult(1, 0);
         foreach (var child in Directory.EnumerateFileSystemEntries(path))
-            result += await UploadItemAsync(child, target, children, depth + 1, overwrite, progress, token).ConfigureAwait(false);
+            result += await PlanUploadAsync(child, target, children, depth + 1, plan, token).ConfigureAwait(false);
         return result;
     }
 
@@ -117,12 +158,19 @@ public sealed partial class SftpService
                 .ConfigureAwait(false) ? new(1, 0) : new(0, 1);
         }
 
-        using var plan = new DownloadPlan();
+        using var plan = new TransferPlan();
         var initial = await PlanDownloadsAsync(entries, directory, 0, plan, token).ConfigureAwait(false);
         var label = entries.Count == 1 ? entries[0].Name : "";
-        var batch = new DownloadBatch(plan, initial, p => progress(label, p));
+        return await TransferFilesAsync(plan, initial, TransferStage.DownloadingBatch, overwrite,
+            p => progress(label, p), token).ConfigureAwait(false);
+    }
+
+    private async Task<TransferResult> TransferFilesAsync(TransferPlan plan, TransferResult initial, TransferStage stage,
+        Func<string, Task<bool>> overwrite, Action<TransferProgress> progress, CancellationToken token)
+    {
+        var batch = new TransferBatch(plan, initial, stage, progress);
         using var prompt = new SemaphoreSlim(1, 1);
-        // Pipeline independent reads on this SFTP channel. Each worker owns its
+        // Pipeline independent transfers on this SFTP channel. Each worker owns its
         // streams and .part file. A failure cancels and joins the other workers.
         var options = new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = token };
         await Parallel.ForEachAsync(plan.Files(), options, async (item, ct) =>
@@ -134,10 +182,24 @@ public sealed partial class SftpService
                 finally { prompt.Release(); }
             }
 
-            CheckDownloadDirectory(item.Directory);
-            var report = batch.Track(item.Entry.Length);
-            var saved = await DownloadAsync(item.Entry, item.Directory, Confirm, report, ct).ConfigureAwait(false);
-            batch.FinishFile(saved, item.Entry.Length);
+            var report = batch.Track(item.Length);
+            bool saved;
+            if (stage == TransferStage.UploadingBatch)
+            {
+                // Never turn a late arrival into a replacement. Reopen known
+                // destinations to snapshot the version shown for confirmation.
+                var original = item.DestinationExisted
+                    ? await ReadRegularFileAsync(Child(item.Directory, item.Name), ct).ConfigureAwait(false) : null;
+                saved = await UploadKnownAsync(item.Source, item.Directory, original, Confirm, report, ct, item)
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                CheckDownloadDirectory(item.Directory);
+                var entry = new RemoteEntry(item.Name, item.Source, false, true, item.Length);
+                saved = await DownloadAsync(entry, item.Directory, Confirm, report, ct).ConfigureAwait(false);
+            }
+            batch.FinishFile(saved, item.Length);
         }).ConfigureAwait(false);
         return batch.Finish();
     }
@@ -149,7 +211,7 @@ public sealed partial class SftpService
     }
 
     private async Task<TransferResult> PlanDownloadsAsync(IReadOnlyList<RemoteEntry> entries, string directory,
-        int depth, DownloadPlan plan, CancellationToken token)
+        int depth, TransferPlan plan, CancellationToken token)
     {
         CheckDepth(depth, token);
         CheckDownloadDirectory(directory);
@@ -170,7 +232,7 @@ public sealed partial class SftpService
                 result += new TransferResult(1, 0) +
                     await PlanDownloadsAsync(children.Select(Describe).ToArray(), target, depth + 1, plan, token).ConfigureAwait(false);
             }
-            else if (entry.File) plan.Add(entry, directory);
+            else if (entry.File) plan.Add(new(entry.Path, entry.Name, directory, entry.Length));
             else result += new TransferResult(0, 1);
         }
         return result;

@@ -178,7 +178,8 @@ public sealed partial class SftpService : IDisposable
     }
 
     private async Task<bool> UploadKnownAsync(string source, string directory, ISftpFile? original,
-        Func<string, Task<bool>> overwrite, Action<TransferProgress> progress, CancellationToken token)
+        Func<string, Task<bool>> overwrite, Action<TransferProgress> progress, CancellationToken token,
+        TransferFile? planned = null)
     {
         var target = Child(directory, Path.GetFileName(source));
         if (original is { IsRegularFile: false } or { IsSymbolicLink: true }) throw new IOException("Destination is not a regular file.");
@@ -192,9 +193,46 @@ public sealed partial class SftpService : IDisposable
             if (!await overwrite(target).ConfigureAwait(false)) return false;
         }
 
-        await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
+        token.ThrowIfCancellationRequested();
+        if (planned is { } file)
+        {
+            // A queued file may wait through other transfers and user prompts.
+            // Reject redirected directories on either side before opening it.
+            await CheckDirectoryAsync(directory, token).ConfigureAwait(false);
+            var current = new FileInfo(source);
+            var parent = current.Directory;
+            for (var level = 0; level < file.SourceDepth; level++)
+            {
+                if (parent is null || !parent.Exists || parent.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                    throw new IOException($"Local directory changed before upload: {source}");
+                parent = parent.Parent;
+            }
+            if (!current.Exists || current.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
+                current.Length != file.Length || current.LastWriteTimeUtc != file.ModifiedUtc)
+                throw new IOException($"Local file changed before upload: {source}");
+        }
+        await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read,
+            planned is { Length: <= 65536 } ? 1 : 65536, true);
         await PublishAsync(input, directory, target, original, originalDigest, progress, token).ConfigureAwait(false);
         return true;
+    }
+
+    private async Task<SftpFileStream> OpenPendingWriteAsync(string path, CancellationToken token)
+    {
+        // Once OPEN has been sent the server may already have created the file. Give
+        // its reply a bounded grace period on cancellation so we can close the
+        // handle and remove only a file whose exclusive creation was confirmed.
+        token.ThrowIfCancellationRequested();
+        using var opening = new CancellationTokenSource(_client.OperationTimeout);
+        using var registration = token.Register(() => opening.CancelAfter(TimeSpan.FromSeconds(3)));
+        try
+        {
+            return await _client.OpenAsync(path, FileMode.CreateNew, FileAccess.Write, opening.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex) when (!token.IsCancellationRequested)
+        {
+            throw new TimeoutException("Timed out creating the remote temporary file.", ex);
+        }
     }
 
     private async Task PublishAsync(Stream input, string directory, string target, ISftpFile? original,
@@ -206,9 +244,10 @@ public sealed partial class SftpService : IDisposable
         var editorRenameStarted = false;
         try
         {
-            await using (var output = await _client.OpenAsync(pending, FileMode.CreateNew, FileAccess.Write, token).ConfigureAwait(false))
+            await using (var output = await OpenPendingWriteAsync(pending, token).ConfigureAwait(false))
             {
                 owned = true;
+                token.ThrowIfCancellationRequested();
                 _client.ChangePermissions(pending, 600);
                 await TransferStream.CopyAsync(input, output, length, progress, token).ConfigureAwait(false);
             }

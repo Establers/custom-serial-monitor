@@ -418,7 +418,7 @@ internal sealed partial class RemoteFileBrowser
         var details = value;
         if (progress.Percent is >= 0 and < 100)
         {
-            var batch = progress.Stage == TransferStage.DownloadingBatch;
+            var batch = progress.Stage is TransferStage.DownloadingBatch or TransferStage.UploadingBatch;
             var amount = batch ? $"{progress.ProcessedItems:N0} / {progress.TotalItems:N0}" :
                 $"{Size(progress.Bytes)} / {Size(progress.Length)}";
             details = $"{value}   {amount}   {Size(progress.BytesPerSecond)}/s";

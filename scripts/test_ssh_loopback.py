@@ -92,6 +92,17 @@ async def main(project, serial_rounds, native_commands, app, explorer, editor_sa
                         return
                     await asyncio.sleep(0.01)
 
+            upload_opens = 0
+
+            async def open(self, path, pflags, attrs):
+                handle = super().open(path, pflags, attrs)
+                if path.startswith(b'/parallel-cancel/.sm-') and path.endswith(b'.part'):
+                    self.upload_opens += 1
+                    if self.upload_opens == 2:
+                        # The second file exists, but the client has no handle yet.
+                        await self.wait_for_cancel('upload-opening')
+                return handle
+
             async def posix_rename(self, oldpath, newpath):
                 super().posix_rename(oldpath, newpath)
                 self.published = newpath
