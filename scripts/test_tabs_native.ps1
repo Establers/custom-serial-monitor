@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory = $true)][string]$AppPath,
     [switch]$LifecycleChecks,
     [switch]$StabilityChecks,
+    [switch]$LiveChecks,
     [switch]$TraceUiStalls,
     [switch]$ProfileChecks,
     [switch]$GroupChecks,
@@ -18,6 +19,9 @@ param(
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts/tabs-native')
 )
 $ErrorActionPreference = 'Stop'
+if ($LiveChecks -and ($PSBoundParameters.Keys | Where-Object { $_ -notin 'LiveChecks','AppPath','OutputDirectory' })) {
+    throw 'Run the single-tab live RX checks separately.'
+}
 if ($StabilityChecks -and ($PSBoundParameters.Keys | Where-Object { $_ -notin 'StabilityChecks','TraceUiStalls','AppPath','OutputDirectory' })) {
     throw 'Run the isolated UI stall and minimize checks separately.'
 }
@@ -61,6 +65,7 @@ $start.WorkingDirectory = Split-Path -Parent $app
 $start.Environment['DOTNET_STARTUP_HOOKS'] = Join-Path $hook 'bin/Release/net11.0-windows10.0.19041.0/NativeTabsHook.dll'
 $start.Environment['SERIAL_TABS_TEST_RESULT'] = $result
 $start.Environment['SERIAL_TABS_STABILITY'] = [int]$StabilityChecks.IsPresent
+$start.Environment['SERIAL_TABS_LIVE'] = [int]$LiveChecks.IsPresent
 $start.Environment['SERIAL_TABS_GROUPS'] = [int]$GroupChecks.IsPresent
 $start.Environment['SERIAL_TABS_POINTER'] = [int]$GroupPointerChecks.IsPresent
 $start.Environment['SERIAL_TABS_WORKBENCH'] = [int]$WorkbenchChecks.IsPresent
@@ -121,7 +126,10 @@ try {
         if (!(Test-Path -LiteralPath (Join-Path $directory $expected))) { throw "Missing $expected in $directory" }
     }
     $minimum = if ($SshSetup -or $SftpProgress -or $SshCommands) { 5 } elseif ($SoakSeconds) { 23 } elseif ($GroupChecks) { 30 } elseif ($ProfileChecks) { 20 } else { 141 }
-    if ($StabilityChecks) { $minimum = 20 }
+    if ($StabilityChecks -or $LiveChecks) { $minimum = 20 }
+    if ($LiveChecks -and !(Test-Path -LiteralPath (Join-Path $directory 'single.json'))) {
+        throw "Missing live RX report: $directory"
+    }
     if ($process.ExitCode -ne 0 -or $report.checks.Count -lt $minimum) { throw "Incomplete checks: $result" }
     Write-Output "PASS: $($report.checks.Count) native tab checks. Report: $result"
 } finally {

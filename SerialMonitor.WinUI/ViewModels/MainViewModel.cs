@@ -6903,16 +6903,20 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         try
         {
-            await foreach (var line in _logPipeline.Logs.ReadAllAsync(cancellationToken))
+            // Keep the same reader for the lifetime of this connection.
+            // Request one UI wake only after all currently ready records have
+            // passed through logging, event detection and pause admission.
+            var reader = _logPipeline.Logs;
+            while (await reader.WaitToReadAsync(cancellationToken))
             {
-                if (isMockSource) VerifyMockSequence(line);
-                if (line.IsPartialRxTerminator)
+                var postedToView = false;
+                while (reader.TryRead(out var line))
                 {
-                    FanOutLogLine(line, fileEligible: false, detectEvent: true);
-                    continue;
+                    if (isMockSource) VerifyMockSequence(line);
+                    if (FanOutLogLine(line, fileEligible: !line.IsPartialRxTerminator, detectEvent: true))
+                        postedToView = true;
                 }
-
-                FanOutLogLine(line, fileEligible: true, detectEvent: true);
+                if (postedToView) _logBatchDispatcher.RequestEarlyDrain();
             }
         }
         catch (OperationCanceledException)
@@ -11908,7 +11912,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         _lastBackgroundError = message;
     }
 
-    private void FanOutLogLine(
+    // True only when this call posted directly to the visual queue.
+    private bool FanOutLogLine(
         LogLine line,
         bool fileEligible,
         bool detectEvent,
@@ -11935,17 +11940,16 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
             if (decision.OmitFromView || !renderInView)
             {
-                return;
+                return false;
             }
 
             if (useBridgeVisualQueue)
             {
                 TryEnqueueAcceptedBridgeVisualLog(line);
+                return false;
             }
-            else
-            {
-                PostAcceptedVisualLog(line);
-            }
+            PostAcceptedVisualLog(line);
+            return true;
         }
     }
 

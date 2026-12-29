@@ -105,6 +105,13 @@ record. At 3 ms, 400 records, or roughly 32 Ki characters, the remaining
 records wait in the same bounded queue. The time budget is a soft limit.
 One expensive record and the final screen update can take longer.
 
+For a visible tab, the log consumer can also request one low-priority update
+when its current RX input runs out. This applies to 1–40 queued records with
+no deferred work and at least 10 ms since the previous drain. A paused or
+hidden view, high load, or a larger backlog keeps the existing timer path.
+Both paths use the same bounded queue, ordering and formatting budget.
+See the [single-tab measurements](serial-live-cadence.md) for results.
+
 Hidden tabs combine bursts and keep the same searchable history. Once a full
 redraw is pending, the tab stops building redundant display messages until it
 is visible again. Large log messages use a read-only WebView2 shared buffer

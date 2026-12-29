@@ -4,6 +4,9 @@ namespace SerialMonitor.WinUI.Infrastructure;
 
 internal readonly record struct UiBatchLimits(int Normal, int Maximum, int CatchUpThreshold)
 {
+    public bool CanWake(int pending, int deferred, bool background, bool underPressure) =>
+        !background && !underPressure && deferred == 0 && pending > 0 && pending <= Normal;
+
     // Any spill from the previous tick takes priority over reducing refreshes.
     public bool Coalesce(int pending, int deferred, bool underPressure) =>
         underPressure && deferred == 0 && pending < Maximum;
@@ -30,6 +33,9 @@ public sealed class UiBatchDispatcher<T> : IDisposable
     private readonly Action<IReadOnlyList<T>> _onBatch;
     private readonly Action<IEnumerable<T>>? _onStream;
     private readonly UiBatchSlice<T>? _slice;
+    private readonly UiBatchWakeup? _wakeup;
+    private volatile bool _background;
+    private bool _draining;
     private readonly int _maxPendingItems;
     private readonly UiBatchLimits _limits;
     private int _deferred;
@@ -56,11 +62,23 @@ public sealed class UiBatchDispatcher<T> : IDisposable
     {
         _onStream = onBatch;
         _slice = new(_queue, workBudget, maxBatchCost, getItemCost, TimeProvider.System);
+        _wakeup = new(interval, TimeProvider.System,
+            action => dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => action()),
+            CanDrainEarly, DrainBatch);
     }
 
-    internal bool IsBackground { get; set; }
+    internal bool IsBackground { get => _background; set => _background = value; }
     internal UiResponsivenessMonitor? Monitor { get; set; }
     internal long PressureBatchCount { get; private set; }
+
+    internal void RequestEarlyDrain() => _wakeup?.Request();
+
+    // Called on the observer thread as well as the UI thread. Never touch
+    // controls here. Bursts and work deferred by the time/size budget keep
+    // their existing timer cadence.
+    private bool CanDrainEarly() =>
+        !Volatile.Read(ref _disposed) && !IsPaused &&
+        _limits.CanWake(PendingItemCount, Volatile.Read(ref _deferred), IsBackground, Monitor?.UnderPressure == true);
 
     public UiBatchDispatcher(
         DispatcherQueue dispatcherQueue,
@@ -167,6 +185,7 @@ public sealed class UiBatchDispatcher<T> : IDisposable
         }
 
         Volatile.Write(ref _disposed, true);
+        _wakeup?.Stop();
         _timer.Stop();
         _timer.Tick -= OnTick;
         ClearPending();
@@ -177,7 +196,16 @@ public sealed class UiBatchDispatcher<T> : IDisposable
 
     private void DrainBatch()
     {
-        if (Volatile.Read(ref _disposed)) return;
+        // Both callbacks execute on the UI thread. A nested message loop
+        // must not re-enter a slice or mutate a batch still being consumed.
+        if (_draining || Volatile.Read(ref _disposed)) return;
+        _draining = true;
+        try { DrainReadyItems(); }
+        finally { _draining = false; }
+    }
+
+    private void DrainReadyItems()
+    {
         var pendingCount = IsPaused ? 0 : PendingItemCount;
         var reduce = _slice is not null && _limits.Coalesce(pendingCount, _deferred, Monitor?.UnderPressure == true);
         var combine = IsBackground || reduce;
@@ -204,6 +232,7 @@ public sealed class UiBatchDispatcher<T> : IDisposable
             _deferred = Math.Max(0, pendingCount - _slice.Count);
             if (_slice.Count > 0)
             {
+                _wakeup?.Drained();
                 if (reduce) PressureBatchCount++;
                 Interlocked.Increment(ref _flushCount);
                 UpdateMaxBatchSize(_slice.Count);
