@@ -218,8 +218,8 @@ public static partial class StartupHook
         Set(tab, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
         Call(host, "Select", serial);
         await Until(() => !Visible(tab), "SSH tab hidden while searching");
-        Call(host, "Select", tab);
-        await Until(() => Visible(tab) && Selected(1, 2), "Returning to SSH restores the active command search");
+        Call(host, "SelectFromHeader", tab);
+        await Until(() => Visible(tab) && Selected(1, 2), "Tab header keeps the restored command search and selection");
         PressQuickFind();
         await Until(() => Selected(0, 6), "Repeated Ctrl+F selects the query without inserting F");
         await CaptureElementAsync(surface, "ssh-commands-search-selected.png");

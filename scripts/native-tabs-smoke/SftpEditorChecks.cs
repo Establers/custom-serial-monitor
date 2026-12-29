@@ -88,6 +88,7 @@ public static partial class StartupHook
         }
         Check(JsonSerializer.Deserialize<string>(await Script(doc + ".getValue()")) == source &&
             !Dirty() && !(bool)Get(Control("SaveButton"), "IsEnabled"), "Loaded the exact remote text without edits");
+        await CheckEditorReturnFocusAsync(host, tab, editor, web);
         var pathLabel = Control("RemoteFile");
         var pathFlyout = Get(pathLabel, "ContextFlyout");
         Call(pathLabel, "SelectAll");

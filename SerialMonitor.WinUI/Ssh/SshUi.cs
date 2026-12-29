@@ -10,6 +10,25 @@ namespace SerialMonitor.WinUI;
 
 internal static class SshUi
 {
+    // WebView2 notices a change to an ancestor's visibility on a later frame.
+    // A Focus() in the meantime can focus the XAML control but leave the
+    // browser controller hidden, even with Monaco's caret already showing.
+    // Reveal the browser itself last, synchronously, before the caller focuses it.
+    internal static void SetTabVisibility(UserControl page, bool visible, WebView2? currentView)
+    {
+        var next = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (page.Visibility == next) return;
+
+        // Never reveal a view hidden for loading, or disturb a visible split pane.
+        if (visible && currentView is { IsLoaded: true, Visibility: Visibility.Visible })
+        {
+            currentView.Visibility = Visibility.Collapsed;
+            page.Visibility = next;
+            currentView.Visibility = Visibility.Visible;
+        }
+        else page.Visibility = next;
+    }
+
     // WebView2 can recover from GPU/utility exits and temporary hangs.
     // Only loss of the browser or main renderer invalidates the document.
     internal static bool LostWebViewDocument(CoreWebView2ProcessFailedKind kind) =>

@@ -236,7 +236,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         var wasVisible = Visibility == Visibility.Visible;
         if (visible == wasVisible && active == _terminal.Active) return;
         _terminal.Active = active;
-        Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        SshUi.SetTabVisibility(this, visible, _terminal.View);
         if (visible && !wasVisible)
         {
             var restored = active && CommandsOpen && _commandPanel!.RestoreFocus();

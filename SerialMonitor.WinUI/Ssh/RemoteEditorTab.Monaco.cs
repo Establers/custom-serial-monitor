@@ -66,7 +66,8 @@ public sealed partial class RemoteEditorTab
         if (!visible || !active) CloseEditMenu();
         var focus = !_active && active;
         _active = active;
-        Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        // Another editor can own the same surface while this document is parked.
+        SshUi.SetTabVisibility(this, visible, Surface.Current == this ? Surface.Web : null);
         UpdateWatch();
         if (!visible || _closed || _failed) return;
         if (Surface.Current != this) PresentIfNeeded();

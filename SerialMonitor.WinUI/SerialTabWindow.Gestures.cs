@@ -305,14 +305,23 @@ internal sealed partial class SerialTabWindow
             return;
         }
         _lastToolsClick = 0;
-        if (!_items.TryGetValue(tab, out var item)) return;
+        if (!_items.ContainsKey(tab)) return;
         if (gesture.Moved)
         {
             if (HitTest(tab, point) is { } target) MoveTab(tab, target.Tab, target.Side, target.Index);
             return;
         }
+        SelectFromHeader(tab);
+    }
+
+    private void SelectFromHeader(IConnectionTab tab)
+    {
         Select(tab);
-        item.Focus(FocusState.Pointer);
+        if (_active != tab) return;
+        // SSH and Monaco restore input during Select. Preserve that target
+        // just as keyboard cycling does, instead of focusing the strip again.
+        if (tab is MainWindow) _items[tab].Focus(FocusState.Pointer);
+        else FocusActiveTab();
     }
 
     private bool IsToolsDoubleClick(Gesture gesture)
