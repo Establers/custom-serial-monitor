@@ -21,20 +21,27 @@ public static class AutomationDiscovery
     public static string DirectoryPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "SerialMonitor", "automation", "instances");
 
-    public static IReadOnlyList<AutomationInstance> List(string? directory = null)
+    private static bool ValidId(string? id) => id is not null && id.StartsWith("instance-", StringComparison.Ordinal) &&
+        id.Length <= 180 - "serialmonitor-".Length && id.All(c => char.IsLetterOrDigit(c) || c == '-');
+
+    public static IReadOnlyList<AutomationInstance> List(string? directory = null, string? instanceId = null)
     {
         var result = new List<AutomationInstance>();
-        if (!Directory.Exists(directory ?? DirectoryPath)) return result;
-        foreach (var path in Directory.EnumerateFiles(directory ?? DirectoryPath, "*.json"))
+        var root = directory ?? DirectoryPath;
+        if (!Directory.Exists(root) || (instanceId is not null && !ValidId(instanceId))) return result;
+        // A pinned call only needs the file published by that tab. Still check
+        // its contents and process lifetime on every call, including after a restart.
+        IEnumerable<string> paths = instanceId is null
+            ? Directory.EnumerateFiles(root, "*.json") : [Path.Combine(root, instanceId + ".json")];
+        foreach (var path in paths)
         {
             try
             {
                 if (new FileInfo(path).Length > 4096) continue;
                 var instance = JsonSerializer.Deserialize<AutomationInstance>(File.ReadAllText(path), AutomationJson.Options);
-                if (instance is null || string.IsNullOrEmpty(instance.InstanceId) || instance.PipeName is null ||
-                    instance.PipeName.Length > 180 || !instance.PipeName.StartsWith("serialmonitor-instance-", StringComparison.Ordinal) ||
+                if (instance is null || !ValidId(instance.InstanceId) ||
+                    (instanceId is not null && instance.InstanceId != instanceId) ||
                     instance.PipeName != "serialmonitor-" + instance.InstanceId ||
-                    !instance.PipeName.All(c => char.IsLetterOrDigit(c) || c == '-') ||
                     (instance.ControlPipeName is not null && !instance.HasControlPipe)) continue;
                 using var process = Process.GetProcessById(instance.ProcessId);
                 if (!process.HasExited && Math.Abs((new DateTimeOffset(process.StartTime.ToUniversalTime()) - instance.StartedAt).TotalSeconds) < 1)

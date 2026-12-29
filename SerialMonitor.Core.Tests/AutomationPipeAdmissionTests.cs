@@ -89,6 +89,26 @@ public sealed class AutomationPipeAdmissionTests : IDisposable
     }
 
     [Fact]
+    public async Task PinnedDiscoveryRequiresBothThePublishedNameAndTheMatchingLiveInstance()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var id = "instance-" + Guid.NewGuid().ToString("N");
+        var other = "instance-" + Guid.NewGuid().ToString("N");
+        await using var host = new AutomationPipeHost(id, (_, _) => throw new InvalidOperationException(), _ => { }, _root);
+        var json = JsonSerializer.Serialize(host.Instance, AutomationJson.Options);
+        await File.WriteAllTextAsync(Path.Combine(_root, other + ".json"), json, token);
+        Assert.Empty(AutomationDiscovery.List(_root, id));
+        Assert.Empty(AutomationDiscovery.List(_root, other));
+
+        var path = Path.Combine(_root, id + ".json");
+        await File.WriteAllTextAsync(path, json, token);
+        Assert.Equal(host.Instance, Assert.Single(AutomationDiscovery.List(_root, id)));
+        var stale = host.Instance with { StartedAt = host.Instance.StartedAt.AddMinutes(-1) };
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(stale, AutomationJson.Options), token);
+        Assert.Empty(AutomationDiscovery.List(_root, id));
+    }
+
+    [Fact]
     public async Task BothEndpointsShareOneCancellationExecutionBudgetWithoutQueuing()
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

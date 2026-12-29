@@ -18,11 +18,12 @@ public static class AutomationToolRouter
             return AutomationResponse.Ok(ControlCapabilities.Describe(readOnly,
                 summary: args.TryGetProperty("summary", out var summary) && summary.GetBoolean(), shared: share is not null));
         if (operation is "modbus_build" or "modbus_decode") return AutomationModbus.Offline(operation, args);
-        var instances = AutomationDiscovery.List();
-        if (share is not null) instances = instances.Where(i => i.InstanceId == share.InstanceId).ToArray();
+        var selected = args.String("instanceId", defaultInstance);
+        // Local discovery and doctor report all tabs even with a CLI default.
+        var lookup = share?.InstanceId ?? (operation is "list_instances" or "doctor" ? null : selected);
+        var instances = AutomationDiscovery.List(instanceId: lookup);
         if (operation == "list_instances")
             return await AutomationTabDiscovery.ListAsync(instances, cancellationToken, share).ConfigureAwait(false);
-        var selected = args.String("instanceId", defaultInstance);
         if (operation == "doctor")
             return await AutomationDoctor.InspectAsync(instances, selected, readOnly, cancellationToken, share).ConfigureAwait(false);
         if (selected is null && instances.Count != 1)
