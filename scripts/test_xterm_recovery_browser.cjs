@@ -60,6 +60,73 @@ async function checkPanelResize(page) {
   await resize(1100);
   await page.evaluate(() => window.serialMonitorScrollToBottomIfFollowing());
   assert.equal((await resize(850)).fromEnd, 0, 'Explicit follow overrides the saved row');
+
+  // Expanding the screen can expose the tail without the reader choosing it.
+  // Exercise both a short append and enough RX to evict rows from the ring.
+  async function receive(count, follow = false) {
+    const ack = await page.evaluate(({ count, follow }) => new Promise(resolve => {
+      window.recoveryAcks.set(1002, resolve);
+      window.serialMonitorAppendLog('new RX\r\n'.repeat(count), follow, 1002);
+    }), { count, follow });
+    assert.equal(ack.success, true, ack.error);
+  }
+
+  await page.evaluate(() => {
+    window.serialMonitorSetAutoScrollEnabled(false);
+    terminal.scrollLines(-3);
+  });
+  await resize(1200);
+  await receive(10);
+  await page.evaluate(() => terminal.scrollLines(-5));
+  const manual = await resize(1200);
+  assert.equal(manual.fromEnd, 15);
+  await receive(10);
+  assert.equal((await resize(850)).first, manual.first, 'Manual scroll during RX overrides the old row');
+
+  for (const count of [10, 100]) {
+    await page.evaluate(() => {
+      window.serialMonitorScrollToBottom();
+      terminal.scrollLines(-3);
+    });
+    const reading = await resize(850);
+    assert.equal(reading.fromEnd, 3);
+    const expanded = await resize(1200);
+    assert.equal(expanded.fromEnd, 0);
+    await receive(count);
+    assert.equal((await resize(1200)).first, expanded.first, 'RX moved the expanded viewport');
+    const restored = await resize(850);
+    assert.equal(restored.first, reading.first);
+    assert.equal(restored.fromEnd, count + 3, 'RX lost the reading position');
+  }
+
+  await page.evaluate(() => terminal.scrollToLine(terminal.buffer.active.baseY - 3));
+  await resize(1200);
+  await page.evaluate(() => window.serialMonitorScrollToBottom());
+  await receive(10);
+  assert.equal((await resize(850)).fromEnd, 0, 'Explicit latest must resume following');
+
+  await page.evaluate(() => {
+    window.serialMonitorSetAutoScrollEnabled(true);
+    terminal.scrollLines(-3);
+  });
+  await resize(1200);
+  await receive(10, true);
+  assert.equal((await resize(850)).fromEnd, 0, 'Automatic following must still work');
+
+  // On a short history both the expanded screen and a cleared buffer start
+  // at row zero. A pending reading position must not survive Clear.
+  const rows = await page.evaluate(() => {
+    window.serialMonitorSetAutoScrollEnabled(false);
+    window.serialMonitorClear();
+    return terminal.rows;
+  });
+  await receive(rows + 4);
+  await page.evaluate(() => terminal.scrollLines(-3));
+  await resize(1200);
+  await page.evaluate(() => window.serialMonitorClear());
+  await resize(850);
+  await receive(100);
+  assert.equal((await resize(850)).fromEnd, 0, 'Clear must discard the old reading position');
 }
 
 (async () => {

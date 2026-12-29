@@ -457,19 +457,37 @@
     class LogFitAddon extends FitAddon.FitAddon {
       clippedTop = null;
 
+      syncClippedTop(anchor = this.clippedTop) {
+        if (!anchor && !this.clippedTop) return;
+        this.clippedTop = anchor;
+        // A taller screen can reach the tail without the reader choosing to
+        // follow it. xterm's scrollToBottom is also a no-op while already there.
+        const service = terminal._core._bufferService;
+        if (service.buffer.ydisp === service.buffer.ybase) {
+          service.isUserScrolling = !!anchor && !autoScrollEnabled;
+        }
+      }
+
+      onScroll(row) {
+        if (!this.clippedTop) return;
+        // xterm also emits scroll events for received rows. Compare physical
+        // positions after eviction, so only a new scroll replaces the anchor.
+        const visible = Math.max(0, this.clippedTop.visible - navigationRows.trimmedRows);
+        if (autoScrollEnabled || row !== visible) this.syncClippedTop(null);
+      }
+
       fit() {
         const { cols, rows } = terminal;
         const { _bufferService: service, _viewport: viewport } = terminal._core;
         const buffer = service.buffer;
-        const top = this.clippedTop ?? (buffer.ydisp < buffer.ybase ? buffer.ydisp : null);
-        const cursor = buffer.ybase + buffer.y;
+        // Use the same absolute row coordinates as log navigation. Both RX
+        // and a smaller viewport can evict rows from the head of the ring.
+        const top = this.clippedTop?.wanted ??
+          (buffer.ydisp < buffer.ybase ? navigationRows.trimmedRows + buffer.ydisp : null);
         super.fit();
         if (cols !== terminal.cols || rows === terminal.rows || buffer !== service.buffers.normal) return;
 
-        // xterm keeps the bottom row in place even when reading history. Only
-        // rows evicted from the head can move the absolute cursor on a row fit.
-        const trimmed = cursor - (buffer.ybase + buffer.y);
-        const wanted = top === null ? buffer.ybase : Math.max(0, top - trimmed);
+        const wanted = top === null ? buffer.ybase : Math.max(0, top - navigationRows.trimmedRows);
         const target = Math.min(wanted, buffer.ybase);
 
         // Discard the bundled Viewport's cached wheel position. scrollLines
@@ -481,7 +499,9 @@
 
         // A taller screen may temporarily expose the tail. Restore the reading
         // position when it fits again, unless the user scrolls in the meantime.
-        this.clippedTop = wanted > buffer.ybase ? wanted : null;
+        if (top !== null && wanted >= buffer.ybase) {
+          this.syncClippedTop({ wanted: top, visible: navigationRows.trimmedRows + target });
+        }
       }
 
       proposeDimensions() {
@@ -499,8 +519,9 @@
     terminal.loadAddon(fitAddon);
     terminal.loadAddon(searchAddon);
     terminal.open(document.getElementById('terminal'));
-    terminal.onScroll(() => { fitAddon.clippedTop = null; });
-    terminal.onResize(() => { fitAddon.clippedTop = null; });
+    terminal.onScroll(row => fitAddon.onScroll(row));
+    terminal.onResize(() => fitAddon.syncClippedTop(null));
+    terminal.buffer.onBufferChange(() => fitAddon.syncClippedTop(null));
     fitAddon.fit();
 
     const terminalBackground = new SerialMonitorTerminalBackground(
@@ -1379,6 +1400,7 @@
 
     window.serialMonitorSetAutoScrollEnabled = function (enabled) {
       autoScrollEnabled = !!enabled;
+      fitAddon.syncClippedTop();
       return true;
     };
 
@@ -1817,7 +1839,7 @@
     };
 
     window.serialMonitorScrollToBottom = function () {
-      fitAddon.clippedTop = null;
+      fitAddon.syncClippedTop(null);
       terminal.scrollToBottom();
       return isAtBottom();
     };

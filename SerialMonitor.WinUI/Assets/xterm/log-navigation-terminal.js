@@ -283,6 +283,7 @@
       rebuild();
     });
     return { recordRow, reset, sourceStart, currentIndex, viewportRange, rowAt, timestampAtRow, indexById, rowsById, trimBefore,
+      get trimmedRows() { return trimmedRows; },
       isBusy: () => busy, dispose };
   }
 
