@@ -407,8 +407,7 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
         }
     }
 
-    private long LineErrors => _serial.SerialFrameErrorCount + _serial.SerialParityErrorCount +
-        _serial.SerialOverrunErrorCount + _serial.SerialRxOverErrorCount;
+    private long LineErrors => SerialErrorAccumulator.IntegrityErrors(_serial);
 
     private void PublishValues(ushort[] values, double elapsedMs, long generation)
     {

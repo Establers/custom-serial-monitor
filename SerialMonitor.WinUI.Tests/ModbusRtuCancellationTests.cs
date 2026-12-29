@@ -220,7 +220,6 @@ public sealed class ModbusRtuCancellationTests
     [InlineData("get_SerialFrameErrorCount")]
     [InlineData("get_SerialParityErrorCount")]
     [InlineData("get_SerialOverrunErrorCount")]
-    [InlineData("get_SerialRxOverErrorCount")]
     public async Task ALineErrorDuringAnOtherwiseValidResponseFailsClosed(string counter)
     {
         var (serial, device) = Device();
@@ -238,6 +237,25 @@ public sealed class ModbusRtuCancellationTests
         Assert.Null(device.Owner);
         Assert.Null(service.GetSnapshot().Values);
         Assert.False(service.GetSnapshot().ValuesCurrent);
+        Assert.Single(device.Sent);
+    }
+
+    [Fact]
+    public async Task ADriverBufferWarningAloneDoesNotInvalidateAnIntactResponse()
+    {
+        var (serial, device) = Device();
+        device.ErrorCounter = "get_SerialRxOverErrorCount";
+        device.OnSend = packet =>
+        {
+            Interlocked.Increment(ref device.LineErrors);
+            device.Emit(ReadReply(packet));
+            return Task.CompletedTask;
+        };
+        await using var service = new ModbusRtuMonitorService(serial);
+        await service.RunAsync(Settings(), false, TestContext.Current.CancellationToken);
+        Assert.True(device.Connected);
+        Assert.Equal(1, device.LineErrors);
+        Assert.Equal(1, service.GetSnapshot().SuccessCount);
         Assert.Single(device.Sent);
     }
 

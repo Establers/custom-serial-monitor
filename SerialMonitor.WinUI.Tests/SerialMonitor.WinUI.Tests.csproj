@@ -47,5 +47,6 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="../scripts/serial-peer/Win32Peer.cs" Link="Win32Peer.cs" />
   </ItemGroup>
 </Project>

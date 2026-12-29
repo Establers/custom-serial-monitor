@@ -2,6 +2,11 @@ namespace SerialMonitor.WinUI.Services;
 
 internal sealed class SerialErrorAccumulator
 {
+    // EV_RX80FULL is a pressure warning, sometimes raised even on tiny
+    // USB CDC reads. CE_RXOVER and CE_OVERRUN both feed the overrun counter.
+    internal static long IntegrityErrors(ISerialService serial) =>
+        serial.SerialFrameErrorCount + serial.SerialParityErrorCount + serial.SerialOverrunErrorCount;
+
     private readonly object _gate = new();
     private long _frameCount;
     private long _parityCount;

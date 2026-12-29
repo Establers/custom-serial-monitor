@@ -1,3 +1,5 @@
+using SerialMonitor.WinUI.Models;
+
 namespace SerialMonitor.WinUI.Services;
 
 internal interface ISerialPortIo : IDisposable
@@ -37,8 +39,20 @@ internal enum SerialLineError
     Break = 32
 }
 
+// Borrowed until the next read on the same worker.
 internal readonly record struct NativeReadCompletion(
-    byte[] Bytes,
+    ReadOnlyMemory<byte> Bytes,
     long CompletedTimestamp,
     bool EndsAtNativeIdleBoundary,
-    bool BoundarySuppressedByLineError);
+    bool BoundarySuppressedByLineError,
+    NativeReadProgress? Progress = null,
+    long FirstObserved = 0)
+{
+    internal static NativeReadCompletion FromRead(ReadOnlyMemory<byte> buffer, int count, long timestamp,
+        bool interval, bool lineError, NativeReadProgress? progress = null)
+    {
+        var shortRead = interval && count < buffer.Length;
+        return new(buffer[..count], timestamp, shortRead && !lineError, shortRead && lineError,
+            progress, progress?.Started ?? 0);
+    }
+}

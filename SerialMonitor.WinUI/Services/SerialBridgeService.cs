@@ -1,4 +1,3 @@
-using RJCP.IO.Ports;
 using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI.Services;
@@ -922,22 +921,8 @@ public sealed class SerialBridgeService : ISerialBridgeService
     private static BoundedByteQueue<BridgeRxChunk> CreateDeviceQueue(int chunks, int bytes) => new(chunks, bytes);
     private static BoundedByteQueue<byte[]> CreateByteQueue(int chunks, int bytes) => new(chunks, bytes);
 
-    private sealed class RjcpBridgePort(string portName, int baudRate)
-        : SerialPortStream(portName, baudRate, 8, Parity.None, StopBits.One), IBridgePort;
-
     internal static IBridgePort CreateVirtualPort(string portName, SerialSettings settings) =>
-        settings.Engine == SerialEngine.Win32
-        ? new Win32SerialTransport(new SerialSettings { PortName = portName, BaudRate = settings.BaudRate }, new())
-        : new RjcpBridgePort(portName, settings.BaudRate)
-        {
-            Handshake = Handshake.None,
-            ReadBufferSize = 1024 * 1024,
-            WriteBufferSize = 1024 * 1024,
-            ReadTimeout = Timeout.Infinite,
-            WriteTimeout = 1000,
-            DtrEnable = false,
-            RtsEnable = false
-        };
+        new Win32SerialTransport(new SerialSettings { PortName = portName, BaudRate = settings.BaudRate }, new());
 
     private static void SafeCloseAndDispose(IBridgePort? serialPort)
     {

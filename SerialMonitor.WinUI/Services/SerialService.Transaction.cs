@@ -62,6 +62,11 @@ public sealed partial class SerialService
             {
                 if (_exclusiveSession is not null)
                     throw new InvalidOperationException($"Serial port is reserved by {_exclusiveSession.Owner}. Stop it before sending or changing settings.");
+                // Do not take the driver gate and then wait for a queued
+                // writer which needs that same gate. Reserve configuration
+                // against the whole FIFO, including requests not yet started.
+                if (!transmitting && _normalOperations != 0)
+                    throw new InvalidOperationException("Serial TX or a port settings change is in progress. Try again when idle.");
                 _normalOperations++;
             }
             return new OperationAdmission(this, exclusive);

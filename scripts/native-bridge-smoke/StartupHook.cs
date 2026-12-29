@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
-using RJCP.IO.Ports;
+using SerialMonitor.Tools;
 using Windows.Foundation;
 
 // Runs the real WinUI bridge and renderer against two explicitly selected virtual
@@ -84,18 +84,15 @@ public static class StartupHook
             Convert.FromBase64String(json.RootElement.GetProperty("data").GetString()!));
     }
 
-    private static SerialPortStream Open(string environmentName)
+    private static Win32Peer Open(string environmentName)
     {
         var name = Environment.GetEnvironmentVariable(environmentName) ?? throw new InvalidOperationException(environmentName);
-        var port = new SerialPortStream(name, 115200, 8, Parity.None, StopBits.One)
-        {
-            Handshake = Handshake.None, ReadTimeout = Timeout.Infinite, WriteTimeout = 1000
-        };
+        var port = new Win32Peer(name, 115200);
         try { port.Open(); return port; }
         catch { port.Dispose(); throw; }
     }
 
-    private static async Task<byte[]> ReadExactly(SerialPortStream port, int count, CancellationToken token)
+    private static async Task<byte[]> ReadExactly(Win32Peer port, int count, CancellationToken token)
     {
         var result = new byte[count];
         var offset = 0;

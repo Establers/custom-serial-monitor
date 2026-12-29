@@ -21,18 +21,18 @@ internal sealed class TerminalOutputBuffer(long serialGeneration, RxEncodingMode
 
     internal void Offer(long generation, ReceivedByteChunk chunk)
     {
-        if (generation != serialGeneration || chunk.Bytes.Length == 0) return;
+        if (generation != serialGeneration || chunk.Length == 0) return;
         lock (_gate)
         {
             if (_stopped) return;
-            if (chunk.Bytes.Length > MaxPendingBytes - _pendingBytes || _chunks.Count >= MaxPendingChunks)
+            if (chunk.Length > MaxPendingBytes - _pendingBytes || _chunks.Count >= MaxPendingChunks)
             {
                 _error = "Direct input stopped: receive display queue is full. RX logging continues.";
                 StopCore();
                 return;
             }
-            _chunks.Enqueue(chunk.Bytes.ToArray());
-            _pendingBytes += chunk.Bytes.Length;
+            _chunks.Enqueue(chunk.Memory.ToArray());
+            _pendingBytes += chunk.Length;
         }
     }
 

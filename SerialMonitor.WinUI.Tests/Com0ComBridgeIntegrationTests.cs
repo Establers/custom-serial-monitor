@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Threading.Channels;
-using RJCP.IO.Ports;
+using SerialMonitor.Tools;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
 
@@ -21,18 +21,8 @@ public sealed class Com0ComBridgeIntegrationTests
         }
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        using var device = new SerialPortStream("CNCB0", 115200, 8, Parity.None, StopBits.One)
-        {
-            Handshake = Handshake.None,
-            ReadTimeout = Timeout.Infinite,
-            WriteTimeout = 1000
-        };
-        using var partner = new SerialPortStream("COM5", 115200, 8, Parity.None, StopBits.One)
-        {
-            Handshake = Handshake.None,
-            ReadTimeout = Timeout.Infinite,
-            WriteTimeout = 1000
-        };
+        using var device = new Win32Peer("CNCB0", 115200);
+        using var partner = new Win32Peer("COM5", 115200);
         device.Open();
         partner.Open();
         await using var serial = new SerialService();
@@ -106,11 +96,9 @@ public sealed class Com0ComBridgeIntegrationTests
     }
 
     [Theory]
-    [InlineData(false, SerialEngine.Rjcp)]
-    [InlineData(true, SerialEngine.Rjcp)]
-    [InlineData(false, SerialEngine.Win32)]
-    [InlineData(true, SerialEngine.Win32)]
-    public async Task TwoPairs_ForwardDeviceRxAndExternalTx_ButDoNotMirrorManualTx(bool nativeIdleTimeout, SerialEngine engine)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TwoPairs_ForwardDeviceRxAndExternalTx_ButDoNotMirrorManualTx(bool nativeIdleTimeout)
     {
         if (Environment.GetEnvironmentVariable("SERIAL_COM0COM_ROUTING_TEST") != "1")
         {
@@ -119,18 +107,8 @@ public sealed class Com0ComBridgeIntegrationTests
 
         // CNCA0 <-> CNCB0 replaces the hardware; COM4 <-> COM5 is the bridge pair.
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        using var device = new SerialPortStream("CNCB0", 115200, 8, Parity.None, StopBits.One)
-        {
-            Handshake = Handshake.None,
-            ReadTimeout = Timeout.Infinite,
-            WriteTimeout = 1000
-        };
-        using var partner = new SerialPortStream("COM5", 115200, 8, Parity.None, StopBits.One)
-        {
-            Handshake = Handshake.None,
-            ReadTimeout = Timeout.Infinite,
-            WriteTimeout = 1000
-        };
+        using var device = new Win32Peer("CNCB0", 115200);
+        using var partner = new Win32Peer("COM5", 115200);
         device.Open();
         partner.Open();
 
@@ -140,7 +118,7 @@ public sealed class Com0ComBridgeIntegrationTests
         serial.Error += (_, message) => errors.Enqueue(message);
         bridge.Error += (_, message) => errors.Enqueue(message);
         serial.RawBytesReceived += chunk => bridge.TryEnqueueDeviceChunk(chunk);
-        var settings = new SerialSettings { PortName = "CNCA0", BaudRate = 115200, Engine = engine };
+        var settings = new SerialSettings { PortName = "CNCA0", BaudRate = 115200 };
         await serial.ConnectAsync(settings, new SerialReceiveOptions
         {
             UseNativeIdleTimeout = nativeIdleTimeout,
@@ -156,7 +134,7 @@ public sealed class Com0ComBridgeIntegrationTests
         // An additional consumer must not be able to share an occupied endpoint.
         foreach (var portName in new[] { "CNCA0", "COM4", "COM5" })
         {
-            using var duplicate = new SerialPortStream(portName, 115200);
+            using var duplicate = new Win32Peer(portName, 115200);
             Assert.Throws<UnauthorizedAccessException>(duplicate.Open);
         }
 
@@ -207,12 +185,7 @@ public sealed class Com0ComBridgeIntegrationTests
         }
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        using var partner = new SerialPortStream("COM5", 115200, 8, Parity.None, StopBits.One)
-        {
-            Handshake = Handshake.None,
-            ReadTimeout = Timeout.Infinite,
-            WriteTimeout = 1000
-        };
+        using var partner = new Win32Peer("COM5", 115200);
         partner.Open();
 
         var deviceWrites = Channel.CreateUnbounded<byte[]>();
@@ -397,12 +370,7 @@ public sealed class Com0ComBridgeIntegrationTests
         }
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        using var partner = new SerialPortStream("COM5", 115200, 8, Parity.None, StopBits.One)
-        {
-            Handshake = Handshake.None,
-            ReadTimeout = Timeout.Infinite,
-            WriteTimeout = 1000
-        };
+        using var partner = new Win32Peer("COM5", 115200);
         partner.Open();
 
         await using var bridge = new SerialBridgeService();
@@ -453,12 +421,7 @@ public sealed class Com0ComBridgeIntegrationTests
         }
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        using var partner = new SerialPortStream("COM5", 115200, 8, Parity.None, StopBits.One)
-        {
-            Handshake = Handshake.None,
-            ReadTimeout = Timeout.Infinite,
-            WriteTimeout = 1000
-        };
+        using var partner = new Win32Peer("COM5", 115200);
         partner.Open();
         await using var bridge = new SerialBridgeService();
         var errors = new ConcurrentQueue<string>();
@@ -533,12 +496,7 @@ public sealed class Com0ComBridgeIntegrationTests
         }
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        using var partner = new SerialPortStream("COM5", 115200, 8, Parity.None, StopBits.One)
-        {
-            Handshake = Handshake.None,
-            ReadTimeout = Timeout.Infinite,
-            WriteTimeout = 1000
-        };
+        using var partner = new Win32Peer("COM5", 115200);
         partner.Open();
         await using var bridge = new SerialBridgeService();
         await bridge.StartAsync(
@@ -573,7 +531,7 @@ public sealed class Com0ComBridgeIntegrationTests
     }
 
     private static async Task<byte[]> ReadExactlyAsync(
-        SerialPortStream port,
+        Win32Peer port,
         int byteCount,
         CancellationToken cancellationToken)
     {

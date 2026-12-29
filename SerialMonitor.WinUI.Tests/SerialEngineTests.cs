@@ -6,50 +6,55 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class SerialEngineTests
 {
-    [Fact]
-    public void OldSettingsDefaultToRjcpAndSelectionsReachBothPorts()
-    {
-        var settings = JsonSerializer.Deserialize<SerialSettings>("""{"PortName":"COM4"}""")!;
-        Assert.Equal(SerialEngine.Rjcp, settings.Engine);
-        using var defaultPort = SerialService.CreateSerialPort(settings, new());
-        using var defaultBridge = SerialBridgeService.CreateVirtualPort("COM5", settings);
-        Assert.IsType<BoundaryPreservingSerialPortStream>(defaultPort);
-        Assert.IsAssignableFrom<RJCP.IO.Ports.SerialPortStream>(defaultBridge);
+    [Theory]
+    [InlineData(417, 16384, false)]
+    [InlineData(13107, 16384, false)]
+    [InlineData(13108, 16384, true)]
+    [InlineData(800, 1000, true)]
+    [InlineData(4096, 0, false)]
+    public void PressureUsesReportedDriverCapacity(int bytes, int capacity, bool expected) =>
+        Assert.Equal(expected, Win32SerialTransport.UnderPressure((uint)bytes, (uint)capacity));
 
-        settings.Engine = SerialEngine.Win32;
-        using var direct = SerialService.CreateSerialPort(settings.Clone(), new());
-        using var bridge = SerialBridgeService.CreateVirtualPort("COM5", settings);
-        Assert.IsType<Win32SerialTransport>(direct);
-        Assert.IsType<Win32SerialTransport>(bridge);
-    }
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(50, true)]
+    [InlineData(87, true)]
+    [InlineData(120, true)]
+    [InlineData(5, false)]
+    [InlineData(6, false)]
+    [InlineData(1167, false)]
+    public void PollingOnlyReplacesUnsupportedOperations(int code, bool expected) =>
+        Assert.Equal(expected, Win32SerialIo.Unsupported(code));
 
-    [Fact]
-    public async Task EngineRoundTripsPerTabAndLastConnectionAndSurvivesDuplication()
+    [Theory]
+    [InlineData("Rjcp")]
+    [InlineData("Win32")]
+    public async Task OldEnginePreferenceIsIgnoredAndPortSettingsSurvive(string engine)
     {
+        var path = Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests", Guid.NewGuid().ToString("N"), "tabs.json");
         var service = new ProfileService();
         var profile = service.CreateDefaultProfile();
-        var tab = SerialTabSettings.Capture(profile);
-        tab.Serial.PortName = "COM4";
-        tab.Serial.Engine = SerialEngine.Win32;
-        tab.LastConnection = tab.Serial.Clone();
-        var other = SerialTabSettings.Capture(profile);
-        other.Serial.Engine = (SerialEngine)999;
-        profile.SerialTabs = [tab, other];
-        var path = Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests", Guid.NewGuid().ToString("N"), "tabs.json");
+        profile.SerialSettings.PortName = "COM4";
+        profile.SerialSettings.BaudRate = 57600;
+        profile.LastSuccessfulSerialSettings = profile.SerialSettings.Clone();
+        profile.SerialTabs = [SerialTabSettings.Capture(profile)];
         var token = TestContext.Current.CancellationToken;
         try
         {
             await service.SaveAsync(path, profile, token);
+            var json = await File.ReadAllTextAsync(path, token);
+            var legacy = json.Replace("\"PortName\":", $"\"Engine\": \"{engine}\", \"PortName\":");
+            Assert.NotEqual(json, legacy);
+            await File.WriteAllTextAsync(path, legacy, token);
             var loaded = await new ProfileService().LoadExistingAsync(path, token);
-            var restored = loaded.SerialTabs![0];
-            var expanded = restored.Expand(loaded);
-            Assert.Equal(SerialEngine.Win32, expanded.SerialSettings.Engine);
-            Assert.Equal(SerialEngine.Win32, expanded.LastSuccessfulSerialSettings!.Engine);
-            Assert.Equal(SerialEngine.Rjcp, loaded.SerialTabs[1].Serial.Engine);
-            var duplicate = SerialTabSettings.Capture(expanded);
-            duplicate.PrepareDuplicate();
-            Assert.Equal(SerialEngine.Win32, duplicate.Serial.Engine);
-            Assert.Null(duplicate.LastConnection);
+            var tab = Assert.Single(loaded.SerialTabs!);
+            Assert.Equal("COM4", tab.Serial.PortName);
+            Assert.Equal(57600, tab.LastConnection!.BaudRate);
+            using var main = SerialService.CreateSerialPort(tab.Serial, new());
+            using var bridge = SerialBridgeService.CreateVirtualPort("COM5", tab.Serial);
+            Assert.IsType<Win32SerialTransport>(main);
+            Assert.IsType<Win32SerialTransport>(bridge);
+            Assert.DoesNotContain("\"Engine\"", JsonSerializer.Serialize(loaded.SerialSettings));
         }
         finally { if (File.Exists(path)) File.Delete(path); }
     }
@@ -78,7 +83,7 @@ public sealed class SerialEngineTests
     {
         await using var service = new SerialService();
         var token = TestContext.Current.CancellationToken;
-        var settings = new SerialSettings { PortName = "invalid/path", Engine = SerialEngine.Win32 };
+        var settings = new SerialSettings { PortName = "invalid/path" };
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.ConnectAsync(settings, new(), token));
         Assert.IsType<ArgumentException>(error.InnerException);
         Assert.Equal(SerialConnectionState.Faulted, service.ConnectionState);

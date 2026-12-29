@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using SerialMonitor.WinUI.Models;
 
 internal sealed record Workload(string Name, int Baud, int Size, int Rate, int Count, int PauseMs = 0)
 {
@@ -40,19 +39,18 @@ internal static class Program
             await TxProbe.RunAsync(cancel.Token);
             return 0;
         }
-        if (args is ["--receive", var name, var engine])
+        if (args is ["--receive", var name])
         {
             SourcePort.CheckPair();
             cancel.CancelAfter(TimeSpan.FromSeconds(45));
-            await new Receiver(Cases.Single(w => w.Name == name)).RunAsync(
-                Enum.Parse<SerialEngine>(engine), cancel.Token);
+            await new Receiver(Cases.Single(w => w.Name == name)).RunAsync(cancel.Token);
             return 0;
         }
-        if (args is not ["--com0com", var order, var output, ..] ||
-            order is not ("ABBA" or "BAAB" or "AB" or "BA") ||
+        if (args is not ["--com0com", var repeats, var output, ..] ||
+            !int.TryParse(repeats, out var runs) || runs is < 1 or > 20 ||
             args.Skip(3).Any(arg => !Cases.Any(w => w.Name == arg)))
         {
-            Console.Error.WriteLine("Use --com0com ABBA|BAAB|AB|BA NEW_DIRECTORY [115200 921600 burst bulk stall] or --tx-pair0");
+            Console.Error.WriteLine("Use --com0com REPEATS NEW_DIRECTORY [115200 921600 burst bulk stall] or --tx-pair0");
             return 2;
         }
         if (Directory.Exists(output)) throw new IOException("Choose a new output directory.");
@@ -60,14 +58,13 @@ internal static class Program
         Console.WriteLine($"OS {Environment.OSVersion} / {RuntimeInformation.FrameworkDescription} / {Environment.ProcessorCount} logical CPUs / {Stopwatch.Frequency} Hz");
         var valid = true;
         foreach (var test in Cases.Where(w => args.Length == 3 || args.Skip(3).Contains(w.Name)))
-        for (int i = 0; i < order.Length; i++)
+        for (int i = 0; i < runs; i++)
         {
             cancel.Token.ThrowIfCancellationRequested();
             SourcePort.CheckPair();
-            var selected = order[i] == 'A' ? SerialEngine.Rjcp : SerialEngine.Win32;
-            string id = $"{test.Name}-{i + 1}-{selected}";
+            string id = $"{test.Name}-{i + 1}-Win32";
             Console.Write($"{DateTimeOffset.Now:T} {id} ");
-            try { valid &= await RunAsync(test, selected, Path.Combine(output, id), cancel.Token); }
+            try { valid &= await RunAsync(test, Path.Combine(output, id), cancel.Token); }
             catch (IOException ex)
             {
                 valid = false;
@@ -78,7 +75,7 @@ internal static class Program
         return valid ? 0 : 1;
     }
 
-    private static async Task<bool> RunAsync(Workload test, SerialEngine engine, string path, CancellationToken cancel)
+    private static async Task<bool> RunAsync(Workload test, string path, CancellationToken cancel)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         timeout.CancelAfter(TimeSpan.FromSeconds(50));
@@ -87,7 +84,7 @@ internal static class Program
         var start = new ProcessStartInfo(Environment.ProcessPath!)
         {
             UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true,
-            ArgumentList = { "--receive", test.Name, engine.ToString() }
+            ArgumentList = { "--receive", test.Name }
         };
         using var child = Process.Start(start) ?? throw new IOException("Could not start receiver.");
         try
@@ -120,7 +117,7 @@ internal static class Program
             double hostCpu = 100d * (end.Busy - host.Busy) / Math.Max(1, end.Total - host.Total);
             var summary = new
             {
-                test, engine = engine.ToString(), expected, accepted, intact, result.Bytes, result.ServiceBytes,
+                test, engine = "Win32", expected, accepted, intact, result.Bytes, result.ServiceBytes,
                 result.MismatchedFrames, result.Chunks, result.Overruns, result.Warnings, result.Framing, result.Parity,
                 result.OpenMs, result.Seconds, result.CpuMs, result.Cycles, cpuOneCore = cpu, hostCpu,
                 result.PrivateStart, result.PrivateEnd, result.WorkingSet, result.PeakWorkingSet,

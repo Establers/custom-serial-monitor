@@ -1,10 +1,24 @@
+using System.Buffers;
 using System.Diagnostics;
 
 namespace SerialMonitor.WinUI.Models;
 
-public sealed class ReceivedByteChunk
+// The parser may reach its timer while the driver is still collecting
+// the next interval read. Publish only the first observation, never data.
+internal sealed class NativeReadProgress
+{
+    private long _started;
+    internal long Started => Volatile.Read(ref _started);
+    internal void Begin(long timestamp) => Volatile.Write(ref _started, timestamp);
+    internal void Abandon() => Volatile.Write(ref _started, 0);
+}
+
+public sealed class ReceivedByteChunk : IDisposable
 {
     internal const int MaxParserChunkBytes = 1024 * 1024;
+    private byte[]? _owned;
+    private byte[]? _rental;
+    private ArrayPool<byte>? _pool;
 
     public ReceivedByteChunk(
         byte[] bytes,
@@ -13,7 +27,8 @@ public sealed class ReceivedByteChunk
         long? streamOffset = null,
         DateTimeOffset? receivedAt = null)
     {
-        Bytes = bytes ?? throw new ArgumentNullException(nameof(bytes));
+        _owned = bytes ?? throw new ArgumentNullException(nameof(bytes));
+        Length = bytes.Length;
         ReceivedTimestamp = receivedTimestamp;
         // Convert once so raw observers and the delayed log pipeline use the
         // exact same wall-clock observation time, including queued native RX.
@@ -24,7 +39,41 @@ public sealed class ReceivedByteChunk
         StreamOffset = streamOffset;
     }
 
-    public byte[] Bytes { get; }
+    // Only the parser owns a rental. Bytes materializes a stable, exact-length
+    // snapshot for observers that retain it across asynchronous work.
+    public int Length { get; private init; }
+    public ReadOnlyMemory<byte> Memory =>
+        (_rental ?? _owned ?? throw new ObjectDisposedException(nameof(ReceivedByteChunk))).AsMemory(0, Length);
+    public byte[] Bytes => _owned ??= Memory.ToArray();
+    internal NativeReadProgress? Progress { get; private init; }
+    internal long FirstObserved { get; private init; }
+    internal int Capacity => _rental?.Length ?? Length;
+
+    internal static ReceivedByteChunk Rent(ReadOnlySpan<byte> source, long timestamp, bool idle, long offset,
+        ArrayPool<byte>? pool = null, NativeReadProgress? progress = null, long firstObserved = 0)
+    {
+        pool ??= ArrayPool<byte>.Shared;
+        var buffer = pool.Rent(source.Length);
+        source.CopyTo(buffer);
+        return new ReceivedByteChunk(Array.Empty<byte>(), timestamp, idle, offset)
+        {
+            _owned = null,
+            _rental = buffer,
+            _pool = pool,
+            Progress = progress,
+            FirstObserved = firstObserved,
+            Length = source.Length
+        };
+    }
+
+    internal ReceivedByteChunk Snapshot() => _rental is null ? this :
+        new(Bytes, ReceivedTimestamp, EndsAtNativeIdleBoundary, receivedAt: ReceivedAt);
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _rental, null) is { } buffer)
+            _pool!.Return(buffer);
+    }
 
     public long ReceivedTimestamp { get; }
 

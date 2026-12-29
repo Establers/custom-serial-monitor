@@ -1,5 +1,7 @@
 # com0com에서 RJCP와 Win32 수신 성능 비교
 
+> 아래 두 엔진 비교는 교체 전 기록이다. 당시 도구는 커밋 3193376에 있다. 현재 버전은 Win32만 사용하며 [최적화 검증과 실행 방법](win32-serial.md)을 따른다.
+
 2026-12-30 · Windows x64 · Serial Monitor `b9c341e`
 
 **이 PC에서 짧은 응답을 제때 처리해야 하는 작업에는 Win32를 먼저 시험할 만하다.** 특히 921600bps 조건에서 10초 분량을 제시간에 처리했다. 그 대신 수신 프로세스가 CPU와 메모리를 더 썼다. 115200bps의 CPU 비용은 비슷했다. 실물 장치 호환성과 송신 동작에 차이가 있어 기본값 RJCP는 유지하는 편이 좋다.
@@ -60,7 +62,7 @@ RJCP의 초기 성공은 라이브러리의 송신 대기열에 들어갔다는 
 
 ## 동작 차이와 남은 일
 
-- **Win32가 직접 처리하는 범위**는 포트 열기, 통신 설정, 수신·송신, 제어선, 드라이버 오류, 취소와 닫기다. 브리지의 가상 포트도 선택한 엔진을 쓴다. [수신 구현](../SerialMonitor.WinUI/Services/Win32SerialTransport.cs)은 64KiB 배열로 직접 읽어 완료 시각을 기록한다. RJCP 쪽은 [누적 버퍼에서 읽기 단위를 추적](../SerialMonitor.WinUI/Services/BoundaryPreservingSerialPortStream.cs)한다. Win32에서는 RJCP 비공개 핸들을 빌리지 않는다.
+- **Win32가 직접 처리하는 범위**는 포트 열기, 통신 설정, 수신·송신, 제어선, 드라이버 오류, 취소와 닫기다. 브리지의 가상 포트도 선택한 엔진을 쓴다. [수신 구현](../SerialMonitor.WinUI/Services/Win32SerialTransport.cs)은 64KiB 배열로 직접 읽어 완료 시각을 기록한다. RJCP 쪽은 당시 `BoundaryPreservingSerialPortStream.cs`에서 누적 버퍼의 읽기 단위를 추적했다. Win32에서는 RJCP 비공개 핸들을 빌리지 않는다.
 - **공통으로 남아 있는 부분**은 연결 관리, 제한된 수신 큐, 파서, 로그, Modbus, UI다. 포트 목록도 `SerialService.ScanPortsAsync`에서 두 엔진 모두 RJCP로 조회한다. Win32만 선택해도 배포본에서 RJCP 패키지를 뺄 수 있는 상태는 아니다.
 - **약 100ms 지연**은 최종 큐에 넣기 전부터 관측됐다. [RJCP 3.0.5의 Windows 루프](https://github.com/jcurl/RJCP.DLL.SerialPortStream/blob/6c1bd0e4f9f51b72fe88971157198ab1fa1e34b9/code/Serial/Windows/CommOverlappedIo.cs#L334-L376)는 이벤트 대기가 즉시 끝나고 다음 신호가 없을 때도 최대 100ms 대기하는 경로가 있다. 관측 간격과 비슷하다. 해당 분기를 실행했는지 추적하지 않았으므로 원인을 확정할 수 없다.
 - **장치 호환성 차이**도 있다. [RJCP의 예외 처리](https://github.com/jcurl/RJCP.DLL.SerialPortStream/blob/6c1bd0e4f9f51b72fe88971157198ab1fa1e34b9/code/Serial/Windows/CommOverlappedIo.cs#L315-L350)는 비동기 `WaitCommEvent`를 지원하지 않는 드라이버에서 큐 상태를 반복 조회할 수 있다. 현재 [Win32 구현](../SerialMonitor.WinUI/Services/Win32SerialIo.cs)은 이 호출에 실패하면 수신 오류로 연결을 종료한다. 이번 시험에서 특정 물리 어댑터의 실패를 확인한 것은 아니다.

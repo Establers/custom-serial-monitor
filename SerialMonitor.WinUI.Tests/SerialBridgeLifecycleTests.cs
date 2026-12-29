@@ -1,5 +1,4 @@
 using System.Reflection;
-using RJCP.IO.Ports;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.ViewModels;
 using SerialMonitor.WinUI.Services;
@@ -229,23 +228,24 @@ public sealed class SerialBridgeLifecycleTests
         return cancellation;
     }
 
-    private sealed class DelayedDisposePort : SerialPortStream, IBridgePort
+    private sealed class DelayedDisposePort : IBridgePort
     {
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public ManualResetEventSlim Release { get; } = new();
         public int DisposeThread { get; private set; }
         public int DisposeCalls;
 
-        protected override void Dispose(bool disposing)
+        public void Open() => throw new NotSupportedException();
+        public void Close() { }
+        public ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token) => throw new NotSupportedException();
+        public ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token) => throw new NotSupportedException();
+
+        public void Dispose()
         {
-            if (disposing)
-            {
-                Interlocked.Increment(ref DisposeCalls);
-                DisposeThread = Environment.CurrentManagedThreadId;
-                Entered.TrySetResult();
-                Release.Wait();
-            }
-            base.Dispose(disposing);
+            Interlocked.Increment(ref DisposeCalls);
+            DisposeThread = Environment.CurrentManagedThreadId;
+            Entered.TrySetResult();
+            Release.Wait();
         }
     }
 

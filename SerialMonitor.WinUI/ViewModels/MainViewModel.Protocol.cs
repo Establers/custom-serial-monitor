@@ -10,7 +10,7 @@ public sealed partial class MainViewModel
     private void InitializeProtocolAnalysis()
     {
         Protocol.Analyzer.Error += OnBackgroundError;
-        _serialService.CaptureBytesReceived += OnProtocolBytesReceived;
+        SynchronousRx += OnProtocolBytesReceived;
     }
 
     private void OnProtocolBytesReceived(long session, ReceivedByteChunk chunk)
@@ -36,7 +36,7 @@ public sealed partial class MainViewModel
     private async Task DisposeProtocolAnalysisAsync()
     {
         if (Protocol?.Analyzer is not { } analyzer) return;
-        _serialService.CaptureBytesReceived -= OnProtocolBytesReceived;
+        SynchronousRx -= OnProtocolBytesReceived;
         analyzer.Error -= OnBackgroundError;
         await analyzer.DisposeAsync();
     }

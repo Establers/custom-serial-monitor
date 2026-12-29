@@ -11,6 +11,22 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class SequenceCallbackRaceTests
 {
+    [Fact]
+    public async Task UsbBufferWarningLeavesCaptureAndSequenceIntegrityIntact()
+    {
+        await WithSession(async (model, serial, session, store) =>
+        {
+            await session.BeginAsync(Rx(), 1, 1, 1, default);
+            serial.Warnings = 20;
+            Notify(model, true, 1, "");
+            Notify(model, false, 1, "READY");
+            await session.CheckFullWindowAsync(default);
+            await session.EndStepAsync(default);
+            Assert.Equal("matched", (await store.ReadPageAsync(session.RunId)).Rows.Last().CheckStatus);
+            Assert.Equal(0L, Get(model, "_sequenceResultSerialErrors"));
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -117,7 +133,7 @@ public sealed class SequenceCallbackRaceTests
 
     public class ControlledSerial : DispatchProxy
     {
-        public long Errors, Generation = 1;
+        public long Errors, Warnings, Generation = 1;
         public bool Connected = true;
         public int PauseNext;
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -129,9 +145,9 @@ public sealed class SequenceCallbackRaceTests
                 case "get_IsConnected": return Volatile.Read(ref Connected);
                 case "get_ReceiveSessionGeneration": return Volatile.Read(ref Generation);
                 case "get_SerialFrameErrorCount":
-                case "get_SerialParityErrorCount":
-                case "get_SerialOverrunErrorCount": return 0L;
-                case "get_SerialRxOverErrorCount":
+                case "get_SerialParityErrorCount": return 0L;
+                case "get_SerialRxOverErrorCount": return Warnings;
+                case "get_SerialOverrunErrorCount":
                     var value = Volatile.Read(ref Errors);
                     if (Interlocked.Exchange(ref PauseNext, 0) == 1)
                     { Entered.TrySetResult(); if (!Release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException(); }

@@ -1,4 +1,5 @@
 using SerialMonitor.WinUI.Models;
+using SerialMonitor.WinUI.Services;
 
 namespace SerialMonitor.WinUI.ViewModels;
 
@@ -6,6 +7,20 @@ public sealed partial class MainViewModel
 {
     private Task<T> RunOrderedSerialChangeAsync<T>(Func<CancellationToken, Task<T>> change, CancellationToken token) =>
         _terminalInputSession is { } input ? input.RunOrderedAsync(change, token) : change(token);
+    private event Action<long, ReceivedByteChunk> SynchronousRx
+    {
+        add
+        {
+            if (_serialService is SerialService native) native.BorrowedBytesReceived += value;
+            else _serialService.CaptureBytesReceived += value;
+        }
+        remove
+        {
+            if (_serialService is SerialService native) native.BorrowedBytesReceived -= value;
+            else _serialService.CaptureBytesReceived -= value;
+        }
+    }
+
     private bool _serialConfigurationBusy;
     private bool _automationSerialControl;
 
@@ -15,18 +30,6 @@ public sealed partial class MainViewModel
 
     internal SerialPortConfiguration SerialConfiguration => IsConnected && _serialService.AppliedConfiguration is { } live
         ? live : SerialPortConfiguration.FromSettings(_currentSerialSettings);
-
-    internal SerialEngine SelectedSerialEngine
-    {
-        get => _currentSerialSettings.Engine;
-        set
-        {
-            if (value == SelectedSerialEngine || !CanEditConnectionSettings || !Enum.IsDefined(value)) return;
-            _currentSerialSettings.Engine = value;
-            RecordSettingsChange("Serial engine", SettingsApplyBehavior.ReconnectRequired, value.ToString());
-            OnPropertyChanged();
-        }
-    }
 
     internal Task<bool> ApplyTabConfigurationAsync(SerialPortConfiguration requested)
     {

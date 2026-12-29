@@ -52,12 +52,6 @@ public enum SerialHandshakeMode
     DtrRtsXOn
 }
 
-public enum SerialEngine
-{
-    Rjcp,
-    Win32
-}
-
 public enum SerialConnectionState
 {
     Disconnected,
@@ -70,8 +64,6 @@ public enum SerialConnectionState
 public sealed class SerialSettings
 {
     public string PortName { get; set; } = "MOCK";
-
-    public SerialEngine Engine { get; set; } = SerialEngine.Rjcp;
 
     public int BaudRate { get; set; } = 115200;
 
@@ -103,7 +95,6 @@ public sealed class SerialSettings
         return new SerialSettings
         {
             PortName = PortName,
-            Engine = Engine,
             BaudRate = BaudRate,
             DataBits = DataBits,
             Parity = Parity,

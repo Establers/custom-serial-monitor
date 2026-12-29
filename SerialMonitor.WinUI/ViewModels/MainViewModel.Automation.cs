@@ -2,6 +2,7 @@ using System.Text.Json;
 using SerialMonitor.Core.Automation;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Models;
+using SerialMonitor.WinUI.Services;
 
 namespace SerialMonitor.WinUI.ViewModels;
 
@@ -47,7 +48,7 @@ public sealed partial class MainViewModel
             var instanceId = PluginControl.InstanceId;
             var storage = RuntimeInstanceStorage.Current;
             _captures = new RxCaptureService(Path.Combine(storage.AutomationRoot, "captures", instanceId));
-            _serialService.CaptureBytesReceived += OnCaptureBytes;
+            SynchronousRx += OnCaptureBytes;
             _serialService.StatusChanged += OnCaptureConnectionChanged;
             var controller = _automationController = new AutomationController(new AutomationDeviceAdapter(this), _captures, PluginControl.Access);
             _automationHost = new AutomationPipeHost(instanceId, async (request, token) =>
@@ -98,7 +99,7 @@ public sealed partial class MainViewModel
             try { await controller.DisposeAsync().ConfigureAwait(false); }
             catch (Exception ex) { RuntimeDiagnostics.RecordError("Automation.Controller.Stop", ex); }
         }
-        _serialService.CaptureBytesReceived -= OnCaptureBytes;
+        SynchronousRx -= OnCaptureBytes;
         _serialService.StatusChanged -= OnCaptureConnectionChanged;
         if (_captures is { } captures)
         {
@@ -108,8 +109,12 @@ public sealed partial class MainViewModel
         if (PluginControl is { } control) await control.PendingSave.ConfigureAwait(false);
     }
 
-    private void OnCaptureBytes(long generation, ReceivedByteChunk chunk) =>
-        _captures?.Offer(generation, chunk.Bytes, chunk.ReceivedTimestamp);
+    private void OnCaptureBytes(long generation, ReceivedByteChunk chunk)
+    {
+        var captures = _captures;
+        if (captures?.SnapshotActiveAcceptedBytes() >= 0)
+            captures.Offer(generation, chunk.Bytes, chunk.ReceivedTimestamp);
+    }
 
     private CaptureConnection CaptureConnectionSnapshot
     {
@@ -121,8 +126,7 @@ public sealed partial class MainViewModel
             {
                 var generation = _serialService.ReceiveSessionGeneration;
                 var connected = _serialService.IsConnected;
-                var errors = _serialService.SerialFrameErrorCount + _serialService.SerialParityErrorCount +
-                    _serialService.SerialOverrunErrorCount + _serialService.SerialRxOverErrorCount;
+                var errors = SerialErrorAccumulator.IntegrityErrors(_serialService);
                 if (generation == _serialService.ReceiveSessionGeneration) return new(connected, generation, errors);
             }
         }

@@ -24,7 +24,7 @@ internal sealed class Receiver(Workload test)
     // last byte of each frame, and validate the entire stream, including IDs.
     private void Accept(ReceivedByteChunk chunk, long now)
     {
-        var span = chunk.Bytes.AsSpan();
+        var span = chunk.Memory.Span;
         while (!span.IsEmpty)
         {
             int index = _received / test.Size, offset = _received % test.Size;
@@ -55,8 +55,8 @@ internal sealed class Receiver(Workload test)
         var reader = service.ReceivedBytes;
         while (!_end && _received < count * test.Size)
         {
-            var chunk = await reader.ReadAsync(token).ConfigureAwait(false);
-            Accept(chunk, Stopwatch.GetTimestamp());
+            using (var chunk = await reader.ReadAsync(token).ConfigureAwait(false))
+                Accept(chunk, Stopwatch.GetTimestamp());
             if (pauseMs > 0)
             {
                 await Task.Delay(pauseMs, token).ConfigureAwait(false);
@@ -65,12 +65,12 @@ internal sealed class Receiver(Workload test)
         }
     }
 
-    internal async Task RunAsync(SerialEngine engine, CancellationToken token)
+    internal async Task RunAsync(CancellationToken token)
     {
         AppContext.SetSwitch("SerialMonitor.UseTemporaryRuntimeStorage", true);
         using var process = Process.GetCurrentProcess();
         await using var service = new SerialService();
-        var settings = new SerialSettings { PortName = "CNCA0", BaudRate = test.Baud, Engine = engine };
+        var settings = new SerialSettings { PortName = "CNCA0", BaudRate = test.Baud };
         var startOpen = Stopwatch.GetTimestamp();
         await service.ConnectAsync(settings, new() { UseNativeIdleTimeout = false }, token);
         double openMs = Stopwatch.GetElapsedTime(startOpen).TotalMilliseconds;
@@ -78,7 +78,7 @@ internal sealed class Receiver(Workload test)
         // The source is still waiting for our handshake here.
         await Task.Delay(150, token);
         long preexisting = 0;
-        while (service.ReceivedBytes.TryRead(out var previous)) preexisting += previous.Bytes.Length;
+        while (service.ReceivedBytes.TryRead(out var previous)) using (previous) preexisting += previous.Length;
         if (preexisting > 0) Console.Error.WriteLine($"Before warmup: {preexisting} stale bytes.");
         var warm = new Receiver(test.Warmup);
         Console.WriteLine("warm");
@@ -114,7 +114,7 @@ internal sealed class Receiver(Workload test)
         process.Refresh();
         long privateEnd = process.PrivateMemorySize64, working = process.WorkingSet64, peak = process.PeakWorkingSet64;
         await Task.Delay(150, token);
-        while (service.ReceivedBytes.TryRead(out var tail)) Accept(tail, Stopwatch.GetTimestamp());
+        while (service.ReceivedBytes.TryRead(out var tail)) using (tail) Accept(tail, Stopwatch.GetTimestamp());
         if (!service.IsConnected || service.ConnectionErrorCount != 0)
             throw new IOException(service.LastError ?? "Receiver disconnected");
         if (test.Rate == 0 && !_end) _badFrames++;

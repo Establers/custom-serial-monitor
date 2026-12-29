@@ -88,11 +88,16 @@ TX is faulted and handle retirement waits for the late operation and observer.
 The existing bounded disconnect/pending-teardown path fences reopening.
 
 WindowsSerialControlLines uses GetCommState, SetCommState, GetCommModemStatus
-and EscapeCommFunction on RJCP's existing SafeFileHandle. RJCP 3.0.5 does not
-publicly expose that handle or support RTS_CONTROL_TOGGLE; access to its pinned
-private handle field is isolated and covered by a compatibility test. Recheck
-this adapter when updating RJCP. Baud updates preserve the full driver DCB,
-including TX Toggle; there is no port reopen or RX/TX purge.
+and EscapeCommFunction on the port's own SafeFileHandle. Baud changes preserve
+the other DCB settings, including TX Toggle, without reopening or purging the
+port. A settings change during an outstanding send is rejected before it can
+take the driver lock. Writes arriving after the change wait on that lock.
+
+Some USB CDC drivers return zero XON/XOFF characters even after a successful
+SetCommState. When software flow control is off, the unused characters and
+thresholds do not affect verification. Enabling it requires the driver to
+confirm the requested flow flags, 0x11/0x13 and thresholds. A failed live
+change restores and verifies the old state before the session can continue.
 
 ## Verification
 
@@ -110,4 +115,3 @@ RS-485 adapter timings.
 - [Windows DCB modes and handshake restrictions](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-dcb)
 - [GetCommModemStatus](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getcommmodemstatus)
 - [EscapeCommFunction](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-escapecommfunction)
-- [Pinned RJCP source](https://github.com/jcurl/RJCP.DLL.SerialPortStream/tree/6c1bd0e4f9f51b72fe88971157198ab1fa1e34b9)

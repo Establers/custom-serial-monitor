@@ -17,19 +17,6 @@ public sealed partial class MainWindow
     internal static Grid ConnectionField(string label, FrameworkElement input, Button? action = null) =>
         ConnectionField(new TextBlock { Text = label }, input, action);
 
-    internal static ComboBox AddSerialEngineField(StackPanel form, SerialEngine initial, bool editable)
-    {
-        var engine = TabSelector("TabSerialEngine");
-        engine.ItemsSource = new[] { UiText.Get("TabEngineRjcp", "RJCP (default)"), "Win32 (Windows API)" };
-        engine.SelectedIndex = initial == SerialEngine.Win32 ? 1 : 0;
-        engine.IsEnabled = editable;
-        form.Children.Add(ConnectionField(UiText.Get("TabEngineLabel", "Serial engine"), engine));
-        return engine;
-    }
-
-    internal static SerialEngine SelectedEngine(ComboBox engine) =>
-        engine.SelectedIndex == 1 ? SerialEngine.Win32 : SerialEngine.Rjcp;
-
     internal static Grid ConnectionField(TextBlock label, FrameworkElement input, Button? action = null)
     {
         label.Name = input.Name + "Label";

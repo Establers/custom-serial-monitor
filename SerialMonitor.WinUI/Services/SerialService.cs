@@ -1,6 +1,5 @@
 using System.Text;
 using System.Threading.Channels;
-using RJCP.IO.Ports;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Models;
 
@@ -52,6 +51,9 @@ public sealed partial class SerialService : ISerialService
     public event Action<BridgeRxChunk>? RawBytesReceived;
 
     public event Action<long, ReceivedByteChunk>? CaptureBytesReceived;
+    // Synchronous subscribers must release the view when the callback
+    // returns. CaptureBytesReceived always supplies a durable snapshot.
+    internal event Action<long, ReceivedByteChunk>? BorrowedBytesReceived;
 
     public bool IsConnected => ConnectionState == SerialConnectionState.Connected;
 
@@ -169,8 +171,7 @@ public sealed partial class SerialService : ISerialService
 
     internal static Task<IReadOnlyList<string>> ScanPortsAsync(CancellationToken token) => Task.Run(() =>
     {
-        using var stream = new SerialPortStream();
-        return CreatePortListWithMock(stream.GetPortNames().OrderBy(port => port, StringComparer.OrdinalIgnoreCase));
+        return CreatePortListWithMock(WindowsPortDiscovery.Scan(token));
     }, token);
 
     private static IReadOnlyList<string> CreatePortListWithMock(IEnumerable<string> ports)
@@ -256,21 +257,12 @@ public sealed partial class SerialService : ISerialService
             Task? openTask = null;
             try
             {
-                serialPort = CreateSerialPort(settings, normalizedReceiveOptions);
+                serialPort = CreateSerialPort(settings, normalizedReceiveOptions, _writeGate);
                 session.Port = serialPort;
                 // Subscribe before Open(). Some adapters can report errors as
                 // soon as DTR/RTS and the driver state are applied during open.
                 serialPort.LineError += OnSerialErrorReceived;
-                openTask = Task.Run(() =>
-                {
-                    serialPort.Open();
-                    if (settings.RtsToggleOnTransmit)
-                    {
-                        var control = serialPort.CreateControlLinePort();
-                        SerialControlLineUpdate.Apply(SerialControlLine.Rts, SerialControlLineMode.Toggle,
-                            control.ReadModes, control.WriteMode);
-                    }
-                }, cancellationToken);
+                openTask = Task.Run(serialPort.Open, cancellationToken);
                 await openTask.WaitAsync(ReceiveTeardownTimeout, cancellationToken);
             }
             catch (OperationCanceledException)
@@ -441,7 +433,10 @@ public sealed partial class SerialService : ISerialService
         using var admission = AdmitSerialOperation(exclusiveSession, transmitting: true);
         if (expectedSessionGeneration.HasValue && session?.Generation != expectedSessionGeneration.Value)
             throw new InvalidOperationException("Transmission belongs to a previous serial connection.");
-        await _writeGate.WaitAsync(cancellationToken);
+        // Physical requests are admitted to a bounded FIFO first. Its single
+        // worker takes the driver gate, shared with framing/control changes.
+        bool takeGate = session?.Port is null;
+        if (takeGate) await _writeGate.WaitAsync(cancellationToken);
         try
         {
             if (!IsConnected || session is null || !IsCurrentReceiveSession(session))
@@ -466,8 +461,26 @@ public sealed partial class SerialService : ISerialService
                 await serialPort.WriteAsync(payload, writing.Token);
                 AddWrittenBytes(payload.Length);
             }
+            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested &&
+                IsCurrentReceiveSession(session) && ConnectionState == SerialConnectionState.Faulted)
+            {
+                // A receive fault cancels linked TX too. Preserve the device
+                // failure instead of reporting that the caller canceled it.
+                throw new InvalidOperationException(LastError ?? "Serial device disconnected during TX.", ex);
+            }
             catch (OperationCanceledException)
             {
+                throw;
+            }
+            catch (SerialQueueFullException ex)
+            {
+                if (IsCurrentReceiveSession(session)) ReportError(ex.Message, countConnectionError: false);
+                throw;
+            }
+            catch (SerialWriteTimeoutException ex)
+            {
+                if (ex.Written > 0) AddWrittenBytes(ex.Written);
+                if (IsCurrentReceiveSession(session)) ReportError(ex.Message, countConnectionError: false);
                 throw;
             }
             catch (Exception ex)
@@ -488,7 +501,7 @@ public sealed partial class SerialService : ISerialService
         }
         finally
         {
-            _writeGate.Release();
+            if (takeGate) _writeGate.Release();
         }
     }
 
@@ -875,17 +888,7 @@ public sealed partial class SerialService : ISerialService
                     Interlocked.Increment(ref _serialLineErrorBoundarySuppressionCount);
                 }
 
-                PublishReceivedChunkAsync(
-                        session,
-                        ReceivedByteChunk.CaptureAt(
-                            completion.Bytes,
-                            completion.CompletedTimestamp,
-                            completion.EndsAtNativeIdleBoundary),
-                        cancellationToken,
-                        countReceived: true)
-                    .AsTask()
-                    .GetAwaiter()
-                    .GetResult();
+                PublishNative(session, completion, cancellationToken);
             }
         }
         catch (OperationCanceledException)
@@ -1083,36 +1086,9 @@ public sealed partial class SerialService : ISerialService
 
     internal static ISerialTransport CreateSerialPort(
         SerialSettings settings,
-        SerialReceiveOptions receiveOptions)
+        SerialReceiveOptions receiveOptions, SemaphoreSlim? driverGate = null)
     {
-        if (settings.Engine == SerialEngine.Win32)
-            return new Win32SerialTransport(settings, receiveOptions);
-        if (settings.Engine != SerialEngine.Rjcp)
-            throw new ArgumentOutOfRangeException(nameof(settings.Engine));
-
-        var serialPort = new BoundaryPreservingSerialPortStream(
-            settings.PortName,
-            settings.BaudRate,
-            settings.DataBits,
-            ToRjcpParity(settings.Parity),
-            ToRjcpStopBits(settings.StopBits),
-            SerialReadBufferBytes,
-            receiveOptions.UseNativeIdleTimeout)
-        {
-            Handshake = ToRjcpHandshake(settings.Handshake),
-            ReadBufferSize = SerialReadBufferBytes,
-            WriteBufferSize = 128 * 1024,
-            // ReadAsync is canceled by the connection token. An infinite
-            // stream-buffer wait avoids an otherwise unnecessary 500 ms idle
-            // wake-up loop and does not participate in packet grouping.
-            ReadTimeout = Timeout.Infinite,
-            WriteTimeout = 1000,
-            DtrEnable = settings.DtrEnable,
-            RtsEnable = settings.RtsEnable
-        };
-
-        WindowsSerialReadTiming.Apply(serialPort, receiveOptions);
-        return serialPort;
+        return new Win32SerialTransport(settings, receiveOptions, driverGate);
     }
 
     private void SetCurrentReceiveSession(ReceiveSession session)
@@ -1183,6 +1159,68 @@ public sealed partial class SerialService : ISerialService
         RaiseStatusChanged();
     }
 
+    private void NotifyObservers(ReceiveSession session, ReceivedByteChunk chunk)
+    {
+        var borrowed = BorrowedBytesReceived;
+        if (borrowed is not null)
+            foreach (var observer in Delegate.EnumerateInvocationList(borrowed))
+            {
+                try { observer(session.Generation, chunk); }
+                catch (Exception ex) { ReportError($"RX observer failed: {ex.Message}", countConnectionError: false); }
+            }
+        var observers = CaptureBytesReceived;
+        if (observers is null) return;
+        var snapshot = chunk.Snapshot();
+        foreach (var observer in Delegate.EnumerateInvocationList(observers))
+        {
+            try { observer(session.Generation, snapshot); }
+            catch (Exception ex) { ReportError($"Capture RX observer failed: {ex.Message}", countConnectionError: false); }
+        }
+    }
+
+    // The physical session has a single producer. No semaphore, async state
+    // machine or extra chunk object is needed when the parser keeps up.
+    private void PublishNative(ReceiveSession session, NativeReadCompletion read, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!IsCurrentReceiveSession(session)) return;
+        var chunk = ReceivedByteChunk.Rent(read.Bytes.Span, read.CompletedTimestamp,
+            read.EndsAtNativeIdleBoundary, session.PublishedBytes, session.Buffers, read.Progress, read.FirstObserved);
+        int length = chunk.Length;
+        session.PublishedBytes += length;
+        bool accepted = false;
+        try
+        {
+            NotifyObservers(session, chunk);
+            var bridge = IsRawBridgePriorityEnabled;
+            if (bridge)
+                PublishRawBytesReceived(new BridgeRxChunk(chunk.Bytes, read.CompletedTimestamp,
+                    read.EndsAtNativeIdleBoundary, AppliedReceiveIdleTimeoutMs));
+            accepted = session.Channel.Writer.TryWrite(chunk);
+            if (!accepted && bridge)
+            {
+                Interlocked.Add(ref _bridgePriorityDroppedPipelineByteCount, length);
+                Interlocked.Increment(ref _bridgePriorityDroppedPipelineChunkCount);
+                RaiseStatusChanged();
+            }
+            else if (!accepted)
+            {
+                session.Channel.Writer.WriteAsync(chunk, token).AsTask().GetAwaiter().GetResult();
+                accepted = true;
+            }
+            AddReceivedChunk(length);
+        }
+        finally
+        {
+            if (!accepted)
+            {
+                // No parser chunk will arrive to advance the HEX clock.
+                read.Progress?.Abandon();
+                chunk.Dispose();
+            }
+        }
+    }
+
     private async ValueTask PublishReceivedBytesAsync(
         ReceiveSession session,
         byte[] bytes,
@@ -1233,15 +1271,7 @@ public sealed partial class SerialService : ISerialService
             session.PublishedBytes += bytes.LongLength;
             // Publish in every receive mode, before parser/bridge routing. An
             // observer must only offer to its own bounded queue.
-            var captureObservers = CaptureBytesReceived;
-            if (captureObservers is not null)
-            {
-                foreach (var observer in captureObservers.GetInvocationList().Cast<Action<long, ReceivedByteChunk>>())
-                {
-                    try { observer(session.Generation, receivedChunk); }
-                    catch (Exception ex) { ReportError($"Capture RX observer failed: {ex.Message}", countConnectionError: false); }
-                }
-            }
+            NotifyObservers(session, receivedChunk);
             var bridgePriority = IsRawBridgePriorityEnabled;
             if (bridgePriority)
             {
@@ -1453,45 +1483,8 @@ public sealed partial class SerialService : ISerialService
             : MockGeneratorPattern.NormalLines;
     }
 
-    private static Parity ToRjcpParity(SerialParityMode parity)
-    {
-        return parity switch
-        {
-            SerialParityMode.Odd => Parity.Odd,
-            SerialParityMode.Even => Parity.Even,
-            SerialParityMode.Mark => Parity.Mark,
-            SerialParityMode.Space => Parity.Space,
-            _ => Parity.None
-        };
-    }
-
-    private static StopBits ToRjcpStopBits(SerialStopBitsMode stopBits)
-    {
-        return stopBits switch
-        {
-            SerialStopBitsMode.OnePointFive => StopBits.One5,
-            SerialStopBitsMode.Two => StopBits.Two,
-            _ => StopBits.One
-        };
-    }
-
-    private static Handshake ToRjcpHandshake(SerialHandshakeMode handshake)
-    {
-        return handshake switch
-        {
-            SerialHandshakeMode.XOn => Handshake.XOn,
-            SerialHandshakeMode.Rts => Handshake.Rts,
-            SerialHandshakeMode.Dtr => Handshake.Dtr,
-            SerialHandshakeMode.RtsXOn => Handshake.RtsXOn,
-            SerialHandshakeMode.DtrXOn => Handshake.DtrXOn,
-            SerialHandshakeMode.DtrRts => Handshake.DtrRts,
-            SerialHandshakeMode.DtrRtsXOn => Handshake.DtrRtsXOn,
-            _ => Handshake.None
-        };
-    }
-
     private static Channel<ReceivedByteChunk> CreateChannel() =>
-        new ByteBoundedChannel<ReceivedByteChunk>(4096, 16L * 1024 * 1024, chunk => chunk.Bytes.LongLength);
+        new ByteBoundedChannel<ReceivedByteChunk>(4096, 16L * 1024 * 1024, chunk => chunk.Capacity);
 
     private static Channel<ReceivedByteChunk> CreateCompletedChannel()
     {
@@ -1505,6 +1498,9 @@ public sealed partial class SerialService : ISerialService
         // Serial RX and mock TX echo can publish concurrently. Serialize parser
         // offsets with admission, without holding a monitor across channel waits.
         public SemaphoreSlim PublishGate { get; } = new(1, 1);
+        // At most eight reusable buffers per power-of-two bucket (<1 MiB
+        // total retained). Disconnect releases the pool with the session.
+        public System.Buffers.ArrayPool<byte>? Buffers { get; }
         public long PublishedBytes { get; set; }
         private readonly CancellationTokenSource _cancellation;
         private readonly object _portLifecycleGate = new();
@@ -1515,6 +1511,7 @@ public sealed partial class SerialService : ISerialService
         {
             Generation = generation;
             IsMock = isMock;
+            if (!isMock) Buffers = System.Buffers.ArrayPool<byte>.Create(64 * 1024, 8);
             Channel = CreateChannel();
             _cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetimeToken);
             CancellationToken = _cancellation.Token;

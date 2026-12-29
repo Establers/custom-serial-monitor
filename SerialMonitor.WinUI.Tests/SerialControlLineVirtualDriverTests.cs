@@ -20,17 +20,18 @@ public sealed class SerialControlLineVirtualDriverTests
         var reader = serial.ReceivedBytes;
         var session = typeof(SerialService).GetField("_currentReceiveSession",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(serial)!;
-        var port = Assert.IsType<BoundaryPreservingSerialPortStream>(session.GetType().GetProperty("Port")!.GetValue(session));
+        var port = Assert.IsType<Win32SerialTransport>(session.GetType().GetProperty("Port")!.GetValue(session));
         foreach (var handshake in Enum.GetValues<SerialHandshakeMode>())
         {
             var requested = serial.AppliedConfiguration! with { BaudRate = 57600, DataBits = 7,
                 Parity = SerialParityMode.Even, StopBits = SerialStopBitsMode.Two, Handshake = handshake };
             await serial.ConfigureAsync(requested, generation, timeout.Token);
             Assert.Equal(57600, port.ReadOpenPortBaudRate());
-            Assert.Equal(7, port.DataBits);
-            Assert.Equal(RJCP.IO.Ports.Parity.Even, port.Parity);
-            Assert.Equal(RJCP.IO.Ports.StopBits.Two, port.StopBits);
-            Assert.Equal(handshake.ToString(), port.Handshake.ToString());
+            var actual = port.ReadConfiguration();
+            Assert.Equal(7, actual.DataBits);
+            Assert.Equal(SerialParityMode.Even, actual.Parity);
+            Assert.Equal(SerialStopBitsMode.Two, actual.StopBits);
+            Assert.Equal(handshake, actual.Handshake);
         }
         await serial.ConfigureAsync(serial.AppliedConfiguration! with { Handshake = SerialHandshakeMode.None }, generation, timeout.Token);
         await peer.ConfigureAsync(peer.AppliedConfiguration! with { BaudRate = 57600, DataBits = 7,
@@ -84,7 +85,7 @@ public sealed class SerialControlLineVirtualDriverTests
         Assert.Equal(57600, await first.ChangeBaudRateAsync(57600, timeout.Token));
         var session = typeof(SerialService).GetField("_currentReceiveSession",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(first)!;
-        var port = Assert.IsType<BoundaryPreservingSerialPortStream>(session.GetType().GetProperty("Port")!.GetValue(session));
+        var port = Assert.IsType<Win32SerialTransport>(session.GetType().GetProperty("Port")!.GetValue(session));
         Assert.Equal(SerialControlLineMode.Toggle, port.CreateControlLinePort().ReadModes().Rts);
         await UntilAsync(() => first.ControlLineStatus.Rts == SerialControlLineMode.Toggle, timeout.Token);
         await first.SendBytesAsync([1, 2, 3, 4, 5], "", timeout.Token);

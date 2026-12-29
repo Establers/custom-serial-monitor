@@ -8,8 +8,24 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class SerialControlLineTests
 {
     [Fact]
-    public void PinnedSerialLibraryExposesTheExpectedSafeHandleContract() =>
-        Assert.True(WindowsSerialControlLines.HasCompatibleHandleContract);
+    public void OnlyInactiveSoftwareFlowFieldsMayBeNormalizedByUsbDrivers()
+    {
+        var requested = new WindowsSerialControlLines.Dcb
+        {
+            BaudRate = 115200, ByteSize = 8, Flags = 1, XonChar = 17, XoffChar = 19, XonLimit = 128
+        };
+        var returned = requested;
+        returned.XonLimit = 0;
+        returned.XoffChar = 0;
+        Assert.True(WindowsSerialControlLines.Matches(returned, requested));
+        returned.Flags |= 1 << 8;
+        Assert.False(WindowsSerialControlLines.Matches(returned, requested));
+        requested.Flags = returned.Flags;
+        Assert.False(WindowsSerialControlLines.Matches(returned, requested));
+        returned = requested;
+        returned.BaudRate = 9600;
+        Assert.False(WindowsSerialControlLines.Matches(returned, requested));
+    }
 
     [Theory]
     [InlineData(SerialControlLine.Dtr, SerialControlLineMode.Off)]

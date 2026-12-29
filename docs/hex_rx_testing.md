@@ -52,10 +52,10 @@ dotnet test SerialMonitor.WinUI.Tests\SerialMonitor.WinUI.Tests.csproj -c Releas
 
 - real `LogPipeline` grouping and output terminators;
 - multiple native read completions remain separate even when they accumulate
-  in RJCP's managed buffer before the consumer runs;
+  in the parser queue before the consumer runs;
 - byte conservation through pipeline input, HEX acceptance, and HEX emission;
 - packets larger than the 64 KiB streaming segment remain one logical line;
-- RJCP receives the exact profile timeout in HEX mode;
+- interval reads use the requested inter-byte timeout when enabled;
 - terminal mode retains immediate transport draining;
 - a driver line-status error prevents the associated short native completion
   from being treated as proven idle;
@@ -74,27 +74,21 @@ dotnet test SerialMonitor.WinUI.Tests\SerialMonitor.WinUI.Tests.csproj -c Releas
 
 ## Native-boundary implementation invariant
 
-Do not reconstruct HEX packet boundaries by draining `SerialPortStream.Read()`
-or `BytesToRead`. Those public APIs expose RJCP's accumulated managed buffer and
-do not retain individual Win32 `ReadFile` completions.
+Win32SerialTransport records the completion time of each ReadFile. The live
+Terminal/HEX switching path uses immediate draining (up to 64 KiB). For native
+interval reads, request at most half the configured interval or 50 ms of data
+at 12 bits per character, with a minimum of one byte. Recalculate the length
+after waiting for data so a live baud change takes effect on the next read.
 
-`BoundaryPreservingSerialPortStream` subscribes to the protected
-`NativeSerial.DataReceived` event, which RJCP 3.0.5 raises synchronously once per
-native read completion before its public `DataReceived` event is coalesced. The
-callback records only bounded boundary metadata. The dedicated receiver thread
-then consumes exactly the recorded byte count; it remains responsible for all
-byte copying and channel publication.
+A full request does not establish an idle boundary. A short interval read
+without a line error can close a HEX group immediately. If the next read has
+already begun, the parser waits for it and compares the first observation
+against the previous completion instead of counting the driver's timeout twice.
+This is host timing. Use a physical analyzer to measure gaps on the wire.
 
-RJCP obtains `Frame`, `Parity`, and `Overrun` from Windows `ClearCommError`.
-They are genuine driver-reported line-status signals, but they are not
-independent proof that an analyzer observed a physical UART error. USB-UART
-adapter firmware and drivers can report signals that the analyzer does not see.
-When a native line-status signal coincides with a short read completion, that
-completion is not promoted to an immediate HEX idle boundary. The application
-profile timeout remains the conservative fallback.
-
-Revalidate this invariant against RJCP source and the accumulated-completion
-tests before changing the RJCP package version or replacing the receive stream.
+The parser owns the pooled ReceivedByteChunk until Dispose. Read its Memory
+only within that lifetime. Raw observers receive independent snapshots and
+may retain them. The dedicated serial worker never performs file or UI work.
 
 ## Hardware acceptance matrix
 
@@ -136,11 +130,11 @@ recover every on-wire packet boundary. See `hex_timeout_usb_review.md` for the
 - `Frame` and `Parity` errors are recorded but never directly force a boundary.
 - The last driver signal records nearby RX byte/chunk counters so analyzer
   captures can be correlated without interpreting the payload.
-- Any `Overrun` invalidates the no-loss result because RJCP reports an actual
-  driver overflow. In the pinned RJCP 3.0.5 API, `RXOver` means the driver
-  receive buffer reached its 80% warning threshold; investigate byte counters
-  and sustained buffer pressure, but do not treat that warning alone as proof
-  that bytes were lost.
+- An Overrun (CE_OVERRUN or CE_RXOVER) indicates loss. RXOver is a separate
+  pressure warning. The transport checks the available receive-queue size
+  against its reported capacity or uses EV_RX80FULL when capacity is unknown.
+  Warnings are limited to one per second per port. They do not invalidate
+  captures, sequence checks or Modbus responses by themselves.
 - No RX, file, or UI drop counters increase.
 - No background exception is reported.
 

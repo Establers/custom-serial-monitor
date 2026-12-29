@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
 using System.Threading.Channels;
-using RJCP.IO.Ports;
+using SerialMonitor.Tools;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
 
@@ -44,13 +44,7 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
             },
             timeout.Token);
 
-        using var sender = new SerialPortStream("COM5", baudRate, 8, Parity.None, StopBits.One)
-        {
-            Handshake = Handshake.None,
-            WriteBufferSize = 128 * 1024,
-            ReadTimeout = Timeout.Infinite,
-            WriteTimeout = 2_000
-        };
+        using var sender = new Win32Peer("COM5", baudRate);
         sender.Open();
         sender.DiscardOutBuffer();
 
@@ -131,13 +125,7 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
             },
             timeout.Token);
 
-        using var sender = new SerialPortStream("COM5", baudRate, 8, Parity.None, StopBits.One)
-        {
-            Handshake = Handshake.None,
-            WriteBufferSize = 128 * 1024,
-            ReadTimeout = Timeout.Infinite,
-            WriteTimeout = 2_000
-        };
+        using var sender = new Win32Peer("COM5", baudRate);
         sender.Open();
         sender.DiscardOutBuffer();
 
@@ -219,7 +207,7 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
     }
 
     private static async Task ProduceSoakGroupsAsync(
-        SerialPortStream sender,
+        Win32Peer sender,
         ChannelWriter<byte[]> expectedWriter,
         TimeSpan duration,
         CancellationToken cancellationToken)
@@ -244,7 +232,7 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
     }
 
     private static byte[] SendSoakGroup(
-        SerialPortStream sender,
+        Win32Peer sender,
         ref int sequence,
         int group,
         Random random,
@@ -256,7 +244,7 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var packet = CreatePacket(random.Next(24, 97), sequence++, group, random);
-            sender.Write(packet, 0, packet.Length);
+            sender.Write(packet, cancellationToken);
             expectedGroup.Write(packet);
 
             if (packetIndex + 1 < packetCount)
@@ -311,7 +299,7 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
     }
 
     private static IReadOnlyList<byte[]> SendDeterministicGroups(
-        SerialPortStream sender,
+        Win32Peer sender,
         GroupTiming[] timing,
         CancellationToken cancellationToken)
     {
@@ -332,7 +320,7 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
                 var now = Stopwatch.GetTimestamp();
                 if (packetIndex == 0) first = now;
                 else maxInner = Math.Max(maxInner, Stopwatch.GetElapsedTime(last, now).TotalMilliseconds);
-                sender.Write(packet, 0, packet.Length);
+                sender.Write(packet, cancellationToken);
                 last = Stopwatch.GetTimestamp();
                 expectedGroup.Write(packet);
 
@@ -349,7 +337,7 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
             PreciseDelay(TimeSpan.FromMilliseconds(32 + (random.NextDouble() * 8)), cancellationToken);
         }
 
-        sender.Flush();
+        sender.Flush(cancellationToken);
         return groups;
     }
 

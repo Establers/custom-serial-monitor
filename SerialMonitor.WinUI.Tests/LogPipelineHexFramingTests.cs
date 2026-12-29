@@ -119,6 +119,51 @@ public sealed class LogPipelineHexFramingTests
     }
 
     [Fact]
+    public async Task FullReadFollowedByBusyIntervalReadWaitsForTheTailWithoutSplitting()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var input = Channel.CreateUnbounded<ReceivedByteChunk>();
+        var pipeline = new LogPipeline(new EncodingDecoder(), new LineParser());
+        pipeline.ConfigureRxDisplay(RxDisplayMode.Hex, 40);
+        await pipeline.StartAsync(input.Reader, new SerialSettings { Encoding = RxEncodingMode.Hex }, timeout.Token);
+        var progress = new NativeReadProgress();
+        var start = Stopwatch.GetTimestamp();
+        progress.Begin(start + 1);
+        var group = ReadNextHexGroupAsync(pipeline.Logs, timeout.Token);
+        await input.Writer.WriteAsync(ReceivedByteChunk.Rent([1, 2], start, false, 0,
+            progress: progress, firstObserved: start), timeout.Token);
+        await Task.Delay(100, timeout.Token);
+        Assert.False(group.IsCompleted);
+        await input.Writer.WriteAsync(ReceivedByteChunk.Rent([3], Stopwatch.GetTimestamp(), true, 2,
+            progress: progress, firstObserved: start + 1), timeout.Token);
+        Assert.Equal(new byte[] { 1, 2, 3 }, await group);
+        input.Writer.TryComplete();
+        await pipeline.StopAsync(timeout.Token);
+    }
+
+    [Fact]
+    public async Task AbandonedIntervalReadCannotKeepTheLastHexGroupOpen()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var input = Channel.CreateUnbounded<ReceivedByteChunk>();
+        var pipeline = new LogPipeline(new EncodingDecoder(), new LineParser());
+        pipeline.ConfigureRxDisplay(RxDisplayMode.Hex, 20);
+        await pipeline.StartAsync(input.Reader, new SerialSettings { Encoding = RxEncodingMode.Hex }, timeout.Token);
+        var progress = new NativeReadProgress();
+        var start = Stopwatch.GetTimestamp();
+        progress.Begin(start + 1);
+        var group = ReadNextHexGroupAsync(pipeline.Logs, timeout.Token);
+        await input.Writer.WriteAsync(ReceivedByteChunk.Rent([1], start, false, 0,
+            progress: progress, firstObserved: start), timeout.Token);
+        await Task.Delay(60, timeout.Token);
+        Assert.False(group.IsCompleted);
+        progress.Abandon();
+        Assert.Equal(new byte[] { 1 }, await group.WaitAsync(TimeSpan.FromSeconds(2), timeout.Token));
+        input.Writer.TryComplete();
+        await pipeline.StopAsync(timeout.Token);
+    }
+
+    [Fact]
     public async Task ChunkWithoutNativeIdleBoundary_RetainsApplicationTimeoutFallback()
     {
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -158,31 +203,15 @@ public sealed class LogPipelineHexFramingTests
             CreatePacket(packetIndex: 32, length: 7),
             CreatePacket(packetIndex: 33, length: 129)
         };
-        var managedBuffer = packets.SelectMany(packet => packet).ToArray();
-        var tracker = new NativeReadBoundaryTracker(bufferCapacity: 1024 * 1024);
-        var boundaries = new List<NativeReadBoundary>();
-        var availableBytes = 0;
-
-        for (var index = 0; index < packets.Length; index++)
-        {
-            availableBytes += packets[index].Length;
-            boundaries.Add(tracker.ObserveCompletion(
-                availableBytes,
-                Timestamp(TimeSpan.FromMilliseconds(index + 1)),
-                usesNativeIdleTimeout: true));
-        }
-
         var chunks = new List<ReceivedByteChunk>();
-        var offset = 0;
-        foreach (var boundary in boundaries)
+        var scratch = new byte[1024];
+        foreach (var packet in packets)
         {
-            var bytes = managedBuffer.AsSpan(offset, boundary.ByteCount).ToArray();
-            chunks.Add(new ReceivedByteChunk(
-                bytes,
-                boundary.CompletedTimestamp,
-                boundary.EndsAtNativeIdleBoundary));
-            offset += boundary.ByteCount;
-            tracker.RecordConsumed(boundary.ByteCount);
+            packet.CopyTo(scratch, 0);
+            var read = NativeReadCompletion.FromRead(scratch, packet.Length,
+                Timestamp(TimeSpan.FromMilliseconds(chunks.Count + 1)), interval: true, lineError: false);
+            chunks.Add(ReceivedByteChunk.Rent(read.Bytes.Span, read.CompletedTimestamp,
+                read.EndsAtNativeIdleBoundary, chunks.Sum(c => c.Length)));
         }
 
         var result = await RunPipelineAsync(chunks, timeoutMs: 2);

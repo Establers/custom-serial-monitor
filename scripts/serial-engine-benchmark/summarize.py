@@ -79,7 +79,7 @@ def main():
         for scenario in {row["scenario"] for row in batch}:
             order = "".join("A" if row["engine"] == "Rjcp" else "B"
                             for row in batch if row["scenario"] == scenario)
-            if order not in ("AB", "BA", "ABBA", "BAAB"):
+            if "A" in order and order not in ("AB", "BA", "ABBA", "BAAB"):
                 raise ValueError(f"Incomplete order in {directory}: {scenario} {order}")
         rows.extend(batch)
     args.output.mkdir(parents=True, exist_ok=True)
@@ -90,6 +90,8 @@ def main():
     for scenario in dict.fromkeys(row["scenario"] for row in rows):
         for engine in ("Rjcp", "Win32"):
             group = [row for row in rows if row["scenario"] == scenario and row["engine"] == engine]
+            if not group:
+                continue
             result = dict(scenario=scenario, engine=engine, runs=len(group),
                           total_received=sum(row["received"] for row in group))
             for key in group[0]:

@@ -9,8 +9,7 @@ internal static class TxProbe
 {
     internal static async Task RunAsync(CancellationToken token)
     {
-        foreach (int holdMs in new[] { 200, 1500, 0 })
-        foreach (var engine in new[] { SerialEngine.Rjcp, SerialEngine.Win32 })
+        foreach (int holdMs in new[] { 200, 1500, 5500, 0 })
         {
             SourcePort.CheckPair();
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -18,10 +17,10 @@ internal static class TxProbe
             var ct = deadline.Token;
             await using var peer = new SerialService();
             await using var sender = new SerialService();
-            await peer.ConnectAsync(new() { PortName = "CNCB0", Engine = SerialEngine.Win32 }, new(), ct);
+            await peer.ConnectAsync(new() { PortName = "CNCB0" }, new(), ct);
             await sender.ConnectAsync(new()
             {
-                PortName = "CNCA0", Engine = engine,
+                PortName = "CNCA0",
                 Handshake = holdMs > 0 ? SerialHandshakeMode.Rts : SerialHandshakeMode.None
             }, new(), ct);
             while (holdMs > 0 && sender.ControlLineStatus.Cts != false) await Task.Delay(10, ct);
@@ -35,7 +34,7 @@ internal static class TxProbe
                     await sender.SendBytesAsync(frame, "", ct);
                     return (Stopwatch.GetElapsedTime(start).TotalMilliseconds, null);
                 }
-                catch (InvalidOperationException ex)
+                catch (Exception ex) when (ex is InvalidOperationException or TimeoutException)
                 {
                     return (Stopwatch.GetElapsedTime(start).TotalMilliseconds, ex.Message);
                 }
@@ -56,7 +55,7 @@ internal static class TxProbe
                 throw new InvalidDataException("TX delivered unexpected bytes.");
             Console.WriteLine(JsonSerializer.Serialize(new
             {
-                Engine = engine.ToString(), holdMs, requested = frame.Length, completedBeforeRelease,
+                Engine = "Win32", holdMs, requested = frame.Length, completedBeforeRelease,
                 receivedBeforeRelease, result.Ms, result.Error, state = sender.ConnectionState.ToString(),
                 reportedWritten = sender.WrittenByteCount, received = bytes.Count
             }));

@@ -4,9 +4,11 @@
     <TargetFramework>net11.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="RJCP.SerialPortStream" Version="3.0.5" />
+    <Compile Include="../SerialMonitor.WinUI/Services/Win32SerialIo.cs" Link="Win32SerialIo.cs" />
+    <Compile Include="../scripts/serial-peer/Win32Peer.cs" Link="Win32Peer.cs" />
   </ItemGroup>
 </Project>

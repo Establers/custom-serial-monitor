@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
-using RJCP.IO.Ports;
+using SerialMonitor.Tools;
 
 namespace SerialMonitor.StressTool;
 
@@ -56,13 +56,7 @@ internal static class Program
     {
         PrintConfiguration(options);
 
-        using var port = new SerialPortStream(options.Port, options.BaudRate, 8, Parity.None, StopBits.One)
-        {
-            Handshake = Handshake.None,
-            WriteBufferSize = 128 * 1024,
-            ReadTimeout = Timeout.Infinite,
-            WriteTimeout = 2_000
-        };
+        using var port = new Win32Peer(options.Port, options.BaudRate);
         port.Open();
         port.DiscardOutBuffer();
 
@@ -92,7 +86,7 @@ internal static class Program
                 (previousGapWasGroupGap ? groupGaps : regularGaps).Observe(actualGap);
             }
 
-            port.Write(packet, 0, packet.Length);
+            port.Write(packet, cancellationToken);
             previousWriteStarted = writeStarted;
             packetCount++;
             byteCount += packet.Length;
@@ -133,7 +127,7 @@ internal static class Program
             }
         }
 
-        port.Flush();
+        port.Flush(cancellationToken);
         var elapsed = Stopwatch.GetElapsedTime(runStarted);
         Console.WriteLine();
         Console.WriteLine($"Completed: {packetCount:N0} packets, {byteCount:N0} bytes in {elapsed.TotalSeconds:N2}s");

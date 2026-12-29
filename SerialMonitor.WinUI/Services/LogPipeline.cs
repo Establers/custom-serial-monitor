@@ -36,6 +36,7 @@ public sealed class LogPipeline : ILogPipeline
     private long _hexEmittedByteCount;
     private long _sequenceNumber;
     private long _nextRxStreamOffset;
+    private NativeReadProgress? _nativeProgress;
     private int _partialLineBufferLength;
     private int _lastRxChunkBytes;
     private long _lastRxChunkGapTicks = -1;
@@ -312,7 +313,7 @@ public sealed class LogPipeline : ILogPipeline
                             lastHexReceiveTimestamp,
                             cancellationToken);
                         lastHexReceiveTimestamp = expiredDrain.LastReceivedTimestamp;
-                        if (expiredDrain.DrainedAny)
+                        if (expiredDrain.DrainedAny || GetHexRemainingDelay(lastHexReceiveTimestamp) > TimeSpan.Zero)
                         {
                             continue;
                         }
@@ -541,6 +542,12 @@ public sealed class LogPipeline : ILogPipeline
             return GetHexGroupTimeout();
         }
 
+        // A full interval read can be followed by a partial read that
+        // completes only after the driver itself has waited for idle.
+        // Arrival of the next chunk or channel completion wakes us sooner.
+        if (_nativeProgress?.Started > lastReceivedTimestamp.Value)
+            return TimeSpan.FromMilliseconds(100);
+
         return IdleGapBoundaryDetector.GetRemainingDelay(
             lastReceivedTimestamp,
             Stopwatch.GetTimestamp(),
@@ -572,9 +579,10 @@ public sealed class LogPipeline : ILogPipeline
         var drainedAny = false;
         while (GetConfiguredRxDisplayMode() == RxDisplayMode.Hex && source.TryRead(out var chunk))
         {
+            using var lease = chunk;
             if (await EndDiscontinuousInputAsync(chunk, settings, RxDisplayMode.Hex, cancellationToken))
                 lastReceivedTimestamp = null;
-            var bytes = chunk.Bytes;
+            var bytes = chunk.Memory;
             if (bytes.Length == 0)
             {
                 continue;
@@ -583,11 +591,12 @@ public sealed class LogPipeline : ILogPipeline
             drainedAny = true;
             // Preserve receive order even if multiple mock producers race to
             // enqueue. Real serial RX has a single producer.
+            _nativeProgress = chunk.Progress;
             var observation = IdleGapBoundaryDetector.Observe(
                 lastReceivedTimestamp,
-                chunk.ReceivedTimestamp,
+                chunk.FirstObserved > 0 ? chunk.FirstObserved : chunk.ReceivedTimestamp,
                 GetHexGroupTimeout());
-            var receivedTimestamp = observation.NormalizedTimestamp;
+            var receivedTimestamp = Math.Max(chunk.ReceivedTimestamp, observation.NormalizedTimestamp);
             if (Volatile.Read(ref _hexGroupOpen) != 0 &&
                 observation.StartsNewGroup)
             {
@@ -600,14 +609,14 @@ public sealed class LogPipeline : ILogPipeline
             Interlocked.Add(ref _hexCurrentGroupByteCount, bytes.Length);
             Volatile.Write(ref _hexGroupOpen, 1);
             RecordRxChunk(
-                bytes,
+                bytes.Span,
                 parsedLineCount: 0,
-                ContainsLineEnding(bytes, settings.RxLineEnding),
+                ContainsLineEnding(bytes.Span, settings.RxLineEnding),
                 receivedTimestamp);
 
             // This is only a bounded-memory transport segment. No newline is
             // emitted here, so segments still appear as one HEX packet line.
-            var remaining = bytes.AsMemory();
+            var remaining = bytes;
             while (!remaining.IsEmpty)
             {
                 var length = Math.Min(remaining.Length, ReceivedByteChunk.MaxParserChunkBytes);
@@ -622,8 +631,7 @@ public sealed class LogPipeline : ILogPipeline
             if (chunk.EndsAtNativeIdleBoundary)
             {
                 // Win32 already waited for this profile's inter-byte timeout
-                // before RJCP exposed the batch. Waiting from the public
-                // Read() timestamp again would double the configured latency.
+                // before completing the read. Do not wait a second time.
                 await FlushHexGroupAsync(settings, cancellationToken);
                 lastReceivedTimestamp = null;
             }
@@ -713,6 +721,7 @@ public sealed class LogPipeline : ILogPipeline
     {
         while (GetConfiguredRxDisplayMode() == RxDisplayMode.Terminal && source.TryRead(out var chunk))
         {
+            using var lease = chunk;
             await EndDiscontinuousInputAsync(chunk, settings, RxDisplayMode.Terminal, cancellationToken);
             await ProcessRxChunkAsync(chunk, settings, cancellationToken);
             if (_lineParser.PartialBufferLength >= PartialFlushThresholdBytes)
@@ -727,7 +736,7 @@ public sealed class LogPipeline : ILogPipeline
     {
         if (chunk.StreamOffset is not { } offset) return false;
         var expected = _nextRxStreamOffset;
-        _nextRxStreamOffset = offset + chunk.Bytes.LongLength;
+        _nextRxStreamOffset = offset + chunk.Length;
         if (offset == expected) return false;
 
         // Preserve accepted bytes on each side, but never decode or match across
@@ -750,11 +759,11 @@ public sealed class LogPipeline : ILogPipeline
         SerialSettings settings,
         CancellationToken cancellationToken)
     {
-        var bytes = chunk.Bytes;
+        var bytes = chunk.Memory;
         if (bytes.Length > 0) _terminalReceivedAt = chunk.ReceivedAt;
         Interlocked.Add(ref _processedRxByteCount, bytes.Length);
         var parsedLinesInChunk = 0;
-        var remaining = bytes.AsMemory();
+        var remaining = bytes;
         while (!remaining.IsEmpty)
         {
             var length = Math.Min(remaining.Length, ReceivedByteChunk.MaxParserChunkBytes);
@@ -768,8 +777,8 @@ public sealed class LogPipeline : ILogPipeline
                 await FlushPartialRxAsync(settings, cancellationToken);
         }
 
-        var hadNewline = ContainsLineEnding(bytes, settings.RxLineEnding);
-        RecordRxChunk(bytes, parsedLinesInChunk, hadNewline, chunk.ReceivedTimestamp);
+        var hadNewline = ContainsLineEnding(bytes.Span, settings.RxLineEnding);
+        RecordRxChunk(bytes.Span, parsedLinesInChunk, hadNewline, chunk.ReceivedTimestamp);
         RecordPartialBufferLength();
     }
 
@@ -947,9 +956,9 @@ public sealed class LogPipeline : ILogPipeline
         }
     }
 
-    private void RecordRxChunk(byte[] bytes, int parsedLineCount, bool hadNewline, long receivedTimestamp)
+    private void RecordRxChunk(ReadOnlySpan<byte> bytes, int parsedLineCount, bool hadNewline, long receivedTimestamp)
     {
-        var byteCount = bytes?.Length ?? 0;
+        var byteCount = bytes.Length;
         var previousTimestamp = Interlocked.Exchange(ref _lastRxChunkTimestamp, receivedTimestamp);
         var gapTicks = previousTimestamp > 0 && receivedTimestamp >= previousTimestamp
             ? Stopwatch.GetElapsedTime(previousTimestamp, receivedTimestamp).Ticks
@@ -976,43 +985,15 @@ public sealed class LogPipeline : ILogPipeline
         UpdateMax(ref _maxPartialLineBufferLength, length);
     }
 
-    private static string BuildHexPreview(byte[]? bytes) => HexFormatter.Preview(bytes, RawBytePreviewLimit);
+    private static string BuildHexPreview(ReadOnlySpan<byte> bytes) => HexFormatter.Preview(bytes, RawBytePreviewLimit);
 
-    private static bool ContainsByte(byte[]? bytes, byte value)
+    private static bool ContainsByte(ReadOnlySpan<byte> bytes, byte value) => bytes.Contains(value);
+
+    private static bool ContainsSequence(ReadOnlySpan<byte> bytes, byte first, byte second) =>
+        bytes.IndexOf([first, second]) >= 0;
+
+    private static bool ContainsLineEnding(ReadOnlySpan<byte> bytes, RxLineEndingMode mode)
     {
-        if (bytes is null || bytes.Length == 0)
-        {
-            return false;
-        }
-
-        return Array.IndexOf(bytes, value) >= 0;
-    }
-
-    private static bool ContainsSequence(byte[]? bytes, byte first, byte second)
-    {
-        if (bytes is null || bytes.Length < 2)
-        {
-            return false;
-        }
-
-        for (var index = 0; index < bytes.Length - 1; index++)
-        {
-            if (bytes[index] == first && bytes[index + 1] == second)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool ContainsLineEnding(byte[]? bytes, RxLineEndingMode mode)
-    {
-        if (bytes is null || bytes.Length == 0)
-        {
-            return false;
-        }
-
         return mode switch
         {
             RxLineEndingMode.Cr => ContainsByte(bytes, (byte)'\r'),

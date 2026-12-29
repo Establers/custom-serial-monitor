@@ -2,8 +2,6 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
-using SerialMonitor.Core;
-using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI.Services;
 
@@ -20,16 +18,20 @@ internal static unsafe class Win32SerialIo
         const uint readWrite = 0xc0000000, openExisting = 3, overlapped = 0x40000000;
         var handle = CreateFileW(@"\\.\" + name, readWrite, 0, 0, openExisting, overlapped, 0);
         if (!handle.IsInvalid) return handle;
-        var error = Failure("CreateFileW");
+        int code = Marshal.GetLastPInvokeError();
+        var error = Failure("CreateFileW", code);
         handle.Dispose();
+        if (code == 5) throw new UnauthorizedAccessException($"Access denied to {name}.", error);
         throw error;
     }
+
+    internal static bool SafeName(string name) => !string.IsNullOrWhiteSpace(name) && name.Length <= 128 &&
+        name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
     // Never interpret profile/automation input as a path or arbitrary NT device.
     internal static bool IsPortName(string name)
     {
-        if (string.IsNullOrWhiteSpace(name) || name.Length > 128 ||
-            !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) return false;
+        if (!SafeName(name)) return false;
         if (name.Length > 3 && name.StartsWith("COM", StringComparison.OrdinalIgnoreCase) &&
             name.AsSpan(3).IndexOfAnyExceptInRange('0', '9') < 0) return true;
         // Virtual port drivers can publish names such as CNCA0 instead of COMn.
@@ -38,19 +40,30 @@ internal static unsafe class Win32SerialIo
             string.Equals(ports.GetValue(key) as string, name, StringComparison.OrdinalIgnoreCase));
     }
 
-    internal static void Initialize(SafeFileHandle handle, SerialReceiveOptions options)
+    // Only unsupported operations may degrade to polling. Access loss,
+    // unplug and invalid handles must still fault the current session.
+    internal static bool Unsupported(int error) => error is 1 or 50 or 87 or 120;
+
+    internal static bool Initialize(SafeFileHandle handle, int intervalMs, out uint receiveCapacity)
     {
-        if (!SetupComm(handle, 1024 * 1024, 128 * 1024)) throw Failure("SetupComm");
-        var timing = SerialReadTimingPolicy.Create(options.UseNativeIdleTimeout, options.IdleTimeoutMs);
+        if (!SetupComm(handle, 1024 * 1024, 128 * 1024) && !Unsupported(Marshal.GetLastPInvokeError()))
+            throw Failure("SetupComm");
         var timeouts = new CommTimeouts
         {
-            ReadInterval = unchecked((uint)timing.ReadIntervalTimeout),
-            ReadConstant = (uint)timing.ReadTotalTimeoutConstant,
-            ReadMultiplier = (uint)timing.ReadTotalTimeoutMultiplier,
-            WriteConstant = 1000
+            ReadInterval = unchecked((uint)intervalMs),
+            WriteConstant = 5000
         };
         if (!SetCommTimeouts(handle, ref timeouts)) throw Failure("SetCommTimeouts");
-        if (!SetCommMask(handle, RxChar | Error | Break | Rx80Full)) throw Failure("SetCommMask");
+        // SetupComm sizes are hints. A CDC driver can use a much smaller
+        // buffer and raise EV_RX80FULL on virtually every small read.
+        receiveCapacity = GetCommProperties(handle, out var properties) ? properties.CurrentRxQueue : 0;
+        uint warning = receiveCapacity == 0 ? Rx80Full : 0;
+        foreach (uint mask in new[] { RxChar | Error | Break | warning, RxChar | Error, RxChar })
+        {
+            if (SetCommMask(handle, mask)) return true;
+            if (!Unsupported(Marshal.GetLastPInvokeError())) throw Failure("SetCommMask");
+        }
+        return false;
     }
 
     internal static CommStatus Status(SafeFileHandle handle, out uint errors)
@@ -59,22 +72,24 @@ internal static unsafe class Win32SerialIo
         return status;
     }
 
-    internal static uint WaitForData(SafeFileHandle handle, ManualResetEvent done, WaitHandle stop, CancellationToken token)
+    internal static uint WaitForData(SafeFileHandle handle, ManualResetEvent done, WaitHandle stop, CancellationToken token,
+        WaitHandle[]? waits = null)
     {
         var request = Prepare(done, token);
         uint mask = 0;
         var completed = WaitCommEvent(handle, &mask, &request);
-        Finish(handle, &request, completed, done, stop, token, "WaitCommEvent");
+        Finish(handle, &request, completed, done, stop, token, "WaitCommEvent", waits);
         return mask;
     }
 
-    internal static int Read(SafeFileHandle handle, Span<byte> bytes, ManualResetEvent done, WaitHandle stop, CancellationToken token)
+    internal static int Read(SafeFileHandle handle, Span<byte> bytes, ManualResetEvent done, WaitHandle stop, CancellationToken token,
+        WaitHandle[]? waits = null)
     {
         var request = Prepare(done, token);
         fixed (byte* data = bytes)
         {
             var completed = ReadFile(handle, data, bytes.Length, null, &request);
-            return Finish(handle, &request, completed, done, stop, token, "ReadFile");
+            return Finish(handle, &request, completed, done, stop, token, "ReadFile", waits);
         }
     }
 
@@ -96,14 +111,14 @@ internal static unsafe class Win32SerialIo
     }
 
     private static int Finish(SafeFileHandle handle, NativeOverlapped* request, bool completed,
-        ManualResetEvent done, WaitHandle stop, CancellationToken token, string operation)
+        ManualResetEvent done, WaitHandle stop, CancellationToken token, string operation, WaitHandle[]? waits = null)
     {
         if (!completed && Marshal.GetLastPInvokeError() != ErrorIoPending) throw Failure(operation);
         if (!completed)
         {
             try
             {
-                if (WaitHandle.WaitAny([done, stop, token.WaitHandle]) != 0)
+                if (WaitHandle.WaitAny(waits ?? [done, stop, token.WaitHandle]) != 0)
                     CancelIoEx(handle, request);
             }
             catch
@@ -117,7 +132,7 @@ internal static unsafe class Win32SerialIo
         // counts as sent, and the OS may still reference both pointers.
         if (GetOverlappedResult(handle, request, out int count, true)) return count;
         var error = Marshal.GetLastPInvokeError();
-        if (error == ErrorOperationAborted && (token.IsCancellationRequested || stop.WaitOne(0)))
+        if (error == ErrorOperationAborted && token.IsCancellationRequested)
             throw new OperationCanceledException(token);
         throw Failure(operation, error);
     }
@@ -134,6 +149,13 @@ internal static unsafe class Win32SerialIo
         internal uint Flags, InQueue, OutQueue;
     }
 
+    // Fixed COMMPROP packet. Do not request a provider-specific extension.
+    [StructLayout(LayoutKind.Explicit, Size = 64)]
+    private struct CommProperties
+    {
+        [FieldOffset(48)] public uint CurrentRxQueue;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct CommTimeouts
     {
@@ -145,6 +167,8 @@ internal static unsafe class Win32SerialIo
         uint creation, uint flags, nint template);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool SetupComm(SafeFileHandle handle, uint input, uint output);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetCommProperties(SafeFileHandle handle, out CommProperties properties);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool SetCommTimeouts(SafeFileHandle handle, ref CommTimeouts timeouts);
     [DllImport("kernel32.dll", SetLastError = true)]

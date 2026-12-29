@@ -927,8 +927,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         _eventDetector.Error += OnBackgroundError;
         _eventDetector.StatusChanged += OnEventDetectorStatusChanged;
         _serialService.RawBytesReceived += OnRawBytesReceived;
-        _serialService.CaptureBytesReceived += OnTerminalBytesReceived;
-        _serialService.CaptureBytesReceived += OnBusUtilizationBytesReceived;
+        SynchronousRx += OnTerminalBytesReceived;
+        SynchronousRx += OnBusUtilizationBytesReceived;
         _bridgeService.Error += OnBackgroundError;
         _bridgeService.StatusChanged += OnBridgeStatusChanged;
         _bridgeService.ManualTxStateChanged += OnManualTxStateChanged;
@@ -4458,8 +4458,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         _eventDetector.Error -= OnBackgroundError;
         _eventDetector.StatusChanged -= OnEventDetectorStatusChanged;
         _serialService.RawBytesReceived -= OnRawBytesReceived;
-        _serialService.CaptureBytesReceived -= OnTerminalBytesReceived;
-        _serialService.CaptureBytesReceived -= OnBusUtilizationBytesReceived;
+        SynchronousRx -= OnTerminalBytesReceived;
+        SynchronousRx -= OnBusUtilizationBytesReceived;
         _bridgeService.Error -= OnBackgroundError;
         _bridgeService.StatusChanged -= OnBridgeStatusChanged;
         _bridgeService.ManualTxStateChanged -= OnManualTxStateChanged;
@@ -13114,7 +13114,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         _serialBusUtilizationMeter.Offer(
             generation,
             chunk.ReceivedTimestamp / (double)Stopwatch.Frequency,
-            chunk.Bytes.Length,
+            chunk.Length,
             chunk.EndsAtNativeIdleBoundary,
             _serialService.AppliedReceiveIdleTimeoutMs);
 

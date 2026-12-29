@@ -1,8 +1,6 @@
 using System.ComponentModel;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
-using RJCP.IO.Ports.Serial;
 using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI.Services;
@@ -16,26 +14,35 @@ internal interface ISerialControlLinePort
         throw new NotSupportedException("Live serial configuration is unavailable for this transport.");
 }
 
-// Both transports lend their existing handle. Only RJCP 3.0.5 requires
-// reflection and a refresh of its cached settings after a DCB change.
-internal sealed class WindowsSerialControlLines : ISerialControlLinePort
+// The transport owns this handle through all in-flight control operations.
+internal sealed class WindowsSerialControlLines(SafeFileHandle handle) : ISerialControlLinePort
 {
-    private readonly INativeSerial? _native;
-    private readonly SafeFileHandle? _handle;
-
-    internal WindowsSerialControlLines(INativeSerial native) => _native = native;
-    internal WindowsSerialControlLines(SafeFileHandle handle) => _handle = handle;
-
-    private static readonly FieldInfo? HandleField = typeof(WinNativeSerial).GetField(
-        "m_ComPortHandle", BindingFlags.Instance | BindingFlags.NonPublic);
-
-    internal static bool HasCompatibleHandleContract => HandleField?.FieldType == typeof(SafeFileHandle);
-
-    private SafeFileHandle Handle => _handle ?? (_native is WinNativeSerial &&
-        HandleField?.GetValue(_native) is SafeFileHandle { IsClosed: false, IsInvalid: false } handle
-            ? handle : throw new NotSupportedException("The serial library's open Windows handle is unavailable."));
+    private SafeFileHandle Handle { get; } = handle;
+    private volatile int _appliedBaudRate;
+    internal int AppliedBaudRate { get => _appliedBaudRate; private set => _appliedBaudRate = value; }
 
     internal int ReadBaudRate() => checked((int)ReadState(Handle).BaudRate);
+
+    internal SerialPortConfiguration ReadConfiguration()
+    {
+        var state = ReadState(Handle);
+        var (dtr, rts) = DecodeModes(state.Flags);
+        var flow = (state.Flags & (3u << 8)) != 0;
+        var handshake = ((state.Flags & 4) != 0, (state.Flags & 8) != 0, flow) switch
+        {
+            (true, true, true) => SerialHandshakeMode.DtrRtsXOn,
+            (true, true, false) => SerialHandshakeMode.DtrRts,
+            (true, false, true) => SerialHandshakeMode.RtsXOn,
+            (true, false, false) => SerialHandshakeMode.Rts,
+            (false, true, true) => SerialHandshakeMode.DtrXOn,
+            (false, true, false) => SerialHandshakeMode.Dtr,
+            (false, false, true) => SerialHandshakeMode.XOn,
+            _ => SerialHandshakeMode.None
+        };
+        return new((int)state.BaudRate, state.ByteSize, (SerialParityMode)state.Parity,
+            (SerialStopBitsMode)state.StopBits, handshake, dtr == SerialControlLineMode.On,
+            rts == SerialControlLineMode.On, rts == SerialControlLineMode.Toggle);
+    }
 
     public (SerialControlLineMode Dtr, SerialControlLineMode Rts) ReadModes()
     {
@@ -48,9 +55,9 @@ internal sealed class WindowsSerialControlLines : ISerialControlLinePort
         var handle = Handle;
         var state = ReadState(handle);
         state.BaudRate = checked((uint)baudRate);
-        // RJCP's BaudRate setter rewrites all DCB flags and loses TX Toggle.
         // Change only the baud field on the existing handle instead.
         if (!SetCommState(handle, ref state)) ThrowDriverError("SetCommState (baud)");
+        AppliedBaudRate = baudRate;
     }
 
     public (bool Cts, bool Dsr, bool Dcd, bool Ri) ReadInputs()
@@ -106,15 +113,15 @@ internal sealed class WindowsSerialControlLines : ISerialControlLinePort
         if (SerialControlLinePolicy.UsesRtsHandshake(configuration.Handshake)) requested.Flags |= 1u << 2;
         if (SerialControlLinePolicy.UsesDtrHandshake(configuration.Handshake)) requested.Flags |= 1u << 3;
         if (configuration.Handshake is SerialHandshakeMode.XOn or SerialHandshakeMode.RtsXOn or
-            SerialHandshakeMode.DtrXOn or SerialHandshakeMode.DtrRtsXOn) requested.Flags |= (1u << 8) | (1u << 9);
+            SerialHandshakeMode.DtrXOn or SerialHandshakeMode.DtrRtsXOn)
+        {
+            requested.Flags |= SoftwareFlow;
+            requested.XonChar = 0x11;
+            requested.XoffChar = 0x13;
+        }
         requested.Flags = WithMode(WithMode(requested.Flags, SerialControlLine.Dtr, configuration.DtrMode),
             SerialControlLine.Rts, configuration.RtsMode);
 
-        bool Matches(Dcb actual, Dcb expected) => actual.BaudRate == expected.BaudRate &&
-            actual.ByteSize == expected.ByteSize && actual.Parity == expected.Parity &&
-            actual.StopBits == expected.StopBits && actual.Flags == expected.Flags &&
-            actual.XonLimit == expected.XonLimit && actual.XoffLimit == expected.XoffLimit &&
-            actual.XonChar == expected.XonChar && actual.XoffChar == expected.XoffChar;
         void Write(Dcb state)
         {
             if (!SetCommState(handle, ref state)) ThrowDriverError("SetCommState (configuration)");
@@ -125,9 +132,8 @@ internal sealed class WindowsSerialControlLines : ISerialControlLinePort
             var actual = ReadState(handle);
             if (!Matches(actual, requested))
                 throw new IOException($"The serial driver did not confirm the requested configuration. " +
-                    $"Requested {requested.BaudRate}/{requested.ByteSize}/{requested.Parity}/{requested.StopBits}, flags 0x{requested.Flags:X}; " +
-                    $"reported {actual.BaudRate}/{actual.ByteSize}/{actual.Parity}/{actual.StopBits}, flags 0x{actual.Flags:X}.");
-            _native?.GetPortSettings();
+                    $"Requested {Describe(requested)}; reported {Describe(actual)}.");
+            AppliedBaudRate = configuration.BaudRate;
             return configuration;
         }
         catch (Exception error)
@@ -136,7 +142,6 @@ internal sealed class WindowsSerialControlLines : ISerialControlLinePort
             {
                 Write(before);
                 if (!Matches(ReadState(handle), before)) throw new IOException("Previous serial configuration could not be verified.");
-                _native?.GetPortSettings();
             }
             catch (Exception restoreError)
             {
@@ -147,6 +152,21 @@ internal sealed class WindowsSerialControlLines : ISerialControlLinePort
                 true, error);
         }
     }
+
+    private const uint SoftwareFlow = (1u << 8) | (1u << 9);
+
+    // USB CDC drivers can normalize unused XON/XOFF fields on readback.
+    // The flow flags themselves must always match, including on rollback.
+    internal static bool Matches(Dcb actual, Dcb expected) =>
+        actual.BaudRate == expected.BaudRate && actual.ByteSize == expected.ByteSize &&
+        actual.Parity == expected.Parity && actual.StopBits == expected.StopBits && actual.Flags == expected.Flags &&
+        ((expected.Flags & SoftwareFlow) == 0 ||
+         (actual.XonLimit == expected.XonLimit && actual.XoffLimit == expected.XoffLimit &&
+          actual.XonChar == expected.XonChar && actual.XoffChar == expected.XoffChar));
+
+    private static string Describe(Dcb value) =>
+        $"{value.BaudRate}/{value.ByteSize}/{value.Parity}/{value.StopBits}, flags 0x{value.Flags:X}, " +
+        $"XON/XOFF 0x{value.XonChar:X2}/0x{value.XoffChar:X2}, limits {value.XonLimit}/{value.XoffLimit}";
 
     internal static (SerialControlLineMode Dtr, SerialControlLineMode Rts) DecodeModes(uint flags)
     {
@@ -172,7 +192,7 @@ internal sealed class WindowsSerialControlLines : ISerialControlLinePort
         Marshal.GetLastWin32Error(), operation + " failed for the connected serial port.");
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct Dcb
+    internal struct Dcb
     {
         public uint Length, BaudRate, Flags;
         public ushort Reserved, XonLimit, XoffLimit;
