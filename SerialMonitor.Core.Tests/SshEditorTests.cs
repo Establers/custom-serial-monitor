@@ -107,6 +107,79 @@ public sealed partial class SshSessionTests
     }
 
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task EditorConfirmsASlowSaveWhileVerificationKeepsProgressing()
+    {
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
+        using var files = await ssh.OpenFilesAsync(Token);
+        var dir = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "editor-slow"));
+        var path = Path.Combine(dir.FullName, "device.txt");
+        await File.WriteAllTextAsync(path, "old", Token);
+        var file = await files.ReadTextAsync(Assert.Single((await files.ListAsync("/editor-slow", Token)).Entries), Token);
+        var text = new string('x', 7 * 1024 * 1024);
+        var saved = await files.SaveTextAsync(file, text, Token);
+        Assert.Equal(text, saved.Text);
+        Assert.Equal(text, await File.ReadAllTextAsync(path, Token));
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task ManualEncodingKeepsTheDraftAndConflictProtectionAcrossConversion()
+    {
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
+        using var files = await ssh.OpenFilesAsync(Token);
+        var dir = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "editor-select"));
+        var path = Path.Combine(dir.FullName, "board.txt");
+        var raw = Convert.FromHexString("C2A30D0A");
+        await File.WriteAllBytesAsync(path, raw, Token);
+        var file = await files.ReadTextAsync(Assert.Single((await files.ListAsync("/editor-select", Token)).Entries), Token);
+        Assert.Equal("£\n", file.Text);
+        var korean = await files.ReloadTextAsync(file, Token, RemoteTextEncoding.Korean);
+        Assert.Equal("짙\n", korean.Text);
+        Assert.Equal(korean.Text, (await files.ReloadTextAsync(korean, Token)).Text);
+        Assert.Equal(file.Text, (await files.ReloadTextAsync(korean, Token, RemoteTextEncoding.Auto)).Text);
+        Assert.Equal(raw, await File.ReadAllBytesAsync(path, Token));
+        var utf8 = await files.SaveTextAsync(korean, korean.Text, Token, target: RemoteTextEncoding.Utf8Bom);
+        Assert.Equal("\uFEFF짙\r\n"u8.ToArray(), await File.ReadAllBytesAsync(path, Token));
+        Assert.True(utf8.Bom);
+        Assert.Equal(RemoteTextError.BomMismatch, (await Assert.ThrowsAsync<RemoteTextException>(() =>
+            files.ReloadTextAsync(utf8, Token, RemoteTextEncoding.Korean))).Reason);
+        var noBom = await files.SaveTextAsync(utf8, utf8.Text, Token, target: RemoteTextEncoding.Utf8);
+        Assert.False(noBom.Bom);
+        Assert.Equal("짙\r\n"u8.ToArray(), await File.ReadAllBytesAsync(path, Token));
+        var error = await Assert.ThrowsAsync<RemoteTextException>(() =>
+            files.SaveTextAsync(noBom, "😀", Token, target: RemoteTextEncoding.Korean));
+        Assert.Equal(RemoteTextError.Unrepresentable, error.Reason);
+        Assert.Equal("짙\r\n"u8.ToArray(), await File.ReadAllBytesAsync(path, Token));
+        var again = await files.SaveTextAsync(noBom, noBom.Text, Token, target: RemoteTextEncoding.Korean);
+        Assert.Equal(raw, await File.ReadAllBytesAsync(path, Token));
+        await File.WriteAllTextAsync(path, "other", Token);
+        await Assert.ThrowsAsync<RemoteEditConflictException>(() =>
+            files.SaveTextAsync(again, again.Text, Token, target: RemoteTextEncoding.Utf16Be));
+        Assert.Equal("other", await File.ReadAllTextAsync(path, Token));
+        Assert.Single(dir.GetFiles());
+    }
+
+    [Theory]
+    [InlineData(RemoteTextEncoding.Japanese, "日本")]
+    [InlineData(RemoteTextEncoding.Gbk, "汉字")]
+    [InlineData(RemoteTextEncoding.Big5, "中文")]
+    [InlineData(RemoteTextEncoding.Western, "café")]
+    [InlineData(RemoteTextEncoding.Utf16Le, "한글😺")]
+    [InlineData(RemoteTextEncoding.Utf16Be, "한글😺")]
+    public void ManualEncodingRoundTripsAndChecksTargetSize(RemoteTextEncoding format, string sample)
+    {
+        var text = sample + "\r\n";
+        var raw = format.Codec(bom: false).GetBytes(text);
+        var file = new RemoteTextFile(new RemoteEntry("file", "/file", false, true, raw.Length), 0, 0, raw, encoding: format);
+        Assert.Equal(sample + "\n", file.Text);
+        Assert.False(file.Bom);
+        Assert.Equal(raw, file.Encode(file.Text));
+        var tooLarge = new string('a', RemoteTextFile.MaxBytes / 2);
+        Assert.Equal(RemoteTextError.TooLarge, Assert.Throws<RemoteTextException>(() =>
+            file.Encode(tooLarge, target: RemoteTextEncoding.Utf16Le)).Reason);
+        Assert.Equal(tooLarge.Length, file.Encode(tooLarge, target: RemoteTextEncoding.Utf8).Length);
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task EditorEolPreferenceWorksWithoutRewritingAnEmptyFile()
     {
         using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, Token);
@@ -350,6 +423,14 @@ public sealed partial class SshSessionTests
             files.SaveTextAsync(opened, "NEW", Token).WaitAsync(TimeSpan.FromSeconds(10), Token));
         if (name == "missing") Assert.False(File.Exists(path));
         else Assert.Equal(name == "changed" ? "BAD" : "NEW", await File.ReadAllTextAsync(path, Token));
+        if (name == "reply")
+        {
+            var confirmed = await files.SaveTextAsync(opened, "NEW", Token, recheck: true);
+            Assert.Equal("NEW", confirmed.Text);
+        }
+        if (name is "changed" or "mode" or "owner" or "group")
+            await Assert.ThrowsAsync<RemoteEditConflictException>(() =>
+                files.SaveTextAsync(opened, "NEW", Token, recheck: true));
         Assert.Empty(folder.GetFiles(".sm-*.part"));
     }
 

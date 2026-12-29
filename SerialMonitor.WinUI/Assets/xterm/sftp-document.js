@@ -6,7 +6,7 @@ class SftpDocument {
   static utf8 = new TextEncoder();
 
   constructor(data, notify) {
-    const {id, name, text, readOnly, limit, crlf, bom, labels, format, lang, transfer} = data;
+    const {id, name, text, readOnly, limit, crlf, labels, lang, transfer} = data;
     this.id = id;
     this.name = name;
     this.notify = (type, value) => notify(type, id, {value});
@@ -16,9 +16,8 @@ class SftpDocument {
     this.viewState = transfer?.viewState;
     this.dirty = this.locked = this.limited = this.composing = false;
     this.savedCrlf = !!crlf;
-    this.utf16 = data.codePage === 1200 || data.codePage === 1201;
-    this.korean = data.codePage === 949;
-    this.budget = limit - (bom ? (this.utf16 ? 2 : 3) : 0);
+    this.limit = limit;
+    this.setEncoding(data);
 
     const uri = Monaco.Uri.from({scheme:'inmemory',authority:String(id),path:'/' + name});
     const model = this.model = Monaco.editor.createModel(text, SftpDocument.languageHint(data), uri);
@@ -29,7 +28,6 @@ class SftpDocument {
     const title = language === 'plaintext' ? 'TXT' :
       (Monaco.languages.getLanguages().find(item => item.id === language)?.aliases?.[0] || language);
     this.language = title;
-    this.format = format;
     // The host removed the actual BOM. A second leading U+FEFF is content.
     if (text.startsWith('\uFEFF')) model.applyEdits([{ range:new Monaco.Range(1,1,1,1), text:'\uFEFF' }]);
     model.updateOptions({trimAutoWhitespace:false});
@@ -40,9 +38,9 @@ class SftpDocument {
     this.savedVersion = model.getAlternativeVersionId();
     if (transfer?.draft != null) {
       this.limited = null;
-      // Keep the disk contents as the first undo stop in the new surface.
-      if (transfer.crlf !== this.savedCrlf) model.pushEOL(transfer.crlf
-        ? Monaco.editor.EndOfLineSequence.CRLF : Monaco.editor.EndOfLineSequence.LF);
+      // Redo computes edit offsets before changing EOL. Keep a conversion
+      // separate from text edits so both use the correct coordinate system.
+      if (transfer.crlf !== this.savedCrlf) this.changeEol(transfer.crlf);
       if (transfer.draft !== text)
         model.pushEditOperations(null,[{range:model.getFullModelRange(), text:transfer.draft}],()=>null);
       model.pushStackElement();
@@ -53,18 +51,42 @@ class SftpDocument {
       this.markDirty();
       this.checkSize();
     });
-    model.onWillDispose(() => clearTimeout(this.sizeTimer));
+    model.onWillDispose(() => {
+      clearTimeout(this.sizeTimer);
+      clearTimeout(this.dirtyTimer);
+    });
   }
 
   get blocked() { return this.readOnly || this.locked || !!this.moving; }
   get crlf() { return this.model.getEOL() === '\r\n'; }
   get text() { return this.model.getValue(Monaco.editor.EndOfLinePreference.LF); }
 
-  markDirty() {
+  changeEol(crlf) {
+    this.model.pushStackElement();
+    this.model.pushEOL(crlf ? Monaco.editor.EndOfLineSequence.CRLF : Monaco.editor.EndOfLineSequence.LF);
+    this.model.pushStackElement();
+  }
+
+  setEncoding({codePage = 65001, bom, format}) {
+    this.codePage = codePage;
+    this.utf16 = codePage === 1200 || codePage === 1201;
+    this.budget = this.limit - (bom ? (this.utf16 ? 2 : 3) : 0);
+    this.format = format;
+  }
+
+  markDirty(now = false) {
+    clearTimeout(this.dirtyTimer);
     const m = this.model;
-    const changed = m.getAlternativeVersionId() !== this.savedVersion &&
-      (this.crlf !== this.savedCrlf || m.getValueLength() !== this.original.length || m.getValue() !== this.original);
+    let changed = this.crlf !== this.savedCrlf || m.getValueLength() !== this.original.length;
+    if (!changed && m.getAlternativeVersionId() !== this.savedVersion) {
+      // Mark immediately, then check a possible manual revert once typing stops.
+      if (!now && this.original.length > 256 * 1024) {
+        changed = true;
+        this.dirtyTimer = setTimeout(() => this.markDirty(true), 200);
+      } else changed = m.getValue() !== this.original;
+    }
     if (this.dirty !== changed) this.notify('dirty', this.dirty = changed);
+    if (now && !changed) this.checkSize();
   }
 
   // Monaco includes the selected line endings in both length and value.
@@ -74,30 +96,33 @@ class SftpDocument {
     const length = this.model.getValueLength();
     let bytes = length * (this.utf16 ? 2 : 1);
     // Undo to the saved text is always safe, even just before a tab split.
-    if (this.dirty && !this.utf16 && bytes <= this.budget && length * (this.korean ? 2 : 3) > this.budget) {
+    const maxWidth = this.codePage === 65001 ? 3 : this.codePage === 949 ? 2 : 1;
+    if (this.dirty && !this.utf16 && bytes <= this.budget && length * maxWidth > this.budget) {
       if (!now) {
         this.sizeTimer = setTimeout(() => this.checkSize(true), 200);
         return;
       }
       const text = this.model.getValue();
-      if (this.korean) {
+      if (this.codePage === 949) {
         // Each supported non-ASCII character in CP949 takes one extra byte.
         for (let i = 0; i < text.length && bytes <= this.budget; i++)
           if (text.charCodeAt(i) > 127) bytes++;
-      } else bytes = SftpDocument.utf8.encode(text).length;
+      } else if (this.codePage === 65001) bytes = SftpDocument.utf8.encode(text).length;
     }
-    const limited = bytes > this.budget;
+    const limited = this.dirty && bytes > this.budget;
     if (this.limited !== limited) this.notify('limit', this.limited = limited);
     return limited;
   }
 
-  finish(saved) {
+  finish(saved, encoding) {
     if (saved) {
+      if (encoding) this.setEncoding(encoding);
       this.original = this.model.getValue();
       this.savedCrlf = this.crlf;
       this.savedVersion = this.model.getAlternativeVersionId();
       this.model.pushStackElement();
       this.markDirty();
+      this.checkSize();
     }
     this.locked = false;
   }

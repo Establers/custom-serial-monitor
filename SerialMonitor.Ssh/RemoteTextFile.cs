@@ -10,7 +10,7 @@ public sealed class RemoteSaveUnconfirmedException(Exception cause) :
 
 public enum RemoteTextError
 {
-    UnsupportedEncoding, PagedEncoding, Binary, SpecialPermissions, Unrepresentable, TooLarge
+    UnsupportedEncoding, PagedEncoding, Binary, SpecialPermissions, Unrepresentable, TooLarge, BomMismatch
 }
 
 public sealed class RemoteTextException(RemoteTextError reason, Exception? cause = null) :
@@ -26,37 +26,35 @@ public sealed class RemoteTextFile
     public bool IsReadOnly => Entry.Length >= MaxBytes;
     public long PageIndex { get; }
     public long PageCount => RemoteTextPages.Count(Entry.Length);
-    private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
     private readonly Encoding _encoding;
     public RemoteEntry Entry { get; }
     public string Text { get; }
     public bool Bom => !_encoding.Preamble.IsEmpty;
     public int CodePage => _encoding.CodePage;
-    public string EncodingName => CodePage switch
-    {
-        949 => "EUC-KR (CP949)",
-        1200 => "UTF-16 LE",
-        1201 => "UTF-16 BE",
-        _ => "UTF-8"
-    };
+    public RemoteTextEncoding Format { get; }
+    public string EncodingName => Format == RemoteTextEncoding.Utf8Bom ? "UTF-8" : Format.Name();
+    public string EncodingLabel => EncodingName + (Bom ? " BOM" : "");
+    internal RemoteTextEncoding RequestedEncoding { get; }
+
     public string NewLine { get; }
     internal int Owner { get; }
     internal int Group { get; }
     internal byte[] Digest { get; }
 
     internal RemoteTextFile(RemoteEntry entry, int owner, int group, ReadOnlySpan<byte> bytes, long pageIndex = 0,
-        string? serverVersion = null)
+        string? serverVersion = null, RemoteTextEncoding encoding = RemoteTextEncoding.Auto)
     {
         (Entry, Owner, Group) = (entry, owner, group);
         PageIndex = pageIndex;
         Digest = IsReadOnly ? [] : SHA256.HashData(bytes);
-        _encoding = DetectEncoding(bytes, pageIndex == 0, IsReadOnly);
+        RequestedEncoding = encoding;
+        (Format, _encoding) = RemoteTextEncodings.Resolve(bytes, encoding, pageIndex == 0, IsReadOnly);
         string raw;
         try
         {
             raw = _encoding.GetString(bytes[_encoding.Preamble.Length..]);
             // Never accept a legacy mapping that would change untouched bytes on save.
-            if (CodePage == 949 && !_encoding.GetBytes(raw).AsSpan().SequenceEqual(bytes))
+            if (CodePage is not (65001 or 1200 or 1201) && !_encoding.GetBytes(raw).AsSpan().SequenceEqual(bytes))
                 throw new RemoteTextException(RemoteTextError.UnsupportedEncoding);
         }
         catch (Exception ex) when (ex is DecoderFallbackException or EncoderFallbackException)
@@ -75,33 +73,16 @@ public sealed class RemoteTextFile
         NewLine = crlf ? "\r\n" : "\n";
     }
 
-    private static Encoding DetectEncoding(ReadOnlySpan<byte> bytes, bool firstPage, bool paged)
-    {
-        if (firstPage && bytes.StartsWith(Encoding.UTF8.Preamble)) return new UTF8Encoding(true, true);
-        // Independent pages only have UTF-8 character boundaries. Never guess
-        // a different encoding on a later page or strip a literal leading U+FEFF.
-        if (paged) return Utf8;
-        if (bytes.StartsWith(Encoding.UTF32.Preamble))
-            throw new RemoteTextException(RemoteTextError.UnsupportedEncoding);
-        if (bytes.StartsWith(Encoding.Unicode.Preamble)) return new UnicodeEncoding(false, true, true);
-        if (bytes.StartsWith(Encoding.BigEndianUnicode.Preamble)) return new UnicodeEncoding(true, true, true);
-        if (System.Text.Unicode.Utf8.IsValid(bytes)) return Utf8;
-
-        // Windows CP949 also maps standalone 80 and FF to a control and a
-        // private-use character. Neither is a valid EUC-KR/CP949 text byte.
-        if (bytes.ContainsAny((byte)0x80, (byte)0xff))
-            throw new RemoteTextException(RemoteTextError.UnsupportedEncoding);
-        return CodePagesEncodingProvider.Instance.GetEncoding(949,
-            EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)!;
-    }
-
     // Saving updates the conflict baseline, but does not reopen the document.
     // An edit may remove every newline or insert a literal leading U+FEFF.
     internal RemoteTextFile(RemoteEntry entry, int owner, int group, RemoteTextFile previous, string text,
-        byte[] digest, bool crlf)
+        byte[] digest, bool crlf, RemoteTextEncoding? target)
     {
         (Entry, Owner, Group, Digest) = (entry, owner, group, digest);
-        (Text, _encoding, NewLine) = (text, previous._encoding, crlf ? "\r\n" : "\n");
+        Format = target ?? previous.Format;
+        RequestedEncoding = target ?? previous.RequestedEncoding;
+        _encoding = target?.Codec() ?? previous._encoding;
+        (Text, NewLine) = (text, crlf ? "\r\n" : "\n");
     }
 
     private static void Validate(string text)
@@ -112,49 +93,52 @@ public sealed class RemoteTextFile
                 throw new RemoteTextException(RemoteTextError.Binary);
     }
 
-    internal byte[] Encode(string text, bool? crlf = null)
+    internal byte[] Encode(string text, bool? crlf = null, RemoteTextEncoding? target = null)
     {
         if (IsReadOnly) throw new InvalidOperationException("The remote file is open read-only.");
         if (text.Length >= MaxBytes) throw new RemoteTextException(RemoteTextError.TooLarge);
         Validate(text);
-        if (CodePage == 949 && text.Contains('\uF8F7')) // would emit the reserved byte FF
+        var encoding = target?.Codec() ?? _encoding;
+        if (encoding.CodePage == 949 && text.Contains('\uF8F7')) // would emit the reserved byte FF
             throw new RemoteTextException(RemoteTextError.Unrepresentable);
         // Encode directly into the upload buffer. Expanding LF and prepending
         // the BOM as strings can otherwise require two extra document copies.
         int length;
-        try { length = _encoding.GetByteCount(text) + _encoding.Preamble.Length; }
+        try { length = encoding.GetByteCount(text) + encoding.Preamble.Length; }
         catch (EncoderFallbackException ex) { throw new RemoteTextException(RemoteTextError.Unrepresentable, ex); }
         var useCrlf = crlf ?? (NewLine == "\r\n");
-        if (useCrlf) length += text.AsSpan().Count('\n') * _encoding.GetByteCount("\r");
+        if (useCrlf) length += text.AsSpan().Count('\n') * encoding.GetByteCount("\r");
         if (length >= MaxBytes) throw new RemoteTextException(RemoteTextError.TooLarge);
         var bytes = new byte[length];
-        _encoding.Preamble.CopyTo(bytes);
-        var offset = _encoding.Preamble.Length;
+        encoding.Preamble.CopyTo(bytes);
+        var offset = encoding.Preamble.Length;
         var remaining = text.AsSpan();
         if (useCrlf)
         {
-            var eol = _encoding.GetBytes("\r\n");
+            var eol = encoding.GetBytes("\r\n");
             int end;
             while ((end = remaining.IndexOf('\n')) >= 0)
             {
-                offset += _encoding.GetBytes(remaining[..end], bytes.AsSpan(offset));
+                offset += encoding.GetBytes(remaining[..end], bytes.AsSpan(offset));
                 eol.CopyTo(bytes.AsSpan(offset));
                 offset += eol.Length;
                 remaining = remaining[(end + 1)..];
             }
         }
-        _encoding.GetBytes(remaining, bytes.AsSpan(offset));
+        encoding.GetBytes(remaining, bytes.AsSpan(offset));
         return bytes;
     }
 }
 
 public sealed partial class SftpService
 {
-    public Task<RemoteTextFile> ReadTextAsync(RemoteEntry entry, CancellationToken token) =>
-        ReadTextCoreAsync(entry.Path, entry, 0, token);
+    public Task<RemoteTextFile> ReadTextAsync(RemoteEntry entry, CancellationToken token,
+        RemoteTextEncoding encoding = RemoteTextEncoding.Auto) =>
+        ReadTextCoreAsync(entry.Path, entry, 0, token, encoding);
 
-    public Task<RemoteTextFile> ReloadTextAsync(RemoteTextFile file, CancellationToken token) =>
-        ReadTextCoreAsync(file.Entry.Path, null, file.PageIndex, token);
+    public Task<RemoteTextFile> ReloadTextAsync(RemoteTextFile file, CancellationToken token,
+        RemoteTextEncoding? encoding = null) =>
+        ReadTextCoreAsync(file.Entry.Path, null, file.PageIndex, token, encoding ?? file.RequestedEncoding);
 
     public async Task<RemoteTextFile> ReadTextPageAsync(RemoteTextFile file, long page, CancellationToken token)
     {
@@ -162,7 +146,8 @@ public sealed partial class SftpService
         return await ReadTextCoreAsync(file.Entry.Path, file.Entry, page, token).ConfigureAwait(false);
     }
 
-    private async Task<RemoteTextFile> ReadTextCoreAsync(string path, RemoteEntry? selected, long page, CancellationToken token)
+    private async Task<RemoteTextFile> ReadTextCoreAsync(string path, RemoteEntry? selected, long page,
+        CancellationToken token, RemoteTextEncoding encoding = RemoteTextEncoding.Auto)
     {
         token.ThrowIfCancellationRequested();
         var item = await ReadRegularFileAsync(path, token).ConfigureAwait(false);
@@ -175,7 +160,7 @@ public sealed partial class SftpService
         try { data = await RemoteTextPages.ReadAsync(input, item.Length, page, token).ConfigureAwait(false); }
         finally { await CloseReadAsync(input, token).ConfigureAwait(false); }
         var result = new RemoteTextFile(Describe(item), item.UserId, item.GroupId, data.Span, page,
-            _client.ConnectionInfo.ServerVersion);
+            _client.ConnectionInfo.ServerVersion, encoding);
         if (result.IsReadOnly) await CheckMetadataAsync(item, token).ConfigureAwait(false);
         else await VerifyRemoteAsync(item, result.Digest, IgnoreProgress, token).ConfigureAwait(false);
         return result;
@@ -184,27 +169,41 @@ public sealed partial class SftpService
     private static void IgnoreProgress(TransferProgress _) { }
 
     public async Task<RemoteTextFile> SaveTextAsync(RemoteTextFile file, string text, CancellationToken token,
-        bool? crlf = null)
+        bool? crlf = null, RemoteTextEncoding? target = null, bool recheck = false)
     {
         token.ThrowIfCancellationRequested();
+        if (target == RemoteTextEncoding.Auto) throw new ArgumentException("Select a save encoding.", nameof(target));
         var wasCrlf = file.NewLine == "\r\n";
         var useCrlf = crlf ?? wasCrlf;
         // Don't expand the original mixed line endings on an unchanged file.
         // The normalized version could even exceed the byte limit.
-        var unchanged = !file.IsReadOnly && text == file.Text && (useCrlf == wasCrlf || !text.Contains('\n'));
-        var bytes = unchanged ? null : file.Encode(text, useCrlf);
+        var unchanged = target is null && !file.IsReadOnly && text == file.Text &&
+            (useCrlf == wasCrlf || !text.Contains('\n'));
+        var bytes = unchanged ? null : file.Encode(text, useCrlf, target);
         var path = file.Entry.Path;
         var directory = ParentOf(path);
         var original = await ReadRegularFileAsync(path, token).ConfigureAwait(false);
-        if (Describe(original) != file.Entry || original.UserId != file.Owner || original.GroupId != file.Group ||
-            !(await RemoteDigestAsync(original, TransferStage.CheckingDestination, IgnoreProgress, token)
-                .ConfigureAwait(false)).AsSpan().SequenceEqual(file.Digest))
+        var matches = Describe(original) == file.Entry;
+        var canConfirm = recheck && bytes is not null && original.Length == bytes.Length;
+        if ((!matches && !canConfirm) || original.UserId != file.Owner || original.GroupId != file.Group ||
+            ReadMode(original) != file.Entry.Mode)
+            throw new RemoteEditConflictException();
+        var current = await RemoteDigestAsync(original, TransferStage.CheckingDestination, IgnoreProgress, token)
+            .ConfigureAwait(false);
+        // An explicit retry after an uncertain rename may already be on disk.
+        // Accept identical verified bytes without publishing a second time.
+        if (canConfirm && current.AsSpan().SequenceEqual(SHA256.HashData(bytes!)))
+        {
+            await CheckMetadataAsync(original, token).ConfigureAwait(false);
+            return new RemoteTextFile(Describe(original), file.Owner, file.Group, file, text, current, useCrlf, target);
+        }
+        if (!matches || !current.AsSpan().SequenceEqual(file.Digest))
             throw new RemoteEditConflictException();
         if (bytes is null)
         {
             // A single-line document can change its preferred EOL without a remote write.
             return useCrlf == wasCrlf ? file :
-                new RemoteTextFile(file.Entry, file.Owner, file.Group, file, text, file.Digest, useCrlf);
+                new RemoteTextFile(file.Entry, file.Owner, file.Group, file, text, file.Digest, useCrlf, target);
         }
 
         // PublishAsync verifies the original again immediately before POSIX rename.
@@ -212,17 +211,23 @@ public sealed partial class SftpService
         var digest = SHA256.HashData(bytes);
         await PublishAsync(input, directory, path, original, file.Digest, IgnoreProgress, token, digest).ConfigureAwait(false);
 
-        // The server acknowledged the rename. A subsequent cancellation cannot
-        // undo it. Bound verification independently of the original request.
-        using var confirmation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        // The rename is final. Verify independently of cancellation, with
+        // separate bounds on idle time and the total wait for a slow link.
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        using var confirmation = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+        var idle = TimeSpan.FromSeconds(5);
+        confirmation.CancelAfter(idle);
         try
         {
             var saved = await ReadRegularFileAsync(path, confirmation.Token).ConfigureAwait(false);
             if (saved.Length != bytes.Length || saved.UserId != file.Owner || saved.GroupId != file.Group ||
                 ReadMode(saved) != file.Entry.Mode)
                 throw new IOException("File size, owner, group or mode changed after replacement.");
-            await VerifyRemoteAsync(saved, digest, IgnoreProgress, confirmation.Token).ConfigureAwait(false);
-            return new RemoteTextFile(Describe(saved), saved.UserId, saved.GroupId, file, text, digest, useCrlf);
+            await VerifyRemoteAsync(saved, digest, progress =>
+            {
+                if (progress.Bytes > 0) confirmation.CancelAfter(idle);
+            }, confirmation.Token).ConfigureAwait(false);
+            return new RemoteTextFile(Describe(saved), saved.UserId, saved.GroupId, file, text, digest, useCrlf, target);
         }
         catch (Exception ex) { throw new RemoteSaveUnconfirmedException(ex); }
     }

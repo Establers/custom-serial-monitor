@@ -28,11 +28,12 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     internal static string TextError(RemoteTextError reason, string? encoding = null) => reason switch
     {
         RemoteTextError.UnsupportedEncoding => UiText.Get("SftpEditorEncoding",
-            "Unknown encoding. Use UTF-8, EUC-KR (CP949), or UTF-16 with a BOM."),
+            "Could not decode the file. Try Open with encoding…"),
+        RemoteTextError.BomMismatch => UiText.Get("SftpEncodingMismatch", "The selected encoding conflicts with the file BOM."),
         RemoteTextError.PagedEncoding => UiText.Format("SftpEditorPagedEncoding",
             "Only UTF-8 files can be viewed in sections at {0} MiB or larger.", MaxMiB),
         RemoteTextError.Binary => UiText.Get("SftpEditorBinary",
-            "The file contains unsupported control characters. For UTF-16, check the BOM."),
+            "Unsupported control characters. For UTF-16 without a BOM, choose the encoding manually."),
         RemoteTextError.SpecialPermissions => UiText.Get("SftpEditorSpecialPermissions",
             "Cannot edit files with setuid, setgid or sticky permissions."),
         RemoteTextError.Unrepresentable when encoding is not null => UiText.Format("SftpEditorUnrepresentable",
@@ -194,10 +195,24 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
 
     private Task ChangeAsync(bool reload) => RunAsync(reload, null);
 
-    private async Task RunAsync(bool reload, long? page)
+    private async Task ChooseEncodingAsync()
+    {
+        if (_closed || !_active || !_ready || Busy || HasDialog || _file.IsReadOnly || Owner is null) return;
+        var file = _file;
+        try
+        {
+            var choice = await SftpEncodingDialog.ChooseAsync(this, file.Entry, file, Dirty);
+            if (choice is { } selected && _file == file && _active && !_closed)
+                await RunAsync(!selected.Save, null, selected.Encoding);
+        }
+        catch (Exception ex) { if (!_closed) ShowError(ex); }
+        finally { if (!_closed && _active && _ready) FocusDocument(); }
+    }
+
+    private async Task RunAsync(bool reload, long? page, RemoteTextEncoding? encoding = null)
     {
         if (!_host.CanEdit(this) || Busy || !_ready || Owner is not { } owner ||
-            (!reload && (_file.IsReadOnly || !Dirty))) return;
+            (!reload && (_file.IsReadOnly || (!Dirty && encoding is null)))) return;
         using var operation = new CancellationTokenSource();
         _operation = operation;
         Update();
@@ -209,10 +224,15 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             var discard = false;
             if (locked)
             {
-                var raw = await Surface.QueryAsync(reload ? "lockForReload" : "snapshot", DocumentId, 5);
+                var query = reload ? "lockForReload" : encoding is null ? "snapshot" : "snapshotForEncoding";
+                var raw = await Surface.QueryAsync(query, DocumentId, 5);
                 operation.Token.ThrowIfCancellationRequested();
                 if (reload) discard = JsonSerializer.Deserialize<bool>(raw);
-                else if (raw == "false") return; // Oversized draft stays in Monaco.
+                else if (raw == "false")
+                {
+                    if (encoding is not null && !_tooLarge) ShowInputWarning(TextError(RemoteTextError.TooLarge));
+                    return;
+                }
                 else snapshot = JsonSerializer.Deserialize<EditorSnapshot>(raw, JsonSerializerOptions.Web)
                     ?? throw new InvalidDataException();
             }
@@ -227,8 +247,8 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             _file = await owner.EditAsync((files, token) => page switch
             {
                 long index => files.ReadTextPageAsync(previous, index, token),
-                null when reload => files.ReloadTextAsync(previous, token),
-                _ => files.SaveTextAsync(previous, snapshot!.Text, token, snapshot.Crlf)
+                null when reload => files.ReloadTextAsync(previous, token, encoding),
+                _ => files.SaveTextAsync(previous, snapshot!.Text, token, snapshot.Crlf, encoding, recheck: _unconfirmed)
             }, !reload, operation.Token);
             if (_closed) return;
             if (reload) LoadText();
@@ -236,9 +256,9 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             locked = Dirty = _unconfirmed = _tooLarge = false;
             if (Owner is not null && !_failed) ReportError("");
         }
-        catch (RemoteTextException ex) when (ex.Reason == RemoteTextError.Unrepresentable)
+        catch (RemoteTextException ex) when (ex.Reason is RemoteTextError.Unrepresentable or RemoteTextError.TooLarge)
         {
-            ShowInputWarning(TextError(ex.Reason, _file.EncodingName));
+            ShowInputWarning(TextError(ex.Reason, encoding?.Name() ?? _file.EncodingName));
         }
         catch (RemoteSaveUnconfirmedException ex)
         {
@@ -255,7 +275,11 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         }
     }
 
-    private void FinishSave(bool saved) => Post(new { type = "finish", id = DocumentId, saved });
+    private void FinishSave(bool saved) => Post(new
+    {
+        type = "finish", id = DocumentId, saved,
+        encoding = saved ? new { codePage = _file.CodePage, bom = _file.Bom, format = _file.EncodingLabel } : null
+    });
 
     private void LoadText(JsonElement? transfer = null)
     {
@@ -267,13 +291,14 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         {
             type = "load", text = _file.Text, name = _file.Entry.Name, focus = _active,
             id = DocumentId, plainText = _plainText, transfer, show = Surface.Current == this,
-            format = _file.EncodingName + (_file.Bom ? " BOM" : ""),
+            format = _file.EncodingLabel,
             readOnly = _file.IsReadOnly, limit = RemoteTextFile.MaxBytes - 1,
             codePage = _file.CodePage, bom = _file.Bom, crlf = _file.NewLine == "\r\n",
             lang = System.Globalization.CultureInfo.CurrentUICulture.Name,
             labels = new
             {
                 goToLine = JumpLabel,
+                encoding = UiText.Get("SftpFileEncoding", "File encoding"),
                 eol = UiText.Get("SftpEditorSelectEol", "Select line endings for the entire file on save"),
                 smaller = UiText.Get("SftpEditorSmaller", "Decrease editor font size (Ctrl+wheel down)"),
                 larger = UiText.Get("SftpEditorLarger", "Increase editor font size (Ctrl+wheel up)"),
@@ -315,6 +340,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
                 ShowInputWarning(UiText.Get("SftpEditorPasteTooLarge", "Paste skipped. Paste smaller sections at a time."));
                 break;
             case "save" when _active && _ready && Surface.Current == this && !_file.IsReadOnly: _ = ChangeAsync(false); break;
+            case "encoding" when Surface.Current == this: _ = ChooseEncodingAsync(); break;
             case "goToLine" when _active && _ready && Surface.Current == this: _ = GoToLineAsync(); break;
             case "shortcut" when _active && _ready && Surface.Current == this:
                 _host.TerminalTabCommand(this, data.GetProperty("action").GetString() switch

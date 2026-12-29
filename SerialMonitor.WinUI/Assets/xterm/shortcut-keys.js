@@ -70,6 +70,14 @@
     }
     return Object.freeze({
       controlOnly: event => event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey,
+      // Only the SFTP editor can defer Save until compositionend. Other
+      // shortcuts continue to leave all IME events to the input method.
+      composingSave(event) {
+        if (!event.ctrlKey || (!event.isComposing && event.keyCode !== 229)) return false;
+        const input = gesture(event);
+        const key = input.key ?? /^Key([A-Z])$/.exec(event.code || '')?.[1];
+        return !!key && actions.get('SftpSave')?.has(format(key, input.flags));
+      },
       matches(action, event) {
         if (!actions.has(action)) throw new Error(`Unknown shortcut action: ${action}`);
         const input = gesture(event);

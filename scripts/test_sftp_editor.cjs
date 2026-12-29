@@ -109,14 +109,55 @@ const { chromium } = require('playwright');
     const both = await page.evaluate(id=>remoteEditor.transfer(id),active);
     await load('txt','a\nb',{transfer:both});
     assert.deepEqual(await takeSnapshot(),{text:'a\nb!',crlf:true});
-    await finish(false);
+    await finish(true);
     await press('Control+z');
     assert.equal(await text(),'a\nb');
+    assert.equal(await eol(),'\r\n');
+    await press('Control+z');
     assert.equal(await eol(),'\n');
+    await press('Control+y');
+    await press('Control+y');
+    assert.equal(await text(),'a\nb!');
     assert.equal(await dirty(),false);
+    // A redo range calculated on LF used to leave a tail of the CRLF source.
+    await load('txt','ab\ncd\nef\n',{crlf:true});
+    await selectEol('LF');
+    await press('Control+a');
+    await page.keyboard.type('z');
+    const split = await page.evaluate(id=>remoteEditor.transfer(id),active);
+    await load('txt','ab\ncd\nef\n',{crlf:true,transfer:split});
+    assert.deepEqual(await takeSnapshot(),{text:'z',crlf:false});
+    await finish(true);
+    await press('Control+z');
+    await press('Control+z');
+    assert.equal(await text(),'ab\ncd\nef\n');
+    assert.equal(await eol(),'\r\n');
+    await press('Control+y');
+    await press('Control+y');
+    assert.equal(await text(),'z');
+    assert.equal(await dirty(),false);
+    await press('Control+End');
+    await page.keyboard.type('!');
+    assert.deepEqual(await takeSnapshot(),{text:'z!',crlf:false});
+    await finish(true);
     await load('txt','a\nb',{readOnly:true,crlf:true});
     assert.equal(await picker.isDisabled(),true);
     assert.equal(await picker.inputValue(),'CRLF');
+    assert.ok(await page.locator('#encoding').isDisabled());
+    await load('txt','한글',{codePage:949,limit:6,format:'EUC-KR (CP949)'});
+    await page.locator('#encoding').click();
+    assert.deepEqual(await page.evaluate(()=>sent.at(-1)),{type:'encoding',id:active});
+    await page.evaluate(()=>Monaco.editor.getEditors()[0].focus());
+    await press('Control+End');
+    await page.keyboard.type('!');
+    assert.equal(await snapshot(),'한글!');
+    await send({type:'finish',id:active,saved:true,encoding:{codePage:65001,bom:false,format:'UTF-8'}});
+    assert.equal(await page.locator('#encoding').textContent(),'UTF-8');
+    await page.keyboard.type('a');
+    assert.equal(await snapshot(),false);
+    await finish(false);
+    assert.equal(await page.evaluate(()=>remoteEditor.snapshotForEncoding().text),'한글!a');
+    await finish(false);
     await load('txt','a\nb\nc');
     await page.evaluate(()=>{
       const v=Monaco.editor.getEditors()[0];
@@ -314,6 +355,17 @@ const { chromium } = require('playwright');
       await waitLimit(false);
     }
     const ime=await page.context().newCDPSession(page);
+    await load('txt','abc');
+    await press('Control+End');
+    await ime.send('Input.imeSetComposition',{text:'ㅎ',selectionStart:1,selectionEnd:1});
+    await press('Control+s');
+    const saves = () => page.evaluate(id=>sent.filter(m=>m.type==='save' && m.id===id).length,active);
+    assert.equal(await saves(),0);
+    await ime.send('Input.insertText',{text:'한'});
+    await page.waitForFunction(id=>sent.some(m=>m.id===id && m.type==='save'),active);
+    assert.equal(await saves(),1);
+    assert.equal(await snapshot(),'abc한');
+    await finish(true);
     for(const limit of [5,6]) {
       await load('c','한',{limit});
       await press('Control+End');
@@ -324,6 +376,25 @@ const { chromium } = require('playwright');
       await finish(false);
     }
     await ime.detach();
+    // Normalizing a mixed file can put its unedited model over the limit.
+    await load('txt','a\nb\nc\n',{crlf:true,limit:8});
+    await page.keyboard.type('x');
+    await waitLimit(true);
+    await press('Control+z');
+    await waitLimit(false);
+    assert.equal(await dirty(),false);
+    await load('txt','a'.repeat(300000));
+    assert.equal(await page.evaluate(()=>{
+      const v=Monaco.editor.getEditors()[0], m=v.getModel(), read=m.getValue;
+      let reads=0;
+      m.getValue=function(...a){ reads++; return read.apply(this,a); };
+      try {
+        for(let i=0; i<20; i++)
+          v.executeEdits('test',[{range:new Monaco.Range(1,1,1,2),text:i%2?'a':'b'}]);
+        return reads;
+      } finally { m.getValue=read; }
+    }),0,'Equal-length edits must not read the entire document synchronously');
+    await page.waitForFunction(()=>!remoteEditor.dirty());
     const maxBytes = 8 * 1024 * 1024;
     const full = ('a'.repeat(127)+'\n').repeat(maxBytes/128).slice(0,-2);
     await load('txt',full);
@@ -383,6 +454,14 @@ const { chromium } = require('playwright');
       document.activeElement.dispatchEvent(new ClipboardEvent('paste',
         {bubbles:true,cancelable:true,clipboardData}));
     },value);
+    await load('txt',Array(1024).fill('a').join('\n'));
+    await page.evaluate(()=>Monaco.editor.getEditors()[0].setSelections(
+      Array.from({length:1024},(_,i)=>new Monaco.Selection(i+1,1,i+1,1))));
+    const row = 'HELLO-1234567890123';
+    await paste(Array(1023).fill(row).join('\n'));
+    assert.equal(await page.evaluate(()=>sent.at(-1).type),'pasteLimit','Still bound replicated pastes');
+    await paste(Array(1024).fill(row).join('\r\n')+'\r\n');
+    assert.equal(await text(),Array(1024).fill(row+'a').join('\n'),'Spread by line even above the replication threshold');
     await load('txt','// ');
     await press('Control+End');
     await page.keyboard.type('ok');

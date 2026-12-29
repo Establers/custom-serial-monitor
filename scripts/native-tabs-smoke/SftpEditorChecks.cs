@@ -330,6 +330,24 @@ public static partial class StartupHook
         PostSetupKey(0x5d, 0x5d);
         var actions = await WaitForMenuAsync(files, "Source file context menu opened");
         await CaptureElementAsync(actions, "sftp-source-actions.png");
+        var openEncoding = Named(actions, "SftpOpenEncoding");
+        Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), openEncoding)!, "Invoke");
+        await Until(() => (bool)Get(tab, "HasDialog"), "File menu offers manual decoding before opening");
+        await Task.Delay(350);
+        var openDialog = Dialog(serial);
+        Set(Named(openDialog, "SftpEncodingChoice"), "SelectedItem", "UTF-8");
+        Confirm(openDialog);
+        await Until(() => Field(host, "_active") != tab, "Opened with explicit UTF-8");
+        var manual = Field(host, "_active");
+        await Until(() => (bool)Field(manual, "_ready"), "Manually decoded document ready");
+        Check((bool)Get(Field(manual, "_file"), "Bom") && File.ReadAllBytes(path).SequenceEqual(original),
+            "Open with encoding recognizes the original UTF-8 BOM");
+        await InvokeAsync(host, "CloseTabAsync", manual);
+        Call(host, "Select", tab);
+        await Until(() => Call(files, "ContainerFromIndex", 0) is not null, "C file row visible after manual open");
+        FocusGroupControl(Call(files, "ContainerFromIndex", 0)!);
+        PostSetupKey(0x5d, 0x5d);
+        actions = await WaitForMenuAsync(files, "Opened menu for plain text");
         var openPlain = Named(actions, "SftpPlain");
         Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), openPlain)!, "Invoke");
         await Until(() => Field(host, "_active") != tab, "Plain text action opens a new editor");
@@ -348,7 +366,8 @@ public static partial class StartupHook
         Check(await Script("remoteEditor.lines()[0]") == "4" && !Dirty(), "Clicking the cursor indicator goes to a line");
 
         // All files on one connection share a browser until both panes are visible.
-        await File.WriteAllTextAsync(Path.Combine(folder.FullName, "sample.py"), "print('ready')\n");
+        var sample = Path.Combine(folder.FullName, "sample.py");
+        await File.WriteAllTextAsync(sample, "ab\r\ncd\r\nef\r\n");
         Call(host, "Select", tab);
         await InvokeAsync(browser, "Navigate", "/config", false);
         var python = ((Array)Get(files,"ItemsSource")).Cast<object>().Select(row => Get(row,"Entry"))
@@ -359,7 +378,7 @@ public static partial class StartupHook
         var other = Field(host, "_active");
         await Until(() => (bool)Field(other, "_ready"), "Second file loaded");
         Check(Get(editor, "Surface") == shared && Get(other, "Surface") == shared &&
-            await Content() == "print('ready')\n" && await Script(view + ".getModel().getLanguageId()") == "\"python\"",
+            await Content() == "ab\ncd\nef\n" && await Script(view + ".getModel().getLanguageId()") == "\"python\"",
             "Unedited documents reuse a single Monaco editor");
         await Script(view + ".trigger('keyboard','type',{text:'x'})");
         await Until(() => (bool)Get(other, "Dirty"), "Second tab retains an unsaved edit");
@@ -407,7 +426,9 @@ public static partial class StartupHook
         await Until(() => (bool)Field(reopened, "_ready"), "Reopened second file ready");
         Check(Get(editor, "Surface") == shared && Get(reopened, "Surface") == shared,
             "Saving a document keeps the original model for undo");
-        await Script(view + ".trigger('keyboard','type',{text:'z'})");
+        await Script("((p)=>{p.value='LF'; p.dispatchEvent(new Event('change'));})(document.querySelector('#eol'))");
+        await Script(view + ".setSelection(" + view + ".getModel().getFullModelRange());" +
+            view + ".trigger('keyboard','paste',{text:'z',pasteOnNewLine:false})");
         await Until(() => (bool)Get(reopened, "Dirty"), "Reopened file edited");
         Call(host, "Select", editor);
         await Until(() => (bool)Field(editor, "_ready"), "Showing the saved editor");
@@ -417,8 +438,22 @@ public static partial class StartupHook
         Check(Get(reopened, "Surface") != shared && (bool)Get(reopened, "Dirty") &&
             await SplitScript(view + ".getValue().startsWith('z')") == "true" && await Content() == expected,
             "Split preserves the transferred draft and the other editor's saved state");
+        Call(host, "Select", reopened);
+        await InvokeAsync(reopened, "ChangeAsync", false);
+        Check(!(bool)Get(reopened, "Dirty") && File.ReadAllText(sample) == "z", "Transferred draft saved");
         await SplitScript(view + ".trigger('keyboard','undo')");
-        await Until(() => !(bool)Get(reopened, "Dirty"), "Transferred draft can return to disk content");
+        await SplitScript(view + ".trigger('keyboard','undo')");
+        await Until(() => (bool)Get(reopened, "Dirty"), "Undo transferred text and EOL");
+        Check(JsonSerializer.Deserialize<string>(await SplitScript(view + ".getValue()")) == "ab\r\ncd\r\nef\r\n",
+            "Both undo steps recover the original CRLF document");
+        await SplitScript(view + ".trigger('keyboard','redo')");
+        await SplitScript(view + ".trigger('keyboard','redo')");
+        await Until(() => !(bool)Get(reopened, "Dirty"), "Redo returns to the saved version");
+        Check(await SplitScript(view + ".getValue()") == "\"z\"", "No stale suffix after CRLF to LF redo");
+        await SplitScript(view + ".setPosition({lineNumber:1,column:2});" + view + ".trigger('keyboard','type',{text:'!'})");
+        await Until(() => (bool)Get(reopened, "Dirty"), "Edit after redo");
+        await InvokeAsync(reopened, "ChangeAsync", false);
+        Check(File.ReadAllText(sample) == "z!", "Post-redo save has exactly the visible text");
         await InvokeAsync(host, "CloseTabAsync", reopened);
         Call(host, "Select", editor);
         await Until(() => (bool)Field(editor, "_ready"), "Saved model reactivated after neighbor closed");
@@ -461,6 +496,59 @@ public static partial class StartupHook
         await InvokeAsync(editor, "ChangeAsync", false);
         Check(!Dirty() && File.ReadAllBytes(path).SequenceEqual(cp949.GetBytes("테스트\r\n장비 확인")) &&
             (string)Get(Named(editor, "Notice"), "Text") == "", "Saving keeps CP949 and CRLF");
+        async Task PickEncoding(bool save, string label, string? capture = null)
+        {
+            await Script("document.querySelector('#encoding').click()");
+            await Until(() => (bool)Get(editor, "HasDialog"), "Encoding picker opened");
+            await Task.Delay(350);
+            var dialog = Dialog(serial);
+            Set(Named(dialog, save ? "SftpEncodingSave" : "SftpEncodingReopen"), "IsChecked", true);
+            var selector = Named(dialog, "SftpEncodingChoice");
+            Set(selector, "SelectedItem", label);
+            Check((string)Get(selector, "SelectedItem") == label, "Selected " + label);
+            if (capture is not null)
+            {
+                await Task.Delay(250);
+                await CaptureElementAsync(Named(dialog, "BackgroundElement"), capture);
+            }
+            Confirm(dialog);
+            if (!save && Dirty())
+            {
+                // The discard confirmation can replace the picker between polls.
+                await Task.Delay(500);
+                Check((bool)Get(editor, "HasDialog") && !ReferenceEquals(Dialog(serial), dialog),
+                    "Discard confirmation replaces the encoding picker");
+            }
+            else await Until(() => !(bool)Get(editor, "HasDialog"), "Encoding picker closed");
+        }
+        var ambiguous = Convert.FromHexString("C2A30D0A");
+        await File.WriteAllBytesAsync(path, ambiguous);
+        await InvokeAsync(editor, "ChangeAsync", true);
+        await Until(() => (bool)Field(editor, "_ready"), "Reopened ambiguous encoding");
+        Check(await Content() == "£\n", "Automatic mode favors UTF-8");
+        Set(editor, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
+        await PickEncoding(false, "EUC-KR (CP949)", "encoding-reopen.png");
+        await Until(() => (bool)Field(editor, "_ready") && (int)Get(Field(editor, "_file"), "CodePage") == 949,
+            "Reopened with CP949");
+        Check(!Dirty() && await Content() == "짙\n" && File.ReadAllBytes(path).SequenceEqual(ambiguous),
+            "Manual decoding never rewrites remote bytes");
+        Set(editor, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Light"));
+        await PickEncoding(true, "UTF-8 BOM", "encoding-save.png");
+        await Until(() => !(bool)Get(editor, "Busy") && (bool)Get(Field(editor, "_file"), "Bom"),
+            "Encoding-only save completed");
+        Check(File.ReadAllBytes(path).SequenceEqual(System.Text.Encoding.UTF8.GetBytes("\uFEFF짙\r\n")) &&
+            await Script("document.querySelector('#encoding').textContent") == "\"UTF-8 BOM\"",
+            "Encoding-only save updates the status bar and remote bytes");
+        await Script(view + ".trigger('keyboard','type',{text:'x'})");
+        await Until(Dirty, "Draft before changing encoding");
+        await PickEncoding(false, "UTF-8");
+        await Until(() => (bool)Get(editor, "HasDialog"), "Reopen confirms discarding unsaved changes");
+        await Task.Delay(350);
+        Call(Dialog(serial), "Hide");
+        await Until(() => !(bool)Get(editor, "Busy"), "Cancelled encoding change");
+        Check(Dirty() && (await Content())!.Contains('x'), "Cancelling keeps all local edits");
+        await Script(view + ".trigger('keyboard','undo')");
+        await Until(() => !Dirty(), "Undo after cancelled reopen");
         // Start two bytes below the limit, including the original BOM and CRLFs.
         var large = "\uFEFF" + string.Concat(Enumerable.Repeat(new string('x', 126) + "\r\n", maxBytes / 128 - 1)) +
             new string('y', 120) + "한";

@@ -2285,9 +2285,20 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpEditorBusy" xml:space="preserve"><value>Wait for the current SFTP operation to finish.</value></data>
   <data name="SftpEditorLimit" xml:space="preserve"><value>Close an editor tab first. Up to 8 files can be open.</value></data>
   <data name="SftpEditorFormat" xml:space="preserve"><value>Could not process the text.</value></data>
-  <data name="SftpEditorEncoding" xml:space="preserve"><value>Unknown encoding. Use UTF-8, EUC-KR (CP949), or UTF-16 with a BOM.</value></data>
+  <data name="SftpEditorEncoding" xml:space="preserve"><value>Could not decode the file. Try Open with encoding…</value></data>
+  <data name="SftpEncodingMismatch" xml:space="preserve"><value>The selected encoding conflicts with the file BOM. Try Auto detect.</value></data>
+  <data name="SftpFileEncoding" xml:space="preserve"><value>File encoding</value></data>
+  <data name="SftpOpenEncoding" xml:space="preserve"><value>Open with encoding…</value></data>
+  <data name="SftpEncodingReopen" xml:space="preserve"><value>Reopen with encoding</value></data>
+  <data name="SftpEncodingSave" xml:space="preserve"><value>Save with encoding</value></data>
+  <data name="SftpEncoding" xml:space="preserve"><value>Encoding</value></data>
+  <data name="SftpEncodingAuto" xml:space="preserve"><value>Auto detect</value></data>
+  <data name="SftpEncodingOpen" xml:space="preserve"><value>Open</value></data>
+  <data name="SftpEncodingOpenAgain" xml:space="preserve"><value>Reopen</value></data>
+  <data name="SftpEncodingSaveHint" xml:space="preserve"><value>Save the current text to the remote file using this encoding.</value></data>
+  <data name="SftpEncodingReadHint" xml:space="preserve"><value>Read the file from the device without modifying it.</value></data>
   <data name="SftpEditorPagedEncoding" xml:space="preserve"><value>Only UTF-8 files can be viewed in sections at {0} MiB or larger.</value></data>
-  <data name="SftpEditorBinary" xml:space="preserve"><value>The file contains unsupported control characters. For UTF-16, check the BOM.</value></data>
+  <data name="SftpEditorBinary" xml:space="preserve"><value>Unsupported control characters. For UTF-16 without a BOM, choose the encoding manually.</value></data>
   <data name="SftpEditorSelectEol" xml:space="preserve"><value>Select line endings for the entire file on save</value></data>
   <data name="SftpEditorSpecialPermissions" xml:space="preserve"><value>Cannot edit files with setuid, setgid or sticky permissions.</value></data>
   <data name="SftpEditorUnrepresentable" xml:space="preserve"><value>Could not save. Replace or remove characters that {0} cannot encode.</value></data>

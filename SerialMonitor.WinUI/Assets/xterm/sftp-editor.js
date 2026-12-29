@@ -4,6 +4,7 @@ const remoteEditor = (() => {
   const host = window.chrome.webview;
   const {editor: api} = Monaco;
   const cursor = document.querySelector('#cursor');
+  const encoding = document.querySelector('#encoding');
   const eol = document.querySelector('#eol');
   const smaller = document.querySelector('#smaller');
   const larger = document.querySelector('#larger');
@@ -70,10 +71,7 @@ const remoteEditor = (() => {
     }, {capture:true, passive:false});
     eol.addEventListener('change', () => {
       if (!active || active.blocked || active.composing) return updateEol();
-      const model = active.model;
-      model.pushStackElement();
-      model.pushEOL(eol.value === 'CRLF' ? api.EndOfLineSequence.CRLF : api.EndOfLineSequence.LF);
-      model.pushStackElement();
+      active.changeEol(eol.value === 'CRLF');
       editor.focus();
     });
     editor.onDidChangeModelContent(event => {
@@ -81,7 +79,24 @@ const remoteEditor = (() => {
     });
     editor.onDidChangeCursorPosition(position);
     editor.onDidCompositionStart(() => { if (active) active.composing = true; });
-    editor.onDidCompositionEnd(() => { if (active) active.composing = false; });
+    editor.onDidCompositionEnd(() => {
+      const doc = active;
+      if (!doc) return;
+      doc.composing = false;
+      if (!doc.pendingSave) return;
+      doc.pendingSave = false;
+      queueMicrotask(() => {
+        if (active === doc && !doc.blocked && !doc.composing && doc.dirty) post('save',doc.id);
+      });
+    });
+  }
+
+  function updateEncoding() {
+    if (!active) return;
+    encoding.textContent = active.format;
+    encoding.title = (active.labels.encoding || 'File encoding') + ' · ' + active.format;
+    encoding.setAttribute('aria-label',encoding.title);
+    encoding.disabled = active.blocked;
   }
 
   function updateEol() {
@@ -94,6 +109,7 @@ const remoteEditor = (() => {
     if (active && active !== doc) {
       active.viewState = editor.saveViewState();
       active.composing = false;
+      active.pendingSave = false;
       editor.trigger('sftp','closeFindWidget');
     }
     active = doc;
@@ -107,8 +123,10 @@ const remoteEditor = (() => {
     smaller.title = doc.labels.smaller || 'Decrease font size';
     larger.title = doc.labels.larger || 'Increase font size';
     sizeButton.title = doc.labels.resetSize || 'Reset font size (13px)';
-    const format = document.querySelector('#format');
-    format.title = format.textContent = doc.language + '   ·   ' + doc.format;
+    const language = document.querySelector('#language');
+    language.title = doc.language;
+    language.textContent = doc.language + '   · ';
+    updateEncoding();
     eol.title = doc.labels.eol || 'Select end of line sequence';
     eol.setAttribute('aria-label', eol.title);
     updateEol();
@@ -130,12 +148,35 @@ const remoteEditor = (() => {
     doc.model.dispose();
   }
 
-  // Bound the worst-case clipboard expansion across cursors before it
-  // enters Monaco's undo stack. Normal edits can cross the save limit.
+  // Monaco's default spread mode assigns matching rows to separate cursors.
+  // Only count rows when a full copy at every cursor would be unsafe.
+  function spreadsAcrossCursors(data, text, cursors) {
+    const meta = data.getData('vscode-editor-data');
+    if (meta) {
+      try {
+        const source = JSON.parse(meta);
+        if (source?.version === 1 && Array.isArray(source.multicursorText) &&
+            source.multicursorText.length === cursors) return true;
+        if (source?.isFromEmptySelection) return false;
+      } catch { return false; }
+    }
+    let rows = 0;
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] !== '\r' && text[i] !== '\n') continue;
+      if (++rows > cursors) return false;
+      if (text[i] === '\r' && text[i+1] === '\n') i++;
+    }
+    if (!text.endsWith('\n') && !text.endsWith('\r')) rows++;
+    return rows === cursors;
+  }
+
   document.addEventListener('paste', event => {
     if (!active || active.blocked || !editor.hasTextFocus() || !event.clipboardData || !event.cancelable) return;
     const text = event.clipboardData.getData('text/plain');
-    if (text.length * editor.getSelections().length <= 16 * 1024 * 1024) return;
+    const cursors = editor.getSelections().length;
+    const max = 16 * 1024 * 1024;
+    if (text.length * cursors <= max ||
+        (text.length <= max && spreadsAcrossCursors(event.clipboardData,text,cursors))) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     active.limited = null; // Refresh the notice on the next edit.
@@ -145,17 +186,25 @@ const remoteEditor = (() => {
   const find = () => editor.trigger('sftp','actions.find');
   const jump = () => { if (active && !active.locked) post('goToLine',active.id); };
   cursor.addEventListener('click',jump);
+  encoding.addEventListener('click', () => {
+    if (active && !active.blocked && !active.composing) post('encoding',active.id);
+  });
   document.addEventListener('keydown', event => {
     if (!active) return;
     const tab = ['NextTab','PreviousTab','NewSerialTab','ReopenSerialTab'].find(name => matches(name,event));
-    const save = matches('SftpSave',event), go = matches('GoTo',event);
+    const save = matches('SftpSave',event) || (active.composing && serialMonitorShortcuts.composingSave(event));
+    const go = matches('GoTo',event);
     const previous = matches('SearchPrevious',event), next = matches('SearchNext',event);
     if (!tab && !save && !go && !previous && !next && !matches('SearchFocus',event)) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.repeat && !previous && !next) return;
     if (tab) post('shortcut',active.id,{action:tab});
-    else if (save) { if (active.dirty && !active.blocked && !active.composing) post('save',active.id); }
+    else if (save) {
+      if (active.blocked) return;
+      if (active.composing) active.pendingSave = true;
+      else if (active.dirty) post('save',active.id);
+    }
     else if (go) jump();
     else if (previous || next) editor.trigger('sftp', previous ? 'editor.action.previousMatchFindAction' : 'editor.action.nextMatchFindAction');
     else find();
@@ -184,7 +233,7 @@ const remoteEditor = (() => {
       doc.moving = false;
       if (active === doc) setReadOnly(doc);
     } else if (type === 'finish' && doc) {
-      doc.finish(data.saved);
+      doc.finish(data.saved, data.encoding);
       if (active === doc) setReadOnly(doc);
     } else if (active && (id == null || active.id === id)) {
       if (type === 'focus') editor.focus();
@@ -199,6 +248,7 @@ const remoteEditor = (() => {
   });
   function setReadOnly(doc) {
     editor.updateOptions({readOnly:doc.blocked});
+    updateEncoding();
     updateEol();
   }
 
@@ -221,12 +271,15 @@ const remoteEditor = (() => {
     lines(id = active?.id) {
       return active?.id === id ? [editor.getPosition().lineNumber,active.model.getLineCount()] : null;
     },
-    snapshot(id = active?.id) {
+    snapshot(id = active?.id, converting = false) {
       const doc = lock(id);
       if (!doc) return null;
-      if (doc.checkSize(true)) return false;
+      // The target encoding may fit even when the current encoding is too large.
+      // C# checks the exact target byte count before uploading.
+      if (converting ? doc.model.getValueLength() > doc.limit : doc.checkSize(true)) return false;
       return {text:doc.text, crlf:doc.crlf};
     },
+    snapshotForEncoding(id) { return this.snapshot(id, true); },
     lockForReload(id) {
       return lock(id)?.dirty ?? null;
     },

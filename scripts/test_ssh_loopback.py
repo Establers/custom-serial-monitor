@@ -136,6 +136,16 @@ async def main(project, serial_rounds, native_commands, app, explorer, editor_sa
 
             slow_closes = 0
 
+            async def read(self, file_obj, offset, size):
+                data = super().read(file_obj, offset, size)
+                if self.published == b'/editor-slow/device.txt' and data:
+                    now = asyncio.get_running_loop().time()
+                    if not hasattr(self, 'read_start'):
+                        self.read_start = now
+                    # Keep making progress at 1 MiB/s for more than five seconds.
+                    await asyncio.sleep(max(0, self.read_start + (offset + len(data)) / 1048576 - now))
+                return data
+
             async def close(self, file_obj):
                 path = Path(os.fsdecode(file_obj.name))
                 name = path.name

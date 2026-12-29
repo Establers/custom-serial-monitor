@@ -2288,9 +2288,20 @@
   <data name="SftpEditorBusy" xml:space="preserve"><value>파일 작업 완료 후 다시 시도하세요.</value></data>
   <data name="SftpEditorLimit" xml:space="preserve"><value>편집 탭 최대 8개. 다른 파일을 먼저 닫으세요.</value></data>
   <data name="SftpEditorFormat" xml:space="preserve"><value>텍스트를 처리할 수 없습니다.</value></data>
-  <data name="SftpEditorEncoding" xml:space="preserve"><value>인코딩 확인 실패 · UTF-8, EUC-KR(CP949), BOM이 있는 UTF-16을 지원합니다.</value></data>
+  <data name="SftpEditorEncoding" xml:space="preserve"><value>파일을 해석하지 못했습니다. ‘인코딩 선택해서 열기’를 이용하세요.</value></data>
+  <data name="SftpEncodingMismatch" xml:space="preserve"><value>선택한 인코딩이 파일의 BOM과 다릅니다. 자동 감지로 여세요.</value></data>
+  <data name="SftpFileEncoding" xml:space="preserve"><value>파일 인코딩</value></data>
+  <data name="SftpOpenEncoding" xml:space="preserve"><value>인코딩 선택해서 열기…</value></data>
+  <data name="SftpEncodingReopen" xml:space="preserve"><value>다시 열기</value></data>
+  <data name="SftpEncodingSave" xml:space="preserve"><value>다른 인코딩으로 저장</value></data>
+  <data name="SftpEncoding" xml:space="preserve"><value>인코딩</value></data>
+  <data name="SftpEncodingAuto" xml:space="preserve"><value>자동 감지</value></data>
+  <data name="SftpEncodingOpen" xml:space="preserve"><value>열기</value></data>
+  <data name="SftpEncodingOpenAgain" xml:space="preserve"><value>다시 열기</value></data>
+  <data name="SftpEncodingSaveHint" xml:space="preserve"><value>현재 내용을 선택한 인코딩으로 장비에 저장합니다.</value></data>
+  <data name="SftpEncodingReadHint" xml:space="preserve"><value>장비에서 다시 읽습니다. 원본 파일은 그대로 유지됩니다.</value></data>
   <data name="SftpEditorPagedEncoding" xml:space="preserve"><value>{0} MiB 이상은 UTF-8 파일만 구간별로 볼 수 있습니다.</value></data>
-  <data name="SftpEditorBinary" xml:space="preserve"><value>제어 문자가 포함돼 있습니다. UTF-16 파일은 BOM을 확인하세요.</value></data>
+  <data name="SftpEditorBinary" xml:space="preserve"><value>지원하지 않는 제어 문자가 있습니다. BOM이 없는 UTF-16은 인코딩을 직접 선택하세요.</value></data>
   <data name="SftpEditorSelectEol" xml:space="preserve"><value>저장할 때 파일 전체에 적용할 줄바꿈 선택</value></data>
   <data name="SftpEditorSpecialPermissions" xml:space="preserve"><value>특수 권한 파일은 편집할 수 없습니다(setuid, setgid, sticky).</value></data>
   <data name="SftpEditorUnrepresentable" xml:space="preserve"><value>저장 실패 · {0}으로 표현할 수 없는 문자를 바꾸거나 지우세요.</value></data>

@@ -104,6 +104,7 @@ internal sealed partial class RemoteFileBrowser
                     {
                         Add(items, "SftpEdit", "Edit text", () => OpenItemAsync(entry), "Enter");
                         Add(items, "SftpPlain", "Open as plain text", () => OpenTextAsync(entry, plain: true));
+                        Add(items, "SftpOpenEncoding", "Open with encoding…", () => OpenEditorAsync(entry, false, true));
                     }
                 }
                 Add(items, "SftpDownload", "Download", () => PickDownloadAsync(entries));

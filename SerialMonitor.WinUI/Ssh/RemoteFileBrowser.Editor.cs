@@ -17,15 +17,24 @@ internal sealed partial class RemoteFileBrowser
     private Task OpenItemAsync(RemoteEntry entry) =>
         entry.Directory ? Navigate(entry.Path) : OpenTextAsync(entry, plain: false);
 
-    private async Task OpenTextAsync(RemoteEntry entry, bool plain)
+    private Task OpenTextAsync(RemoteEntry entry, bool plain) => OpenEditorAsync(entry, plain, false);
+
+    private async Task OpenEditorAsync(RemoteEntry entry, bool plain, bool chooseEncoding)
     {
         if (!entry.File || _host.SelectOpenEditor(this, entry.Path)) return;
+        var encoding = RemoteTextEncoding.Auto;
+        if (chooseEncoding)
+        {
+            var folder = _folder;
+            if (await SftpEncodingDialog.ChooseAsync(_tab, entry) is not { } choice || !Current(folder)) return;
+            encoding = choice.Encoding;
+        }
         // Start WebView initialization alongside the SFTP read. A failed read,
         // disconnect or intervening navigation must not leave an idle browser.
         var surface = _host.PrepareEditor(this);
         try
         {
-            var file = await EditAsync((service, token) => service.ReadTextAsync(entry, token), false);
+            var file = await EditAsync((service, token) => service.ReadTextAsync(entry, token, encoding), false);
             if (!_closed)
                 _host.OpenEditor(_tab, this, file, plain, surface);
         }

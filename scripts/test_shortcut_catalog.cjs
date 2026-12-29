@@ -16,6 +16,12 @@ const eventFor = text => {
 };
 for (const gesture of catalog.reservedKeys) assert.equal(catalog.userShortcut(eventFor(gesture)), null, gesture);
 for (const imeState of [{ isComposing: true }, { keyCode: 229 }]) {
+  const save = { key:'Process', code:'KeyS', ctrlKey:true, ...imeState };
+  assert.equal(catalog.composingSave(save),true);
+  assert.equal(catalog.composingSave({...save, ctrlKey:false}),false);
+  assert.equal(catalog.composingSave({...save, shiftKey:true}),false);
+  assert.equal(catalog.composingSave({...save, code:'KeyA'}),false);
+  assert.equal(catalog.matches('SftpSave',save),false);
   assert.equal(catalog.matches('ConsoleEnter', { key: 'Enter', ...imeState }), false);
   assert.equal(catalog.matches('ConsoleBackspace', { key: 'Backspace', ...imeState }), false);
   assert.equal(catalog.userShortcut({ key: 'a', ...imeState }), null);
