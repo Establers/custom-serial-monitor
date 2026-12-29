@@ -29,6 +29,7 @@ public sealed partial class MainWindow : UserControl
     private const int XtermFullRenderTransportMaxChars = 256 * 1024;
     private const int XtermLiveAppendMaxLines = 2_000;
     private const int XtermLiveAppendMaxChars = 256 * 1024;
+    private const int XtermLiveSharedBufferMinChars = 8 * 1024;
     // Short deltas use the live message format. Larger ones are packed
     // directly from the original batches into a bounded restore buffer.
     private const int XtermRestoreBatchMaxChars = 30 * 1024;
@@ -3526,17 +3527,12 @@ public sealed partial class MainWindow : UserControl
         var started = Stopwatch.GetTimestamp();
         try
         {
-            using var mapping = CreateRestoreMapping(core, buffer.ByteCount);
+            using var mapping = CreateXtermMapping(core, buffer.ByteCount);
             var parsed = acknowledgement.Task;
             bool completed;
             if (mapping is not null)
             {
-                using (var stream = mapping.OpenStream())
-                {
-                    var written = await stream.WriteAsync(buffer.Bytes.AsBuffer(0, buffer.ByteCount))
-                        .AsTask(_xtermSearchCancellation.Token);
-                    if (written != buffer.ByteCount) throw new IOException("Incomplete terminal buffer write.");
-                }
+                await FillXtermMappingAsync(mapping, buffer);
                 if (parsed.IsCompleted || !Current()) return false;
                 var header = string.Create(CultureInfo.InvariantCulture,
                     $"{{\"type\":\"terminalRestore\",\"requestId\":{requestId},\"replace\":{(replace ? "true" : "false")}}}");
@@ -3567,7 +3563,15 @@ public sealed partial class MainWindow : UserControl
         }
     }
 
-    private static CoreWebView2SharedBuffer? CreateRestoreMapping(CoreWebView2 core, int bytes)
+    private async Task FillXtermMappingAsync(CoreWebView2SharedBuffer mapping, XtermRestoreBuffer buffer)
+    {
+        using var stream = mapping.OpenStream();
+        var written = await stream.WriteAsync(buffer.Bytes.AsBuffer(0, buffer.ByteCount))
+            .AsTask(_xtermSearchCancellation.Token);
+        if (written != buffer.ByteCount) throw new IOException("Incomplete terminal buffer write.");
+    }
+
+    private static CoreWebView2SharedBuffer? CreateXtermMapping(CoreWebView2 core, int bytes)
     {
         if (bytes < 4096) return null;
         try { return core.Environment.CreateSharedBuffer((ulong)bytes); }
@@ -3576,6 +3580,40 @@ public sealed partial class MainWindow : UserControl
         {
             return null;
         }
+    }
+
+    // Large live writes share UTF-16 transport with restores, but retain frame
+    // pacing and the caller's scroll policy. Fall back only before posting.
+    private async Task<bool> PostAppendChunkAsync(string text, bool autoScroll, long requestId,
+        long? sessionId, bool catchUp, long? generation, Task<bool> parsed)
+    {
+        bool Canceled() => parsed.IsCompleted || IsClosingOrClosed ||
+            (generation.HasValue && generation != Interlocked.Read(ref _xtermRenderGeneration));
+        if (text.Length >= XtermLiveSharedBufferMinChars && !sessionId.HasValue && !catchUp)
+        {
+            var core = XtermLogWebView.CoreWebView2;
+            if (!_isXtermReady || !IsTerminalDocument(core) || Canceled()) return false;
+            using var mapping = CreateXtermMapping(core, checked(text.Length * sizeof(char)));
+            if (mapping is not null)
+            {
+                using (var buffer = new XtermRestoreBuffer(text.Length))
+                {
+                    text.AsSpan().CopyTo(buffer.Characters);
+                    buffer.Commit(text.Length);
+                    await FillXtermMappingAsync(mapping, buffer);
+                }
+                if (Canceled() || !_isXtermReady || !IsTerminalDocument(core)) return false;
+                var header = string.Create(CultureInfo.InvariantCulture,
+                    $"{{\"type\":\"terminalLive\",\"requestId\":{requestId},\"autoScroll\":{(autoScroll ? "true" : "false")}}}");
+                core.PostSharedBufferToScript(mapping, CoreWebView2SharedBufferAccess.ReadOnly, header);
+                return await parsed.WaitAsync(XtermLiveAppendAckTimeout, _xtermSearchCancellation.Token);
+            }
+        }
+
+        var message = text.Length <= 32 * 1024
+            ? XtermScript.AppendMessage(text, autoScroll, requestId, sessionId, catchUp)
+            : await Task.Run(() => XtermScript.AppendMessage(text, autoScroll, requestId, sessionId, catchUp));
+        return !Canceled() && await PostXtermWriteAsync(message, parsed);
     }
 
     private async Task<string> ExecuteXtermScriptAsync(string script)
@@ -3661,13 +3699,8 @@ public sealed partial class MainWindow : UserControl
             var appendStartedAt = Stopwatch.GetTimestamp();
             try
             {
-                var message = chunk.Text.Length <= 32 * 1024
-                    ? XtermScript.AppendMessage(chunk.Text, autoScroll, requestId, directInputSessionId, catchUp)
-                    : await Task.Run(() => XtermScript.AppendMessage(chunk.Text, autoScroll, requestId, directInputSessionId, catchUp));
-                if (acknowledgement.Task.IsCompleted ||
-                    (expectedGeneration.HasValue && expectedGeneration.Value != Interlocked.Read(ref _xtermRenderGeneration)))
-                    return false;
-                var appendCompleted = await PostXtermWriteAsync(message, acknowledgement.Task);
+                var appendCompleted = await PostAppendChunkAsync(chunk.Text, autoScroll, requestId,
+                    directInputSessionId, catchUp, expectedGeneration, acknowledgement.Task);
                 if (IsClosingOrClosed) return false;
                 _viewModel.RecordXtermAppendDuration(Stopwatch.GetElapsedTime(appendStartedAt));
                 if (!appendCompleted)

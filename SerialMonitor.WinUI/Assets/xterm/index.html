@@ -923,6 +923,63 @@
       }
     }
 
+    // Only completed rows outside the viewport can bypass the parser. The
+    // storage adapter checks cursor, styles, scroll position and ring capacity.
+    function packHistoryPrefix(chunk) {
+      if (!compactScrollback.appendHistory || !window.SerialMonitorSnapshotHistory ||
+          lastParsedLogLineIsOpen || navigationRows.isBusy() || terminal.hasSelection?.()) return chunk;
+      return window.SerialMonitorSnapshotHistory.appendPrefix(terminal, compactScrollback, chunk, rows => {
+        let row = navigationRows.recordRow() - rows.length;
+        for (const entry of rows) {
+          if (!entry.wrapped) storeLogLineId(entry.id, entry.timestamp, row);
+          row++;
+        }
+      });
+    }
+
+    function writeLogItem(item, complete) {
+      const text = item.catchUp ? packHistoryPrefix(item.text) : item.text;
+      const limit = 64 * 1024;
+      // Large HEX records are already normalized. Keep the same request, OSC
+      // context and final retention marker across all parser writes. Raw console
+      // input and its local echo keep their original write boundaries.
+      if (text.length <= limit || item.directInputSessionId !== undefined) {
+        terminal.write(text, complete);
+        return;
+      }
+      const generation = replaceOperationId;
+      let offset = 0;
+      const scheduler = window.scheduler;
+      let deadline = 0;
+      function continueWrite() {
+        // Yield to input without a chain of nested timers (xterm already
+        // schedules its own timer when its write buffer is empty).
+        try {
+          if (!scheduler?.yield) window.setTimeout(next, 0);
+          else if (performance.now() < deadline) next();
+          else {
+            deadline = 0;
+            scheduler.yield().then(next, complete);
+          }
+        } catch (error) { complete(error); }
+      }
+      function next() {
+        if (generation !== replaceOperationId) {
+          complete(new Error('append canceled during clear or replacement'));
+          return;
+        }
+        try {
+          if (scheduler?.yield && !deadline) deadline = performance.now() + 5;
+          let end = Math.min(text.length, offset + limit);
+          if (end < text.length && /[\ud800-\udbff\r]/.test(text[end - 1])) end--;
+          const part = text.slice(offset, end);
+          offset = end;
+          terminal.write(part, offset === text.length ? complete : continueWrite);
+        } catch (error) { complete(error); }
+      }
+      next();
+    }
+
     function drainAppendQueue() {
       appendDrainScheduled = false;
       if (appendWriting || replaceWriting || appendQueueLength() === 0) {
@@ -957,9 +1014,10 @@
       }
       try {
         if (item.directInputSessionId === directInputSessionId) resetDirectEchoRange();
-        terminal.write(item.text, async () => {
+        writeLogItem(item, async error => {
           // This callback runs after write() returns, outside its try/catch.
           try {
+            if (error) { postAppendResult(item, false, error); return; }
             if (item.directInputSessionId === directInputSessionId) resetDirectEchoRange();
             if (pendingRetentionId !== null) await applyPendingRetention();
             onTerminalWriteParsed();
@@ -1039,18 +1097,8 @@
         // normal frame pacing, but submit only one transport chunk at a time.
         // Clear can then stop a long restore after the current bounded chunk
         // instead of waiting for every chunk already queued inside xterm.
-        let chunk = replaceQueue[replaceQueueHead];
+        const chunk = packHistoryPrefix(replaceQueue[replaceQueueHead]);
         replaceQueue[replaceQueueHead++] = null;
-        if (compactScrollback.appendHistory && window.SerialMonitorSnapshotHistory &&
-            !lastParsedLogLineIsOpen && !navigationRows.isBusy()) {
-          chunk = SerialMonitorSnapshotHistory.appendPrefix(terminal, compactScrollback, chunk, rows => {
-            let row = navigationRows.recordRow() - rows.length;
-            for (const entry of rows) {
-              if (!entry.wrapped) storeLogLineId(entry.id, entry.timestamp, row);
-              row++;
-            }
-          });
-        }
         terminal.write(chunk, () => {
           try {
             onTerminalWriteParsed();
@@ -1578,7 +1626,7 @@
       // C# already coalesces and bounds live batches. Keep one acknowledgement
       // boundary per host batch so completion means xterm parsed all its text.
       invalidateLogicalLineStartRows();
-      appendQueue.push({ text: normalized, autoScroll: !!autoScroll, requestId });
+      appendQueue.push({ text: normalized, autoScroll: !!autoScroll, requestId, catchUp });
       // Restore batches are already serialized by parser acknowledgements.
       // Start an idle queue immediately, without overtaking a pending live frame.
       if (catchUp && !appendDrainScheduled && !appendWriting && !replaceWriting && appendQueueLength() === 1) {
@@ -1654,7 +1702,8 @@
     window.chrome?.webview?.addEventListener?.('message', ({ data }) => acceptHostWrite(data));
     window.chrome?.webview?.addEventListener?.('sharedbufferreceived', event => {
       const info = event.additionalData;
-      if (info?.type !== 'terminalRestore') return;
+      const live = info?.type === 'terminalLive';
+      if (!live && info?.type !== 'terminalRestore') return;
       let text;
       try {
         const view = event.getBuffer();
@@ -1669,7 +1718,7 @@
         return;
       }
       acceptHostWrite({ type: 'terminalWrite', requestId: info.requestId, text,
-        replace: info.replace, catchUp: true, autoScroll: false, sessionId: 0 });
+        replace: !live && info.replace, catchUp: !live, autoScroll: live && info.autoScroll, sessionId: 0 });
     });
 
     function acceptHostWrite(data) {

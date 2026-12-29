@@ -26,6 +26,7 @@ function createBridge() {
   };
   const window = {
     requestAnimationFrame: callback => pending.push(callback),
+    setTimeout: callback => pending.push(callback),
     chrome: { webview: {
       postMessage: message => messages.push(message),
       addEventListener(name, callback) {
@@ -124,6 +125,75 @@ test('shared restores release each mapping immediately and acknowledge only pars
   assert.equal(messages.at(-1).success, false);
   assert.equal(bridge.renderedText(), value + 'end');
   assert.equal(releases.length, 3);
+});
+
+test('live shared buffers keep frame pacing, scroll policy and a single parser acknowledgement', () => {
+  const bridge = createBridge();
+  const { window, terminal, messages, pending } = bridge;
+  let releases = 0, scrolls = 0, frames = 0;
+  terminal.scrollToBottom = () => scrolls++;
+  window.requestAnimationFrame = callback => { frames++; pending.push(callback); };
+  window.chrome.webview.releaseBuffer = () => releases++;
+  window.serialMonitorStartLogMessages(0);
+  const text = '\ufeff한글🚀\x1b[31mRX < abc\0\r\n';
+  for (const id of [1, 2, 2]) {
+    window.receiveBuffer({ getBuffer: () => Buffer.from(text, 'utf16le'),
+      additionalData: { type: 'terminalLive', requestId: id, autoScroll: id === 1 } });
+    bridge.flush();
+  }
+  assert.equal(releases, 3);
+  assert.equal(frames, 2);
+  assert.equal(scrolls, 1);
+  assert.equal(bridge.renderedText(), text + text);
+  assert.deepEqual(messages.map(m => [m.requestId, m.success]), [[1, true], [2, true], [2, false]]);
+});
+
+test('a large HEX packet yields between writes, never interleaves or acknowledges an incomplete packet', () => {
+  const bridge = createBridge();
+  const { window, terminal, messages, pending } = bridge;
+  const text = '\x1b]777;1,2\x07' + 'AB '.repeat(65536) + '\r\n';
+  const parts = [], write = terminal.write;
+  terminal.write = (part, callback) => { parts.push(part); write(part, callback); };
+  window.serialMonitorAppendLog(text, true, 1);
+  window.serialMonitorAppendLog('next', true, 2);
+  pending.shift()();
+  pending.shift()();
+  assert.equal(messages.length, 0);
+  assert.equal(parts.length, 1);
+  bridge.flush();
+  assert.ok(parts.every(part => part.length <= 65536));
+  assert.equal(bridge.renderedText(), text + 'next');
+  assert.deepEqual(messages.map(m => [m.requestId, m.success]), [[1, true], [2, true]]);
+});
+
+test('clear during a sliced packet discards the remaining suffix and allows new traffic', () => {
+  const bridge = createBridge();
+  const { window, pending, messages } = bridge;
+  window.serialMonitorAppendLog('AB '.repeat(65536), false, 1);
+  pending.shift()();
+  pending.shift()();
+  window.serialMonitorCancelPendingWrites(1);
+  window.serialMonitorAppendLog('fresh', false, 2);
+  bridge.flush();
+  assert.deepEqual(messages.map(m => [m.requestId, m.success]), [[1, false], [2, true]]);
+  assert.equal(bridge.renderedText().length <= 65536 + 'fresh'.length, true);
+  assert.ok(bridge.renderedText().endsWith('fresh'));
+});
+
+test('a failure on a later slice releases the queue without replay or a success acknowledgement', () => {
+  const bridge = createBridge();
+  const { window, terminal, messages } = bridge;
+  let writes = 0;
+  const write = terminal.write;
+  terminal.write = (part, callback) => {
+    if (++writes === 2) throw new Error('second write failed');
+    write(part, callback);
+  };
+  window.serialMonitorAppendLog('x'.repeat(65535) + '🛠' + 'no replay', false, 1);
+  window.serialMonitorAppendLog('next', false, 2);
+  bridge.flush();
+  assert.deepEqual(messages.map(m => [m.requestId, m.success]), [[1, false], [2, true]]);
+  assert.equal(bridge.renderedText(), 'x'.repeat(65535) + 'next');
 });
 
 test('a failed shared restore is rejected without queuing text or consuming the next request', () => {

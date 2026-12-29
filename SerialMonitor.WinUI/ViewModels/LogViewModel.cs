@@ -68,8 +68,8 @@ public sealed partial class LogViewModel : ViewModelBase
 
     private const string AnsiReset = "\u001b[0m";
     private const int SnapshotPreallocationMaxChars = 64 * 1024 * 1024;
-    private const int LiveBatchPreallocationMaxChars = 1024 * 1024;
-    private const int EstimatedFormattedLineOverheadChars = 64;
+    private const int ReusableBatchChars = 32 * 1024;
+    private StringBuilder? _liveBuilder;
     private const string AnsiBracketBlue = "\u001b[38;2;207;232;255m";
     private const string AnsiCyan = "\u001b[36m";
     private const string AnsiGreen = "\u001b[32m";
@@ -342,16 +342,16 @@ public sealed partial class LogViewModel : ViewModelBase
 
     public void AddRange(IReadOnlyList<LogLine> lines)
     {
-        if (lines.Count == 0)
-        {
-            return;
-        }
+        if (lines.Count != 0) AddStream(lines, omitDelta: false);
+    }
 
-        // This builder contains only the incoming batch. Preallocating it from
-        // VisibleCharacterCount made every append reserve the entire retained
-        // log size once the visible buffer reached its cap, causing large-object
-        // allocations and periodic GC pauses at 100k+ retained lines.
-        var builder = new StringBuilder(EstimateLiveBatchCharacterCount(lines));
+    internal int AddStream(IEnumerable<LogLine> lines, bool omitDelta)
+    {
+        var count = 0;
+        // Borrow only for this synchronous projection. A reentrant append
+        // cannot overwrite this batch. Never cache an oversized HEX buffer.
+        var builder = omitDelta ? null : _liveBuilder ?? new StringBuilder(4096);
+        if (builder is not null) _liveBuilder = null;
         var highlightedLines = 0;
         var formattingErrors = 0;
         var appendedVisibleLineCount = 0;
@@ -360,6 +360,7 @@ public sealed partial class LogViewModel : ViewModelBase
         var versionBeforeTrim = _visibleRebuildVersion;
         foreach (var line in lines)
         {
+            count++;
             var retainedLine = new RetainedLogLine(++_nextLineId, line, _highlightRules,
                 PreviousRxPosition: _highlightMatcher.LastRxPosition, ContinuesRxLine: _highlightMatcher.PreviousRxPartial);
             var prepared = PrepareRuleLine(retainedLine, captureContext: true, appendedText: builder);
@@ -493,6 +494,7 @@ public sealed partial class LogViewModel : ViewModelBase
             _retainedVisibleLineContributions.Enqueue(visibleContribution);
         }
 
+        if (count == 0) return 0;
         var retainedCount = _retainedLines.Count;
         if (retainedCount > MaxRetainedLineCountSeen)
         {
@@ -502,7 +504,7 @@ public sealed partial class LogViewModel : ViewModelBase
         var droppedCount = TrimRetainedLinesToCapacity(out var trimCharacterCount);
         trimCharacterCount += memoryTrimCharacters;
 
-        DisplayedLineCount += lines.Count;
+        DisplayedLineCount += count;
         DroppedVisibleLineCount += droppedCount + memoryDropped;
         HighlightedLineCount += highlightedLines;
         XtermFormattingErrorCount += formattingErrors;
@@ -514,12 +516,14 @@ public sealed partial class LogViewModel : ViewModelBase
             // filter prefix) need a snapshot. Ordinary eviction removes a prefix.
             TextRebuilt?.Invoke(this, EventArgs.Empty);
         }
-        else if (appendedVisibleLineCount > 0 || builder.Length > 0 || trimCharacterCount > 0)
+        else if (builder is not null && (appendedVisibleLineCount > 0 || builder.Length > 0 || trimCharacterCount > 0))
         {
             TextBatchAppended?.Invoke(this, new LogTextBatch(builder.ToString(), trimCharacterCount,
                 Math.Max(1, appendedVisibleLineCount), DisplayedLineCount,
                 trimCharacterCount > 0 ? FirstRetainedVisibleLineId : null));
         }
+        if (builder is { Capacity: <= ReusableBatchChars }) _liveBuilder = builder.Clear();
+        return count;
     }
 
     // Freeze the logical range on the UI thread before opening the picker.
@@ -982,29 +986,6 @@ public sealed partial class LogViewModel : ViewModelBase
     private static void AppendXtermLineIdentity(StringBuilder builder, long lineId, long timestamp) =>
         builder.Append(CultureInfo.InvariantCulture, $"{XtermLineIdentityOscPrefix}{lineId},{timestamp}{XtermOscTerminator}");
 
-    private int EstimateLiveBatchCharacterCount(IReadOnlyList<LogLine> lines)
-    {
-        long estimated = 0;
-        foreach (var line in lines)
-        {
-            long displayTextLength = line.Text.Length;
-            if (_rxDisplayMode == RxDisplayMode.Hex &&
-                line.Direction == LogDirection.Rx &&
-                line.RawBytes is { Length: > 0 } rawBytes)
-            {
-                displayTextLength = (long)rawBytes.Length * 3;
-            }
-
-            estimated += displayTextLength + EstimatedFormattedLineOverheadChars;
-            if (estimated >= LiveBatchPreallocationMaxChars)
-            {
-                return LiveBatchPreallocationMaxChars;
-            }
-        }
-
-        return (int)Math.Max(0, estimated);
-    }
-
     private void BeginActivePartialRxVisualLine()
     {
         // Most RX lines finish in one fragment. Keep their immutable strings
@@ -1357,15 +1338,30 @@ public sealed partial class LogViewModel : ViewModelBase
         string? formattedText = null)
     {
         var text = formattedText ?? FormatDisplayText(line, rxDisplayMode);
-        var directionText = showRxTxDirectionPrefix ||
-            line.Direction is not (LogDirection.Rx or LogDirection.Tx)
-                ? $"{line.DirectionText} "
-                : string.Empty;
-        var plainLine = !showTimestamp
-            ? string.Concat(directionText, text)
-            : $"[{line.FormatTimestamp(timestampDisplayFormat)}] {directionText}{text}";
-        payloadStart = plainLine.Length - text.Length;
-        return plainLine;
+        var direction = showRxTxDirectionPrefix || line.Direction is not (LogDirection.Rx or LogDirection.Tx)
+            ? line.DirectionText : string.Empty;
+        // Only the final searchable line has to survive this call. No separate
+        // timestamp, direction prefix or interpolated copy of the payload.
+        Span<char> prefix = stackalloc char[64];
+        var used = 0;
+        if (showTimestamp)
+        {
+            prefix[used++] = '[';
+            if (!line.Timestamp.LocalDateTime.TryFormat(prefix[used..], out var written,
+                LogLine.GetTimestampFormatPattern(timestampDisplayFormat), CultureInfo.InvariantCulture))
+                throw new InvalidOperationException("The log timestamp exceeds the prefix buffer.");
+            used += written;
+            prefix[used++] = ']';
+            prefix[used++] = ' ';
+        }
+        if (direction.Length > 0)
+        {
+            direction.AsSpan().CopyTo(prefix[used..]);
+            used += direction.Length;
+            prefix[used++] = ' ';
+        }
+        payloadStart = used;
+        return used == 0 ? text : string.Concat(prefix[..used], text.AsSpan());
     }
 
     private static bool TryFormatTerminalBracketGroups(

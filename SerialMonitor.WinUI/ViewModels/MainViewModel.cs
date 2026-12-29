@@ -792,9 +792,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             dispatcherQueue,
             TimeSpan.FromMilliseconds(SmoothVisualRenderIntervalMs),
             ApplyLogRenderBatch,
+            workBudget: TimeSpan.FromMilliseconds(3),
             maxPendingItems: 10_000,
             maxItemsPerTick: SmoothVisualAppendMaxLines,
-            dropOldestWhenFull: true,
             catchUpMaxItemsPerTick: 400,
             catchUpPendingThreshold: 2 * SmoothVisualAppendMaxLines,
             maxBatchCost: SmoothVisualAppendMaxChars,
@@ -10369,6 +10369,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
 
         _isVisualAppendSuspendedForMinimize = suspended;
+        _logBatchDispatcher.IsBackground = suspended;
         OnPropertyChanged(nameof(IsVisualAppendSuspendedForMinimize));
         OnPropertyChanged(nameof(RenderingStateText));
         RefreshStatusBar();
@@ -12038,25 +12039,24 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         });
     }
 
-    private void ApplyLogRenderBatch(IReadOnlyList<LogLine> batch)
+    private void ApplyLogRenderBatch(IEnumerable<LogLine> batch)
     {
         var pendingDrops = Interlocked.Exchange(ref _pendingLogDropCount, 0);
         Log.AddPendingDropCount((int)Math.Min(int.MaxValue, pendingDrops));
         UpdateMax(ref _maxVisualBacklogLineCount, PendingVisualLineCount);
-        Volatile.Write(ref _lastVisualAppendLineCount, batch.Count);
-        UpdateMax(ref _maxVisualAppendLineCount, batch.Count);
-
-        if (batch.Count > 0)
+        // Once a hidden tab needs a fresh snapshot, no delta can be replayed.
+        // Continue maintaining the same retained rows, filters and rule state.
+        var omitDelta = IsVisualAppendSuspendedForMinimize && XtermNeedsFullRerenderAfterRestore;
+        var count = Log.AddStream(batch, omitDelta);
+        Volatile.Write(ref _lastVisualAppendLineCount, count);
+        if (count == 0) return;
+        UpdateMax(ref _maxVisualAppendLineCount, count);
+        Interlocked.Increment(ref _visualAppendBatchCount);
+        if (omitDelta)
         {
-            Interlocked.Increment(ref _visualAppendBatchCount);
+            RecordMinimizedVisualAppendCoalesced(count, 0);
+            RecordRenderedSequenceState(LastRenderedSequenceId, Log.DisplayedLineCount - LastRenderedSequenceId);
         }
-
-        if (batch.Count == 0)
-        {
-            return;
-        }
-
-        Log.AddRange(batch);
         if (_terminalSearchContent is null)
             _activeSearchSnapshot?.MatchedLines.CompactBefore(Log.FirstRetainedVisibleLineId);
         MarkSearchResultsStale();

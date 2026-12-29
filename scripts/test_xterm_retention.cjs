@@ -7,6 +7,8 @@ const vm = require('node:vm');
 const { Terminal } = require('../SerialMonitor.WinUI/Assets/xterm/xterm.js');
 const { create } = require('../SerialMonitor.WinUI/Assets/xterm/log-navigation-terminal.js');
 const { install } = require('../SerialMonitor.WinUI/Assets/xterm/compact-scrollback.js');
+require('../SerialMonitor.WinUI/Assets/xterm/line-highlighting.js');
+require('../SerialMonitor.WinUI/Assets/xterm/snapshot-history.js');
 const html = readFileSync(require.resolve('../SerialMonitor.WinUI/Assets/xterm/index.html'), 'utf8');
 function section(start, end) {
   const from = html.indexOf(start), to = html.indexOf(end, from);
@@ -19,7 +21,15 @@ function fixture({ cols = 40, rows = 8, scrollback = 2000, compact = false } = {
   const compression = compact
     ? install(terminal, { hotRows: 0, cacheRows: 8, onError: error => errors.push(String(error)) })
     : { compact() {}, dispose() {} };
-  let request = 0, resets = 0;
+  let request = 0, resets = 0, packed = 0;
+  if (compact) {
+    const appendHistory = compression.appendHistory;
+    compression.appendHistory = entries => {
+      if (!appendHistory(entries)) return false;
+      packed += entries.length;
+      return true;
+    };
+  }
   const reset = terminal.reset.bind(terminal);
   terminal.reset = () => { resets++; reset(); };
   const context = vm.createContext({
@@ -28,6 +38,7 @@ function fixture({ cols = 40, rows = 8, scrollback = 2000, compact = false } = {
     invalidateLogicalLineStartRows() {}, queueHexSelectionHintUpdate() {}, hideHexSelectionHint() {},
     clearNavigationHighlight() {},
     window: {
+      setTimeout, SerialMonitorSnapshotHistory: globalThis.SerialMonitorSnapshotHistory,
       requestAnimationFrame: callback => setTimeout(callback, 0),
       chrome: { webview: { postMessage(message) {
         if (message.type === 'xtermAppendCompleted') acks.get(message.requestId)?.(message);
@@ -54,12 +65,12 @@ function fixture({ cols = 40, rows = 8, scrollback = 2000, compact = false } = {
   });
   context.adapter = adapter;
   vm.runInContext('navigationRows = adapter;', context);
-  async function append(text) {
+  async function append(text, catchUp = false) {
     const id = ++request;
     const message = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('Append acknowledgement timed out')), 10000);
       acks.set(id, value => { clearTimeout(timer); resolve(value); });
-      assert.equal(context.window.serialMonitorAppendLog(text, false, id), true);
+      assert.equal(context.window.serialMonitorAppendLog(text, false, id, catchUp), true);
     });
     acks.delete(id);
     assert.equal(message.success, true, message.error);
@@ -69,9 +80,32 @@ function fixture({ cols = 40, rows = 8, scrollback = 2000, compact = false } = {
     Array.from({ length: end - start + 1 }, (_, i) => `\x1b]777;${start + i}\x07ID${start + i}${payload}\r\n`).join('');
   const boundary = id => `\x1b]779;${id}\x07`;
   const first = () => terminal.buffer.active.getLine(0).translateToString(true);
-  return { terminal, adapter, raw: context.raw, append, records, boundary, first,
+  return { terminal, adapter, raw: context.raw, append, records, boundary, first, packed: () => packed,
     resets: () => resets, close() { adapter.dispose(); compression.dispose(); terminal.dispose(); } };
 }
+
+test('tab catch-up packs completed rows, keeping the native parser tail and trimming the right IDs', async () => {
+  const f = fixture({ compact: true });
+  const reference = fixture();
+  try {
+    const rows = Array.from({length: 800}, (_, i) =>
+      '\x1b]777;' + (i + 31) + ',123\x07ID' + (i + 31) + ' example\r\n').join('');
+    for (const view of [f, reference]) {
+      await view.append(view.records(1, 30));
+      await view.append(rows + view.boundary(100), true);
+      await view.append(view.records(831, 832));
+    }
+    assert.ok(f.packed() > 700);
+    assert.equal(f.raw.count(), 733);
+    for (let i = 0; i < f.raw.count(); i++) {
+      const row = f.adapter.rowAt(i);
+      assert.equal(f.raw.at(i).id, String(100+i));
+      assert.equal(row, reference.adapter.rowAt(i));
+      assert.equal(f.terminal.buffer.active.getLine(row).translateToString(true),
+        reference.terminal.buffer.active.getLine(row).translateToString(true));
+    }
+  } finally { f.close(); reference.close(); }
+});
 
 test('retention drops cells and metadata without copying the surviving suffix or resetting xterm', async () => {
   const f = fixture();

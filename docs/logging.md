@@ -97,15 +97,23 @@ reception, concurrent file logging, progress/cancellation, and screenshot eviden
 
 ## Live display during bursts
 
-While data is arriving, the serial log requests more frequent screen updates.
-It spreads a burst of short records across updates in arrival order. A large
-backlog can use up to 400 records per update. The existing 32 Ki character
-budget still applies, and a large record stays intact even if it exceeds that
-budget. Idle tabs return to their usual timer interval.
+While data is arriving, the serial log spreads short bursts across screen
+updates in arrival order. Each pass checks elapsed time after formatting each
+record. At 3 ms, 400 records, or roughly 32 Ki characters, the remaining
+records wait in the same bounded queue. The time budget is a soft limit.
+One expensive record and the final screen update can take longer.
+
+Hidden tabs combine bursts and keep the same searchable history. Once a full
+redraw is pending, the tab stops building redundant display messages until it
+is visible again. Large log messages use a read-only WebView2 shared buffer
+when available. The terminal parses large records in pieces and acknowledges
+the complete message before accepting the next host write.
 
 These limits affect the display queue only. Packet boundaries, event detection
 and file logging are unchanged. If the bounded queue overflows, check
 `Drop UI` for display losses. Use Log Save for a continuous capture.
+See the [live display comparison](live-log-performance.md) for measured
+trade-offs and reproducible checks.
 
 ## Pause View
 

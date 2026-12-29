@@ -24,6 +24,8 @@ public sealed class UiBatchDispatcher<T> : IDisposable
     private readonly TimeSpan _idleInterval;
     private int _ticksUntilIdle;
     private readonly Action<IReadOnlyList<T>> _onBatch;
+    private readonly Action<IEnumerable<T>>? _onStream;
+    private readonly UiBatchSlice<T>? _slice;
     private readonly int _maxPendingItems;
     private readonly UiBatchLimits _limits;
     private int _deferred;
@@ -36,6 +38,23 @@ public sealed class UiBatchDispatcher<T> : IDisposable
     private long _flushCount;
     private int _maxBatchSize;
     private bool _disposed;
+
+    // For synchronous, one-pass consumers only. No prefetch or slot release
+    // while formatting, so an expired slice leaves the original FIFO intact.
+    internal UiBatchDispatcher(
+        DispatcherQueue dispatcherQueue, TimeSpan interval, Action<IEnumerable<T>> onBatch,
+        TimeSpan workBudget, int maxPendingItems, int maxItemsPerTick, int catchUpMaxItemsPerTick,
+        int catchUpPendingThreshold, long maxBatchCost, Func<T, long> getItemCost,
+        long maxPendingBytes, Func<T, long> getRetainedBytes, TimeSpan idleInterval)
+        : this(dispatcherQueue, interval, onBatch, maxPendingItems, maxItemsPerTick, true,
+            catchUpMaxItemsPerTick, catchUpPendingThreshold, maxBatchCost, getItemCost,
+            maxPendingBytes, getRetainedBytes, idleInterval)
+    {
+        _onStream = onBatch;
+        _slice = new(_queue, workBudget, maxBatchCost, getItemCost, TimeProvider.System);
+    }
+
+    internal bool IsBackground { get; set; }
 
     public UiBatchDispatcher(
         DispatcherQueue dispatcherQueue,
@@ -154,22 +173,36 @@ public sealed class UiBatchDispatcher<T> : IDisposable
     {
         if (Volatile.Read(ref _disposed)) return;
         var pendingCount = IsPaused ? 0 : PendingItemCount;
-        if (pendingCount == 0)
+        // Hidden tabs can combine a whole burst. Keep the fast timer when
+        // either the time or character limit left work for the next tick.
+        if (pendingCount == 0 || (IsBackground && _deferred == 0 && pendingCount < _limits.Maximum))
         {
-            _deferred = 0;
             if (_ticksUntilIdle > 0 && --_ticksUntilIdle == 0) _timer.Interval = _idleInterval;
-            return;
+            if (pendingCount == 0)
+            {
+                _deferred = 0;
+                return;
+            }
         }
-
-        // Keep the faster cadence through short gaps without polling idle tabs
-        // more often or restarting the WinRT timer on every batch.
-        if (_activeInterval != _idleInterval)
+        else if (_activeInterval != _idleInterval)
         {
             if (_ticksUntilIdle == 0) _timer.Interval = _activeInterval;
             _ticksUntilIdle = EmptyTicksBeforeIdle;
         }
+        var batchLimit = IsBackground ? _limits.Maximum : _limits.ForPending(pendingCount, _deferred);
+        if (_slice is not null)
+        {
+            _onStream!(_slice.Read(batchLimit));
+            _deferred = Math.Max(0, pendingCount - _slice.Count);
+            if (_slice.Count > 0)
+            {
+                Interlocked.Increment(ref _flushCount);
+                UpdateMaxBatchSize(_slice.Count);
+            }
+            return;
+        }
+
         _batch.Clear();
-        var batchLimit = _limits.ForPending(pendingCount, _deferred);
         var budget = new UiBatchCostBudget(_maxBatchCost);
         while (_batch.Count < batchLimit && budget.HasRoom && _queue.TryDequeue(out var item))
         {
