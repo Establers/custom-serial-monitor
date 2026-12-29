@@ -84,7 +84,7 @@ class SftpDocument {
   get displayOptions() {
     return {
       wordWrap:this.display.wordWrap ? 'on' : 'off',
-      stickyScroll:{enabled:this.sticky,maxLineCount:3},
+      stickyScroll:{enabled:this.sticky,maxLineCount:3,scrollWithEditor:false,defaultModel:'foldingProviderModel'},
       guides:{bracketPairs:this.display.bracketGuides ?? true},
       minimap:{enabled:this.display.minimap},
       renderWhitespace:this.display.whitespace ? 'all' : 'selection'

@@ -7,14 +7,16 @@ const sftpUi = location.search === '?ko' ? {
   saved:'마지막 저장본', current:'편집본', compare:'마지막 저장본과 비교', remote:'장비 파일과 비교',
   previous:'이전 변경', next:'다음 변경', restore:'이 변경 되돌리기', inline:'한 화면', side:'나란히',
   close:'비교 닫기', same:'텍스트 동일', incomplete:'비교 미완료', failed:'비교 실패',
-  jsonLimit:'큰 파일에서는 JSON 검사와 서식 지정을 생략합니다.', jsonFailed:'JSON 검사 실패', problem:'다음 문제로 이동'
+  compareButton:'변경 비교', restoreHint:'편집본의 표시된 변경만 되돌립니다. 장비에는 저장하지 않습니다.',
+  restoreLines:lines => lines + '행 되돌리기', restoreDeletion:'삭제한 줄 복원', change:'변경', retry:'비교를 닫고 다시 시도하세요.'
 } : {
   language:'Change Language Mode', indent:'Change Indentation', spaces:'Spaces', tabs:'Tabs', selected:' selected',
   sticky:'Toggle Sticky Scroll', brackets:'Toggle Bracket Pair Guides', defaultMode:'As opened',
   saved:'Last saved', current:'Editor', compare:'Compare with Saved', remote:'Compare with Device File',
   previous:'Previous change', next:'Next change', restore:'Revert this change', inline:'Inline', side:'Side by side',
   close:'Close comparison', same:'Identical text', incomplete:'Comparison incomplete', failed:'Comparison failed',
-  jsonLimit:'JSON validation and formatting are skipped for large files.', jsonFailed:'JSON check failed', problem:'Go to next problem'
+  compareButton:'Compare changes', restoreHint:'Revert the highlighted change in the editor. The device file stays unchanged.',
+  restoreLines:lines => 'Revert line ' + lines, restoreDeletion:'Restore deleted lines', change:'Change', retry:'Close the comparison and try again.'
 };
 
 class SftpView {
@@ -25,6 +27,7 @@ class SftpView {
     this.language = document.querySelector('#language');
     this.indent = document.querySelector('#indent');
     const compare = document.querySelector('#compare');
+    compare.textContent = sftpUi.compareButton;
     compare.title = sftpUi.compare + ' (Ctrl+K D)';
     compare.setAttribute('aria-label',compare.title);
     compare.onclick = () => this.showComparison();
@@ -39,7 +42,40 @@ class SftpView {
     this.online = editor.createContextKey('sftpOnline',false);
     editor.addAction({id:'sftp.remoteCompare', label:sftpUi.remote, precondition:'!editorReadonly && sftpOnline',run:remote});
     editor.onDidChangeModelOptions(() => this.update());
-    installJsonTools(editor,document.querySelector('#problems'),sftpUi,current);
+    this.setupStickyLines();
+    // Token colors, matching brackets and typing pairs only. No JSON service.
+    for (const id of ['json','jsonc']) {
+      Monaco.languages.setLanguageConfiguration(id,{
+        brackets:[['{','}'],['[',']']],
+        autoClosingPairs:[['{','}'],['[',']'],['"','"']].map(([open,close]) => ({open,close,notIn:['string']})),
+        comments:id === 'jsonc' ? {lineComment:'//',blockComment:['/*','*/']} : undefined
+      });
+    }
+  }
+
+  setupStickyLines() {
+    // Monaco sizes sticky rows to the horizontal scroll range. With fixed
+    // headings the usable width ends at the minimap or the scrollbar.
+    // The inner editor DOM is absent during warmup and replaced on tab changes.
+    const editor = this.editor, root = editor.getContainerDomNode();
+    const resize = info => {
+      root.style.setProperty('--sftp-heading-width',Math.max(0,info.contentWidth - info.verticalScrollbarWidth) + 'px');
+      root.style.setProperty('--sftp-scrollbar',info.verticalScrollbarWidth + 'px');
+    };
+    editor.onDidLayoutChange(resize);
+    resize(editor.getLayoutInfo());
+    const preview = event => {
+      const row = event.target.closest('.sticky-line-content');
+      const model = editor.getModel();
+      if (!row || !model || row.contains(event.relatedTarget)) return;
+      const number = Number(row.className.match(/\bstickyLine(\d+)\b/)?.[1]);
+      if (!(number >= 1 && number <= model.getLineCount())) return;
+      const end = model.getLineMaxColumn(number);
+      row.title = model.getValueInRange(new Monaco.Range(number,1,number,Math.min(end,513))).trim() +
+        (end > 513 ? '…' : '');
+    };
+    root.addEventListener('mouseover',preview);
+    root.addEventListener('focusin',preview);
   }
 
   showComparison(other) {

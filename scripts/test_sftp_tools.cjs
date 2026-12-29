@@ -50,41 +50,24 @@ module.exports = async function checkEditorTools({page,load,press,text,dirty,sen
   await load('txt','alpha\nbeta',{crlf:true,transfer});
   assert.deepEqual(await options(),savedOptions);
 
-  const original = '{"port":1,"enabled":true}';
-  await load('json',original,{crlf:true});
-  await press('Alt+Shift+f');
-  await page.waitForFunction(()=>Monaco.editor.getEditors()[0].getModel().getLineCount()===4);
-  assert.deepEqual(JSON.parse(await text()),JSON.parse(original));
-  assert.equal(await eol(),'\r\n');
-  await press('Control+z');
-  assert.equal(await text(),original);
-  assert.equal(await dirty(),false);
-  const formatMenu = await openMenu();
-  assert.ok(formatMenu.format);
-  await invoke(formatMenu,'format');
-  await page.waitForFunction(()=>remoteEditor.dirty());
-  await press('Control+Shift+o');
-  await page.locator('.quick-input-widget .label-name').filter({hasText:'port'}).first().waitFor();
-  await press('Escape');
-  const problems = page.locator('#problems');
+  // JSON has local token colors and bracket pairs, without a language worker.
   await load('json','{"port":}');
-  await problems.waitFor();
-  assert.ok(await problems.isEnabled());
-  await problems.click();
-  await page.waitForFunction(()=>Monaco.editor.getEditors()[0].getPosition().column>1);
-  await press('Escape');
+  await page.waitForTimeout(550);
+  assert.equal(await page.locator('#problems').count(),0);
+  assert.equal(await page.evaluate(()=>Monaco.editor.getModelMarkers({}).length),0);
+  assert.equal(await page.evaluate(()=>!!Monaco.editor.getEditors()[0].getAction('editor.action.formatDocument')),false);
+  assert.ok(!page.workers().some(worker=>worker.url().includes('json-worker')));
+  assert.equal(await text(),'{"port":}');
   assert.equal(await dirty(),false);
-  await load('json','{"$schema":"https://invalid.example/schema","port":1}');
-  await page.waitForTimeout(650);
-  assert.equal(await problems.isVisible(),false,'No schema download or external error');
-  await load('jsonc','{\n// local\n"port":1,\n}');
-  await page.waitForTimeout(600);
-  assert.equal(await problems.isVisible(),false);
-  await load('jsonl','{"port":1}\n{"port":2}');
-  assert.equal((await openMenu()).format,false);
+  for (const language of ['json','jsonc','jsonl']) {
+    await load(language,'{"port":1}');
+    await page.waitForFunction(()=>new Set([...document.querySelectorAll('.view-line span[class*=mtk]')]
+      .map(el=>getComputedStyle(el).color)).size>1);
+    assert.equal((await options()).language,language);
+  }
   await load('json',' '.repeat(1024*1024)+'{}');
-  assert.equal(await problems.isDisabled(),true);
   assert.equal((await options()).sticky,false);
+  await checkStickyRows(page,load,send,dirty);
 
   const replace = value => page.evaluate(value=>{
     const editor=Monaco.editor.getEditors()[0];
@@ -113,8 +96,14 @@ module.exports = async function checkEditorTools({page,load,press,text,dirty,sen
   await replace('X\nb\nc\nd\ne\nf\nY');
   await page.locator('#compare').click();
   await showChanges();
+  assert.match(await restore.innerText(),/1행/);
+  await page.setViewportSize({width:380,height:300});
+  await page.locator('#diff-layout').waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>document.querySelector('#diff-bar').scrollWidth>innerWidth),false);
+  await page.setViewportSize({width:880,height:500});
   await page.locator('#diff-layout').click();
   await page.locator('#next-change').click();
+  assert.match(await restore.innerText(),/7행/);
   await restore.click();
   assert.equal(await text(),'X\nb\nc\nd\ne\nf\ng');
   await press('Escape');
@@ -133,5 +122,60 @@ module.exports = async function checkEditorTools({page,load,press,text,dirty,sen
   assert.equal(await close.isVisible(),false);
   await send({type:'dispose',id:remote.id});
   assert.equal(await modelCount(),1);
-  console.log('PASS Monaco language, indentation, sticky scroll, JSON, diff restoration, tab and device isolation');
+  await load('txt','a\n'.repeat(20000));
+  await replace('b\n'.repeat(20000));
+  for(let i=0;i<8;i++) {
+    await page.evaluate(()=>{
+      document.querySelector('#compare').click();
+      document.querySelector('#close-diff').click();
+    });
+    assert.equal(await modelCount(),1,'Closing during calculation releases the comparison model');
+  }
+  assert.equal(await text(),'b\n'.repeat(20000));
+  assert.equal(await page.evaluate(()=>document.querySelector('main').inert),false);
+  console.log('PASS Monaco language, indentation, sticky scroll, token-only JSON, diff restoration, tab and device isolation');
 };
+
+async function checkStickyRows(page,load,send,dirty) {
+  const title = '장비 연결 설정 ' + 'long_heading_'.repeat(8);
+  const body = ['{"' + title + '": {','  "통신 채널": [',
+    ...Array.from({length:90},(_,i)=>'    {"id": '+i+', "message": "'+'ABC'.repeat(70)+'"},'),
+    '    {}','  ]','}}'].join('\n');
+  await load('json',body);
+  for(const [width,height,size,light] of [[880,500,13,false],[400,300,10,true],[640,340,20,false],[320,280,32,true]]) {
+    await page.setViewportSize({width,height});
+    await send({type:'theme',light});
+    await page.evaluate(size=>window.dispatchEvent(new StorageEvent('storage',
+      {key:'sftp.fontSize',newValue:String(size)})),size);
+    await page.waitForFunction(width=>Monaco.editor.getEditors()[0].getLayoutInfo().width===width,width);
+    await page.evaluate(()=>{
+      const editor=Monaco.editor.getEditors()[0];
+      editor.setScrollTop(editor.getTopForLineNumber(45));
+      editor.setScrollLeft(400);
+    });
+    await page.waitForFunction(size=>{
+      const rows = [...document.querySelectorAll('#editor .sticky-line-content')];
+      return rows.length && rows.every(el=>parseFloat(getComputedStyle(el).fontSize)===size);
+    },size);
+    const state=await page.evaluate(()=>{
+      const v=Monaco.editor.getEditors()[0], info=v.getLayoutInfo();
+      const rows=[...document.querySelectorAll('#editor .sticky-line-content')];
+      const pinned=document.querySelector('#editor .sticky-widget').getBoundingClientRect();
+      return {left:v.getScrollLeft(), count:rows.length, height:pinned.height, available:info.height,
+        fits:rows.every(el=>{
+          const rect=el.getBoundingClientRect();
+          return rect.left>=info.contentLeft-1 && rect.right<=info.width && rect.top>=pinned.top-1 &&
+            rect.bottom<=pinned.bottom+1 && rect.height>=parseFloat(getComputedStyle(el).lineHeight)-1;
+        }), footer:document.querySelector('footer').scrollWidth<=innerWidth};
+    });
+    assert.ok(state.fits && state.footer && state.left>0 && state.count<=3 &&
+      state.height<=state.available*.4,JSON.stringify({width,size,state}));
+    const row=page.locator('#editor .sticky-line-content').first();
+    await row.hover();
+    assert.ok((await row.getAttribute('title'))?.includes('장비 연결 설정'));
+    assert.equal(await dirty(),false);
+  }
+  await page.setViewportSize({width:880,height:500});
+  await send({type:'theme',light:false});
+  await page.locator('#font-size').click();
+}

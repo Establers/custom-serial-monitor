@@ -12,9 +12,10 @@ internal sealed partial class RemoteFileBrowser
     // A foreground operation can cancel the check and wait for it to drain.
     internal async Task<bool?> CheckEditorAsync(RemoteTextFile file, CancellationToken token)
     {
-        if (!CanReveal || _metadataCancel is not null || _files is not { Connected: true } files) return null;
-        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
-        cancel.CancelAfter(TimeSpan.FromSeconds(5));
+        if (!CanReveal || _metadataCancel is not null) return null;
+        if (_files is not { Connected: true } files) throw new IOException("SFTP channel unavailable.");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token, deadline.Token);
         _metadataCancel = cancel;
         bool? changed = null;
         Exception? failure = null;
@@ -28,6 +29,9 @@ internal sealed partial class RemoteFileBrowser
         try
         {
             await (_metadataRead = CheckAsync());
+            // Skipping a busy session is normal. A device that does not
+            // answer must surface as an unknown state, never as unchanged.
+            if (deadline.IsCancellationRequested) throw new TimeoutException("SFTP metadata check timed out.");
             if (failure is not null) throw failure;
             return changed;
         }

@@ -36,7 +36,7 @@ const remoteEditor = (() => {
 
   function resize(size) {
     size = Math.max(10, Math.min(32, size));
-    editor.updateOptions({fontSize:size, lineHeight:Math.round(size * 1.5)});
+    reflow({fontSize:size, lineHeight:Math.round(size * 1.5)});
     sizeButton.textContent = size + 'px';
     smaller.disabled = size === 10;
     larger.disabled = size === 32;
@@ -47,19 +47,24 @@ const remoteEditor = (() => {
     try { localStorage.setItem(sizeKey, editor.getRawOptions().fontSize); } catch { /* Storage is optional. */ }
   }
 
-  function toggleDisplay(option) {
-    if (!active || active.composing || active.moving) return;
+  function reflow(options) {
     // Reflow can push the caret many screens away on a long line. Don't
     // scroll back to it if the reader had already scrolled elsewhere.
     const position = editor.getPosition();
-    const before = editor.getScrolledVisiblePosition(position);
-    const {width,height} = editor.getLayoutInfo();
+    const before = position && editor.getScrolledVisiblePosition(position);
+    const {contentLeft,contentWidth,height} = editor.getLayoutInfo();
+    editor.updateOptions(options);
+    if (before && before.top >= 0 && before.top < height && before.left >= contentLeft &&
+        before.left < contentLeft + contentWidth)
+      editor.revealPositionInCenterIfOutsideViewport(position);
+  }
+
+  function toggleDisplay(option) {
+    if (!active || active.composing || active.moving) return;
     const enabled = option === 'sticky' ? active.sticky :
       option === 'bracketGuides' ? active.display.bracketGuides ?? true : active.display[option];
     active.display[option] = !enabled;
-    editor.updateOptions(active.displayOptions);
-    if (before && before.top >= 0 && before.top < height && before.left >= 0 && before.left < width)
-      editor.revealPositionInCenterIfOutsideViewport(position);
+    reflow(active.displayOptions);
   }
 
   function registerCommands(labels) {
@@ -185,7 +190,6 @@ const remoteEditor = (() => {
     post('contextMenuRequested',active.id,{
       request:++menuRequest, x:x * devicePixelRatio, y:y * devicePixelRatio,
       writable:!active.blocked, undo:active.model.canUndo(), redo:active.model.canRedo(), wordWrap:active.display.wordWrap,
-      format:editor.getAction('editor.action.formatDocument')?.isSupported() === true,
       changeAll:change?.isSupported() ? change.label : null
     });
   }
@@ -211,7 +215,6 @@ const remoteEditor = (() => {
     if (action === 'commands') return commands();
     if (action === 'compare') return view.showComparison();
     if (action === 'compareRemote') return editor.trigger('sftp','sftp.remoteCompare');
-    if (action === 'format') return editor.trigger('sftp','editor.action.formatDocument');
     if (active.blocked && action !== 'copy' && action !== 'selectAll') return;
     editor.focus();
     if (action === 'paste') {
@@ -450,7 +453,7 @@ const remoteEditor = (() => {
     create();
     post('ready');
   }
-  start();
+  start().catch(() => post('startupFailed'));
   return {
     runMenu,
     lines(id = active?.id) {

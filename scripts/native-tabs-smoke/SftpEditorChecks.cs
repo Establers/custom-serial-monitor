@@ -103,7 +103,7 @@ public static partial class StartupHook
         var menu = await WebMenuAsync(view, 115, 40);
         CheckMenuRows(menu, "Monaco");
         Check(HasAction(menu, "changeAll") && HasAction(menu, "cut") && HasAction(menu, "paste") &&
-            HasAction(menu, "compare") && HasAction(menu, "compareRemote") && HasAction(menu, "format") &&
+            HasAction(menu, "compare") && HasAction(menu, "compareRemote") && !HasAction(menu, "format") &&
             (string)Get(ActionNamed(menu, "copy")!, "KeyboardAcceleratorTextOverride") == "Ctrl+C" &&
             await Script(doc + ".getSelection().toString()") == "\"[2,4 -> 2,10]\"",
             "Editor menu keeps the selected word, Monaco commands and shortcut hints");
@@ -322,6 +322,20 @@ public static partial class StartupHook
         Check(File.ReadAllText(path) == source && folder.GetFiles().Length == 1, "Undo and save restored the remote original");
         await Replace("local edits");
         await Until(Dirty, "Edit again");
+        // Simulate the temporary disappearance of a file during another
+        // writer's rename. Never change the baseline on a comparison.
+        File.Move(path, path + ".away");
+        await InvokeAsync(editor, "CheckDeviceAsync");
+        await InvokeAsync(editor, "CompareDeviceAsync");
+        Check((bool)Field(editor, "_remoteChanged") && !Busy() && Dirty() &&
+            await Script(doc + ".getValue()") == "\"local edits\"" &&
+            await Script("document.querySelector('#comparison').hidden") == "true",
+            "Missing device file keeps the editor available and the local draft intact");
+        File.Move(path + ".away", path);
+        await InvokeAsync(editor, "CompareDeviceAsync");
+        await Script("document.querySelector('#close-diff').click()");
+        Check(!(bool)Field(editor, "_remoteChanged") && Dirty() && (string)Get(Control("Notice"), "Text") == "",
+            "Explicit comparison with the restored original clears a stale warning");
         File.WriteAllText(path, "other writer");
         Check((bool)Get(Field(editor, "_watch"), "IsRunning"), "Active editor watches the device file");
         await InvokeAsync(editor, "CheckDeviceAsync");

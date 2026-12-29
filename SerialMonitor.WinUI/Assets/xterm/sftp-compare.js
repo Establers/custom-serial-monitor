@@ -8,7 +8,11 @@ class SftpComparison {
     this.labels = labels;
     this.panel = document.querySelector('#comparison');
     this.host = document.querySelector('#diff');
-    this.observer = new ResizeObserver(() => this.diff?.layout());
+    this.observer = new ResizeObserver(() => {
+      if (!this.diff) return;
+      this.diff.layout();
+      this.arrange();
+    });
     this.status = document.querySelector('#diff-count');
     this.previous = document.querySelector('#prev-change');
     this.next = document.querySelector('#next-change');
@@ -18,6 +22,7 @@ class SftpComparison {
     this.previous.title = labels.previous;
     this.next.title = labels.next;
     this.restore.textContent = labels.restore;
+    this.restore.title = labels.restoreHint;
     close.title = labels.close + ' (Esc)';
     for (const button of [close,this.previous,this.next]) button.setAttribute('aria-label',button.title);
     this.previous.onclick = () => this.move(-1);
@@ -25,10 +30,19 @@ class SftpComparison {
     this.restore.onclick = () => this.revert();
     close.onclick = () => this.close(true);
     this.layout.onclick = () => {
-      this.side = !this.side;
-      this.diff?.updateOptions({renderSideBySide:this.side});
-      this.update();
+      this.preferSide = !this.preferSide;
+      this.arrange();
     };
+  }
+
+  arrange() {
+    const narrow = this.panel.clientWidth < 640;
+    this.layout.hidden = narrow;
+    const side = !narrow && this.preferSide;
+    if (this.side === side) return;
+    this.side = side;
+    this.diff?.updateOptions({renderSideBySide:side});
+    this.layout.textContent = side ? this.labels.inline : this.labels.side;
   }
 
   open(doc, other) {
@@ -47,7 +61,8 @@ class SftpComparison {
     this.editor.trigger('sftp','closeFindWidget');
     document.querySelector('main').inert = document.querySelector('footer').inert = true;
     this.panel.hidden = false;
-    this.side = this.panel.clientWidth >= 640;
+    this.preferSide = true;
+    this.arrange();
     this.changes = null;
     this.index = 0;
     this.update();
@@ -73,24 +88,40 @@ class SftpComparison {
       this.diff = this.widget;
       this.diff.layout();
       this.observer.observe(this.host);
+      const original = this.original;
       this.subscription = this.diff.onDidUpdateDiff(() => {
+        if (this.original !== original || this.doc !== doc || doc.model.isDisposed()) return;
         const result = this.diff.getDiffComputationResult();
-        if (!result || result.quitEarly) {
-          this.changes = null;
-          this.update();
-          this.status.textContent = this.labels.incomplete;
-          return;
-        }
+        if (!result) return;
+        clearTimeout(this.deadline);
+        if (result.quitEarly) return this.failed(this.labels.incomplete);
         this.changes = result.changes;
         this.version = doc.model.getVersionId();
         this.index = Math.min(this.index, Math.max(0,this.changes.length-1));
         this.move(0);
       });
-      this.diff.setModel({original:this.original, modified:doc.model});
+      this.begin();
+      this.viewModel = this.diff.createViewModel({original,modified:doc.model});
+      this.diff.setModel(this.viewModel);
       this.diff.getModifiedEditor().focus();
     } catch {
-      this.status.textContent = this.labels.failed;
+      this.failed(this.labels.failed);
     }
+  }
+
+  begin() {
+    this.changes = null;
+    this.update();
+    clearTimeout(this.deadline);
+    this.deadline = setTimeout(() => this.failed(this.labels.incomplete),6000);
+  }
+
+  failed(message) {
+    clearTimeout(this.deadline);
+    this.subscription?.dispose();
+    this.changes = null;
+    this.update();
+    this.status.textContent = message + ' · ' + this.labels.retry;
   }
 
   move(delta) {
@@ -98,14 +129,26 @@ class SftpComparison {
     if (n) {
       this.index = (this.index + delta + n) % n;
       const change = this.changes[this.index];
-      this.diff.getModifiedEditor().revealLineInCenter(Math.max(1,change.modifiedStartLineNumber));
+      const right = this.diff.getModifiedEditor();
+      const line = Math.max(1,change.modifiedStartLineNumber);
+      right.revealLineInCenter(line);
+      const end = change.modifiedEndLineNumber || line;
+      this.highlight ??= right.createDecorationsCollection();
+      this.highlight.set([{range:new Monaco.Range(line,1,end,1),
+        options:{isWholeLine:true,className:'sftp-selected-change'}}]);
+      this.restore.textContent = change.modifiedEndLineNumber ?
+        this.labels.restoreLines(line === end ? line : line + '–' + end) : this.labels.restoreDeletion;
     }
     this.update();
   }
 
   update() {
     const n = this.changes?.length;
-    this.status.textContent = !this.changes ? '…' : n ? (this.index + 1) + ' / ' + n : this.labels.same;
+    if (!n) {
+      this.highlight?.clear();
+      this.restore.textContent = this.labels.restore;
+    }
+    this.status.textContent = !this.changes ? '…' : n ? this.labels.change + ' ' + (this.index + 1) + ' / ' + n : this.labels.same;
     this.previous.disabled = this.next.disabled = !n || n < 2;
     this.restore.disabled = !n;
     this.layout.textContent = this.side ? this.labels.inline : this.labels.side;
@@ -124,24 +167,34 @@ class SftpComparison {
 
   revert() {
     const doc = this.doc, c = this.changes?.[this.index];
-    if (!c || this.restore.hidden || doc.blocked || doc.model.getVersionId() !== this.version) return;
+    if (!c || this.restore.hidden || doc.blocked || this.editor.getModel() !== doc.model ||
+        doc.model.getVersionId() !== this.version) return;
     const first = c.modifiedEndLineNumber ? c.modifiedStartLineNumber : c.modifiedStartLineNumber+1;
     const preceding = first > 1;
     const source = SftpComparison.range(this.original,c.originalStartLineNumber,c.originalEndLineNumber,preceding);
     const range = SftpComparison.range(doc.model,c.modifiedStartLineNumber,c.modifiedEndLineNumber,preceding);
-    this.changes = null;
-    this.update();
-    this.editor.pushUndoStop();
-    this.editor.executeEdits('restore',[{range,text:this.original.getValueInRange(source)}]);
-    this.editor.pushUndoStop();
+    this.begin();
+    try {
+      this.editor.pushUndoStop();
+      if (!this.editor.executeEdits('restore',[{range,text:this.original.getValueInRange(source)}]))
+        this.failed(this.labels.failed);
+      this.editor.pushUndoStop();
+    } catch { this.failed(this.labels.failed); }
   }
 
   close(focus = false) {
     if (!this.doc) return;
+    clearTimeout(this.deadline);
     this.observer.disconnect();
     this.subscription?.dispose();
     this.subscription = null;
+    this.highlight?.clear();
+    this.highlight = null;
     this.diff?.setModel(null);
+    // Detaching alone defers Monaco's cancellation until a later tick.
+    // Cancel in-flight comparisons before releasing either text model.
+    this.viewModel?.dispose();
+    this.viewModel = null;
     this.original?.dispose();
     this.diff = this.original = this.doc = this.changes = null;
     this.panel.hidden = true;

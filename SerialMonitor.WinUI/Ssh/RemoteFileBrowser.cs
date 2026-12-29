@@ -302,7 +302,9 @@ internal sealed partial class RemoteFileBrowser
         try
         {
             _metadataCancel?.Cancel();
-            await _metadataRead;
+            // Do not start a second operation on a slow channel or keep a
+            // foreground save waiting indefinitely for a background check.
+            await _metadataRead.WaitAsync(TimeSpan.FromSeconds(5), token);
             token.ThrowIfCancellationRequested();
             if (!Transferring)
             {

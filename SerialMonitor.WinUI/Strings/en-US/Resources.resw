@@ -2319,7 +2319,6 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpCompareSnapshot" xml:space="preserve"><value>Device snapshot</value></data>
   <data name="SftpEditorChanged" xml:space="preserve"><value>The device file changed or was removed. Compare before saving.</value></data>
   <data name="SftpCompareLarge" xml:space="preserve"><value>The device file is too large to compare. Your edits are unchanged.</value></data>
-  <data name="SftpEditorFormatDocument" xml:space="preserve"><value>Format document</value></data>
   <data name="SftpEditorCommands" xml:space="preserve"><value>Command Palette…</value></data>
   <data name="SftpEditorMinimap" xml:space="preserve"><value>Toggle Minimap</value></data>
   <data name="SftpEditorWhitespace" xml:space="preserve"><value>Toggle Render Whitespace</value></data>

@@ -86,14 +86,20 @@ public sealed partial class RemoteEditorTab
             // requires an explicit reload, with the existing discard prompt.
             var device = await owner.EditAsync((files, token) => files.ReloadTextAsync(baseline, token), false, cancel.Token);
             if (_closed || Owner != owner || _file != baseline || cancel.IsCancellationRequested) return;
-            if (!baseline.SameVersion(device))
-            {
-                _remoteChanged = true;
-                ShowNotice(_notice);
-            }
+            _watchFailed = false;
+            _remoteChanged = !baseline.SameVersion(device);
+            // An explicit read can also confirm a previously missing file
+            // was restored. Keep any unresolved save warning until verified.
+            if (!_unconfirmed) ReportError("");
             if (device.IsReadOnly)
                 ReportError(UiText.Get("SftpCompareLarge", "The device file is too large to compare. Your edits are unchanged."));
             else ShowComparison(device, UiText.Get("SftpCompareSnapshot", "Device snapshot"));
+        }
+        catch (FileNotFoundException)
+        {
+            if (_closed || Owner != owner) return;
+            _remoteChanged = true;
+            ReportError(UiText.Get("SftpMissingFile", "File not found in the folder."));
         }
         catch (Exception ex) { if (!_closed && Owner == owner) ShowError(ex); }
         finally

@@ -122,6 +122,7 @@ internal sealed class MonacoSurface : IDisposable
             var data = json.RootElement;
             var type = data.GetProperty("type").GetString();
             if (type == "ready") { _ready.TrySetResult(true); return; }
+            if (type == "startupFailed") { Fail(); return; }
             if (data.TryGetProperty("id", out var id) && id.GetString() is { } key &&
                 _tabs.TryGetValue(key, out var tab)) tab.Receive(this, type, data);
         }

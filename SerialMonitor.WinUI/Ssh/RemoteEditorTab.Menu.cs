@@ -54,9 +54,6 @@ public sealed partial class RemoteEditorTab
         RemoteEditorTab? other = null;
         if (writable)
         {
-            if (data.GetProperty("format").GetBoolean())
-                menu.Items.Add(new MenuFlyoutItem { Name = "format", Text = UiText.Get("SftpEditorFormatDocument", "Format document"),
-                    KeyboardAcceleratorTextOverride = "Shift+Alt+F" });
             menu.Items.Add(new MenuFlyoutItem { Name = "compare", Text = UiText.Get("SftpEditorCompare", "Compare with saved"),
                 KeyboardAcceleratorTextOverride = "Ctrl+K D" });
             if (Owner is not null) menu.Items.Add(new MenuFlyoutItem { Name = "compareRemote", Text = CompareDeviceLabel });
