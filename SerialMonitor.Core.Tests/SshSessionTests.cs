@@ -49,6 +49,27 @@ public sealed partial class SshSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task QuickCommandFavoritesRoundTripWithoutMixingLoginsOrOverwritingOtherTabs()
+    {
+        const string chain = "hostname && uptime && df -h";
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<SshCommand>(
+            """{"Name":"Board","Text":"hostname && uptime && df -h"}""")!;
+        var starred = System.Text.Json.JsonSerializer.Deserialize<SshCommand>(
+            """{"Name":"Board","Text":"hostname && uptime && df -h","Favorite":true}""")!;
+        var other = new SshCommand("Apps", "ps");
+        Assert.Equal(new SshCommand("Board", chain), legacy);
+        await Store.SaveCommandAsync(Board, legacy, Token);
+        await Store.SaveCommandAsync(Board, other, Token);
+        Assert.True(await Store.TryChangeCommandAsync(Board, legacy, starred, Token));
+        var reopened = await Store.CommandsAsync(Board with { Name = "alias" }, Token);
+        Assert.Equal([starred, other], reopened);
+        Assert.Empty(await Store.CommandsAsync(Board with { User = "second" }, Token));
+        Assert.False(await Store.TryChangeCommandAsync(Board, legacy, legacy with { Text = "stale" }, Token));
+        Assert.True(await Store.TryChangeCommandAsync(Board, starred, legacy, Token));
+        Assert.Equal([other, legacy], await Store.CommandsAsync(Board, Token));
+    }
+
+    [Fact]
     public async Task QuickCommandPanelsCannotReplaceOrDeleteAnotherTabsEdits()
     {
         var first = new SshCommand("Status", "uptime");

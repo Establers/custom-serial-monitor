@@ -13,7 +13,7 @@ internal enum AppShortcutAction
     Copy, AutoScroll, FocusNavigation, FocusNext, TextNavigation, TextEditing, BrowserControls, WindowControls,
     NextTab, PreviousTab, NewSerialTab, ReopenSerialTab, ConsoleEnter, ConsoleBackspace, Paste, SshFind, SftpCut, SftpDelete, SftpSave,
     DocumentUndo, DocumentRedo, DocumentSelectAll, DocumentStart, DocumentEnd, DocumentSelectStart, DocumentSelectEnd,
-    SftpRename, SftpRefresh, SftpParent, SftpBack, SftpWordWrap, SftpCommandPalette
+    SftpRename, SftpRefresh, SftpParent, SftpBack, SftpWordWrap, SftpCommandPalette, SshCommandPalette
 }
 
 internal static class AppShortcuts
@@ -97,7 +97,7 @@ internal sealed class ShortcutCatalog
                         matched = (matched & ~VirtualKeyModifiers.Windows) | VirtualKeyModifiers.Control;
                     if ((matched & ~ignored) != required) continue;
                     catalog._bindings[definition.Action].Add((key, modifiers));
-                    // SFTP list and editor gestures never run on serial tabs. Keep user shortcuts such as F2.
+                    // Remote-only gestures never run on serial tabs. Keep user shortcuts such as F2.
                     if (definition.SftpOnly) continue;
                     catalog._reservations.TryAdd(SavedCommandShortcut.CreateGestureText(key, modifiers)!,
                         new(definition.ResourceId, definition.Description));

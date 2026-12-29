@@ -11,6 +11,15 @@ let settings;
 let pasting = false;
 const post = (type, fields) => host.postMessage({ type, session, ...fields });
 
+// Handle the palette in both the terminal and its find box, before xterm can
+// treat the gesture as terminal input. Plain Ctrl+P still belongs to the shell.
+document.addEventListener('keydown', event => {
+  if (!serialMonitorShortcuts.matches('SshCommandPalette', event)) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (session && !event.repeat) post('shortcut', { action: 'SshCommandPalette' });
+}, true);
+
 // Capture keyboard and menu pastes before xterm's own listener. Its paste API
 // still normalizes newlines and adds bracketed paste markers exactly once.
 surface.addEventListener('paste', event => {

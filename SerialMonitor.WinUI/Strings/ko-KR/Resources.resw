@@ -2352,7 +2352,6 @@
   <data name="SftpDiscard" xml:space="preserve"><value>변경 내용 버리기</value></data>
   <data name="SftpHide" xml:space="preserve"><value>파일 패널 접기</value></data>
   <data name="SftpResize" xml:space="preserve"><value>파일 목록 크기 조절 · 두 번 클릭하면 기본 크기</value></data>
-  <data name="SshCommandResize" xml:space="preserve"><value>빠른 명령 크기 조절 · 두 번 클릭하면 기본 크기</value></data>
   <data name="SshCopyCommand" xml:space="preserve"><value>명령어 복사</value></data>
   <data name="SshCommandCopied" xml:space="preserve"><value>복사됨 · {0}</value></data>
   <data name="SshClearScreen" xml:space="preserve"><value>화면 지우기</value></data>
@@ -2409,7 +2408,10 @@
   <data name="SshSavedCommands" xml:space="preserve"><value>저장한 명령</value></data>
   <data name="SshCommandEdit" xml:space="preserve"><value>편집</value></data>
   <data name="SshCommandRun" xml:space="preserve"><value>실행</value></data>
-  <data name="SshCommandHide" xml:space="preserve"><value>빠른 명령 접기</value></data>
+  <data name="SshCommandHide" xml:space="preserve"><value>빠른 명령 닫기</value></data>
+  <data name="SshCommandStar" xml:space="preserve"><value>즐겨찾기에 추가</value></data>
+  <data name="SshCommandUnstar" xml:space="preserve"><value>즐겨찾기에서 제거</value></data>
+  <data name="SshCommandActions" xml:space="preserve"><value>선택한 명령 관리</value></data>
   <data name="SshCommandSearch" xml:space="preserve"><value>이름 또는 명령어 검색</value></data>
   <data name="SshCommandEmpty" xml:space="preserve"><value>+ 버튼으로 자주 쓰는 명령을 저장하세요.</value></data>
   <data name="SshCommandNoMatches" xml:space="preserve"><value>검색 결과 없음</value></data>
@@ -2460,6 +2462,7 @@
   <data name="SshKeyFile" xml:space="preserve"><value>개인키 파일</value></data>
   <data name="SshKeySecretHint" xml:space="preserve"><value>키에 암호가 있을 때만 입력</value></data>
   <data name="HelpKeySshFind" xml:space="preserve"><value>SSH 터미널에서 찾기</value></data>
+  <data name="HelpKeySshCommandPalette" xml:space="preserve"><value>SSH 빠른 명령 열기 · Enter로 실행, Shift+Enter로 실행 후 계속 열어 두기</value></data>
   <data name="HelpKeySftpCut" xml:space="preserve"><value>원격 파일·폴더 잘라내기</value></data>
   <data name="HelpKeySftpDelete" xml:space="preserve"><value>선택한 원격 파일·폴더 삭제</value></data>
   <data name="HelpKeySftpRename" xml:space="preserve"><value>선택한 원격 파일·폴더 이름 변경</value></data>

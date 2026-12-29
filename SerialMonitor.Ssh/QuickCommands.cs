@@ -4,6 +4,9 @@ namespace SerialMonitor.Ssh;
 
 public sealed record SshCommand(string Name, string Text)
 {
+    // Older command files omit this property. Keep the same identity and conflict check.
+    public bool Favorite { get; init; }
+
     public static bool IsValidText(string text) => text is { Length: > 0 and <= 2048 } &&
         !string.IsNullOrWhiteSpace(text) && !text.Any(char.IsControl);
 
@@ -34,7 +37,7 @@ public sealed partial class SshProfileStore
             }
             catch (Exception ex) when (ex is JsonException or FileNotFoundException) { }
         }
-        return items.OrderBy(c => c.Name).ToArray();
+        return items.OrderByDescending(c => c.Favorite).ThenBy(c => c.Name).ToArray();
     }
 
     public Task SaveCommandAsync(SshProfile profile, SshCommand command, CancellationToken token)

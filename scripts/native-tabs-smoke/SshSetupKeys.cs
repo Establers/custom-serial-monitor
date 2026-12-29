@@ -33,22 +33,25 @@ public static partial class StartupHook
 
     // A posted F can run after a timer has restored Ctrl on a busy dispatcher.
     // Deliver both messages synchronously, only to our own focused UI thread.
-    private static void PressQuickFind()
+    private static void PressQuickFind() => PressSearchChord(0x46, 0x21, shift: false);
+
+    private static void PressSearchChord(byte key, int scan, bool shift)
     {
         var hwnd = GetFocus();
         var thread = GetWindowThreadProcessId(hwnd, out var pid);
         Check(hwnd != 0 && pid == Environment.ProcessId && thread == GetCurrentThreadId(),
-            "Ctrl+F target belongs to the test UI thread");
+            "Shortcut target belongs to the test UI thread");
         var previous = new byte[256];
         Check(GetKeyboardState(previous), "Read test thread keyboard state");
         var state = new byte[256];
-        state[0x11] = state[0xA2] = 0x80;
+        if (shift) state[0x10] = state[0xA0] = 0x80;
+        else state[0x11] = state[0xA2] = 0x80;
         try
         {
-            Check(SetKeyboardState(state), "Hold Ctrl on the test thread");
-            const int flags = 1 | (0x21 << 16); // F scan code, one press
-            SendMessage(hwnd, 0x100, 0x46, flags);
-            SendMessage(hwnd, 0x101, 0x46, flags | unchecked((int)0xc0000000));
+            Check(SetKeyboardState(state), "Hold the modifier on the test thread");
+            var flags = 1 | (scan << 16);
+            SendMessage(hwnd, 0x100, key, flags);
+            SendMessage(hwnd, 0x101, key, flags | unchecked((int)0xc0000000));
         }
         finally { Check(SetKeyboardState(previous), "Restore test thread keyboard state"); }
     }

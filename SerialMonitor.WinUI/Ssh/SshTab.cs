@@ -56,17 +56,23 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _queue = host.DispatcherQueue;
         _dialogs = new(ex => ReportError(ex.Message));
         _terminal = CreateTerminal();
-        _find.Click += (_, _) => { try { _terminal.Find(); } catch (Exception ex) { ReportError(ex.Message); } };
+        _find.Click += (_, _) => { HideCommands(false); try { _terminal.Find(); } catch (Exception ex) { ReportError(ex.Message); } };
         _connect.Click += async (_, _) => await ShowConnectionAsync();
         _disconnect.Click += (_, _) => _connection?.Cancel();
         _log.Click += async (_, _) => await ToggleLogAsync();
         _logFolder.Click += async (_, _) => await OpenLogFolderAsync();
         _files.Click += (_, _) => ToggleFiles();
         _agent.Click += async (_, _) => await ShowAgentAsync();
-        _commands.Click += async (_, _) => await ToggleCommandsAsync();
+        _commands.Click += async (_, _) =>
+        {
+            if (PaletteOpen) HideCommands();
+            else await OpenCommandsAsync();
+        };
+        PreviewKeyDown += CommandKeyDown;
         _address.FontSize = _status.FontSize = _connect.FontSize;
         _toolbar = new SshToolbar(_address, _status, _find, _connect, _commands, _files, _agent, _log, _logFolder, _disconnect);
-        SelectPanel(null);
+        UpdateCommandTool();
+        SetFilesVisible(false);
         var layout = _layout;
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition());
@@ -91,11 +97,15 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         Update();
     }
 
-    private SshTerminal CreateTerminal() => new(_host, action => _host.TerminalTabCommand(this, action switch
+    private SshTerminal CreateTerminal() => new(_host, action =>
     {
-        "NextTab" => "next", "PreviousTab" => "previous", "NewSerialTab" => "new",
-        "ReopenSerialTab" => "reopen", _ => null
-    }), Paste, ReportError, Fail);
+        if (action == nameof(AppShortcutAction.SshCommandPalette)) _ = OpenCommandsAsync();
+        else _host.TerminalTabCommand(this, action switch
+        {
+            "NextTab" => "next", "PreviousTab" => "previous", "NewSerialTab" => "new",
+            "ReopenSerialTab" => "reopen", _ => null
+        });
+    }, Paste, ReportError, Fail);
 
     private async Task InitializeTerminalAsync()
     {
@@ -119,39 +129,35 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     // Cancellation precedes toolbar updates and teardown of the separate SFTP client.
     [MemberNotNullWhen(true, nameof(_session))]
     internal bool CanBrowseFiles => !_closed && _session is not null && _connection is { IsCancellationRequested: false };
-    internal bool CanFocusFiles => CanBrowseFiles && _terminal.Active && !HasDialog && _browser?.Panel.Visibility == Visibility.Visible;
+    internal bool CanFocusFiles => CanBrowseFiles && _terminal.Active && !HasDialog && !PaletteOpen &&
+        _browser?.Panel.Visibility == Visibility.Visible;
 
-    // The two panels share a slot. Keep the resize handles and the toolbar
-    // selection in sync even when navigating here from a remote editor.
-    private void SelectPanel(SshPanelResize? panel)
+    private void SetFilesVisible(bool visible)
     {
-        var commands = panel is not null && panel == _commandPanel?.Resizer;
-        var files = panel is not null && panel == _browser?.Resizer;
-        _commandPanel?.Resizer.SetVisible(commands);
-        _browser?.Resizer.SetVisible(files);
-        SshTool.Set(_commands, SshTool.Commands, commands ? UiText.Get("SshCommandHide", "Hide quick commands") :
-            UiText.Get("SshCommands", "Quick commands"), active: commands);
-        SshTool.Set(_files, SshTool.Folder, files ? UiText.Get("SftpHide", "Hide files") :
-            UiText.Get("SftpTitle", "Remote files"), active: files);
+        _browser?.Resizer.SetVisible(visible);
+        SshTool.Set(_files, SshTool.Folder, visible ? UiText.Get("SftpHide", "Hide files") :
+            UiText.Get("SftpTitle", "Remote files"), active: visible);
     }
 
     internal bool ShowEditorFolder(RemoteFileBrowser browser)
     {
         if (_browser != browser || !CanBrowseFiles || !_terminal.Active) return false;
-        SelectPanel(browser.Resizer);
+        HideCommands(false);
+        SetFilesVisible(true);
         return true;
     }
 
     internal void HideFiles()
     {
         if (_browser?.Panel.Visibility != Visibility.Visible) return;
-        SelectPanel(null);
+        SetFilesVisible(false);
         _terminal.FocusConsole();
     }
 
     private void ToggleFiles()
     {
         if (!CanBrowseFiles) return;
+        HideCommands(false);
         if (_browser?.Panel.Visibility == Visibility.Visible)
         {
             HideFiles();
@@ -166,40 +172,33 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             ArrangePanels();
             _layout.Children.Add(_browser.Footer);
         }
-        SelectPanel(_browser.Resizer);
+        SetFilesVisible(true);
         _browser.Show();
     }
 
-    // Reposition the live panels in place. An Auto row/column releases its
-    // space as soon as both panels collapse, including via their close buttons.
+    // Only the SFTP browser takes space away from the console.
     private void ArrangePanels()
     {
-        if (_body.ActualWidth <= 0 || _body.ActualHeight <= 0) return;
-        if (_browser is { } browser) Place(browser.Panel, 368, browser.Resizer);
-        if (_commandPanel is not null) Place(_commandPanel, 334, _commandPanel.Resizer);
+        if (_browser is not { } browser || _body.ActualWidth <= 0 || _body.ActualHeight <= 0) return;
+        const double sideWidth = 368;
+        const double minimumConsoleWidth = 200;
+        const double gap = SshPanelResize.HandleSize;
+        var maxWidth = _body.ActualWidth - gap - minimumConsoleWidth;
+        var below = maxWidth < sideWidth;
+        var maxHeight = _body.ActualHeight * .75;
+        var size = below ? Math.Min(maxHeight, Math.Max(200, _body.ActualHeight * .5)) : sideWidth;
+        Position(browser.Panel);
+        Position(browser.ResizeHandle);
+        size = browser.Resizer.ArrangeResizeHandle(below, size, below ? maxHeight : maxWidth);
+        browser.Panel.Width = below ? double.NaN : size;
+        browser.Panel.Height = below ? size : double.NaN;
+        browser.Panel.Margin = below ? new Thickness(0, gap, 0, 0) : new Thickness(gap, 0, 0, 0);
 
-        void Place(FrameworkElement panel, double sideWidth, SshPanelResize resizer)
+        void Position(FrameworkElement element)
         {
-            const double minimumConsoleWidth = 200;
-            const double gap = SshPanelResize.HandleSize;
-            // Use the default width for docking so dragging cannot switch axes.
-            var maxWidth = _body.ActualWidth - gap - minimumConsoleWidth;
-            var below = maxWidth < sideWidth;
-            var maxHeight = _body.ActualHeight * .75;
-            var size = below ? Math.Min(maxHeight, Math.Max(200, _body.ActualHeight * .5)) : sideWidth;
-            Position(panel);
-            Position(resizer.ResizeHandle);
-            size = resizer.ArrangeResizeHandle(below, size, below ? maxHeight : maxWidth);
-            panel.Width = below ? double.NaN : size;
-            panel.Height = below ? size : double.NaN;
-            panel.Margin = below ? new Thickness(0, gap, 0, 0) : new Thickness(gap, 0, 0, 0);
-
-            void Position(FrameworkElement element)
-            {
-                Grid.SetRow(element, below ? 1 : 0);
-                Grid.SetColumn(element, below ? 0 : 1);
-                Grid.SetColumnSpan(element, below ? 2 : 1);
-            }
+            Grid.SetRow(element, below ? 1 : 0);
+            Grid.SetColumn(element, below ? 0 : 1);
+            Grid.SetColumnSpan(element, below ? 2 : 1);
         }
     }
 
@@ -259,8 +258,8 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         if (visible && !wasVisible)
         {
-            var restored = active && _commandPanel?.RestoreFocus() == true;
-            UpdateTerminal(focus: active && !restored);
+            if (active && PaletteOpen) _commandPanel!.RestoreFocus();
+            UpdateTerminal(focus: active && !PaletteOpen);
         }
     }
 
@@ -441,15 +440,15 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         var session = _session;
         _session = null;
         _toolbar.SetIndicator(Indicator);
-        SelectPanel(null);
+        HideCommands(false);
+        SetFilesVisible(false);
         _agent.IsEnabled = false;
         UpdateLogButtons();
         _commands.IsEnabled = _files.IsEnabled = _connect.IsEnabled = false;
         await StopAgentAsync();
         if (_commandPanel is not null)
         {
-            _body.Children.Remove(_commandPanel.ResizeHandle);
-            _body.Children.Remove(_commandPanel);
+            _layout.Children.Remove(_commandPanel);
             _commandPanel = null;
         }
         try { _terminal.Stop(); }

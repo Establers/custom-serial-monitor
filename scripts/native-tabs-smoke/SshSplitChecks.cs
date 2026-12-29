@@ -169,75 +169,56 @@ public static partial class StartupHook
         else Call(Get(browser, "Resizer"), "ResetSize");
         await Until(() => Math.Abs(Width(files) - 368) < 1, "File width restored to default");
         await CheckFileShortcutsAsync(tab, browser, serial, root);
+        var terminalSize = (Width(terminal), Height(terminal));
+        var fileSize = (Width(files), Height(files));
         Press(Field(tab, "_commands"));
         await Until(() => Field(tab, "_commandPanel") is { } p &&
-            Call(Field(p, "Commands"), "ContainerFromIndex", 0) is not null, "Command list loaded");
+            Call(Field(p, "Commands"), "ContainerFromIndex", 0) is not null, "Palette loaded");
         var commands = Field(tab, "_commandPanel");
-        Check(Get(grip, "Visibility").ToString() == "Collapsed", "Quick commands replace the file handle");
+        var surface = Field(commands, "Surface");
         var list = Field(commands, "Commands");
         object RowButton(string name) => Named(Call(list, "ContainerFromIndex", 0)!, name);
-        CheckLayout(commands, false);
-        Check(Math.Abs(Width(commands) - 334) < 1, "Original wide command panel");
-        var commandGrip = Get(commands, "ResizeHandle");
-        FocusGroupControl(commandGrip);
-        PostSetupKey(0x25, 0x4b);
-        await Until(() => Width(commands) > 334 && Width(terminal) > 200, "Command panel grows independently");
-        if (pointer)
-        {
-            await Task.Delay(200);
-            await DragGroupAsync(app, commandGrip, terminal, .80, .5);
-            Check(Width(commands) > 410, "Command handle grows side panel");
-            await ClickPanelAsync(commandGrip);
-        }
-        else Call(Get(commands, "Resizer"), "ResetSize");
-        await Until(() => Math.Abs(Width(commands) - 334) < 1, "Command width restored to default");
-        await CaptureElementAsync(commands, "ssh-commands-wide.png");
-        Press(RowButton("EditCommand"));
+        CheckLayout(files, false);
+        Check(Inside(surface) && terminalSize == (Width(terminal), Height(terminal)) &&
+            fileSize == (Width(files), Height(files)) && Inside(grip), "Palette preserves the terminal and SFTP layout");
+        await CaptureElementAsync(surface, "ssh-commands-wide.png");
+        Press(Field(commands, "CommandActions"));
+        var menu = await WaitForMenuAsync(commands, "Palette actions");
+        InvokeMenuAction(menu, "EditCommand");
         var editor = Field(commands, "CommandText");
+        await Until(() => (bool)Get(editor, "IsLoaded") && Width(editor) > 0, "Palette editor ready");
         Set(editor, "Text", "draft stays local");
         UndoMerge();
         await Task.Delay(400);
-        CheckLayout(commands, true);
-        var initialHeight = Height(commands);
-        FocusGroupControl(commandGrip);
-        PostSetupKey(0x26, 0x48);
-        await Until(() => Height(commands) > initialHeight && Height(terminal) > 40, "Stacked command panel resizes");
-        if (pointer)
-        {
-            await Task.Delay(200);
-            await DragGroupAsync(app, commandGrip, terminal, .5, .73);
-            Check(Height(commands) > initialHeight + 30, "Command handle grows bottom panel");
-            await ClickPanelAsync(commandGrip);
-        }
-        else Call(Get(commands, "Resizer"), "ResetSize");
-        await Until(() => Math.Abs(Height(commands) - initialHeight) < 1, "Command height restored to default");
-        Check((string)Get(editor, "Text") == "draft stays local" &&
-            Inside(Field(commands, "SaveCommand")) && Inside(Field(commands, "CancelEdit")), "Editor retained and usable");
-        var resizer = Get(commands, "Resizer");
-        Call(resizer, "Resize", 120d);
-        await Until(() => Height(commands) <= 120, "Command editor at minimum panel height");
-        bool InPanel(object item) => Inside(item) && Origin(item).Y >= Origin(commands).Y &&
-            Origin(item).Y + Height(item) <= Origin(commands).Y + Height(commands) + 1;
+        CheckLayout(files, true);
+        Check(Inside(surface) && (string)Get(editor, "Text") == "draft stays local" &&
+            Inside(Field(commands, "SaveCommand")) && Inside(Field(commands, "CancelEdit")), "Draft retained in narrow group");
+        var maxHeight = (double)Get(surface, "MaxHeight");
+        Set(surface, "MaxHeight", 120d);
+        await Until(() => Height(surface) <= 120, "Short palette");
+        bool InPanel(object item) => Inside(item) && Origin(item).Y >= Origin(surface).Y &&
+            Origin(item).Y + Height(item) <= Origin(surface).Y + Height(surface) + 1;
         Check(InPanel(Field(commands, "SaveCommand")) && InPanel(Field(commands, "CancelEdit")) &&
-            InPanel(Field(commands, "DeleteCommand")), "Short panel keeps command actions visible");
+            InPanel(Field(commands, "DeleteCommand")), "Short palette keeps command actions visible");
         Set(editor, "Text", new string('a', 250));
-        await Until(() => Height(editor) > 40, "Long draft wraps in the short panel");
+        await Until(() => Height(editor) > 40, "Long draft wraps in the short palette");
         Check(InPanel(Field(commands, "SaveCommand")) && InPanel(Field(commands, "CancelEdit")),
-            "Wrapping a draft does not push actions below the panel");
-        Call(resizer, "ResetSize");
+            "Wrapping a draft keeps actions in view");
+        Set(surface, "MaxHeight", maxHeight);
         Press(Field(commands, "CancelEdit"));
         await Until(() => Call(list, "ContainerFromIndex", 0) is not null, "List restored");
         await CaptureElementAsync(tab, "ssh-commands.png");
-        Check(Inside(RowButton("CopyCommand")) && Inside(RowButton("EditCommand")) && Inside(RowButton("RunCommand")) &&
+        Check(Inside(RowButton("FavoriteCommand")) && Inside(RowButton("RunCommand")) &&
             Inside(Field(commands, "AddCommand")) && Inside(Field(commands, "HideCommands")), "Visible command controls");
         Resize(1200, 430);
         await Task.Delay(350);
-        CheckLayout(commands, true);
-        Check(Inside(RowButton("RunCommand")), "Run command fits a short narrow group");
+        CheckLayout(files, true);
+        Check(Inside(surface) && Inside(RowButton("RunCommand")), "Palette fits a short narrow group");
         Check(input() == "", "Resizing and editing did not send commands");
         Press(RowButton("RunCommand"));
         await Until(() => input() == "uptime\r", "One command reached the same loopback shell");
         Press(Field(commands, "HideCommands"));
+        await Until(() => Get(commands, "Visibility").ToString() == "Collapsed" && Inside(files), "File panel remains open");
         Check((bool)Get(Field(serial, "_viewModel"), "IsConnected"), "Serial peer retained");
         // Observe the same click, before asynchronous transport cleanup can
         // remove the browser. The toolbar can still look enabled at this point.
