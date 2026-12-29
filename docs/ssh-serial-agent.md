@@ -47,13 +47,14 @@ VS Code 확장이 로컬에서 동작하는지, 리눅스에서 동작하는지�
 
 아닙니다. Windows에서 보드를 연결하고 **SSH로 시리얼 공유**를 켠 뒤 새 대화에서
 “Serial Monitor로 공유한 보드 버전을 확인해 줘. 실제 RX도 보여 줘.”라고 요청해 보세요.
+읽기 전용으로 공유 중이면 **예시 복사**는 이번 부팅의 저장된 RX만 확인하도록 요청합니다.
 “보드 버전 확인해 줘”만으로도 문맥에 따라 선택되지만 소스 버전과 혼동할 수 있습니다.
 처음에는 “공유된 시리얼 포트 상태만 확인해 줘. 보드에 송신하지 마.”로 연결을 확인하는 것도 좋습니다.
 
 자동 선택이 안 되면 AI의 스킬 목록에서 `serial-monitor-ssh`를 선택하세요. 리눅스 플러그인 기준
 Codex CLI에서는 `$serial-monitor-linux:serial-monitor-ssh`, Claude Code에서는
 `/serial-monitor-linux:serial-monitor-ssh`입니다. 단독 설치한 Codex 스킬만 `$serial-monitor-ssh`로 표시됩니다.
-프로젝트에서 같은 작업을 자주 한다면 **리눅스 플러그인 → 프로젝트 지침(선택)**에서 문장을 복사해
+프로젝트에서 같은 작업을 자주 한다면 **리눅스 플러그인 → 프로젝트 지침(선택)**을 펼쳐 **지침 복사**를 누르고
 표시된 파일에 한 번 추가하세요. [Codex의 AGENTS.md](https://developers.openai.com/codex/guides/agents-md/),
 [Claude Code의 CLAUDE.md](https://code.claude.com/docs/en/memory),
 [Copilot CLI의 .github/copilot-instructions.md](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions)를 안내합니다.
@@ -68,6 +69,8 @@ Codex CLI에서는 `$serial-monitor-linux:serial-monitor-ssh`, Claude Code에서
 포트 설정, 시퀀스, Modbus 전용 도구도 공유되지 않습니다. 설치만으로 공유나 송신이 허용되지는 않습니다.
 
 ### 플러그인 업데이트
+
+**리눅스 플러그인 → 플러그인 업데이트**를 펼치면 선택한 AI의 명령을 복사할 수 있습니다.
 
 ```bash
 # Codex CLI

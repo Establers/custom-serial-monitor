@@ -62,7 +62,7 @@ public sealed partial class PluginGuideView : UserControl
             package.SetText(text);
             Clipboard.SetContent(package);
             _model.ActionStatus = sender is Button { DataContext: PluginControlViewModel }
-                ? "인스턴스 ID를 복사했습니다." : "복사했습니다. AI 도구나 설정 파일에 붙여넣으세요.";
+                ? "인스턴스 ID를 복사했습니다." : UiText.Get("SshAgentCopied", "Copied");
         }
         catch (Exception ex)
         {
@@ -120,22 +120,30 @@ public sealed partial class PluginGuideView : UserControl
         if (CopyFeedback is not null) CopyFeedback.Visibility = Visibility.Collapsed;
     }
 
+    private void ShareBar_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        // The navigation column reduces the width available for the port and account.
+        var buttonsWidth = ShareActions.ActualWidth + OpenLinuxGuide.ActualWidth + EditorShareBar.ColumnSpacing * 2;
+        var narrow = EditorShareBar.ActualWidth < buttonsWidth;
+        var stacked = EditorShareBar.ActualWidth < buttonsWidth + 290;
+        Grid.SetColumn(OpenLinuxGuide, narrow ? 0 : 2);
+        Grid.SetColumnSpan(OpenLinuxGuide, narrow ? 3 : 1);
+        Grid.SetRow(OpenLinuxGuide, narrow ? 1 : 0);
+        OpenLinuxGuide.Margin = narrow ? new Thickness(0, 4, 0, 0) : default;
+        Grid.SetColumn(EditorShareStatus, stacked ? 0 : 1);
+        Grid.SetColumnSpan(EditorShareStatus, stacked ? 3 : 1);
+        Grid.SetRow(EditorShareStatus, narrow ? 2 : stacked ? 1 : 0);
+        EditorShareStatus.Margin = stacked ? new Thickness(0, 3, 0, 0) : default;
+    }
+
     private void Guide_SizeChanged(object sender, SizeChangedEventArgs args)
     {
         var compact = args.NewSize.Width < 680;
-        var stacked = args.NewSize.Width < 600;
-        var narrow = args.NewSize.Width < 410;
-        Grid.SetColumn(OpenLinuxGuide, narrow ? 0 : 2);
-        Grid.SetColumnSpan(OpenLinuxGuide, narrow ? 4 : 1);
-        Grid.SetRow(OpenLinuxGuide, narrow ? 1 : 0);
-        Grid.SetColumn(EditorShareStatus, stacked ? 0 : 3);
-        Grid.SetColumnSpan(EditorShareStatus, stacked ? 4 : 1);
-        Grid.SetRow(EditorShareStatus, narrow ? 2 : stacked ? 1 : 0);
         NavigationColumn.Width = new GridLength(compact ? 0 : 140);
         WideNavigation.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         CompactNavigation.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
         var stackFields = args.NewSize.Width < 800;
-        ClientColumn.Width = stackFields ? new GridLength(1, GridUnitType.Star) : new GridLength(200);
+        ClientColumn.Width = stackFields ? new GridLength(1, GridUnitType.Star) : new GridLength(250);
         Grid.SetColumnSpan(ClientField, stackFields ? 2 : 1);
         Grid.SetColumn(ToolPathField, stackFields ? 0 : 1);
         Grid.SetRow(ToolPathField, stackFields ? 1 : 0);

@@ -15,23 +15,26 @@
         <Style x:Key="GuideCard" TargetType="Border" BasedOn="{StaticResource FormCardBorderStyle}">
             <Setter Property="Padding" Value="0,6" />
         </Style>
+        <DataTemplate x:Key="SnippetContent">
+            <StackPanel Spacing="4">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource SectionHeadingTextStyle}" FontSize="12"
+                               TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="{Binding CopyLabel}" Tag="{Binding Text}" Click="CopySnippet_Click"
+                            Style="{StaticResource CompactDialogButtonStyle}"
+                            AutomationProperties.Name="{Binding CopyAction}" infra:AppToolTipService.ToolTip="{Binding CopyAction}" />
+                </Grid>
+                <TextBlock Text="{Binding Hint}" Style="{StaticResource GuideBody}"
+                           Visibility="{Binding Hint, Converter={StaticResource NonEmptyTextVisibility}}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock Text="{Binding Text}" FontFamily="Consolas"
+                           FontSize="11" LineHeight="16" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+            </StackPanel>
+        </DataTemplate>
         <DataTemplate x:Key="SnippetTemplate">
             <Border Margin="0,6,0,0" Padding="6" CornerRadius="4"
                     Background="{ThemeResource LayerFillColorAltBrush}">
-                <Grid RowDefinitions="Auto,Auto" RowSpacing="4">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <TextBlock Text="{Binding Title}" FontSize="11" FontWeight="Normal"
-                                   TextWrapping="Wrap" VerticalAlignment="Center"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <Button Grid.Column="1" Content="복사" Tag="{Binding Text}" Click="CopySnippet_Click"
-                                FontSize="11" Padding="8,2" MinHeight="24"
-                                AutomationProperties.Name="{Binding Title}"
-                                infra:AppToolTipService.ToolTip="이 내용 복사" />
-                    </Grid>
-                    <TextBlock Grid.Row="1" Text="{Binding Text}" FontFamily="Consolas"
-                               FontSize="11" LineHeight="16" TextWrapping="Wrap"
-                               IsTextSelectionEnabled="True" />
-                </Grid>
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource SnippetContent}" />
             </Border>
         </DataTemplate>
         <DataTemplate x:Key="GuideRowTemplate">
@@ -90,15 +93,17 @@
                       SelectionChanged="Page_SelectionChanged" HorizontalAlignment="Stretch" FontSize="11" MinHeight="26"
                       AutomationProperties.Name="Plugin 가이드 목차" />
 
-            <Grid x:Name="EditorShareBar" Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto,*"
-                  ColumnSpacing="6" RowDefinitions="Auto,Auto,Auto" Margin="0,0,0,6">
-                <Button x:Name="EditorShare" Style="{StaticResource CompactDialogButtonStyle}"
-                        Click="EditorShare_Click" />
-                <Button x:Name="CopyAgentRequest" Grid.Column="1" Style="{StaticResource CompactDialogPrimaryButtonStyle}"
-                        Visibility="Collapsed" Click="CopyAgentRequest_Click" />
+            <Grid x:Name="EditorShareBar" Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,*,Auto"
+                  ColumnSpacing="6" RowDefinitions="Auto,Auto,Auto" Margin="0,0,6,6" SizeChanged="ShareBar_SizeChanged">
+                <StackPanel x:Name="ShareActions" Orientation="Horizontal" Spacing="6" SizeChanged="ShareBar_SizeChanged">
+                    <Button x:Name="EditorShare" Style="{StaticResource CompactDialogButtonStyle}"
+                            Click="EditorShare_Click" />
+                    <Button x:Name="CopyAgentRequest" Style="{StaticResource CompactDialogButtonStyle}"
+                            Visibility="Collapsed" Click="CopyAgentRequest_Click" />
+                </StackPanel>
                 <Button x:Name="OpenLinuxGuide" Grid.Column="2" Style="{StaticResource CompactDialogButtonStyle}"
-                        Click="OpenLinuxGuide_Click" />
-                <TextBlock x:Name="EditorShareStatus" Grid.Column="3" VerticalAlignment="Center"
+                        Visibility="{Binding LinuxShortcutVisibility}" Click="OpenLinuxGuide_Click" SizeChanged="ShareBar_SizeChanged" />
+                <TextBlock x:Name="EditorShareStatus" Grid.Column="1" VerticalAlignment="Center"
                            Style="{StaticResource GuideBody}" TextTrimming="CharacterEllipsis" MaxLines="2"
                            AutomationProperties.LiveSetting="Polite" />
             </Grid>
@@ -109,15 +114,15 @@
                     <TextBlock Text="{Binding PageTitle}" Visibility="{Binding Visibility, ElementName=WideNavigation}" FontSize="13" Style="{StaticResource SectionHeadingTextStyle}"
                                TextWrapping="Wrap" Margin="0,0,0,2"
                                AutomationProperties.HeadingLevel="Level1" />
-                    <TextBlock Text="{Binding PageDescription}" Style="{StaticResource GuideBody}" Margin="0,0,0,6"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <ComboBox x:Name="LinuxClientPicker" Visibility="{Binding LinuxSkillVisibility}"
-                              ItemsSource="{Binding LinuxClients}" SelectedIndex="{Binding LinuxClientIndex, Mode=TwoWay}"
-                              SelectionChanged="Client_SelectionChanged" HorizontalAlignment="Stretch" FontSize="11" Margin="0,0,0,6"
-                              AutomationProperties.Name="Linux AI" />
+                    <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,6">
+                        <ComboBox x:Name="LinuxClientPicker" Visibility="{Binding LinuxSkillVisibility}"
+                                  ItemsSource="{Binding LinuxClients}" SelectedIndex="{Binding LinuxClientIndex, Mode=TwoWay}"
+                                  SelectionChanged="Client_SelectionChanged" Style="{StaticResource CompactFormComboBoxStyle}"
+                                  Margin="0,0,8,0" AutomationProperties.Name="Linux AI" />
+                        <TextBlock Grid.Column="1" Text="{Binding PageDescription}" Style="{StaticResource GuideBody}"
+                                   VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </Grid>
 
-                    <Button Visibility="{Binding PluginIntroVisibility}" Content="연결 상태와 외부 제어  →" Click="ShowControl_Click"
-                            FontSize="11" Margin="0,0,0,6" Padding="8,2" />
                     <StackPanel Visibility="{Binding ControlVisibility}" Spacing="6">
                         <Border Style="{StaticResource GuideCard}">
                             <StackPanel Spacing="5">
@@ -177,13 +182,12 @@
                                     <ColumnDefinition x:Name="ClientColumn" Width="200" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel x:Name="ClientField" Spacing="3">
-                                    <TextBlock Text="사용할 AI 도구" FontSize="11" FontWeight="Normal" />
-                                    <ComboBox ItemsSource="{Binding Clients}" SelectedIndex="{Binding SelectedClientIndex, Mode=TwoWay}"
-                                              SelectionChanged="Client_SelectionChanged" HorizontalAlignment="Stretch"
-                                              FontSize="11" MinHeight="26" Height="26" Padding="5,2,8,2"
+                                <Grid x:Name="ClientField" ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Bottom">
+                                    <TextBlock Text="AI 도구" FontSize="11" VerticalAlignment="Center" />
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding Clients}" SelectedIndex="{Binding SelectedClientIndex, Mode=TwoWay}"
+                                              SelectionChanged="Client_SelectionChanged" Style="{StaticResource CompactFormComboBoxStyle}"
                                               AutomationProperties.Name="플러그인 클라이언트 선택" />
-                                </StackPanel>
+                                </Grid>
                                 <StackPanel x:Name="ToolPathField" Grid.Column="1" Spacing="3" Visibility="{Binding ToolPathVisibility}">
                                     <TextBlock Text="serialctl.exe 경로" FontSize="11" FontWeight="Normal" />
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
@@ -203,12 +207,22 @@
                     </Border>
 
                     <ItemsControl ItemsSource="{Binding Sections}" ItemTemplate="{StaticResource SectionTemplate}" />
-                    <StackPanel Visibility="{Binding LinuxSkillVisibility}" Spacing="5" Margin="0,0,0,6">
-                        <TextBlock Text="{Binding LinuxAlternative}" Style="{StaticResource GuideBody}" />
+                    <ItemsControl ItemsSource="{Binding SetupSteps}" ItemTemplate="{StaticResource SnippetTemplate}" />
+                    <Button Visibility="{Binding PluginIntroVisibility}" Content="연결 상태와 외부 제어  →" Click="ShowControl_Click"
+                            Style="{StaticResource CompactDialogButtonStyle}" Margin="0,6,0,6" />
+                    <StackPanel Visibility="{Binding LinuxSkillVisibility}" Spacing="6" Margin="0,6,0,6">
+                        <Expander x:Name="LinuxRuleDetails" Header="{Binding LinuxRuleHeader}" Style="{StaticResource CompactExpanderStyle}"
+                                  Content="{Binding LinuxRule}" ContentTemplate="{StaticResource SnippetContent}" />
+                        <Expander x:Name="LinuxUpdateDetails" Header="{Binding LinuxUpdateHeader}" Style="{StaticResource CompactExpanderStyle}"
+                                  Content="{Binding LinuxUpdate}" ContentTemplate="{StaticResource SnippetContent}" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,4,0,0">
+                            <Button x:Name="InstallLinuxSkill" Style="{StaticResource CompactDialogButtonStyle}"
+                                    Click="InstallLinuxSkill_Click" />
+                            <TextBlock Grid.Column="1" Text="{Binding LinuxAlternative}" Style="{StaticResource GuideBody}"
+                                       VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Grid>
                         <TextBlock x:Name="LinuxSkillStatus" Style="{StaticResource GuideBody}" FontWeight="SemiBold"
                                    AutomationProperties.LiveSetting="Polite" />
-                        <Button x:Name="InstallLinuxSkill" Style="{StaticResource CompactDialogButtonStyle}"
-                                Click="InstallLinuxSkill_Click" />
                     </StackPanel>
 
                     <StackPanel Visibility="{Binding SetupVisibility}" Spacing="2" Margin="0,0,0,6">
@@ -224,7 +238,7 @@
                             <Button x:Uid="AgentMemoryOpenButton" Content="메모리 열기" Click="OpenMemory_Click"
                                     FontSize="11" MinHeight="26" Padding="8,2" HorizontalAlignment="Left" />
                             <TextBlock x:Uid="AgentMemoryDescription" Style="{StaticResource GuideBody}"
-                                       Text="AI가 직접 읽고 정리하는 제품별 프로토콜·테스트 노트입니다. 플러그인 skill이 이 위치를 안내합니다." />
+                                       Text="AI가 읽고 정리하는 제품별 프로토콜·테스트 노트입니다." />
                             <TextBlock Text="{Binding MemoryPath}" Style="{StaticResource GuideBody}"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>

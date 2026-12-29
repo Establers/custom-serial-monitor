@@ -17,7 +17,6 @@ internal static class PluginClientConfiguration
     public const string LinuxPluginId = PluginName + "-linux@" + Marketplace;
 
     public static bool SupportsPlugin(PluginClient client) => client != PluginClient.CodexVsCode;
-    public static bool UsesChatCommands(PluginClient client) => client is PluginClient.ClaudeVsCode or PluginClient.CopilotVsCode;
 
     public static string InstallCommands(PluginClient client, bool linux = false)
     {

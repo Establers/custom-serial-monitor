@@ -20,25 +20,59 @@ public sealed class PluginClientConfigurationTests
             SelectedPageIndex = PluginGuideViewModel.LinuxSkillPage
         };
         Assert.Equal(Visibility.Visible, model.LinuxSkillVisibility);
+        Assert.Equal(Visibility.Collapsed, model.LinuxShortcutVisibility);
         Assert.Equal(Visibility.Collapsed, model.SetupVisibility);
         Assert.Equal(Visibility.Collapsed, model.ToolPathVisibility);
-        var snippets = model.Sections.SelectMany(section => section.Snippets).ToArray();
-        Assert.Equal(4, snippets.Length);
+        Assert.Empty(model.Sections);
+        var snippets = model.SetupSteps;
+        Assert.Equal(2, snippets.Count);
+        Assert.All(snippets, step => Assert.False(string.IsNullOrWhiteSpace(step.Hint)));
         Assert.StartsWith($"{tool} plugin marketplace add https://", snippets[0].Text);
         Assert.Contains($"\n{tool} plugin {(index == 0 ? "add" : "install")} serial-monitor-linux@serial-monitor-tools", snippets[0].Text);
         Assert.DoesNotContain("$serial-monitor", snippets[1].Text);
         Assert.Contains("Serial Monitor", snippets[1].Text);
-        Assert.Contains(index switch { 0 => "AGENTS.md", 1 => "CLAUDE.md", _ => ".github/copilot-instructions.md" }, snippets[2].Title);
-        Assert.Contains("serial-monitor-ssh", snippets[2].Text);
-        Assert.StartsWith($"{tool} plugin ", snippets[3].Text);
-        Assert.DoesNotContain("serial-monitor@serial-monitor-tools", snippets[3].Text);
+        Assert.Equal(index switch { 0 => "AGENTS.md", 1 => "CLAUDE.md", _ => ".github/copilot-instructions.md" }, model.LinuxRule.Title);
+        Assert.Contains("serial-monitor-ssh", model.LinuxRule.Text);
+        Assert.StartsWith($"{tool} plugin ", model.LinuxUpdate.Text);
+        Assert.DoesNotContain("serial-monitor@serial-monitor-tools", model.LinuxUpdate.Text);
         Assert.Equal(destination, model.LinuxDestination);
+        var notified = new List<string?>();
+        model.PropertyChanged += (_, args) => notified.Add(args.PropertyName);
         model.LinuxClientIndex = (index + 1) % 3;
-        Assert.NotEqual(snippets[0].Text, model.Sections.First().Snippets.Single().Text);
+        Assert.Contains(nameof(model.SetupSteps), notified);
+        Assert.Contains(nameof(model.LinuxRule), notified);
+        Assert.Contains(nameof(model.LinuxUpdate), notified);
+        Assert.NotEqual(snippets[0].Text, model.SetupSteps[0].Text);
         Assert.Equal((int)PluginClient.CodexVsCode, model.SelectedClientIndex);
         model.SelectedPageIndex = 0;
         Assert.Equal(Visibility.Collapsed, model.LinuxSkillVisibility);
+        Assert.Equal(Visibility.Visible, model.LinuxShortcutVisibility);
         Assert.Equal(Visibility.Visible, model.ToolPathVisibility);
+    }
+
+    [Fact]
+    public void LinuxExampleReflectsActiveShareWithoutChangingInstallationOrPermission()
+    {
+        var model = new PluginGuideViewModel { SelectedPageIndex = PluginGuideViewModel.LinuxSkillPage };
+        var install = model.SetupSteps[0];
+        var original = model.SetupSteps[1];
+        Assert.NotEqual(install.CopyLabel, original.CopyLabel);
+        var changes = 0;
+        model.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(model.SetupSteps)) changes++; };
+        model.SharedPortReadOnly = true;
+        var readOnly = model.SetupSteps[1];
+        Assert.NotEqual(original.Title, readOnly.Title);
+        Assert.NotEqual(original.Text, readOnly.Text);
+        Assert.Contains("RX", readOnly.Text);
+        model.SharedPortReadOnly = true;
+        Assert.Equal(1, changes);
+        model.SharedPortReadOnly = false;
+        Assert.Equal(original.Text, model.SetupSteps[1].Text);
+        Assert.NotEqual(readOnly.Hint, model.SetupSteps[1].Hint);
+        Assert.Equal(install, model.SetupSteps[0]);
+        model.SharedPortReadOnly = null;
+        Assert.Equal(original, model.SetupSteps[1]);
+        Assert.Equal(3, changes);
     }
 
     [Theory]
@@ -123,9 +157,15 @@ public sealed class PluginClientConfigurationTests
     public void QuickStartAlwaysUsesGitHubWithoutRequiringAnExecutablePath(int clientIndex)
     {
         var model = new PluginGuideViewModel { SelectedClientIndex = clientIndex, ToolPath = "missing.exe" };
-        Assert.Equal(2, model.Sections.Count);
-        Assert.Contains(model.Sections[0].Snippets, snippet => snippet.Text.Contains(PluginClientConfiguration.GitRepositoryUrl));
-        Assert.Contains(model.Sections.SelectMany(section => section.Snippets), snippet => snippet.Text.Contains("serial_get_capabilities"));
+        Assert.Empty(model.Sections);
+        var steps = model.SetupSteps;
+        Assert.Equal(2, steps.Count);
+        Assert.Contains(PluginClientConfiguration.GitRepositoryUrl, steps[0].Text);
+        Assert.Contains("serial_get_capabilities", steps[1].Text);
+        Assert.NotEqual(steps[0].CopyLabel, steps[1].CopyLabel);
+        model.SelectedPageIndex = 1;
+        Assert.Empty(model.SetupSteps);
+        Assert.NotEmpty(model.Sections);
         Assert.Equal(Visibility.Collapsed, model.ToolPathVisibility);
         Assert.DoesNotContain(model.Sections.SelectMany(section => section.Snippets), snippet => snippet.Text.Contains("SetEnvironmentVariable"));
     }
@@ -140,6 +180,8 @@ public sealed class PluginClientConfigurationTests
         Assert.Equal(Visibility.Visible, model.ToolPathVisibility);
         model.SelectedPageIndex = 0;
         model.SelectedClientIndex = (int)PluginClient.CodexVsCode;
+        Assert.Empty(model.SetupSteps);
+        Assert.NotEmpty(model.Sections);
         Assert.Equal(Visibility.Visible, model.ToolPathVisibility);
     }
 }

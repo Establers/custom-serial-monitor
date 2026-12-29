@@ -51,7 +51,7 @@ public sealed partial class PluginGuideView
                 panel.Children.Add(Note(UiText.Format("LinuxSkillReuse", "Connected account: {0}", profile.Address)));
             }
             panel.Children.Add(Note(UiText.Get("LinuxSkillConsent",
-                "Install the bundled skill for this user. Modified files are preserved. This does not start sharing or enable TX.")));
+                "Custom files are preserved. Sharing and TX permissions stay unchanged.")));
             panel.Children.Add(new TextBlock
             {
                 Text = destination == LinuxSkillDestination.Claude
@@ -128,6 +128,8 @@ public sealed partial class PluginGuideView
                 LinuxClientPicker.IsEnabled = true;
                 InstallLinuxSkill.Content = UiText.Get("LinuxSkillInstall", "Install SSH skill only");
                 if (_shareLifetime is null) EditorShare.IsEnabled = true;
+                if (LinuxSkillStatus.IsLoaded && _model.SelectedPageIndex == PluginGuideViewModel.LinuxSkillPage)
+                    LinuxSkillStatus.StartBringIntoView();
             }
         }
     }
@@ -136,7 +138,7 @@ public sealed partial class PluginGuideView
     {
         LinuxSkillResult.Installed => UiText.Get("LinuxSkillInstalled", "Installed. Open a new chat."),
         LinuxSkillResult.Updated => UiText.Get("LinuxSkillUpdated", "Updated. Open a new chat."),
-        LinuxSkillResult.Current => UiText.Get("LinuxSkillCurrent", "The bundled skill is already installed."),
+        LinuxSkillResult.Current => UiText.Get("LinuxSkillCurrent", "This version is already installed."),
         LinuxSkillResult.Conflict => UiText.Get("LinuxSkillConflict", "Existing files preserved. Review the serial-monitor-ssh folder."),
         LinuxSkillResult.Unsafe => UiText.Get("LinuxSkillUnsafe", "Check skill folder ownership, permissions and links."),
         LinuxSkillResult.Busy => UiText.Get("LinuxSkillBusy", "Another installation is in progress. Try again later."),

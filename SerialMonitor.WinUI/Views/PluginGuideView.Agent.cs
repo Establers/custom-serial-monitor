@@ -26,12 +26,14 @@ public sealed partial class PluginGuideView
         _host = host;
         OpenLinuxGuide.Content = UiText.Get("LinuxSkillPage", "Linux plugin");
         InstallLinuxSkill.Content = UiText.Get("LinuxSkillInstall", "Install SSH skill only");
-        ResetShare(UiText.Get("EditorShareHint", "Use this port from Linux terminals and VS Code Remote-SSH."));
+        AppToolTipService.SetToolTip(CopyAgentRequest, UiText.Get("EditorShareHintCopy", "Copy setup instructions for an existing chat."));
+        ResetShare(UiText.Get("EditorShareHint", "Use this port from Linux or VS Code Remote-SSH."));
     }
 
     private void ResetShare(string message)
     {
         _activeTarget = null;
+        _model.SharedPortReadOnly = null;
         _shareConnection = null;
         InstallLinuxSkill.IsEnabled = true;
         EditorShare.Content = UiText.Get("EditorShareStart", "Share serial over SSH");
@@ -87,14 +89,14 @@ public sealed partial class PluginGuideView
             TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.WrapWholeWords };
             panel.Children.Add(SshUi.WithActions(Note($"{state.Port}   ·   {state.BaudRate} bps"), form.Shortcuts));
             panel.Children.Add(Note(UiText.Get("EditorShareServer",
-                "Enter the Linux server and account that will use this port. A separate SSH connection keeps your terminal open.")));
+                "Use the same Linux host and account as your terminal.")));
             panel.Children.Add(form.Panel);
             panel.Children.Add(allowTx);
             panel.Children.Add(Note(allowTx.IsEnabled
                 ? UiText.Get("SshAgentScope", "This Linux account can read the current connection’s status and captures.")
                 : UiText.Get("SshAgentLimited", "Sending requires Full control in Plugin.")));
             panel.Children.Add(Note(UiText.Get("EditorShareConsent",
-                "Only share with a trusted account. Saves a Python 3 helper in ~/.cache/serial-monitor-ssh on the server.")));
+                "Share only with a trusted account. Python 3 helper location\n~/.cache/serial-monitor-ssh")));
             var dialog = SshUi.Dialog(_serial, UiText.Get("SshAgentTitle", "Share a serial port with Linux"),
                 SshUi.Scroll(_serial, panel), UiText.Get("SshAgentStart", "Start sharing"));
             void Update() => dialog.IsPrimaryButtonEnabled = form.CanConnect;
@@ -153,6 +155,7 @@ public sealed partial class PluginGuideView
                 {
                     if (_shareLifetime != lifetime || token.IsCancellationRequested || !IsCurrent(target)) return;
                     _activeTarget = target;
+                    _model.SharedPortReadOnly = target.ReadOnly;
                     _shareConnection = connection;
                     InstallLinuxSkill.IsEnabled = true;
                     EditorShare.Content = UiText.Get("SshAgentStop", "Stop sharing");
@@ -215,8 +218,7 @@ public sealed partial class PluginGuideView
             var package = new DataPackage();
             package.SetText(EditorAgentPrompt.Create(target));
             Clipboard.SetContent(package);
-            CopyAgentRequest.Content = UiText.Get("SshAgentCopied", "Copied");
-            _model.ActionStatus = UiText.Get("EditorSharePaste", "Paste the prompt into your current agent chat.");
+            _model.ActionStatus = UiText.Get("EditorSharePaste", "Copied. Paste into your current chat.");
             ShowFeedback();
         }
         catch (Exception error)
