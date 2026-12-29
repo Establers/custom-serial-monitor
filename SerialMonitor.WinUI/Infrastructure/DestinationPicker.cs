@@ -1,10 +1,11 @@
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace SerialMonitor.WinUI.Infrastructure;
 
 // Select a destination without creating it. The WinRT save picker creates an
 // empty StorageFile before export, leaving a misleading file behind on Cancel.
-internal static class DestinationPicker
+internal static partial class DestinationPicker
 {
     private const int Canceled = unchecked((int)0x800704C7);
     private const uint OverwritePrompt = 0x2;
@@ -99,9 +100,12 @@ internal static class DestinationPicker
     private sealed class FolderEvents(string suggestedName) : IFileDialogEvents
     {
         private const uint WmCommand = 0x0111, WmNcDestroy = 0x0082;
-        private const int IdOk = 1;
+        private const int IdOk = 1, FolderEdit = 0x0480; // edt1 in the Windows common dialog
+        private const int EnKillFocus = 0x0200, EnChange = 0x0300, EnUpdate = 0x0400;
         private IFileDialog? _dialog;
         private SubclassProc? _procedure;
+        private nint _edit;
+        private bool _restoring, _navigating;
         private string _name = suggestedName;
         private Folder? _pending;
 
@@ -109,13 +113,31 @@ internal static class DestinationPicker
             _pending is { } folder && string.Equals(folder.Parent, path, StringComparison.OrdinalIgnoreCase)
                 ? new(path, folder.Name) : Folder.FromPath(path);
 
+        // GetFileName can return the highlighted row even when the edit box
+        // shows the user's folder name. Confirm exactly what is visible.
+        private string DestinationText(IFileDialog dialog)
+        {
+            if (_edit == 0)
+            {
+                dialog.GetFileName(out var text);
+                return text;
+            }
+            var buffer = new StringBuilder(GetWindowTextLength(_edit) + 1);
+            GetWindowText(_edit, buffer, buffer.Capacity);
+            return buffer.ToString();
+        }
+
+        private void RememberName(IFileDialog dialog)
+        {
+            var text = DestinationText(dialog);
+            if (!Path.IsPathRooted(text)) _name = text;
+        }
+
         public void OnFolderChanging(IFileDialog dialog, IShellItem next)
         {
             if (_dialog is null) return;
-            dialog.GetFileName(out var text);
-            next.GetDisplayName(0, out var displayName);
-            // Double-clicking a folder can put the selected row in the field.
-            if (text != displayName && !Path.IsPathRooted(text)) _name = text;
+            if (_edit != 0) RememberName(dialog);
+            _navigating = true;
         }
 
         public void OnFolderChange(IFileDialog dialog)
@@ -126,20 +148,60 @@ internal static class DestinationPicker
                 ((IOleWindow)dialog).GetWindow(out var window);
                 _procedure = OnMessage;
                 if (!SetWindowSubclass(window, _procedure, 1, 0)) return;
+                _edit = GetDlgItem(window, FolderEdit);
                 _dialog = dialog;
                 return;
             }
 
             // The folder picker replaces the text with the folder just entered
             // and caches the old suggestion. Reset both when navigating.
-            dialog.SetFileName("");
-            dialog.SetFileName(_name);
+            try
+            {
+                dialog.SetFileName("");
+                dialog.SetFileName(_name);
+            }
+            finally { _navigating = false; }
+        }
+
+        private static bool HasSelection(IFileDialog dialog)
+        {
+            if (dialog.GetCurrentSelection(out var row) < 0 || row == 0) return false;
+            Marshal.Release(row);
+            return true;
+        }
+
+        public void OnSelectionChange(IFileDialog dialog)
+        {
+            // Back/Up can reselect a child *after* OnFolderChange. Restoring
+            // through SetFileName here would also clear the list selection,
+            // preventing double-click and keyboard navigation.
+            if (_edit == 0 || _restoring || _navigating || _pending is not null ||
+                !HasSelection(dialog) || DestinationText(dialog) == _name) return;
+            _restoring = true;
+            try { SetWindowText(_edit, _name); }
+            finally { _restoring = false; }
         }
 
         private nint OnMessage(nint window, uint message, nuint wParam, nint lParam, nuint id, nuint data)
         {
             if (message == WmNcDestroy)
                 RemoveWindowSubclass(window, _procedure!, id);
+            else if (message == WmCommand && _edit != 0 && lParam == _edit)
+            {
+                var notification = wParam >> 16;
+                // Only suppress notifications from our synchronous restoration.
+                if (_restoring && notification is EnChange or EnUpdate) return 0;
+                if (!_navigating && notification is EnChange or EnKillFocus)
+                {
+                    // A double-click can replace the field before it loses focus.
+                    // Remember typing, but ignore updates from the selected row.
+                    try
+                    {
+                        if (notification == EnKillFocus || !HasSelection(_dialog!)) RememberName(_dialog!);
+                    }
+                    catch (Exception) { /* Keep the last known name across a native callback failure. */ }
+                }
+            }
             else if (message == WmCommand && wParam == IdOk)
             {
                 // FOS_PICKFOLDERS rejects a new child before OnFileOk. Have the
@@ -149,7 +211,7 @@ internal static class DestinationPicker
                 try
                 {
                     var dialog = _dialog!;
-                    dialog.GetFileName(out var text);
+                    var text = DestinationText(dialog);
                     var absolute = Path.IsPathFullyQualified(text);
                     var target = absolute ? Folder.FromPath(text) : new Folder(CurrentPath(dialog), text);
                     // Leave a bad path intact for the shell's error prompt. Otherwise
@@ -179,7 +241,6 @@ internal static class DestinationPicker
         }
 
         public void OnFileOk(IFileDialog dialog) { }
-        public void OnSelectionChange(IFileDialog dialog) { }
         public void OnShareViolation(IFileDialog dialog, nint item, out uint response) => response = 0;
         public void OnTypeChange(IFileDialog dialog) { }
         public void OnOverwrite(IFileDialog dialog, nint item, out uint response) => response = 0;
@@ -200,6 +261,14 @@ internal static class DestinationPicker
     private delegate nint SubclassProc(nint hwnd, uint message, nuint wParam, nint lParam, nuint id, nuint data);
     [DllImport("user32.dll")]
     private static extern nint SetFocus(nint window);
+    [DllImport("user32.dll")]
+    private static extern nint GetDlgItem(nint window, int id);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowTextLength(nint window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(nint window, StringBuilder text, int size);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool SetWindowText(nint window, string text);
     [DllImport("comctl32.dll")]
     private static extern bool SetWindowSubclass(nint hwnd, SubclassProc callback, nuint id, nuint data);
     [DllImport("comctl32.dll")]
@@ -237,7 +306,7 @@ internal static class DestinationPicker
         void SetDefaultFolder(nint item);
         void SetFolder(nint item);
         void GetFolder(out IShellItem item);
-        void GetCurrentSelection(out nint item);
+        [PreserveSig] int GetCurrentSelection(out nint item);
         void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string name);
         void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string name);
         void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string title);
