@@ -59,12 +59,12 @@
     </UserControl.Resources>
 
     <Grid x:Name="GuideRoot" Padding="0,6,8,0">
-        <Grid RowDefinitions="Auto,*" ColumnSpacing="8">
+        <Grid RowDefinitions="Auto,Auto,*" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="NavigationColumn" Width="140" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <StackPanel x:Name="WideNavigation" Grid.RowSpan="2" Spacing="6">
+            <StackPanel x:Name="WideNavigation" Grid.RowSpan="3" Spacing="6">
                 <TextBlock Text="Plugin 연결 가이드" FontSize="11" FontWeight="Normal" Margin="8,3,0,2"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <ListView ItemsSource="{Binding Pages}" SelectedIndex="{Binding SelectedPageIndex, Mode=TwoWay}"
@@ -90,7 +90,17 @@
                       SelectionChanged="Page_SelectionChanged" HorizontalAlignment="Stretch" FontSize="11" MinHeight="26"
                       AutomationProperties.Name="Plugin 가이드 목차" />
 
-            <ScrollViewer x:Name="ArticleScroll" Grid.Row="1" Grid.Column="1"
+            <Grid x:Name="EditorShareBar" Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,Auto,*"
+                  ColumnSpacing="6" RowDefinitions="Auto,Auto" Margin="0,0,0,6">
+                <Button x:Name="EditorShare" Style="{StaticResource CompactDialogButtonStyle}"
+                        Click="EditorShare_Click" />
+                <Button x:Name="CopyAgentRequest" Grid.Column="1" Style="{StaticResource CompactDialogPrimaryButtonStyle}"
+                        Visibility="Collapsed" Click="CopyAgentRequest_Click" />
+                <TextBlock x:Name="EditorShareStatus" Grid.Column="2" VerticalAlignment="Center"
+                           Style="{StaticResource GuideBody}" TextTrimming="CharacterEllipsis" MaxLines="2"
+                           AutomationProperties.LiveSetting="Polite" />
+            </Grid>
+            <ScrollViewer x:Name="ArticleScroll" Grid.Row="2" Grid.Column="1"
                           HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
                           VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
                 <StackPanel HorizontalAlignment="Stretch">

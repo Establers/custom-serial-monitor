@@ -28,7 +28,7 @@ internal sealed partial class SshConnectionForm
     internal SshProfile Profile => new(_name.Text.Trim(), _host.Text.Trim(),
         int.TryParse(_port.Text, out var port) ? port : 0, _user.Text.Trim(), _method.SelectedIndex == 1 ? _path.Text : null);
 
-    internal SshConnectionForm(Window window, SshProfileStore store, SshProfile? initial = null)
+    internal SshConnectionForm(Window window, SshProfileStore store, SshProfile? initial = null, string? nameLabel = null)
     {
         _store = store;
         ConfigureShortcuts();
@@ -68,7 +68,7 @@ internal sealed partial class SshConnectionForm
         };
         Panel.Children.Add(MainWindow.ConnectionField(secretCaption, _secret));
         ConfigurePasswords();
-        Panel.Children.Add(MainWindow.ConnectionField(UiText.Get("SshNameOptional", "Tab name"), _name));
+        Panel.Children.Add(MainWindow.ConnectionField(nameLabel ?? UiText.Get("SshNameOptional", "Tab name"), _name));
         Panel.Children.Add(WithActions(_notice, _favorite));
 
         foreach (var field in new[] { _name, _host, _port, _user, _path })

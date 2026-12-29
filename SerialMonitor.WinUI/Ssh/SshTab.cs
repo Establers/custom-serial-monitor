@@ -467,30 +467,8 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         Update();
     }
 
-    private Task<bool> ConfirmKeyAsync(HostKeyPrompt prompt, CancellationToken token)
-    {
-        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!_queue.TryEnqueue(async () =>
-        {
-            try
-            {
-                if (token.IsCancellationRequested || _closed || !_terminal.Active) { answer.TrySetResult(false); return; }
-                var changed = prompt.Previous is not null;
-                var message = prompt.Endpoint + "\n\n" + (changed ?
-                    UiText.Get("SshChangedWarning", "Possible impersonation. Verify both fingerprints with the device owner before replacing the key.") +
-                    "\n\n" + UiText.Get("SshPrevious", "Previous key") + "\n" + prompt.Previous + "\n\n" :
-                    UiText.Get("SshFirstWarning", "Compare this fingerprint with the device before trusting it.") + "\n\n") +
-                    UiText.Get("SshOffered", "Presented key") + "\n" + prompt.Fingerprint;
-                var dialog = SshUi.Dialog(this, changed ? UiText.Get("SshChanged", "SSH host key changed") :
-                    UiText.Get("SshVerify", "Verify SSH host key"),
-                    new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
-                    changed ? UiText.Get("SshReplace", "Replace verified key") : UiText.Get("SshTrust", "Trust and connect"));
-                answer.TrySetResult(await ShowDialogAsync(dialog) == ContentDialogResult.Primary);
-            }
-            catch (Exception ex) { answer.TrySetException(ex); }
-        })) answer.TrySetResult(false);
-        return answer.Task.WaitAsync(token);
-    }
+    private Task<bool> ConfirmKeyAsync(HostKeyPrompt prompt, CancellationToken token) =>
+        SshUi.ConfirmHostAsync(_queue, this, prompt, token, () => !_closed && _terminal.Active);
 
     public async Task ShutdownTabAsync()
     {

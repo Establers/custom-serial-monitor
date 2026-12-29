@@ -1,0 +1,224 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using SerialMonitor.Core.Automation;
+using SerialMonitor.Ssh;
+using SerialMonitor.WinUI.Infrastructure;
+using Windows.ApplicationModel.DataTransfer;
+
+namespace SerialMonitor.WinUI.Views;
+
+// Owned by the serial tab, not by visibility of the Plugin inspector. A developer
+// can keep working in another panel while the remote client uses this connection.
+public sealed partial class PluginGuideView
+{
+    private MainWindow _serial = null!;
+    private SerialTabWindow _host = null!;
+    private CancellationTokenSource? _shareLifetime;
+    private Task _shareWork = Task.CompletedTask;
+    private SerialAgentTarget? _activeTarget;
+    private SshProfile? _lastProfile;
+    private bool _shuttingDown;
+
+    internal void AttachSerialTab(MainWindow serial, SerialTabWindow host)
+    {
+        _serial = serial;
+        _host = host;
+        ResetShare(UiText.Get("EditorShareHint", "Use this port from an existing VS Code Remote-SSH session."));
+    }
+
+    private void ResetShare(string message)
+    {
+        _activeTarget = null;
+        EditorShare.Content = UiText.Get("EditorShareStart", "Share with VS Code");
+        EditorShare.IsEnabled = true;
+        CopyAgentRequest.Visibility = Visibility.Collapsed;
+        ShowShareStatus(message);
+    }
+
+    private void ShowShareStatus(string text)
+    {
+        EditorShareStatus.Text = text;
+        AppToolTipService.SetToolTip(EditorShareStatus, text);
+    }
+
+    private bool IsCurrent(SerialAgentTarget target)
+    {
+        var model = _serial.Model;
+        if (_shuttingDown || model.IsShuttingDown || model.PluginControl?.Ready != true) return false;
+        var state = model.AutomationState();
+        var minimum = target.ReadOnly ? AutomationScope.ReadOnly : AutomationScope.Full;
+        return state.Connected && state.InstanceId == target.InstanceId && state.Port == target.Port &&
+            state.SessionGeneration == target.Generation && model.PluginControl.Access.Scope >= minimum;
+    }
+
+    private async void EditorShare_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (_shuttingDown) return;
+            if (_shareLifetime is not null)
+            {
+                await CancelShareAsync();
+                return;
+            }
+            var tab = (IConnectionTab)_serial;
+            if (tab.HasDialog) return;
+            var model = _serial.Model;
+            var state = model.AutomationState();
+            if (!state.Connected || model.PluginControl?.Ready != true || model.PluginControl.Access.Scope < AutomationScope.ReadOnly)
+            {
+                ShowShareStatus(UiText.Get("EditorShareNeedPort", "Connect this port and enable read access under External control."));
+                return;
+            }
+
+            var form = new SshConnectionForm(_host, _host.SshProfiles, _lastProfile, UiText.Get("EditorShareName", "Profile name"));
+            var allowTx = new CheckBox
+            {
+                Name = "EditorShareTx", Style = SshUi.Style("CompactCheckBoxStyle"),
+                Content = UiText.Get("SshAgentTx", "Allow sending commands and capturing RX"),
+                IsChecked = false, IsEnabled = model.PluginControl.Access.Scope == AutomationScope.Full
+            };
+            var panel = new StackPanel { Spacing = 8, MaxWidth = 410 };
+            TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.WrapWholeWords };
+            panel.Children.Add(SshUi.WithActions(Note($"{state.Port}   ·   {state.BaudRate} bps"), form.Shortcuts));
+            panel.Children.Add(Note(UiText.Get("EditorShareServer",
+                "Enter the same Linux host and user as VS Code. This opens a separate SSH connection without a terminal.")));
+            panel.Children.Add(form.Panel);
+            panel.Children.Add(allowTx);
+            panel.Children.Add(Note(allowTx.IsEnabled
+                ? UiText.Get("SshAgentScope", "The Linux account can read this tab’s status and saved captures.")
+                : UiText.Get("SshAgentLimited", "Sending requires Full control in Plugin.")));
+            panel.Children.Add(Note(UiText.Get("EditorShareConsent",
+                "Only share with a trusted account. Saves a Python 3 helper in ~/.cache/serial-monitor-ssh on the server.")));
+            var dialog = SshUi.Dialog(_serial, UiText.Get("EditorShareTitle", "Share with a Linux agent"),
+                SshUi.Scroll(_serial, panel), UiText.Get("SshAgentStart", "Start sharing"));
+            void Update() => dialog.IsPrimaryButtonEnabled = form.CanConnect;
+            form.Changed += Update;
+            Update();
+            var result = await tab.ShowDialogAsync(dialog);
+            form.Changed -= Update;
+            var profile = form.Profile;
+            var login = form.TakeLogin();
+            if (result != ContentDialogResult.Primary || !profile.IsValid() || _shuttingDown || _shareLifetime is not null) return;
+            var target = new SerialAgentTarget(state.InstanceId!, state.Port, state.SessionGeneration, allowTx.IsChecked != true);
+            if (!IsCurrent(target))
+            {
+                ShowShareStatus(UiText.Get("EditorShareChanged", "Connection or permission changed. Start sharing again."));
+                return;
+            }
+            _lastProfile = profile;
+            EditorShare.Content = UiText.Get("SshAgentCancel", "Cancel sharing");
+            ShowShareStatus(UiText.Format("EditorShareStarting", "Connecting to {0}…", profile.DisplayAddress()));
+            _shareLifetime = new CancellationTokenSource();
+            _shareWork = RunShareAsync(profile, login, target, _shareLifetime);
+        }
+        catch (Exception error)
+        {
+            RuntimeDiagnostics.RecordError("Agent.ShareDialog", error);
+            ShowShareStatus(UiText.Get("SshAgentFailed", "Sharing failed. Check SSH and serialctl."));
+        }
+    }
+
+    private async Task RunShareAsync(SshProfile profile, SshLogin login, SerialAgentTarget target, CancellationTokenSource lifetime)
+    {
+        var queue = DispatcherQueue;
+        var token = lifetime.Token;
+        var timer = queue.CreateTimer();
+        var final = UiText.Get("EditorShareStopped", "Sharing stopped. Your VS Code session is still open.");
+        timer.Interval = TimeSpan.FromMilliseconds(500);
+        timer.Tick += (_, _) =>
+        {
+            if (_shareLifetime != lifetime || token.IsCancellationRequested || IsCurrent(target)) return;
+            final = UiText.Get("EditorShareChanged", "Connection or permission changed. Start sharing again.");
+            _ = CancelShareAsync();
+        };
+        var store = _host.SshProfiles;
+        var tool = Path.Combine(AppContext.BaseDirectory, "tools", "serialctl.exe");
+        try
+        {
+            timer.Start();
+            await Task.Run(async () =>
+            {
+                if (!File.Exists(tool)) throw new FileNotFoundException("Missing serialctl.exe.", tool);
+                var secret = login.Secret;
+                string? savedPin = null;
+                if (login.UseSaved) (secret, savedPin) = await store.ReadPasswordAsync(profile, token);
+                using var connection = await SerialAgentConnection.ConnectAsync(profile, secret, store,
+                    (prompt, ct) => SshUi.ConfirmHostAsync(queue, _serial, prompt, ct, () => IsCurrent(target)), token, savedPin);
+                if (login.Save) await store.SavePasswordAsync(profile, secret, connection.HostFingerprint, token);
+                login = default;
+                secret = "";
+                try { await store.RememberConnectionAsync(profile, token); }
+                catch (Exception error) when (!token.IsCancellationRequested) { RuntimeDiagnostics.RecordError("Agent.Recent", error); }
+                await connection.RunAsync(tool, target, state => queue.TryEnqueue(() =>
+                {
+                    if (_shareLifetime != lifetime || token.IsCancellationRequested || !IsCurrent(target)) return;
+                    _activeTarget = target;
+                    EditorShare.Content = UiText.Get("SshAgentStop", "Stop sharing");
+                    CopyAgentRequest.Content = UiText.Get("EditorShareCopy", "Copy agent prompt");
+                    CopyAgentRequest.Visibility = Visibility.Visible;
+                    var access = target.ReadOnly ? UiText.Get("SshAgentRead", "Read-only") : UiText.Get("SshAgentWrite", "Send and receive");
+                    var phase = state == SerialAgentState.Attached
+                        ? UiText.Format("SshAgentAttached", "{0} · Agent connected", target.Port)
+                        : UiText.Format("SshAgentWaiting", "{0} · Sharing", target.Port);
+                    ShowShareStatus($"{phase}   ·   {access}   ·   {profile.DisplayAddress()}");
+                }), token);
+            }, token);
+        }
+        catch (Exception) when (token.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            RuntimeDiagnostics.RecordError("Agent.Share", error);
+            final = error switch
+            {
+                FileNotFoundException f when f.FileName == tool => UiText.Get("SshAgentMissing", "Check tools/serialctl.exe in the installation folder."),
+                SerialAgentException => SshUi.AgentError(error),
+                _ => UiText.Get("EditorShareFailed", "Could not share. Check SSH login, host key and server permissions.")
+            };
+        }
+        finally
+        {
+            timer.Stop();
+            _shareLifetime = null;
+            lifetime.Dispose();
+            if (!_shuttingDown) ResetShare(final);
+        }
+    }
+
+    private void CopyAgentRequest_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeTarget is not { } target || !IsCurrent(target) || _shareLifetime?.IsCancellationRequested != false) return;
+        try
+        {
+            var package = new DataPackage();
+            package.SetText(EditorAgentPrompt.Create(target));
+            Clipboard.SetContent(package);
+            CopyAgentRequest.Content = UiText.Get("SshAgentCopied", "Copied");
+            _model.ActionStatus = UiText.Get("EditorSharePaste", "Paste the prompt into your current agent chat in VS Code.");
+            ShowFeedback();
+        }
+        catch (Exception error)
+        {
+            RuntimeDiagnostics.RecordError("Agent.Copy", error);
+            ShowShareStatus(UiText.Get("EditorShareCopyFailed", "Could not copy the prompt. Try again."));
+        }
+    }
+
+    private async Task CancelShareAsync()
+    {
+        if (_shareLifetime is { } lifetime && !lifetime.IsCancellationRequested)
+        {
+            EditorShare.IsEnabled = false;
+            CopyAgentRequest.Visibility = Visibility.Collapsed;
+            await lifetime.CancelAsync();
+        }
+        await _shareWork;
+    }
+
+    internal async Task StopSharingAsync()
+    {
+        _shuttingDown = true;
+        try { await CancelShareAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
+        catch (Exception error) { RuntimeDiagnostics.RecordError("Agent.Stop", error); }
+    }
+}

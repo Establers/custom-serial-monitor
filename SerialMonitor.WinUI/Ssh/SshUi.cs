@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using SerialMonitor.Ssh;
 using SerialMonitor.WinUI.Infrastructure;
 using Windows.Storage.Pickers;
 
@@ -9,6 +10,15 @@ namespace SerialMonitor.WinUI;
 internal static class SshUi
 {
     internal static Style Style(string key) => (Style)Application.Current.Resources[key];
+
+    internal static string AgentError(Exception error) => error switch
+    {
+        FileNotFoundException => UiText.Get("SshAgentMissing", "Check tools/serialctl.exe in the installation folder."),
+        SerialAgentException { Error: SerialAgentError.Busy } => UiText.Get("SshAgentBusy", "This Linux account already has an active share."),
+        SerialAgentException { Error: SerialAgentError.UnsafeDirectory } => UiText.Get("SshAgentDirectory", "Check ~/.cache/serial-monitor-ssh permissions and files."),
+        SerialAgentException { Error: SerialAgentError.PythonUnavailable } => UiText.Get("SshAgentPython", "Check Linux Python 3 and SSH command access."),
+        _ => UiText.Get("SshAgentFailed", "Sharing failed. Check SSH and the serialctl version.")
+    };
 
     internal static Button Button(string label, string? name = null) =>
         new() { Content = label, Name = name ?? "", Style = Style("CompactActionButtonStyle") };
@@ -71,6 +81,32 @@ internal static class SshUi
         Title = title, Content = content, PrimaryButtonText = accept,
         CloseButtonText = UiText.Get("DialogCancel", "Cancel"), DefaultButton = ContentDialogButton.Close
     };
+
+    internal static Task<bool> ConfirmHostAsync(Microsoft.UI.Dispatching.DispatcherQueue queue,
+        IConnectionTab tab, HostKeyPrompt prompt, CancellationToken token, Func<bool> available)
+    {
+        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!queue.TryEnqueue(async () =>
+        {
+            try
+            {
+                if (token.IsCancellationRequested || !available()) { answer.TrySetResult(false); return; }
+                var changed = prompt.Previous is not null;
+                var message = prompt.Endpoint + "\n\n" + (changed ?
+                    UiText.Get("SshChangedWarning", "Possible impersonation. Verify both fingerprints with the device owner before replacing the key.") +
+                    "\n\n" + UiText.Get("SshPrevious", "Previous key") + "\n" + prompt.Previous + "\n\n" :
+                    UiText.Get("SshFirstWarning", "Compare this fingerprint with the device before trusting it.") + "\n\n") +
+                    UiText.Get("SshOffered", "Presented key") + "\n" + prompt.Fingerprint;
+                var dialog = Dialog(tab.Page, changed ? UiText.Get("SshChanged", "SSH host key changed") :
+                    UiText.Get("SshVerify", "Verify SSH host key"),
+                    new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
+                    changed ? UiText.Get("SshReplace", "Replace verified key") : UiText.Get("SshTrust", "Trust and connect"));
+                answer.TrySetResult(await tab.ShowDialogAsync(dialog) == ContentDialogResult.Primary);
+            }
+            catch (Exception ex) { answer.TrySetException(ex); }
+        })) answer.TrySetResult(false);
+        return answer.Task.WaitAsync(token);
+    }
 
     internal static ScrollViewer Scroll(FrameworkElement owner, FrameworkElement content) => new()
     {

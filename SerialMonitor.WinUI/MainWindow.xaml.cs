@@ -188,6 +188,7 @@ public sealed partial class MainWindow : UserControl
             dispatcherQueue);
         _viewModel.UiMonitor = host.Responsiveness;
         group.Attach(_viewModel, tab);
+        ((Views.PluginGuideView)PluginTabViewItem.Content).AttachSerialTab(this, host);
 
         _viewModel.ConfirmProfileResetAsync = ConfirmProfileResetAsync;
         Root.DataContext = _viewModel;
@@ -290,7 +291,8 @@ public sealed partial class MainWindow : UserControl
     {
         try
         {
-            await Task.WhenAll(_viewModel.ShutdownAsync(TimeSpan.FromSeconds(8)), FlushInspectorLayoutAsync());
+            await Task.WhenAll(((Views.PluginGuideView)PluginTabViewItem.Content).StopSharingAsync(),
+                _viewModel.ShutdownAsync(TimeSpan.FromSeconds(8)), FlushInspectorLayoutAsync());
         }
         catch (Exception ex)
         {

@@ -14,6 +14,27 @@ public sealed class SerialAgentException(SerialAgentError error) : IOException(e
     public SerialAgentError Error { get; } = error;
 }
 
+// Provides the same scoped worker to an existing Linux session without creating
+// a shell, a terminal tab, or any listener on the Windows computer.
+public sealed class SerialAgentConnection : IDisposable
+{
+    private readonly SshSession.AuthenticatedConnection _connection;
+    private SerialAgentConnection(SshSession.AuthenticatedConnection connection) => _connection = connection;
+    public string HostFingerprint => _connection.Pin;
+
+    public static async Task<SerialAgentConnection> ConnectAsync(SshProfile profile, string secret, SshProfileStore store,
+        Func<HostKeyPrompt, CancellationToken, Task<bool>> confirm, CancellationToken token, string? savedPin = null) =>
+        new(await SshSession.AuthenticateAsync(profile, secret, store, confirm, token, savedPin).ConfigureAwait(false));
+
+    public Task RunAsync(string executable, SerialAgentTarget target, Action<SerialAgentState> changed, CancellationToken token)
+    {
+        SerialAgent.CheckWorker(executable);
+        return SerialAgent.RunAsync(_connection.Client, executable, target, changed, token);
+    }
+
+    public void Dispose() => _connection.Dispose();
+}
+
 public sealed partial class SshSession
 {
     // Isolate flow control and shutdown from the interactive terminal. As with SFTP,
@@ -21,8 +42,7 @@ public sealed partial class SshSession
     public async Task ShareSerialAsync(string executable, SerialAgentTarget target,
         Action<SerialAgentState> changed, CancellationToken token)
     {
-        if (!Path.IsPathFullyQualified(executable) || !File.Exists(executable))
-            throw new FileNotFoundException("Missing serialctl.exe.");
+        SerialAgent.CheckWorker(executable);
         using var client = new SshClient(Connection(_profile, _auth)) { KeepAliveInterval = TimeSpan.FromSeconds(15) };
         client.HostKeyReceived += (_, e) => e.CanTrust = Fingerprint(e) == _fingerprint;
         await client.ConnectAsync(token).ConfigureAwait(false);
@@ -32,6 +52,12 @@ public sealed partial class SshSession
 
 internal static class SerialAgent
 {
+    internal static void CheckWorker(string executable)
+    {
+        if (!Path.IsPathFullyQualified(executable) || !File.Exists(executable))
+            throw new FileNotFoundException("Missing serialctl.exe.");
+    }
+
     private static string Source(string file)
     {
         using var stream = typeof(SerialAgent).Assembly.GetManifestResourceStream($"SerialMonitor.Ssh.Agent.{file}.py")

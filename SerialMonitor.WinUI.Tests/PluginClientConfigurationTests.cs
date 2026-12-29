@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using SerialMonitor.Ssh;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.ViewModels;
 
@@ -6,6 +7,29 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class PluginClientConfigurationTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExistingEditorSessionUsesLinuxCliWithTheSelectedConnectionAndScope(bool readOnly)
+    {
+        var target = new SerialAgentTarget("instance-example", "COM52", 17, readOnly);
+        var prompt = EditorAgentPrompt.Create(target);
+        Assert.Contains("python3 -I \"$HOME/.cache/serial-monitor-ssh/client-v1.py\" status", prompt);
+        Assert.Contains("instanceId=instance-example", prompt);
+        Assert.Contains("port=COM52", prompt);
+        Assert.Contains("sessionGeneration=17", prompt);
+        Assert.DoesNotContain("mcp add", prompt);
+        Assert.DoesNotContain("serialctl.exe", prompt);
+        Assert.Contains(" captures", prompt);
+        if (readOnly) Assert.DoesNotContain(" request ", prompt);
+        else
+        {
+            Assert.Contains(" request --text \"$COMMAND\"", prompt);
+            Assert.Contains("data.page.text", prompt);
+            Assert.Contains("captures --request-id", prompt);
+        }
+    }
+
     private const string ToolPath = "C:\\Serial Monitor\\한글 $tools\u0060 O'Brien\\serialctl.exe";
 
     [Theory]

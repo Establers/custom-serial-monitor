@@ -171,6 +171,17 @@ async def main(project, serial_rounds, native_commands, app, explorer, editor_sa
 
         async def echo(process):
             # Never execute commands from a test client.
+            if process.command:
+                if process.term_type or not process.command.startswith("python3 -I -u -c 'CLIENT_SOURCE = "):
+                    process.exit(126)
+                    return
+                # Simulate a standalone share waiting for the editor to attach.
+                process.stdout.write(b'R')
+                try:
+                    await process.stdin.read(1)
+                except (asyncssh.SignalReceived, asyncssh.Error, ConnectionError):
+                    pass
+                return
             process.stdout.write(f'{process.term_type} {process.term_size[:2]}\n'.encode())
             while True:
                 try:

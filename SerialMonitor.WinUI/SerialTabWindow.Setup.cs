@@ -13,6 +13,7 @@ namespace SerialMonitor.WinUI;
 internal sealed partial class SerialTabWindow
 {
     private SshProfileStore _sshProfiles = null!;
+    internal SshProfileStore SshProfiles => _sshProfiles;
     private readonly record struct ClosedTab(SerialTabSettings? Serial, SshProfile? Ssh);
 
     private async Task ConfigureNewAsync(IConnectionTab current, SerialTabSettings draft)

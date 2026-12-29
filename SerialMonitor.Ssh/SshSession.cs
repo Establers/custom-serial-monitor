@@ -10,12 +10,12 @@ public sealed partial class SshSession : IDisposable
     private const int MaxInputLength = 65536;
     public const int MaxPasteLength = 1024 * 1024;
     private int _largePastePending;
-    private readonly SshClient _client;
+    private readonly AuthenticatedConnection _connection;
+    private SshClient _client => _connection.Client;
     private readonly ShellStream _shell;
     private readonly SshProfile _profile;
-    private readonly string _fingerprint;
-    private readonly PrivateKeyFile? _key;
-    private readonly AuthenticationMethod _auth;
+    private string _fingerprint => _connection.Pin;
+    private AuthenticationMethod _auth => _connection.Auth;
     private sealed class PendingResize
     {
         public (uint Columns, uint Rows) Size;
@@ -36,13 +36,12 @@ public sealed partial class SshSession : IDisposable
         error is System.Net.Sockets.SocketException or SshConnectionException or SshOperationTimeoutException
             or EndOfStreamException or IOException { InnerException: System.Net.Sockets.SocketException };
 
-    private SshSession(SshClient client, ShellStream shell, SshProfile profile, string fingerprint,
-        PrivateKeyFile? key, AuthenticationMethod auth)
+    private SshSession(AuthenticatedConnection connection, ShellStream shell, SshProfile profile)
     {
-        (_client, _shell, _profile, _fingerprint, _key, _auth) = (client, shell, profile, fingerprint, key, auth);
+        (_connection, _shell, _profile) = (connection, shell, profile);
         shell.DataReceived += OnData;
         shell.Closed += (_, _) => _available.Writer.TryComplete();
-        client.ErrorOccurred += (_, e) => _available.Writer.TryComplete(e.Exception);
+        _client.ErrorOccurred += (_, e) => _available.Writer.TryComplete(e.Exception);
         _available.Writer.TryWrite(true); // Include bytes received while requesting the PTY.
     }
 
@@ -53,6 +52,44 @@ public sealed partial class SshSession : IDisposable
 
     public static async Task<SshSession> ConnectAsync(SshProfile profile, string secret, SshProfileStore store,
         Func<HostKeyPrompt, CancellationToken, Task<bool>> confirm, int columns, int rows, CancellationToken token, string? reconnectPin = null)
+    {
+        var connection = await AuthenticateAsync(profile, secret, store, confirm, token, reconnectPin).ConfigureAwait(false);
+        try
+        {
+            var shell = await OpenShellAsync(connection.Client, columns, rows, token).ConfigureAwait(false);
+            return new(connection, shell, profile);
+        }
+        catch
+        {
+            connection.Dispose();
+            // Cancelling the synchronous PTY request interrupts the SSH transport.
+            // Preserve the caller's cancellation instead of reporting a network failure.
+            token.ThrowIfCancellationRequested();
+            throw;
+        }
+    }
+
+    internal sealed class AuthenticatedConnection(SshClient client, string pin, PrivateKeyFile? key, AuthenticationMethod auth) : IDisposable
+    {
+        internal SshClient Client => client;
+        internal string Pin => pin;
+        internal AuthenticationMethod Auth => auth;
+
+        public void Dispose()
+        {
+            try { client.Dispose(); }
+            finally
+            {
+                auth.Dispose();
+                key?.Dispose();
+            }
+        }
+    }
+
+    // Both the interactive terminal and the standalone serial share must verify
+    // the host before authentication. Only the terminal needs a PTY.
+    internal static async Task<AuthenticatedConnection> AuthenticateAsync(SshProfile profile, string secret, SshProfileStore store,
+        Func<HostKeyPrompt, CancellationToken, Task<bool>> confirm, CancellationToken token, string? reconnectPin)
     {
         if (!profile.IsValid()) throw new ArgumentException(nameof(profile));
         token.ThrowIfCancellationRequested();
@@ -78,8 +115,7 @@ public sealed partial class SshSession : IDisposable
                 try
                 {
                     await client.ConnectAsync(token).ConfigureAwait(false);
-                    var shell = await OpenShellAsync(client, columns, rows, token).ConfigureAwait(false);
-                    return new(client, shell, profile, pin!, key, auth);
+                    return new(client, pin!, key, auth);
                 }
                 catch
                 {
@@ -279,14 +315,6 @@ public sealed partial class SshSession : IDisposable
         Stop();
         _shell.DataReceived -= OnData;
         try { _shell.Dispose(); }
-        finally
-        {
-            try { _client.Dispose(); }
-            finally
-            {
-                _auth.Dispose();
-                _key?.Dispose();
-            }
-        }
+        finally { _connection.Dispose(); }
     }
 }

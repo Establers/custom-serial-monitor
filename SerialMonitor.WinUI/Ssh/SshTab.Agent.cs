@@ -213,13 +213,6 @@ internal sealed partial class SshTab
     private void ReportAgentError(Exception error)
     {
         RuntimeDiagnostics.RecordError("SSH.SerialAgent", error);
-        ReportError(error switch
-        {
-            FileNotFoundException => UiText.Get("SshAgentMissing", "Check tools/serialctl.exe in the installation folder."),
-            SerialAgentException { Error: SerialAgentError.Busy } => UiText.Get("SshAgentBusy", "This Linux account already has an active share."),
-            SerialAgentException { Error: SerialAgentError.UnsafeDirectory } => UiText.Get("SshAgentDirectory", "Check ~/.cache/serial-monitor-ssh permissions and files."),
-            SerialAgentException { Error: SerialAgentError.PythonUnavailable } => UiText.Get("SshAgentPython", "Check Linux Python 3 and SSH command access."),
-            _ => UiText.Get("SshAgentFailed", "Sharing failed. Check SSH and the serialctl version.")
-        });
+        ReportError(SshUi.AgentError(error));
     }
 }

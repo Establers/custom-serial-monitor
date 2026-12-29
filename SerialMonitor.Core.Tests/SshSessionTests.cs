@@ -91,6 +91,31 @@ public sealed partial class SshSessionTests : IDisposable
     private const string Skip = "Run scripts/test_ssh_loopback.py to provide an isolated SSH server.";
 
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task LoopbackStandaloneShareVerifiesTheHostAndStopsWithoutClosingTheExistingShell()
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(20));
+        var token = deadline.Token;
+        using var earlier = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => SerialAgentConnection.ConnectAsync(
+            Target, Setting("PASSWORD"), Store, Accept, token, "unexpected pin"));
+        using var share = await SerialAgentConnection.ConnectAsync(Target, Setting("PASSWORD"), Store, Deny, token, earlier.HostFingerprint);
+        Assert.Equal(earlier.HostFingerprint, share.HostFingerprint);
+        var sentinel = Path.Combine(_root.FullName, "no-client-attached");
+        await File.WriteAllTextAsync(sentinel, "", token);
+        var ready = new TaskCompletionSource<SerialAgentState>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var serving = share.RunAsync(sentinel, new SerialAgentTarget("test", "MOCK", 1, true),
+            state => ready.TrySetResult(state), stop.Token);
+        if (await Task.WhenAny(ready.Task, serving).WaitAsync(token) == serving) await serving;
+        Assert.Equal(SerialAgentState.Waiting, await ready.Task.WaitAsync(token));
+        await stop.CancelAsync();
+        try { await serving.WaitAsync(TimeSpan.FromSeconds(5), token); }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException) { }
+        Assert.True(earlier.TransportConnected);
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task LoopbackCancellationInterruptsChannelOpenAndClosesTheTransport()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
