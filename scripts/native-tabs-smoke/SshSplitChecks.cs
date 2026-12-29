@@ -41,7 +41,7 @@ public static partial class StartupHook
             Check(Inside(panel) && (narrow
                 ? Origin(panel).Y >= Origin(terminal).Y + Height(terminal) - 1
                 : Origin(panel).X >= Origin(terminal).X + Width(terminal) - 1), "Panel fits beside or below terminal");
-            foreach (var button in new[] { "_find", "_connect", "_commands", "_files", "_log", "_disconnect" })
+            foreach (var button in new[] { "_find", "_connect", "_commands", "_files", "_agent", "_log", "_disconnect" })
                 Check(Inside(Field(tab, button)), button + " inside SSH group");
             Check(Field(tab, "_session") == session && Get(Field(tab, "_terminal"), "View") == terminal,
                 "Retained shell and terminal");

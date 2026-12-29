@@ -1,5 +1,4 @@
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using SerialMonitor.WinUI.Infrastructure;
 using static SerialMonitor.WinUI.SshUi;
@@ -12,11 +11,9 @@ internal sealed partial class SshTab
 
     private static Button FindButton()
     {
-        var button = Button("", "SshSearch");
-        button.Content = new FontIcon { Glyph = "\uE721", FontSize = 14 };
-        button.IsEnabled = false;
         var label = UiText.Get("SshSearch", "Find in terminal");
-        AutomationProperties.SetName(button, label);
+        var button = SshTool.Create("SshSearch", SshTool.Search, label);
+        button.IsEnabled = false;
         AppToolTipService.SetToolTip(button, label + "  " + AppShortcuts.Catalog.Gestures(AppShortcutAction.SshFind)[0]);
         return button;
     }

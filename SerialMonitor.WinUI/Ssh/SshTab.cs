@@ -22,10 +22,11 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         Text = UiText.Get("SshReady", "Select Connect to open the SSH console."),
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75
     };
-    private readonly Button _connect = SshUi.Button(UiText.Get("ActionConnect", "Connect"), "SshConnect");
-    private readonly Button _disconnect = SshUi.Button(UiText.Get("SshDisconnect", "Disconnect"), "SshDisconnect");
+    private readonly SshToolbar _toolbar;
+    private readonly Button _connect = SshUi.Button("", "SshConnect");
+    private readonly Button _disconnect = SshUi.Button("", "SshDisconnect");
     private SshTerminal _terminal;
-    private readonly Button _files = SshUi.Button(UiText.Get("SftpFiles", "Files"), "SftpFiles");
+    private readonly Button _files = SshUi.Button("", "SftpFiles");
     private RemoteFileBrowser? _browser;
     private readonly Grid _layout = new() { Padding = new Thickness(4), RowSpacing = 4 };
     private readonly Grid _body = new();
@@ -47,6 +48,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     internal string Indicator => _failure is not null ? "SerialTabFaultStyle" : _session is not null ?
         "SerialTabConnectedStyle" : _connection is not null ? "SerialTabWaitingStyle" : "SerialTabIdleStyle";
     internal string Status => _status.Text;
+    private string ConnectLabel => _attempted ? UiText.Get("SshReconnect", "Reconnect") : UiText.Get("ActionConnect", "Connect");
 
     internal SshTab(SerialTabWindow host, SshProfileStore store, SshProfile profile)
     {
@@ -63,12 +65,13 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _agent.Click += async (_, _) => await ShowAgentAsync();
         _commands.Click += async (_, _) => await ToggleCommandsAsync();
         _address.FontSize = _status.FontSize = _connect.FontSize;
-        var toolbar = new SshToolbar(_address, _status, _find, _connect, _commands, _files, _agent, _log, _logFolder, _disconnect);
+        _toolbar = new SshToolbar(_address, _status, _find, _connect, _commands, _files, _agent, _log, _logFolder, _disconnect);
+        SelectPanel(null);
         var layout = _layout;
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition());
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var bar = new Border { Style = SshUi.Style("CompactToolbarBorderStyle"), Child = toolbar };
+        var bar = new Border { Style = SshUi.Style("CompactToolbarBorderStyle"), Child = _toolbar };
         layout.Children.Add(bar);
         Grid.SetRow(_body, 1);
         _body.ColumnDefinitions.Add(new ColumnDefinition());
@@ -118,38 +121,53 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     internal bool CanBrowseFiles => !_closed && _session is not null && _connection is { IsCancellationRequested: false };
     internal bool CanFocusFiles => CanBrowseFiles && _terminal.Active && !HasDialog && _browser?.Panel.Visibility == Visibility.Visible;
 
+    // The two panels share a slot. Keep the resize handles and the toolbar
+    // selection in sync even when navigating here from a remote editor.
+    private void SelectPanel(SshPanelResize? panel)
+    {
+        var commands = panel is not null && panel == _commandPanel?.Resizer;
+        var files = panel is not null && panel == _browser?.Resizer;
+        _commandPanel?.Resizer.SetVisible(commands);
+        _browser?.Resizer.SetVisible(files);
+        SshTool.Set(_commands, SshTool.Commands, commands ? UiText.Get("SshCommandHide", "Hide quick commands") :
+            UiText.Get("SshCommands", "Quick commands"), active: commands);
+        SshTool.Set(_files, SshTool.Folder, files ? UiText.Get("SftpHide", "Hide files") :
+            UiText.Get("SftpTitle", "Remote files"), active: files);
+    }
+
     internal bool ShowEditorFolder(RemoteFileBrowser browser)
     {
         if (_browser != browser || !CanBrowseFiles || !_terminal.Active) return false;
-        _commandPanel?.Resizer.SetVisible(false);
-        browser.Resizer.SetVisible(true);
+        SelectPanel(browser.Resizer);
         return true;
     }
 
     internal void HideFiles()
     {
         if (_browser?.Panel.Visibility != Visibility.Visible) return;
-        _browser.Resizer.SetVisible(false);
+        SelectPanel(null);
         _terminal.FocusConsole();
     }
 
     private void ToggleFiles()
     {
         if (!CanBrowseFiles) return;
-        _commandPanel?.Resizer.SetVisible(false);
-        if (_browser is not null)
+        if (_browser?.Panel.Visibility == Visibility.Visible)
         {
-            if (_browser.Panel.Visibility == Visibility.Visible) HideFiles();
-            else _browser.Show();
+            HideFiles();
             return;
         }
-        _browser = new(_host, this, _session);
-        Grid.SetRow(_browser.Footer, 2);
-        _body.Children.Add(_browser.Panel);
-        _body.Children.Add(_browser.ResizeHandle);
-        ArrangePanels();
-        _layout.Children.Add(_browser.Footer);
-        _browser.Open();
+        if (_browser is null)
+        {
+            _browser = new(_host, this, _session);
+            Grid.SetRow(_browser.Footer, 2);
+            _body.Children.Add(_browser.Panel);
+            _body.Children.Add(_browser.ResizeHandle);
+            ArrangePanels();
+            _layout.Children.Add(_browser.Footer);
+        }
+        SelectPanel(_browser.Resizer);
+        _browser.Show();
     }
 
     // Reposition the live panels in place. An Auto row/column releases its
@@ -220,14 +238,16 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         else if (_session is not null) SetStatus(UiText.Get("SshConnected", "Connected"), showInToolbar: false);
         else SetStatus(_connection is not null ? UiText.Get("SshConnecting", "Connecting…") :
             UiText.Get("SshDisconnected", "Disconnected"));
-        _connect.Content = _attempted ? UiText.Get("SshReconnect", "Reconnect") : UiText.Get("ActionConnect", "Connect");
+        _toolbar.SetIndicator(Indicator);
+        SshTool.Set(_connect, _attempted ? SshTool.Reconnect : SshTool.Connect, ConnectLabel, _attempted ? "" : "Connect");
         _connect.IsEnabled = CanConfigure;
         _commands.IsEnabled = _files.IsEnabled = CanBrowseFiles;
         _agent.IsEnabled = _files.IsEnabled;
         UpdateLogButtons();
         _disconnect.IsEnabled = _connection is not null;
-        _disconnect.Content = _connection is not null && _session is null ?
-            UiText.Get("DialogCancel", "Cancel") : UiText.Get("SshDisconnect", "Disconnect");
+        var connecting = _connection is not null && _session is null;
+        SshTool.Set(_disconnect, connecting ? SshTool.Cancel : SshTool.Disconnect,
+            connecting ? UiText.Get("DialogCancel", "Cancel") : UiText.Get("SshDisconnect", "Disconnect"));
         RefreshHeader();
     }
 
@@ -269,7 +289,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         {
             var form = new SshConnectionForm(_host, _store, Profile);
             form.Panel.Children.Insert(0, form.Shortcuts);
-            var dialog = SshUi.Dialog(this, TabLabel, SshUi.Scroll(this, form.Panel), _connect.Content.ToString()!);
+            var dialog = SshUi.Dialog(this, TabLabel, SshUi.Scroll(this, form.Panel), ConnectLabel);
             dialog.DefaultButton = ContentDialogButton.Primary;
             dialog.SecondaryButtonText = _connection is null ? UiText.Get("SerialTabApply", "Apply") : "";
             void UpdateButtons()
@@ -420,6 +440,8 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     {
         var session = _session;
         _session = null;
+        _toolbar.SetIndicator(Indicator);
+        SelectPanel(null);
         _agent.IsEnabled = false;
         UpdateLogButtons();
         _commands.IsEnabled = _files.IsEnabled = _connect.IsEnabled = false;

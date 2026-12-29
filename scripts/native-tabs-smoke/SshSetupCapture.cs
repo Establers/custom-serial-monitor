@@ -100,6 +100,11 @@ public static partial class StartupHook
                 new Windows.Foundation.Point(0, (double)Get(element, "ActualHeight") / 2))!;
             if (current)
             {
+                await Until(() => Get(path, "FocusState").ToString() != "Unfocused" &&
+                    (int)Get(path, "SelectionLength") == ((string)Get(path, "Text")).Length, "Folder path selected on open");
+                Check(Get(browse, "Content").GetType().Name == "FontIcon" &&
+                    Xaml("Automation.AutomationProperties").GetMethod("GetName")!.Invoke(null, [browse]) is string { Length: > 0 },
+                    "SSH log folder picker has a named icon");
                 Check(Center(caption).X + (double)Get(caption, "ActualWidth") <= Center(path).X &&
                     Math.Abs(Center(caption).Y - Center(path).Y) <= 1 && Math.Abs(Center(browse).Y - Center(path).Y) <= 1 &&
                     Center(browse).X + (double)Get(browse, "ActualWidth") <= (double)Get(form, "ActualWidth") + 1,
@@ -109,6 +114,9 @@ public static partial class StartupHook
             var surface = form;
             while (parent.Invoke(null, [surface]) is { } container && container.GetType().Name != "FlyoutPresenter")
                 surface = container;
+            // Layout and focus can complete while the flyout's opening animation
+            // still gives RenderTargetBitmap a fully transparent border.
+            await Task.Delay(450);
             await CaptureElementAsync(surface, "ssh-log-folder.png");
         }
         finally { Call(form, "Close"); }

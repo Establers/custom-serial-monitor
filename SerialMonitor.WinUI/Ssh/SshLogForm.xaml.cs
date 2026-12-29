@@ -20,14 +20,15 @@ public sealed partial class SshLogForm : UserControl
     {
         (_window, _start) = (window, start);
         InitializeComponent();
-        Header.SetTarget("\uE74E", UiText.Get("SshLogTitle", "SSH output log"), profile);
-        FolderLabel.Text = UiText.Get("SshLogDirectory", "Save folder");
+        Header.SetTarget("\uE7C8", "SSH Log", profile);
+        AutomationProperties.SetName(Header, UiText.Get("SshLogTitle", "SSH output log"));
+        AppToolTipService.SetToolTip(FolderLabel, UiText.Get("SshLogDirectory", "Save folder"));
         AutomationProperties.SetLabeledBy(SshLogDirectory, FolderLabel);
         SshLogDirectory.Text = folder;
-        BrowseLabel.Text = UiText.Get("SshBrowse", "Browse");
-        Note.Text = UiText.Get("SshLogHint", "New output may include sensitive data echoed by the device.");
-        Dismiss.Content = UiText.Get("DialogCancel", "Cancel");
-        SshLogStart.Content = UiText.Get("SshLogStart", "Start logging");
+        SshUi.LabelIcon(SshLogBrowse, UiText.Get("SshBrowse", "Browse"));
+        Note.Text = UiText.Get("SshLogHint", "All new device output is saved as-is to a .log file.");
+        SshUi.LabelIcon(Dismiss, UiText.Get("DialogCancel", "Cancel"));
+        SshUi.LabelIcon(SshLogStart, UiText.Get("SshLogStart", "Start logging"));
         Dismiss.Click += (_, _) => Close();
         SshLogStart.Click += async (_, _) => await StartAsync();
         // Check the edit synchronously. A late TextChanged after pressing

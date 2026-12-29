@@ -16,7 +16,7 @@ public sealed partial class SshCommandPanel : UserControl
     private readonly SshProfileStore _store;
     private readonly SshSession _session;
     private readonly CancellationToken _token;
-    private readonly string _addTitle = UiText.Get("SshCommandNew", "Add command");
+    private const string ListTitle = "Quick Commands";
     private IReadOnlyList<SshCommand> _items = [];
     private SshCommand? _original;
     private SshCommand? _lastSent;
@@ -29,22 +29,20 @@ public sealed partial class SshCommandPanel : UserControl
         (_tab, _store, _session, _token) = (tab, store, session, token);
         InitializeComponent();
         Resizer = new(this, "SshCommandResize", UiText.Get("SshCommandResize", "Resize commands. Double-click to reset."));
-        Heading.Text = UiText.Get("SshCommands", "Quick commands");
-        Address.Text = session.Profile.DisplayAddress();
-        AppToolTipService.SetToolTip(Address, Address.Text);
-        SshUi.LabelIcon(AddCommand, _addTitle);
+        Heading.Text = ListTitle;
+        AutomationProperties.SetName(Heading, UiText.Get("SshCommands", "Quick commands"));
+        SshUi.LabelIcon(AddCommand, UiText.Get("SshCommandNew", "Add command"));
         SshUi.LabelIcon(HideCommands, UiText.Get("SshCommandHide", "Hide quick commands"));
         SshUi.LabelIcon(DeleteCommand, UiText.Get("SshCommandDelete", "Delete command"));
         Search.PlaceholderText = UiText.Get("SshCommandSearch", "Search by name or command");
         AutomationProperties.SetName(Search, Search.PlaceholderText);
         AutomationProperties.SetName(Commands, UiText.Get("SshSavedCommands", "Saved commands"));
-        CommandNameLabel.Text = UiText.Get("DialogName", "Name");
-        CommandTextLabel.Text = UiText.Get("SshCommandLine", "Command");
+        AppToolTipService.SetToolTip(CommandNameLabel, UiText.Get("DialogName", "Name"));
+        AppToolTipService.SetToolTip(CommandTextLabel, UiText.Get("SshCommandLine", "Command"));
         AutomationProperties.SetLabeledBy(CommandName, CommandNameLabel);
         AutomationProperties.SetLabeledBy(CommandText, CommandTextLabel);
         Duplicate.Text = UiText.Get("SshCommandDuplicate", "This name is already in use.");
-        Note.Text = UiText.Get("SshCommandNote", "Commands are stored as plain text. Do not save secrets.");
-        CancelEdit.Content = UiText.Get("DialogCancel", "Cancel");
+        SshUi.LabelIcon(CancelEdit, UiText.Get("DialogCancel", "Cancel"));
         CommandName.TextChanged += (_, _) => UpdateDraft();
         CommandText.TextChanged += (_, _) => UpdateDraft();
     }
@@ -61,7 +59,6 @@ public sealed partial class SshCommandPanel : UserControl
 
     internal async Task OpenAsync()
     {
-        Resizer.SetVisible(true);
         CloseSearch();
         if (Editor.Visibility == Visibility.Visible) return;
         Focus(FocusState.Programmatic);
@@ -192,7 +189,9 @@ public sealed partial class SshCommandPanel : UserControl
         _original = command;
         CommandName.Text = command?.Name ?? "";
         CommandText.Text = command?.Text ?? "";
-        Heading.Text = command is null ? _addTitle : UiText.Get("SshCommandEditor", "Edit command");
+        Heading.Text = command is null ? "New Command" : "Edit Command";
+        AutomationProperties.SetName(Heading, command is null ? UiText.Get("SshCommandNew", "Add command") :
+            UiText.Get("SshCommandEditor", "Edit command"));
         AddCommand.Visibility = Browse.Visibility = Visibility.Collapsed;
         DeleteCommand.Visibility = command is null ? Visibility.Collapsed : Visibility.Visible;
         Editor.Visibility = Visibility.Visible;
@@ -208,8 +207,13 @@ public sealed partial class SshCommandPanel : UserControl
         var draft = Draft;
         var duplicate = draft.Name != _original?.Name && _items.Any(c => c.Name == draft.Name);
         Duplicate.Visibility = duplicate ? Visibility.Visible : Visibility.Collapsed;
-        SaveCommand.Content = _original is not null && _original.Name != draft.Name
-            ? UiText.Get("SshCommandCopy", "Save copy") : UiText.Get("SshSave", "Save");
+        var copy = _original is not null && _original.Name != draft.Name;
+        var caption = copy ? "Save Copy" : "Save";
+        if (SaveCommand.Content as string != caption)
+        {
+            SaveCommand.Content = caption;
+            SshUi.LabelIcon(SaveCommand, copy ? UiText.Get("SshCommandCopy", "Save copy") : UiText.Get("SshSave", "Save"));
+        }
         SaveCommand.IsEnabled = !duplicate && draft != _original && draft.IsValid();
     }
 
@@ -219,7 +223,8 @@ public sealed partial class SshCommandPanel : UserControl
     {
         _original = null;
         CommandName.Text = CommandText.Text = "";
-        Heading.Text = UiText.Get("SshCommands", "Quick commands");
+        Heading.Text = ListTitle;
+        AutomationProperties.SetName(Heading, UiText.Get("SshCommands", "Quick commands"));
         Editor.Visibility = Visibility.Collapsed;
         AddCommand.Visibility = Browse.Visibility = Visibility.Visible;
         Message("");

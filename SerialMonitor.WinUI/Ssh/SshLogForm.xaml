@@ -8,16 +8,13 @@
 
         <StackPanel Spacing="5">
             <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource CompactFormGridStyle}">
-                <TextBlock x:Name="FolderLabel" Style="{StaticResource CompactShortLabelStyle}" Width="Auto" />
+                <TextBlock x:Name="FolderLabel" Text="Folder" Style="{StaticResource CompactShortLabelStyle}" Width="Auto" />
                 <TextBox x:Name="SshLogDirectory" Grid.Column="1" Style="{StaticResource CompactFormTextBoxStyle}"
                          FontFamily="Consolas" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
                          MaxLength="4096" KeyDown="DirectoryKeyDown" />
-                <Button x:Name="SshLogBrowse" Grid.Column="2" Style="{StaticResource CompactDialogButtonStyle}"
+                <Button x:Name="SshLogBrowse" Grid.Column="2" Style="{StaticResource CompactActionButtonStyle}"
                         Click="BrowseClick">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <FontIcon Glyph="&#xE838;" FontSize="13" />
-                        <TextBlock x:Name="BrowseLabel" FontSize="12" VerticalAlignment="Center" />
-                    </StackPanel>
+                    <FontIcon Glyph="&#xE838;" FontSize="14" />
                 </Button>
             </Grid>
             <TextBlock x:Name="SshLogProblem" Style="{StaticResource CompactDialogErrorTextStyle}" />
@@ -30,10 +27,9 @@
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </Grid>
 
-        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" BorderThickness="0,1,0,0"
-              BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="0,10,0,0">
-            <Button x:Name="Dismiss" Grid.Column="1" MinWidth="84" Style="{StaticResource CompactDialogButtonStyle}" />
-            <Button x:Name="SshLogStart" Grid.Column="2" MinWidth="96" Style="{StaticResource CompactDialogPrimaryButtonStyle}" />
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+            <Button x:Name="Dismiss" Grid.Column="1" Content="Cancel" MinWidth="60" Style="{StaticResource CompactDialogButtonStyle}" />
+            <Button x:Name="SshLogStart" Grid.Column="2" Content="Start" MinWidth="60" Style="{StaticResource CompactDialogPrimaryButtonStyle}" />
         </Grid>
     </StackPanel>
 </UserControl>

@@ -7,7 +7,7 @@ namespace SerialMonitor.WinUI;
 
 internal sealed partial class SshTab
 {
-    private readonly Button _commands = SshUi.Button(UiText.Get("SshCommands", "Quick commands"), "SshCommands");
+    private readonly Button _commands = SshUi.Button("", "SshCommands");
     private SshCommandPanel? _commandPanel;
 
     private bool CanSendInput(SshSession session) =>
@@ -23,8 +23,6 @@ internal sealed partial class SshTab
             return;
         }
 
-        // Files and commands share one panel slot. The transfer footer stays in its own row.
-        _browser?.Resizer.SetVisible(false);
         if (_commandPanel is null)
         {
             _commandPanel = new(this, _store, session, _connection!.Token);
@@ -32,13 +30,14 @@ internal sealed partial class SshTab
             _body.Children.Add(_commandPanel.ResizeHandle);
             ArrangePanels();
         }
+        SelectPanel(_commandPanel.Resizer);
         await _commandPanel.OpenAsync();
     }
 
     internal void HideCommands()
     {
         if (_commandPanel is null) return;
-        _commandPanel.Resizer.SetVisible(false);
+        SelectPanel(null);
         _terminal.FocusConsole();
     }
 

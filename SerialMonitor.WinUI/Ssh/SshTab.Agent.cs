@@ -18,7 +18,7 @@ internal sealed partial class SerialTabWindow
 
 internal sealed partial class SshTab
 {
-    private readonly Button _agent = Button(UiText.Get("SshAgent", "Share serial"), "SshAgent");
+    private readonly Button _agent = SshTool.Create("SshAgent", SshTool.Share, UiText.Get("SshAgent", "Share serial"), "Serial");
     private CancellationTokenSource? _sharing;
     private Task _shareWork = Task.CompletedTask;
     private ContentDialog? _agentDialog;
@@ -28,7 +28,7 @@ internal sealed partial class SshTab
 
     private static TextBlock AgentNote(string text) => new()
     {
-        Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 400, HorizontalAlignment = HorizontalAlignment.Left
+        Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 400, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Left
     };
 
     private async Task ShowAgentAsync()
@@ -91,7 +91,7 @@ internal sealed partial class SshTab
             }
             _sharedTarget = target;
             _sharing = CancellationTokenSource.CreateLinkedTokenSource(connection.Token);
-            _agent.Content = UiText.Get("SshAgentCancel", "Cancel sharing");
+            SshTool.Set(_agent, SshTool.Cancel, UiText.Get("SshAgentCancel", "Cancel sharing"), "Serial", active: true);
             _shareWork = RunAgentAsync(session, model, target, _sharing);
         }
         catch (Exception ex) { ReportAgentError(ex); }
@@ -131,7 +131,7 @@ internal sealed partial class SshTab
             _agentState = null;
             _sharedTarget = null;
             lifetime.Dispose();
-            if (!_closed) _agent.Content = UiText.Get("SshAgent", "Share serial");
+            if (!_closed) SshTool.Set(_agent, SshTool.Share, UiText.Get("SshAgent", "Share serial"), "Serial");
         }
     }
 
@@ -142,9 +142,11 @@ internal sealed partial class SshTab
         {
             var first = _agentState is null;
             _agentState = state;
-            _agent.Content = state == SerialAgentState.Attached
+            var attached = state == SerialAgentState.Attached;
+            var label = attached
                 ? UiText.Format("SshAgentAttached", "{0} · Client connected", target.Port)
                 : UiText.Format("SshAgentWaiting", "{0} · Sharing", target.Port);
+            SshTool.Set(_agent, SshTool.Share, label, $"{target.Port} · {(attached ? "Live" : "Wait")}", active: true);
             if (first && _terminal.Active && !HasDialog) await ShowAgentInstructionsAsync();
         }
         catch (Exception ex) { ReportAgentError(ex); }
@@ -193,7 +195,7 @@ internal sealed partial class SshTab
         form.Children.Add(command);
         var dialog = Dialog(this, UiText.Get("SshAgentReady", "Serial sharing is on"), Scroll(this, form),
             UiText.Get("SshAgentStop", "Stop sharing"));
-        dialog.CloseButtonText = UiText.Get("SshAgentClose", "Close");
+        dialog.CloseButtonText = UiText.Get("SshClose", "Close");
         _agentDialog = dialog;
         try
         {

@@ -30,13 +30,14 @@ internal sealed partial class RemoteFileBrowser
         ItemContainerStyle = Style("CompactFileListItemStyle"),
         ItemTemplate = (DataTemplate)Application.Current.Resources["CompactFileListItemTemplate"]
     };
-    private readonly Button _cancelBrowse = Button(UiText.Get("DialogCancel", "Cancel"), "SftpCancelBrowse");
+    private readonly Button _cancelBrowse = Button("Cancel", "SftpCancelBrowse");
     private readonly TextBlock _empty = new()
     {
         FontSize = 12, Opacity = .8,
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false
     };
-    private readonly Button _cancel = Button(UiText.Get("DialogCancel", "Cancel"), "SftpCancel");
+    private readonly Button _cancel = Button("", "SftpCancel");
+    private readonly FontIcon _dismissIcon = new() { Glyph = "\uE711", FontSize = 14 };
     private readonly TextBlock _message = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 100, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _speed = new()
@@ -73,7 +74,7 @@ internal sealed partial class RemoteFileBrowser
         navigation.ColumnDefinitions[0].Width = GridLength.Auto;
         navigation.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
         navigation.Margin = new Thickness(0, 0, 0, 6);
-        var grid = new Grid { Padding = new Thickness(7, 6, 7, 5) };
+        var grid = new Grid { Padding = new Thickness(11, 9, 11, 5) };
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition());
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -133,6 +134,7 @@ internal sealed partial class RemoteFileBrowser
         EnableDrag();
         Panel.PreviewKeyDown += NavigationKeys;
         Panel.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(BackButton), true);
+        LabelIcon(_cancelBrowse, UiText.Get("DialogCancel", "Cancel"));
         _cancelBrowse.Visibility = Visibility.Collapsed;
         _cancelBrowse.Click += (_, _) => _operation?.Cancel();
         _cancel.Click += (_, _) =>
@@ -143,11 +145,8 @@ internal sealed partial class RemoteFileBrowser
         UpdateButtons();
     }
 
-    internal void Open() => _ = Navigate(null);
-
     internal void Show()
     {
-        Resizer.SetVisible(true);
         if (_folder is null) _ = Navigate(null);
     }
 
@@ -182,7 +181,12 @@ internal sealed partial class RemoteFileBrowser
         _dragHint.Visibility = !Busy && ShowingCurrentPath && _drag is not null
             ? Visibility.Visible : Visibility.Collapsed;
         ScheduleSelectionInfo();
-        _cancel.Content = Busy ? UiText.Get("DialogCancel", "Cancel") : "×";
+        object action = Busy ? "Cancel" : _dismissIcon;
+        if (!Equals(_cancel.Content, action))
+        {
+            _cancel.Content = action;
+            LabelIcon(_cancel, Busy ? UiText.Get("DialogCancel", "Cancel") : UiText.Get("SshClose", "Close"));
+        }
         _progress.Visibility = _speed.Visibility = Transferring ? Visibility.Visible : Visibility.Collapsed;
         Grid.SetColumnSpan(_message, Transferring ? 1 : 3);
     }

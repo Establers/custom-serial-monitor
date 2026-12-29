@@ -2234,7 +2234,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshDisconnect" xml:space="preserve"><value>Disconnect</value></data>
   <data name="SshLogTitle" xml:space="preserve"><value>SSH output log</value></data>
   <data name="SshLogDirectory" xml:space="preserve"><value>Save folder</value></data>
-  <data name="SshLogHint" xml:space="preserve"><value>New output goes to a new .log file. It may include commands and sensitive information echoed by the device.</value></data>
+  <data name="SshLogHint" xml:space="preserve"><value>All new device output is saved as-is to a .log file.</value></data>
   <data name="SshLogStart" xml:space="preserve"><value>Start logging</value></data>
   <data name="SshLogPathHint" xml:space="preserve"><value>Enter a full path or browse for a folder.</value></data>
   <data name="SshLogFolderError" xml:space="preserve"><value>Cannot save here. Check the path and write permissions.</value></data>
@@ -2398,7 +2398,6 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshCommandConflict" xml:space="preserve"><value>The saved command changed. Cancel and reopen it, or save a copy.</value></data>
   <data name="SshCommandDelete" xml:space="preserve"><value>Delete command</value></data>
   <data name="SshCommandDeletePrompt" xml:space="preserve"><value>Delete this saved command?</value></data>
-  <data name="SshCommandNote" xml:space="preserve"><value>Commands are stored as plain text. Do not save secrets.</value></data>
   <data name="SshCommandLine" xml:space="preserve"><value>Command</value></data>
   <data name="SshSendFailed" xml:space="preserve"><value>Could not queue the command.</value></data>
   <data name="SshRecentWriteFailed" xml:space="preserve"><value>Connected. Could not save recent connection.</value></data>
@@ -2541,7 +2540,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshAgentCopied" xml:space="preserve"><value>Copied</value></data>
   <data name="SshAgentReady" xml:space="preserve"><value>Serial sharing is on</value></data>
   <data name="SshAgentStop" xml:space="preserve"><value>Stop sharing</value></data>
-  <data name="SshAgentClose" xml:space="preserve"><value>Close</value></data>
+  <data name="SshClose" xml:space="preserve"><value>Close</value></data>
   <data name="SshAgentMissing" xml:space="preserve"><value>Check tools/serialctl.exe in the installation folder.</value></data>
   <data name="SshAgentBusy" xml:space="preserve"><value>This Linux account already has an active share.</value></data>
   <data name="SshAgentDirectory" xml:space="preserve"><value>Check ~/.cache/serial-monitor-ssh permissions and files.</value></data>

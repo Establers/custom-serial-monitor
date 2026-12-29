@@ -12,7 +12,7 @@
                     <TextBlock x:Name="StateLabel" Grid.Column="2" VerticalAlignment="Center" FontSize="12"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </Grid>
-                <StackPanel x:Name="Actions" Grid.Column="1" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right">
+                <StackPanel x:Name="Actions" Grid.Column="1" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
                     <StackPanel x:Name="Pages" Orientation="Horizontal" Spacing="5" Visibility="Collapsed">
                         <Button x:Name="PreviousPage" Style="{StaticResource CompactActionButtonStyle}">
                             <FontIcon Glyph="&#xE76B;" FontSize="13" />
@@ -23,15 +23,10 @@
                         </Button>
                     </StackPanel>
                     <Button x:Name="ReloadButton" Style="{StaticResource CompactActionButtonStyle}">
-                        <FontIcon Glyph="&#xE72C;" FontSize="13" />
+                        <FontIcon Glyph="&#xE72C;" FontSize="14" />
                     </Button>
-                    <Button x:Name="CancelOperation" Style="{StaticResource CompactDialogButtonStyle}" Visibility="Collapsed"/>
-                    <Button x:Name="SaveButton" Style="{StaticResource CompactDialogPrimaryButtonStyle}">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                            <FontIcon Glyph="&#xE74E;" FontSize="12" />
-                            <TextBlock x:Name="SaveLabel" VerticalAlignment="Center" FontSize="12" />
-                        </StackPanel>
-                    </Button>
+                    <Button x:Name="CancelOperation" Content="Cancel" MinWidth="60" Style="{StaticResource CompactDialogButtonStyle}" Visibility="Collapsed"/>
+                    <Button x:Name="SaveButton" Content="Save" MinWidth="60" Style="{StaticResource CompactDialogPrimaryButtonStyle}" />
                 </StackPanel>
             </Grid>
         </Border>

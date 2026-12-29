@@ -1,29 +1,43 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Shapes;
 using Windows.Foundation;
 
 namespace SerialMonitor.WinUI;
 
-// Measure the actual localized actions, including the optional log folder and
-// the changing Connect/Cancel labels. Keep the same buttons and flyout anchors.
+// Keep the connection controls together when a split pane needs a second row.
 internal sealed partial class SshToolbar : Panel
 {
     private const double Gap = 4;
-    private readonly TextBlock _address, _status;
-    private readonly Button[] _single, _connection, _tools;
+    private readonly Ellipse _indicator = new() { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Grid _identity;
+    private readonly TextBlock _status;
+    private readonly FrameworkElement[] _single, _connection, _tools;
 
     internal SshToolbar(TextBlock address, TextBlock status, Button find, Button connect,
         Button commands, Button files, Button agent, Button log, Button logFolder, Button disconnect)
     {
-        _address = address;
+        _identity = new Grid { ColumnSpacing = 6, Margin = new Thickness(4, 0, 0, 0) };
+        _identity.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _identity.ColumnDefinitions.Add(new ColumnDefinition());
+        Grid.SetColumn(address, 1);
+        _identity.Children.Add(_indicator);
+        _identity.Children.Add(address);
         _status = status;
-        _single = [find, connect, commands, files, agent, log, logFolder, disconnect];
-        _connection = [connect, disconnect];
+        var end = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Children = { new Border { Style = SshUi.Style("CompactToolbarDividerStyle") }, disconnect }
+        };
+        _single = [find, connect, commands, files, agent, log, logFolder, end];
+        _connection = [connect, end];
         _tools = [find, commands, files, agent, log, logFolder];
-        Children.Add(address);
+        Children.Add(_identity);
         Children.Add(status);
         foreach (var button in _single) Children.Add(button);
     }
+
+    internal void SetIndicator(string style) => _indicator.Style = SshUi.Style(style);
 
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -37,19 +51,19 @@ internal sealed partial class SshToolbar : Panel
         return finalSize;
     }
 
-    private static double Space(Button[] buttons) =>
+    private static double Space(FrameworkElement[] buttons) =>
         buttons.Where(b => b.Visibility == Visibility.Visible).Sum(b => b.DesiredSize.Width + Gap);
 
     private Size LayoutRows(double available, bool arrange)
     {
         var actions = Space(_single);
         var status = _status.Visibility == Visibility.Visible ? _status.DesiredSize.Width + Gap : 0;
-        var width = double.IsFinite(available) ? available : actions + status + _address.DesiredSize.Width;
-        var wrap = width < actions + status + Math.Min(100, _address.DesiredSize.Width);
+        var width = double.IsFinite(available) ? available : actions + status + _identity.DesiredSize.Width;
+        var wrap = width < actions + status + Math.Min(120, _identity.DesiredSize.Width);
         var first = wrap ? _connection : _single;
         var remaining = Math.Max(0, width - Space(first));
         var caption = Math.Min(status, Math.Max(0, remaining - Math.Min(80, remaining / 2)));
-        var height = Math.Max(_address.DesiredSize.Height, _status.DesiredSize.Height);
+        var height = Math.Max(_identity.DesiredSize.Height, _status.DesiredSize.Height);
         foreach (var button in _single) height = Math.Max(height, button.DesiredSize.Height);
 
         double x = 0, y = 0;
@@ -63,7 +77,7 @@ internal sealed partial class SshToolbar : Panel
             x = 0;
             y += height + Gap;
         }
-        void Buttons(Button[] buttons)
+        void Buttons(FrameworkElement[] buttons)
         {
             foreach (var button in buttons)
             {
@@ -74,7 +88,7 @@ internal sealed partial class SshToolbar : Panel
             }
         }
 
-        Place(_address, remaining - caption);
+        Place(_identity, remaining - caption);
         if (status > 0) Place(_status, caption - Gap);
         Buttons(first);
         if (wrap)

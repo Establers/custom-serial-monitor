@@ -2237,7 +2237,7 @@
   <data name="SshDisconnect" xml:space="preserve"><value>연결 해제</value></data>
   <data name="SshLogTitle" xml:space="preserve"><value>SSH 로그 저장</value></data>
   <data name="SshLogDirectory" xml:space="preserve"><value>저장 폴더</value></data>
-  <data name="SshLogHint" xml:space="preserve"><value>지금부터 받는 출력만 새 .log 파일에 저장합니다.&#xA;장비가 표시한 명령이나 민감한 정보도 기록됩니다.</value></data>
+  <data name="SshLogHint" xml:space="preserve"><value>지금부터 받는 출력을 그대로 .log 파일에 저장합니다.</value></data>
   <data name="SshLogStart" xml:space="preserve"><value>저장 시작</value></data>
   <data name="SshLogPathHint" xml:space="preserve"><value>폴더 전체 경로를 입력하거나 찾기를 누르세요.</value></data>
   <data name="SshLogFolderError" xml:space="preserve"><value>저장 불가 · 경로와 쓰기 권한을 확인하세요.</value></data>
@@ -2401,7 +2401,6 @@
   <data name="SshCommandConflict" xml:space="preserve"><value>편집 중 명령이 바뀌었습니다. 취소 후 다시 열거나 사본으로 저장하세요.</value></data>
   <data name="SshCommandDelete" xml:space="preserve"><value>명령 삭제</value></data>
   <data name="SshCommandDeletePrompt" xml:space="preserve"><value>저장한 명령을 삭제할까요?</value></data>
-  <data name="SshCommandNote" xml:space="preserve"><value>평문으로 저장됩니다. 비밀번호나 토큰은 넣지 마세요.</value></data>
   <data name="SshCommandLine" xml:space="preserve"><value>명령</value></data>
   <data name="SshSendFailed" xml:space="preserve"><value>명령 전송 대기열 등록 실패</value></data>
   <data name="SshRecentWriteFailed" xml:space="preserve"><value>연결 성공 · 접속 기록 저장 실패</value></data>
@@ -2544,7 +2543,7 @@
   <data name="SshAgentCopied" xml:space="preserve"><value>복사됨</value></data>
   <data name="SshAgentReady" xml:space="preserve"><value>시리얼 공유 중</value></data>
   <data name="SshAgentStop" xml:space="preserve"><value>공유 중지</value></data>
-  <data name="SshAgentClose" xml:space="preserve"><value>닫기</value></data>
+  <data name="SshClose" xml:space="preserve"><value>닫기</value></data>
   <data name="SshAgentMissing" xml:space="preserve"><value>설치 폴더의 tools/serialctl.exe를 확인하세요.</value></data>
   <data name="SshAgentBusy" xml:space="preserve"><value>이 리눅스 계정에서 이미 다른 탭을 공유 중입니다.</value></data>
   <data name="SshAgentDirectory" xml:space="preserve"><value>~/.cache/serial-monitor-ssh의 권한과 파일을 확인하세요.</value></data>

@@ -61,15 +61,14 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         InitializeComponent();
         RemoteFile.Text = TabLabel;
         AppToolTipService.SetToolTip(RemoteFile, TabLabel);
-        SaveLabel.Text = UiText.Get("SftpEditorSave", "Save remote");
-        SshUi.LabelIcon(SaveButton, SaveLabel.Text + "  Ctrl+S");
+        SshUi.LabelIcon(SaveButton, UiText.Get("SftpEditorSave", "Save remote") + "  Ctrl+S");
         SshUi.LabelIcon(ReloadButton, UiText.Get("SftpEditorReload", "Reload from device"));
         SshUi.LabelIcon(PreviousPage, UiText.Get("SftpPreviousPage", "Previous section"));
         SshUi.LabelIcon(NextPage, UiText.Get("SftpNextPage", "Next section"));
         PreviousPage.Click += async (_, _) => await RunAsync(true, _file.PageIndex - 1);
         NextPage.Click += async (_, _) => await RunAsync(true, _file.PageIndex + 1);
         SaveButton.Click += async (_, _) => await ChangeAsync(false);
-        CancelOperation.Content = UiText.Get("DialogCancel", "Cancel");
+        SshUi.LabelIcon(CancelOperation, UiText.Get("DialogCancel", "Cancel"));
         CancelOperation.Click += (_, _) => _operation?.Cancel();
         ReloadButton.Click += async (_, _) => await ChangeAsync(true);
         PreviewKeyDown += (_, e) =>

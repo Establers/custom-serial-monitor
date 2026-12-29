@@ -32,8 +32,10 @@ internal sealed partial class SshTab
         }
         if (_closed) return;
         var recording = _outputLog is not null;
-        _log.Content = _stoppingLog ? UiText.Get("TabLogStopping", "Stopping") :
+        var label = _stoppingLog ? UiText.Get("TabLogStopping", "Stopping") :
             recording ? UiText.Get("StopLogSaving", "Stop Logging") : UiText.Get("StartLogSaving", "Start Logging");
+        SshTool.Set(_log, recording ? SshTool.Stop : SshTool.Record, label,
+            _stoppingLog ? "Stop…" : recording ? "Stop" : "Log", active: recording);
         _log.IsEnabled = !_startingLog && !_stoppingLog && _connection is { IsCancellationRequested: false } &&
             (recording || _session is not null);
         _logFolder.Visibility = _lastLogPath is null ? Visibility.Collapsed : Visibility.Visible;

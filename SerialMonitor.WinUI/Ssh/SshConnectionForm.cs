@@ -45,7 +45,7 @@ internal sealed partial class SshConnectionForm
         _method.ItemsSource = new[] { password, UiText.Get("SshPrivateKey", "Private key") };
         Panel.Children.Add(MainWindow.ConnectionField(UiText.Get("SshAuth", "Authentication"), _method));
 
-        var browse = Button(UiText.Get("SshBrowse", "Browse"), "SshBrowse");
+        var browse = IconButton("SshBrowse", "Browse", "\uE838");
         browse.Click += async (_, _) =>
         {
             try

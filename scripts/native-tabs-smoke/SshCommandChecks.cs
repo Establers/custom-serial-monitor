@@ -136,6 +136,25 @@ public static partial class StartupHook
         string[] Lines() => (Get(Control("Commands"), "ItemsSource") as IEnumerable)?.Cast<object>()
             .Select(command => (string)Get(command, "Text")).ToArray() ?? [];
         await Until(() => Lines().Length == 5 && !(bool)Get(tab, "HasDialog"), "Five commands, no modal dialog");
+        var tools = new[] { "_find", "_connect", "_commands", "_files", "_agent", "_log", "_disconnect" };
+        object Tool(string field) => Field(tab, field);
+        object Stroke(string field) => Get(Get(Tree(Tool(field)).First(node => node.GetType().Name == "Path"), "Stroke"), "Color");
+        bool SelectedTool(string field) => !Equals(Get(Tool(field), "Style"), Get(Tool("_find"), "Style"));
+        var nameOf = Xaml("Automation.AutomationProperties").GetMethod("GetName")!;
+        var tipOf = tab.GetType().Assembly.GetType("SerialMonitor.WinUI.Infrastructure.AppToolTipService")!
+            .GetMethod("GetToolTip")!;
+        foreach (var field in tools)
+        {
+            var button = Tool(field);
+            var label = nameOf.Invoke(null, [button]) as string;
+            Check(!string.IsNullOrWhiteSpace(label) && tipOf.Invoke(null, [button]) is string tip && tip.Contains(label) &&
+                Tree(button).Any(node => node.GetType().Name == "Path" && (double)Get(node, "ActualWidth") > 0),
+                field + " has a visible outline, tooltip and accessible name");
+        }
+        Check(tools.Sum(field => (double)Get(Tool(field), "ActualWidth")) < 300 &&
+            SelectedTool("_commands") && !SelectedTool("_files"), "Compact toolbar marks the open commands");
+        var darkSearch = Stroke("_find");
+        Check(!Equals(darkSearch, Stroke("_commands")), "Selected command icon has an accent stroke");
         CheckIcon(Control("AddCommand"), "\uE710");
         await CaptureElementAsync(panel, "ssh-commands.png");
         bool Searching() => Visible(Control("SearchRow"));
@@ -170,6 +189,8 @@ public static partial class StartupHook
         Set(tab, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Light"));
         await Until(() => Get(search, "ActualTheme").ToString() == "Light", "Command search switches to light theme");
         await CaptureElementAsync(panel, "ssh-commands-search-light.png");
+        Check(!Equals(Stroke("_find"), darkSearch) && !Equals(Stroke("_find"), Stroke("_commands")),
+            "Toolbar strokes follow the theme and preserve the selection");
         Check(Selected(1, 2), "Theme change keeps the quick command search focus and selection");
         Set(tab, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
         Call(host, "Select", serial);
@@ -251,6 +272,10 @@ public static partial class StartupHook
         await Until(() => Lines().Contains("uptime -p") && Visible(Control("Browse")), "Edited command reloaded");
         Press(Control("AddCommand"));
         await Until(EditorReady, "Blank command form");
+        Check((string)Get(Control("Heading"), "Text") == "New Command" &&
+            (string)Get(Control("CommandNameLabel"), "Text") == "Name" && (string)Get(Control("CommandTextLabel"), "Text") == "Cmd" &&
+            Call(panel, "FindName", "Address") is null && Call(panel, "FindName", "Note") is null,
+            "Compact command form has no duplicate address or storage warning");
         Check(!Visible(Control("DeleteCommand")), "New commands have no delete action");
         TypeText("CommandText", "hostname");
         Check(!Enabled("SaveCommand"), "A command needs a name before saving");
@@ -276,6 +301,7 @@ public static partial class StartupHook
         await Until(() => Lines().Length == 1, "Filter before switching panels");
         Press(Control("HideCommands"));
         await Until(() => !Visible(panel), "Close filtered command panel");
+        Check(!SelectedTool("_commands") && !SelectedTool("_files"), "Closing a panel clears its toolbar selection");
         Press(toggle);
         await Until(() => Visible(panel) && !Searching() && Lines().Length == 5 && !Lines().Contains("hostname"),
             "Reopening shows the full list without search or the deleted item");
@@ -286,6 +312,7 @@ public static partial class StartupHook
         await Until(() => !Searching() && Input() == expected, "Closing search after reopening sends no data");
         Press(Field(tab, "_files"));
         await Until(() => !Visible(panel) && Field(tab, "_browser") is not null, "File panel replaces commands");
+        Check(!SelectedTool("_commands") && SelectedTool("_files"), "File toolbar selection replaces commands");
         var session = Field(tab, "_session");
         Check(!(bool)Call(tab, "SendCommand", session, "hidden")!, "Hidden panel cannot send");
         var browser = Field(tab, "_browser");
@@ -352,7 +379,10 @@ public static partial class StartupHook
         Check(!(bool)Call(tab, "SendCommand", session, "uptime\rreboot")!, "Multiline command rejected");
         await CheckSshPasteAsync(tab, Input);
         var logDirectory = Path.Combine(Setting("ROOT"), "output");
+        var logAction = nameOf.Invoke(null, [Tool("_log")]);
         var logFile = await StartSshLogAsync(tab, logDirectory, capture: true);
+        Check(SelectedTool("_log") && !Equals(nameOf.Invoke(null, [Tool("_log")]), logAction),
+            "Recording changes the log action and highlights it");
         await CheckLoggedOutputAsync(tab, logFile, "before reconnect 한글\r\n" + string.Concat(Enumerable.Repeat("ok\r\n", 5100)));
         var web = Get(terminal, "CoreWebView2");
         async Task<string> Script(string code) => await (Windows.Foundation.IAsyncOperation<string>)Call(web, "ExecuteScriptAsync", code)!;
@@ -375,6 +405,8 @@ public static partial class StartupHook
             "The log retains earlier output and excludes non-echoed input and history");
         Press(Named(tab, "SshLog"));
         await Until(() => CanOpenExclusively(logFile), "Stop logging closes the file while SSH stays connected");
+        await Until(() => !SelectedTool("_log") && Equals(nameOf.Invoke(null, [Tool("_log")]), logAction),
+            "Stopping restores the start action");
         var second = await StartSshLogAsync(tab, logDirectory, capture: false);
         await CheckLoggedOutputAsync(tab, second, "new file");
         Check(File.ReadAllText(logFile) == saved && !ReadActiveLog(second).Contains("before reconnect"),
@@ -396,6 +428,9 @@ public static partial class StartupHook
         var connecting = InvokeAsync(tab, "ShowConnectionAsync");
         await Task.Delay(450);
         var setup = Dialog(serial);
+        var connectName = Xaml("Automation.AutomationProperties").GetMethod("GetName")!.Invoke(null, [Field(tab, "_connect")]);
+        Check(connectName is string { Length: > 0 } && Equals(connectName, Get(setup, "PrimaryButtonText")),
+            "Reconnect dialog uses the localized action name, not the icon content");
         var password = Named(setup, "SshSecret");
         var forget = Named(setup, "SshForgetPassword");
         await Until(() => Get(forget, "Visibility").ToString() == "Visible", "Reconnect finds the saved password");
