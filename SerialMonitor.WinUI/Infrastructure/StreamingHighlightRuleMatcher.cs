@@ -142,6 +142,10 @@ internal sealed class StreamingHighlightRuleMatcher
         var bufferedPrefix = hasRegex && isRx ? _regexBuffer.Prefix : "";
         var regexPrefix = regexRetainedPrefix.Length > bufferedPrefix.Length ? regexRetainedPrefix : bufferedPrefix;
         var regexLine = hasRegex ? _regexBuffer.Append(line, regexRetainedPrefix) : null;
+        // The compiled matcher only reads the text, direction and raw bytes.
+        // All regex filters/highlights can share one completed logical line.
+        var regexInput = regexLine is null || ReferenceEquals(regexLine, line.Text)
+            ? line : WithCompletedText(line, regexLine);
         string? matchError = null;
         if (line.IsPartialRxTerminator) { _tails.Clear(); _literalTail = ""; _hexTails.Clear(); }
 
@@ -161,7 +165,7 @@ internal sealed class StreamingHighlightRuleMatcher
             {
                 maxRetainedLength = Math.Max(maxRetainedLength, _regexBuffer.Length);
                 if (regexLine is null) continue;
-                if (!LogRuleMatcher.IsMatch(WithCompletedText(line, regexLine), rule, activeMode, out var regexError))
+                if (!LogRuleMatcher.IsMatch(regexInput, rule, activeMode, out var regexError))
                 {
                     if (regexError is not null) matchError = source.Name + ": " + regexError;
                     continue;

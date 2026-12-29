@@ -17,6 +17,7 @@ public sealed class EventStatisticsViewModel : ViewModelBase
     private string _port = string.Empty;
     private DateTimeOffset? _startedAt;
     private long _autoReconnects;
+    private EventStatisticsRow[] _sourceRows = [];
 
     public EventStatisticsViewModel(EventStatistics statistics)
     {
@@ -74,11 +75,7 @@ public sealed class EventStatisticsViewModel : ViewModelBase
             _autoReconnects = snapshot.AutoReconnects;
             OnPropertyChanged(nameof(Status));
         }
-        Rows.ReplaceAll(snapshot.Rows.OrderByDescending(row => row.Latest)
-            .ThenByDescending(row => row.Count)
-            .ThenBy(row => row.Rule.Port, StringComparer.Ordinal)
-            .ThenBy(row => row.Rule.Name, StringComparer.Ordinal)
-            .Select(row => new EventStatisticsRow(row)));
+        PublishRows(snapshot.Rows);
         _revision = snapshot.Revision;
         _total = snapshot.Total;
         _ungrouped = snapshot.Ungrouped;
@@ -86,12 +83,48 @@ public sealed class EventStatisticsViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsEmpty));
         ResetCommand.NotifyCanExecuteChanged();
     }
+
+    private void PublishRows(EventStatistics.Row[] source)
+    {
+        // Compare in collection order, before sorting by the latest hit. A
+        // reset can reuse a slot for a different rule, so compare the full row.
+        if (_sourceRows.Length != source.Length) Array.Resize(ref _sourceRows, source.Length);
+        for (var i = 0; i < source.Length; i++)
+            if (_sourceRows[i] is not { } previous || previous.Source != source[i])
+                _sourceRows[i] = new EventStatisticsRow(source[i]);
+
+        var sorted = _sourceRows.OrderByDescending(row => row.Source.Latest)
+            .ThenByDescending(row => row.Source.Count)
+            .ThenBy(row => row.Source.Rule.Port, StringComparer.Ordinal)
+            .ThenBy(row => row.Source.Rule.Name, StringComparer.Ordinal).ToArray();
+        // A sparse update should not rebuild the whole WinUI list. Publish
+        // reorderings and large changes atomically to avoid transient duplicates.
+        const int maxReplacements = 8;
+        Span<int> changes = stackalloc int[maxReplacements];
+        var count = 0;
+        if (Rows.Count == sorted.Length)
+        {
+            for (var i = 0; i < sorted.Length; i++)
+            {
+                if (ReferenceEquals(Rows[i], sorted[i])) continue;
+                if (count == maxReplacements || Rows[i].Source.Rule != sorted[i].Source.Rule)
+                {
+                    Rows.ReplaceAll(sorted);
+                    return;
+                }
+                changes[count++] = i;
+            }
+            foreach (var index in changes[..count]) Rows[index] = sorted[index];
+        }
+        else Rows.ReplaceAll(sorted);
+    }
 }
 
 public sealed class EventStatisticsRow
 {
     internal EventStatisticsRow(EventStatistics.Row row)
     {
+        Source = row;
         Port = row.Rule.Port;
         RuleName = row.Rule.Name;
         var mode = row.Rule.Mode == LogRuleMatchMode.Hex ? "HEX" : row.Rule.Regex ? "Regex" : "Terminal";
@@ -111,6 +144,7 @@ public sealed class EventStatisticsRow
         Maximum = FormatInterval(row.Maximum, row.Rule.Mode);
     }
 
+    internal EventStatistics.Row Source { get; }
     public string Port { get; }
     public string RuleName { get; }
     public string RuleDetail { get; }

@@ -86,6 +86,22 @@ test('a full ring keeps the same rows as native xterm after eviction and further
   } finally { f.dispose(); }
 });
 
+test('terminal logs keep tabs, bracket colors, wide characters and unfinished RX across width changes', async () => {
+  const f = fixture(24000);
+  try {
+    const row = i => 'RX < ' + i + '\t' + '\x1b[38;2;207;232;255m[상태]\x1b[0m ' +
+      'column '.repeat(i % 19) + 'e\u0301 🙂\t한글\r\n';
+    await f.append(Array.from({ length: 4600 }, (_, i) => row(i)).join(''));
+    f.start(53);
+    await f.append(row(4600) + 'unfinished');
+    await f.compare();
+    await f.append(' RX end\r\n');
+    f.actual.scrollToLine(750); f.native.scrollToLine(750);
+    f.start(130, 31);
+    await f.compare();
+  } finally { f.dispose(); }
+});
+
 test('obsolete and disposed reflows never overwrite the latest viewport', async () => {
   const f = fixture();
   try {

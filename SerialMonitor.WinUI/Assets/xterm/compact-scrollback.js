@@ -75,6 +75,12 @@
     return bytes?.[0] === 2 ? bytes.length - 3 : bytes?.[0] === 3 ? bytes.length - 11 : -1;
   }
 
+  // Tag 3 stores its uniform colors as two big-endian uint32 values.
+  function colorAt(bytes, offset) {
+    return ((bytes[offset] << 24) | (bytes[offset + 1] << 16) |
+      (bytes[offset + 2] << 8) | bytes[offset + 3]) >>> 0;
+  }
+
   function packRow(data) {
     const width = data.length / 3;
     const fg = data[1], bg = data[2];
@@ -205,6 +211,25 @@
       getTrimmedLength: { value() {
         const length = asciiLength(this._packedCells);
         return length < 0 ? nativePrototype.getTrimmedLength.call(this) : length;
+      } },
+      // The DOM renderer calls these on every scroll. Both ASCII tags have
+      // single-width cells and default, uncolored padding. Edits invalidate
+      // _packedCells and immediately fall back to the native implementation.
+      getNoBgTrimmedLength: { value() {
+        const length = asciiLength(this._packedCells);
+        return length < 0 ? nativePrototype.getNoBgTrimmedLength.call(this) : length;
+      } },
+      loadCell: { value(column, cell) {
+        const bytes = this._packedCells;
+        const length = asciiLength(bytes);
+        if (length < 0 || column < 0 || column >= this.length)
+          return nativePrototype.loadCell.call(this, column, cell);
+        const used = column < length;
+        const styled = used && bytes[0] === 3;
+        cell.content = 0x400000 | (used ? bytes[3 + column] : 0);
+        cell.fg = styled ? colorAt(bytes, 3 + length) : 0;
+        cell.bg = styled ? colorAt(bytes, 7 + length) : 0;
+        return cell;
       } },
       translateToString: { value(trim, start, end, columns) {
         const bytes = this._packedCells;

@@ -205,8 +205,10 @@ complete evidence and does not resend a failed transaction.
   A successful action closes without a second metadata request. Opening sessions
   invalidated by minimizing or shutdown are discarded before showing a dialog.
   Metadata rings reserve viewport capacity in 256-row blocks, avoiding full ring
-  copies during normal height changes. Width changes still invoke xterm's native
-  history reflow, which remains a separate performance bottleneck at one million rows.
+  copies during normal height changes. For large append-only Terminal and HEX
+  histories, width changes prepare cold rows in slices and commit the live tail
+  with the current cursor. Direct input and unsupported buffer states use native
+  reflow. See the [interaction measurements](terminal-interaction-performance.md).
   A successful jump disables following locally before notifying WinUI;
   RX, file logging and view-pause state are unaffected.
   The Back stack contains at most 64 stable IDs with wrapped-row offsets.

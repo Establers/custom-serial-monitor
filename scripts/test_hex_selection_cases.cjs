@@ -106,6 +106,24 @@ const { chromium } = require('playwright');
       await tick(50);
       check(sent('copySelection').text === latest && bridge.sent.filter(m => m.type === 'copySelection').length === 1,
         'latest copy wins');
+      window.serialMonitorSetHexSelectionHintEnabled(false);
+      for (const box of [false, true]) {
+        terminal.select(4, 0, terminal.cols * 3100 + 10);
+        service._activeSelectionMode = box ? 3 : 0;
+        const expected = terminal.getSelection();
+        bridge.sent.length = 0;
+        check(copySelectedText('terminal'), 'large terminal copy accepted');
+        await wait(() => sent('copySelection'));
+        check(sent('copySelection').text === expected, 'exact terminal copy, column mode ' + box);
+      }
+      service._activeSelectionMode = 0;
+      terminal.selectAll();
+      copySelectedText('pending');
+      const supersede = open();
+      close(supersede, 'copySinceLastTx');
+      await tick(100);
+      check(sent('contextMenuAction')?.action === 'copySinceLastTx' && !sent('copySelection'),
+        'copy range cancels an earlier selection read');
       for (const [name, stop] of [['blur', () => window.dispatchEvent(new Event('blur'))],
         ['mode', () => window.serialMonitorSetHexSelectionHintEnabled(false)],
         ['resize', () => terminal.resize(70, terminal.rows)], ['clear', () => window.serialMonitorClear()]]) {

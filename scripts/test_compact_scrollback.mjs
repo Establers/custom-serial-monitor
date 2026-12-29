@@ -52,6 +52,32 @@ function compare(actual, expected) {
   }
 }
 
+test('painting plain and colored ASCII history reads packed cells without inflating scrollback', async () => {
+  const options = { cols: 45, rows: 3, scrollback: 100 };
+  const terminal = new Terminal(options), native = new Terminal(options);
+  const storage = install(terminal, { hotRows: 0, cacheRows: 2 });
+  try {
+    const text = 'plain \r\n\x1b[1;38;2;120;130;255;48;5;4mCOLOR\x1b[0m\r\n\r\n' +
+      '한글🙂 e\u0301\r\n' + 'next\r\n'.repeat(5);
+    await Promise.all([write(terminal, text), write(native, text)]);
+    storage.compact(Infinity, Infinity);
+    const a = terminal._core._bufferService.buffer.lines;
+    const b = native._core._bufferService.buffer.lines;
+    for (let y = 0; y < 4; y++) {
+      const row = a.get(y), expected = b.get(y);
+      const packed = row._packedCells;
+      assert.equal(row.getNoBgTrimmedLength(), expected.getNoBgTrimmedLength());
+      for (let x = 0; x < options.cols; x++) {
+        assert.deepEqual(row.loadCell(x, {}), expected.loadCell(x, {}));
+      }
+      if (y < 3) assert.ok(packed && row._packedCells === packed, 'ASCII row stays packed');
+    }
+    // Once mutated, the renderer must read the new dense values.
+    a.get(0)._data[0] = 0x40005a;
+    assert.equal(a.get(0).loadCell(0, {}).content, 0x40005a);
+  } finally { storage.dispose(); terminal.dispose(); native.dispose(); }
+});
+
 test('snapshot history matches the native parser through wrapping, fallback, live RX, reflow and eviction', async () => {
   require('../SerialMonitor.WinUI/Assets/xterm/line-highlighting.js');
   require('../SerialMonitor.WinUI/Assets/xterm/snapshot-history.js');

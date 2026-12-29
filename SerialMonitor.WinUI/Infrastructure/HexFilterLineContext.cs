@@ -33,10 +33,13 @@ internal sealed class HexFilterLineContext
         if (_matched) return (true, []);
         if (matches)
         {
-            var prefix = new byte[_bytes];
-            var offset = 0;
-            foreach (var part in _pending) { part.Bytes.CopyTo(prefix, offset); offset += part.Bytes.Length; }
-            if ((matchPrefix?.Length ?? 0) > prefix.Length) prefix = matchPrefix!;
+            var prefix = matchPrefix ?? Array.Empty<byte>();
+            if (_bytes > 0 && prefix.Length <= _bytes)
+            {
+                prefix = new byte[_bytes];
+                var offset = 0;
+                foreach (var part in _pending) { part.Bytes.CopyTo(prefix, offset); offset += part.Bytes.Length; }
+            }
             _pending.Clear(); _bytes = 0; _matched = true;
             return (true, prefix);
         }

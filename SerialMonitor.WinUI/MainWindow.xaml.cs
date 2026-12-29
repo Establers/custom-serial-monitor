@@ -2973,43 +2973,15 @@ public sealed partial class MainWindow : UserControl
                     break;
 
                 case "copyAllVisible":
-                    var visibleText = _viewModel.GetVisibleLogPlainTextSnapshot(out var lineCount);
-                    if (await CopyTextToClipboardAsync(visibleText, "Copy all visible"))
-                    {
-                        _viewModel.RecordCopyAllVisibleSuccess(lineCount);
-                    }
+                    await CopyLogRangeAsync(null);
                     break;
 
                 case "copySinceLastTx":
-                    if (!_viewModel.TryGetVisibleLogSinceLastTxPlainTextSnapshot(
-                            out var txText,
-                            out var txLineCount,
-                            out var txCharacterCount))
-                    {
-                        _viewModel.RecordCopySinceLastTxNoTx();
-                        break;
-                    }
-
-                    if (await CopyTextToClipboardAsync(txText, "Copy since last TX"))
-                    {
-                        _viewModel.RecordCopySinceLastTxSuccess(txLineCount, txCharacterCount);
-                    }
+                    await CopyLogRangeAsync(LogDirection.Tx);
                     break;
 
                 case "copySinceLastMark":
-                    if (!_viewModel.TryGetVisibleLogSinceLastMarkPlainTextSnapshot(
-                            out var markText,
-                            out var markLineCount,
-                            out var markCharacterCount))
-                    {
-                        _viewModel.RecordCopySinceLastMarkNoMark();
-                        break;
-                    }
-
-                    if (await CopyTextToClipboardAsync(markText, "Copy since last MARK"))
-                    {
-                        _viewModel.RecordCopySinceLastMarkSuccess(markLineCount, markCharacterCount);
-                    }
+                    await CopyLogRangeAsync(LogDirection.Mark);
                     break;
 
                 case "toggleAutoScroll":

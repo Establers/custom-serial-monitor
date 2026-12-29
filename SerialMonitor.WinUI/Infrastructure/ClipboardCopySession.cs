@@ -6,6 +6,14 @@ internal sealed class ClipboardCopySession
 {
     private Request? _active;
 
+    // A range copy has no preview string yet. Claim the session before
+    // formatting starts so later copies, tab switches and close can cancel it.
+    public Request BeginPreparation()
+    {
+        Cancel();
+        return _active = new Request(string.Empty);
+    }
+
     public Request? TryBegin(string preview)
     {
         if (_active?.Preview == preview) return null;

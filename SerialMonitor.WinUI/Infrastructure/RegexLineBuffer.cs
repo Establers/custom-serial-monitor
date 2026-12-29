@@ -18,6 +18,10 @@ internal sealed class RegexLineBuffer
         if (line.IsRxStreamBoundary) { Reset(); return null; }
         if (line.Direction != LogDirection.Rx)
             return line.Text.Length <= RuleRegex.MaxInputLength ? line.Text : null;
+        // A complete record with no preceding fragment is already immutable.
+        // Overflow and invalidated prefixes must still suppress the entire line.
+        if (!line.IsPartialRxSegment && !_overflow && _text.Length == 0 && restoredPrefix.Length == 0)
+            return line.Text.Length <= RuleRegex.MaxInputLength ? line.Text : null;
         if (!_overflow && restoredPrefix.Length > _text.Length)
         {
             _text.Clear();

@@ -69,7 +69,7 @@ dotnet test SerialMonitor.WinUI/SerialMonitor.WinUI.sln -c Release --no-build -m
 브라우저 크기 변경 이벤트를 함께 모아, 마지막 요청 이후 120 ms가 지나면 최종 크기에 맞춘다.
 터미널이 바빠도 크기 조정 호출은 하나씩 처리하고 다음 요청은 최신 것 하나만 유지한다.
 
-HEX 이력이 4,096행 이상이면 화면에 남은 로그를 유지한 채 새 폭의 줄바꿈을 준비한다.
+Terminal과 HEX에서 화면 위에 쌓인 이력이 4,096행 이상이면 기존 로그를 유지한 채 새 폭의 줄바꿈을 준비한다.
 WebView는 완료된 로그를 약 4 ms씩 나눠 처리하고 그 사이에도 수신 로그를 표시한다.
 마지막에는 최신 수신분과 커서가 있는 행을 함께 반영한다. 폭이 다시 바뀌거나 화면을 지우면
 진행 중인 계산을 취소한다. TX 입력란이 두 줄로 바뀌어도 Ctrl+A 전체 선택을 유지한다.
@@ -80,6 +80,8 @@ WebView는 완료된 로그를 약 4 ms씩 나눠 처리하고 그 사이에도 
 기본 줄바꿈 처리를 사용한다. 파일 기록과 시리얼 수신에는 이 화면 최적화를 적용하지 않는다.
 
 경계 조건은 `node --test scripts/test_xterm_hex_reflow.mjs`로 확인한다.
+일반 터미널의 스크롤·선택·복사·폭 변경은 `node scripts/test_terminal_interactions.cjs`로 검사한다.
+[수신 중 조작 성능 비교](terminal-interaction-performance.md)에 검사 조건과 측정값을 정리했다.
 `node scripts/test_xterm_hex_interactions.cjs`는 HEX 10만 줄을 전체 선택한 채 60열로 줄이고
 다시 넓히면서 원래 선택, 바이트 수, 새 로그 순서, 타이머의 최대 실행 간격을 검사한다.
 `--native`를 붙이면 비교를 위해 xterm의 동기 크기 변경을 직접 호출한다.

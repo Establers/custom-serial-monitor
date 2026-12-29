@@ -98,7 +98,7 @@ public sealed partial class LogViewModel : ViewModelBase
         ReferenceEquals(projected, source) ? (sbyte)1 : (sbyte)2;
 
     private Queue<sbyte> _retainedVisibleLineContributions = new();
-    private Queue<VisibleLine> _visibleLines = new();
+    private VisibleHistory _visibleLines = new();
     private VisibleLine? _lastVisibleLine;
     private LogRuleMatcher.CompiledHighlightRule[] _highlightRules = Array.Empty<LogRuleMatcher.CompiledHighlightRule>();
     private LogRuleMatcher.CompiledHighlightRule[] _viewFilters = Array.Empty<LogRuleMatcher.CompiledHighlightRule>();
@@ -581,15 +581,7 @@ public sealed partial class LogViewModel : ViewModelBase
     public IReadOnlyList<VisibleLogSearchLine> GetVisibleSearchContentSnapshot()
     {
         FlushActivePartialRxLineToNodes();
-        var results = new VisibleLogSearchLine[_visibleLines.Count];
-        var index = 0;
-        foreach (var line in _visibleLines)
-        {
-            results[index++] = new VisibleLogSearchLine(
-                line.Id, line.SearchText, line.PayloadStart, line.Direction, line.Timestamp);
-        }
-
-        return results;
+        return _visibleLines.Capture();
     }
 
     public bool TryGetSearchLine(LogLine source, out VisibleLogSearchLine searchLine)

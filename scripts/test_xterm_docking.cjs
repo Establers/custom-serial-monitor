@@ -52,11 +52,15 @@ const { chromium } = require('playwright');
       window.serialMonitorScrollToBottom();
       terminalElement.style.height = '';
       window.serialMonitorFit(true);
-      let fits = 0;
-      const originalFit = fitAddon.fit.bind(fitAddon);
-      fitAddon.fit = () => { fits++; originalFit(); };
       const initialRows = terminal.rows;
       const initialColumns = terminal.cols;
+      let fits = 0, lastCols = initialColumns;
+      // The native fit and sliced history reflow both commit via terminal.resize.
+      // Count actual width changes, excluding independent height samples.
+      terminal.onResize(({ cols }) => {
+        if (cols !== lastCols) fits++;
+        lastCols = cols;
+      });
       const lines = terminal._core._bufferService.buffers.normal.lines;
       const storage = lines._array;
       const liveRows = [];
@@ -88,7 +92,12 @@ const { chromium } = require('playwright');
       }
       const fitsDuringDrag = fits;
       await drain();
-      await delay(500);
+      const deadline = performance.now() + 5000;
+      while (terminal.cols !== fitAddon.proposeDimensions().cols || navigationRows.isBusy()) {
+        if (performance.now() >= deadline) throw Error('Final width did not settle');
+        await delay(10);
+      }
+      await delay(150);
       const buffer = terminal.buffer.active;
       return {
         stepBeforePaint, heightDuringDrag, fitsDuringDrag, fits, elapsedMs: Math.round(performance.now() - start),

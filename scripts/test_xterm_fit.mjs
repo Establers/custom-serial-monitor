@@ -29,7 +29,7 @@ function fixture() {
     }
   };
   const context = { window, terminal, fitAddon, compactScrollback: { withRowCapacity: (_, fit) => fit() },
-    hexSelectionHintEnabled: false, hexReflow: { cancel() {} } };
+    directInputSessionId: 0, hexSelectionHintEnabled: false, hexReflow: { cancel() {}, request() { return false; } } };
   runInNewContext(html.slice(fitStart, fitEnd) + html.slice(start, end), context);
   return {
     window, terminal, size, queue: context.queueViewportFit, fits: () => fits, pending: () => timers.size,

@@ -1,4 +1,3 @@
-using System.Text;
 using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI.Infrastructure;
@@ -40,9 +39,19 @@ internal sealed class TerminalFilterLineContext
         // text before clearing, so the caller can display the completed line.
         if (matches)
         {
-            var builder = new StringBuilder(_characters);
-            foreach (var part in _pending) builder.Append(part.Text);
-            var prefix = matchPrefix.Length > _characters ? matchPrefix : builder.ToString();
+            var prefix = matchPrefix.Length > _characters ? matchPrefix : _pending.Count switch
+            {
+                0 => string.Empty,
+                1 => _pending.Peek().Text,
+                _ => string.Create(_characters, _pending, static (span, parts) =>
+                {
+                    foreach (var part in parts)
+                    {
+                        part.Text.AsSpan().CopyTo(span);
+                        span = span[part.Text.Length..];
+                    }
+                })
+            };
             _pending.Clear(); _characters = 0; _matched = true;
             if (line.IsPartialRxTerminator) Reset();
             return (true, prefix);

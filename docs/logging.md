@@ -115,6 +115,18 @@ and file logging are unchanged. If the bounded queue overflows, check
 See the [live display comparison](live-log-performance.md) for measured
 trade-offs and reproducible checks.
 
+## Searching and copying during reception
+
+Search and range copy capture the current visible history, including the
+unfinished last line. New RX can continue while a worker searches the captured
+rows or prepares text for Copy all visible, Copy since last TX or Copy since
+last MARK. Switching tabs or closing the window cancels pending clipboard work.
+
+Large Terminal and HEX selections are read in slices. Ctrl+C uses the selection
+at the key press. The selection commands on the context menu use the selection
+at menu opening. Copy completion can take longer while scrolling and other
+input stay responsive. See the [interaction comparison](terminal-interaction-performance.md).
+
 ## Pause View
 
 - Pause View freezes the current terminal snapshot. Records received during the

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.UI.Xaml.Controls;
 using SerialMonitor.WinUI.Infrastructure;
+using SerialMonitor.WinUI.Models;
 using Windows.Foundation;
 
 namespace SerialMonitor.WinUI;
@@ -8,6 +9,34 @@ namespace SerialMonitor.WinUI;
 public sealed partial class MainWindow
 {
     private MenuFlyout? _logMenu;
+
+    private async Task CopyLogRangeAsync(LogDirection? from)
+    {
+        using var request = _logCopy.BeginPreparation();
+        try
+        {
+            var copy = await LogCopyText.PrepareAsync(_viewModel.Log, from, request.Token);
+            if (!_logCopy.IsCurrent(request)) return;
+            if (copy is null)
+            {
+                if (from == LogDirection.Tx) _viewModel.RecordCopySinceLastTxNoTx();
+                else _viewModel.RecordCopySinceLastMarkNoMark();
+                return;
+            }
+            if (copy.Text.Length == 0)
+            {
+                _viewModel.RecordXtermContextMenuError("Copy all visible failed: no text available.");
+                return;
+            }
+            await ClipboardTextCopy.CopyAsync(copy.Text, request.Token);
+            if (!_logCopy.IsCurrent(request)) return;
+            if (from == LogDirection.Tx) _viewModel.RecordCopySinceLastTxSuccess(copy.LineCount, copy.Text.Length);
+            else if (from == LogDirection.Mark) _viewModel.RecordCopySinceLastMarkSuccess(copy.LineCount, copy.Text.Length);
+            else _viewModel.RecordCopyAllVisibleSuccess(copy.LineCount);
+        }
+        catch (OperationCanceledException) when (request.Token.IsCancellationRequested) { }
+        finally { _logCopy.Complete(request); }
+    }
 
     private void ShowLogMenu(JsonElement request)
     {

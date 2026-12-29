@@ -1160,7 +1160,7 @@
     }
 
     function captureSelection() {
-      const position = hexSelectionHintEnabled && !directInputSessionId && terminal.getSelectionPosition();
+      const position = !directInputSessionId && terminal.getSelectionPosition();
       return SerialMonitorHexSelection.large(terminal, position)
         ? SerialMonitorHexSelection.capture(terminal, position)
         : terminal.getSelection() || '';
@@ -1315,6 +1315,10 @@
       const selection = contextMenu.selection;
       clearContextMenu();
       if (!action) return;
+      // A native range copy must supersede a selection that is still being
+      // decoded here, before its message can reach the host clipboard session.
+      if (action === 'copyAllVisible' || action === 'copySinceLastTx' || action === 'copySinceLastMark')
+        pendingSelectionText?.abort();
       if (action === 'toggleAutoScroll') window.serialMonitorSetAutoScrollEnabled(!autoScrollEnabled);
       const post = selectedText => window.chrome.webview.postMessage({
         type: 'contextMenuAction', action,
@@ -1395,7 +1399,7 @@
     }
 
     function getSelectionDeltaMilliseconds(selectionPosition) {
-      if (hexSelectionHintEnabled && selectionPosition && navigationRows && !navigationRows.isBusy()) {
+      if (!directInputSessionId && selectionPosition && navigationRows && !navigationRows.isBusy()) {
         const start = navigationRows.timestampAtRow(selectionPosition.start.y);
         const end = navigationRows.timestampAtRow(selectionPosition.end.y);
         return start === null || end === null ? null : Math.abs(end - start);
@@ -1911,7 +1915,7 @@
     window.serialMonitorFit = function (rowsOnly = false) {
       // The TX toolbar can wrap during a width change. xterm drops selection
       // on row changes, so preserve Ctrl+A only across this synchronous fit.
-      const keepAll = hexSelectionHintEnabled && terminal._core?._selectionService?._model?.isSelectAllActive;
+      const keepAll = !directInputSessionId && terminal._core?._selectionService?._model?.isSelectAllActive;
       try {
         if (rowsOnly) {
           // Recheck at execution time. A dock or window resize may have
@@ -1919,7 +1923,7 @@
           const size = fitAddon.proposeDimensions();
           if (size?.cols !== terminal.cols || size.rows === terminal.rows) return true;
           compactScrollback.withRowCapacity(size.rows, () => fitAddon.fit());
-        } else if (!hexSelectionHintEnabled || directInputSessionId || !hexReflow.request()) {
+        } else if (directInputSessionId || !hexReflow.request()) {
           fitAddon.fit();
         }
       } catch (error) {
@@ -2234,20 +2238,26 @@
         return null;
       }
 
-      const lineStarts = getLogicalLineStartRows();
-      const retainedIdCount = getParsedLogLineIdCount();
-      const retainedIdIndex = findParsedLogLineIdIndex(targetLineId);
-      const retainedIdStart = retainedIdCount - lineStarts.length;
-      const logicalLineIndex = retainedIdIndex - retainedIdStart;
-      if (retainedIdIndex < 0 || logicalLineIndex < 0 || logicalLineIndex >= lineStarts.length) {
-        return null;
+      let startRow;
+      if (navigationRows && !navigationRows.isBusy()) {
+        // Never select a surviving wrapped suffix of an evicted line.
+        startRow = navigationRows.rowAt(navigationRows.indexById(targetLineId));
+        if (startRow === null) return null;
+      } else {
+        // A width change can still be rebuilding anchors in the background.
+        const lineStarts = getLogicalLineStartRows();
+        const retainedIdCount = getParsedLogLineIdCount();
+        const retainedIdIndex = findParsedLogLineIdIndex(targetLineId);
+        const logicalLineIndex = retainedIdIndex - (retainedIdCount - lineStarts.length);
+        if (retainedIdIndex < 0 || logicalLineIndex < 0 || logicalLineIndex >= lineStarts.length) return null;
+        startRow = lineStarts[logicalLineIndex];
       }
 
-      const logicalLineCacheKey = `${targetLineId}\u0000${lineStarts[logicalLineIndex]}`;
+      const logicalLineCacheKey = `${targetLineId}\u0000${startRow}`;
       if (!renderedLogicalLineCache || renderedLogicalLineCache.cacheKey !== logicalLineCacheKey) {
         renderedLogicalLineCache = {
           cacheKey: logicalLineCacheKey,
-          value: readLogicalLine(lineStarts[logicalLineIndex])
+          value: readLogicalLine(startRow)
         };
         renderedTabExpansionCache = null;
       }
@@ -2713,7 +2723,7 @@
       if (pendingHexCount) hideHexSelectionHint();
       // A rewrapped selection can retain its text while its painted range
       // still refers to the old viewport. Refresh without changing the range.
-      if (hexSelectionHintEnabled && terminal.hasSelection()) terminal._core._selectionService.refresh();
+      if (!directInputSessionId && terminal.hasSelection()) terminal._core._selectionService.refresh();
     });
     disposeOnPageExit({ dispose() {
       pendingSelectionText?.abort();

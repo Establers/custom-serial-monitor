@@ -5799,12 +5799,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         OnPropertyChanged(nameof(SearchResultsRebuildCount));
     }
 
-    private static bool IsVisibleMarkLine(string? line)
-    {
-        return !string.IsNullOrEmpty(line) &&
-            line.Contains("MARK >", StringComparison.Ordinal);
-    }
-
     private void SelectSearchResultForCurrentLine()
     {
         if (!_currentSearchLineId.HasValue)
@@ -7548,63 +7542,30 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public string GetVisibleLogPlainTextSnapshot(out int lineCount)
     {
-        var lines = Log.GetVisibleSearchLinesSnapshot();
-        lineCount = lines.Count;
-        return lines.Count == 0
-            ? string.Empty
-            : string.Join(Environment.NewLine, lines);
+        var copy = LogCopyText.Build(Log.GetVisibleSearchContentSnapshot(), null, CancellationToken.None)!;
+        lineCount = copy.LineCount;
+        return copy.Text;
     }
 
     public bool TryGetVisibleLogSinceLastTxPlainTextSnapshot(
         out string text,
         out int lineCount,
-        out int characterCount)
-    {
-        var lines = Log.GetVisibleSearchContentSnapshot();
-        for (var index = lines.Count - 1; index >= 0; index--)
-        {
-            if (lines[index].Direction != LogDirection.Tx)
-            {
-                continue;
-            }
-
-            var segment = lines.Skip(index).Select(line => line.FullText).ToArray();
-            text = string.Join(Environment.NewLine, segment);
-            lineCount = segment.Length;
-            characterCount = text.Length;
-            return true;
-        }
-
-        text = string.Empty;
-        lineCount = 0;
-        characterCount = 0;
-        return false;
-    }
+        out int characterCount) =>
+        TryGetVisibleRange(LogDirection.Tx, out text, out lineCount, out characterCount);
 
     public bool TryGetVisibleLogSinceLastMarkPlainTextSnapshot(
         out string text,
         out int lineCount,
-        out int characterCount)
+        out int characterCount) =>
+        TryGetVisibleRange(LogDirection.Mark, out text, out lineCount, out characterCount);
+
+    private bool TryGetVisibleRange(LogDirection from, out string text, out int lineCount, out int characterCount)
     {
-        var lines = Log.GetVisibleSearchLinesSnapshot();
-        for (var index = lines.Count - 1; index >= 0; index--)
-        {
-            if (!IsVisibleMarkLine(lines[index]))
-            {
-                continue;
-            }
-
-            var segment = lines.Skip(index).ToArray();
-            text = string.Join(Environment.NewLine, segment);
-            lineCount = segment.Length;
-            characterCount = text.Length;
-            return true;
-        }
-
-        text = string.Empty;
-        lineCount = 0;
-        characterCount = 0;
-        return false;
+        var copy = LogCopyText.Build(Log.GetVisibleSearchContentSnapshot(), from, CancellationToken.None);
+        text = copy?.Text ?? string.Empty;
+        lineCount = copy?.LineCount ?? 0;
+        characterCount = text.Length;
+        return copy is not null;
     }
 
     public Task ClearScreenFromXtermContextMenuAsync()
