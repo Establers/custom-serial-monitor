@@ -27,7 +27,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     private readonly Button _files = SshUi.Button(UiText.Get("SftpFiles", "Files"), "SftpFiles");
     private RemoteFileBrowser? _browser;
     private readonly Grid _layout = new() { Padding = new Thickness(4), RowSpacing = 4 };
-    private readonly Grid _body = new() { ColumnSpacing = 4 };
+    private readonly Grid _body = new();
     private CancellationTokenSource? _connection;
     private CancellationTokenSource? _retry;
     private Task _running = Task.CompletedTask;
@@ -116,6 +116,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _browser = new(_host, this, _session);
         Grid.SetRow(_browser.Footer, 2);
         _body.Children.Add(_browser.Panel);
+        _body.Children.Add(_browser.ResizeHandle);
         ArrangePanels();
         _layout.Children.Add(_browser.Footer);
         _browser.Open();
@@ -126,19 +127,34 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     private void ArrangePanels()
     {
         if (_body.ActualWidth <= 0 || _body.ActualHeight <= 0) return;
-        if (_browser is { } browser) Place(browser.Panel, 368);
+        if (_browser is { } browser) Place(browser.Panel, 368, browser);
         if (_commandPanel is not null) Place(_commandPanel, 334);
 
-        void Place(FrameworkElement panel, double sideWidth)
+        void Place(FrameworkElement panel, double sideWidth, RemoteFileBrowser? files = null)
         {
             const double minimumConsoleWidth = 200;
-            var below = _body.ActualWidth < sideWidth + _body.ColumnSpacing + minimumConsoleWidth;
-            Grid.SetRow(panel, below ? 1 : 0);
-            Grid.SetColumn(panel, below ? 0 : 1);
-            Grid.SetColumnSpan(panel, below ? 2 : 1);
-            panel.Width = below ? double.NaN : sideWidth;
-            panel.Height = below ? Math.Min(_body.ActualHeight * .75, Math.Max(200, _body.ActualHeight * .5)) : double.NaN;
-            panel.Margin = below ? new Thickness(0, 4, 0, 0) : default;
+            var gap = files is null ? 4 : RemoteFileBrowser.HandleSize;
+            // Use the default width for docking so dragging cannot switch axes.
+            var maxWidth = _body.ActualWidth - gap - minimumConsoleWidth;
+            var below = maxWidth < sideWidth;
+            var maxHeight = _body.ActualHeight * .75;
+            var size = below ? Math.Min(maxHeight, Math.Max(200, _body.ActualHeight * .5)) : sideWidth;
+            Position(panel);
+            if (files is not null)
+            {
+                Position(files.ResizeHandle);
+                size = files.ArrangeResizeHandle(below, size, below ? maxHeight : maxWidth);
+            }
+            panel.Width = below ? double.NaN : size;
+            panel.Height = below ? size : double.NaN;
+            panel.Margin = below ? new Thickness(0, gap, 0, 0) : new Thickness(gap, 0, 0, 0);
+
+            void Position(FrameworkElement element)
+            {
+                Grid.SetRow(element, below ? 1 : 0);
+                Grid.SetColumn(element, below ? 0 : 1);
+                Grid.SetColumnSpan(element, below ? 2 : 1);
+            }
         }
     }
 
@@ -381,6 +397,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         {
             _browser = null;
             _body.Children.Remove(browser.Panel);
+            _body.Children.Remove(browser.ResizeHandle);
             _layout.Children.Remove(browser.Footer);
             try { await browser.StopAsync(); }
             catch (Exception ex) { _failure ??= ex.Message; }

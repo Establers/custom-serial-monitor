@@ -60,8 +60,33 @@ public static partial class StartupHook
         await Until(() => Field(tab, "_browser") is { } b && Field(b, "_folder") is not null, "Narrow SFTP list loaded");
         var browser = Field(tab, "_browser");
         var files = Get(browser, "Panel");
+        var grip = Get(browser, "ResizeHandle");
+        async Task CheckResizeAsync(bool below)
+        {
+            double Size(object element) => below ? Height(element) : Width(element);
+            var initial = Size(files);
+            var console = Size(terminal);
+            Check(Inside(grip) && Size(grip) >= 6 && (below
+                ? Origin(grip).Y + Height(grip) <= Origin(files).Y + 1
+                : Origin(grip).X + Width(grip) <= Origin(files).X + 1), "File resize target fits the gap");
+            FocusGroupControl(grip);
+            if (below) PostSetupKey(0x26, 0x48); // Up
+            else PostSetupKey(0x25, 0x4b); // Left
+            await Until(() => Size(files) > initial && Size(terminal) < console, "Arrow key grows file panel");
+            if (Environment.GetEnvironmentVariable("SM_TEST_SFTP_POINTER") == "1")
+            {
+                var app = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
+                var before = Size(files);
+                await DragGroupAsync(app, grip, terminal, below ? .5 : .78, below ? .65 : .5);
+                Check(Size(files) > before + 50, "Dragging across the terminal grows the file panel");
+            }
+            Check(Math.Abs(Size(files) + Size(terminal) - initial - console) < 2, "Resize shares space with the console");
+            CheckLayout(files, below);
+        }
         CheckLayout(files, true);
         Check(Inside(Named(files, "SftpHide")) && Inside(Field(browser, "_refresh")), "SFTP actions accessible");
+        await CheckResizeAsync(true);
+        var preferredHeight = Height(files);
         await CaptureElementAsync(tab, "ssh-split-files.png");
 
         Directory.CreateDirectory(Path.Combine(root, "files", "nav-cancel"));
@@ -71,6 +96,8 @@ public static partial class StartupHook
         await Task.Delay(350);
         CheckLayout(files, false);
         Check(Math.Abs(Width(files) - 368) < 1, "Original wide file panel");
+        await CheckResizeAsync(false);
+        var preferredWidth = Width(files);
         File.WriteAllText(Path.Combine(root, "nav-resume"), "");
         await pending;
         Check((string)Get(Field(browser, "_path"), "Text") == "/nav-cancel", "SFTP read survived merging groups");
@@ -94,17 +121,27 @@ public static partial class StartupHook
         UndoMerge();
         await Task.Delay(350);
         CheckLayout(files, true);
+        Check(Math.Abs(Height(files) - preferredHeight) < 1, "Independent file height restored after split");
+        Resize(1200, 430);
+        await Until(() => Height(files) < preferredHeight, "Short window constrains the file list");
+        CheckLayout(files, true);
+        Resize(1200, 800);
+        await Until(() => Math.Abs(Height(files) - preferredHeight) < 1, "Growing the window restores the chosen height");
         Press(Field(browser, "_parent"));
         await Until(() => (string)Get(Field(browser, "_path"), "Text") == "/" && !(bool)Get(browser, "Busy"),
             "Parent navigation after restore");
         Press(Named(files, "SftpHide"));
         await Until(() => Height(terminal) > Height(tab) * .7, "Terminal reclaims hidden panel space");
+        Check(Get(grip, "Visibility").ToString() == "Collapsed", "Hiding files hides the handle");
 
         Merge();
+        Press(Field(tab, "_files"));
+        await Until(() => Math.Abs(Width(files) - preferredWidth) < 1, "Reopening restores the chosen file width");
         Press(Field(tab, "_commands"));
         await Until(() => Field(tab, "_commandPanel") is { } p &&
             Call(Field(p, "Commands"), "ContainerFromIndex", 0) is not null, "Command list loaded");
         var commands = Field(tab, "_commandPanel");
+        Check(Get(grip, "Visibility").ToString() == "Collapsed", "Quick commands replace the file handle");
         var list = Field(commands, "Commands");
         object RowButton(string name) => Named(Call(list, "ContainerFromIndex", 0)!, name);
         CheckLayout(commands, false);

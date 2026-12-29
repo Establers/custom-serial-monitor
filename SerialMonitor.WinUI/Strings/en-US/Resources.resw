@@ -2300,6 +2300,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpDiscardTitle" xml:space="preserve"><value>Discard unsaved changes?</value></data>
   <data name="SftpDiscard" xml:space="preserve"><value>Discard changes</value></data>
   <data name="SftpHide" xml:space="preserve"><value>Hide files</value></data>
+  <data name="SftpResize" xml:space="preserve"><value>Resize the file list with the mouse or arrow keys</value></data>
   <data name="SftpBack" xml:space="preserve"><value>Previous location</value></data>
   <data name="SftpParent" xml:space="preserve"><value>Parent directory</value></data>
   <data name="SftpRefresh" xml:space="preserve"><value>Reload directory</value></data>

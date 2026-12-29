@@ -81,6 +81,7 @@ internal sealed partial class RemoteFileBrowser
         Grid.SetRow(status, 2);
         grid.Children.Add(status);
         Panel.Child = grid;
+        ConfigureResizeHandle();
         _list.PreviewKeyDown += FileKeys;
         var progress = WithActions(_message, _progress, _speed, _cancel);
         progress.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
@@ -120,7 +121,7 @@ internal sealed partial class RemoteFileBrowser
 
     internal void Toggle()
     {
-        Panel.Visibility = Panel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        ResizeHandle.Visibility = Panel.Visibility = Panel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         if (Panel.Visibility == Visibility.Visible && _folder is null) _ = Navigate(null);
     }
 
