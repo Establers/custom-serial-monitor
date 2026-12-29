@@ -22,6 +22,6 @@ Review logs for secrets before sharing them.
 <a id="ai-skill-install"></a>
 <a id="ai-plugin-install"></a>
 
-Working in VS Code Remote-SSH? On the connected serial tab, choose **Plugin → Share with VS Code**, connect to the same Linux host and account, then paste **Copy agent prompt** into your current chat. The agent uses Python 3 on Linux. Windows does not need an SSH server. [Serial sharing guide (Korean)](docs/ssh-serial-agent.md)
+Working in a Linux terminal or VS Code Remote-SSH? On the connected serial tab, choose **Plugin → Share serial over SSH** and connect to the same Linux host and account. You can copy the prompt into an existing agent chat. Linux needs Python 3. Windows does not need an SSH server. [Serial sharing guide (Korean)](docs/ssh-serial-agent.md)
 
 [Full guide (Korean)](README.ko.md) · [SSH & SFTP](docs/ssh-sftp.md) · [CLI & AI plugins](docs/agent_plugins.md) · [Build and test](docs/development-workflow.md) · [MIT license](LICENSE)

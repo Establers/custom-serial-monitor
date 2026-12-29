@@ -38,7 +38,14 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
         try
         {
             access?.Demand(request.Operation);
-            AutomationArguments.Validate(request.Operation, request.Arguments);
+            AutomationArguments.Validate(request.Operation, request.Arguments, allowReadScope: true);
+            CaptureSource? source = null;
+            if (request.Operation is ("status" or "read_capture" or "list_captures") &&
+                request.Arguments.TryGetProperty("sessionGeneration", out var generation))
+            {
+                source = new(request.Arguments.String("port")!, generation.GetInt64());
+                CheckSource(source.Value);
+            }
             object data;
             switch (request.Operation)
             {
@@ -101,6 +108,8 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
                     var id = request.Arguments.String("captureId") ?? throw new AutomationException("invalid_argument", "captureId is required.");
                     var offset = request.Arguments.Integer("offset", 0);
                     var capture = captures.GetResult(id);
+                    if (source is { } requested && !requested.Matches(capture))
+                        throw new AutomationException("capture_not_found", "Capture not found or expired.");
                     data = new
                     {
                         capture,
@@ -132,12 +141,20 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
                 }
                 case "list_captures":
                     data = await captures.ListAsync(request.Arguments.Integer("offset", 0),
-                        request.Arguments.Integer("limit", 10), request.Arguments.String("requestId"), cancellationToken).ConfigureAwait(false);
+                        request.Arguments.Integer("limit", 10), request.Arguments.String("requestId"), source, cancellationToken).ConfigureAwait(false);
                     break;
                 case "cancel_capture":
                     data = new { canceled = _sequences.CancelCaptureWhenIdle(request.Arguments.String("requestId")) };
                     break;
                 default: throw new AutomationException("unknown_operation", "Unknown operation: " + request.Operation);
+            }
+            if (source is { } selected)
+            {
+                access?.Demand(request.Operation);
+                CheckSource(selected);
+                if (request.Operation == "status" && (data is not AutomationDeviceState status || !status.Connected ||
+                    status.SessionGeneration != selected.Generation || status.Port != selected.Port))
+                    throw new AutomationException("session_mismatch", "Shared serial connection changed.");
             }
             return AutomationResponse.Ok(data);
         }
@@ -146,6 +163,13 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException or FormatException)
         { return AutomationResponse.Fail("invalid_argument", ex.Message); }
         catch (Exception ex) { return AutomationResponse.Fail("operation_failed", ex.Message); }
+    }
+
+    private void CheckSource(CaptureSource source)
+    {
+        var current = device.Connection;
+        if (!current.Connected || current.Generation != source.Generation)
+            throw new AutomationException("session_mismatch", "Shared serial connection changed.");
     }
 
     private sealed record CaptureResponse(CaptureResult Capture, CapturePage? Page, AutomationError? ControlError = null);

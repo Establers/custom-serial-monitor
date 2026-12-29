@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -95,47 +96,50 @@ internal static class SerialAgent
         Action<SerialAgentState> changed, CancellationToken token)
     {
         var bootstrap = Bootstrap();
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        // SSH.NET's command cancellation can wait for a signal acknowledgement.
+        // Never invoke those callbacks inline on a WinUI cancel/close event.
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        Task cancel = Task.CompletedTask;
+        using var forward = token.Register(() => cancel = stop.CancelAsync());
         Task disconnect = Task.CompletedTask;
         // Interrupt a synchronous SSH channel open or write off the dispatcher.
         using var registration = stop.Token.Register(() => disconnect = Task.Run(client.Disconnect));
         try
         {
+            token.ThrowIfCancellationRequested();
+            using var command = client.CreateCommand(bootstrap);
+            var execution = command.ExecuteAsync(stop.Token);
+            Observe(execution);
+            using var input = command.CreateInputStream();
+            var output = command.OutputStream;
+            Observe(command.ExtendedOutputStream.CopyToAsync(Stream.Null, stop.Token));
+            var signal = new byte[1];
+            if (await output.ReadAsync(signal, stop.Token).ConfigureAwait(false) != 1 || signal[0] != 'R')
+                throw new SerialAgentException(signal[0] switch
+                {
+                    (byte)'B' => SerialAgentError.Busy,
+                    (byte)'P' => SerialAgentError.UnsafeDirectory,
+                    _ => SerialAgentError.PythonUnavailable
+                });
+            stop.CancelAfter(Timeout.InfiniteTimeSpan);
             while (true)
             {
                 token.ThrowIfCancellationRequested();
-                using var command = client.CreateCommand(bootstrap);
-                stop.CancelAfter(TimeSpan.FromSeconds(20));
-                var execution = command.ExecuteAsync(stop.Token);
-                // Observe errors even if startup or one stream fails first.
-                Observe(execution);
-                using var input = command.CreateInputStream();
-                var output = command.OutputStream;
-                var diagnostics = command.ExtendedOutputStream.CopyToAsync(Stream.Null, stop.Token);
-                Observe(diagnostics);
-                var signal = new byte[1];
-                if (await output.ReadAsync(signal, stop.Token).ConfigureAwait(false) != 1 || signal[0] != 'R')
-                    throw new SerialAgentException(signal[0] switch
-                    {
-                        (byte)'B' => SerialAgentError.Busy,
-                        (byte)'P' => SerialAgentError.UnsafeDirectory,
-                        _ => SerialAgentError.PythonUnavailable
-                    });
-                stop.CancelAfter(Timeout.InfiniteTimeSpan);
                 changed(SerialAgentState.Waiting);
                 if (await output.ReadAsync(signal, stop.Token).ConfigureAwait(false) != 1 || signal[0] != 'C')
                     throw new SerialAgentException(SerialAgentError.Disconnected);
-
+                token.ThrowIfCancellationRequested();
                 changed(SerialAgentState.Attached);
                 await RelayAsync(Worker(executable, target), output, input, stop.Token).ConfigureAwait(false);
-                // Only reopen the listener after a clean client EOF. There is no
-                // transfer of requests, partial frames or MCP state to the next user.
-                await execution.WaitAsync(TimeSpan.FromSeconds(5), stop.Token).ConfigureAwait(false);
-                if (command.ExitStatus != 0) throw new SerialAgentException(SerialAgentError.Disconnected);
+                // Acknowledge the previous client only after its worker and streams
+                // have stopped. The SSH exec and Linux lock stay open across calls.
+                await input.WriteAsync(new byte[4], stop.Token).ConfigureAwait(false);
             }
         }
         finally
         {
+            await forward.DisposeAsync().ConfigureAwait(false);
+            await cancel.ConfigureAwait(false);
             await registration.DisposeAsync().ConfigureAwait(false);
             await disconnect.ConfigureAwait(false);
         }
@@ -149,21 +153,51 @@ internal static class SerialAgent
         using var worker = Process.Start(info) ?? throw new SerialAgentException(SerialAgentError.WorkerFailed);
         try
         {
-            using var session = CancellationTokenSource.CreateLinkedTokenSource(token);
-            var fromLinux = remote.CopyToAsync(worker.StandardInput.BaseStream, 32768, session.Token);
-            var fromWindows = worker.StandardOutput.BaseStream.CopyToAsync(input, 32768, session.Token);
+            var fromLinux = ReadFramesAsync(remote, worker.StandardInput.BaseStream, token);
+            var fromWindows = WriteFramesAsync(worker.StandardOutput.BaseStream, input, token);
             Observe(fromLinux);
             Observe(fromWindows);
-            Observe(worker.StandardError.BaseStream.CopyToAsync(Stream.Null, session.Token));
+            Observe(worker.StandardError.BaseStream.CopyToAsync(Stream.Null, token));
             var done = await Task.WhenAny(fromLinux, fromWindows).WaitAsync(token).ConfigureAwait(false);
             await done.ConfigureAwait(false);
             if (done != fromLinux) throw new SerialAgentException(SerialAgentError.WorkerFailed);
-            await session.CancelAsync().ConfigureAwait(false);
+            worker.StandardInput.Close();
+            await fromWindows.WaitAsync(TimeSpan.FromSeconds(5), token).ConfigureAwait(false);
         }
         finally
         {
             if (!worker.HasExited) worker.Kill();
             await worker.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        }
+    }
+
+    // The framing belongs only to the private SSH channel. Linux clients and
+    // serialctl use ordinary MCP stdio. Zero is the end of one client session.
+    private const int FrameSize = 32768;
+
+    internal static async Task ReadFramesAsync(Stream source, Stream destination, CancellationToken token)
+    {
+        var buffer = new byte[FrameSize];
+        while (true)
+        {
+            await source.ReadExactlyAsync(buffer.AsMemory(0, 4), token).ConfigureAwait(false);
+            var length = BinaryPrimitives.ReadInt32BigEndian(buffer);
+            if (length == 0) return;
+            if (length is < 0 or > FrameSize) throw new InvalidDataException("Invalid SSH share frame length.");
+            await source.ReadExactlyAsync(buffer.AsMemory(0, length), token).ConfigureAwait(false);
+            await destination.WriteAsync(buffer.AsMemory(0, length), token).ConfigureAwait(false);
+        }
+    }
+
+    internal static async Task WriteFramesAsync(Stream source, Stream destination, CancellationToken token)
+    {
+        var buffer = new byte[4 + FrameSize];
+        while (true)
+        {
+            var length = await source.ReadAsync(buffer.AsMemory(4), token).ConfigureAwait(false);
+            if (length == 0) return;
+            BinaryPrimitives.WriteInt32BigEndian(buffer, length);
+            await destination.WriteAsync(buffer.AsMemory(0, length + 4), token).ConfigureAwait(false);
         }
     }
 }

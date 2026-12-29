@@ -6,7 +6,7 @@ namespace SerialMonitor.Cli;
 internal static class AutomationDoctor
 {
     public static async Task<AutomationResponse> InspectAsync(IReadOnlyList<AutomationInstance> instances,
-        string? selected, bool readOnly, CancellationToken token, bool shared = false)
+        string? selected, bool readOnly, CancellationToken token, SharedSerialSession? share = null)
     {
         var warnings = new List<string>();
         var cliPath = Environment.ProcessPath;
@@ -28,7 +28,7 @@ internal static class AutomationDoctor
             {
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
                 deadline.CancelAfter(TimeSpan.FromSeconds(5));
-                var status = await AutomationPipeClient.CallAsync(target, "status", new { instanceId = target.InstanceId },
+                var status = await AutomationPipeClient.CallAsync(target, "status", share?.StatusArguments ?? new { instanceId = target.InstanceId },
                     deadline.Token).ConfigureAwait(false);
                 if (!status.Success) warnings.Add(status.Error?.Code ?? "status_failed");
                 else
@@ -54,8 +54,8 @@ internal static class AutomationDoctor
         }
         return AutomationResponse.Ok(new
         {
-            cliPath, resolution, ControlCapabilities.CliVersion, ControlCapabilities.ControlApiVersion,
-            pluginVersion, skillVersion, readOnly, toolCount = StdioMcpServer.ToolNames(readOnly, shared).Length,
+            cliPath = share is null ? cliPath : null, resolution, ControlCapabilities.CliVersion, ControlCapabilities.ControlApiVersion,
+            pluginVersion, skillVersion, readOnly, toolCount = StdioMcpServer.ToolNames(readOnly, share is not null).Length,
             instanceCount = instances.Count, instanceId = target?.InstanceId, gui, missingFeatures = missing,
             warnings, compatible = warnings.Count == 0,
             guidance = "Check CLI path, running GUI and per-feature support. Restart MCP after updating. No serial operation was sent."

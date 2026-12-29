@@ -2491,16 +2491,16 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="TabCloseCurrent" xml:space="preserve"><value>Close current tab</value></data>
   <data name="SshAgent" xml:space="preserve"><value>Share serial</value></data>
   <data name="SshAgentTx" xml:space="preserve"><value>Allow sending commands and capturing RX</value></data>
-  <data name="SshAgentScope" xml:space="preserve"><value>The Linux account can read this tab’s status and saved captures.</value></data>
-  <data name="SshAgentLimited" xml:space="preserve"><value>Status and saved captures only. Sending requires Full control in Plugin.</value></data>
+  <data name="SshAgentScope" xml:space="preserve"><value>This Linux account can read the current connection’s status and captures.</value></data>
+  <data name="SshAgentLimited" xml:space="preserve"><value>Current connection status and captures only. Sending requires Full control in Plugin.</value></data>
   <data name="SshAgentTarget" xml:space="preserve"><value>Serial tab</value></data>
   <data name="SshAgentConsent" xml:space="preserve"><value>Creates a Python 3 helper in ~/.cache/serial-monitor-ssh on this server. Share only with a trusted account. Disconnecting SSH or the device stops sharing.</value></data>
   <data name="SshAgentEmpty" xml:space="preserve"><value>Connect a serial tab in this window first. Allow at least read access in Plugin.</value></data>
-  <data name="SshAgentTitle" xml:space="preserve"><value>Share a serial tab with Linux</value></data>
+  <data name="SshAgentTitle" xml:space="preserve"><value>Share a serial port with Linux</value></data>
   <data name="SshAgentStart" xml:space="preserve"><value>Start sharing</value></data>
   <data name="SshAgentChanged" xml:space="preserve"><value>Connection or permissions changed. Select the tab again.</value></data>
   <data name="SshAgentCancel" xml:space="preserve"><value>Cancel sharing</value></data>
-  <data name="SshAgentAttached" xml:space="preserve"><value>{0} · Agent connected</value></data>
+  <data name="SshAgentAttached" xml:space="preserve"><value>{0} · Client connected</value></data>
   <data name="SshAgentWaiting" xml:space="preserve"><value>{0} · Sharing</value></data>
   <data name="SshAgentRead" xml:space="preserve"><value>Read-only</value></data>
   <data name="SshAgentWrite" xml:space="preserve"><value>Send and receive</value></data>
@@ -2515,17 +2515,17 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshAgentDirectory" xml:space="preserve"><value>Check ~/.cache/serial-monitor-ssh permissions and files.</value></data>
   <data name="SshAgentPython" xml:space="preserve"><value>Check Linux Python 3 and SSH command access.</value></data>
   <data name="SshAgentFailed" xml:space="preserve"><value>Sharing failed. Check SSH and the serialctl version.</value></data>
-  <data name="EditorShareHint" xml:space="preserve"><value>Use this port from an existing VS Code Remote-SSH session.</value></data>
+  <data name="EditorShareHint" xml:space="preserve"><value>Use this port from Linux terminals and VS Code Remote-SSH.</value></data>
   <data name="EditorShareName" xml:space="preserve"><value>Profile name</value></data>
-  <data name="EditorSharePaste" xml:space="preserve"><value>Paste the prompt into your current agent chat in VS Code.</value></data>
-  <data name="EditorShareStart" xml:space="preserve"><value>Share with VS Code</value></data>
+  <data name="EditorSharePaste" xml:space="preserve"><value>Paste the prompt into your current agent chat.</value></data>
+  <data name="EditorShareStart" xml:space="preserve"><value>Share serial over SSH</value></data>
   <data name="EditorShareNeedPort" xml:space="preserve"><value>Connect this port and enable read access under External control.</value></data>
-  <data name="EditorShareServer" xml:space="preserve"><value>Enter the same Linux host and user as VS Code. This opens a separate SSH connection without a terminal.</value></data>
+  <data name="EditorShareServer" xml:space="preserve"><value>Enter the Linux server and account that will use this port. A separate SSH connection keeps your terminal open.</value></data>
   <data name="EditorShareConsent" xml:space="preserve"><value>Only share with a trusted account. Saves a Python 3 helper in ~/.cache/serial-monitor-ssh on the server.</value></data>
-  <data name="EditorShareTitle" xml:space="preserve"><value>Share with a Linux agent</value></data>
+  <data name="EditorAgentPage" xml:space="preserve"><value>Read RX with {0} read --capture-id "$CAPTURE_ID" --offset 0. While data.page.hasMore, follow nextOffset in the same format. Do not resend.</value></data>
   <data name="EditorShareChanged" xml:space="preserve"><value>Connection or permission changed. Start sharing again.</value></data>
   <data name="EditorShareStarting" xml:space="preserve"><value>Connecting to {0}…</value></data>
-  <data name="EditorShareStopped" xml:space="preserve"><value>Sharing stopped. Your VS Code session is unaffected.</value></data>
+  <data name="EditorShareStopped" xml:space="preserve"><value>Sharing stopped. Your existing SSH session is unaffected.</value></data>
   <data name="EditorShareCopy" xml:space="preserve"><value>Copy agent prompt</value></data>
   <data name="EditorShareFailed" xml:space="preserve"><value>Could not share. Check SSH login, host key and server permissions.</value></data>
   <data name="EditorShareCopyFailed" xml:space="preserve"><value>Could not copy the prompt. Try again.</value></data>

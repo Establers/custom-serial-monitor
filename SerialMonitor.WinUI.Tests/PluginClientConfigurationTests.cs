@@ -14,7 +14,10 @@ public sealed class PluginClientConfigurationTests
     {
         var target = new SerialAgentTarget("instance-example", "COM52", 17, readOnly);
         var prompt = EditorAgentPrompt.Create(target);
-        Assert.Contains("python3 -I \"$HOME/.cache/serial-monitor-ssh/client-v1.py\" status", prompt);
+        const string tool = "python3 -I \"$HOME/.cache/serial-monitor-ssh/client-v2.py\" --target instance-example:17";
+        Assert.Contains(tool + " status", prompt);
+        Assert.Contains(tool + " read --capture-id", prompt);
+        Assert.Contains("nextOffset", prompt);
         Assert.Contains("instanceId=instance-example", prompt);
         Assert.Contains("port=COM52", prompt);
         Assert.Contains("sessionGeneration=17", prompt);
@@ -24,7 +27,7 @@ public sealed class PluginClientConfigurationTests
         if (readOnly) Assert.DoesNotContain(" request ", prompt);
         else
         {
-            Assert.Contains(" request --text \"$COMMAND\"", prompt);
+            Assert.Contains(tool + " request --text \"$COMMAND\"", prompt);
             Assert.Contains("data.page.text", prompt);
             Assert.Contains("captures --request-id", prompt);
         }
