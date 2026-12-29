@@ -104,6 +104,9 @@ internal static class SerialAgent
         // SSH.NET's command cancellation can wait for a signal acknowledgement.
         // Never invoke those callbacks inline on a WinUI cancel/close event.
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        // SshCommand owns its input stream. Dispose both only after the
+        // cancellation callback has finished disconnecting the transport.
+        using var command = client.CreateCommand(bootstrap);
         Task cancel = Task.CompletedTask;
         using var forward = token.Register(() => cancel = stop.CancelAsync());
         Task disconnect = Task.CompletedTask;
@@ -112,10 +115,9 @@ internal static class SerialAgent
         try
         {
             token.ThrowIfCancellationRequested();
-            using var command = client.CreateCommand(bootstrap);
             var execution = command.ExecuteAsync(stop.Token);
             Observe(execution);
-            using var input = command.CreateInputStream();
+            var input = command.CreateInputStream();
             var output = command.OutputStream;
             Observe(command.ExtendedOutputStream.CopyToAsync(Stream.Null, stop.Token));
             var signal = new byte[1];
