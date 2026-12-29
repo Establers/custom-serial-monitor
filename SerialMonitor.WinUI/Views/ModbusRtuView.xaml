@@ -17,7 +17,7 @@
         </Style>
         <!-- The shared compact template is single-line. Keep native scrolling
              for consecutive raw values instead of clipping a multiline editor. -->
-        <Style x:Key="ValuesInput" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
+        <Style x:Key="ValuesInput" TargetType="TextBox" BasedOn="{StaticResource NativeTextBoxWithMenuStyle}">
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontFamily" Value="Consolas" />
             <Setter Property="CornerRadius" Value="4" />

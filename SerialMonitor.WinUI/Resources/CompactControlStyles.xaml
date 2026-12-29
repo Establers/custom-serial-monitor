@@ -1025,8 +1025,14 @@
         <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
 
+    <!-- Keep the native touch selection toolbar. Explicit WinUI base styles already
+         captured the system right-click flyout, so also set it on those styles. -->
+    <infra:TextContextFlyout x:Key="TextControlCommandBarContextFlyout" />
+    <Style x:Key="NativeTextBoxWithMenuStyle" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
+        <Setter Property="ContextFlyout" Value="{StaticResource TextControlCommandBarContextFlyout}" />
+    </Style>
     <!-- A single logical line that can wrap. Let the native text viewport grow with the text. -->
-    <Style x:Key="CompactWrappingTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
+    <Style x:Key="CompactWrappingTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource NativeTextBoxWithMenuStyle}">
         <Setter Property="MinHeight" Value="{StaticResource CompactFormFieldHeight}" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="Padding" Value="5,3" />
@@ -1039,6 +1045,7 @@
     <!-- Keep WinUI's native peek button and protected text editing. The caption
          lives in the same external label row as other compact form fields. -->
     <Style x:Key="CompactFormPasswordBoxStyle" TargetType="PasswordBox" BasedOn="{StaticResource DefaultPasswordBoxStyle}">
+        <Setter Property="ContextFlyout" Value="{StaticResource TextControlCommandBarContextFlyout}" />
         <Setter Property="Height" Value="{StaticResource CompactFormFieldHeight}" />
         <Setter Property="MinHeight" Value="{StaticResource CompactFormFieldHeight}" />
         <Setter Property="MinWidth" Value="0" />
@@ -1054,7 +1061,7 @@
     <Style x:Key="CompactNumberInputStyle" TargetType="TextBox" BasedOn="{StaticResource CompactFormTextBoxStyle}">
         <Setter Property="FontFamily" Value="Consolas" />
     </Style>
-    <Style x:Key="ModbusValueNamesInputStyle" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
+    <Style x:Key="ModbusValueNamesInputStyle" TargetType="TextBox" BasedOn="{StaticResource NativeTextBoxWithMenuStyle}">
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="56" />
         <Setter Property="MaxHeight" Value="104" />
@@ -1210,7 +1217,7 @@
     </Style>
 
     <!-- JSON editing is isolated from live protocol rendering and uses its own scrollbars. -->
-    <Style x:Key="ModbusJsonEditorStyle" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
+    <Style x:Key="ModbusJsonEditorStyle" TargetType="TextBox" BasedOn="{StaticResource NativeTextBoxWithMenuStyle}">
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="VerticalAlignment" Value="Stretch" />
         <Setter Property="VerticalContentAlignment" Value="Top" />

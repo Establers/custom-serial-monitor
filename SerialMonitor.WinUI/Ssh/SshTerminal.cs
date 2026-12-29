@@ -18,7 +18,7 @@ internal sealed class SshTerminal(SerialTabWindow host,
     private readonly DispatcherQueue _queue = host.DispatcherQueue;
     private readonly SshTerminalStartup _startup = new();
     private readonly ClipboardCopySession _copy = new();
-    private readonly SshTerminalMenu _menu = new();
+    private readonly WebViewEditMenu _menu = new();
     private TaskCompletionSource? _ack;
     private CoreWebView2? _core;
     private SshSession? _session;

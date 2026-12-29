@@ -1,0 +1,101 @@
+using System.Text.Json;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using SerialMonitor.WinUI.Infrastructure;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Foundation;
+
+namespace SerialMonitor.WinUI;
+
+public sealed partial class RemoteEditorTab
+{
+    private MenuFlyout? _editMenu;
+
+    private void CloseEditMenu()
+    {
+        if (Surface.Current == this) Surface.CloseInputMenu();
+        var menu = _editMenu;
+        _editMenu = null;
+        menu?.Hide();
+    }
+
+    private void ShowEditMenu(JsonElement data)
+    {
+        var web = Surface.Web;
+        if (!Showing || !_active || !_ready || Surface.Current != this || !web.IsLoaded) return;
+        CloseEditMenu();
+        var request = data.GetProperty("request").GetInt64();
+        var scale = web.XamlRoot.RasterizationScale;
+        var location = new Point(data.GetProperty("x").GetDouble() / scale, data.GetProperty("y").GetDouble() / scale);
+        var writable = !_file.IsReadOnly && data.GetProperty("writable").GetBoolean();
+        var menu = new MenuFlyout();
+        if (writable)
+        {
+            var undo = data.GetProperty("undo").GetBoolean();
+            var redo = data.GetProperty("redo").GetBoolean();
+            if (undo || redo)
+            {
+                menu.Items.Add(TextContextFlyout.Item(AppShortcutAction.DocumentUndo, undo));
+                menu.Items.Add(TextContextFlyout.Item(AppShortcutAction.DocumentRedo, redo));
+                menu.Items.Add(new MenuFlyoutSeparator());
+            }
+            if (data.GetProperty("changeAll").GetString() is { Length: > 0 } label)
+            {
+                menu.Items.Add(new MenuFlyoutItem { Name = "changeAll", Text = label, KeyboardAcceleratorTextOverride = "Ctrl+F2" });
+                menu.Items.Add(new MenuFlyoutSeparator());
+            }
+            menu.Items.Add(TextContextFlyout.Item(AppShortcutAction.SftpCut, true));
+        }
+        // Monaco can copy or cut the current line even with an empty selection.
+        menu.Items.Add(TextContextFlyout.Item(AppShortcutAction.Copy, true));
+        if (writable) menu.Items.Add(TextContextFlyout.Item(AppShortcutAction.Paste, true));
+        menu.Items.Add(TextContextFlyout.Item(AppShortcutAction.DocumentSelectAll, true));
+
+        string? action = null;
+        foreach (var item in menu.Items.OfType<MenuFlyoutItem>())
+            item.Click += (_, _) => action = item.Name;
+        bool Current() => _editMenu == menu && Showing && _active && _ready && Surface.Current == this;
+        async void Closed(object? sender, object args)
+        {
+            menu.Closed -= Closed;
+            try
+            {
+                if (action is null || !Current()) return;
+                web.Focus(FocusState.Programmatic);
+                if (action != "paste")
+                {
+                    await Surface.InvokeMenuAsync(DocumentId, request, action);
+                    return;
+                }
+                // WebView2 denies clipboard reads. Only fetch text on an explicit WinUI click.
+                var content = Clipboard.GetContent();
+                if (!content.Contains(StandardDataFormats.Text)) return;
+                var text = await content.GetTextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+                if (!Current()) return;
+                if (text.Length > 16 * 1024 * 1024)
+                {
+                    ShowInputWarning(UiText.Get("SftpEditorPasteTooLarge", "Paste skipped. Paste smaller sections at a time."));
+                    return;
+                }
+                Post(new { type = "contextMenuResult", id = DocumentId, request, action, text });
+            }
+            catch (Exception ex)
+            {
+                RuntimeDiagnostics.RecordError("SFTP.EditorMenu", ex);
+                if (Current() && action == "paste")
+                    ShowInputWarning(UiText.Get("EditPasteFailed", "Paste failed. Check the clipboard."));
+            }
+            finally { if (_editMenu == menu) _editMenu = null; }
+        }
+
+        _editMenu = menu;
+        menu.Closed += Closed;
+        try { menu.ShowAt(web, location); }
+        catch
+        {
+            menu.Closed -= Closed;
+            _editMenu = null;
+            throw;
+        }
+    }
+}

@@ -16,6 +16,7 @@ const remoteEditor = (() => {
   const matches = (action, event) => serialMonitorShortcuts.matches(action, event);
   window.MonacoEnvironment = { getWorker: () => new Worker('monaco-worker.js') };
   let editor, active, theme = 'vs-dark';
+  let menuRequest = 0;
 
   function position() {
     const p = editor.getPosition();
@@ -46,7 +47,7 @@ const remoteEditor = (() => {
     let size = defaultSize;
     try { size = fontSize(localStorage.getItem(sizeKey)); } catch { /* Use the default. */ }
     editor = api.create(document.querySelector('main'), {
-      model:null, readOnly:true, theme, editContext:false, automaticLayout:true,
+      model:null, readOnly:true, theme, editContext:false, automaticLayout:true, contextmenu:false,
       fontFamily:'"JetBrains Mono", Consolas, "Malgun Gothic", monospace', fontSize:size, lineHeight:Math.round(size * 1.5),
       fontLigatures:false, padding:{top:9,bottom:9}, minimap:{enabled:false}, stickyScroll:{enabled:false},
       scrollBeyondLastLine:false, maxTokenizationLineLength:2000, folding:true,
@@ -78,6 +79,21 @@ const remoteEditor = (() => {
       if (event.isEolChange || event.isUndoing || event.isRedoing) updateEol();
     });
     editor.onDidChangeCursorPosition(position);
+    editor.onDidChangeCursorSelection(() => menuRequest++);
+    // Let WebView2 supply its real edit commands for search/replace fields.
+    // Elsewhere Monaco handles right-click positioning before the event bubbles.
+    document.addEventListener('contextmenu', event => {
+      if (event.target.matches('.find-widget input, .find-widget textarea')) event.stopPropagation();
+      else event.preventDefault();
+    },true);
+    document.addEventListener('contextmenu', event => {
+      if (editor.getDomNode().contains(event.target) && !event.target.closest('.find-widget'))
+        showMenu(event.clientX,event.clientY);
+    });
+    editor.addCommand(Monaco.KeyMod.Shift | Monaco.KeyCode.F10, () => {
+      const p = editor.getScrolledVisiblePosition(editor.getPosition());
+      if (p) showMenu(p.left,p.top + p.height);
+    }, 'editorTextFocus');
     editor.onDidCompositionStart(() => { if (active) active.composing = true; });
     editor.onDidCompositionEnd(() => {
       const doc = active;
@@ -89,6 +105,44 @@ const remoteEditor = (() => {
         if (active === doc && !doc.blocked && !doc.composing && doc.dirty) post('save',doc.id);
       });
     });
+  }
+
+  function showMenu(x,y) {
+    if (!active || active.composing) return;
+    const change = editor.getAction('editor.action.changeAll');
+    post('contextMenuRequested',active.id,{
+      request:++menuRequest, x:x * devicePixelRatio, y:y * devicePixelRatio,
+      writable:!active.blocked, undo:active.model.canUndo(), redo:active.model.canRedo(),
+      changeAll:change?.isSupported() ? change.label : null
+    });
+  }
+
+  function runMenu(message) {
+    const {id,request,action,text} = message;
+    // A delayed clipboard read must never edit a new selection or another model.
+    if (active?.id !== id || request !== menuRequest || active.composing) return;
+    // The WinUI flyout can close one message before WebView2 regains focus.
+    // Chromium rejects Monaco's copy/cut command while another window has focus.
+    if (!document.hasFocus()) {
+      window.addEventListener('focus', () => runMenu(message), {once:true,signal:AbortSignal.timeout(1000)});
+      return;
+    }
+    menuRequest++;
+    if (active.blocked && action !== 'copy' && action !== 'selectAll') return;
+    editor.focus();
+    if (action === 'paste') {
+      if (!text) return;
+      // Use the same size checks, multi-cursor handling and undo path as Ctrl+V.
+      const data = new DataTransfer();
+      data.setData('text/plain',text);
+      document.activeElement.dispatchEvent(new ClipboardEvent('paste',{
+        clipboardData:data, bubbles:true, cancelable:true
+      }));
+    } else if (action === 'copy' || action === 'cut') {
+      editor.trigger('contextmenu',action === 'copy' ? 'editor.action.clipboardCopyAction' : 'editor.action.clipboardCutAction');
+    } else if (action === 'changeAll') editor.trigger('contextmenu','editor.action.changeAll');
+    else if (action === 'selectAll') editor.trigger('contextmenu','editor.action.selectAll');
+    else if (action === 'undo' || action === 'redo') editor.trigger('contextmenu',action);
   }
 
   function updateEncoding() {
@@ -106,6 +160,7 @@ const remoteEditor = (() => {
   }
 
   function show(doc, focus) {
+    menuRequest++;
     if (active && active !== doc) {
       active.viewState = editor.saveViewState();
       active.composing = false;
@@ -237,6 +292,7 @@ const remoteEditor = (() => {
       if (active === doc) setReadOnly(doc);
     } else if (active && (id == null || active.id === id)) {
       if (type === 'focus') editor.focus();
+      else if (type === 'contextMenuResult' && data.action === 'paste') runMenu(data);
       else if (type === 'find') find();
       else if (type === 'goToLine' && !active.locked && Number.isInteger(data.line) &&
                data.line >= 1 && data.line <= active.model.getLineCount()) {
@@ -247,6 +303,7 @@ const remoteEditor = (() => {
     }
   });
   function setReadOnly(doc) {
+    menuRequest++;
     editor.updateOptions({readOnly:doc.blocked});
     updateEncoding();
     updateEol();
@@ -268,6 +325,7 @@ const remoteEditor = (() => {
   }
   start();
   return {
+    runMenu,
     lines(id = active?.id) {
       return active?.id === id ? [editor.getPosition().lineNumber,active.model.getLineCount()] : null;
     },

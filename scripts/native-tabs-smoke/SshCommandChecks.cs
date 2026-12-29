@@ -48,7 +48,16 @@ public static partial class StartupHook
             var connecting = InvokeAsync(tab, "ShowConnectionAsync");
             await Task.Delay(450);
             var setup = Dialog(serial);
-            Set(Named(setup, "SshSecret"), "Password", Setting("PASSWORD"));
+            var password = Named(setup, "SshSecret");
+            Set(password, "Password", Setting("PASSWORD"));
+            var flyout = Get(password, "ContextFlyout");
+            Call(flyout, "ShowAt", password);
+            var passwordMenu = await WaitForMenuAsync(password, "Password context menu opened");
+            CheckMenuRows(passwordMenu, "Password");
+            Check(HasAction(passwordMenu, "paste") && !HasAction(passwordMenu, "copy") && !HasAction(passwordMenu, "cut"),
+                "Password cannot be copied or cut");
+            Call(flyout, "Hide");
+            await Until(() => OpenMenu(password) is null, "Password menu closed");
             Set(Named(setup, "SshRememberPassword"), "IsChecked", true);
             await Until(() => (bool)Get(setup, "IsPrimaryButtonEnabled"), "Password login ready");
             Confirm(setup);
@@ -145,6 +154,15 @@ public static partial class StartupHook
         Call(search, "Select", 6, 0);
         PressQuickFind();
         await Until(() => Selected(0, 6), "Repeated Ctrl+F selects the entire query");
+        Call(search, "Select", 2, 3);
+        PostSetupKey(0x5D, 0x5D);
+        var searchMenu = await WaitForMenuAsync(search, "Search text context menu opened");
+        CheckMenuRows(searchMenu, "Search text");
+        Check((bool)Get(ActionNamed(searchMenu, "copy")!, "IsEnabled") && HasAction(searchMenu, "cut") &&
+            HasAction(searchMenu, "paste"), "Text input offers native clipboard operations");
+        await CaptureElementAsync(searchMenu, "text-menu.png");
+        InvokeMenuAction(searchMenu, "selectAll");
+        await Until(() => OpenMenu(search) is null && Selected(0, 6), "Select all acts on the focused search box");
         Call(search, "Select", 1, 2);
         Call(tab, "SettingsChanged");
         await Task.Yield();

@@ -19,6 +19,7 @@ internal sealed class MonacoSurface : IDisposable
     private readonly string _url = "https://editor.serialmonitor.local/sftp-editor.html" +
         (System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ko" ? "?ko" : "");
     private CoreWebView2? _core;
+    private readonly WebViewEditMenu _inputMenu = new();
     private bool _navigated, _disposed, _failed;
     internal WebView2 Web { get; } = new() { Name = "Editor", Visibility = Visibility.Collapsed };
     internal RemoteEditorTab? Current { get; private set; }
@@ -50,6 +51,7 @@ internal sealed class MonacoSurface : IDisposable
             core.NewWindowRequested += static (_, e) => e.Handled = true;
             core.PermissionRequested += static (_, e) => e.State = CoreWebView2PermissionState.Deny;
             core.ProcessFailed += ProcessFailed;
+            core.ContextMenuRequested += InputMenuRequested;
             core.WebMessageReceived += Message;
             Web.Source = new Uri(_url);
         }
@@ -60,6 +62,15 @@ internal sealed class MonacoSurface : IDisposable
             Fail();
         }
     }
+
+    private void InputMenuRequested(CoreWebView2 sender, CoreWebView2ContextMenuRequestedEventArgs args)
+    {
+        args.Handled = true;
+        if (Usable && !Available && Web.IsLoaded && args.ContextMenuTarget.IsEditable)
+            _inputMenu.Show(Web, args);
+    }
+
+    internal void CloseInputMenu() => _inputMenu.Cancel();
 
     private void NavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
     {
@@ -79,6 +90,7 @@ internal sealed class MonacoSurface : IDisposable
     {
         if (_disposed || _failed) return;
         _failed = true;
+        CloseInputMenu();
         _ready.TrySetResult(false);
         foreach (var tab in _tabs.Values.ToArray()) tab.EditorFailed();
     }
@@ -136,6 +148,15 @@ internal sealed class MonacoSurface : IDisposable
             .AsTask().WaitAsync(TimeSpan.FromSeconds(seconds));
     }
 
+    internal async Task InvokeMenuAsync(string id, long request, string action)
+    {
+        // ExecuteScriptAsync carries the native click's user activation. A posted message
+        // loses clipboard access once the original right-click is more than a few seconds old.
+        if (!Usable || _core is null) return;
+        var command = JsonSerializer.Serialize(new { id, request, action });
+        await _core.ExecuteScriptAsync($"remoteEditor.runMenu({command})").AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
     internal void Release(RemoteEditorTab tab)
     {
         if (!_tabs.Remove(tab.DocumentId)) return;
@@ -158,6 +179,7 @@ internal sealed class MonacoSurface : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        CloseInputMenu();
         Current = null;
         _ready.TrySetResult(false);
         var core = _core;
@@ -168,6 +190,7 @@ internal sealed class MonacoSurface : IDisposable
             {
                 core.NavigationStarting -= NavigationStarting;
                 core.ProcessFailed -= ProcessFailed;
+                core.ContextMenuRequested -= InputMenuRequested;
                 core.WebMessageReceived -= Message;
             }
         }

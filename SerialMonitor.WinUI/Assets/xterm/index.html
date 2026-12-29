@@ -1667,9 +1667,10 @@
     }
 
     function showContextMenu(event) {
-      if (!terminalElement.contains(event.target)) return;
       event.preventDefault();
       event.stopPropagation();
+      // The inset around the cell grid is still part of the log surface.
+      if (!terminalElement.contains(event.target) && event.target !== document.body) return;
       hideHexSelectionHint();
 
       contextMenu.selection = captureSelection();

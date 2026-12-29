@@ -734,18 +734,10 @@
                                         <MenuFlyoutItem x:Uid="SaveLogHistoryMenuItem"
                                                         Text="Export logs..."
                                                         Click="SaveLogHistory_Click"
-                                                        IsEnabled="{Binding CanExportLogHistory}">
-                                            <MenuFlyoutItem.Icon>
-                                                <FontIcon Glyph="&#xE74E;" />
-                                            </MenuFlyoutItem.Icon>
-                                        </MenuFlyoutItem>
+                                                        IsEnabled="{Binding CanExportLogHistory}" />
                                         <MenuFlyoutItem x:Uid="OpenCurrentLogLocationMenuItem"
                                                         Text="Open log file location"
-                                                        Command="{Binding OpenCurrentLogLocationCommand}">
-                                            <MenuFlyoutItem.Icon>
-                                                <FontIcon Glyph="&#xE838;" />
-                                            </MenuFlyoutItem.Icon>
-                                        </MenuFlyoutItem>
+                                                        Command="{Binding OpenCurrentLogLocationCommand}" />
                                     </MenuFlyout>
                                 </Button.ContextFlyout>
                                 <FontIcon x:Name="FileLoggingIcon" Glyph="&#xE7C8;" FontSize="{StaticResource WorkbenchIconSize}" />
@@ -1773,43 +1765,29 @@
                                                 <MenuFlyout>
                                                     <MenuFlyoutItem x:Uid="SequenceAddMenu" Text="Add sequence…"
                                                                     Click="AddCommandSequence_Click"
-                                                                    IsEnabled="{Binding CanEditCommandSequences}">
-                                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="Add" /></MenuFlyoutItem.Icon>
-                                                    </MenuFlyoutItem>
+                                                                    IsEnabled="{Binding CanEditCommandSequences}" />
                                                     <MenuFlyoutItem x:Uid="SequenceLoad" Text="Load JSON files…"
                                                                     Click="LoadCommandSequences_Click"
                                                                     IsEnabled="{Binding CanEditCommandSequences}"
-                                                                    infra:AppToolTipService.ToolTip="Load one or more sequence JSON files (all must be valid)">
-                                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="OpenFile" /></MenuFlyoutItem.Icon>
-                                                    </MenuFlyoutItem>
+                                                                    infra:AppToolTipService.ToolTip="Load one or more sequence JSON files (all must be valid)" />
                                                     <MenuFlyoutSeparator />
                                                     <MenuFlyoutItem x:Uid="SequenceExport" Text="Export selected sequence…"
                                                                     Click="ExportCommandSequence_Click"
                                                                     IsEnabled="{Binding CanEditSelectedCommandSequence}"
-                                                                    infra:AppToolTipService.ToolTip="Export selected sequence with an embedded authoring manual">
-                                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="Save" /></MenuFlyoutItem.Icon>
-                                                    </MenuFlyoutItem>
+                                                                    infra:AppToolTipService.ToolTip="Export selected sequence with an embedded authoring manual" />
                                                     <MenuFlyoutItem x:Uid="SequenceEditMenu" Text="Edit selected sequence…"
                                                                     IsEnabled="{Binding CanEditSelectedCommandSequence}"
-                                                                    Click="EditCommandSequence_Click">
-                                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="Edit" /></MenuFlyoutItem.Icon>
-                                                    </MenuFlyoutItem>
+                                                                    Click="EditCommandSequence_Click" />
                                                     <MenuFlyoutItem x:Uid="SequenceDuplicateMenu" Text="Duplicate selected sequence"
                                                                     IsEnabled="{Binding CanEditSelectedCommandSequence}"
-                                                                    Click="DuplicateCommandSequence_Click">
-                                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="Copy" /></MenuFlyoutItem.Icon>
-                                                    </MenuFlyoutItem>
+                                                                    Click="DuplicateCommandSequence_Click" />
                                                     <MenuFlyoutSeparator />
                                                     <MenuFlyoutItem x:Uid="SequenceDeleteMenu" Text="Delete selected sequence…"
                                                                     IsEnabled="{Binding CanEditSelectedCommandSequence}"
-                                                                    Click="DeleteCommandSequence_Click">
-                                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="Delete" /></MenuFlyoutItem.Icon>
-                                                    </MenuFlyoutItem>
+                                                                    Click="DeleteCommandSequence_Click" />
                                                     <MenuFlyoutSeparator />
                                                     <MenuFlyoutItem x:Uid="SequenceAiGuideMenu" Text="Create sequences with AI…"
-                                                                    Click="ShowSequenceAiGuide_Click">
-                                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="Help" /></MenuFlyoutItem.Icon>
-                                                    </MenuFlyoutItem>
+                                                                    Click="ShowSequenceAiGuide_Click" />
                                                 </MenuFlyout>
                                             </Button.Flyout>
                                         </Button>

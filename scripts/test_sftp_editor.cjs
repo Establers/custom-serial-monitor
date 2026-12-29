@@ -54,6 +54,46 @@ const { chromium } = require('playwright');
     const eol = () => page.evaluate(()=>Monaco.editor.getEditors()[0].getModel().getEOL());
     const picker = page.locator('#eol');
     const selectEol = value => picker.selectOption(value);
+    const openMenu = async key => {
+      if (key) await press(key);
+      else await page.mouse.click(79,19,{button:'right'});
+      const menu = await page.evaluate(()=>sent.at(-1));
+      assert.equal(menu.type,'contextMenuRequested');
+      assert.equal(menu.id,active);
+      assert.equal(await page.locator('[role=menu]').count(),0,'No second Monaco popup');
+      return menu;
+    };
+    const invoke = ({id,request},action,text) => action === 'paste'
+      ? send({type:'contextMenuResult',id,request,action,text})
+      : page.evaluate(command=>remoteEditor.runMenu(command),{id,request,action});
+    await load('txt','item item');
+    await page.evaluate(()=>Monaco.editor.getEditors()[0].setSelection(new Monaco.Selection(1,1,1,5)));
+    const firstMenu = await openMenu();
+    assert.equal(firstMenu.changeAll,'모든 항목 변경');
+    await invoke(firstMenu,'changeAll');
+    assert.equal(await page.evaluate(()=>Monaco.editor.getEditors()[0].getSelections().length),2);
+    await invoke(await openMenu('Shift+F10'),'paste','한글');
+    assert.equal(await text(),'한글 한글','Menu paste uses Monaco multi-cursor edits');
+    await invoke(await openMenu('ContextMenu'),'undo');
+    assert.equal(await text(),'item item');
+    await invoke(await openMenu('Shift+F10'),'redo');
+    assert.equal(await text(),'한글 한글');
+    const stale = await openMenu('Shift+F10');
+    await press('Control+End');
+    await invoke(stale,'paste','old');
+    assert.equal(await text(),'한글 한글','A delayed paste cannot follow a moved caret');
+    const oldTab = await openMenu();
+    await load('txt','read only',{readOnly:true},true);
+    const locked = await openMenu();
+    assert.equal(locked.writable,false);
+    await invoke(locked,'paste','blocked');
+    await invoke(oldTab,'paste','other tab');
+    assert.equal(await text(),'read only');
+    await send({type:'dispose',id:active});
+    await select(oldTab.id);
+    await invoke(oldTab,'paste','late reply');
+    assert.equal(await text(),'한글 한글','Switching back invalidates the original menu');
+
     // Compare the server-side normalization fixtures against the bundled
     // Monaco buffer, including ties and classic Mac line endings.
     for (const [raw,crlf] of [

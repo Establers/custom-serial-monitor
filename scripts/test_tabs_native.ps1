@@ -98,7 +98,10 @@ try {
         $watch.ArgumentList.Add('--test')
         $observer = [Diagnostics.Process]::Start($watch)
     }
-    $timeout = if ($SoakSeconds) { ($SoakSeconds + 240) * 1000 } elseif ($GroupChecks -or $WorkbenchChecks -or $FocusChecks) { 150000 } else { 90000 }
+    # The full SSH run also opens the editor, input, and file menus and renders their screenshots.
+    $timeout = if ($SoakSeconds) { ($SoakSeconds + 240) * 1000 }
+        elseif ($GroupChecks -or $WorkbenchChecks -or $FocusChecks -or $SshCommands -eq 'After') { 150000 }
+        else { 90000 }
     if (!$process.WaitForExit($timeout)) { throw "Native tab test timed out: $result" }
     if (!(Test-Path -LiteralPath $result)) { throw "Missing report (exit $($process.ExitCode)): $result" }
     $report = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json

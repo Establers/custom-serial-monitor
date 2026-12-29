@@ -4940,7 +4940,6 @@ public sealed partial class MainWindow : UserControl
         var editItem = new MenuFlyoutItem
         {
             Text = UiText.Get("QuickCommandEditMenuText", "Edit…"),
-            Icon = new SymbolIcon(Symbol.Edit),
             Tag = command
         };
         editItem.Click += EditSavedCommand_Click;
@@ -4948,7 +4947,6 @@ public sealed partial class MainWindow : UserControl
         var deleteItem = new MenuFlyoutItem
         {
             Text = UiText.Get("QuickCommandDeleteMenuText", "Delete…"),
-            Icon = new SymbolIcon(Symbol.Delete),
             Tag = command
         };
         deleteItem.Click += DeleteSavedCommand_Click;

@@ -88,6 +88,7 @@ public static partial class StartupHook
             rows.All(row => (double)Get(row, "ActualHeight") is >= 23 and <= 26 && (double)Get(row, "FontSize") == 13 &&
             !(bool)Get(Named(row, "TextBlock"), "IsTextTrimmed")), name + " uses compact, readable menu rows");
         var hasChecks = rows.Any(row => row.GetType().Name is "ToggleMenuFlyoutItem" or "RadioMenuFlyoutItem");
+        Check(rows.All(row => Get(row, "Icon") is null), name + " has no leading command icons");
         var expectedLeft = 4 + 5 + (hasChecks ? 16 : 0); // Row margin, padding and optional check column.
         Check(rows.All(row =>
         {
@@ -104,8 +105,11 @@ public static partial class StartupHook
         foreach (var type in new[] { "mousePressed", "mouseReleased" })
             await (IAsyncOperation<string>)Call(web, "CallDevToolsProtocolMethodAsync", "Input.dispatchMouseEvent",
                 JsonSerializer.Serialize(new { type, x, y, button = "right", clickCount = 1 }))!;
-        return await WaitForMenuAsync(view, "Terminal context menu opened");
+        return await WaitForMenuAsync(view, "WebView context menu opened");
     }
+
+    private static void InvokeMenuAction(object menu, string name) =>
+        Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), ActionNamed(menu, name)!)!, "Invoke");
 
     private static async Task CheckLogMenuAsync(object view, object model)
     {

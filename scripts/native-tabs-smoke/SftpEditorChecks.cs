@@ -88,6 +88,70 @@ public static partial class StartupHook
         }
         Check(JsonSerializer.Deserialize<string>(await Script(doc + ".getValue()")) == source &&
             !Dirty() && !(bool)Get(Control("SaveButton"), "IsEnabled"), "Loaded the exact remote text without edits");
+        var pathLabel = Control("RemoteFile");
+        var pathFlyout = Get(pathLabel, "ContextFlyout");
+        Call(pathLabel, "SelectAll");
+        Call(pathFlyout, "ShowAt", pathLabel);
+        var pathMenu = await WaitForMenuAsync(pathLabel, "Selectable label menu opened");
+        CheckMenuRows(pathMenu, "Read-only label");
+        Check((bool)Get(ActionNamed(pathMenu, "copy")!, "IsEnabled") && !HasAction(pathMenu, "paste") &&
+            !HasAction(pathMenu, "cut"), "A label only offers non-modifying commands");
+        Call(pathFlyout, "Hide");
+        await Until(() => OpenMenu(pathLabel) is null, "Path menu closed");
+        var view = Control("Editor");
+        await Script(doc + ".setSelection(new Monaco.Selection(2,4,2,10))");
+        var menu = await WebMenuAsync(view, 115, 40);
+        CheckMenuRows(menu, "Monaco");
+        Check(HasAction(menu, "changeAll") && HasAction(menu, "cut") && HasAction(menu, "paste") &&
+            (string)Get(ActionNamed(menu, "copy")!, "KeyboardAcceleratorTextOverride") == "Ctrl+C" &&
+            await Script(doc + ".getSelection().toString()") == "\"[2,4 -> 2,10]\"",
+            "Editor menu keeps the selected word, Monaco commands and shortcut hints");
+        await CaptureElementAsync(menu, "editor-menu-items.png");
+        InvokeMenuAction(menu, "selectAll");
+        await Until(() => OpenMenu(view) is null, "Editor menu closed");
+        await Task.Delay(180);
+        Check(await Script(doc + ".getSelection().equalsRange(" + doc + ".getModel().getFullModelRange())") == "true",
+            "Select all acts on the Monaco model");
+        // Observe the real command without changing the user's system clipboard.
+        await Script("""
+            window.clipboardCheck = null;
+            window.originalExec = document.execCommand;
+            document.execCommand = command => {
+                clipboardCheck = [command, document.hasFocus(), document.queryCommandEnabled(command)];
+                return true;
+            };
+            """);
+        try
+        {
+            var copyMenu = await WebMenuAsync(view, 115, 40);
+            InvokeMenuAction(copyMenu, "copy");
+            await Until(() => OpenMenu(view) is null, "Copy menu closed");
+            for (var attempt = 0; attempt < 20 && await Script("clipboardCheck") == "null"; attempt++) await Task.Delay(50);
+            Check(await Script("clipboardCheck") == "[\"copy\",true,true]", "Monaco copies only after WebView2 regains focus");
+        }
+        finally { await Script("document.execCommand=window.originalExec"); }
+        await Script(doc + ".trigger('test','actions.find')");
+        await Task.Delay(300);
+        var findPoint = JsonSerializer.Deserialize<double[]>(await Script("""
+            (() => {
+                const field = document.querySelector('.find-widget textarea');
+                field.focus();
+                field.value = 'device';
+                field.setSelectionRange(0,0);
+                const rect = field.getBoundingClientRect();
+                return [rect.left + 5, rect.top + 6];
+            })()
+            """))!;
+        var findMenu = await WebMenuAsync(view, findPoint[0], findPoint[1]);
+        CheckMenuRows(findMenu, "Monaco find");
+        Check(!HasAction(findMenu, "changeAll") && HasAction(findMenu, "paste") &&
+            (bool)Get(ActionNamed(findMenu, "selectAll")!, "IsEnabled"), "Find field uses browser text commands");
+        InvokeMenuAction(findMenu, "selectAll");
+        await Until(() => OpenMenu(view) is null, "Find menu closed");
+        await Task.Delay(180);
+        Check(await Script("document.activeElement.selectionEnd === 6") == "true" && !Dirty(),
+            "Find action selects the query without editing the file");
+        await Script(doc + ".trigger('test','closeFindWidget');" + doc + ".focus()");
         await Replace("Abcdefg\nABCDEFGHIJKLMNOPQRSTUVWXYZ\n한글 입력과 기호 !@#\nAbcdefg 한글 Abcdefg");
         await Script(doc + ".focus();" + doc + ".setPosition({lineNumber:1,column:8});" + doc + ".updateOptions({cursorBlinking:'solid'})");
         await CaptureEditor("sftp-editor-caret");
@@ -142,6 +206,12 @@ public static partial class StartupHook
         Check((bool)Get(Control("ReloadButton"), "IsEnabled") && await Script(doc + ".getRawOptions().readOnly") == "true" &&
             await Script("document.querySelector('#eol').disabled") == "true",
             "Read-only mode leaves reload available");
+        var readMenu = await WebMenuAsync(view, 115, 40);
+        Check(HasAction(readMenu, "copy") && HasAction(readMenu, "selectAll") &&
+            !HasAction(readMenu, "cut") && !HasAction(readMenu, "paste") && !HasAction(readMenu, "changeAll"),
+            "Read-only editor offers no modifying commands");
+        Call(editor, "CloseEditMenu");
+        await Until(() => OpenMenu(view) is null, "Read-only menu dismissed");
         await Replace("attempted edit");
         await Script("document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true}))");
         await InvokeAsync(editor, "ChangeAsync", false);

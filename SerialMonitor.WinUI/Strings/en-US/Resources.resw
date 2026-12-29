@@ -2489,6 +2489,9 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpPath" xml:space="preserve"><value>Remote path</value></data>
   <data name="SftpCurrent" xml:space="preserve"><value>Current folder</value></data>
   <data name="SftpRefreshNeeded" xml:space="preserve"><value>Refresh to reload files.</value></data>
+  <data name="EditUndo" xml:space="preserve"><value>Undo</value></data>
+  <data name="EditRedo" xml:space="preserve"><value>Redo</value></data>
+  <data name="EditPasteFailed" xml:space="preserve"><value>Paste failed. Check the clipboard.</value></data>
   <data name="TerminalCopy" xml:space="preserve"><value>Copy</value></data>
   <data name="TerminalPaste" xml:space="preserve"><value>Paste</value></data>
   <data name="TerminalSelectAll" xml:space="preserve"><value>Select all</value></data>

@@ -60,6 +60,7 @@ public sealed partial class RemoteEditorTab
 
     public void SetTabState(bool visible, bool active)
     {
+        if (!visible || !active) CloseEditMenu();
         var focus = !_active && active;
         _active = active;
         Visibility = visible ? Visibility.Visible : Visibility.Collapsed;

@@ -283,6 +283,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
 
     private void LoadText(JsonElement? transfer = null)
     {
+        CloseEditMenu();
         _ready = false;
         if (transfer is null) _hasEdits = false;
         AppToolTipService.SetToolTip(StateLabel, _file.IsReadOnly
@@ -325,6 +326,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
                 Update();
                 break;
             case "failed": EditorFailed(); break;
+            case "contextMenuRequested": ShowEditMenu(data); break;
             case "dirty" when !_file.IsReadOnly:
                 Dirty = data.GetProperty("value").GetBoolean();
                 _hasEdits |= Dirty;
@@ -354,6 +356,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
 
     internal void EditorFailed()
     {
+        CloseEditMenu();
         _ready = false;
         _failed = true;
         _loaded.TrySetResult();
@@ -364,6 +367,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     public Task ShutdownTabAsync()
     {
         _closed = true;
+        CloseEditMenu();
         Owner = null;
         _loaded.TrySetResult();
         Surface.Release(this);

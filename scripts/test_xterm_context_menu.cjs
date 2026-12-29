@@ -19,6 +19,8 @@ const { chromium } = require('playwright');
     });
     await page.goto(pathToFileURL(path.resolve(__dirname, '../SerialMonitor.WinUI/Assets/xterm/index.html')).href);
     await page.waitForSelector('.xterm-screen');
+    await page.mouse.click(1,1,{button:'right'});
+    assert.equal(await page.evaluate(()=>messages.at(-1)?.type),'contextMenuRequested','Inset uses the same log menu');
     const result = await page.evaluate(async () => {
       const { messages } = window;
       await new Promise(resolve => terminal.write('original 한글 selection\r\nnew selection\r\n', resolve));

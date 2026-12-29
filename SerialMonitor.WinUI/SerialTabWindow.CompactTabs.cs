@@ -128,7 +128,7 @@ internal sealed partial class SerialTabWindow
             {
                 var label = bar == _sharedHeader ? GroupLabel(group, tab.TabLabel) : tab.TabLabel;
                 var entry = new MenuFlyoutItem { Text = label, Tag = tab };
-                if (tab == view) entry.Icon = new SymbolIcon(Symbol.Accept);
+                if (tab == view) entry.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
                 entry.Click += (_, _) =>
                 {
                     if (Blocked || !_items.ContainsKey(tab)) return;
