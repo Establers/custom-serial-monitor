@@ -22,6 +22,9 @@ class SftpDocument {
 
     const uri = Monaco.Uri.from({scheme:'inmemory',authority:String(id),path:'/' + name});
     const model = this.model = Monaco.editor.createModel(text, SftpDocument.languageHint(data), uri);
+    // Without a newline Monaco uses the OS default. Keep the model LF;
+    // RemoteTextFile.Encode applies the file's original line endings on save.
+    model.setEOL(Monaco.editor.EndOfLineSequence.LF);
     const language = model.getLanguageId();
     const title = language === 'plaintext' ? 'TXT' :
       (Monaco.languages.getLanguages().find(item => item.id === language)?.aliases?.[0] || language);
@@ -123,6 +126,8 @@ class SftpDocument {
       const state = view?.saveViewState();
       const text = parts.join('');
       this.model.setValue(text.startsWith('\uFEFF') ? '\uFEFF' + text : text);
+      // setValue creates a new buffer and infers its line ending again.
+      this.model.setEOL(Monaco.editor.EndOfLineSequence.LF);
       if (state) view.restoreViewState(state);
       this.remember();
     } else {

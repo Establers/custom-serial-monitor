@@ -372,6 +372,18 @@ public static partial class StartupHook
         await Script(view + ".trigger('keyboard','redo')");
         await Until(() => !Dirty(), "Redo restored the saved state");
         Check(await Content() == expected, "Redo restored all rows");
+        foreach (var singleLine in new[] { "", "\uFEFF한글" })
+        {
+            await File.WriteAllBytesAsync(path, System.Text.Encoding.UTF8.GetBytes(singleLine));
+            await InvokeAsync(editor, "ChangeAsync", true);
+            await Until(() => (bool)Field(editor, "_ready"), "Loaded file without a line ending");
+            await Script(view + ".setPosition(" + view + ".getModel().getFullModelRange().getEndPosition());" +
+                view + ".trigger('keyboard','type',{text:'\\n'});" + view + ".trigger('keyboard','type',{text:'b'})");
+            await Until(Dirty, "First newline modified the document");
+            await InvokeAsync(editor, "ChangeAsync", false);
+            Check(!Dirty() && File.ReadAllBytes(path).SequenceEqual(System.Text.Encoding.UTF8.GetBytes(singleLine + "\nb")),
+                "First newline saves as LF and preserves the original BOM");
+        }
         await File.WriteAllTextAsync(path, new string('x', 1048576));
         await InvokeAsync(editor, "ChangeAsync", true);
         await Until(() => (bool)Field(editor, "_ready") && (bool)Get(Field(editor, "_file"), "IsReadOnly"),

@@ -46,6 +46,36 @@ const { chromium } = require('playwright');
     const snapshot = () => page.evaluate(() => remoteEditor.snapshot());
     const press = key => page.keyboard.press(key);
     const finish = saved => send({type:'finish',id:active,saved});
+    // Windows otherwise defaults to CRLF when there is no first newline to infer.
+    const eol = () => page.evaluate(()=>Monaco.editor.getEditors()[0].getModel().getEOL());
+    for (const body of ['', 'a', '한글', '\ufeffa', 'a\nb']) {
+      await load('txt',body);
+      await press('Control+End');
+      await press('Enter');
+      await page.keyboard.type('b');
+      assert.equal(await snapshot(),body+'\nb','Internal LF for '+JSON.stringify(body));
+      await finish(true);
+      assert.equal(await dirty(),false);
+    }
+    // A previously saved CRLF file can now be a single line. The transferred
+    // draft occupies exactly 12 bytes on disk including BOM and one CRLF.
+    await load('txt','한글',{bom:true,crlf:true,limit:12});
+    await press('Control+End');
+    await press('Enter');
+    await page.keyboard.type('b');
+    const transfer = await page.evaluate(id => remoteEditor.transfer(id),active);
+    assert.equal(transfer.draft,'한글\nb');
+    await load('txt','한글',{bom:true,crlf:true,limit:12,transfer});
+    assert.equal(await eol(),'\n');
+    assert.equal(await snapshot(),'한글\nb');
+    await finish(false);
+    await press('Control+z');
+    assert.equal(await text(),'한글');
+    await press('Control+y');
+    assert.equal(await text(),'한글\nb');
+    await press('Control+End');
+    await page.keyboard.type('x');
+    assert.equal(await text(),'한글\nb','CRLF counted only once');
     for (const [language,body] of Object.entries({
       c:'#include <stdint.h>\nint port = 7; // 센서',cpp:'class Device { public: int value = 3; };',
       python:'def status():\n    return "ready"',javascript:'const port = 3;',typescript:'let port: number = 5;',
@@ -218,6 +248,17 @@ const { chromium } = require('playwright');
       assert.equal(await text(),'abc','A new valid change replaces the rejected redo');
     }
     await ime.detach();
+    // Force the setValue recovery path on a fresh single-line model.
+    await load('txt','a',{limit:3});
+    await page.evaluate(()=>Monaco.editor.getEditors()[0].trigger('keyboard','paste',
+      {text:'too long',pasteOnNewLine:false}));
+    assert.equal(await text(),'a');
+    assert.equal(await eol(),'\n','Rollback keeps internal LF');
+    await press('Control+End');
+    await press('Enter');
+    await page.keyboard.type('b');
+    assert.equal(await snapshot(),'a\nb');
+    await finish(false);
     // A rejected paste must never enter the model, not even briefly. In
     // particular, Monaco must still be able to redo the previous valid edit.
     const paste = value => page.evaluate(value => {
