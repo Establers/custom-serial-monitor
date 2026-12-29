@@ -149,6 +149,34 @@ public sealed partial class SshSessionTests : IDisposable
     }
 
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task LoopbackResizeBurstsLeaveRoomForInputAndPreserveItsOrder()
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        stop.CancelAfter(TimeSpan.FromSeconds(15));
+        using var session = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, stop.Token);
+
+        // Hold the sender back until both drags are queued, as with a stalled PTY.
+        for (var i = 0; i < 512; i++) Assert.True(session.Resize(80 + i % 50, 24));
+        Assert.True(session.Resize(96, 24));
+        Assert.True(session.TrySend("A"));
+        for (var i = 0; i < 512; i++) Assert.True(session.Resize(96, 24 + i % 20));
+        Assert.True(session.Resize(96, 32));
+        Assert.True(session.TryPaste("B"));
+
+        const string expected = "xterm-256color (80, 24)\nresize 96 24\nAresize 96 32\nB";
+        var received = new StringBuilder();
+        await session.RunAsync((bytes, _) =>
+        {
+            received.Append(Encoding.ASCII.GetString(bytes.Span));
+            Assert.StartsWith(received.ToString(), expected);
+            if (received.Length == expected.Length) Assert.True(session.TrySend("exit\r"));
+            return Task.CompletedTask;
+        }, stop.Token);
+        Assert.Equal(expected, received.ToString());
+        Assert.False(session.Resize(80, 24));
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task LoopbackPasteIsBoundedAndDoesNotInterleaveOrDisconnect()
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);

@@ -48,6 +48,10 @@ public static partial class StartupHook
         }
 
         Resize(1200, 800);
+        var pointer = Environment.GetEnvironmentVariable("SM_TEST_SFTP_POINTER") == "1";
+        var app = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
+        if (pointer)
+            Check(app != 0 && SetWindowPos(app, -1, 4, 4, 0, 0, 1), "Keep the disposable drag fixture in view");
         await ConnectMock(Field(serial, "_viewModel"));
         // Leave the caption buttons in the serial pane so the SSH pane can reach 300 DIP.
         Split(tab, serial, "Left");
@@ -73,9 +77,9 @@ public static partial class StartupHook
             if (below) PostSetupKey(0x26, 0x48); // Up
             else PostSetupKey(0x25, 0x4b); // Left
             await Until(() => Size(files) > initial && Size(terminal) < console, "Arrow key grows file panel");
-            if (Environment.GetEnvironmentVariable("SM_TEST_SFTP_POINTER") == "1")
+            if (pointer)
             {
-                var app = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
+                await Task.Delay(200); // Let the new handle position reach the screen.
                 var before = Size(files);
                 await DragGroupAsync(app, grip, terminal, below ? .5 : .78, below ? .65 : .5);
                 Check(Size(files) > before + 50, "Dragging across the terminal grows the file panel");
@@ -118,7 +122,21 @@ public static partial class StartupHook
             }
             finally { drag.SetValue(browser, null); }
         }
-        UndoMerge();
+        if (pointer)
+        {
+            FocusGroupControl(grip);
+            await DragGroupAsync(app, grip, terminal, .8, .5, whileHeld: async () =>
+            {
+                Check(Width(files) > preferredWidth + 20, "File resize in progress before switching axes");
+                preferredWidth = Width(files);
+                UndoMerge();
+                await Until(() => Width(tab) < 310 && Width(grip) > Height(grip),
+                    "Files moved below the terminal while the mouse was held");
+                await Until(() => Get(grip, "PointerCaptures") is not System.Collections.IEnumerable captures ||
+                    !captures.Cast<object>().Any(), "Changing axes cancels the drag before mouse up");
+            });
+        }
+        else UndoMerge();
         await Task.Delay(350);
         CheckLayout(files, true);
         Check(Math.Abs(Height(files) - preferredHeight) < 1, "Independent file height restored after split");

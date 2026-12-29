@@ -21,10 +21,11 @@ internal sealed partial class RemoteFileBrowser
     private bool _below;
     private double _maximumSize;
     private double? _preferredWidth, _preferredHeight;
+    private uint? _resizePointer;
 
     internal double ArrangeResizeHandle(bool below, double defaultSize, double maximum)
     {
-        if (_below != below) ResizeHandle.ReleasePointerCaptures();
+        if (_below != below) CancelResize();
         _below = below;
         _maximumSize = maximum;
         ResizeHandle.SetHorizontal(!below);
@@ -46,12 +47,25 @@ internal sealed partial class RemoteFileBrowser
         else _preferredWidth = Panel.Width = Fit(size);
     }
 
+    private void CancelResize()
+    {
+        if (_resizePointer is null) return;
+        _resizePointer = null;
+        _grip.Opacity = .6;
+        // Releasing capture inside SizeChanged can re-enter WinUI layout and
+        // terminate the process. Ignore moves now and release after layout.
+        _queue.TryEnqueue(() =>
+        {
+            if (!_closed && _resizePointer is null && ResizeHandle.IsLoaded)
+                ResizeHandle.ReleasePointerCaptures();
+        });
+    }
+
     private void ConfigureResizeHandle()
     {
         var handle = ResizeHandle;
         handle.Content = new Border { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Child = _grip };
         AutomationProperties.SetName(handle, UiText.Get("SftpResize", "Resize the file list with the mouse or arrow keys"));
-        uint? pointer = null;
         double start = 0;
         double Position(PointerRoutedEventArgs e)
         {
@@ -59,31 +73,35 @@ internal sealed partial class RemoteFileBrowser
             return _below ? point.Y : point.X;
         }
         handle.PointerEntered += (_, _) => _grip.Opacity = 1;
-        handle.PointerExited += (_, _) => { if (pointer is null) _grip.Opacity = .6; };
+        handle.PointerExited += (_, _) => { if (_resizePointer is null) _grip.Opacity = .6; };
         handle.PointerPressed += (_, e) =>
         {
-            if (pointer is not null || !e.GetCurrentPoint(null).Properties.IsLeftButtonPressed ||
+            if (_resizePointer is not null || !e.GetCurrentPoint(null).Properties.IsLeftButtonPressed ||
                 !handle.CapturePointer(e.Pointer)) return;
-            pointer = e.Pointer.PointerId;
+            _resizePointer = e.Pointer.PointerId;
             start = Position(e) + (_below ? Panel.ActualHeight : Panel.ActualWidth);
             _grip.Opacity = 1;
             e.Handled = true;
         };
         handle.PointerMoved += (_, e) =>
         {
-            if (pointer != e.Pointer.PointerId) return;
+            if (_resizePointer != e.Pointer.PointerId) return;
             Resize(start - Position(e));
             e.Handled = true;
         };
-        handle.PointerReleased += EndResize;
+        handle.PointerReleased += (_, e) =>
+        {
+            if (_resizePointer != e.Pointer.PointerId) return;
+            EndResize(handle, e);
+            handle.ReleasePointerCapture(e.Pointer);
+        };
         handle.PointerCanceled += EndResize;
         handle.PointerCaptureLost += EndResize;
         void EndResize(object sender, PointerRoutedEventArgs e)
         {
-            if (pointer != e.Pointer.PointerId) return;
-            pointer = null;
+            if (_resizePointer != e.Pointer.PointerId) return;
+            _resizePointer = null;
             _grip.Opacity = .6;
-            handle.ReleasePointerCapture(e.Pointer);
             e.Handled = true;
         }
         handle.KeyDown += (_, e) =>

@@ -121,6 +121,7 @@ internal sealed partial class RemoteFileBrowser
 
     internal void Toggle()
     {
+        if (Panel.Visibility == Visibility.Visible) CancelResize();
         ResizeHandle.Visibility = Panel.Visibility = Panel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         if (Panel.Visibility == Visibility.Visible && _folder is null) _ = Navigate(null);
     }

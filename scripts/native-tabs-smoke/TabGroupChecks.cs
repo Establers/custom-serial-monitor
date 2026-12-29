@@ -391,7 +391,7 @@ public static partial class StartupHook
             "Focus " + Get(control, "Name"));
 
     private static async Task DragGroupAsync(nint app, object from, object to, double u, double v,
-        bool cancel = false, int clicks = 0, Action? inspectDrop = null)
+        bool cancel = false, int clicks = 0, Action? inspectDrop = null, Func<Task>? whileHeld = null)
     {
         Point At(object control, double x, double y)
         {
@@ -445,6 +445,7 @@ public static partial class StartupHook
             }
             await Task.Delay(180);
             inspectDrop?.Invoke();
+            if (whileHeld is not null) await whileHeld();
             if (cancel)
             {
                 PostSetupKey(0x1b, 1);

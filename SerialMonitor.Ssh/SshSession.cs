@@ -16,7 +16,14 @@ public sealed partial class SshSession : IDisposable
     private readonly string _fingerprint;
     private readonly PrivateKeyFile? _key;
     private readonly AuthenticationMethod _auth;
-    private readonly Channel<(string? Text, uint Columns, uint Rows)> _input = Channel.CreateBounded<(string?, uint, uint)>(128);
+    private sealed class PendingResize
+    {
+        public (uint Columns, uint Rows) Size;
+    }
+
+    private readonly Channel<(string? Text, PendingResize? Resize)> _input = Channel.CreateBounded<(string?, PendingResize?)>(128);
+    private readonly Lock _inputGate = new();
+    private PendingResize? _tailResize;
     private readonly Channel<bool> _available = Channel.CreateBounded<bool>(1);
     private readonly ManualResetEventSlim _drained = new(true);
     private volatile bool _stopping;
@@ -124,8 +131,36 @@ public sealed partial class SshSession : IDisposable
 
     private static uint Columns(int value) => (uint)Math.Clamp(value, 2, 1000);
     private static uint Rows(int value) => (uint)Math.Clamp(value, 1, 500);
-    public bool Resize(int columns, int rows) => !_stopping && _input.Writer.TryWrite((null, Columns(columns), Rows(rows)));
-    public bool TrySend(string data) => !_stopping && data.Length <= MaxInputLength && _input.Writer.TryWrite((data, 0, 0));
+
+    // A drag can produce hundreds of sizes while a PTY write is stalled.
+    // Coalesce only adjacent sizes so a command still sees its original viewport.
+    public bool Resize(int columns, int rows)
+    {
+        lock (_inputGate)
+        {
+            if (_stopping) return false;
+            if (_tailResize is null)
+            {
+                var pending = new PendingResize();
+                if (!_input.Writer.TryWrite((null, pending))) return false;
+                _tailResize = pending;
+            }
+            _tailResize.Size = (Columns(columns), Rows(rows));
+            return true;
+        }
+    }
+
+    private bool QueueText(string data)
+    {
+        lock (_inputGate)
+        {
+            if (_stopping || !_input.Writer.TryWrite((data, null))) return false;
+            _tailResize = null;
+            return true;
+        }
+    }
+
+    public bool TrySend(string data) => data.Length <= MaxInputLength && QueueText(data);
 
     // Keep a paste in one queue entry so later keystrokes cannot split it. Only
     // one oversized entry may be queued or in flight, even with a stalled PTY.
@@ -134,7 +169,7 @@ public sealed partial class SshSession : IDisposable
         if (data.Length <= MaxInputLength) return TrySend(data);
         if (_stopping || PasteLength(data) > MaxPasteLength ||
             Interlocked.CompareExchange(ref _largePastePending, 1, 0) != 0) return false;
-        if (_input.Writer.TryWrite((data, 0, 0))) return true;
+        if (QueueText(data)) return true;
         Volatile.Write(ref _largePastePending, 0);
         return false;
     }
@@ -206,7 +241,17 @@ public sealed partial class SshSession : IDisposable
         await foreach (var input in _input.Reader.ReadAllAsync(token).ConfigureAwait(false))
         {
             token.ThrowIfCancellationRequested();
-            if (input.Text is null) _shell.ChangeWindowSize(input.Columns, input.Rows, 0, 0);
+            if (input.Text is null)
+            {
+                // Freeze the queued size before doing any blocking SSH work.
+                (uint Columns, uint Rows) size;
+                lock (_inputGate)
+                {
+                    if (_tailResize == input.Resize) _tailResize = null;
+                    size = input.Resize!.Size;
+                }
+                _shell.ChangeWindowSize(size.Columns, size.Rows, 0, 0);
+            }
             else
             {
                 try
