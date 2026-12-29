@@ -455,6 +455,35 @@
     // FitAddon normally reserves a scrollbar gutter. The log scrollbar overlays
     // the last cells, so fit whole columns across the full terminal width.
     class LogFitAddon extends FitAddon.FitAddon {
+      clippedTop = null;
+
+      fit() {
+        const { cols, rows } = terminal;
+        const { _bufferService: service, _viewport: viewport } = terminal._core;
+        const buffer = service.buffer;
+        const top = this.clippedTop ?? (buffer.ydisp < buffer.ybase ? buffer.ydisp : null);
+        const cursor = buffer.ybase + buffer.y;
+        super.fit();
+        if (cols !== terminal.cols || rows === terminal.rows || buffer !== service.buffers.normal) return;
+
+        // xterm keeps the bottom row in place even when reading history. Only
+        // rows evicted from the head can move the absolute cursor on a row fit.
+        const trimmed = cursor - (buffer.ybase + buffer.y);
+        const wanted = top === null ? buffer.ybase : Math.max(0, top - trimmed);
+        const target = Math.min(wanted, buffer.ybase);
+
+        // Discard the bundled Viewport's cached wheel position. scrollLines
+        // syncs it via onScroll. At the tail we must sync it ourselves before
+        // another wheel step can arrive ahead of xterm's queued paint.
+        if (viewport) viewport._latestYDisp = undefined;
+        if (target !== buffer.ydisp) service.scrollLines(target - buffer.ydisp);
+        else viewport?._sync?.();
+
+        // A taller screen may temporarily expose the tail. Restore the reading
+        // position when it fits again, unless the user scrolls in the meantime.
+        this.clippedTop = wanted > buffer.ybase ? wanted : null;
+      }
+
       proposeDimensions() {
         const size = super.proposeDimensions();
         // Use the unrounded cell width to keep repeated fits stable at fractional DPI.
@@ -470,6 +499,8 @@
     terminal.loadAddon(fitAddon);
     terminal.loadAddon(searchAddon);
     terminal.open(document.getElementById('terminal'));
+    terminal.onScroll(() => { fitAddon.clippedTop = null; });
+    terminal.onResize(() => { fitAddon.clippedTop = null; });
     fitAddon.fit();
 
     const terminalBackground = new SerialMonitorTerminalBackground(
@@ -1686,6 +1717,7 @@
     };
 
     window.serialMonitorScrollToBottom = function () {
+      fitAddon.clippedTop = null;
       terminal.scrollToBottom();
       return isAtBottom();
     };
@@ -1695,8 +1727,7 @@
         return false;
       }
 
-      terminal.scrollToBottom();
-      return isAtBottom();
+      return window.serialMonitorScrollToBottom();
     };
 
     window.serialMonitorIsAtBottom = function () {

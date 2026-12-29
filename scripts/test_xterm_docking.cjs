@@ -41,6 +41,17 @@ const { chromium } = require('playwright');
         await drain();
       }
       compactScrollback.compact(Infinity, Infinity);
+      // A wheel step can arrive after a live row fit but before xterm paints.
+      // It must start at the newly fitted bottom, even after a previous scroll.
+      terminal.scrollLines(-2);
+      terminal.scrollToBottom();
+      terminalElement.style.height = '540px';
+      window.serialMonitorFit(true);
+      terminal.scrollLines(-1);
+      const stepBeforePaint = terminal.buffer.active.baseY - terminal.buffer.active.viewportY;
+      window.serialMonitorScrollToBottom();
+      terminalElement.style.height = '';
+      window.serialMonitorFit(true);
       let fits = 0;
       const originalFit = fitAddon.fit.bind(fitAddon);
       fitAddon.fit = () => { fits++; originalFit(); };
@@ -80,13 +91,14 @@ const { chromium } = require('playwright');
       await delay(500);
       const buffer = terminal.buffer.active;
       return {
-        heightDuringDrag, fitsDuringDrag, fits, elapsedMs: Math.round(performance.now() - start),
+        stepBeforePaint, heightDuringDrag, fitsDuringDrag, fits, elapsedMs: Math.round(performance.now() - start),
         columns: terminal.cols, expectedColumns: fitAddon.proposeDimensions().cols,
         first: buffer.getLine(0).translateToString(true),
         last: buffer.getLine(buffer.length - 2).translateToString(true),
         queue: window.serialMonitorGetAppendQueueState()
       };
     });
+    assert.equal(result.stepBeforePaint, 1, 'A wheel input before the next frame must move only one row');
     const h = result.heightDuringDrag;
     assert.ok(new Set(h.liveRows).size > 2, 'Rows should follow a continuous height drag before release');
     assert.equal(h.columns, h.initialColumns);

@@ -4,6 +4,64 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
+// Exercise the same million-row buffer after live RX has wrapped its ring.
+async function checkPanelResize(page) {
+  async function resize(height) {
+    await page.setViewportSize({ width: 1400, height });
+    await page.waitForFunction(() => terminal.rows === fitAddon.proposeDimensions().rows);
+    return page.evaluate(async () => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const rows = [...document.querySelectorAll('.xterm-rows > div')];
+      const buffer = terminal.buffer.active;
+      return {
+        first: rows[0].textContent.trim(),
+        lastPacket: rows.at(-2).textContent.trim(),
+        fromEnd: buffer.baseY - buffer.viewportY,
+        cursorAtEnd: !!rows.at(-1).querySelector('.xterm-cursor')
+      };
+    });
+  }
+
+  await page.evaluate(() => {
+    terminal.focus(); // xterm only paints its cursor after first focus.
+    terminal.scrollToLine(500_000);
+  });
+  const middle = await resize(850);
+  assert.match(middle.first, /^packet 500\d{3} /);
+  // Shrinking a full ring trims its head. Keep the same packet, not its old index.
+  assert.equal((await resize(530)).first, middle.first);
+  assert.equal((await resize(850)).first, middle.first);
+
+  await page.evaluate(() => terminal.scrollToTop());
+  const first = await resize(850);
+  await resize(1100);
+  assert.equal((await resize(850)).first, first.first, 'Reopening tools skipped the oldest rows');
+
+  await page.evaluate(() => terminal.scrollToBottom());
+  for (const height of [850, 1100, 850, 530, 850]) {
+    const view = await resize(height);
+    assert.equal(view.fromEnd, 0);
+    assert.equal(view.lastPacket, 'live 499');
+    assert.ok(view.cursorAtEnd, 'The cursor should stay on the last rendered row');
+  }
+  await page.evaluate(() => terminal.scrollLines(-1));
+  assert.equal((await resize(850)).fromEnd, 1, 'One scroll step must still move one row');
+  // The taller viewport temporarily includes the tail while reading just above it.
+  await resize(1100);
+  assert.equal((await resize(850)).fromEnd, 1);
+
+  await resize(1100);
+  await page.evaluate(() => terminal.scrollLines(-3));
+  const chosen = await resize(1100);
+  assert.equal(chosen.fromEnd, 3);
+  assert.equal((await resize(850)).first, chosen.first, 'A new scroll overrides the saved row');
+
+  await page.evaluate(() => terminal.scrollToLine(terminal.buffer.active.baseY - 1));
+  await resize(1100);
+  await page.evaluate(() => window.serialMonitorScrollToBottomIfFollowing());
+  assert.equal((await resize(850)).fromEnd, 0, 'Explicit follow overrides the saved row');
+}
+
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
@@ -95,6 +153,7 @@ const { chromium } = require('playwright');
     assert.equal(result.queue.writing, false);
     assert.equal(result.retainedChunkReferences, 0);
     assert.equal(result.metadata, 1_000_000);
+    await checkPanelResize(page);
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ restoreSeconds, ...result, errors }, null, 2));
   } finally {
