@@ -247,7 +247,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private const int SearchResultPageSize = 1_000;
     private const int MaxSearchHistoryCount = ProfileInputHistory.MaxSearchHistoryCount;
     private const int PendingVisualWarningThreshold = 5_000;
-    private const int SmoothVisualRenderIntervalMs = 16;
+    // A 16 ms dispatcher timer can land on every second Windows timer tick
+    // (~30 ms). Request a single tick during RX, keeping the old idle cadence.
+    private const int SmoothVisualRenderIntervalMs = 10;
     private const int EventRenderIntervalMs = 250;
     private const int EventUiMaxItemsPerTick = 250;
     private const int SmoothVisualAppendMaxLines = 40;
@@ -794,15 +796,14 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             maxItemsPerTick: SmoothVisualAppendMaxLines,
             dropOldestWhenFull: true,
             catchUpMaxItemsPerTick: 400,
-            // Four ticks of short lines are enough to start catching up.
-            // Long packets still consume the same character budget per tick.
-            catchUpPendingThreshold: 4 * SmoothVisualAppendMaxLines,
+            catchUpPendingThreshold: 2 * SmoothVisualAppendMaxLines,
             maxBatchCost: SmoothVisualAppendMaxChars,
             getItemCost: line => 64L + (SelectedRxDisplayMode == RxDisplayMode.Hex && line.Direction == LogDirection.Rx
                 ? (line.RawBytes?.LongLength ?? 0) * 3
                 : line.Text.Length),
             maxPendingBytes: LogViewMemoryPolicy.PendingBytes,
-            getRetainedBytes: LogViewMemoryPolicy.EstimateRetainedBytes);
+            getRetainedBytes: LogViewMemoryPolicy.EstimateRetainedBytes,
+            idleInterval: TimeSpan.FromMilliseconds(16));
 
         _eventBatchDispatcher = new UiBatchDispatcher<DetectedEvent>(
             dispatcherQueue,

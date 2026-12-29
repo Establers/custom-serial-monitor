@@ -2,15 +2,31 @@ using Microsoft.UI.Dispatching;
 
 namespace SerialMonitor.WinUI.Infrastructure;
 
+internal readonly record struct UiBatchLimits(int Normal, int Maximum, int CatchUpThreshold)
+{
+    public int ForPending(int pending, int deferred)
+    {
+        if (CatchUpThreshold <= 0) return Normal;
+
+        // Spread a burst across two ticks. Include the previous tick's remainder
+        // so a quiet tail isn't repeatedly halved. The cost budget still applies.
+        var share = pending >= CatchUpThreshold ? pending / 2 + pending % 2 : 0;
+        return Math.Clamp(Math.Max(share, deferred), Normal, Maximum);
+    }
+}
+
 public sealed class UiBatchDispatcher<T> : IDisposable
 {
+    private const int EmptyTicksBeforeIdle = 8;
     private readonly MemoryBoundedQueue<T> _queue;
     private readonly DispatcherQueueTimer _timer;
+    private readonly TimeSpan _activeInterval;
+    private readonly TimeSpan _idleInterval;
+    private int _ticksUntilIdle;
     private readonly Action<IReadOnlyList<T>> _onBatch;
     private readonly int _maxPendingItems;
-    private readonly int _maxItemsPerTick;
-    private readonly int _catchUpMaxItemsPerTick;
-    private readonly int _catchUpPendingThreshold;
+    private readonly UiBatchLimits _limits;
+    private int _deferred;
     private readonly bool _dropOldestWhenFull;
     private readonly long _maxBatchCost;
     private readonly Func<T, long>? _getItemCost;
@@ -33,27 +49,25 @@ public sealed class UiBatchDispatcher<T> : IDisposable
         long maxBatchCost = 0,
         Func<T, long>? getItemCost = null,
         long maxPendingBytes = 0,
-        Func<T, long>? getRetainedBytes = null)
+        Func<T, long>? getRetainedBytes = null,
+        TimeSpan? idleInterval = null)
     {
         _onBatch = onBatch;
         _maxBatchCost = maxBatchCost;
         _getItemCost = getItemCost;
         _maxPendingItems = maxPendingItems <= 0 ? 1 : maxPendingItems;
         _queue = new MemoryBoundedQueue<T>(_maxPendingItems, maxPendingBytes, getRetainedBytes ?? (_ => 0));
-        _maxItemsPerTick = maxItemsPerTick <= 0 ? int.MaxValue : maxItemsPerTick;
-        _catchUpMaxItemsPerTick = catchUpMaxItemsPerTick <= 0
-            ? _maxItemsPerTick
-            : Math.Max(_maxItemsPerTick, catchUpMaxItemsPerTick);
-        _catchUpPendingThreshold = catchUpPendingThreshold <= 0
-            ? int.MaxValue
-            : catchUpPendingThreshold;
+        var normal = maxItemsPerTick <= 0 ? int.MaxValue : maxItemsPerTick;
+        _limits = new(normal, Math.Max(normal, catchUpMaxItemsPerTick), catchUpPendingThreshold);
         _dropOldestWhenFull = dropOldestWhenFull;
         if (!_dropOldestWhenFull)
         {
             _pendingSlots = new SemaphoreSlim(_maxPendingItems, _maxPendingItems);
         }
         _timer = dispatcherQueue.CreateTimer();
-        _timer.Interval = interval;
+        _activeInterval = interval;
+        _idleInterval = idleInterval ?? interval;
+        _timer.Interval = _idleInterval;
         _timer.Tick += OnTick;
         _timer.Start();
     }
@@ -66,7 +80,7 @@ public sealed class UiBatchDispatcher<T> : IDisposable
 
     public int PendingItemCount => _queue.Count;
 
-    public int MaxItemsPerTick => _maxItemsPerTick == int.MaxValue ? 0 : _maxItemsPerTick;
+    public int MaxItemsPerTick => _limits.Normal == int.MaxValue ? 0 : _limits.Normal;
 
     public long FlushCount => Interlocked.Read(ref _flushCount);
 
@@ -109,6 +123,7 @@ public sealed class UiBatchDispatcher<T> : IDisposable
 
     public int ClearPending()
     {
+        _deferred = 0;
         var cleared = 0;
         while (_queue.TryDequeue(out _))
         {
@@ -137,16 +152,24 @@ public sealed class UiBatchDispatcher<T> : IDisposable
 
     private void DrainBatch()
     {
-        if (Volatile.Read(ref _disposed) || IsPaused || _queue.IsEmpty)
+        if (Volatile.Read(ref _disposed)) return;
+        var pendingCount = IsPaused ? 0 : PendingItemCount;
+        if (pendingCount == 0)
         {
+            _deferred = 0;
+            if (_ticksUntilIdle > 0 && --_ticksUntilIdle == 0) _timer.Interval = _idleInterval;
             return;
         }
 
+        // Keep the faster cadence through short gaps without polling idle tabs
+        // more often or restarting the WinRT timer on every batch.
+        if (_activeInterval != _idleInterval)
+        {
+            if (_ticksUntilIdle == 0) _timer.Interval = _activeInterval;
+            _ticksUntilIdle = EmptyTicksBeforeIdle;
+        }
         _batch.Clear();
-        var pendingCount = PendingItemCount;
-        var batchLimit = pendingCount >= _catchUpPendingThreshold
-            ? _catchUpMaxItemsPerTick
-            : _maxItemsPerTick;
+        var batchLimit = _limits.ForPending(pendingCount, _deferred);
         var budget = new UiBatchCostBudget(_maxBatchCost);
         while (_batch.Count < batchLimit && budget.HasRoom && _queue.TryDequeue(out var item))
         {
@@ -155,6 +178,7 @@ public sealed class UiBatchDispatcher<T> : IDisposable
             budget.Add(_getItemCost?.Invoke(item) ?? 1);
         }
 
+        _deferred = Math.Max(0, pendingCount - _batch.Count);
         if (_batch.Count > 0)
         {
             Interlocked.Increment(ref _flushCount);

@@ -95,6 +95,18 @@ other tabs continue recording. Event detection is independent from file logging.
 See [the GUI and wording validation](log-export-ux-validation.md) for actual MOCK
 reception, concurrent file logging, progress/cancellation, and screenshot evidence.
 
+## Live display during bursts
+
+While data is arriving, the serial log requests more frequent screen updates.
+It spreads a burst of short records across updates in arrival order. A large
+backlog can use up to 400 records per update. The existing 32 Ki character
+budget still applies, and a large record stays intact even if it exceeds that
+budget. Idle tabs return to their usual timer interval.
+
+These limits affect the display queue only. Packet boundaries, event detection
+and file logging are unchanged. If the bounded queue overflows, check
+`Drop UI` for display losses. Use Log Save for a continuous capture.
+
 ## Pause View
 
 - Pause View freezes the current terminal snapshot. Records received during the
