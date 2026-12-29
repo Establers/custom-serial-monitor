@@ -113,7 +113,7 @@ public sealed partial class RemoteEditorTab
                     ShowInputWarning(UiText.Get("SftpEditorPasteTooLarge", "Paste skipped. Paste smaller sections at a time."));
                     return;
                 }
-                Post(new { type = "contextMenuResult", id = DocumentId, request, action, text });
+                await Surface.PasteAsync(DocumentId, request, text, Current);
             }
             catch (Exception ex)
             {

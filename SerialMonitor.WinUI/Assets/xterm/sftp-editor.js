@@ -125,7 +125,20 @@ const remoteEditor = (() => {
       active.changeEol(eol.value === 'CRLF');
       editor.focus();
     });
+    // Monaco clears the palette context on a later blur callback. Until then
+    // navigation keys can still target the hidden list. Override only while
+    // the text area owns focus, then inherit Monaco's context again.
+    const quickInput = editor.createContextKey('inQuickInput', undefined);
+    editor.onDidFocusEditorText(() => quickInput.set(false));
+    editor.onDidBlurEditorText(() => quickInput.reset());
+
+    // The native flyout briefly blurs the whole WebView. Only invalidate the
+    // request if another control takes focus inside the page.
+    document.addEventListener('focusin', () => {
+      if (!editor.hasTextFocus()) menuRequest++;
+    });
     editor.onDidChangeModelContent(event => {
+      menuRequest++;
       if (event.isEolChange || event.isUndoing || event.isRedoing) updateEol();
     });
     editor.onDidChangeCursorSelection(() => { menuRequest++; position(); });
@@ -150,7 +163,10 @@ const remoteEditor = (() => {
         if (p) showMenu(p.left,p.top + p.height);
       }
     });
-    editor.onDidCompositionStart(() => { if (active) active.composing = true; });
+    editor.onDidCompositionStart(() => {
+      menuRequest++;
+      if (active) active.composing = true;
+    });
     editor.onDidCompositionEnd(() => {
       const doc = active;
       if (!doc) return;
@@ -174,10 +190,13 @@ const remoteEditor = (() => {
     });
   }
 
+  function currentMenu({id,request}) {
+    return active && active.id === id && request === menuRequest && !active.composing;
+  }
+
   function runMenu(message) {
-    const {id,request,action,text} = message;
-    // A delayed clipboard read must never edit a new selection or another model.
-    if (active?.id !== id || request !== menuRequest || active.composing) return;
+    if (!currentMenu(message)) return;
+    const {action,text} = message;
     // The WinUI flyout can close one message before WebView2 regains focus.
     // Chromium rejects Monaco's copy/cut command while another window has focus.
     if (!document.hasFocus()) {
@@ -350,6 +369,19 @@ const remoteEditor = (() => {
     else if (previous || next) editor.trigger('sftp', previous ? 'editor.action.previousMatchFindAction' : 'editor.action.nextMatchFindAction');
     else find();
   },true);
+
+  host.addEventListener('sharedbufferreceived', event => {
+    const message = event.additionalData;
+    const buffer = event.getBuffer();
+    let text;
+    try {
+      if (message?.action !== 'paste' || !currentMenu(message)) return;
+      text = new TextDecoder('utf-16le',{ignoreBOM:true}).decode(buffer);
+    } finally {
+      host.releaseBuffer(buffer);
+    }
+    runMenu({...message,text});
+  });
 
   host.addEventListener('message', ({data}) => {
     const {type,id} = data;

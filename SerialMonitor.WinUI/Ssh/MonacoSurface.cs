@@ -157,6 +157,30 @@ internal sealed class MonacoSurface : IDisposable
         await _core.ExecuteScriptAsync($"remoteEditor.runMenu({command})").AsTask().WaitAsync(TimeSpan.FromSeconds(5));
     }
 
+    internal async Task PasteAsync(string id, long request, string text, Func<bool> current)
+    {
+        if (!Usable || _core is not { } core || !current() || text.Length == 0) return;
+        // Posting a multi-MiB JSON string itself blocks the dispatcher, even
+        // when serialization runs off-thread. Only the identifiers need JSON.
+        using var mapping = WebViewTextBuffer.TryCreate(core, checked(text.Length * sizeof(char)));
+        if (mapping is null)
+        {
+            var message = new { type = "contextMenuResult", id, request, action = "paste", text };
+            var json = text.Length <= 32 * 1024
+                ? JsonSerializer.Serialize(message, MessageOptions)
+                : await Task.Run(() => JsonSerializer.Serialize(message, MessageOptions));
+            if (Usable && current()) core.PostWebMessageAsJson(json);
+            return;
+        }
+
+        var bytes = await Task.Run(() => System.Text.Encoding.Unicode.GetBytes(text));
+        if (!Usable || !current()) return;
+        await WebViewTextBuffer.WriteAsync(mapping, bytes, bytes.Length);
+        if (!Usable || !current()) return;
+        var header = JsonSerializer.Serialize(new { id, request, action = "paste" });
+        core.PostSharedBufferToScript(mapping, CoreWebView2SharedBufferAccess.ReadOnly, header);
+    }
+
     internal void Release(RemoteEditorTab tab)
     {
         if (!_tabs.Remove(tab.DocumentId)) return;

@@ -4,7 +4,6 @@ using System.Text.Json;
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -3547,12 +3546,12 @@ public sealed partial class MainWindow : UserControl
         var started = Stopwatch.GetTimestamp();
         try
         {
-            using var mapping = CreateXtermMapping(core, buffer.ByteCount);
+            using var mapping = WebViewTextBuffer.TryCreate(core, buffer.ByteCount);
             var parsed = acknowledgement.Task;
             bool completed;
             if (mapping is not null)
             {
-                await FillXtermMappingAsync(mapping, buffer);
+                await WebViewTextBuffer.WriteAsync(mapping, buffer.Bytes, buffer.ByteCount, _xtermSearchCancellation.Token);
                 if (parsed.IsCompleted || !Current()) return false;
                 var header = string.Create(CultureInfo.InvariantCulture,
                     $"{{\"type\":\"terminalRestore\",\"requestId\":{requestId},\"replace\":{(replace ? "true" : "false")}}}");
@@ -3588,25 +3587,6 @@ public sealed partial class MainWindow : UserControl
         }
     }
 
-    private async Task FillXtermMappingAsync(CoreWebView2SharedBuffer mapping, XtermRestoreBuffer buffer)
-    {
-        using var stream = mapping.OpenStream();
-        var written = await stream.WriteAsync(buffer.Bytes.AsBuffer(0, buffer.ByteCount))
-            .AsTask(_xtermSearchCancellation.Token);
-        if (written != buffer.ByteCount) throw new IOException("Incomplete terminal buffer write.");
-    }
-
-    private static CoreWebView2SharedBuffer? CreateXtermMapping(CoreWebView2 core, int bytes)
-    {
-        if (bytes < 4096) return null;
-        try { return core.Environment.CreateSharedBuffer((ulong)bytes); }
-        catch (Exception ex) when (ex is NotImplementedException or NotSupportedException ||
-            ex.HResult == unchecked((int)0x80004002)) // E_NOINTERFACE on older WebView2 runtimes
-        {
-            return null;
-        }
-    }
-
     // Large live writes share UTF-16 transport with restores, but retain frame
     // pacing and the caller's scroll policy. Fall back only before posting.
     private async Task<bool> PostAppendChunkAsync(string text, bool autoScroll, long requestId,
@@ -3618,14 +3598,14 @@ public sealed partial class MainWindow : UserControl
         {
             var core = XtermLogWebView.CoreWebView2;
             if (!_isXtermReady || !IsTerminalDocument(core) || Canceled()) return false;
-            using var mapping = CreateXtermMapping(core, checked(text.Length * sizeof(char)));
+            using var mapping = WebViewTextBuffer.TryCreate(core, checked(text.Length * sizeof(char)));
             if (mapping is not null)
             {
                 using (var buffer = new XtermRestoreBuffer(text.Length))
                 {
                     text.AsSpan().CopyTo(buffer.Characters);
                     buffer.Commit(text.Length);
-                    await FillXtermMappingAsync(mapping, buffer);
+                    await WebViewTextBuffer.WriteAsync(mapping, buffer.Bytes, buffer.ByteCount, _xtermSearchCancellation.Token);
                 }
                 if (Canceled() || !_isXtermReady || !IsTerminalDocument(core)) return false;
                 var header = string.Create(CultureInfo.InvariantCulture,

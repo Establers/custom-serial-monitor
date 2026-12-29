@@ -153,6 +153,28 @@ public static partial class StartupHook
             Check(await Script("clipboardCheck") == "[\"copy\",true,true]", "Monaco copies only after WebView2 regains focus");
         }
         finally { await Script("document.execCommand=window.originalExec"); }
+        // Exercise a real WebView2 shared buffer without touching the system clipboard.
+        var pasteRequest = long.Parse(await Script("""
+            (() => {
+                const v = Monaco.editor.getEditors()[0], bridge = chrome.webview;
+                v.focus();
+                v.setSelection(new Monaco.Selection(2,4,2,10));
+                const post = bridge.postMessage;
+                let request;
+                try {
+                    bridge.postMessage = msg => { if (msg.type === 'contextMenuRequested') request = msg.request; };
+                    v.trigger('test','editor.action.showContextMenu');
+                } finally { bridge.postMessage = post; }
+                return request;
+            })()
+            """));
+        var pasteSample = "\uFEFF한글🙂\r\n" + new string('한', 32768);
+        await InvokeAsync(Get(editor, "Surface"), "PasteAsync", Get(editor, "DocumentId"), pasteRequest, pasteSample, (Func<bool>)(() => true));
+        await Until(Dirty, "Shared paste reached the editor");
+        Check(JsonSerializer.Deserialize<string>(await Script(doc + ".getValue()")) ==
+            source.Replace("\"device\"", "\"" + pasteSample.ReplaceLineEndings("\n") + "\""), "Shared paste preserves the exact selection and Unicode");
+        await Script(doc + ".trigger('test','undo')");
+        await Until(() => !Dirty(), "One undo restores the file after a shared paste");
         await Script(doc + ".trigger('test','actions.find')");
         await Task.Delay(300);
         var findPoint = JsonSerializer.Deserialize<double[]>(await Script("""

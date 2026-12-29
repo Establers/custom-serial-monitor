@@ -15,7 +15,11 @@ const { chromium } = require('playwright');
       window.sent = [];
       window.chrome.webview = {
         postMessage: message => sent.push(message),
-        addEventListener: (_, listener) => { window.receive = data => listener({data}); }
+        addEventListener: (type,listener) => {
+          if (type === 'message') window.receive = data => listener({data});
+          if (type === 'sharedbufferreceived') window.receiveBuffer = listener;
+        },
+        releaseBuffer: buffer => window.released.push(buffer)
       };
     });
     const root = path.resolve(__dirname,'../SerialMonitor.WinUI/Assets/xterm');
@@ -94,6 +98,70 @@ const { chromium } = require('playwright');
     await select(oldTab.id);
     await invoke(oldTab,'paste','late reply');
     assert.equal(await text(),'한글 한글','Switching back invalidates the original menu');
+
+    // A native clipboard read can finish after focus moves without changing the selection.
+    await load('txt','target text\nlast');
+    const selectTarget = () => page.evaluate(() =>
+      Monaco.editor.getEditors()[0].setSelection(new Monaco.Selection(1,1,1,7)));
+    for (const [key,widget] of [['Control+f','.find-widget'],['F1','.quick-input-widget']]) {
+      await selectTarget();
+      const pending = await openMenu('Shift+F10');
+      await press(key);
+      await page.waitForFunction(selector=>document.activeElement.closest(selector),widget);
+      await invoke(pending,'paste','late');
+      assert.equal(await text(),'target text\nlast',key+' keeps the selected code intact');
+      assert.ok(await page.evaluate(selector=>!!document.activeElement.closest(selector),widget));
+      await press('Escape');
+      await page.waitForFunction(()=>Monaco.editor.getEditors()[0].hasTextFocus());
+    }
+    await selectTarget();
+    const leftEditor = await openMenu('Shift+F10');
+    await page.locator('#encoding').focus();
+    await page.evaluate(()=>Monaco.editor.getEditors()[0].focus());
+    await invoke(leftEditor,'paste','late');
+    assert.equal(await text(),'target text\nlast','Refocusing the editor cannot revive a paste');
+
+    // Keep the palette close and the first editor key in a single task, before
+    // Monaco's deferred blur notification. Waiting a frame hides this race.
+    await press('F1');
+    await page.waitForFunction(()=>document.activeElement.closest('.quick-input-widget'));
+    assert.deepEqual(await page.evaluate(()=>{
+      const v=Monaco.editor.getEditors()[0];
+      const end=()=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',
+        {key:'End',code:'End',keyCode:35,ctrlKey:true,bubbles:true,cancelable:true}));
+      end();
+      const inPalette=v.getSelection().toString();
+      v.trigger('test','quickInput.hide');
+      v.focus();
+      end();
+      return [inPalette,v.getSelection().toString()];
+    }),['[1,1 -> 1,7]','[2,5 -> 2,5]']);
+    await page.keyboard.type('!');
+    assert.equal(await text(),'target text\nlast!','The first keystroke cannot overwrite the restored selection');
+
+    // Both transports use Monaco's paste handler. The shared view must be
+    // released exactly once, including cancelled and replayed requests.
+    const pasteBuffer = ({id,request},value) => page.evaluate(({id,request,value})=>{
+      const bytes = new Uint16Array(value.length);
+      for (let i=0; i<value.length; i++) bytes[i]=value.charCodeAt(i);
+      window.released = [];
+      receiveBuffer({additionalData:{id,request,action:'paste'},getBuffer:()=>bytes.buffer});
+      return released.length === 1 && released[0] === bytes.buffer;
+    },{id,request,value});
+    await load('txt','');
+    const payload = '\uFEFF한글🙂<tag>\r\n'.repeat(1024);
+    const shared = await openMenu('Shift+F10');
+    assert.ok(await pasteBuffer(shared,payload));
+    assert.equal(await text(),payload.replaceAll('\r\n','\n'));
+    assert.ok(await pasteBuffer(shared,'replayed'));
+    await press('Control+z');
+    assert.equal(await text(),'','A single undo removes the entire paste');
+    const staleBuffer = await openMenu('Shift+F10');
+    await press('Control+f');
+    await page.waitForFunction(()=>document.activeElement.closest('.find-widget'));
+    assert.ok(await pasteBuffer(staleBuffer,payload));
+    assert.equal(await text(),'','Late shared data cannot edit the background model');
+    await press('Escape');
 
     const wrapped = () => page.evaluate(()=>Monaco.editor.getEditors()[0].getLayoutInfo().isViewportWrapping);
     const lineHeight = () => page.evaluate(()=>{
