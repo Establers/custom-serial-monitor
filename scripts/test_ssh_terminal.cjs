@@ -328,6 +328,20 @@ const { chromium } = require('playwright');
     await send({type:'clearScreen',session:9});
     assert.equal(await snapshot(),'prompt> ');
     assert.ok(await page.evaluate(() => messages.every(m => m.type === 'resize')));
+
+    // A horizontal splitter can stop exactly on a multiple of the text row height.
+    await send({ type: 'start', session: 10 });
+    await output('ready\r\n'.repeat(24) + 'root@board:~# ping gateway', 100, 10);
+    const prompt = page.locator('.xterm-rows > :last-child').filter({ hasText: 'ping gateway' });
+    const rowHeight = (await prompt.boundingBox()).height;
+    for (const lines of [16, 10]) {
+      const height = Math.ceil(lines * rowHeight);
+      const oldRows = await page.evaluate(() => terminal.rows);
+      await page.setViewportSize({ width: 682, height });
+      await page.waitForFunction(rows => terminal.rows !== rows, oldRows);
+      const box = await prompt.boundingBox();
+      assert.ok(box.y + box.height <= height, `SSH prompt ends at ${box.y + box.height}px in a ${height}px pane`);
+    }
     assert.deepEqual(errors, []);
     console.log('PASS SSH input, clipboard shortcuts, paste framing and limits, tabs, UTF-8, resize, theme, reconnect and search counts');
   } finally { await browser.close(); }
