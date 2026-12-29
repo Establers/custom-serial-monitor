@@ -65,6 +65,78 @@ public sealed partial class SshSessionTests
         Assert.True(reports.Select(p => p.Percent).SequenceEqual(reports.Select(p => p.Percent).Order()));
     }
 
+    [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task QueuedDownloadRejectsSourceChangesAfterCountingTheTree(bool keepSize)
+    {
+        var token = Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        using var files = await ssh.OpenFilesAsync(token);
+        var remote = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "download-queue"));
+        var path = Path.Combine(remote.CreateSubdirectory("logs").FullName, "device.log");
+        await File.WriteAllTextAsync(path, "first", token);
+        var entries = (await files.ListAsync("/download-queue", token)).Entries;
+        var local = Path.Combine(_root.CreateSubdirectory("logs").FullName, "device.log");
+        await File.WriteAllTextAsync(local, "keep", token);
+        var reports = new List<TransferProgress>();
+        await Assert.ThrowsAsync<IOException>(() => files.DownloadTreeAsync(entries, _root.FullName, Overwrite,
+            (_, p) =>
+            {
+                reports.Add(p);
+                if (reports.Count != 1) return;
+                if (keepSize) File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(-5));
+                else File.AppendAllText(path, " changed after scan");
+            }, token));
+        Assert.Equal("keep", await File.ReadAllTextAsync(local, token));
+        Assert.NotEmpty(reports);
+        Assert.DoesNotContain(reports, p => p.Percent == 100);
+        Assert.Empty(_root.GetFiles("*.part", SearchOption.AllDirectories));
+    }
+
+    [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
+    public async Task QueuedDownloadRechecksEveryFolderBelowTheDestination()
+    {
+        var token = Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        using var files = await ssh.OpenFilesAsync(token);
+        var remote = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "download-redirect"));
+        var nested = remote.CreateSubdirectory("logs/nested");
+        await File.WriteAllTextAsync(Path.Combine(nested.FullName, "device.log"), "remote", token);
+        var entries = (await files.ListAsync("/download-redirect", token)).Entries;
+        var output = _root.CreateSubdirectory("output");
+        var other = _root.CreateSubdirectory("other");
+        other.CreateSubdirectory("nested");
+        var link = Path.Combine(_root.FullName, "link");
+        if (OperatingSystem.IsWindows())
+        {
+            // Junctions work without Developer Mode or elevation on Windows.
+            var start = new System.Diagnostics.ProcessStartInfo("pwsh") { UseShellExecute = false, CreateNoWindow = true };
+            start.Environment["SM_LINK"] = link;
+            start.Environment["SM_TARGET"] = other.FullName;
+            start.ArgumentList.Add("-NoProfile");
+            start.ArgumentList.Add("-Command");
+            start.ArgumentList.Add("New-Item -ItemType Junction -Path $env:SM_LINK -Target $env:SM_TARGET -ErrorAction Stop | Out-Null");
+            using var process = System.Diagnostics.Process.Start(start)!;
+            await process.WaitForExitAsync(token);
+            Assert.Equal(0, process.ExitCode);
+        }
+        else Directory.CreateSymbolicLink(link, other.FullName);
+
+        var changed = false;
+        await Assert.ThrowsAsync<IOException>(() => files.DownloadTreeAsync(entries, output.FullName, SkipFile,
+            (_, _) =>
+            {
+                if (changed) return;
+                var logs = Path.Combine(output.FullName, "logs");
+                Directory.Move(logs, Path.Combine(output.FullName, "original"));
+                Directory.Move(link, logs);
+                changed = true;
+            }, token));
+        Assert.True(changed);
+        Assert.Empty(other.GetFiles("*", SearchOption.AllDirectories));
+    }
+
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
     public async Task ParallelCancellationCleansAllPendingFilesBeforeReturning()
     {

@@ -3,7 +3,7 @@ using System.Text;
 namespace SerialMonitor.Ssh;
 
 internal readonly record struct TransferFile(string Source, string Name, string Directory, long Length,
-    bool DestinationExisted = false, DateTime ModifiedUtc = default, int SourceDepth = 0);
+    bool DestinationExisted = false, DateTime ModifiedUtc = default, int Depth = 0);
 
 // Enumerate each directory just once, even when the user wants an
 // overall total. Keep small trees in memory and spill only excess metadata.
@@ -34,7 +34,7 @@ internal sealed class TransferPlan : IDisposable
         _overflow.Write(file.Length);
         _overflow.Write(file.DestinationExisted);
         _overflow.Write(file.ModifiedUtc.ToBinary());
-        _overflow.Write(file.SourceDepth);
+        _overflow.Write(file.Depth);
     }
 
     internal IEnumerable<TransferFile> Files()

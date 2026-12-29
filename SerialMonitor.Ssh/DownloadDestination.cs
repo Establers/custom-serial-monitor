@@ -6,15 +6,33 @@ internal sealed class DownloadDestination
 {
     private readonly FileInfo _original;
     private readonly byte[]? _digest;
+    private readonly int _depth;
 
-    private DownloadDestination(FileInfo original, byte[]? digest) => (_original, _digest) = (original, digest);
+    private DownloadDestination(FileInfo original, byte[]? digest, int depth) =>
+        (_original, _digest, _depth) = (original, digest, depth);
+
+    // The user chose the root. A nested folder may have been replaced by
+    // a link since planning the batch or while an overwrite prompt was open.
+    internal static void CheckDirectory(string directory, int depth)
+    {
+        var current = new DirectoryInfo(directory);
+        for (var level = 0; level <= depth; level++)
+        {
+            if (current is null || !current.Exists || current.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                throw new IOException($"Download directory changed or is a link: {directory}");
+            current = current.Parent;
+        }
+    }
+
+    internal void CheckDirectory() => CheckDirectory(_original.DirectoryName!, _depth);
 
     internal static async Task<DownloadDestination?> ConfirmAsync(string path, Func<string, Task<bool>> overwrite,
-        CancellationToken token, Action<TransferProgress> progress)
+        CancellationToken token, Action<TransferProgress> progress, int depth = 0)
     {
         token.ThrowIfCancellationRequested();
         var original = new FileInfo(path);
-        if (!original.Exists) return new(original, null);
+        CheckDirectory(original.DirectoryName!, depth);
+        if (!original.Exists) return new(original, null, depth);
 
         byte[] digest;
         using (var input = OpenRead(original))
@@ -24,7 +42,7 @@ internal sealed class DownloadDestination
             CheckMetadata(original);
         }
         token.ThrowIfCancellationRequested();
-        return await overwrite(path).ConfigureAwait(false) ? new(original, digest) : null;
+        return await overwrite(path).ConfigureAwait(false) ? new(original, digest, depth) : null;
     }
 
     internal async Task PublishAsync(string pending, CancellationToken token, Action<TransferProgress> progress)
@@ -32,6 +50,7 @@ internal sealed class DownloadDestination
         token.ThrowIfCancellationRequested();
         if (_digest is not null)
         {
+            CheckDirectory();
             using var input = OpenRead(_original);
             var current = await TransferStream.DigestAsync(input, _original.Length, TransferStage.VerifyingLocal,
                 progress, token).ConfigureAwait(false);
@@ -44,6 +63,7 @@ internal sealed class DownloadDestination
 
         // No overwrite if the path did not exist when the download started.
         token.ThrowIfCancellationRequested();
+        CheckDirectory();
         File.Move(pending, _original.FullName, overwrite: _digest is not null);
     }
 

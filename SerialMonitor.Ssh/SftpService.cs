@@ -201,7 +201,7 @@ public sealed partial class SftpService : IDisposable
             await CheckDirectoryAsync(directory, token).ConfigureAwait(false);
             var current = new FileInfo(source);
             var parent = current.Directory;
-            for (var level = 0; level < file.SourceDepth; level++)
+            for (var level = 0; level < file.Depth; level++)
             {
                 if (parent is null || !parent.Exists || parent.Attributes.HasFlag(FileAttributes.ReparsePoint))
                     throw new IOException($"Local directory changed before upload: {source}");
@@ -333,18 +333,30 @@ public sealed partial class SftpService : IDisposable
         Action<TransferProgress> progress, CancellationToken token)
     {
         if (!IsLocalName(entry.Name) || !entry.File) throw new ArgumentException("Invalid Windows file name or type.");
-        var destination = await DownloadDestination.ConfirmAsync(Path.Combine(directory, entry.Name), overwrite, token, progress)
-            .ConfigureAwait(false);
+        return await DownloadFileAsync(new(entry.Path, entry.Name, directory, entry.Length),
+            overwrite, progress, token, checkSnapshot: false).ConfigureAwait(false);
+    }
+
+    private async Task<bool> DownloadFileAsync(TransferFile item, Func<string, Task<bool>> overwrite,
+        Action<TransferProgress> progress, CancellationToken token, bool checkSnapshot)
+    {
+        var destination = await DownloadDestination.ConfirmAsync(Path.Combine(item.Directory, item.Name),
+            overwrite, token, progress, item.Depth).ConfigureAwait(false);
         if (destination is null) return false;
-        var file = await ReadRegularFileAsync(entry.Path, token).ConfigureAwait(false);
-        var pending = Path.Combine(directory, $".sm-{Guid.NewGuid():N}.part");
+        var file = await ReadRegularFileAsync(item.Source, token).ConfigureAwait(false);
+        // A later version would invalidate both the selected contents and the batch total.
+        if (checkSnapshot && (file.Length != item.Length ||
+            (item.ModifiedUtc != default && file.LastWriteTimeUtc != item.ModifiedUtc)))
+            throw new IOException($"Remote file changed before download: {item.Source}");
+        var pending = Path.Combine(item.Directory, $".sm-{Guid.NewGuid():N}.part");
         var owned = false;
         try
         {
             using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            var input = await OpenReadAsync(entry.Path, token).ConfigureAwait(false);
+            var input = await OpenReadAsync(item.Source, token).ConfigureAwait(false);
             try
             {
+                destination.CheckDirectory();
                 await using var output = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None,
                     file.Length <= 65536 ? 1 : 65536, true);
                 owned = true;
@@ -357,7 +369,14 @@ public sealed partial class SftpService : IDisposable
             progress(new(file.Length, file.Length, 0, TransferStage.Completed));
             return true;
         }
-        finally { if (owned) File.Delete(pending); }
+        finally
+        {
+            if (owned)
+            {
+                destination.CheckDirectory();
+                File.Delete(pending);
+            }
+        }
     }
 
     private async Task CheckMetadataAsync(ISftpFile expected, CancellationToken token)

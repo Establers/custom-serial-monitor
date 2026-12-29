@@ -150,13 +150,17 @@ internal static class DestinationPicker
                 {
                     var dialog = _dialog!;
                     dialog.GetFileName(out var text);
-                    var target = Path.IsPathFullyQualified(text)
-                        ? Folder.FromPath(text) : new Folder(CurrentPath(dialog), text);
-                    // With focus in the edit box, Enter would navigate into
-                    // the parent instead of accepting it like a button click.
-                    if (lParam != 0) SetFocus(lParam);
-                    dialog.SetFileName(target.Parent);
-                    _pending = target;
+                    var absolute = Path.IsPathFullyQualified(text);
+                    var target = absolute ? Folder.FromPath(text) : new Folder(CurrentPath(dialog), text);
+                    // Leave a bad path intact for the shell's error prompt. Otherwise
+                    // a retry could use the missing parent's name as the destination.
+                    if (!absolute || Directory.Exists(target.Parent))
+                    {
+                        // Enter in the edit box would navigate instead of accepting.
+                        if (lParam != 0) SetFocus(lParam);
+                        dialog.SetFileName(target.Parent);
+                        _pending = target;
+                    }
                 }
                 catch (Exception)
                 {

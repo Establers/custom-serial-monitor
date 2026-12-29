@@ -153,7 +153,6 @@ public sealed partial class SftpService
         token.ThrowIfCancellationRequested();
         if (entries is [{ File: true } single])
         {
-            CheckDownloadDirectory(directory);
             return await DownloadAsync(single, directory, overwrite, p => progress(single.Name, p), token)
                 .ConfigureAwait(false) ? new(1, 0) : new(0, 1);
         }
@@ -193,28 +192,17 @@ public sealed partial class SftpService
                 saved = await UploadKnownAsync(item.Source, item.Directory, original, Confirm, report, ct, item)
                     .ConfigureAwait(false);
             }
-            else
-            {
-                CheckDownloadDirectory(item.Directory);
-                var entry = new RemoteEntry(item.Name, item.Source, false, true, item.Length);
-                saved = await DownloadAsync(entry, item.Directory, Confirm, report, ct).ConfigureAwait(false);
-            }
+            else saved = await DownloadFileAsync(item, Confirm, report, ct, checkSnapshot: true).ConfigureAwait(false);
             batch.FinishFile(saved, item.Length);
         }).ConfigureAwait(false);
         return batch.Finish();
-    }
-
-    private static void CheckDownloadDirectory(string directory)
-    {
-        if (File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint))
-            throw new IOException($"Download directory is a link: {directory}");
     }
 
     private async Task<TransferResult> PlanDownloadsAsync(IReadOnlyList<RemoteEntry> entries, string directory,
         int depth, TransferPlan plan, CancellationToken token)
     {
         CheckDepth(depth, token);
-        CheckDownloadDirectory(directory);
+        DownloadDestination.CheckDirectory(directory, depth);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in entries)
             if (!IsLocalName(entry.Name) || !names.Add(entry.Name))
@@ -228,11 +216,13 @@ public sealed partial class SftpService
             {
                 var children = await ChildrenAsync(entry.Path, token).ConfigureAwait(false);
                 var target = Path.Combine(directory, entry.Name);
+                DownloadDestination.CheckDirectory(directory, depth);
                 Directory.CreateDirectory(target);
                 result += new TransferResult(1, 0) +
                     await PlanDownloadsAsync(children.Select(Describe).ToArray(), target, depth + 1, plan, token).ConfigureAwait(false);
             }
-            else if (entry.File) plan.Add(new(entry.Path, entry.Name, directory, entry.Length));
+            else if (entry.File) plan.Add(new(entry.Path, entry.Name, directory, entry.Length,
+                ModifiedUtc: entry.ModifiedUtc, Depth: depth));
             else result += new TransferResult(0, 1);
         }
         return result;

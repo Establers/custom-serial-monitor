@@ -21,7 +21,7 @@ public static partial class StartupHook
         var owner = Process.GetCurrentProcess().MainWindowHandle;
         var picker = app.GetType("SerialMonitor.WinUI.Infrastructure.DestinationPicker", true)!;
         const string example = "device-logs";
-        foreach (var action in new[] { "cancel", "click", "enter" })
+        foreach (var action in new[] { "cancel", "missing", "click", "enter" })
         {
             var pending = (Task)picker.GetMethod("PickFolderAsync")!.Invoke(null,
                 [owner, example, "폴더 다운로드", "저장 위치", "다운로드"])!;
@@ -49,6 +49,27 @@ public static partial class StartupHook
                     area.Width, area.Height, BitmapAlphaMode.Ignore);
                 Check(PostMessage(dialog, 0x0010, 0, 0), "Cancel the test picker");
             }
+            else if (action == "missing")
+            {
+                var path = Path.Combine(Path.GetTempPath(), "missing-parent", example);
+                var ok = GetDlgItem(dialog, 1);
+                Check(!Directory.Exists(Path.GetDirectoryName(path)) && SetWindowText(edit, path) &&
+                    ok != 0 && PostMessage(ok, 0x00f5, 0, 0), "Submit a missing parent folder");
+                nint warning = 0;
+                await Until(() =>
+                {
+                    warning = GetLastActivePopup(owner);
+                    if (warning == 0 || warning == owner || warning == dialog) return false;
+                    GetWindowThreadProcessId(warning, out var pid);
+                    return pid == Environment.ProcessId;
+                }, "The test picker warns about the missing folder");
+                Check(PostMessage(warning, 0x0010, 0, 0), "Dismiss the picker warning");
+                await Until(() => GetLastActivePopup(owner) == dialog, "Back in the picker");
+                var text = new StringBuilder(path.Length + 1);
+                GetWindowText(edit, text, text.Capacity);
+                Check(text.ToString() == path, "A retry preserves the complete destination");
+                Check(PostMessage(dialog, 0x0010, 0, 0), "Cancel after a rejected destination");
+            }
             else if (action == "click")
             {
                 var ok = GetDlgItem(dialog, 1);
@@ -62,7 +83,7 @@ public static partial class StartupHook
             }
             await pending.WaitAsync(TimeSpan.FromSeconds(5));
             var result = Get(pending, "Result");
-            if (action == "cancel") Check(result is null, "Cancelling returns no folder");
+            if (action is "cancel" or "missing") Check(result is null, "Cancelling returns no folder");
             else Check(result is not null && Directory.Exists((string)Get(result, "Parent")) &&
                 (string)Get(result, "Name") == (action == "click" ? example : "장비 기록"),
                 "The selected parent and the requested folder name are returned separately");
