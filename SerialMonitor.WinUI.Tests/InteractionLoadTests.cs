@@ -10,6 +10,20 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class InteractionLoadTests
 {
     [Fact]
+    public async Task CopySinceLastMarkerIgnoresMarkerTextInsideRxAndTx()
+    {
+        var log = new LogViewModel(100);
+        log.SetShowTimestampInLogView(false);
+        var token = TestContext.Current.CancellationToken;
+        log.AddRange(new[] { LogLine.Rx("MARK > echoed command") });
+        Assert.Null(await LogCopyText.PrepareAsync(log, LogDirection.Mark, token));
+
+        log.AddRange(new[] { LogLine.Mark("real"), LogLine.Rx("reply MARK > x"), LogLine.Tx("MARK > y") });
+        var copy = await LogCopyText.PrepareAsync(log, LogDirection.Mark, token);
+        Assert.Equal(new LogCopyText("MARK > real\r\nRX < reply MARK > x\r\nTX > MARK > y", 3), copy);
+    }
+
+    [Fact]
     public void CapturingSearchWhileReceivingDoesNotCopyEveryRetainedRecord()
     {
         var log = new LogViewModel(100_000);

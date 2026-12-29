@@ -9,7 +9,7 @@ public sealed partial class LogViewModel
 {
     // Only references to retained visible RX lines, plus one winning rule. No
     // complete unterminated RX payload is buffered for matching or recoloring.
-    private Queue<VisibleLine> _terminalHighlightLines = new();
+    private Queue<VisibleHistory.Slot> _terminalHighlightLines = new();
     private LogRuleMatcher.CompiledHighlightRule[]? _terminalLineRules;
     private LogRuleMatcher.CompiledHighlightRule? _terminalLineHighlight;
     private long _terminalHighlightPosition;
@@ -29,12 +29,6 @@ public sealed partial class LogViewModel
         _terminalLineHighlight = null;
         _terminalHighlightPosition = 0;
         _terminalHighlightStart = 0;
-    }
-
-    private void TrackTerminalHighlightLine(VisibleLine line)
-    {
-        if (line.Direction == LogDirection.Rx)
-            _terminalHighlightLines.Enqueue(line);
     }
 
     private void ForgetTerminalHighlightLine(long removedId)
@@ -90,14 +84,15 @@ public sealed partial class LogViewModel
         // OSC 778 only changes already-written cells of the tagged line. New
         // text uses ordinary SGR; snapshots contain only ordinary ANSI text.
         var sgr = string.IsNullOrEmpty(color) ? "0" : color[2..^1];
-        foreach (var line in _terminalHighlightLines)
+        foreach (var slot in _terminalHighlightLines)
         {
+            ref var line = ref slot.Edit();
             var display = string.IsNullOrEmpty(color) ? line.SearchText : color + line.SearchText + AnsiReset;
             var delta = display.Length - line.DisplayText.Length;
             line.DisplayText = display;
             line.Length += delta;
             _visibleCharacterCount += delta;
-            if (ReferenceEquals(line, _partialRxLine))
+            if (_partialRxLine?.Id == line.Id)
             {
                 // A plain display may share its continuation builder with
                 // search. Recolor only the display, preserving searchable text.

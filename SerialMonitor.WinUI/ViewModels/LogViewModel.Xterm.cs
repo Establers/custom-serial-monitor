@@ -10,11 +10,7 @@ public sealed partial class LogViewModel
     internal XtermSnapshot CaptureXtermSnapshot()
     {
         FlushActivePartialRxLineToNodes();
-        // A late match may recolor earlier fragments, even across a TX.
-        // All rows preceding this group have immutable display values.
-        var firstMutable = _terminalHighlightLines.TryPeek(out var first)
-            ? first.Id : _lastVisibleLine?.Id ?? long.MaxValue;
-        return _visibleLines.CaptureDisplay(firstMutable);
+        return _visibleLines.CaptureDisplay();
     }
 
     internal sealed class XtermSnapshot(IEnumerable<XtermRow> rows)

@@ -12,7 +12,7 @@ function section(start, end) {
   return html.slice(from, to);
 }
 
-function createBridge() {
+function createBridge(document) {
   const pending = [];
   const messages = [];
   const rendered = [];
@@ -25,6 +25,7 @@ function createBridge() {
     reset() { rendered.length = 0; }
   };
   const window = {
+    document,
     requestAnimationFrame: callback => pending.push(callback),
     setTimeout: callback => pending.push(callback),
     chrome: { webview: {
@@ -59,6 +60,46 @@ function createBridge() {
     }
   } };
 }
+
+test('hiding the WebView completes the in-flight log even when animation frames stop', () => {
+  let visibility;
+  const document = { hidden: false, addEventListener(name, fn) {
+    if (name === 'visibilitychange') visibility = fn;
+  } };
+  const { window, messages, flush, renderedText } = createBridge(document);
+  const frames = new Map();
+  let next = 0;
+  window.requestAnimationFrame = fn => { frames.set(++next, fn); return next; };
+  window.cancelAnimationFrame = id => frames.delete(id);
+  window.serialMonitorAppendLog('posted', true, 1);
+  document.hidden = true;
+  visibility?.();
+  assert.equal(messages.length, 0);
+  flush();
+  assert.equal(renderedText(), 'posted');
+  assert.equal(frames.size, 0);
+  window.serialMonitorAppendLog(' in transit', true, 2);
+  flush();
+  document.hidden = false;
+  visibility?.();
+  window.serialMonitorAppendLog(' visible', true, 3);
+  assert.equal(frames.size, 1);
+  for (const frame of frames.values()) frame();
+  flush();
+  assert.equal(renderedText(), 'posted in transit visible');
+  assert.deepEqual(messages.map(m => [m.requestId, m.success]), [[1,true],[2,true],[3,true]]);
+});
+
+test('a canceled frame cannot hold the next restore behind a hidden tab', () => {
+  const { window, messages, flush, renderedText } = createBridge();
+  window.requestAnimationFrame = () => 17;
+  window.serialMonitorAppendLog('canceled', true, 1);
+  window.serialMonitorCancelPendingWrites(1);
+  window.serialMonitorAppendLog('restored', false, 2, true);
+  flush();
+  assert.equal(renderedText(), 'restored');
+  assert.deepEqual(messages.map(m => [m.requestId, m.success]), [[1,false],[2,true]]);
+});
 
 test('frame diagnostics measure only the visible live animation wait, excluding parse time and restores', () => {
   const { window, pending, messages, flush } = createBridge();

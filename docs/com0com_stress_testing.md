@@ -172,6 +172,11 @@ idle timeout and asserts all of the following:
 - received byte/chunk counters match;
 - serial and connection error counters remain zero.
 
+The grouped check first reads through the expected byte count and compares
+the concatenated stream, then verifies all 80 boundaries individually. A split
+or merged read still fails the check even when the byte stream matches.
+See the [burst review](serial-burst-review.md) for the observed timing variation.
+
 The hardware-dependent body does not run unless `SERIAL_COM0COM_STRESS_TEST=1`,
 so normal CI and local unit-test runs do not depend on com0com.
 

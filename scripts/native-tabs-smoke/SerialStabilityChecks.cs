@@ -34,6 +34,7 @@ public static partial class StartupHook
         Set(vm, "MaxVisibleLogLines", 10000);
         Set(vm, "SelectedMockStressLinesPerSecond", tab.Rate);
         Set(vm, "SelectedMockStressBurstSize", 90);
+        Set(vm, "IsMockStressEventInjectionEnabled", true);
         await Task.Delay(200);
         await InvokeAsync(vm, "StartMockStressAsync");
         await Until(() => tab.Generated >= 1000, "Active reception");

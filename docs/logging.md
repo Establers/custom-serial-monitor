@@ -128,14 +128,18 @@ The latest slow UI probe for each launch is saved asynchronously in
 `%LOCALAPPDATA%\SerialMonitor\diagnostics\instance-*\last_ui_delay.txt`.
 It contains timing and load counters only. A late background timer is recorded
 separately from an unresponsive UI. See the [stability checks](serial-runtime-stability.md)
-for thresholds, limitations and the minimize/restore regression test.
+for thresholds, limitations and the minimize/restore regression test. The
+[burst and GC review](serial-burst-review.md) covers live rendering and
+outstanding writes when a tab becomes hidden.
 
 ## Searching and copying during reception
 
 Search and range copy capture the current visible history, including the
 unfinished last line. New RX can continue while a worker searches the captured
 rows or prepares text for Copy all visible, Copy since last TX or Copy since
-last MARK. Switching tabs or closing the window cancels pending clipboard work.
+last MARK. TX and MARK boundaries use the record direction. A device echo
+containing `MARK >` cannot start a new range. Switching tabs or closing the
+window cancels pending clipboard work.
 
 Large Terminal and HEX selections are read in slices. Ctrl+C uses the selection
 at the key press. The selection commands on the context menu use the selection

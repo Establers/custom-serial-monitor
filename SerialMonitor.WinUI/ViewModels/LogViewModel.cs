@@ -77,8 +77,7 @@ public sealed partial class LogViewModel : ViewModelBase
     private const string AnsiBackgroundContrastForegroundCode = "38;5;16";
     private const string XtermLineIdentityOscPrefix = "\u001b]777;";
     private const string XtermOscTerminator = "\u0007";
-    // One queue entry per visible line instead of six separately allocated linked-list nodes.
-    private sealed class VisibleLine(string displayText, string searchText, int payloadStart, long id, long timestamp, LogDirection direction, bool hasLineEnding)
+    private struct VisibleLine(string displayText, string searchText, int payloadStart, long id, long timestamp, LogDirection direction, bool hasLineEnding)
     {
         public string DisplayText = displayText;
         public string SearchText = searchText;
@@ -88,7 +87,6 @@ public sealed partial class LogViewModel : ViewModelBase
         public readonly long Id = id;
         public readonly long Timestamp = timestamp;
         public readonly LogDirection Direction = direction;
-        public VisibleLine Freeze() => (VisibleLine)MemberwiseClone();
     }
 
     private int _capacity;
@@ -100,7 +98,6 @@ public sealed partial class LogViewModel : ViewModelBase
 
     private Queue<sbyte> _retainedVisibleLineContributions = new();
     private VisibleHistory _visibleLines = new();
-    private VisibleLine? _lastVisibleLine;
     private LogRuleMatcher.CompiledHighlightRule[] _highlightRules = Array.Empty<LogRuleMatcher.CompiledHighlightRule>();
     private LogRuleMatcher.CompiledHighlightRule[] _viewFilters = Array.Empty<LogRuleMatcher.CompiledHighlightRule>();
     private StreamingHighlightRuleMatcher _highlightMatcher = new();
@@ -115,7 +112,7 @@ public sealed partial class LogViewModel : ViewModelBase
     private int _partialRxVisualLength;
     private StringBuilder? _partialRxDisplayBuilder;
     private StringBuilder? _partialRxSearchableBuilder;
-    private VisibleLine? _partialRxLine;
+    private VisibleHistory.Slot? _partialRxLine;
     private bool _partialRxLineDirty;
     private long _displayedLineCount;
     private long _droppedVisibleLineCount;
@@ -430,7 +427,7 @@ public sealed partial class LogViewModel : ViewModelBase
                     formattingErrors++;
                 }
 
-                if (_partialRxVisualLineActive && _lastVisibleLine is not null)
+                if (_partialRxVisualLineActive && _visibleLines.Count > 0)
                 {
                     AppendPartialRxVisualSegment(
                         formattedPartial.DisplayLine,
@@ -685,7 +682,6 @@ public sealed partial class LogViewModel : ViewModelBase
         _retainedVisibleLineContributions.Clear();
         _visibleLines.Clear();
         TrimScreenStorageCapacity();
-        _lastVisibleLine = null;
         _visibleCharacterCount = 0;
         _partialRxVisualLineActive = false;
         _partialRxVisualLength = 0;
@@ -711,7 +707,6 @@ public sealed partial class LogViewModel : ViewModelBase
         _terminalFilterLine = new();
         ResetTerminalLineHighlight();
         _visibleLines.Clear();
-        _lastVisibleLine = null;
         _retainedVisibleLineContributions.Clear();
         _visibleCharacterCount = 0;
         _partialRxVisualLineActive = false;
@@ -767,7 +762,7 @@ public sealed partial class LogViewModel : ViewModelBase
                     formattingErrors++;
                 }
 
-                if (_partialRxVisualLineActive && _lastVisibleLine is not null)
+                if (_partialRxVisualLineActive && _visibleLines.Count > 0)
                 {
                     AppendPartialRxVisualSegment(
                         formattedPartial.DisplayLine,
@@ -924,16 +919,11 @@ public sealed partial class LogViewModel : ViewModelBase
 
         _visibleCharacterCount = Math.Max(0, _visibleCharacterCount - removedLine.Length);
         ForgetTerminalHighlightLine(removedLine.Id);
-        if (ReferenceEquals(removedLine, _partialRxLine))
+        if (_partialRxLine?.Id == removedLine.Id)
         {
             _partialRxVisualLineActive = false;
             _partialRxVisualLength = 0;
             ClearActivePartialRxBuilders();
-        }
-
-        if (_visibleLines.Count == 0)
-        {
-            _lastVisibleLine = null;
         }
 
         return true;
@@ -970,10 +960,10 @@ public sealed partial class LogViewModel : ViewModelBase
         }
         // Uncolored display and search share the same string. Store the newline
         // separately instead of keeping another full-length copy of every line.
-        _lastVisibleLine = new VisibleLine(displayLine, searchableLine, payloadStart, lineId, timestampUnixMilliseconds, direction, hasLineEnding);
-        _visibleLines.Enqueue(_lastVisibleLine);
-        _visibleCharacterCount += _lastVisibleLine.Length;
-        TrackTerminalHighlightLine(_lastVisibleLine);
+        var line = new VisibleLine(displayLine, searchableLine, payloadStart, lineId, timestampUnixMilliseconds, direction, hasLineEnding);
+        _visibleLines.Enqueue(line);
+        _visibleCharacterCount += line.Length;
+        if (direction == LogDirection.Rx) _terminalHighlightLines.Enqueue(_visibleLines.Last);
     }
 
     private static void AppendXtermLineIdentity(StringBuilder builder, long lineId, long timestamp) =>
@@ -984,7 +974,7 @@ public sealed partial class LogViewModel : ViewModelBase
         // Most RX lines finish in one fragment. Keep their immutable strings
         // and allocate continuation builders only when another fragment arrives.
         ClearActivePartialRxBuilders();
-        _partialRxLine = _lastVisibleLine;
+        _partialRxLine = _visibleLines.Last;
         _partialRxVisualLineActive = true;
     }
 
@@ -997,15 +987,16 @@ public sealed partial class LogViewModel : ViewModelBase
             return;
         }
 
-        if (_lastVisibleLine is null)
+        if (_visibleLines.Count == 0)
         {
             return;
         }
 
-        _partialRxLine = _lastVisibleLine;
-        _partialRxDisplayBuilder = new StringBuilder(_lastVisibleLine.DisplayText);
-        _partialRxSearchableBuilder = ReferenceEquals(_lastVisibleLine.DisplayText, _lastVisibleLine.SearchText)
-            ? _partialRxDisplayBuilder : new StringBuilder(_lastVisibleLine.SearchText);
+        _partialRxLine = _visibleLines.Last;
+        ref readonly var line = ref _visibleLines.LastLine;
+        _partialRxDisplayBuilder = new StringBuilder(line.DisplayText);
+        _partialRxSearchableBuilder = ReferenceEquals(line.DisplayText, line.SearchText)
+            ? _partialRxDisplayBuilder : new StringBuilder(line.SearchText);
     }
 
     private void FlushActivePartialRxLineToNodes()
@@ -1013,14 +1004,15 @@ public sealed partial class LogViewModel : ViewModelBase
         if (!_partialRxLineDirty ||
             _partialRxDisplayBuilder is null ||
             _partialRxSearchableBuilder is null ||
-            _partialRxLine is null)
+            _partialRxLine is not { } slot)
         {
             return;
         }
 
-        _partialRxLine.DisplayText = _partialRxDisplayBuilder.ToString();
-        _partialRxLine.SearchText = ReferenceEquals(_partialRxDisplayBuilder, _partialRxSearchableBuilder)
-            ? _partialRxLine.DisplayText : _partialRxSearchableBuilder.ToString();
+        ref var line = ref slot.Edit();
+        line.DisplayText = _partialRxDisplayBuilder.ToString();
+        line.SearchText = ReferenceEquals(_partialRxDisplayBuilder, _partialRxSearchableBuilder)
+            ? line.DisplayText : _partialRxSearchableBuilder.ToString();
         _partialRxLineDirty = false;
     }
 
@@ -1040,7 +1032,7 @@ public sealed partial class LogViewModel : ViewModelBase
         LogDirection direction,
         StringBuilder? appendedText = null)
     {
-        if (_lastVisibleLine is null)
+        if (_visibleLines.Count == 0)
         {
             AddVisibleLine(displayText, searchableText, 0, lineId, timestamp, direction, appendedText: appendedText);
             BeginActivePartialRxVisualLine();
@@ -1049,6 +1041,7 @@ public sealed partial class LogViewModel : ViewModelBase
         }
 
         EnsureActivePartialRxBuilders();
+        ref var last = ref _visibleLines.Last.Edit();
         if (_partialRxDisplayBuilder is not null && _partialRxSearchableBuilder is not null)
         {
             // Color/bracket formatting can make the display diverge midway
@@ -1064,11 +1057,11 @@ public sealed partial class LogViewModel : ViewModelBase
         }
         else
         {
-            _lastVisibleLine.DisplayText += displayText;
-            _lastVisibleLine.SearchText += searchableText;
+            last.DisplayText += displayText;
+            last.SearchText += searchableText;
         }
 
-        _lastVisibleLine.Length += displayText.Length;
+        last.Length += displayText.Length;
         _visibleCharacterCount += displayText.Length;
         _partialRxVisualLength += searchableText.Length;
         appendedText?.Append(displayText);
@@ -1076,7 +1069,7 @@ public sealed partial class LogViewModel : ViewModelBase
 
     private bool CompleteActivePartialRxVisualLine(StringBuilder? appendedText = null)
     {
-        if (!_partialRxVisualLineActive || _lastVisibleLine is null)
+        if (!_partialRxVisualLineActive || _visibleLines.Count == 0)
         {
             _partialRxVisualLineActive = false;
             _partialRxVisualLength = 0;
@@ -1085,8 +1078,9 @@ public sealed partial class LogViewModel : ViewModelBase
 
         FlushActivePartialRxLineToNodes();
         ClearActivePartialRxBuilders();
-        _lastVisibleLine.HasLineEnding = true;
-        _lastVisibleLine.Length += Environment.NewLine.Length;
+        ref var last = ref _visibleLines.Last.Edit();
+        last.HasLineEnding = true;
+        last.Length += Environment.NewLine.Length;
         _visibleCharacterCount += Environment.NewLine.Length;
         appendedText?.Append(Environment.NewLine);
         _partialRxVisualLineActive = false;

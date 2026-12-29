@@ -9,53 +9,75 @@ public sealed partial class LogViewModel
     // open tail, instead of copying every visible string and ID on the UI thread.
     private sealed class VisibleHistory : IReadOnlyCollection<VisibleLine>
     {
-        private const int PageSize = 1024;
-        private sealed class Page
+        // Store rows inline. Each page remains below the large object heap
+        // threshold and can be retired without retaining individual strings.
+        private const int PageSize = 512;
+        public sealed class Page
         {
             public VisibleLine[] Lines = new VisibleLine[PageSize];
             public int Start;
             public int End;
             public bool Shared;
-            public long LastRxId;
+
+            public ref VisibleLine Edit(int index)
+            {
+                if (Shared)
+                {
+                    Lines = (VisibleLine[])Lines.Clone();
+                    Shared = false;
+                }
+                return ref Lines[index];
+            }
+        }
+
+        // UI-only addresses follow a page through copy-on-write. Readers hold
+        // the frozen array instead, so a late color match cannot change it.
+        public readonly record struct Slot(Page Page, int Index, long Id)
+        {
+            public ref VisibleLine Edit() => ref Page.Edit(Index);
         }
 
         private readonly Queue<Page> _pages = new();
-        private Page? _tail;
+        private Page? _tail, _spare;
         public int Count { get; private set; }
+        public ref readonly VisibleLine LastLine => ref _tail!.Lines[_tail.End - 1];
+        public Slot Last => new(_tail!, _tail!.End - 1, LastLine.Id);
 
-        public void Enqueue(VisibleLine line)
+        public void Enqueue(in VisibleLine line)
         {
             if (_tail is null || _tail.End == PageSize)
             {
-                _tail = new Page();
+                _tail = _spare ?? new Page();
+                _spare = null;
                 _pages.Enqueue(_tail);
             }
             _tail.Lines[_tail.End++] = line;
-            if (line.Direction == LogDirection.Rx) _tail.LastRxId = line.Id;
             Count++;
         }
 
         public bool TryPeek(out VisibleLine line)
         {
-            line = _pages.TryPeek(out var head) ? head.Lines[head.Start] : null!;
-            return line is not null;
+            if (_pages.TryPeek(out var head))
+            {
+                line = head.Lines[head.Start];
+                return true;
+            }
+            line = default;
+            return false;
         }
 
         public bool TryDequeue(out VisibleLine line)
         {
             if (!TryPeek(out line)) return false;
             var head = _pages.Peek();
-            if (head.Shared)
-            {
-                // Release references to expired rows without touching a reader.
-                head.Lines = (VisibleLine[])head.Lines.Clone();
-                head.Shared = false;
-            }
-            head.Lines[head.Start++] = null!;
+            head.Edit(head.Start) = default;
+            head.Start++;
             Count--;
             if (head.Start == head.End)
             {
                 _pages.Dequeue();
+                head.Start = head.End = 0;
+                _spare = head;
                 if (Count == 0) _tail = null;
             }
             return true;
@@ -64,7 +86,7 @@ public sealed partial class LogViewModel
         public void Clear()
         {
             _pages.Clear();
-            _tail = null;
+            _tail = _spare = null;
             Count = 0;
         }
 
@@ -81,17 +103,15 @@ public sealed partial class LogViewModel
         public IReadOnlyList<VisibleLogSearchLine> Capture()
         {
             if (_tail is null) return Array.Empty<VisibleLogSearchLine>();
-            // Only the final row can still grow, even when it fills a page.
-            // Recoloring earlier rows changes DisplayText, never SearchText.
-            return new Snapshot(CapturePages(), _pages.Peek().Start, Count, Project(_tail.Lines[_tail.End - 1]));
+            return new Snapshot(CapturePages(), _pages.Peek().Start, Count);
         }
 
-        public XtermSnapshot CaptureDisplay(long firstMutableId)
+        public XtermSnapshot CaptureDisplay()
         {
             if (_tail is null) return new(Array.Empty<XtermRow>());
             // Take ownership of the page references here, not when the
             // transfer worker begins enumerating them.
-            return new(DisplayRows(CapturePages(firstMutableId), _pages.Peek().Start));
+            return new(DisplayRows(CapturePages(), _pages.Peek().Start));
         }
 
         private static IEnumerable<XtermRow> DisplayRows(VisibleLine[][] pages, int start)
@@ -107,22 +127,15 @@ public sealed partial class LogViewModel
             }
         }
 
-        private VisibleLine[][] CapturePages(long? firstMutableId = null)
+        private VisibleLine[][] CapturePages()
         {
             var pages = new VisibleLine[_pages.Count][];
             var index = 0;
             foreach (var page in _pages)
             {
-                // An unfinished RX can span many TX-only pages. Neither TX,
-                // markers nor system lines participate in later RX recoloring.
-                if (firstMutableId is long first && page.LastRxId >= first)
-                {
-                    var copy = page.Lines[..page.End];
-                    for (int i = page.End - 1; i >= page.Start && copy[i].Id >= first; i--)
-                        if (copy[i].Direction == LogDirection.Rx) copy[i] = copy[i].Freeze();
-                    pages[index++] = copy;
-                }
-                else if (page.End == PageSize)
+                // An open tail must not retain future arrivals. All writes to
+                // full pages pass through Edit, including partial RX completion.
+                if (page.End == PageSize)
                 {
                     page.Shared = true;
                     pages[index++] = page.Lines;
@@ -132,10 +145,10 @@ public sealed partial class LogViewModel
             return pages;
         }
 
-        private static VisibleLogSearchLine Project(VisibleLine line) =>
+        private static VisibleLogSearchLine Project(in VisibleLine line) =>
             new(line.Id, line.SearchText, line.PayloadStart, line.Direction, line.Timestamp);
 
-        private sealed class Snapshot(VisibleLine[][] pages, int first, int count, VisibleLogSearchLine last)
+        private sealed class Snapshot(VisibleLine[][] pages, int first, int count)
             : IReadOnlyList<VisibleLogSearchLine>
         {
             public int Count => count;
@@ -145,7 +158,6 @@ public sealed partial class LogViewModel
                 get
                 {
                     ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)count);
-                    if (index == count - 1) return last;
                     var offset = first + index;
                     return Project(pages[offset / PageSize][offset % PageSize]);
                 }

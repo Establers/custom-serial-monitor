@@ -25,8 +25,7 @@ internal sealed record LogCopyText(string Text, int LineCount)
             {
                 if ((first & 255) == 0) token.ThrowIfCancellationRequested();
                 var row = lines[first];
-                if (from == LogDirection.Mark ? row.FullText.Contains("MARK >", StringComparison.Ordinal)
-                    : row.Direction == from) break;
+                if (row.Direction == from) break;
             }
             if (first < 0) return null;
         }

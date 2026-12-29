@@ -100,6 +100,8 @@ public static partial class StartupHook
         suspended = Number(tab.Model, "SuspendedXtermPendingLineCount"),
         collapses = Number(tab.Model, "SuspendedXtermQueueCollapseCount"),
         full = Number(tab.Model, "FullXtermRerenderRequestCount"),
+        appends = Number(tab.Model, "XtermAppendBatchCount"),
+        lateFrames = Number(tab.Model, "LateXtermFrameCount"),
         lastFullReason = Get(tab.Model, "LastFullXtermRerenderReason"),
         lastLayoutError = Get(tab.Model, "LastXtermLayoutError"),
         lastAppendError = Get(tab.Model, "LastXtermAppendError"),
@@ -193,6 +195,9 @@ public static partial class StartupHook
         }
         var folder = Path.GetDirectoryName(Output)!;
         var beat = new Timing();
+        var blockingGc = new Timing();
+        var lastBlocking = GC.GetGCMemoryInfo(GCKind.FullBlocking).Index;
+        var lastGen2 = GC.CollectionCount(2);
         var select = new Timing();
         var fresh = new Timing();
         var slow = new List<object>();
@@ -221,6 +226,20 @@ public static partial class StartupHook
                 if (thread != Environment.CurrentManagedThreadId) throw new InvalidOperationException("Left UI thread");
                 var ms = (elapsed.Elapsed - at).TotalMilliseconds;
                 beat.Add(ms);
+                // Sample only after a Gen2 collection. Two full blocking GCs
+                // between beats can yield just the last one. Keep total pause
+                // time in progress.jsonl as the independent cumulative measure.
+                var gen2 = GC.CollectionCount(2);
+                if (gen2 != lastGen2)
+                {
+                    lastGen2 = gen2;
+                    var gcInfo = GC.GetGCMemoryInfo(GCKind.FullBlocking);
+                    if (gcInfo.Index > lastBlocking)
+                    {
+                        lastBlocking = gcInfo.Index;
+                        blockingGc.Add(gcInfo.PauseDurations[0].TotalMilliseconds);
+                    }
+                }
                 if (ms >= 1000) stalls++;
                 if (ms >= 250 && slow.Count < 100)
                     slow.Add(new
@@ -366,6 +385,7 @@ public static partial class StartupHook
         await File.WriteAllTextAsync(Path.Combine(folder, "soak.json"), JsonSerializer.Serialize(new
         {
             grouped, duration, switches, timeouts, screenGaps, beat = beat.Summary(), select = select.Summary(),
+            sampledFullBlockingGc = blockingGc.Summary(),
             fresh = fresh.Summary(), slow, results, failures
         }, new JsonSerializerOptions { WriteIndented = true }));
         await InvokeAsync(host, "ShutdownWindowAsync");
@@ -381,18 +401,31 @@ public static partial class StartupHook
         var files = Directory.GetFiles(folder, "*.log", SearchOption.AllDirectories)
             .OrderBy(path => Path.GetFileNameWithoutExtension(path), names).ToArray();
         long rows = 0, count = 0, last = 0, gaps = 0, trailing = 0;
+        var utf8 = new System.Text.UTF8Encoding(false, true);
+        Span<char> expected = stackalloc char[64];
         foreach (var file in files)
-        foreach (var line in File.ReadLines(file))
+        foreach (var line in File.ReadLines(file, utf8))
         {
             rows++;
             trailing++;
             const string prefix = " RX < ";
             var index = line.IndexOf(prefix, StringComparison.Ordinal);
-            if (index < 0) continue;
+            if (index != 25 || line[0] != '[' || line[24] != ']')
+                throw new InvalidDataException($"Invalid RX header at row {rows}.");
             var text = line.AsSpan(index + prefix.Length);
+            // The periodic, unnumbered MOCK samples run alongside the stress generator.
+            if (text.StartsWith("INFO mock serial sample #", StringComparison.Ordinal) ||
+                text.StartsWith("WARN mock threshold reached #", StringComparison.Ordinal) ||
+                text.StartsWith("ERROR simulated fault #", StringComparison.Ordinal)) continue;
             var end = text.IndexOf(' ');
-            if (end < 6 || !long.TryParse(text[..end], out var n)) continue;
+            if (end < 6 || !long.TryParse(text[..end], NumberStyles.None, CultureInfo.InvariantCulture, out var n))
+                throw new InvalidDataException($"Invalid stress sequence at row {rows}.");
             if (n != last + 1) gaps++;
+            var body = n % 101 == 0 ? "ERROR simulated fault" : n % 53 == 0 ? "FAULT mock bus fault" :
+                n % 17 == 0 ? "WARN mock threshold reached" : "INFO mock serial sample";
+            if (!expected.TryWrite(CultureInfo.InvariantCulture, $"{n:D6} {body}", out var written) ||
+                !text.SequenceEqual(expected[..written]))
+                throw new InvalidDataException($"Mismatched stress payload at row {rows}.");
             trailing = 0;
             last = n;
             count++;

@@ -699,6 +699,7 @@
     let parsedLogLineIdCount = 0;
     let lastParsedLogLineIsOpen = false;
     let appendDrainScheduled = false;
+    let appendFrameId;
     let appendWriting = false;
     let replaceWriting = false;
     let replaceOperationId = 0;
@@ -866,12 +867,31 @@
         return;
       }
 
-      appendDrainScheduled = true;
       const head = appendQueue[appendQueueHead];
+      // A host write may already be in transit when a tab is hidden. The
+      // browser can suspend animation frames until the next activation.
+      if (window.document?.hidden && head.directInputSessionId === undefined) {
+        drainAppendQueue();
+        return;
+      }
+      appendDrainScheduled = true;
       if (!head.catchUp && head.requestId && !window.document?.hidden)
         head.frameRequested = window.performance?.now();
-      window.requestAnimationFrame(drainAppendQueue);
+      appendFrameId = window.requestAnimationFrame(drainAppendQueue);
     }
+
+    function cancelAppendFrame() {
+      if (!appendDrainScheduled) return;
+      appendDrainScheduled = false;
+      window.cancelAnimationFrame?.(appendFrameId);
+    }
+
+    window.document?.addEventListener?.('visibilitychange', () => {
+      if (!window.document.hidden || !appendDrainScheduled ||
+          appendQueue[appendQueueHead]?.directInputSessionId !== undefined) return;
+      cancelAppendFrame();
+      queueAppendDrain();
+    });
 
     function appendQueueLength() {
       return appendQueue.length - appendQueueHead;
@@ -942,8 +962,12 @@
     }
 
     function writeLogItem(item, complete) {
-      const text = item.catchUp ? packHistoryPrefix(item.text) : item.text;
       const limit = 64 * 1024;
+      // A live burst can also fill multiple screens. Keep normal frame pacing
+      // and one parser tail. Larger writes must still yield between slices.
+      const burst = item.directInputSessionId === undefined &&
+        item.text.length >= 8192 && item.text.length <= limit;
+      const text = item.catchUp || burst ? packHistoryPrefix(item.text) : item.text;
       // Large HEX records are already normalized. Keep the same request, OSC
       // context and final retention marker across all parser writes. Raw console
       // input and its local echo keep their original write boundaries.
@@ -1667,6 +1691,7 @@
       navigationReplacing = true;
       hideHexSelectionHint();
       pointerSelectionGesture = false;
+      cancelAppendFrame();
       appendQueue.length = 0;
       appendQueueHead = 0;
       pendingLocalEchoChunks = 0;
@@ -1762,6 +1787,7 @@
     window.serialMonitorCancelPendingWrites = function (throughId = 0) {
       lastHostWriteId = Math.max(lastHostWriteId, throughId);
       navigationReplacing = false;
+      cancelAppendFrame();
       for (let index = appendQueueHead; index < appendQueue.length; index += 1) {
         postAppendResult(appendQueue[index], false, 'canceled by clear');
       }
@@ -1843,6 +1869,7 @@
       clearContextMenu();
       hideHexSelectionHint();
       pointerSelectionGesture = false;
+      cancelAppendFrame();
       appendQueue.length = 0;
       appendQueueHead = 0;
       replaceQueue.length = 0;

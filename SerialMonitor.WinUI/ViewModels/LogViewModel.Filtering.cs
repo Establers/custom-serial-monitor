@@ -196,7 +196,6 @@ public sealed partial class LogViewModel
         _terminalFilterLine = rebuilt._terminalFilterLine;
         _visibleLines = rebuilt._visibleLines;
         _retainedVisibleLineContributions = rebuilt._retainedVisibleLineContributions;
-        _lastVisibleLine = rebuilt._lastVisibleLine;
         _visibleCharacterCount = rebuilt._visibleCharacterCount;
         _partialRxVisualLineActive = rebuilt._partialRxVisualLineActive;
         _partialRxVisualLength = rebuilt._partialRxVisualLength;

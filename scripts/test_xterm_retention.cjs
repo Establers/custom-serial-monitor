@@ -84,6 +84,35 @@ function fixture({ cols = 40, rows = 8, scrollback = 2000, compact = false } = {
     resets: () => resets, close() { adapter.dispose(); compression.dispose(); terminal.dispose(); } };
 }
 
+test('a live burst packs offscreen history without changing wrapping, colors, retention or the unfinished tail', async () => {
+  const f = fixture({ compact: true }), reference = fixture();
+  try {
+    const burst = Array.from({length: 450}, (_, i) =>
+      '\x1b]777;' + (i+31) + ',123\x07' + (i % 4 ? 'word'.repeat(13) : '\x1b[31m한글 red\x1b[0m') + '\r\n').join('');
+    for (const view of [f, reference]) {
+      await view.append(view.records(1, 30));
+      await view.append(burst + '\x1b]777;481,123\x07partial' + view.boundary(59));
+      await view.append(' end\r\n' + view.records(482, 482));
+    }
+    const b = f.terminal.buffer.active, other = reference.terminal.buffer.active;
+    assert.equal(f.raw.count(), 424);
+    assert.equal(b.length, other.length);
+    assert.equal(b.cursorX, other.cursorX);
+    assert.equal(b.cursorY, other.cursorY);
+    for (let i = 0; i < f.raw.count(); i++) {
+      assert.equal(f.raw.at(i).id, String(59+i));
+      assert.equal(f.adapter.rowAt(i), reference.adapter.rowAt(i));
+    }
+    for (let i = 0; i < b.length; i++) {
+      const row = b.getLine(i), ref = other.getLine(i);
+      assert.equal(row.translateToString(true), ref.translateToString(true));
+      assert.equal(row.isWrapped, ref.isWrapped);
+      assert.equal(row.getCell(0).getFgColor(), ref.getCell(0).getFgColor());
+    }
+    assert.ok(f.packed() > 400);
+  } finally { f.close(); reference.close(); }
+});
+
 test('tab catch-up packs completed rows, keeping the native parser tail and trimming the right IDs', async () => {
   const f = fixture({ compact: true });
   const reference = fixture();

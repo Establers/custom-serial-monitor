@@ -435,8 +435,17 @@ public sealed class EventDetector : IEventDetector
                 }
 
                 var captureContextForNewEvents = !IsContextCaptureOverloadActive;
-                foreach (var detectedEvent in Detect(input, captureContextForNewEvents))
+                // One rule snapshot per input, even across asynchronous context
+                // writes. The common no-match case needs no iterator or list.
+                var rules = Volatile.Read(ref _rules);
+                var activeMode = ActiveRuleMode;
+                _streamingMatcher.BeginLine(line, rules, activeMode);
+                IReadOnlyList<LogLine>? beforeContext = null;
+                foreach (var rule in rules)
                 {
+                    var detectedEvent = DetectMatch(input, rule, activeMode, captureContextForNewEvents, ref beforeContext);
+                    if (detectedEvent is null) continue;
+
                     var reserved = !DetectedEventRoutingPolicy.RequiresGeneralEventDelivery(detectedEvent) || _eventMemory.TryReserve(detectedEvent);
                     if (DetectedEventRoutingPolicy.RequiresGeneralEventDelivery(detectedEvent) &&
                         (!reserved || !_events.Writer.TryWrite(detectedEvent)))
@@ -523,97 +532,85 @@ public sealed class EventDetector : IEventDetector
         }
     }
 
-    private IEnumerable<DetectedEvent> Detect(DetectorInput input, bool captureContextForNewEvents)
+    private DetectedEvent? DetectMatch(DetectorInput input, LogRuleMatcher.CompiledEventRule rule,
+        LogRuleMatchMode activeMode, bool captureContextForNewEvents, ref IReadOnlyList<LogLine>? beforeContext)
     {
         var line = input.Line;
-        var rules = Volatile.Read(ref _rules);
-        var activeMode = ActiveRuleMode;
-        _streamingMatcher.BeginLine(line, rules, activeMode);
-        if (rules.Length == 0)
+        bool isMatch;
+        string? matchError;
+        LogLine matchedLine;
+        try
         {
-            yield break;
+            isMatch = _streamingMatcher.IsMatch(line, rule, activeMode, out matchedLine, out matchError, _hexSamples);
+        }
+        catch (Exception ex)
+        {
+            RecordRuleEvaluationError($"Rule evaluation failed: {FormatRuleName(rule.Rule)} ({ex.Message})");
+            return null;
         }
 
-        IReadOnlyList<LogLine>? beforeContext = null;
-        foreach (var rule in rules)
+        if (!string.IsNullOrWhiteSpace(matchError))
         {
-            bool isMatch;
-            string? matchError;
-            LogLine matchedLine;
-            try
-            {
-                isMatch = _streamingMatcher.IsMatch(line, rule, activeMode, out matchedLine, out matchError, _hexSamples);
-            }
-            catch (Exception ex)
-            {
-                RecordRuleEvaluationError($"Rule evaluation failed: {FormatRuleName(rule.Rule)} ({ex.Message})");
-                continue;
-            }
-
-            if (!string.IsNullOrWhiteSpace(matchError))
-            {
-                RecordRuleEvaluationError(matchError);
-                continue;
-            }
-
-            if (isMatch)
-            {
-                var sourceRule = rule.Rule;
-                IReadOnlyList<LogLine> eventBeforeContext = Array.Empty<LogLine>();
-                // Keep notification, trigger and evidence delivery at one per
-                // matching record, even when statistics count many matches.
-                var matchCount = 0;
-                if (_hexSamples.Count == 0)
-                {
-                    Statistics.Record(sourceRule, line.Timestamp, input.StatisticsGeneration);
-                    matchCount = 1;
-                }
-                foreach (var sample in _hexSamples)
-                {
-                    Statistics.Record(sourceRule, sample.Timestamp, input.StatisticsGeneration, sample.Count);
-                    matchCount += sample.Count;
-                }
-                var includeDetails = CaptureEventDetails && sourceRule.ShowInEventList;
-                if (includeDetails)
-                {
-                    beforeContext ??= captureContextForNewEvents
-                        ? new ArchivedLogLines(_beforeContextBuffer.ToArray())
-                        : Array.Empty<LogLine>();
-                    eventBeforeContext = beforeContext;
-                }
-
-                if (sourceRule.Mode == LogRuleMatchMode.Hex)
-                {
-                    RecordHexRuleMatch(sourceRule, matchedLine);
-                }
-
-                var buildMessageSegments = includeDetails;
-                var matchRanges = buildMessageSegments
-                    ? EventMatchRangeResolver.Resolve(matchedLine, sourceRule)
-                    : Array.Empty<TextMatchRange>();
-
-                var detectedEvent = new DetectedEvent(
-                    DateTimeOffset.Now,
-                    string.IsNullOrWhiteSpace(sourceRule.Name) ? sourceRule.Keyword : sourceRule.Name,
-                    sourceRule.Keyword,
-                    line.Direction,
-                    matchedLine.DisplayText,
-                    matchedLine,
-                    eventBeforeContext,
-                    trayNotificationEnabled: sourceRule.TrayNotificationEnabled,
-                    soundNotificationEnabled: sourceRule.SoundNotificationEnabled,
-                    popupNotificationEnabled: sourceRule.PopupNotificationEnabled,
-                    notificationCooldownSeconds: sourceRule.NotificationCooldownSeconds,
-                    showInEventList: includeDetails,
-                    triggerSequenceName: sourceRule.TriggerSequenceName,
-                    matchRanges: matchRanges,
-                    matchForegroundColor: sourceRule.HighlightColor,
-                    matchBackgroundColor: sourceRule.BackgroundColor,
-                    buildMessageSegments: buildMessageSegments, contextError: _contextArchiveFailure);
-                RecordDetectedEvent(detectedEvent, matchCount);
-                yield return detectedEvent;
-            }
+            RecordRuleEvaluationError(matchError);
+            return null;
         }
+
+        if (!isMatch) return null;
+
+        var sourceRule = rule.Rule;
+        IReadOnlyList<LogLine> eventBeforeContext = Array.Empty<LogLine>();
+        // Keep notification, trigger and evidence delivery at one per
+        // matching record, even when statistics count many matches.
+        var matchCount = 0;
+        if (_hexSamples.Count == 0)
+        {
+            Statistics.Record(sourceRule, line.Timestamp, input.StatisticsGeneration);
+            matchCount = 1;
+        }
+        foreach (var sample in _hexSamples)
+        {
+            Statistics.Record(sourceRule, sample.Timestamp, input.StatisticsGeneration, sample.Count);
+            matchCount += sample.Count;
+        }
+        var includeDetails = CaptureEventDetails && sourceRule.ShowInEventList;
+        if (includeDetails)
+        {
+            beforeContext ??= captureContextForNewEvents
+                ? new ArchivedLogLines(_beforeContextBuffer.ToArray())
+                : Array.Empty<LogLine>();
+            eventBeforeContext = beforeContext;
+        }
+
+        if (sourceRule.Mode == LogRuleMatchMode.Hex)
+        {
+            RecordHexRuleMatch(sourceRule, matchedLine);
+        }
+
+        var buildMessageSegments = includeDetails;
+        var matchRanges = buildMessageSegments
+            ? EventMatchRangeResolver.Resolve(matchedLine, sourceRule)
+            : Array.Empty<TextMatchRange>();
+
+        var detectedEvent = new DetectedEvent(
+            DateTimeOffset.Now,
+            string.IsNullOrWhiteSpace(sourceRule.Name) ? sourceRule.Keyword : sourceRule.Name,
+            sourceRule.Keyword,
+            line.Direction,
+            matchedLine.DisplayText,
+            matchedLine,
+            eventBeforeContext,
+            trayNotificationEnabled: sourceRule.TrayNotificationEnabled,
+            soundNotificationEnabled: sourceRule.SoundNotificationEnabled,
+            popupNotificationEnabled: sourceRule.PopupNotificationEnabled,
+            notificationCooldownSeconds: sourceRule.NotificationCooldownSeconds,
+            showInEventList: includeDetails,
+            triggerSequenceName: sourceRule.TriggerSequenceName,
+            matchRanges: matchRanges,
+            matchForegroundColor: sourceRule.HighlightColor,
+            matchBackgroundColor: sourceRule.BackgroundColor,
+            buildMessageSegments: buildMessageSegments, contextError: _contextArchiveFailure);
+        RecordDetectedEvent(detectedEvent, matchCount);
+        return detectedEvent;
     }
 
     private async Task<IArchivedLogLine?> ArchiveContextLineAsync(LogLine line, CancellationToken token)

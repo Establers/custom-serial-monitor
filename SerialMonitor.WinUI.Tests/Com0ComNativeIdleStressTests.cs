@@ -8,7 +8,7 @@ using SerialMonitor.WinUI.Services;
 
 namespace SerialMonitor.WinUI.Tests;
 
-public sealed class Com0ComNativeIdleStressTests
+public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
 {
     [Fact]
     public async Task Com4Com5_RandomThreeToFiveMillisecondPackets_PreserveBytesAndIdleGroups()
@@ -55,14 +55,29 @@ public sealed class Com0ComNativeIdleStressTests
         sender.DiscardOutBuffer();
 
         var expectedGroups = SendDeterministicGroups(sender, groupCount, timeout.Token);
+        var expectedBytes = expectedGroups.SelectMany(group => group).ToArray();
         var actualGroups = new List<ReceivedByteChunk>(groupCount);
-        while (actualGroups.Count < groupCount)
+        // A merged group used to leave this test waiting for a nonexistent
+        // completion. A split could stop it before the final bytes arrived.
+        // Check the whole stream independently of the strict idle boundaries.
+        var received = 0;
+        while (received < expectedBytes.Length)
         {
-            actualGroups.Add(await receiver.ReceivedBytes.ReadAsync(timeout.Token));
+            var chunk = await receiver.ReceivedBytes.ReadAsync(timeout.Token);
+            actualGroups.Add(chunk);
+            received += chunk.Bytes.Length;
         }
 
         Assert.True(receiver.UsesNativeReceiveIdleTimeout);
         Assert.Equal(idleTimeoutMs, receiver.AppliedReceiveIdleTimeoutMs);
+        Assert.Equal(expectedBytes, actualGroups.SelectMany(chunk => chunk.Bytes).ToArray());
+        output.WriteLine($"All {received} bytes matched in order. Expected {groupCount} groups, received {actualGroups.Count}.");
+        for (var index = 0; index < Math.Min(groupCount, actualGroups.Count); index++)
+        {
+            if (expectedGroups[index].Length == actualGroups[index].Bytes.Length) continue;
+            output.WriteLine($"First differing boundary at group {index}: expected {expectedGroups[index].Length} bytes, received {actualGroups[index].Bytes.Length}.");
+            break;
+        }
         Assert.Equal(groupCount, actualGroups.Count);
         Assert.All(actualGroups, chunk => Assert.True(chunk.EndsAtNativeIdleBoundary));
         for (var index = 0; index < expectedGroups.Count; index++)

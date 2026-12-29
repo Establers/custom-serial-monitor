@@ -97,9 +97,9 @@ public sealed partial class LogViewModel
     {
         // Wrap at original record boundaries. A single native completion can
         // exceed this continuation threshold without truncating its content.
-        if (!_partialRxVisualLineActive) return false;
-        var currentDisplay = _partialRxDisplayBuilder?.Length ?? _lastVisibleLine?.DisplayText.Length ?? 0;
-        var currentSearch = _partialRxSearchableBuilder?.Length ?? _lastVisibleLine?.SearchText.Length ?? 0;
+        if (!_partialRxVisualLineActive || _visibleLines.Count == 0) return false;
+        var currentDisplay = _partialRxDisplayBuilder?.Length ?? _visibleLines.LastLine.DisplayText.Length;
+        var currentSearch = _partialRxSearchableBuilder?.Length ?? _visibleLines.LastLine.SearchText.Length;
         return ((long)currentDisplay + displayLength > _memoryPolicy.ContinuousLineCharacters ||
                 (long)currentSearch + searchableLength > _memoryPolicy.ContinuousLineCharacters) &&
             CompleteActivePartialRxVisualLine(batch);
