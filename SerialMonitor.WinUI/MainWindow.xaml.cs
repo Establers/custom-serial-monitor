@@ -58,6 +58,7 @@ public sealed partial class MainWindow : UserControl
     internal bool HasDialog => _dialogGate?.IsActive == true;
     private readonly WindowsTrayNotifier _trayNotifier = new();
     private readonly Microsoft.UI.System.ThemeSettings _themeSettings;
+    private readonly Windows.UI.ViewManagement.UISettings _motionSettings = new();
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _eventPopupTimer;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _trayIconTimer;
     private readonly SemaphoreSlim _xtermAppendGate = new(1, 1);
@@ -386,6 +387,7 @@ public sealed partial class MainWindow : UserControl
         DisposeLogNavigationUi();
         _updates.Dispose();
         ReleaseTimer(ref _logRestoreProgressTimer, OnLogRestoreProgressTick);
+        LogRestoreSpin.Stop();
         _logRestoreProgress = null;
         _xtermSearchCancellation.Cancel();
         CancelPendingXtermAppendAcknowledgements();
@@ -1662,6 +1664,16 @@ public sealed partial class MainWindow : UserControl
         return isFullRender || lineCount >= LogRestoreOverlayLineThreshold;
     }
 
+    private void LogRestoreOverlay_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // A split pane with search open may leave only two lines below the heading.
+        var height = e.NewSize.Height;
+        LogRestoreHeading.Orientation = height < 112 ? Orientation.Horizontal : Orientation.Vertical;
+        LogRestoreTrack.Visibility = height < 80 ? Visibility.Collapsed : Visibility.Visible;
+        LogRestoreOverlayDetail.LineHeight = height < 80 ? 16 : 20;
+        LogRestoreOverlayDetail.MinHeight = 2 * LogRestoreOverlayDetail.LineHeight;
+    }
+
     private async Task ShowLogRestoreOverlayAsync(string title, int lineCount)
     {
         if (!DispatcherQueue.HasThreadAccess)
@@ -1694,7 +1706,7 @@ public sealed partial class MainWindow : UserControl
 
         _logRestoreProgress = new LogRestoreProgress(TimeProvider.System);
         _logRestoreProgressLineCount = lineCount;
-        LogRestoreProgressBar.IsIndeterminate = true;
+        LogRestoreProgressBar.Visibility = Visibility.Collapsed;
         LogRestoreProgressBar.Value = 0;
         if (_logRestoreProgressTimer is null)
         {
@@ -1705,12 +1717,13 @@ public sealed partial class MainWindow : UserControl
         _logRestoreProgressTimer.Start();
 
         LogRestoreOverlayTitle.Text = string.IsNullOrWhiteSpace(title)
-            ? UiText.Get("LogRestoreTitle", "Restoring log view...")
+            ? UiText.Get("LogRestoreTitle", "Restoring log view")
             : title.Trim();
         LogRestoreOverlayDetail.Text = lineCount > 0
             ? UiText.Format("LogRestoreLineCountFormat", "{0:N0} lines", lineCount)
             : UiText.Get("LogRestorePreparing", "Preparing log view");
         LogRestoreOverlay.Visibility = Visibility.Visible;
+        if (_motionSettings.AnimationsEnabled) LogRestoreSpin.Begin();
 
         if (_isXtermReady)
         {
@@ -1745,10 +1758,10 @@ public sealed partial class MainWindow : UserControl
                 ? $"~{FormatRestoreDuration(progress.Remaining.Value)}"
                 : UiText.Get("LogRestoreEstimating", "Estimating...");
             var detail = UiText.Format("LogRestoreProgressFormat",
-                "{0:N0} lines · {1}\nElapsed {2} · Remaining {3}",
+                "{0:N0} lines · {1}\nElapsed\u00a0{2}\u2003·\u2003Remaining\u00a0{3}",
                 _logRestoreProgressLineCount, percent, elapsed, remaining);
             LogRestoreOverlayDetail.Text = detail;
-            LogRestoreProgressBar.IsIndeterminate = !progress.Percent.HasValue;
+            LogRestoreProgressBar.Visibility = progress.Percent.HasValue ? Visibility.Visible : Visibility.Collapsed;
             LogRestoreProgressBar.Value = progress.Percent ?? 0;
             if (_isXtermReady)
             {
@@ -1811,7 +1824,11 @@ public sealed partial class MainWindow : UserControl
                 ReportXtermLayoutError($"xterm restore overlay hide failed: {ex.Message}");
             }
         }
-        if (!IsClosingOrClosed) LogRestoreOverlay.Visibility = Visibility.Collapsed;
+        if (!IsClosingOrClosed)
+        {
+            LogRestoreSpin.Stop();
+            LogRestoreOverlay.Visibility = Visibility.Collapsed;
+        }
     }
 
     private async Task AppendSuspendedXtermDeltaAfterRestoreAsync(string reason)
@@ -1843,7 +1860,7 @@ public sealed partial class MainWindow : UserControl
         if (showRestoreOverlay)
         {
             await ShowLogRestoreOverlayAsync(
-                UiText.Get("LogRestoreTitle", "Restoring log view..."),
+                UiText.Get("LogRestoreTitle", "Restoring log view"),
                 drained.LineCount);
             if (IsClosingOrClosed) return;
         }
@@ -2271,14 +2288,6 @@ public sealed partial class MainWindow : UserControl
                 "serialmonitor.local",
                 assetDirectory,
                 CoreWebView2HostResourceAccessKind.Allow);
-            var loadingAssetDirectory = Path.Combine(AppContext.BaseDirectory, "Assets", "Loading");
-            if (Directory.Exists(loadingAssetDirectory))
-            {
-                XtermLogWebView.CoreWebView2.SetVirtualHostNameToFolderMapping(
-                    "serialmonitor-loading.local",
-                    loadingAssetDirectory,
-                    CoreWebView2HostResourceAccessKind.Allow);
-            }
             try
             {
                 await _xtermBackground.InitializeAsync(XtermLogWebView.CoreWebView2, _viewModel.CurrentProfilePath,
@@ -3144,8 +3153,8 @@ public sealed partial class MainWindow : UserControl
         {
             await ShowLogRestoreOverlayAsync(
                 isRestoreRender
-                    ? UiText.Get("LogRestoreTitle", "Restoring log view...")
-                    : UiText.Get("LogRedrawTitle", "Redrawing log view..."),
+                    ? UiText.Get("LogRestoreTitle", "Restoring log view")
+                    : UiText.Get("LogRedrawTitle", "Redrawing log view"),
                 overlayLineCount);
             if (IsClosingOrClosed) return;
         }

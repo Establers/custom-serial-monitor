@@ -15,9 +15,6 @@ const { chromium } = require('playwright');
     await page.route('https://serialmonitor.local/**', route => route.fulfill({
       path: path.join(assets, new URL(route.request().url()).pathname.slice(1))
     }));
-    await page.route('https://serialmonitor-loading.local/log_restore.png', route => route.fulfill({
-      path: path.resolve(assets, '../Loading/log_restore.png')
-    }));
     await page.goto('https://serialmonitor.local/index.html');
     await page.waitForSelector('.xterm-screen');
     await page.waitForTimeout(500);

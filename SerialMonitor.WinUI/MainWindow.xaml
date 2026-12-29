@@ -1179,46 +1179,51 @@
 
                 <Border x:Name="LogRestoreOverlay"
                         Grid.Row="1"
-                        Background="{ThemeResource LogRestoreBackdropBrush}"
-                        CornerRadius="3"
+                        Background="{ThemeResource XtermSurfaceBrush}"
+                        SizeChanged="LogRestoreOverlay_SizeChanged"
                         Visibility="Collapsed"
                         IsHitTestVisible="True">
-                    <Border HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            Background="{ThemeResource LogRestoreCardBrush}"
-                            BorderBrush="{ThemeResource LogRestoreCardBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="6"
-                            Padding="16,12"
-                            MaxWidth="280">
-                        <StackPanel Spacing="4"
-                                    HorizontalAlignment="Center">
-                            <Image Source="ms-appx:///Assets/Loading/log_restore.png"
-                                   Width="150"
-                                   Height="140"
-                                   Stretch="Uniform"
-                                   Opacity="0.96" />
-                            <TextBlock x:Uid="StaticUi001" x:Name="LogRestoreOverlayTitle"
-                                       Text="Restoring log view..."
-                                       Foreground="{ThemeResource LogRestorePrimaryTextBrush}"
-                                       FontSize="13"
-                                       FontWeight="Normal"
-                                       TextAlignment="Center"
-                                       HorizontalAlignment="Center" />
+                    <Border.Resources>
+                        <Storyboard x:Name="LogRestoreSpin" RepeatBehavior="Forever">
+                            <DoubleAnimation Storyboard.TargetName="LogRestoreRotation"
+                                             Storyboard.TargetProperty="Angle"
+                                             From="0" To="360" Duration="0:0:0.9" />
+                        </Storyboard>
+                    </Border.Resources>
+                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel MaxWidth="320">
+                            <StackPanel x:Name="LogRestoreHeading" HorizontalAlignment="Center" Spacing="10">
+                                <Path Width="22" Height="22" HorizontalAlignment="Center"
+                                      Data="M 2 11 A 9 9 0 0 1 8.67 2.31" Stretch="None"
+                                      Stroke="{ThemeResource LogRestoreAccentBrush}" StrokeThickness="3"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                                    <Path.RenderTransform>
+                                        <RotateTransform x:Name="LogRestoreRotation" CenterX="11" CenterY="11" />
+                                    </Path.RenderTransform>
+                                </Path>
+                                <TextBlock x:Uid="StaticUi001" x:Name="LogRestoreOverlayTitle"
+                                           Text="Restoring log view" AutomationProperties.LiveSetting="Polite"
+                                           Foreground="{ThemeResource LogRestorePrimaryTextBrush}"
+                                           FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
+                                           TextAlignment="Center" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <!-- Reserve the second line and bar while the first estimate is pending. -->
                             <TextBlock x:Uid="StaticUi019" x:Name="LogRestoreOverlayDetail"
                                        Text="Preparing log view"
                                        Foreground="{ThemeResource LogRestoreSecondaryTextBrush}"
-                                       FontSize="11"
-                                       TextWrapping="Wrap"
-                                       MaxWidth="240"
-                                       TextAlignment="Center"
-                                       HorizontalAlignment="Center" />
-                            <ProgressBar x:Name="LogRestoreProgressBar"
-                                         Width="220"
-                                         Minimum="0" Maximum="100"
-                                         IsIndeterminate="True" />
+                                       Margin="0,4,0,0" MinHeight="40" LineHeight="20"
+                                       LineStackingStrategy="BlockLineHeight"
+                                       FontSize="12" Typography.NumeralAlignment="Tabular"
+                                       TextAlignment="Center" TextWrapping="Wrap" />
+                            <Grid x:Name="LogRestoreTrack" Width="160" Height="3" Margin="0,8,0,0">
+                                <ProgressBar x:Name="LogRestoreProgressBar"
+                                             Visibility="Collapsed"
+                                             Foreground="{ThemeResource LogRestoreAccentBrush}"
+                                             Background="{ThemeResource LogRestoreTrackBrush}"
+                                             AutomationProperties.Name="{Binding Text, ElementName=LogRestoreOverlayTitle}" />
+                            </Grid>
                         </StackPanel>
-                    </Border>
+                    </Viewbox>
                 </Border>
                 <Border x:Name="LogHistoryExportProgressPanel" Grid.Row="1"
                         Canvas.ZIndex="90"

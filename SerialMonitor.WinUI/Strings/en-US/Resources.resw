@@ -13,7 +13,7 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="StaticUi001.Text" xml:space="preserve">
-    <value>Restoring log view...</value>
+    <value>Restoring log view</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
   <data name="StaticUi002.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
@@ -679,11 +679,11 @@
     <comment>Sequence step deletion confirmation format.</comment>
   </data>
   <data name="LogRestoreTitle" xml:space="preserve">
-    <value>Restoring log view...</value>
+    <value>Restoring log view</value>
     <comment>Log restore overlay title.</comment>
   </data>
   <data name="LogRedrawTitle" xml:space="preserve">
-    <value>Redrawing log view...</value>
+    <value>Redrawing log view</value>
     <comment>Log redraw overlay title.</comment>
   </data>
   <data name="LogRestorePreparing" xml:space="preserve">
@@ -852,7 +852,7 @@
   </data>
   <data name="LogRestoreProgressFormat" xml:space="preserve">
     <value>{0:N0} lines · {1}
-Elapsed {2} · Remaining {3}</value>
+Elapsed&#160;{2}&#8195;·&#8195;Remaining&#160;{3}</value>
   </data>
   <data name="SearchVisibleLogButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Search</value>

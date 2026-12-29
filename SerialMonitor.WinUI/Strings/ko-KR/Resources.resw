@@ -13,8 +13,8 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="StaticUi001.Text" xml:space="preserve">
-    <value>로그 화면 복원 중...</value>
-    <comment>English: Restoring log view...</comment>
+    <value>로그 화면 복원 중</value>
+    <comment>English: Restoring log view</comment>
   </data>
   <data name="StaticUi002.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>연결 컨트롤을 왼쪽으로 스크롤</value>
@@ -678,12 +678,12 @@
     <comment>English: Delete sequence step '{0}'?</comment>
   </data>
   <data name="LogRestoreTitle" xml:space="preserve">
-    <value>로그 화면 복원 중...</value>
-    <comment>English: Restoring log view...</comment>
+    <value>로그 화면 복원 중</value>
+    <comment>English: Restoring log view</comment>
   </data>
   <data name="LogRedrawTitle" xml:space="preserve">
-    <value>로그 화면 다시 그리는 중...</value>
-    <comment>English: Redrawing log view...</comment>
+    <value>로그 화면 갱신 중</value>
+    <comment>English: Redrawing log view</comment>
   </data>
   <data name="LogRestorePreparing" xml:space="preserve">
     <value>로그 화면 준비 중</value>
@@ -851,7 +851,7 @@
   </data>
   <data name="LogRestoreProgressFormat" xml:space="preserve">
     <value>{0:N0}줄 · {1}
-경과 {2} · 예상 남은 시간 {3}</value>
+경과&#160;{2}&#8195;·&#8195;남은 시간&#160;{3}</value>
   </data>
   <data name="SearchVisibleLogButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>검색</value>

@@ -42,9 +42,8 @@
                     <StaticResource x:Key="InspectorHeaderBrush" ResourceKey="LayerFillColorDefaultBrush" />
                     <StaticResource x:Key="InspectorBodyBrush" ResourceKey="LayerFillColorAltBrush" />
                     <SolidColorBrush x:Key="BackgroundImageOverlayBrush" Color="#FF121314" />
-                    <SolidColorBrush x:Key="LogRestoreBackdropBrush" Color="#DD121314" />
-                    <SolidColorBrush x:Key="LogRestoreCardBrush" Color="#D916181A" />
-                    <SolidColorBrush x:Key="LogRestoreCardBorderBrush" Color="#553A3D42" />
+                    <SolidColorBrush x:Key="LogRestoreAccentBrush" Color="#78ABFF" />
+                    <SolidColorBrush x:Key="LogRestoreTrackBrush" Color="#363A40" />
                     <SolidColorBrush x:Key="LogRestorePrimaryTextBrush" Color="#FFF2F2F2" />
                     <SolidColorBrush x:Key="LogRestoreSecondaryTextBrush" Color="#FFC8CDD2" />
                     <StaticResource x:Key="InspectorBackdropBrush" ResourceKey="LayerOnMicaBaseAltFillColorDefaultBrush" />
@@ -91,9 +90,8 @@
                     <SolidColorBrush x:Key="InspectorHeaderBrush" Color="#38FFFFFF" />
                     <SolidColorBrush x:Key="InspectorBodyBrush" Color="#14FFFFFF" />
                     <SolidColorBrush x:Key="BackgroundImageOverlayBrush" Color="#FFFFFFFF" />
-                    <SolidColorBrush x:Key="LogRestoreBackdropBrush" Color="#E6F3F3F3" />
-                    <SolidColorBrush x:Key="LogRestoreCardBrush" Color="#FAFFFFFF" />
-                    <SolidColorBrush x:Key="LogRestoreCardBorderBrush" Color="#33000000" />
+                    <SolidColorBrush x:Key="LogRestoreAccentBrush" Color="#2563CF" />
+                    <SolidColorBrush x:Key="LogRestoreTrackBrush" Color="#E3E7ED" />
                     <SolidColorBrush x:Key="LogRestorePrimaryTextBrush" Color="#FF1B1B1B" />
                     <SolidColorBrush x:Key="LogRestoreSecondaryTextBrush" Color="#FF5D5D5D" />
                     <SolidColorBrush x:Key="InspectorBackdropBrush" Color="#08FFFFFF" />
@@ -139,9 +137,8 @@
                     <SolidColorBrush x:Key="InspectorHeaderBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="InspectorBodyBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="BackgroundImageOverlayBrush" Color="{ThemeResource SystemColorWindowColor}" />
-                    <SolidColorBrush x:Key="LogRestoreBackdropBrush" Color="{ThemeResource SystemColorWindowColor}" />
-                    <SolidColorBrush x:Key="LogRestoreCardBrush" Color="{ThemeResource SystemColorWindowColor}" />
-                    <SolidColorBrush x:Key="LogRestoreCardBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="LogRestoreAccentBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="LogRestoreTrackBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="LogRestorePrimaryTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="LogRestoreSecondaryTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="InspectorBackdropBrush" Color="{ThemeResource SystemColorWindowColor}" />

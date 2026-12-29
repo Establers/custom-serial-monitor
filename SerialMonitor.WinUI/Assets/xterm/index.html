@@ -41,8 +41,8 @@
       --scrollbar-thumb: #7a86984d;
       --overlay-foreground: #f2f2f2;
       --overlay-detail: #c8cdd2;
-      --card-background: #16181a;
-      --card-border: #3a3d42;
+      --restore-accent: #78abff;
+      --restore-track: #363a40;
       --selection-hint-background: #25282c;
       --selection-hint-foreground: #f3f3f3;
       --selection-hint-border: #555a61;
@@ -58,8 +58,8 @@
       --scrollbar-thumb: #58616d4d;
       --overlay-foreground: #1b1b1b;
       --overlay-detail: #5d5d5d;
-      --card-background: #ffffff;
-      --card-border: #c7c7c7;
+      --restore-accent: #2563cf;
+      --restore-track: #e3e7ed;
       --selection-hint-background: #f7f7f7;
       --selection-hint-foreground: #1b1b1b;
       --selection-hint-border: #a8a8a8;
@@ -76,8 +76,8 @@
         --scrollbar-thumb: ButtonText;
         --overlay-foreground: CanvasText;
         --overlay-detail: CanvasText;
-        --card-background: Canvas;
-        --card-border: CanvasText;
+        --restore-accent: CanvasText;
+        --restore-track: Canvas;
         --selection-hint-background: Canvas;
         --selection-hint-foreground: CanvasText;
         --selection-hint-border: CanvasText;
@@ -190,45 +190,82 @@
       align-items: center;
       justify-content: center;
       background: var(--page-background);
-      font-family: "Segoe UI", sans-serif;
+      font-family: "Segoe UI", "Malgun Gothic", sans-serif;
       color: var(--overlay-foreground);
+      text-align: center;
     }
 
     #restoreOverlay.visible {
       display: flex;
     }
 
-    #restoreOverlay .restore-card {
+    .restore-status {
       display: flex;
-      max-width: 280px;
-      padding: 14px 18px;
-      border: 1px solid var(--card-border);
-      background: var(--card-background);
       flex-direction: column;
       align-items: center;
-      gap: 8px;
+      width: min(320px, 100%);
     }
 
-    #restoreOverlay img {
-      width: 150px;
-      height: 140px;
-      object-fit: contain;
+    .restore-heading {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .restore-spinner { color: var(--restore-accent); }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .restore-spinner path {
+        transform-origin: center;
+        animation: restore-spin 900ms linear infinite;
+      }
+    }
+
+    @keyframes restore-spin {
+      to { transform: rotate(1turn); }
     }
 
     #restoreOverlayTitle {
       font-size: 13px;
       font-weight: 600;
-      text-align: center;
+      line-height: 18px;
     }
 
     #restoreOverlayDetail {
+      /* Keep the spinner in place when the first time estimate arrives. */
+      min-height: 40px;
+      margin-top: 4px;
       white-space: pre-line;
       color: var(--overlay-detail);
-      font-size: 11px;
-      text-align: center;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      line-height: 20px;
     }
 
-    #restoreOverlayProgress { width: 220px; height: 6px; }
+    #restoreOverlayProgress {
+      appearance: none;
+      margin-top: 8px;
+      width: min(160px, 90%);
+      height: 3px;
+      border: 0;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    #restoreOverlayProgress:indeterminate { visibility: hidden; }
+    #restoreOverlayProgress::-webkit-progress-bar { background: var(--restore-track); }
+    #restoreOverlayProgress::-webkit-progress-value { background: var(--restore-accent); }
+
+    /* Match the native overlay in split panes and when search is open. */
+    @media (max-height: 111px) {
+      .restore-heading { flex-direction: row; }
+    }
+
+    @media (max-height: 79px) {
+      #restoreOverlayDetail { line-height: 16px; min-height: 32px; }
+      #restoreOverlayProgress { display: none; }
+    }
 
     #hexSelectionHint {
       position: fixed;
@@ -254,9 +291,13 @@
   <img id="terminalBackground" alt="" aria-hidden="true" hidden>
   <div id="terminal"></div>
   <div id="restoreOverlay" aria-hidden="true">
-    <div class="restore-card">
-      <img src="https://serialmonitor-loading.local/log_restore.png" alt="">
-      <div id="restoreOverlayTitle">로그 화면 복원 중...</div>
+    <div class="restore-status">
+      <div class="restore-heading">
+        <svg class="restore-spinner" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+          <path d="M 2 11 A 9 9 0 0 1 8.67 2.31" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+        <div id="restoreOverlayTitle" role="status">로그 화면 복원 중</div>
+      </div>
       <div id="restoreOverlayDetail">Preparing log view</div>
       <progress id="restoreOverlayProgress" max="100" aria-label="Restore progress"></progress>
     </div>
@@ -1875,7 +1916,7 @@
 
     window.serialMonitorShowRestoreOverlay = function (title, detail) {
       document.getElementById('restoreOverlayProgress').removeAttribute('value');
-      restoreOverlayTitle.textContent = String(title || '로그 화면 복원 중...');
+      restoreOverlayTitle.textContent = String(title || '로그 화면 복원 중');
       restoreOverlayDetail.textContent = String(detail || 'Preparing log view');
       restoreOverlay.classList.add('visible');
       restoreOverlay.setAttribute('aria-hidden', 'false');
