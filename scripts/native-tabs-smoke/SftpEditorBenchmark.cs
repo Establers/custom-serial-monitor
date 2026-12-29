@@ -10,8 +10,8 @@ public static partial class StartupHook
     private static async Task BenchmarkEditorAsync(object host, object tab, string root, string sample)
     {
         // Let the measurement and its WebView script closure leave scope first.
-        var closed = sample == "workspace"
-            ? await MeasureEditorWorkspaceAsync(host, tab, root)
+        var closed = sample is "workspace" or "layout"
+            ? await MeasureEditorWorkspaceAsync(host, tab, root, sample == "layout")
             : await MeasureEditorAsync(host, tab, root, sample);
         if (closed.Length > 0) await CheckReleasedAsync(closed,
             "Closing a Monaco tab releases the editor, source text and WebView");

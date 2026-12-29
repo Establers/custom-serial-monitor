@@ -5,7 +5,7 @@ using Windows.Foundation;
 public static partial class StartupHook
 {
     // Keep this opt-in; WebView startup and process memory are machine-specific.
-    private static async Task<WeakReference[]> MeasureEditorWorkspaceAsync(object host, object tab, string root)
+    private static async Task<WeakReference[]> MeasureEditorWorkspaceAsync(object host, object tab, string root, bool layout)
     {
         const int count = 8;
         var files = Path.Combine(root, "files", "logs");
@@ -59,6 +59,15 @@ public static partial class StartupHook
         }
         await Task.Delay(800);
         var openMiB = Memory() - baseline;
+        if (layout)
+        {
+            await CheckEditorLayoutsAsync(host, editors);
+            Call(host, "Select", tab);
+            foreach (var editor in editors) await InvokeAsync(host, "CloseTabAsync", editor);
+            await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(Output)!, "editor-benchmark.json"),
+                JsonSerializer.Serialize(new { sample = "layout", splitMergeCycles = count - 1, verified = true }));
+            return [];
+        }
         for (var i = 0; i < count * 2; i++)
         {
             var editor = editors[i % count];

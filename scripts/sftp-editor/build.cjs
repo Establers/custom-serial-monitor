@@ -4,6 +4,12 @@ const { buildSync } = require('esbuild');
 const fs = require('node:fs');
 const path = require('node:path');
 const assets = path.resolve(__dirname, '../../SerialMonitor.WinUI/Assets/xterm');
+const check = process.argv.includes('--check');
+const version = require('./package.json').dependencies['monaco-editor'];
+const installed = require('./node_modules/monaco-editor/package.json').version;
+if (installed !== version) throw Error('Run npm ci to install the pinned Monaco version ' + version);
+// The package's internal paths may change between versions. Resolve them
+// only here, and verify every checked-in output when upgrading the package.
 const definitions = path.join(__dirname, 'node_modules/monaco-editor/esm/vs/languages/definitions');
 const languages = fs.readdirSync(definitions)
   .filter(name => fs.existsSync(path.join(definitions, name, 'register.js'))).sort();
@@ -19,7 +25,7 @@ const common = {
   absWorkingDir: __dirname, bundle: true, minify: true, target: 'es2022', format: 'iife',
   // Keep literal whitespace in the bundled grammars escaped in the output.
   supported: { 'template-literal': false },
-  legalComments: 'inline', loader: { '.ttf': 'dataurl' }, metafile: true
+  legalComments: 'inline', loader: { '.ttf': 'dataurl' }, metafile: true, write: false
 };
 const main = buildSync({
   ...common, globalName: 'Monaco',
@@ -49,4 +55,12 @@ for (const name of [...packages].sort()) {
   notices.push(name + ' ' + pkg.version, ...files.map(f =>
     fs.readFileSync(path.join(folder, f), 'utf8').replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').trim()));
 }
-fs.writeFileSync(path.join(assets, 'monaco-licenses.txt'), notices.join('\n\n') + '\n');
+const outputs = [...main.outputFiles, ...worker.outputFiles,
+  {path:path.join(assets,'monaco-licenses.txt'), text:notices.join('\n\n') + '\n'}];
+const lf = text => text.replace(/\r\n/g, '\n');
+for (const file of outputs) {
+  if (!check) fs.writeFileSync(file.path, file.text);
+  else if (!fs.existsSync(file.path) || lf(fs.readFileSync(file.path,'utf8')) !== lf(file.text))
+    throw Error('Run npm run build to refresh ' + path.basename(file.path));
+}
+console.log('Monaco ' + installed + (check ? ' verified' : ' built') + ' / ' + outputs.length + ' assets');

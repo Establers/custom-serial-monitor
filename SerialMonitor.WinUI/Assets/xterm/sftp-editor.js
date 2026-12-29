@@ -78,6 +78,15 @@ const remoteEditor = (() => {
     doc.model.dispose();
   }
 
+  document.addEventListener('paste', event => {
+    if (!active || !editor.hasTextFocus() || !event.clipboardData || !event.cancelable) return;
+    const text = event.clipboardData.getData('text/plain');
+    if (text && !active.acceptsInsertion(text,editor.getSelections(),true)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  },true);
+
   // Chromium's EditContext can split a single text insertion into individual
   // keystrokes. Use the textarea path and keep a committed string atomic.
   document.addEventListener('beforeinput', event => {
@@ -85,9 +94,10 @@ const remoteEditor = (() => {
         event.inputType !== 'insertText' || !(event.data?.length > 1) ||
         !editor.hasTextFocus()) return;
     event.preventDefault();
-    if (active.blocked) return;
+    const selections = editor.getSelections();
+    if (!active.acceptsInsertion(event.data,selections)) return;
     editor.pushUndoStop();
-    editor.executeEdits('sftp',editor.getSelections().map(range =>
+    editor.executeEdits('sftp',selections.map(range =>
       ({range,text:event.data,forceMoveMarkers:true})));
     editor.pushUndoStop();
   },true);
@@ -165,11 +175,12 @@ const remoteEditor = (() => {
       return !doc || doc.dirty || doc.composing;
     },
     transferPristine(id) {
-      if (!active || active.id !== id || active.dirty || active.locked || active.composing ||
-          active.reverting || active.model.canUndo() || active.model.canRedo()) return null;
-      active.moving = true;
-      editor.updateOptions({readOnly:true});
-      return {viewState:editor.saveViewState()};
+      const doc = documents.get(id);
+      if (!doc || doc.dirty || doc.locked || doc.composing || doc.reverting ||
+          doc.model.canUndo() || doc.model.canRedo()) return null;
+      doc.moving = true;
+      if (active === doc) editor.updateOptions({readOnly:true});
+      return {viewState:active === doc ? editor.saveViewState() : doc.viewState};
     },
     transfer(id) {
       const doc = documents.get(id);

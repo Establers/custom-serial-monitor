@@ -157,6 +157,51 @@ const { chromium } = require('playwright');
       assert.equal(await text(),limit===6?'한글':'한');
     }
     await ime.detach();
+    // A rejected paste must never enter the model, not even briefly. In
+    // particular, Monaco must still be able to redo the previous valid edit.
+    const paste = value => page.evaluate(value => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain',value);
+      document.activeElement.dispatchEvent(new ClipboardEvent('paste',
+        {bubbles:true,cancelable:true,clipboardData}));
+    },value);
+    await load('txt','// ');
+    await press('Control+End');
+    await page.keyboard.type('ok');
+    await press('Control+z');
+    const version = () => page.evaluate(()=>Monaco.editor.getEditors()[0].getModel().getVersionId());
+    const before = await version();
+    await paste('한'.repeat(350000));
+    assert.equal(await version(),before,'Oversized paste never reaches the undo stack');
+    assert.deepEqual(await page.evaluate(()=>sent.at(-1)),{type:'limit',id,value:true});
+    await press('Control+y');
+    assert.equal(await text(),'// ok');
+    // A programmatic command can bypass the browser clipboard event.
+    await load('c','\ufeffx\ny');
+    await press('Control+End');
+    await page.evaluate(() => Monaco.editor.getEditors()[0].trigger('keyboard','paste',
+      {text:'한'.repeat(350000),pasteOnNewLine:false}));
+    assert.equal(await text(),'\ufeffx\ny');
+    assert.deepEqual(await page.evaluate(()=>remoteEditor.lines()),[2,2]);
+    assert.equal(await page.evaluate(()=>Monaco.editor.getEditors()[0].getPosition().column),2);
+    assert.equal(await page.evaluate(()=>Monaco.editor.getEditors()[0].getModel().canRedo()),false,
+      'A rejected command on a fresh model must not retain a large redo entry');
+    await load('txt','old\n',{limit:12,bom:true,crlf:true});
+    await press('Control+a');
+    await paste('한글\r\nx!');
+    assert.equal(await text(),'old\n');
+    await paste('한글\r\nx');
+    assert.equal(await text(),'한글\nx');
+    await press('Control+z');
+    assert.equal(await text(),'old\n');
+    await load('txt','aa\nbb',{limit:11});
+    await page.evaluate(()=>Monaco.editor.getEditors()[0].setSelections([
+      new Monaco.Selection(1,1,1,1), new Monaco.Selection(2,1,2,1)]));
+    const beforeMultiple = await version();
+    await paste('한글');
+    assert.equal(await version(),beforeMultiple);
+    await paste('한\n글');
+    assert.equal(await text(),'한aa\n글bb','Monaco can distribute a paste across cursors');
     await load('c','한글\n🙂\n',{bom:true,crlf:true,limit:24});
     await page.evaluate(()=>Monaco.editor.getEditors()[0].setSelections([
       new Monaco.Selection(1,1,1,1), new Monaco.Selection(2,1,2,1)]));

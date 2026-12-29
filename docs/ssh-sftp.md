@@ -140,6 +140,8 @@ SSH 탭을 선택한 뒤 상단 **⚙ → SSH 설정**을 여세요. 같은 창�
 - 편집기 탭을 우클릭하고 **원본 폴더 열기**를 누르면 파일을 열었던 SSH 탭에서 해당 폴더를 열고 파일을 선택합니다. 편집 중인 내용은 그대로 남습니다. 연결이 종료됐거나 파일 작업 중이면 사용할 수 없습니다.
 - 파일 하나를 선택하면 창당 빈 편집기 하나를 최대 5초 동안 미리 준비합니다. 파일 내용은 더블클릭하거나 `Enter`를 눌러 열 때만 읽습니다.
 - 같은 SSH 연결의 파일 탭은 편집 화면을 공유합니다. 탭을 전환해도 파일별 커서와 실행 취소 기록이 유지됩니다. 두 파일을 분할 화면에 동시에 표시할 때는 별도 화면을 만듭니다. 가급적 수정 이력이 없는 쪽을 옮깁니다. **양쪽 모두 편집한 경우** 새 화면으로 옮긴 파일은 이전 편집 단계가 하나로 합쳐져, 분할 직후 `Ctrl+Z`를 누르면 마지막 저장 상태로 돌아갑니다. 이미 저장한 파일의 분할 전 실행 취소 기록은 새 화면으로 넘어가지 않습니다.
+- 그룹을 합치면 같은 SSH 연결의 숨은 탭 중 수정·실행 취소 기록이 없는 문서의 별도 화면을 해제합니다. 다시 선택하면 장비에서 다시 읽지 않고 로컬 내용과 커서 위치를 복원합니다. 실행 취소·다시 실행 기록이 남은 화면은 유지하고 다음 분할에 재사용할 수 있습니다.
+- 분할에 실패해도 원래 편집기가 정상이라면 해당 탭을 원래 그룹으로 되돌립니다. 이때 저장 전 내용과 실행 취소 기록이 유지됩니다.
 - **1 MiB 미만**의 파일은 편집할 수 있습니다. UTF-8 BOM과 줄바꿈을 포함한 저장 크기가 1 MiB 이상이 되면 해당 입력이나 붙여넣기만 건너뜁니다. 앞서 편집한 내용은 **미저장** 상태로 남습니다.
 - **1 MiB 이상**이면 탭에 자물쇠와 **읽기 전용**이 표시됩니다. 검색과 복사는 가능하고 저장 버튼은 숨겨집니다. **새로고침**을 누르면 파일 크기에 따라 편집 가능 여부가 바뀝니다.
 - **2 MiB 초과** 파일은 구간별로 불러옵니다. 상단 화살표로 이전·다음 구간을 여세요. 행 번호와 `Ctrl+F` 검색은 현재 구간 기준입니다. 장비에서 파일이 바뀌어 구간을 열지 못하면 **새로고침**을 누르세요.
@@ -206,6 +208,7 @@ python scripts/test_ssh_loopback.py --native-commands After --app .\SerialMonito
 | `--editor-sample c-color` | `c-comments`와 같은 파일을 기본 구문 강조 모드로 열기 |
 | `--editor-sample log` 또는 `--editor-sample ascii` | 한글 또는 영문 읽기 전용 로그. 기본 1 MiB이며 `--editor-mib`로 1~32 MiB 중에서 지정합니다. |
 | `--editor-sample workspace` | 한글 주석이 있는 C 파일 8개를 열고 전환·편집·실행 취소·닫기, 선택 후 열기와 준비 시간 만료 검사 |
+| `--editor-sample layout` | 미편집 파일 8개로 분할·병합 7회, 별도 화면 해제와 커서 위치 확인, 문서 전달 실패 후 미저장 내용 복구 검사 |
 
 `artifacts/tabs-native/<실행 ID>/editor-benchmark.json`에 열기·마지막 줄 검색 시간(ms)과 저장한 바이트의 SHA-256 비교 결과를 기록합니다. C 파일은 Monaco의 일반 텍스트 모드와 C 모드에서 한 글자 교체 15회, 저장, 실행 취소·다시 실행과 탭을 닫은 뒤 메모리 회수 여부를 확인합니다. 교체 시간에는 WebView2 호출 시간이 포함되며 화면 그리기가 끝날 때까지 기다리지 않습니다. 읽기 전용 로그는 마지막 구간으로 이동한 뒤 편집·저장 시도 후에도 원본이 유지되는지 확인합니다.
 
@@ -227,12 +230,14 @@ node scripts/test_sftp_editor.cjs
 #### 편집기 유지보수
 
 - [MonacoSurface](../SerialMonitor.WinUI/Ssh/MonacoSurface.cs)가 WebView2의 초기화·해제와 문서별 메시지 전달을 맡습니다. 한 화면을 서로 다른 SSH 연결이 공유하지 않습니다. 새 명령에는 항상 앱에서 발급한 문서 ID를 넣으세요. 저장 완료와 비동기 응답은 그 순간 선택된 탭과 다른 문서에 도착할 수 있습니다.
-- [RemoteEditorTab.Monaco.cs](../SerialMonitor.WinUI/Ssh/RemoteEditorTab.Monaco.cs)는 표시할 화면을 선택합니다. 일반 탭 전환에서는 ID만 보내고, 분할 때만 별도 화면으로 내용을 전달합니다. 새 화면이 준비됐다는 응답을 받은 뒤 이전 모델을 해제합니다.
+- [RemoteEditorTab.Monaco.cs](../SerialMonitor.WinUI/Ssh/RemoteEditorTab.Monaco.cs)는 일반 탭 전환에서 문서 ID를 사용합니다. 분할할 때는 새 화면이 내용을 받았다는 응답이 와야 이전 모델을 해제합니다. 병합할 때는 앱의 수정 상태와 Monaco의 실행 취소·다시 실행 가능 여부를 모두 확인한 뒤 미편집 문서의 화면 상태만 보관합니다.
 - [sftp-document.js](../SerialMonitor.WinUI/Assets/xterm/sftp-document.js)는 한 문서의 Monaco 모델과 저장 기준, UTF-8 크기 검사, IME 상태를 관리합니다. [sftp-editor.js](../SerialMonitor.WinUI/Assets/xterm/sftp-editor.js)는 화면 전환과 앱 단축키를 담당합니다. 모델을 바꿀 때마다 화면 이벤트를 다시 등록하지 마세요.
-- 변경 후에는 브라우저 검사, `--native-commands After`, `--editor-sample workspace`를 실행하세요. 화면 수와 저장·실행 취소·닫기 동작은 자동으로 검증합니다. 지연과 메모리는 동일한 환경에서 전후 결과를 비교하세요.
+- 변경 후에는 브라우저 검사와 `--native-commands After`를 실행하고, 같은 명령에 `--editor-sample workspace`와 `--editor-sample layout`을 각각 붙여 검사하세요. 지연과 메모리는 동일한 환경에서 전후 결과를 비교하세요.
 
 네이티브 탭 검사는 24,000줄 붙여넣기와 저장 결과, 분할 화면, 파일 전환과 실행 취소를 검사합니다. `bulk-edit.json`에 입력 시간과 미저장 상태가 표시될 때까지의 시간(ms)을 기록합니다. 시스템 클립보드는 변경하지 않습니다.
 
-편집기 자산을 다시 만들려면 `scripts/sftp-editor`에서 `npm ci`와 `npm run build`를 실행하세요. `Assets/xterm`에 Monaco 스크립트와 작업자, CSS, 라이선스가 생성됩니다. 앱 단축키와 SFTP 메시지 처리는 `sftp-editor.js`에 있습니다.
+편집기 자산은 `scripts/sftp-editor`에서 관리합니다. `npm ci` 후 `npm run check`를 실행하면 저장소를 덮어쓰지 않고 고정한 버전으로 다시 만든 스크립트·CSS·워커·라이선스가 배포 파일과 일치하는지 검사합니다. Windows 줄바꿈 차이는 무시합니다.
+
+업데이트할 때는 `npm view monaco-editor dist-tags.latest`로 안정판을 확인하고 `npm install --save-exact monaco-editor@latest`로 버전을 고정하세요. [빌드 스크립트](../scripts/sftp-editor/build.cjs)에서 참조하는 패키지 내부 경로는 버전별로 바뀔 수 있습니다. `npm run build`와 `npm run check`를 실행하고, 패키지 파일 두 개와 생성된 자산을 함께 검토하세요. 앱 실행 시에는 외부에서 패키지를 받지 않습니다.
 
 실장비 검증에서는 COM 로그 저장을 켜고 파일 양방향 드래그, 덮어쓰기 거절, 전송 취소, 네트워크 단절, 재부팅 후 재연결을 확인하세요. 장시간 수신 후 **Health**의 누락·오류 수와 디스크 로그의 연속 번호를 함께 비교하세요.

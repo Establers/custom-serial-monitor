@@ -308,6 +308,7 @@ internal sealed partial class SerialTabWindow
                     if (view is MainWindow window)
                         window.SetSplitPresentation(split ? _tools : null, _toolsOpen);
                 }
+                foreach (var group in panes) ConsolidateEditors(group.Tabs, group.Selected);
             }
             UpdateToolsButtons();
             if (serial is not null) ApplyTheme(serial, serial.Content is FrameworkElement root ? root.RequestedTheme : ElementTheme.Default);

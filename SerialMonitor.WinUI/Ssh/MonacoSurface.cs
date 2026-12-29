@@ -18,7 +18,8 @@ internal sealed class MonacoSurface : IDisposable
     private bool _navigated, _disposed, _failed;
     internal WebView2 Web { get; } = new() { Name = "Editor", Visibility = Visibility.Collapsed };
     internal RemoteEditorTab? Current { get; private set; }
-    internal bool Available => !_disposed && !_failed &&
+    internal bool Usable => !_disposed && !_failed;
+    internal bool Available => Usable &&
         (Current is null || Current.Visibility == Visibility.Collapsed);
 
     internal MonacoSurface(SerialTabWindow host, Grid parent)

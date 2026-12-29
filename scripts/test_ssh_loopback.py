@@ -240,8 +240,8 @@ if __name__ == '__main__':
     parser.add_argument('--project', default='SerialMonitor.Core.Tests')
     parser.add_argument('--native-commands', choices=('Before', 'After', 'Split'), help='Check the WinUI SSH toolbar and command panel.')
     parser.add_argument('--app', type=Path, help='Built SerialMonitor.WinUI.exe for --native-commands.')
-    parser.add_argument('--editor-sample', choices=('c', 'c-comments', 'c-color', 'log', 'ascii', 'workspace'),
-                        help='With --native-commands After, benchmark one file or an eight-file workspace.')
+    parser.add_argument('--editor-sample', choices=('c', 'c-comments', 'c-color', 'log', 'ascii', 'workspace', 'layout'),
+                        help='With --native-commands After, check a file, an eight-file workspace, or split/merge recovery.')
     parser.add_argument('--editor-mib', type=int, help='Exact log size in MiB (default 1). Does not override the editor limit.')
     parser.add_argument('--serial-rounds', type=int, default=1,
                         help='Repeat the WinUI mixed transfer test on one serial connection (1-100).')

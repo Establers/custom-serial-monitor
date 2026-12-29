@@ -43,6 +43,50 @@ class SftpDocument {
 
   get blocked() { return this.readOnly || this.locked || !!this.moving; }
 
+  get contentBytes() {
+    return SftpDocument.utf8.encode(this.model.getValue()).length +
+      (this.crlf ? this.model.getLineCount() - 1 : 0);
+  }
+
+  // Reject the clipboard event before Monaco creates an undo entry. A
+  // post-edit undo alone would discard existing redo and keep the paste alive.
+  acceptsInsertion(text, selections, spread = false) {
+    if (this.blocked || this.reverting || this.composing) return false;
+    const copies = selections.length;
+    if (this.ceiling + text.length * 3 * copies <= this.budget) return true;
+
+    // Even CRLF normalization and distributing one line per cursor cannot
+    // bring this much clipboard data under the file limit.
+    if (text.length > (this.budget + copies) * 2) return this.rejectSize();
+    const normalized = text.replace(/\r\n?/g, '\n');
+    const lineBreaks = value => {
+      let count = 0;
+      for (let i = value.indexOf('\n'); i >= 0; i = value.indexOf('\n',i + 1)) count++;
+      return count;
+    };
+    const breaks = lineBreaks(normalized);
+    const encoded = SftpDocument.utf8.encode(normalized).length;
+    let inserted = (encoded + (this.crlf ? breaks : 0)) * copies;
+    // Monaco's default multiCursorPaste is 'spread'. Only the content
+    // between separators is inserted when the line and cursor counts match.
+    if (spread && copies > 1) {
+      const rows = breaks + (normalized.endsWith('\n') ? 0 : 1);
+      if (rows === copies) inserted = encoded - breaks;
+    }
+    if (inserted > this.budget) return this.rejectSize();
+    let next = this.contentBytes + inserted;
+    for (const range of selections) {
+      next -= SftpDocument.utf8.encode(this.model.getValueInRange(range)).length;
+      if (this.crlf) next -= range.endLineNumber - range.startLineNumber;
+    }
+    return next <= this.budget || this.rejectSize();
+  }
+
+  rejectSize() {
+    if (!this.limited) this.notify('limit', this.limited = true);
+    return false;
+  }
+
   remember() {
     this.acceptedVersion = this.model.getAlternativeVersionId();
     // A snapshot references Monaco's immutable pieces, not a flattened copy
@@ -61,10 +105,19 @@ class SftpDocument {
     if (this.model.isDisposed()) return;
     try { await this.model.undo(); } catch { /* A command may share an undo entry. */ }
     if (this.model.isDisposed()) return;
-    if (this.model.getAlternativeVersionId() !== this.acceptedVersion) {
+    // Non-clipboard commands and IME can bypass preflight. Once undone,
+    // drop the rejected redo payload if there is no older undo to preserve.
+    if (this.model.getAlternativeVersionId() !== this.acceptedVersion ||
+        (!this.model.canUndo() && this.model.canRedo())) {
       const parts = [];
       for (let chunk; (chunk = this.accepted.read()) !== null;) parts.push(chunk);
-      this.model.setValue(parts.join(''));
+      // setValue resets selections. Restore only the view still displaying
+      // this model; the user may have switched tabs while undo completed.
+      const view = Monaco.editor.getEditors().find(editor => editor.getModel() === this.model);
+      const state = view?.saveViewState();
+      const text = parts.join('');
+      this.model.setValue(text.startsWith('\uFEFF') ? '\uFEFF' + text : text);
+      if (state) view.restoreViewState(state);
       this.remember();
     }
     this.reverting = false;
@@ -77,11 +130,10 @@ class SftpDocument {
     let next = event && Number.isSafeInteger(this.ceiling)
       ? event.changes.reduce((sum,c) => sum + c.text.length * 3 - c.rangeLength, this.ceiling)
       : this.model.getValueLength() * 3;
-    if (next >= this.budget - 64)
-      next = SftpDocument.utf8.encode(this.model.getValue()).length + (this.crlf ? this.model.getLineCount() - 1 : 0);
+    if (next >= this.budget - 64) next = this.contentBytes;
     if (next > this.budget) {
       this.reverting = true;
-      if (!this.limited) this.notify('limit', this.limited = true);
+      this.rejectSize();
       queueMicrotask(() => this.reject().catch(() => this.notify('failed')));
       return;
     }

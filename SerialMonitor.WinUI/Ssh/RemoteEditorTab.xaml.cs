@@ -260,6 +260,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         switch (type)
         {
             case "loaded":
+                _parkedState = null;
                 _hasModel = _ready = true;
                 _loaded.TrySetResult();
                 if (Surface.Current == this)

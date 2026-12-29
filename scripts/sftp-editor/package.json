@@ -2,7 +2,8 @@
   "name": "serial-monitor-sftp-editor",
   "private": true,
   "scripts": {
-    "build": "node build.cjs"
+    "build": "node build.cjs",
+    "check": "node build.cjs --check"
   },
   "dependencies": {
     "esbuild": "0.28.2",

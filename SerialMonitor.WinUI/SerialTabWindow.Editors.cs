@@ -17,6 +17,40 @@ internal sealed partial class SerialTabWindow
         _items.Keys.OfType<RemoteEditorTab>()
             .FirstOrDefault(tab => tab.Owner == owner && tab.Surface.Available)?.Surface;
 
+    // Run after visibility is final. Only coalesce within a single pane and
+    // connection. Never discard another document's undo or redo history.
+    private void ConsolidateEditors(List<IConnectionTab> tabs, IConnectionTab selected)
+    {
+        foreach (var view in tabs)
+        {
+            if (view is not RemoteEditorTab tab || !tab.CanConsolidate || tab.Owner is null) continue;
+            if (selected is RemoteEditorTab current && current.Owner == tab.Owner)
+                tab.ConsolidateInto(current);
+            else
+            {
+                // With a non-editor selected, use a stable destination.
+                foreach (var candidate in tabs)
+                {
+                    if (candidate is not RemoteEditorTab first || first.Owner != tab.Owner) continue;
+                    tab.ConsolidateInto(first);
+                    break;
+                }
+            }
+        }
+    }
+
+    internal bool SameEditorPane(RemoteEditorTab first, RemoteEditorTab second) =>
+        _workspace.Find(first) is { } pane && pane.Tabs.Contains(second);
+
+    internal bool RestoreEditorPane(RemoteEditorTab tab, RemoteEditorTab neighbor)
+    {
+        if (_workspace.Find(neighbor) is not { } pane || !_items.ContainsKey(tab)) return false;
+        if (pane.Tabs.Contains(tab)) return true;
+        if (!_workspace.Move(tab, pane, TabDrop.Center)) return false;
+        RefreshWorkspace();
+        return true;
+    }
+
     // A single short-lived blank surface per window. No SFTP traffic or file
     // data until OpenTextAsync. A timeout releases it if the file isn't opened.
     internal void PrepareEditorOnSelection(RemoteFileBrowser owner)
