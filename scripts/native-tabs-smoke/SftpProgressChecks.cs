@@ -110,5 +110,7 @@ public static partial class StartupHook
         await Until(() => ((string)Get(speed, "Text")).Contains($"{1200:N0} / {2000:N0}") && BarBounds() == bounds,
             "Uploads use the same fixed bar and aggregate counters as downloads");
         await CaptureElementAsync(footer, "sftp-progress-upload.png");
+        if (Environment.GetEnvironmentVariable("SM_TEST_SFTP_PICKER") == "1")
+            await CheckSftpFolderPickerAsync(browserType.Assembly);
     }
 }

@@ -33,9 +33,12 @@ internal sealed partial class RemoteFileBrowser
         var folder = _folder;
         if (entries is [{ Directory: true } selected])
         {
+            // The native field also accepts paths. An untrusted remote name
+            // must never supply a drive, network share or parent directory.
+            var suggested = selected.Name.Replace('\\', '_').Replace(':', '_');
             var destination = await DestinationPicker.PickFolderAsync(WinRT.Interop.WindowNative.GetWindowHandle(_host),
-                selected.Name, UiText.Get("SftpDownloadFolder", "Download folder"),
-                UiText.Get("SftpSaveIn", "Save in"), UiText.Get("SftpFolderName", "Folder name"),
+                suggested, UiText.Get("SftpDownloadFolder", "Download folder"),
+                UiText.Get("SftpSaveIn", "Save in"),
                 UiText.Get("SftpDownload", "Download"));
             if (destination is null || !Current(folder)) return;
             if (!SftpService.IsLocalName(destination.Name))

@@ -28,21 +28,25 @@ internal static class DestinationPicker
                 dialog.SetFileName(suggestedName);
             }, path => path);
 
-    internal sealed record Folder(string Parent, string Name);
+    internal sealed record Folder(string Parent, string Name)
+    {
+        internal static Folder FromPath(string path)
+        {
+            var target = Path.TrimEndingDirectorySeparator(path);
+            var parent = Path.GetDirectoryName(target) ?? target;
+            return new(Path.GetFullPath(parent), Path.GetFileName(target));
+        }
+    }
 
     public static Task<Folder?> PickFolderAsync(nint owner, string suggestedName, string title, string locationLabel,
-        string nameLabel, string commitText)
+        string commitText)
     {
-        // The standard folder field selects an existing parent. Keep the new
-        // child name editable and intact while navigating between parents.
-        var events = new FolderEvents();
+        var events = new FolderEvents(suggestedName);
         return PickAsync(owner, OpenDialogClass, FolderSettings, title, commitText, PickFolders, dialog =>
         {
             dialog.SetFileNameLabel(locationLabel);
-            var controls = (IFileDialogCustomize)dialog;
-            controls.AddText(1, nameLabel);
-            controls.AddEditBox(FolderEvents.NameId, suggestedName);
-        }, path => new Folder(path, events.Name), events);
+            dialog.SetFileName(suggestedName);
+        }, events.Selection, events);
     }
 
     private static Task<T?> PickAsync<T>(nint owner, Guid dialogClass, Guid settings, string title, string commitText,
@@ -91,22 +95,86 @@ internal static class DestinationPicker
         }
     }
 
-    // Windows destroys custom edit controls before Show returns. Read the
-    // current value during confirmation, while the edit box is still live.
     [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
-    private sealed class FolderEvents : IFileDialogEvents
+    private sealed class FolderEvents(string suggestedName) : IFileDialogEvents
     {
-        internal const uint NameId = 2;
-        internal string Name { get; private set; } = "";
+        private const uint WmCommand = 0x0111, WmNcDestroy = 0x0082;
+        private const int IdOk = 1;
+        private IFileDialog? _dialog;
+        private SubclassProc? _procedure;
+        private string _name = suggestedName;
+        private Folder? _pending;
 
-        public void OnFileOk(IFileDialog dialog)
+        internal Folder Selection(string path) =>
+            _pending is { } folder && string.Equals(folder.Parent, path, StringComparison.OrdinalIgnoreCase)
+                ? new(path, folder.Name) : Folder.FromPath(path);
+
+        public void OnFolderChanging(IFileDialog dialog, IShellItem next)
         {
-            ((IFileDialogCustomize)dialog).GetEditBoxText(NameId, out var name);
-            Name = name;
+            if (_dialog is null) return;
+            dialog.GetFileName(out var text);
+            next.GetDisplayName(0, out var displayName);
+            // Double-clicking a folder can put the selected row in the field.
+            if (text != displayName && !Path.IsPathRooted(text)) _name = text;
         }
 
-        public void OnFolderChanging(IFileDialog dialog, nint folder) { }
-        public void OnFolderChange(IFileDialog dialog) { }
+        public void OnFolderChange(IFileDialog dialog)
+        {
+            _pending = null;
+            if (_dialog is null)
+            {
+                ((IOleWindow)dialog).GetWindow(out var window);
+                _procedure = OnMessage;
+                if (!SetWindowSubclass(window, _procedure, 1, 0)) return;
+                _dialog = dialog;
+                return;
+            }
+
+            // The folder picker replaces the text with the folder just entered
+            // and caches the old suggestion. Reset both when navigating.
+            dialog.SetFileName("");
+            dialog.SetFileName(_name);
+        }
+
+        private nint OnMessage(nint window, uint message, nuint wParam, nint lParam, nuint id, nuint data)
+        {
+            if (message == WmNcDestroy)
+                RemoveWindowSubclass(window, _procedure!, id);
+            else if (message == WmCommand && wParam == IdOk)
+            {
+                // FOS_PICKFOLDERS rejects a new child before OnFileOk. Have the
+                // shell validate its existing parent, then create the child only
+                // after the picker succeeds and the SSH selection is still current.
+                _pending = null;
+                try
+                {
+                    var dialog = _dialog!;
+                    dialog.GetFileName(out var text);
+                    var target = Path.IsPathFullyQualified(text)
+                        ? Folder.FromPath(text) : new Folder(CurrentPath(dialog), text);
+                    // With focus in the edit box, Enter would navigate into
+                    // the parent instead of accepting it like a button click.
+                    if (lParam != 0) SetFocus(lParam);
+                    dialog.SetFileName(target.Parent);
+                    _pending = target;
+                }
+                catch (Exception)
+                {
+                    // Never propagate an exception across the window procedure.
+                    // The shell handles locations without a filesystem path.
+                }
+            }
+            return DefSubclassProc(window, message, wParam, lParam);
+        }
+
+        private static string CurrentPath(IFileDialog dialog)
+        {
+            dialog.GetFolder(out var item);
+            try { item.GetDisplayName(FileSystemPath, out var path); return path; }
+            finally { Marshal.ReleaseComObject(item); }
+        }
+
+        public void OnFileOk(IFileDialog dialog) { }
         public void OnSelectionChange(IFileDialog dialog) { }
         public void OnShareViolation(IFileDialog dialog, nint item, out uint response) => response = 0;
         public void OnTypeChange(IFileDialog dialog) { }
@@ -117,7 +185,7 @@ internal static class DestinationPicker
     private interface IFileDialogEvents
     {
         void OnFileOk(IFileDialog dialog);
-        void OnFolderChanging(IFileDialog dialog, nint folder);
+        void OnFolderChanging(IFileDialog dialog, IShellItem folder);
         void OnFolderChange(IFileDialog dialog);
         void OnSelectionChange(IFileDialog dialog);
         void OnShareViolation(IFileDialog dialog, nint item, out uint response);
@@ -125,22 +193,21 @@ internal static class DestinationPicker
         void OnOverwrite(IFileDialog dialog, nint item, out uint response);
     }
 
-    [ComImport, Guid("E6FDD21A-163F-4975-9C8C-A69F1BA37034"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IFileDialogCustomize
+    private delegate nint SubclassProc(nint hwnd, uint message, nuint wParam, nint lParam, nuint id, nuint data);
+    [DllImport("user32.dll")]
+    private static extern nint SetFocus(nint window);
+    [DllImport("comctl32.dll")]
+    private static extern bool SetWindowSubclass(nint hwnd, SubclassProc callback, nuint id, nuint data);
+    [DllImport("comctl32.dll")]
+    private static extern bool RemoveWindowSubclass(nint hwnd, SubclassProc callback, nuint id);
+    [DllImport("comctl32.dll")]
+    private static extern nint DefSubclassProc(nint hwnd, uint message, nuint wParam, nint lParam);
+
+    [ComImport, Guid("00000114-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IOleWindow
     {
-        void EnableOpenDropDown(uint id);
-        void AddMenu(uint id, [MarshalAs(UnmanagedType.LPWStr)] string label);
-        void AddPushButton(uint id, [MarshalAs(UnmanagedType.LPWStr)] string label);
-        void AddComboBox(uint id);
-        void AddRadioButtonList(uint id);
-        void AddCheckButton(uint id, [MarshalAs(UnmanagedType.LPWStr)] string label, bool value);
-        void AddEditBox(uint id, [MarshalAs(UnmanagedType.LPWStr)] string text);
-        void AddSeparator(uint id);
-        void AddText(uint id, [MarshalAs(UnmanagedType.LPWStr)] string text);
-        void SetControlLabel(uint id, [MarshalAs(UnmanagedType.LPWStr)] string label);
-        void GetControlState(uint id, out uint state);
-        void SetControlState(uint id, uint state);
-        void GetEditBoxText(uint id, [MarshalAs(UnmanagedType.LPWStr)] out string text);
+        void GetWindow(out nint window);
+        void ContextSensitiveHelp(bool enter);
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -165,10 +232,10 @@ internal static class DestinationPicker
         void GetOptions(out uint options);
         void SetDefaultFolder(nint item);
         void SetFolder(nint item);
-        void GetFolder(out nint item);
+        void GetFolder(out IShellItem item);
         void GetCurrentSelection(out nint item);
         void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string name);
-        void GetFileName(out nint name);
+        void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string name);
         void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string title);
         void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string text);
         void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string text);

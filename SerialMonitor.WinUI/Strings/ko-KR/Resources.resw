@@ -2275,7 +2275,6 @@
   <data name="SftpDownload" xml:space="preserve"><value>다운로드</value></data>
   <data name="SftpDownloadFolder" xml:space="preserve"><value>폴더 다운로드</value></data>
   <data name="SftpSaveIn" xml:space="preserve"><value>저장 위치</value></data>
-  <data name="SftpFolderName" xml:space="preserve"><value>폴더 이름</value></data>
   <data name="SftpInvalidFolderName" xml:space="preserve"><value>Windows에서 사용할 수 있는 폴더 이름을 입력하세요.</value></data>
   <data name="SftpDownloadingBatch" xml:space="preserve"><value>다운로드 및 검증 중…</value></data>
   <data name="SftpEdit" xml:space="preserve"><value>텍스트 편집</value></data>
