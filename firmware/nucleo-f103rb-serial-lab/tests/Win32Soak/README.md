@@ -20,6 +20,7 @@
 $project = 'firmware/nucleo-f103rb-serial-lab/tests/Win32Soak'
 dotnet build "$project/Win32Soak.csproj" -c Release
 dotnet run --project $project -c Release --no-build -- offline
+python -B "$project/test_audit.py"
 ```
 
 다른 세션에서 이미 빌드한 특정 후보를 검사하려면 빌드할 때
@@ -65,11 +66,18 @@ dotnet run --project $project -c Release --no-build -- live COM3 86400 ./f103rb-
   `SerialRxOverErrorCount`는 버퍼 사용량 경고로 따로 기록한다. 오버런·프레이밍·패리티·연결 오류는 실패로 처리한다.
 - `wire.jsonl`은 송신 시도 전 요청 번호, 내용과 수신 파일 오프셋을 남긴다. 요청 기록만으로 전송 성공을 판정할 수 없다.
   `rx.bin`은 수신 원본이며 24시간에 약 1GB를 사용한다.
-- Python 3 표준 라이브러리만 사용하는 [독립 검증기](audit.py)는 포트를 열지 않고 저장된 요청·응답,
-  전체 프레임과 최종 카운터를 다시 대조한다. `--prefix`는 진행 중 마지막으로 검증을 마친 묶음까지만 읽는다.
+- Python 3.11 이상의 표준 라이브러리만 사용하는 [독립 검증기](audit.py)는 포트를 열지 않고 저장된 요청·응답,
+  전체 프레임과 매 묶음의 카운터를 다시 대조한다. `--prefix`는 진행 중 마지막으로 검증을 마친 묶음까지만 읽는다.
+  시험 시작 때 출력된 `runId`를 보관해 `--run-id`로 지정한다. 모드가 기록되지 않은 초기 버전의 결과는
+  `--mode immediate|idle|rollback|rates` 중 해당 값을 반드시 지정한다.
+- 시작부터 종료까지 동일한 실행·엔진과 연결 세대를 확인한다. 완료된 마지막 묶음까지 목표 시간을 채워야 한다.
+  기록 간 45초 초과 공백, 시간 역행, 묶음 누락은 실패다. MCU의 32비트 밀리초 카운터가 순환해도
+  PC 시각과 비교할 수 있다. 시각 차이는 묶음별 2초, 전체는 2초와 누적 시간의 1%를 합한 값까지 허용한다.
+  이 값은 중단 여부를 판별하는 시험 기준이다.
 
 ```powershell
+$runId = Read-Host '시작할 때 보관한 runId'
 Get-Content -LiteralPath ./f103rb-24h/progress.jsonl -Tail 1
-python "$project/audit.py" ./f103rb-24h --prefix
-python "$project/audit.py" ./f103rb-24h
+python "$project/audit.py" ./f103rb-24h --seconds 86400 --mode immediate --run-id $runId --prefix
+python "$project/audit.py" ./f103rb-24h --seconds 86400 --mode immediate --run-id $runId
 ```

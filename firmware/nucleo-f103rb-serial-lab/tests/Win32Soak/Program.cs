@@ -24,12 +24,13 @@ Directory.CreateDirectory(output);
 using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(seconds + 90));
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancel.Cancel(); };
 var token = cancel.Token;
+var mode = args.Length == 5 ? args[4] : "immediate";
 using var process = Process.GetCurrentProcess();
 await using var raw = new FileStream(Path.Combine(output, "rx.bin"), FileMode.CreateNew, FileAccess.Write, FileShare.Read, 65536, true);
 await using var log = new StreamWriter(Path.Combine(output, "wire.jsonl"), false) { AutoFlush = true };
 await using var metrics = new StreamWriter(Path.Combine(output, "progress.jsonl"), false) { AutoFlush = true };
 await using var service = new SerialService();
-var options = new SerialReceiveOptions { UseNativeIdleTimeout = args is ["live", _, _, _, "idle" or "rates"], IdleTimeoutMs = 40 };
+var options = new SerialReceiveOptions { UseNativeIdleTimeout = mode is "idle" or "rates", IdleTimeoutMs = 40 };
 var settings = new SerialSettings { PortName = port, BaudRate = 115200 };
 await using var hex = options.UseNativeIdleTimeout ? new HexVerifier() : null;
 var elapsed = new Stopwatch();
@@ -41,7 +42,7 @@ async Task SampleAsync(string state, string? error = null)
     process.Refresh();
     var line = JsonSerializer.Serialize(new
     {
-        at = DateTimeOffset.UtcNow, runId, state, error, port, seconds, pid = process.Id, baud = settings.BaudRate,
+        at = DateTimeOffset.UtcNow, runId, mode, state, error, port, seconds, pid = process.Id, baud = settings.BaudRate,
         generation = service.ReceiveSessionGeneration,
         engine = typeof(SerialService).Assembly.ManifestModule.ModuleVersionId,
         nativeIdleMs = options.UseNativeIdleTimeout ? options.IdleTimeoutMs : 0,
@@ -80,32 +81,42 @@ try
     var status = await session.IdentifyAsync();
     await session.CheckQuietAsync();
     await SampleAsync("identified");
-    if (args is ["live", _, _, _, "rollback"])
+    if (mode == "rollback")
         await session.CheckXonRollbackAsync();
-    if (args is ["live", _, _, _, "rates"])
+    if (mode == "rates")
         status = await session.CheckRatesAsync(status);
     elapsed.Start();
     var checkpoint = DateTimeOffset.UtcNow;
-    while (elapsed.Elapsed.TotalSeconds < seconds && !File.Exists(Path.Combine(output, "stop")))
+    var verified = TimeSpan.Zero;
+    void CheckContinuity()
     {
+        var gap = DateTimeOffset.UtcNow - checkpoint;
+        if (gap < TimeSpan.Zero || gap.TotalSeconds > 45 || (elapsed.Elapsed - verified).TotalSeconds > 45)
+            throw new TimeoutException($"Discontinuity since {checkpoint:O}. Check host sleep or clock changes.");
+    }
+    while (verified.TotalSeconds < seconds && !File.Exists(Path.Combine(output, "stop")))
+    {
+        CheckContinuity();
         // About 268 frames/s on 115200 8N1. Allow time for the echo and status.
         int count = Math.Clamp((int)Math.Ceiling((seconds - elapsed.Elapsed.TotalSeconds) * 260), 1, LabProtocol.BatchSize);
         status = await session.BatchAsync(count, status);
         await session.CheckQuietAsync();
         // A suspended host must not turn a short trace into an overnight pass.
-        var now = DateTimeOffset.UtcNow;
-        if (now - checkpoint > TimeSpan.FromSeconds(45))
-            throw new TimeoutException($"No complete batch since {checkpoint:O}. Check host sleep or clock changes.");
-        checkpoint = now;
+        CheckContinuity();
+        checkpoint = DateTimeOffset.UtcNow;
+        verified = elapsed.Elapsed;
         await SampleAsync("running");
     }
+    CheckContinuity();
     elapsed.Stop();
     await session.QueryAsync("RTU", "OK RTU");
     await session.CheckQuietAsync();
     await service.DisconnectAsync(token);
     session.CheckClosed();
     if (hex != null) await hex.CompleteAsync(raw.Position, token);
-    bool complete = elapsed.Elapsed.TotalSeconds >= seconds && session.Batches > 0;
+    CheckContinuity();
+    // Time spent recording the last sample or draining the driver is not traffic.
+    bool complete = verified.TotalSeconds >= seconds && session.Batches > 0;
     await SampleAsync(complete ? "passed" : "stopped");
     return complete ? 0 : 3;
 }
