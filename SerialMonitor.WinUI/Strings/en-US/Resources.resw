@@ -2334,6 +2334,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpEditorLine" xml:space="preserve"><value>Ln</value></data>
   <data name="SftpEditorColumn" xml:space="preserve"><value>Col</value></data>
   <data name="SftpEditorLoading" xml:space="preserve"><value>Loading…</value></data>
+  <data name="SftpEditorNoResponse" xml:space="preserve"><value>Editor response timed out. Use Reload to check again without replacing edits.</value></data>
   <data name="SftpEditorError" xml:space="preserve"><value>Editor error</value></data>
   <data name="SftpEditorWorking" xml:space="preserve"><value>Working…</value></data>
   <data name="SftpEditorDirty" xml:space="preserve"><value>Unsaved changes</value></data>

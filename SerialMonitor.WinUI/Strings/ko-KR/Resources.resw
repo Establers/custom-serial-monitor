@@ -2337,6 +2337,7 @@
   <data name="SftpEditorLine" xml:space="preserve"><value>행</value></data>
   <data name="SftpEditorColumn" xml:space="preserve"><value>열</value></data>
   <data name="SftpEditorLoading" xml:space="preserve"><value>여는 중…</value></data>
+  <data name="SftpEditorNoResponse" xml:space="preserve"><value>편집기 응답 시간 초과 · 다시 읽기를 누르면 편집 내용을 유지하고 응답을 다시 확인합니다.</value></data>
   <data name="SftpEditorError" xml:space="preserve"><value>편집기 오류</value></data>
   <data name="SftpEditorWorking" xml:space="preserve"><value>처리 중…</value></data>
   <data name="SftpEditorDirty" xml:space="preserve"><value>미저장</value></data>

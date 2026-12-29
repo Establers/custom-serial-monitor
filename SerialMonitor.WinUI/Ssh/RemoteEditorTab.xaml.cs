@@ -116,7 +116,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         var online = Owner is not null && _ready && !Busy;
         UpdateWatch();
         CompareDevice.Visibility = _remoteChanged && online && !_file.IsReadOnly ? Visibility.Visible : Visibility.Collapsed;
-        ReloadButton.IsEnabled = online;
+        ReloadButton.IsEnabled = online || (_loadTimedOut && !_failed && !Busy);
         FileIcon.Glyph = ModeGlyph;
         Pages.Visibility = _file.PageCount > 1 && !Busy ? Visibility.Visible : Visibility.Collapsed;
         PageLabel.Text = $"{_file.PageIndex + 1} / {_file.PageCount}";
@@ -125,7 +125,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         SaveButton.IsEnabled = online && !_file.IsReadOnly && Dirty && !_tooLarge;
         CancelOperation.Visibility = Busy ? Visibility.Visible : Visibility.Collapsed;
         SaveButton.Visibility = Busy || _file.IsReadOnly ? Visibility.Collapsed : Visibility.Visible;
-        StateLabel.Text = _failed ? UiText.Get("SftpEditorError", "Editor error") :
+        StateLabel.Text = _failed || _loadTimedOut ? UiText.Get("SftpEditorError", "Editor error") :
             !_ready ? UiText.Get("SftpEditorLoading", "Loading…") :
             Owner is null ? UiText.Get("SshDisconnected", "Disconnected") :
             Busy ? UiText.Get("SftpEditorWorking", "Working…") :
@@ -144,6 +144,8 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     private void ShowNotice(string message)
     {
         if (_closed) return;
+        if (_loadTimedOut && !_failed)
+            message = UiText.Get("SftpEditorNoResponse", "Editor not responding. Use Reload to check again without replacing edits.");
         if (message.Length == 0 && _remoteChanged && Owner is not null)
             message = UiText.Get("SftpEditorChanged", "Device file changed or was removed. Compare before saving.");
         if (message.Length == 0 && _watchFailed && Owner is not null)
@@ -219,6 +221,13 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
 
     private async Task RunAsync(bool reload, long? page, RemoteTextEncoding? encoding = null)
     {
+        if (reload && _loadTimedOut && !_failed && !Busy && _host.CanEdit(this))
+        {
+            ReloadButton.IsEnabled = false;
+            await CheckLoadAsync();
+            Update();
+            return;
+        }
         if (!_host.CanEdit(this) || Busy || !_ready || Owner is not { } owner ||
             (!reload && (_file.IsReadOnly || (!Dirty && encoding is null)))) return;
         using var operation = new CancellationTokenSource();
@@ -241,7 +250,8 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
                     if (encoding is not null && !_tooLarge) ShowInputWarning(TextError(RemoteTextError.TooLarge));
                     return;
                 }
-                else snapshot = JsonSerializer.Deserialize<EditorSnapshot>(raw, JsonSerializerOptions.Web)
+                else snapshot = await Task.Run(() =>
+                    JsonSerializer.Deserialize<EditorSnapshot>(raw, JsonSerializerOptions.Web), operation.Token)
                     ?? throw new InvalidDataException();
             }
             if (discard)
@@ -259,10 +269,22 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
                 _ => files.SaveTextAsync(previous, snapshot!.Text, token, snapshot.Crlf, encoding, recheck: _unconfirmed)
             }, !reload, operation.Token);
             if (_closed) return;
-            if (reload) LoadText();
+            if (reload)
+            {
+                BeginLoad();
+                try { await LoadTextAsync(null, operation.Token); }
+                catch
+                {
+                    // A cancelled copy hasn't replaced the locked browser model.
+                    _file = previous;
+                    _ready = !_failed;
+                    throw;
+                }
+            }
             else FinishSave(true);
             locked = Dirty = _unconfirmed = _tooLarge = _remoteChanged = _watchFailed = false;
             if (Owner is not null && !_failed) ReportError("");
+            if (reload) await WaitForModelAsync(operation.Token);
         }
         catch (RemoteTextException ex) when (ex.Reason is RemoteTextError.Unrepresentable or RemoteTextError.TooLarge)
         {
@@ -294,17 +316,20 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         encoding = saved ? new { codePage = _file.CodePage, bom = _file.Bom, format = _file.EncodingLabel } : null
     });
 
-    private void LoadText(JsonElement? transfer = null)
+    private async Task LoadTextAsync(EditorTransfer? transfer, CancellationToken token = default)
     {
         CloseEditMenu();
-        _ready = false;
-        if (transfer is null) _hasEdits = false;
-        AppToolTipService.SetToolTip(StateLabel, _file.IsReadOnly
-            ? UiText.Format("SftpReadOnlyHint", "Files of {0} MiB or more open read-only.", MaxMiB) : null);
-        Post(new
+        var surface = Surface;
+        var load = _loadId;
+        await surface.SendTextAsync(_file.Text, (text, draft) =>
+            _closed || Surface != surface || load != _loadId ? null : new
         {
-            type = "load", text = _file.Text, name = _file.Entry.Name, focus = _active,
-            id = DocumentId, plainText = _plainText, transfer, show = Surface.Current == this, online = Owner is not null,
+            type = "load", load, text, name = _file.Entry.Name, focus = _active,
+            id = DocumentId, plainText = _plainText, show = surface.Current == this, online = Owner is not null,
+            transfer = transfer is null ? null : new
+            {
+                viewState = transfer.ViewState, display = transfer.Display, crlf = transfer.Crlf, draft
+            },
             format = _file.EncodingLabel,
             readOnly = _file.IsReadOnly, limit = RemoteTextFile.MaxBytes - 1,
             codePage = _file.CodePage, bom = _file.Bom, crlf = _file.NewLine == "\r\n",
@@ -322,7 +347,11 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
                 resetSize = UiText.Get("SftpEditorResetSize", "Reset editor font size (13px)"),
                 line = UiText.Get("SftpEditorLine", "Ln"), column = UiText.Get("SftpEditorColumn", "Col")
             }
-        });
+        }, transfer?.Draft, token);
+        if (_closed) return;
+        if (transfer is null) _hasEdits = false;
+        AppToolTipService.SetToolTip(StateLabel, _file.IsReadOnly
+            ? UiText.Format("SftpReadOnlyHint", "Files of {0} MiB or more open read-only.", MaxMiB) : null);
     }
 
     internal void Receive(MonacoSurface sender, string? type, JsonElement data)
@@ -330,18 +359,10 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         if (_closed || sender != Surface) return;
         switch (type)
         {
-            case "loaded":
-                _parkedState = null;
-                _hasModel = _ready = true;
-                _loaded.TrySetResult();
-                if (Surface.Current == this)
-                {
-                    Surface.Web.Visibility = Visibility.Visible;
-                    if (_active) FocusDocument();
-                }
-                Update();
+            case "loaded": ModelLoaded(data.GetProperty("load").GetInt64()); break;
+            case "failed" when !_loaded.Task.IsCompleted && data.GetProperty("load").GetInt64() == _loadId:
+                EditorFailed();
                 break;
-            case "failed": EditorFailed(); break;
             case "contextMenuRequested": ShowEditMenu(data); break;
             case "dirty" when !_file.IsReadOnly:
                 Dirty = data.GetProperty("value").GetBoolean();

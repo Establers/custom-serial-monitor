@@ -11,6 +11,15 @@ public sealed partial class RemoteEditorTab
 {
     private MenuFlyout? _editMenu;
 
+    internal void EditorLosingFocus(DependencyObject? next)
+    {
+        // Opening our own flyout is expected to take focus. Any later move
+        // cancels both a pending clipboard read and data already in transit.
+        if (_editMenu is not null && (next is MenuFlyoutItemBase or MenuFlyoutPresenter || _editMenu.IsOpen)) return;
+        _editMenu = null;
+        Post(new { type = "cancelMenu", id = DocumentId });
+    }
+
     private void CloseEditMenu()
     {
         if (Surface.Current == this) Surface.CloseInputMenu();
@@ -92,7 +101,7 @@ public sealed partial class RemoteEditorTab
                 web.Focus(FocusState.Programmatic);
                 if (other is not null)
                 {
-                    if (!other._closed && !Busy) ShowComparison(other._file, other.TabLabel);
+                    if (!other._closed && !Busy) await ShowComparisonAsync(other._file, other.TabLabel);
                     return;
                 }
                 if (action != "paste")

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Unicode;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.Web.WebView2.Core;
 using SerialMonitor.WinUI.Infrastructure;
 
@@ -30,6 +31,7 @@ internal sealed class MonacoSurface : IDisposable
     internal MonacoSurface(SerialTabWindow host, Grid parent)
     {
         parent.Children.Add(Web);
+        Web.LosingFocus += WebLosingFocus;
         _ = StartAsync(host);
     }
 
@@ -61,6 +63,13 @@ internal sealed class MonacoSurface : IDisposable
             RuntimeDiagnostics.RecordError("SFTP.EditorStart", ex);
             Fail();
         }
+    }
+
+    private void WebLosingFocus(UIElement sender, LosingFocusEventArgs args)
+    {
+        // LostFocus is queued and may run after a fast return and clipboard delivery.
+        if (!args.Cancel && Current is { } tab && tab.Surface == this)
+            tab.EditorLosingFocus(args.NewFocusedElement);
     }
 
     private void InputMenuRequested(CoreWebView2 sender, CoreWebView2ContextMenuRequestedEventArgs args)
@@ -158,28 +167,56 @@ internal sealed class MonacoSurface : IDisposable
         await _core.ExecuteScriptAsync($"remoteEditor.runMenu({command})").AsTask().WaitAsync(TimeSpan.FromSeconds(5));
     }
 
-    internal async Task PasteAsync(string id, long request, string text, Func<bool> current)
+    internal Task PasteAsync(string id, long request, string text, Func<bool> current) =>
+        SendTextAsync(text, (value, _) => current()
+            ? new { type = "contextMenuResult", id, request, action = "paste", text = value }
+            : null);
+
+    // Keep both the original and a split tab's draft out of the JSON header.
+    // Evaluate the target on the dispatcher after copying: the user may have
+    // switched tabs, closed the document or moved focus in the meantime.
+    internal async Task SendTextAsync(string text, Func<string?, string?, object?> describe,
+        string? draft = null, CancellationToken token = default)
     {
-        if (!Usable || _core is not { } core || !current() || text.Length == 0) return;
-        // Posting a multi-MiB JSON string itself blocks the dispatcher, even
-        // when serialization runs off-thread. Only the identifiers need JSON.
-        using var mapping = WebViewTextBuffer.TryCreate(core, checked(text.Length * sizeof(char)));
+        token.ThrowIfCancellationRequested();
+        if (!Usable || _core is not { } core) return;
+        var size = checked((text.Length + (draft?.Length ?? 0)) * sizeof(char));
+        using var mapping = WebViewTextBuffer.TryCreate(core, size);
         if (mapping is null)
         {
-            var message = new { type = "contextMenuResult", id, request, action = "paste", text };
-            var json = text.Length <= 32 * 1024
-                ? JsonSerializer.Serialize(message, MessageOptions)
-                : await Task.Run(() => JsonSerializer.Serialize(message, MessageOptions));
-            if (Usable && current()) core.PostWebMessageAsJson(json);
+            // Small messages and older WebView2 runtimes use the original wire format.
+            if (describe(text, draft) is not { } message) return;
+            if (size > 64 * 1024)
+            {
+                var json = await Task.Run(() => JsonSerializer.Serialize(message, MessageOptions), token);
+                token.ThrowIfCancellationRequested();
+                if (!Usable || describe(text, draft) is not { } latest) return;
+                if (message.Equals(latest))
+                {
+                    core.PostWebMessageAsJson(json);
+                    return;
+                }
+                // Tab visibility changed during serialization. Don't show a background model.
+                message = latest;
+            }
+            core.PostWebMessageAsJson(JsonSerializer.Serialize(message, MessageOptions));
             return;
         }
 
-        var bytes = await Task.Run(() => System.Text.Encoding.Unicode.GetBytes(text));
-        if (!Usable || !current()) return;
-        await WebViewTextBuffer.WriteAsync(mapping, bytes, bytes.Length);
-        if (!Usable || !current()) return;
-        var header = JsonSerializer.Serialize(new { id, request, action = "paste" });
-        core.PostSharedBufferToScript(mapping, CoreWebView2SharedBufferAccess.ReadOnly, header);
+        var bytes = await Task.Run(() =>
+        {
+            var data = new byte[size];
+            var encoding = System.Text.Encoding.Unicode;
+            var written = encoding.GetBytes(text.AsSpan(), data);
+            if (draft is not null) encoding.GetBytes(draft.AsSpan(), data.AsSpan(written));
+            return data;
+        }, token);
+        if (!Usable) return;
+        await WebViewTextBuffer.WriteAsync(mapping, bytes, size, token);
+        token.ThrowIfCancellationRequested();
+        if (!Usable || describe(null, null) is not { } header) return;
+        var info = JsonSerializer.Serialize(new { header, draftOffset = draft is null ? -1 : text.Length }, MessageOptions);
+        core.PostSharedBufferToScript(mapping, CoreWebView2SharedBufferAccess.ReadOnly, info);
     }
 
     internal void Release(RemoteEditorTab tab)
@@ -204,6 +241,7 @@ internal sealed class MonacoSurface : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        Web.LosingFocus -= WebLosingFocus;
         CloseInputMenu();
         Current = null;
         _ready.TrySetResult(false);

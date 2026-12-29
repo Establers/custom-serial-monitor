@@ -10,7 +10,10 @@ public sealed partial class RemoteEditorTab
     internal string DocumentId { get; } = Guid.NewGuid().ToString("N");
     internal MonacoSurface Surface { get; private set; }
     private bool _presenting, _hasModel, _hasEdits;
-    private JsonElement? _parkedState;
+    private sealed record EditorTransfer(JsonElement? ViewState, JsonElement? Display, bool Crlf, string? Draft);
+    private EditorTransfer? _parkedState;
+    private long _loadId, _activation;
+    private bool _loadTimedOut;
 
     internal bool CanConsolidate => !_presenting && CanPark;
     private bool CanPark => !_closed && !_failed && !Busy && !Dirty && !_hasEdits &&
@@ -37,8 +40,8 @@ public sealed partial class RemoteEditorTab
             {
                 var raw = await source.QueryAsync("transferPristine", DocumentId, 5);
                 if (raw == "null") return;
-                state = JsonSerializer.Deserialize<JsonElement>(raw);
-                if (state.Value.ValueKind != JsonValueKind.Object) return;
+                state = JsonSerializer.Deserialize<EditorTransfer>(raw, JsonSerializerOptions.Web);
+                if (state is null) return;
             }
             if (!CanPark || target._closed || target._failed || Owner is null || Owner != target.Owner ||
                 !_host.SameEditorPane(this, target) || source == target.Surface || !target.Surface.Usable) return;
@@ -60,6 +63,7 @@ public sealed partial class RemoteEditorTab
 
     public void SetTabState(bool visible, bool active)
     {
+        if (_active && !active) _activation++;
         if (!visible || !active) CloseEditMenu();
         var focus = !_active && active;
         _active = active;
@@ -118,7 +122,7 @@ public sealed partial class RemoteEditorTab
         }
         catch (Exception ex)
         {
-            if (_closed || !Showing) return;
+            if (_closed || (!Showing && Surface.Current != this)) return;
             RuntimeDiagnostics.RecordError("SFTP.EditorShow", ex);
             EditorFailed();
         }
@@ -129,14 +133,83 @@ public sealed partial class RemoteEditorTab
         }
     }
 
-    private async Task ShowModelAsync(JsonElement? transfer)
+    private async Task ShowModelAsync(EditorTransfer? transfer)
     {
         Surface.Present(this, EditorSlot);
-        _loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Theme();
-        if (_hasModel) Post(new { type = "show", id = DocumentId, focus = _active });
-        else LoadText(transfer ?? _parkedState);
-        await _loaded.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        BeginLoad();
+        if (_hasModel)
+            Post(new { type = "show", id = DocumentId, load = _loadId, focus = _active });
+        else
+            await LoadTextAsync(transfer ?? _parkedState);
+        await WaitForModelAsync();
+    }
+
+    private void BeginLoad()
+    {
+        _ready = false;
+        if (_loadTimedOut)
+        {
+            _loadTimedOut = false;
+            ShowNotice(_notice);
+        }
+        _loadId++;
+        _loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    private void ModelLoaded(long load)
+    {
+        if (_closed || _failed || load != _loadId || !_loaded.TrySetResult()) return;
+        _parkedState = null;
+        _hasModel = _ready = true;
+        if (_loadTimedOut)
+        {
+            _loadTimedOut = false;
+            ShowNotice(_notice);
+        }
+        if (Surface.Current == this)
+        {
+            Surface.Web.Visibility = Visibility.Visible;
+            if (_active) FocusDocument();
+        }
+        Update();
+    }
+
+    // If the browser missed an acknowledgement, confirm the exact model in
+    // place. Replaying a load would discard edits made after the original load.
+    private async Task CheckLoadAsync()
+    {
+        var surface = Surface;
+        var load = _loadId;
+        try
+        {
+            var raw = await surface.QueryAsync("loaded", DocumentId, 3);
+            if (surface == Surface && long.TryParse(raw, out var confirmed) && confirmed == load)
+                ModelLoaded(load);
+        }
+        catch (Exception ex)
+        {
+            if (!_closed) RuntimeDiagnostics.RecordError("SFTP.EditorCheckLoad", ex);
+        }
+    }
+
+    private async Task WaitForModelAsync(CancellationToken token = default)
+    {
+        var pending = _loaded.Task;
+        try
+        {
+            try { await pending.WaitAsync(TimeSpan.FromSeconds(3), token); return; }
+            catch (TimeoutException) { await CheckLoadAsync(); }
+            // The initial wait, the query and this last wait share a 20-second bound.
+            await pending.WaitAsync(TimeSpan.FromSeconds(14), token);
+        }
+        catch (TimeoutException) { }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        // Once posted, do not roll back or re-send a potentially edited model.
+        if (pending.IsCompleted || pending != _loaded.Task) return;
+        _loadTimedOut = true;
+        ShowNotice(_notice);
+        Update();
     }
 
     // A Monaco model cannot be moved between renderer processes. Prefer moving
@@ -178,7 +251,7 @@ public sealed partial class RemoteEditorTab
         _ready = false;
         try
         {
-            JsonElement? state = null;
+            EditorTransfer? state = null;
             if (hadModel)
             {
                 // The visible neighbor is briefly locked while taking its
@@ -186,8 +259,9 @@ public sealed partial class RemoteEditorTab
                 var query = pristineOnly ? "transferPristine" : "transfer";
                 var raw = await source.QueryAsync(query, DocumentId, 5);
                 if (!Showing || source.Available || (pristineOnly && raw == "null")) return false;
-                state = JsonSerializer.Deserialize<JsonElement>(raw);
-                if (state.Value.ValueKind != JsonValueKind.Object) throw new InvalidOperationException("No Monaco snapshot");
+                state = await Task.Run(() => JsonSerializer.Deserialize<EditorTransfer>(raw, JsonSerializerOptions.Web))
+                    ?? throw new InvalidOperationException("No Monaco snapshot");
+                if (!Showing || source.Available || !destination.Available) return false;
             }
             destination.Attach(this);
             Surface = destination;
@@ -203,11 +277,11 @@ public sealed partial class RemoteEditorTab
                 Surface = source;
                 _hasModel = hadModel;
                 if (_closed) source.Release(this);
-                else if (source.Usable && _failed)
+                else if (source.Usable && (_failed || _loadTimedOut))
                 {
                     // A failed load belongs to the destination, not the
                     // source. Restore the original tab's controls as well.
-                    _failed = false;
+                    _failed = _loadTimedOut = false;
                     ReportError(previousNotice);
                 }
                 throw;

@@ -18,15 +18,53 @@ const remoteEditor = (() => {
   let editor, active, view, theme = 'vs-dark';
   let menuRequest = 0;
 
+  let positionQueued = false, countTimer;
   function position() {
-    const p = editor.getPosition();
-    if (!active || !p) return;
+    // Restoring a tab also raises a selection event. Read the final state once.
+    if (positionQueued) return;
+    positionQueued = true;
+    queueMicrotask(updatePosition);
+  }
+
+  function updatePosition() {
+    positionQueued = false;
+    clearTimeout(countTimer);
+    const model = editor.getModel(), p = editor.getPosition();
+    if (!active || !p || !model) return;
     const {line,column} = active.labels;
-    const model = editor.getModel();
-    const selected = editor.getSelections().reduce((n,range) =>
-      n + (range.isEmpty() ? 0 : model.getCharacterCountInRange(range)),0);
-    cursor.textContent = line + ' ' + p.lineNumber + '  ·  ' + column + ' ' + p.column +
-      (selected ? ' (' + selected.toLocaleString() + sftpUi.selected + ')' : '');
+    const label = line + ' ' + p.lineNumber + '  ·  ' + column + ' ' + p.column;
+    const ranges = editor.getSelections().filter(range => !range.isEmpty());
+    if (!ranges.length) {
+      cursor.textContent = label;
+      return;
+    }
+
+    // Counting code points can walk every selected line. Debounce large
+    // selections and yield between chunks so dragging and tab changes win.
+    let index = 0, count = 0;
+    function countSelection() {
+      const start = performance.now();
+      while (index < ranges.length) {
+        const r = ranges[index];
+        if (r.endLineNumber - r.startLineNumber > 8192) {
+          const next = r.startLineNumber + 8192;
+          count += model.getCharacterCountInRange(new Monaco.Range(r.startLineNumber,r.startColumn,next,1));
+          ranges[index] = new Monaco.Range(next,1,r.endLineNumber,r.endColumn);
+        } else {
+          count += model.getCharacterCountInRange(r);
+          index++;
+        }
+        if (index < ranges.length && performance.now() - start >= 5) {
+          countTimer = setTimeout(countSelection,0);
+          return;
+        }
+      }
+      cursor.textContent = label + ' (' + count.toLocaleString() + sftpUi.selected + ')';
+    }
+    if (ranges.length > 1 || model.getValueLengthInRange(ranges[0]) > 65536) {
+      cursor.textContent = label;
+      countTimer = setTimeout(countSelection,120);
+    } else countSelection();
   }
 
   function fontSize(value) {
@@ -279,12 +317,12 @@ const remoteEditor = (() => {
     doc.viewState = null;
     position();
     if (focus) editor.focus();
-    post('loaded',doc.id);
   }
 
   function dispose(doc) {
     if (!doc) return;
     if (doc === active) {
+      clearTimeout(countTimer);
       view.compare.close();
       dismissCommands();
       active = null;
@@ -374,19 +412,27 @@ const remoteEditor = (() => {
   },true);
 
   host.addEventListener('sharedbufferreceived', event => {
-    const message = event.additionalData;
+    const {header,draftOffset} = event.additionalData ?? {};
     const buffer = event.getBuffer();
-    let text;
     try {
-      if (message?.action !== 'paste' || !currentMenu(message)) return;
-      text = new TextDecoder('utf-16le',{ignoreBOM:true}).decode(buffer);
+      if (!header || (header.action === 'paste' && !currentMenu(header))) return;
+      if (header.type === 'comparison' && header.id !== active?.id) return;
+      const decoder = new TextDecoder('utf-16le',{ignoreBOM:true});
+      const end = draftOffset < 0 ? buffer.byteLength : draftOffset * 2;
+      const target = header.type === 'comparison' ? header.other : header;
+      target.text = decoder.decode(new Uint8Array(buffer,0,end));
+      if (draftOffset >= 0) header.transfer.draft = decoder.decode(new Uint8Array(buffer,end));
+    } catch {
+      if (header.type === 'load') post('failed',header.id,{load:header.load});
+      return;
     } finally {
       host.releaseBuffer(buffer);
     }
-    runMenu({...message,text});
+    receive(header);
   });
 
-  host.addEventListener('message', ({data}) => {
+  host.addEventListener('message', ({data}) => receive(data));
+  function receive(data) {
     const {type,id} = data;
     const doc = documents.get(id);
     if (type === 'theme') {
@@ -406,9 +452,11 @@ const remoteEditor = (() => {
           dispose(doc);
           documents.set(id,new SftpDocument(data,post,doc?.display));
         }
-        if (data.show === false) post('loaded',id);
-        else show(documents.get(id),data.focus);
-      } catch { post('failed',id); }
+        const next = documents.get(id);
+        if (data.show !== false) show(next,data.focus);
+        next.load = data.load;
+        post('loaded',id,{load:data.load});
+      } catch { post('failed',id,{load:data.load}); }
     } else if (type === 'resume' && doc?.moving) {
       doc.moving = false;
       if (active === doc) setReadOnly(doc);
@@ -416,7 +464,8 @@ const remoteEditor = (() => {
       doc.finish(data.saved, data.encoding);
       if (active === doc) setReadOnly(doc);
     } else if (active && (id == null || active.id === id)) {
-      if (type === 'focus') (view.compare.diff?.getModifiedEditor() || editor).focus();
+      if (type === 'cancelMenu') menuRequest++;
+      else if (type === 'focus') (view.compare.diff?.getModifiedEditor() || editor).focus();
       else if (type === 'comparison' && doc === active) view.showComparison(data.other);
       else if (type === 'contextMenuResult' && data.action === 'paste') runMenu(data);
       else if (type === 'find') (view.compare.diff?.getModifiedEditor() || editor).trigger('sftp','actions.find');
@@ -428,7 +477,7 @@ const remoteEditor = (() => {
         editor.focus();
       }
     }
-  });
+  }
   function setReadOnly(doc) {
     menuRequest++;
     if (doc.blocked) view.compare.close();
@@ -456,6 +505,7 @@ const remoteEditor = (() => {
   start().catch(() => post('startupFailed'));
   return {
     runMenu,
+    loaded(id) { return documents.get(id)?.load ?? null; },
     lines(id = active?.id) {
       return active?.id === id ? [editor.getPosition().lineNumber,active.model.getLineCount()] : null;
     },

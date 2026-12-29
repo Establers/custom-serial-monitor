@@ -141,13 +141,17 @@ const { chromium } = require('playwright');
 
     // Both transports use Monaco's paste handler. The shared view must be
     // released exactly once, including cancelled and replayed requests.
-    const pasteBuffer = ({id,request},value) => page.evaluate(({id,request,value})=>{
-      const bytes = new Uint16Array(value.length);
-      for (let i=0; i<value.length; i++) bytes[i]=value.charCodeAt(i);
-      window.released = [];
-      receiveBuffer({additionalData:{id,request,action:'paste'},getBuffer:()=>bytes.buffer});
-      return released.length === 1 && released[0] === bytes.buffer;
-    },{id,request,value});
+    // Build UTF-16 payloads just like the native sender. A split may carry
+    // an empty draft or one whose first character is an actual BOM.
+    const sharedText = (header,text,draft=null) => page.evaluate(({header,text,draft})=>{
+      const raw = text + (draft ?? '');
+      const bytes = new Uint16Array(raw.length);
+      for (let i=0; i<raw.length; i++) bytes[i]=raw.charCodeAt(i);
+      window.released=[];
+      receiveBuffer({additionalData:{header,draftOffset:draft == null ? -1 : text.length},getBuffer:()=>bytes.buffer});
+      return released.length===1 && released[0]===bytes.buffer;
+    },{header,text,draft});
+    const pasteBuffer = ({id,request},value) => sharedText({id,request,type:'contextMenuResult',action:'paste'},value);
     await load('txt','');
     const payload = '\uFEFF한글🙂<tag>\r\n'.repeat(1024);
     const shared = await openMenu('Shift+F10');
@@ -162,6 +166,44 @@ const { chromium } = require('playwright');
     assert.ok(await pasteBuffer(staleBuffer,payload));
     assert.equal(await text(),'','Late shared data cannot edit the background model');
     await press('Escape');
+
+    const loadHeader = {type:'load',id:active,name:'source.txt',lang:'ko-KR',labels:{line:'행',column:'열'},
+      limit:8*1024*1024-1,format:'UTF-8',focus:true,transfer:{crlf:false}};
+    const base = '가🙂<tag>\n'.repeat(10240);
+    for (const draft of ['', '\uFEFFdraft 한글🙂\n'+base]) {
+      assert.ok(await sharedText({...loadHeader,load:42},base,draft));
+      assert.equal(await text(),draft);
+      assert.equal(await page.evaluate(id=>remoteEditor.loaded(id),active),42);
+      assert.equal(await dirty(),true);
+      await press('Control+z');
+      assert.equal(await text(),base);
+      assert.equal(await dirty(),false);
+    }
+    const compared = '다른 파일\n'+base;
+    assert.ok(await sharedText({type:'comparison',id:active,other:{format:'UTF-8',crlf:false}},compared));
+    assert.ok(await page.evaluate(s=>Monaco.editor.getModels().some(m=>m.getValue()===s),compared));
+    await page.locator('#close-diff').click();
+    assert.equal(await text(),base);
+
+    // A restored selection must not synchronously scan every line twice.
+    const metric = await page.evaluate(()=>{
+      const editor=Monaco.editor.getEditors()[0],model=editor.getModel();
+      const measure=model.getCharacterCountInRange.bind(model);
+      let calls=0;
+      model.getCharacterCountInRange=r=>{calls++;return measure(r)};
+      for(let i=1;i<=8;i++)editor.setSelection(new Monaco.Selection(1,1,model.getLineCount()-i,1));
+      editor.setSelection(model.getFullModelRange());
+      return calls;
+    });
+    assert.equal(metric,0);
+    await page.waitForFunction(n=>document.querySelector('#cursor').textContent.includes(n.toLocaleString()+'자 선택'),[...base].length);
+    await press('Control+End');
+    await page.waitForFunction(()=>!document.querySelector('#cursor').textContent.includes('자 선택'));
+
+    await press('F1');
+    await page.waitForFunction(()=>document.activeElement.closest('.quick-input-widget'));
+    await send({type:'dispose',id:active});
+    await page.locator('.quick-input-widget').waitFor({state:'hidden'});
 
     const wrapped = () => page.evaluate(()=>Monaco.editor.getEditors()[0].getLayoutInfo().isViewportWrapping);
     const lineHeight = () => page.evaluate(()=>{

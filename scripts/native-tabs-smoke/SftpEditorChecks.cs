@@ -154,7 +154,7 @@ public static partial class StartupHook
         }
         finally { await Script("document.execCommand=window.originalExec"); }
         // Exercise a real WebView2 shared buffer without touching the system clipboard.
-        var pasteRequest = long.Parse(await Script("""
+        async Task<long> PasteRequestAsync() => long.Parse(await Script("""
             (() => {
                 const v = Monaco.editor.getEditors()[0], bridge = chrome.webview;
                 v.focus();
@@ -169,7 +169,18 @@ public static partial class StartupHook
             })()
             """));
         var pasteSample = "\uFEFF한글🙂\r\n" + new string('한', 32768);
-        await InvokeAsync(Get(editor, "Surface"), "PasteAsync", Get(editor, "DocumentId"), pasteRequest, pasteSample, (Func<bool>)(() => true));
+        Task PasteAsync(long request) => InvokeAsync(Get(editor, "Surface"), "PasteAsync",
+            Get(editor, "DocumentId"), request, pasteSample, (Func<bool>)(() => true));
+        // Move the paste target outside the WebView, including a quick return
+        // before the clipboard read completes. Never write to the OS clipboard.
+        var stalePaste = await PasteRequestAsync();
+        FocusGroupControl(Control("ReloadButton"));
+        Call(editor, "FocusDocument");
+        await PasteAsync(stalePaste);
+        await Task.Delay(150);
+        Check(!Dirty() && JsonSerializer.Deserialize<string>(await Script(doc + ".getValue()")) == source,
+            "Returning from a toolbar button does not revive an old paste");
+        await PasteAsync(await PasteRequestAsync());
         await Until(Dirty, "Shared paste reached the editor");
         Check(JsonSerializer.Deserialize<string>(await Script(doc + ".getValue()")) ==
             source.Replace("\"device\"", "\"" + pasteSample.ReplaceLineEndings("\n") + "\""), "Shared paste preserves the exact selection and Unicode");
@@ -214,6 +225,31 @@ public static partial class StartupHook
         Check(await Script(doc + ".getRawOptions().fontSize") == "13", "Monaco font size resets");
         await Replace(source);
         await Until(() => !Dirty(), "Restored original");
+        // Drop one load acknowledgement and send the preceding generation.
+        // The fallback must identify the new model without reloading its text.
+        await Script("""
+            window.beforeAck = chrome.webview.postMessage.bind(chrome.webview);
+            window.heldAck = null;
+            chrome.webview.postMessage = m => {
+                if (m.type !== 'loaded') return beforeAck(m);
+                heldAck = m;
+                beforeAck({...m,load:m.load-1});
+            };
+            """);
+        try
+        {
+            var pendingReload = InvokeAsync(editor, "ChangeAsync", true);
+            for (var i = 0; i < 100 && await Script("!!heldAck") != "true"; i++) await Task.Delay(25);
+            Check(await Script("!!heldAck") == "true" && !(bool)Field(editor, "_ready"), "Stale load acknowledgement ignored");
+            await Replace("draft while awaiting acknowledgement");
+            await pendingReload.WaitAsync(TimeSpan.FromSeconds(8));
+            Check(Dirty() && (bool)Get(Control("SaveButton"), "IsEnabled") &&
+                await Script(doc + ".getValue()") == "\"draft while awaiting acknowledgement\"",
+                "Missing load acknowledgement recovers without replacing the draft");
+        }
+        finally { await Script("chrome.webview.postMessage=beforeAck"); }
+        await Replace(source);
+        await Until(() => !Dirty(), "Restored text after missing load acknowledgement");
         var mixed = source.Insert(source.IndexOf('\n'), "\r");
         await File.WriteAllTextAsync(path, mixed);
         await InvokeAsync(editor, "ChangeAsync", true);

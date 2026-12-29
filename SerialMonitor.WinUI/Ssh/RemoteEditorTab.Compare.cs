@@ -63,20 +63,26 @@ public sealed partial class RemoteEditorTab
         finally { _checking = null; }
     }
 
-    private void ShowComparison(RemoteTextFile file, string label)
+    private Task ShowComparisonAsync(RemoteTextFile file, string label, CancellationToken token = default)
     {
-        if (!_active || !Showing || !_ready || Surface.Current != this || file.IsReadOnly || _file.IsReadOnly) return;
-        Post(new
+        var surface = Surface;
+        var original = _file;
+        var activation = _activation;
+        bool Current() => _active && Showing && _ready && Surface == surface && surface.Current == this &&
+            _activation == activation && _file == original && !file.IsReadOnly && !original.IsReadOnly;
+        if (!Current()) return Task.CompletedTask;
+        return surface.SendTextAsync(file.Text, (text, _) => !Current() ? null : new
         {
             type = "comparison", id = DocumentId,
-            other = new { text = file.Text, format = file.EncodingLabel, crlf = file.NewLine == "\r\n", label }
-        });
+            other = new { text, format = file.EncodingLabel, crlf = file.NewLine == "\r\n", label }
+        }, token: token);
     }
 
     private async Task CompareDeviceAsync()
     {
         if (!_host.CanEdit(this) || !_ready || Busy || HasDialog || _file.IsReadOnly || Owner is not { } owner) return;
         var baseline = _file;
+        var activation = _activation;
         using var cancel = new CancellationTokenSource();
         _operation = cancel;
         Update();
@@ -93,7 +99,8 @@ public sealed partial class RemoteEditorTab
             if (!_unconfirmed) ReportError("");
             if (device.IsReadOnly)
                 ReportError(UiText.Get("SftpCompareLarge", "The device file is too large to compare. Your edits are unchanged."));
-            else ShowComparison(device, UiText.Get("SftpCompareSnapshot", "Device snapshot"));
+            else if (activation == _activation)
+                await ShowComparisonAsync(device, UiText.Get("SftpCompareSnapshot", "Device snapshot"), cancel.Token);
         }
         catch (FileNotFoundException)
         {
