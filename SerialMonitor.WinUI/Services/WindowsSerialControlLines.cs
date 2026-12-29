@@ -16,20 +16,26 @@ internal interface ISerialControlLinePort
         throw new NotSupportedException("Live serial configuration is unavailable for this transport.");
 }
 
-// RJCP 3.0.5 doesn't expose RTS_CONTROL_TOGGLE or its open handle publicly.
-// Borrow its existing SafeFileHandle (never own, close, reopen or replace it).
-// Keep this version-specific access isolated; the contract has a regression test.
-// All Win32 calls use SafeHandle marshalling, including during a late close.
-internal sealed class WindowsSerialControlLines(INativeSerial native) : ISerialControlLinePort
+// Both transports lend their existing handle. Only RJCP 3.0.5 requires
+// reflection and a refresh of its cached settings after a DCB change.
+internal sealed class WindowsSerialControlLines : ISerialControlLinePort
 {
+    private readonly INativeSerial? _native;
+    private readonly SafeFileHandle? _handle;
+
+    internal WindowsSerialControlLines(INativeSerial native) => _native = native;
+    internal WindowsSerialControlLines(SafeFileHandle handle) => _handle = handle;
+
     private static readonly FieldInfo? HandleField = typeof(WinNativeSerial).GetField(
         "m_ComPortHandle", BindingFlags.Instance | BindingFlags.NonPublic);
 
     internal static bool HasCompatibleHandleContract => HandleField?.FieldType == typeof(SafeFileHandle);
 
-    private SafeFileHandle Handle => native is WinNativeSerial &&
-        HandleField?.GetValue(native) is SafeFileHandle { IsClosed: false, IsInvalid: false } handle
-            ? handle : throw new NotSupportedException("The serial library's open Windows handle is unavailable.");
+    private SafeFileHandle Handle => _handle ?? (_native is WinNativeSerial &&
+        HandleField?.GetValue(_native) is SafeFileHandle { IsClosed: false, IsInvalid: false } handle
+            ? handle : throw new NotSupportedException("The serial library's open Windows handle is unavailable."));
+
+    internal int ReadBaudRate() => checked((int)ReadState(Handle).BaudRate);
 
     public (SerialControlLineMode Dtr, SerialControlLineMode Rts) ReadModes()
     {
@@ -72,12 +78,24 @@ internal sealed class WindowsSerialControlLines(INativeSerial native) : ISerialC
         }
     }
 
-    public SerialPortConfiguration Configure(SerialPortConfiguration configuration)
+    public SerialPortConfiguration Configure(SerialPortConfiguration configuration) => Configure(configuration, false);
+
+    internal SerialPortConfiguration Configure(SerialPortConfiguration configuration, bool initialize)
     {
         configuration.Validate();
         var handle = Handle;
         var before = ReadState(handle);
         var requested = before;
+        if (initialize)
+        {
+            // A previous COM owner may have enabled null stripping, error
+            // substitution, DSR sensitivity or abort-on-error. Preserve all bytes.
+            // Parity selects framing. Keep the driver's independent fParity
+            // reporting policy, which some drivers do not allow us to change.
+            requested.Flags = 1u | (before.Flags & 2u); // fBinary | fParity
+            requested.XonChar = 0x11;
+            requested.XoffChar = 0x13;
+        }
         requested.BaudRate = (uint)configuration.BaudRate;
         requested.ByteSize = (byte)configuration.DataBits;
         requested.Parity = (byte)configuration.Parity;
@@ -85,8 +103,6 @@ internal sealed class WindowsSerialControlLines(INativeSerial native) : ISerialC
         const uint changedFlags = (1u << 2) | (1u << 3) | (3u << 4) |
             (1u << 8) | (1u << 9) | (3u << 12);
         requested.Flags &= ~changedFlags;
-        // Parity selects wire framing; fParity is the separate driver error-
-        // reporting option. Preserve the port's existing error-reporting policy.
         if (SerialControlLinePolicy.UsesRtsHandshake(configuration.Handshake)) requested.Flags |= 1u << 2;
         if (SerialControlLinePolicy.UsesDtrHandshake(configuration.Handshake)) requested.Flags |= 1u << 3;
         if (configuration.Handshake is SerialHandshakeMode.XOn or SerialHandshakeMode.RtsXOn or
@@ -111,7 +127,7 @@ internal sealed class WindowsSerialControlLines(INativeSerial native) : ISerialC
                 throw new IOException($"The serial driver did not confirm the requested configuration. " +
                     $"Requested {requested.BaudRate}/{requested.ByteSize}/{requested.Parity}/{requested.StopBits}, flags 0x{requested.Flags:X}; " +
                     $"reported {actual.BaudRate}/{actual.ByteSize}/{actual.Parity}/{actual.StopBits}, flags 0x{actual.Flags:X}.");
-            native.GetPortSettings(); // Refresh RJCP's cached framing without rewriting the DCB.
+            _native?.GetPortSettings();
             return configuration;
         }
         catch (Exception error)
@@ -120,7 +136,7 @@ internal sealed class WindowsSerialControlLines(INativeSerial native) : ISerialC
             {
                 Write(before);
                 if (!Matches(ReadState(handle), before)) throw new IOException("Previous serial configuration could not be verified.");
-                native.GetPortSettings();
+                _native?.GetPortSettings();
             }
             catch (Exception restoreError)
             {

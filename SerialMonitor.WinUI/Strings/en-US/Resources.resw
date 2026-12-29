@@ -2226,7 +2226,9 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="TabModeReset" xml:space="preserve"><value>Changing mode clears the log view and results. Saved logs are kept.</value></data>
   <data name="TabCreateOnly" xml:space="preserve"><value>Create only</value></data>
   <data name="TabNewConnection" xml:space="preserve"><value>New tab settings</value></data>
-  <data name="TabDisconnectFirst" xml:space="preserve"><value>Disconnect to change ports.</value></data>
+  <data name="TabEngineLabel" xml:space="preserve"><value>Serial engine</value></data>
+  <data name="TabEngineRjcp" xml:space="preserve"><value>RJCP (default)</value></data>
+  <data name="TabDisconnectFirst" xml:space="preserve"><value>Disconnect to change the port or engine.</value></data>
   <data name="TabCheckPort" xml:space="preserve"><value>Check the selected port and try again.</value></data>
   <data name="TabSettingsChanged" xml:space="preserve"><value>Settings changed. Reopen tab settings.</value></data>
   <data name="TabPortInUse" xml:space="preserve"><value>{0} is in use by {1}.</value></data>

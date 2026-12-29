@@ -16,6 +16,18 @@ public sealed partial class MainViewModel
     internal SerialPortConfiguration SerialConfiguration => IsConnected && _serialService.AppliedConfiguration is { } live
         ? live : SerialPortConfiguration.FromSettings(_currentSerialSettings);
 
+    internal SerialEngine SelectedSerialEngine
+    {
+        get => _currentSerialSettings.Engine;
+        set
+        {
+            if (value == SelectedSerialEngine || !CanEditConnectionSettings || !Enum.IsDefined(value)) return;
+            _currentSerialSettings.Engine = value;
+            RecordSettingsChange("Serial engine", SettingsApplyBehavior.ReconnectRequired, value.ToString());
+            OnPropertyChanged();
+        }
+    }
+
     internal Task<bool> ApplyTabConfigurationAsync(SerialPortConfiguration requested)
     {
         if (SerialConfiguration == requested) return Task.FromResult(true);

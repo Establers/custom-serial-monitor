@@ -229,7 +229,7 @@ public sealed class SerialBridgeLifecycleTests
         return cancellation;
     }
 
-    private sealed class DelayedDisposePort : SerialPortStream
+    private sealed class DelayedDisposePort : SerialPortStream, IBridgePort
     {
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public ManualResetEventSlim Release { get; } = new();

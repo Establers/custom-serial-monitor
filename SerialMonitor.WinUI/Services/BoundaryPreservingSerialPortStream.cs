@@ -4,18 +4,13 @@ using RJCP.IO.Ports.Serial;
 
 namespace SerialMonitor.WinUI.Services;
 
-internal readonly record struct NativeReadCompletion(
-    byte[] Bytes,
-    long CompletedTimestamp,
-    bool EndsAtNativeIdleBoundary,
-    bool BoundarySuppressedByLineError);
-
 // RJCP's public Read()/BytesToRead API exposes only the accumulated managed
 // buffer. NativeSerial.DataReceived is the protected, synchronous event that
 // runs once for each underlying Win32 ReadFile completion, before RJCP's public
 // DataReceived event is coalesced on the ThreadPool.
-internal sealed class BoundaryPreservingSerialPortStream : WinSerialPortStream
+internal sealed class BoundaryPreservingSerialPortStream : WinSerialPortStream, ISerialTransport
 {
+    public event Action<ISerialTransport, SerialLineError>? LineError;
     private static readonly TimeSpan MonitorHealthCheckInterval = TimeSpan.FromMilliseconds(250);
 
     private readonly object _boundaryGate = new();
@@ -41,6 +36,19 @@ internal sealed class BoundaryPreservingSerialPortStream : WinSerialPortStream
         _usesNativeIdleTimeout = usesNativeIdleTimeout;
         NativeSerial.DataReceived += OnNativeDataReceived;
         NativeSerial.ErrorReceived += OnNativeErrorReceived;
+        ErrorReceived += ForwardError;
+    }
+
+    private void ForwardError(object? sender, SerialErrorReceivedEventArgs args)
+    {
+        var flags = args.EventType;
+        var error = SerialLineError.None;
+        if ((flags & SerialError.Frame) != 0) error |= SerialLineError.Frame;
+        if ((flags & SerialError.RXParity) != 0) error |= SerialLineError.RXParity;
+        if ((flags & SerialError.Overrun) != 0) error |= SerialLineError.Overrun;
+        if ((flags & SerialError.RXOver) != 0) error |= SerialLineError.RXOver;
+        if ((flags & SerialError.TXFull) != 0) error |= SerialLineError.TXFull;
+        if (error != SerialLineError.None) LineError?.Invoke(this, error);
     }
 
     public NativeReadCompletion ReadNativeCompletion(CancellationToken cancellationToken)
@@ -100,9 +108,9 @@ internal sealed class BoundaryPreservingSerialPortStream : WinSerialPortStream
         return BaudRate;
     }
 
-    internal ISerialControlLinePort CreateControlLinePort() => new WindowsSerialControlLines(NativeSerial);
+    public ISerialControlLinePort CreateControlLinePort() => new WindowsSerialControlLines(NativeSerial);
 
-    internal void WriteOpenPortBaudRate(int baudRate) => new WindowsSerialControlLines(NativeSerial).WriteBaudRate(baudRate);
+    public void WriteOpenPortBaudRate(int baudRate) => new WindowsSerialControlLines(NativeSerial).WriteBaudRate(baudRate);
 
     protected override void Dispose(bool disposing)
     {
@@ -116,6 +124,7 @@ internal sealed class BoundaryPreservingSerialPortStream : WinSerialPortStream
         {
             NativeSerial.DataReceived -= OnNativeDataReceived;
             NativeSerial.ErrorReceived -= OnNativeErrorReceived;
+            ErrorReceived -= ForwardError;
         }
 
         base.Dispose(disposing);

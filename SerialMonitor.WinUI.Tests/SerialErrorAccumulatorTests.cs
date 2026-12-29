@@ -1,4 +1,3 @@
-using RJCP.IO.Ports;
 using SerialMonitor.WinUI.Services;
 
 namespace SerialMonitor.WinUI.Tests;
@@ -12,7 +11,7 @@ public sealed class SerialErrorAccumulatorTests
         var observedAt = new DateTimeOffset(2026, 7, 14, 1, 2, 3, 456, TimeSpan.FromHours(9));
 
         accumulator.Record(
-            SerialError.Frame | SerialError.RXParity | SerialError.Overrun | SerialError.RXOver,
+            SerialLineError.Frame | SerialLineError.RXParity | SerialLineError.Overrun | SerialLineError.RXOver,
             observedAt,
             receivedByteCount: 12_345,
             receivedChunkCount: 678);
@@ -29,7 +28,7 @@ public sealed class SerialErrorAccumulatorTests
     public void Reset_ClearsCountersAndSummary()
     {
         var accumulator = new SerialErrorAccumulator();
-        accumulator.Record(SerialError.Frame, DateTimeOffset.Now, 11, 1);
+        accumulator.Record(SerialLineError.Frame, DateTimeOffset.Now, 11, 1);
 
         accumulator.Reset();
 

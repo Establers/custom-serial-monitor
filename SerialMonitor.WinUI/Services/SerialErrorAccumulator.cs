@@ -1,5 +1,3 @@
-using RJCP.IO.Ports;
-
 namespace SerialMonitor.WinUI.Services;
 
 internal sealed class SerialErrorAccumulator
@@ -31,27 +29,27 @@ internal sealed class SerialErrorAccumulator
     }
 
     public void Record(
-        SerialError error,
+        SerialLineError error,
         DateTimeOffset observedAt,
         long receivedByteCount,
         long receivedChunkCount)
     {
-        if ((error & SerialError.Frame) != 0)
+        if ((error & SerialLineError.Frame) != 0)
         {
             Interlocked.Increment(ref _frameCount);
         }
 
-        if ((error & SerialError.RXParity) != 0)
+        if ((error & SerialLineError.RXParity) != 0)
         {
             Interlocked.Increment(ref _parityCount);
         }
 
-        if ((error & SerialError.Overrun) != 0)
+        if ((error & SerialLineError.Overrun) != 0)
         {
             Interlocked.Increment(ref _overrunCount);
         }
 
-        if ((error & SerialError.RXOver) != 0)
+        if ((error & SerialLineError.RXOver) != 0)
         {
             Interlocked.Increment(ref _rxOverCount);
         }

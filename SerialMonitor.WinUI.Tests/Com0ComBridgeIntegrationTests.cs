@@ -106,9 +106,11 @@ public sealed class Com0ComBridgeIntegrationTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task TwoPairs_ForwardDeviceRxAndExternalTx_ButDoNotMirrorManualTx(bool nativeIdleTimeout)
+    [InlineData(false, SerialEngine.Rjcp)]
+    [InlineData(true, SerialEngine.Rjcp)]
+    [InlineData(false, SerialEngine.Win32)]
+    [InlineData(true, SerialEngine.Win32)]
+    public async Task TwoPairs_ForwardDeviceRxAndExternalTx_ButDoNotMirrorManualTx(bool nativeIdleTimeout, SerialEngine engine)
     {
         if (Environment.GetEnvironmentVariable("SERIAL_COM0COM_ROUTING_TEST") != "1")
         {
@@ -138,7 +140,7 @@ public sealed class Com0ComBridgeIntegrationTests
         serial.Error += (_, message) => errors.Enqueue(message);
         bridge.Error += (_, message) => errors.Enqueue(message);
         serial.RawBytesReceived += chunk => bridge.TryEnqueueDeviceChunk(chunk);
-        var settings = new SerialSettings { PortName = "CNCA0", BaudRate = 115200 };
+        var settings = new SerialSettings { PortName = "CNCA0", BaudRate = 115200, Engine = engine };
         await serial.ConnectAsync(settings, new SerialReceiveOptions
         {
             UseNativeIdleTimeout = nativeIdleTimeout,

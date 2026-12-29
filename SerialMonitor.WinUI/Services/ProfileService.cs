@@ -1031,6 +1031,12 @@ public sealed class ProfileService : IProfileService
             warnings.Add("Serial port was missing.");
         }
 
+        if (!Enum.IsDefined(settings.Engine))
+        {
+            settings.Engine = defaults.Engine;
+            warnings.Add("Serial engine was invalid.");
+        }
+
         if (settings.BaudRate is <= 0 or > 10_000_000)
         {
             settings.BaudRate = defaults.BaudRate;

@@ -52,6 +52,7 @@ internal sealed partial class SerialTabWindow
         fields.Children.Add(MainWindow.ConnectionField(UiText.Get("TabPortLabel", "Port"), port));
         fields.Children.Add(MainWindow.ConnectionField(UiText.Get("TabBaudLabel", "Baud rate"), baud));
         fields.Children.Add(MainWindow.ConnectionField(UiText.Get("TabModeLabel", "RX / TX mode"), mode));
+        var engine = MainWindow.AddSerialEngineField(fields, draft.Serial.Engine, true);
         fields.Children.Add(format.Panel);
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
         fields.Children.Add(error);
@@ -154,6 +155,7 @@ internal sealed partial class SerialTabWindow
             return;
         }
         draft.Serial.PortName = MainViewModel.GetActualPortName(selectedPort) ?? "";
+        draft.Serial.Engine = MainWindow.SelectedEngine(engine);
         (format.Configuration with { BaudRate = selectedBaud }).ApplyTo(draft.Serial);
         draft.Display.RxDisplayMode = selectedMode;
         draft.Display.ShowMockTestPort = mock;

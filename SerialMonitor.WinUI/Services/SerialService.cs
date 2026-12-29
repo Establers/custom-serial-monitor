@@ -252,7 +252,7 @@ public sealed partial class SerialService : ISerialService
                 return;
             }
 
-            BoundaryPreservingSerialPortStream? serialPort = null;
+            ISerialTransport? serialPort = null;
             Task? openTask = null;
             try
             {
@@ -260,7 +260,7 @@ public sealed partial class SerialService : ISerialService
                 session.Port = serialPort;
                 // Subscribe before Open(). Some adapters can report errors as
                 // soon as DTR/RTS and the driver state are applied during open.
-                serialPort.ErrorReceived += OnSerialErrorReceived;
+                serialPort.LineError += OnSerialErrorReceived;
                 openTask = Task.Run(() =>
                 {
                     serialPort.Open();
@@ -462,7 +462,8 @@ public sealed partial class SerialService : ISerialService
 
             try
             {
-                await serialPort.WriteAsync(payload, cancellationToken);
+                using var writing = CancellationTokenSource.CreateLinkedTokenSource(session.CancellationToken, cancellationToken);
+                await serialPort.WriteAsync(payload, writing.Token);
                 AddWrittenBytes(payload.Length);
             }
             catch (OperationCanceledException)
@@ -647,7 +648,7 @@ public sealed partial class SerialService : ISerialService
 
     private async Task CleanupFailedReceiveSessionAsync(
         ReceiveSession session,
-        BoundaryPreservingSerialPortStream? serialPort,
+        ISerialTransport? serialPort,
         Task? openTask,
         CancellationToken cancellationToken)
     {
@@ -719,7 +720,7 @@ public sealed partial class SerialService : ISerialService
         RaiseStatusChanged();
     }
 
-    private Task StartPortClose(SerialPortStream? serialPort)
+    private Task StartPortClose(ISerialTransport? serialPort)
     {
         return serialPort is null
             ? Task.CompletedTask
@@ -728,7 +729,7 @@ public sealed partial class SerialService : ISerialService
 
     private Task StartPortCloseAfterOpen(
         ReceiveSession session,
-        SerialPortStream? serialPort,
+        ISerialTransport? serialPort,
         Task? openTask)
     {
         return session.StartPortRetirement(() => CloseAfterOpenAsync(serialPort, openTask));
@@ -742,7 +743,7 @@ public sealed partial class SerialService : ISerialService
     }
 
     private async Task CloseAfterOpenAsync(
-        SerialPortStream? serialPort,
+        ISerialTransport? serialPort,
         Task? openTask)
     {
         if (openTask is not null)
@@ -903,7 +904,10 @@ public sealed partial class SerialService : ISerialService
         finally
         {
             var unexpectedStop = !cancellationToken.IsCancellationRequested && IsCurrentReceiveSession(session);
-            session.RequestStop(); // End the control observer before disposing its cancellation source.
+            // The RX wait handle can wake before Cancel has notified a
+            // linked TX. Only CompleteReceiveSession may dispose the source
+            // after RX, TX and control-line work have all retired.
+            session.RequestStop();
             session.Channel.Writer.TryComplete();
 
             if (unexpectedStop)
@@ -912,8 +916,6 @@ public sealed partial class SerialService : ISerialService
                     session,
                     WaitForWriteIdleAsync());
             }
-
-            session.Dispose();
         }
     }
 
@@ -1079,10 +1081,15 @@ public sealed partial class SerialService : ISerialService
         return packet;
     }
 
-    private static BoundaryPreservingSerialPortStream CreateSerialPort(
+    internal static ISerialTransport CreateSerialPort(
         SerialSettings settings,
         SerialReceiveOptions receiveOptions)
     {
+        if (settings.Engine == SerialEngine.Win32)
+            return new Win32SerialTransport(settings, receiveOptions);
+        if (settings.Engine != SerialEngine.Rjcp)
+            throw new ArgumentOutOfRangeException(nameof(settings.Engine));
+
         var serialPort = new BoundaryPreservingSerialPortStream(
             settings.PortName,
             settings.BaudRate,
@@ -1144,7 +1151,7 @@ public sealed partial class SerialService : ISerialService
         }
     }
 
-    private void OnSerialErrorReceived(object? sender, SerialErrorReceivedEventArgs args)
+    private void OnSerialErrorReceived(ISerialTransport sender, SerialLineError error)
     {
         var session = Volatile.Read(ref _currentReceiveSession);
         if (session is null || !ReferenceEquals(session.Port, sender))
@@ -1153,7 +1160,7 @@ public sealed partial class SerialService : ISerialService
         }
 
         _serialErrors.Record(
-            args.EventType,
+            error,
             DateTimeOffset.Now,
             ReceivedByteCount,
             ReceivedChunkCount);
@@ -1349,7 +1356,7 @@ public sealed partial class SerialService : ISerialService
         StatusChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private void SafeCloseAndDispose(SerialPortStream? serialPort)
+    private void SafeCloseAndDispose(ISerialTransport? serialPort)
     {
         if (serialPort is null)
         {
@@ -1367,7 +1374,7 @@ public sealed partial class SerialService : ISerialService
         SafeDispose(serialPort);
     }
 
-    private void SafeDispose(SerialPortStream? serialPort)
+    private void SafeDispose(ISerialTransport? serialPort)
     {
         if (serialPort is null)
         {
@@ -1376,7 +1383,7 @@ public sealed partial class SerialService : ISerialService
 
         try
         {
-            serialPort.ErrorReceived -= OnSerialErrorReceived;
+            serialPort.LineError -= OnSerialErrorReceived;
         }
         catch
         {
@@ -1521,7 +1528,7 @@ public sealed partial class SerialService : ISerialService
 
         public CancellationToken CancellationToken { get; }
 
-        public BoundaryPreservingSerialPortStream? Port { get; set; }
+        public ISerialTransport? Port { get; set; }
 
         public Task? Worker { get; set; }
 

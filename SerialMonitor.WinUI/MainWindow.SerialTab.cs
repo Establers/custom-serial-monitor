@@ -68,6 +68,7 @@ public sealed partial class MainWindow : IConnectionTab
         var connection = vm.ConnectionRevision;
         var initialPort = vm.SelectedPort;
         var initialMode = vm.SelectedRxDisplayMode;
+        var initialEngine = vm.SelectedSerialEngine;
         var initialSerial = vm.SerialConfiguration;
         var canConnect = vm.CanEditConnectionSettings;
         var form = CreateDialogPanel();
@@ -103,6 +104,7 @@ public sealed partial class MainWindow : IConnectionTab
         form.Children.Add(ConnectionField(UiText.Get("TabPortLabel", "Port"), port));
         form.Children.Add(ConnectionField(UiText.Get("TabBaudLabel", "Baud rate"), baud));
         form.Children.Add(ConnectionField(UiText.Get("TabModeLabel", "RX / TX mode"), mode));
+        var engine = AddSerialEngineField(form, initialEngine, canConnect);
         var format = new TabSerialFormat(initialSerial, baud.IsEnabled);
         form.Children.Add(format.Panel);
         var hint = CreateDialogHint(UiText.Get("TabModeReset", "Changing mode clears the log view and results. Saved logs are kept."));
@@ -110,7 +112,7 @@ public sealed partial class MainWindow : IConnectionTab
         var error = CreateDialogErrorText();
         form.Children.Add(error);
         if (vm.IsConnected)
-            form.Children.Add(CreateDialogHint(UiText.Get("TabDisconnectFirst", "Disconnect to change ports.")));
+            form.Children.Add(CreateDialogHint(UiText.Get("TabDisconnectFirst", "Disconnect to change the port or engine.")));
 
         CheckBox? arm = null;
         ComboBox? templates = null;
@@ -248,6 +250,7 @@ public sealed partial class MainWindow : IConnectionTab
              !ReferenceEquals(shared, group.Library.SharedModbusTemplate));
         if (group.Revision != revision || group.SequenceWritePending || connection != vm.ConnectionRevision ||
             initialPort != vm.SelectedPort || initialMode != vm.SelectedRxDisplayMode || initialSerial != vm.SerialConfiguration ||
+            initialEngine != vm.SelectedSerialEngine ||
             (canConnect && !vm.CanEditConnectionSettings) || (selectedMode != initialMode && !vm.CanChangeTerminalMode) ||
             (selectedSerial != initialSerial && !vm.CanEditSerialParameters) ||
             TemplateChanged())
@@ -262,6 +265,7 @@ public sealed partial class MainWindow : IConnectionTab
         if (templates?.SelectedIndex == 2 && !vm.ImportModbusTemplate(draft!)) return TabSetupAction.Cancel;
         // An empty selector while waiting for the scan is not a user edit.
         if (canConnect && (selectedPort is not null || pendingPort is null)) vm.SelectedPort = selectedPort;
+        if (canConnect) vm.SelectedSerialEngine = SelectedEngine(engine);
         if (selectedMode != initialMode) vm.SelectedRxDisplayMode = selectedMode;
         if (arm is not null) vm.AutoTriggersArmed = vm.IsConnected && arm.IsChecked == true;
         return canConnect && result == ContentDialogResult.Primary ? TabSetupAction.Connect : TabSetupAction.Apply;

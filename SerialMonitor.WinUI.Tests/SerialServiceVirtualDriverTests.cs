@@ -14,6 +14,98 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class SerialServiceVirtualDriverTests(ITestOutputHelper output)
 {
     [Com0comPair0Fact]
+    public async Task Win32TransfersBinaryBothWaysAndCanSwitchEngineAfterDisconnect()
+    {
+        VerifyEmulatorEndpoint("CNCA0");
+        VerifyEmulatorEndpoint("CNCB0");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        var token = timeout.Token;
+        await using var first = new SerialService();
+        await using var second = new SerialService();
+        // The switching side includes RJCP's 128 KiB per-write limit.
+        var payload = new byte[128 * 1024];
+        var reply = new byte[256 * 1024];
+        var random = new Random(107);
+        random.NextBytes(payload);
+        random.NextBytes(reply);
+        await second.ConnectAsync(new() { PortName = "CNCB0", Engine = SerialEngine.Win32 }, new(), token);
+        foreach (var engine in new[] { SerialEngine.Win32, SerialEngine.Rjcp, SerialEngine.Win32 })
+        {
+            await first.ConnectAsync(new() { PortName = "CNCA0", Engine = engine }, new(), token);
+            var readFirst = ReadBytesAsync(first, reply.Length, token);
+            var readSecond = ReadBytesAsync(second, payload.Length, token);
+            await Task.WhenAll(first.SendBytesAsync(payload, "", token), second.SendBytesAsync(reply, "", token));
+            Assert.Equal(reply, await readFirst);
+            Assert.Equal(payload, await readSecond);
+            Assert.Equal(0, first.SerialOverrunErrorCount + second.SerialOverrunErrorCount);
+            await first.DisconnectAsync(token).WaitAsync(TimeSpan.FromSeconds(3), token);
+        }
+        Assert.Equal(3 * payload.Length, second.ReceivedByteCount);
+        Assert.Equal(3 * reply.Length, second.WrittenByteCount);
+    }
+
+    [Com0comPair0Fact]
+    public async Task Win32KeepsTheSessionAcrossBaudControlLineAndFormatChanges()
+    {
+        VerifyEmulatorEndpoint("CNCA0");
+        VerifyEmulatorEndpoint("CNCB0");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        await using var serial = new SerialService();
+        await using var peer = new SerialService();
+        await peer.ConnectAsync(new() { PortName = "CNCB0", DtrEnable = true, RtsEnable = true }, new(), token);
+        await serial.ConnectAsync(new() { PortName = "CNCA0", Engine = SerialEngine.Win32, RtsToggleOnTransmit = true },
+            new() { UseNativeIdleTimeout = true, IdleTimeoutMs = 10 }, token);
+        var generation = serial.ReceiveSessionGeneration;
+        Assert.Equal(57600, await serial.ChangeBaudRateAsync(57600, token));
+        await WaitUntilAsync(() => serial.ControlLineStatus.Rts == SerialControlLineMode.Toggle, token);
+        await serial.SetRtsToggleAsync(false, generation, token);
+        await serial.SetControlLineAsync(SerialControlLine.Rts, true, generation, token);
+        await serial.SetControlLineAsync(SerialControlLine.Dtr, true, generation, token);
+        await WaitUntilAsync(() => peer.ControlLineStatus.Cts == true && peer.ControlLineStatus.Dsr == true, token);
+        var original = serial.AppliedConfiguration! with { BaudRate = 115200 };
+        foreach (var handshake in Enum.GetValues<SerialHandshakeMode>())
+        {
+            var changed = original with { DataBits = 7, Parity = SerialParityMode.Even,
+                StopBits = SerialStopBitsMode.Two, Handshake = handshake };
+            Assert.Equal(changed, await serial.ConfigureAsync(changed, generation, token));
+        }
+        await serial.ConfigureAsync(original, generation, token);
+        byte[] expected = [0, 0x11, 0x13, 0x55, 0xAA, 0xFF];
+        await peer.SendBytesAsync(expected, "", token);
+        var chunk = await serial.ReceivedBytes.ReadAsync(token);
+        Assert.Equal(expected, chunk.Bytes);
+        Assert.True(chunk.EndsAtNativeIdleBoundary);
+        Assert.True(chunk.ReceivedTimestamp > 0);
+        Assert.Equal(generation, serial.ReceiveSessionGeneration);
+    }
+
+    [Com0comPair0Fact]
+    public async Task Win32DisconnectRetiresBlockedTxAndPendingRxBeforeReopen()
+    {
+        VerifyEmulatorEndpoint("CNCA0");
+        VerifyEmulatorEndpoint("CNCB0");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var token = deadline.Token;
+        await using var service = new SerialService();
+        await using var peer = new SerialService();
+        await peer.ConnectAsync(new() { PortName = "CNCB0", RtsEnable = false }, new(), token);
+        for (var i = 0; i < 20; i++)
+        {
+            await service.ConnectAsync(new() { PortName = "CNCA0", Engine = SerialEngine.Win32,
+                Handshake = SerialHandshakeMode.Rts }, new(), token);
+            await WaitUntilAsync(() => service.ControlLineStatus.Cts == false, token);
+            var sending = service.SendBytesAsync(new byte[512 * 1024], "", token);
+            await Task.Delay(80, token);
+            Assert.False(sending.IsCompleted);
+            await service.DisconnectAsync(token).WaitAsync(TimeSpan.FromSeconds(2), token);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sending);
+            Assert.Equal(SerialConnectionState.Disconnected, service.ConnectionState);
+        }
+        Assert.Equal(0, peer.ReceivedByteCount);
+    }
+
+    [Com0comPair0Fact]
     public async Task SerialSettingsReachTheWindowsDriverForEveryFrameAndHandshakeOption()
     {
         VerifyEmulatorEndpoint("CNCA0");

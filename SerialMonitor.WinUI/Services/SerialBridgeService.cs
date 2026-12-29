@@ -22,7 +22,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
     private BoundedByteQueue<BridgeRxChunk> _deviceToVirtualQueue;
     private BoundedByteQueue<byte[]> _virtualToDeviceQueue;
     private CancellationTokenSource? _cancellation;
-    private SerialPortStream? _virtualPort;
+    private IBridgePort? _virtualPort;
     private Task? _readerTask;
     private Task? _writerTask;
     private Task? _deviceWriterTask;
@@ -218,7 +218,9 @@ public sealed class SerialBridgeService : ISerialBridgeService
                 _startedAt = _clock.GetTimestamp();
                 _isRunning = true;
                 // Publish every worker before any worker can fault and begin shutdown.
-                _readerTask = Task.Run(() => RunVirtualReaderAsync(virtualPort, bridgeCancellation.Token));
+                // Win32 waits on an overlapped event on its own reader thread.
+                _readerTask = Task.Factory.StartNew(() => RunVirtualReaderAsync(virtualPort, bridgeCancellation.Token),
+                    CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
                 _writerTask = Task.Run(() => RunVirtualWriterAsync(virtualPort, bridgeCancellation.Token));
                 _deviceWriterTask = Task.Run(() => RunDeviceSchedulerAsync(writeToDeviceAsync, bridgeCancellation.Token));
             }
@@ -346,7 +348,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
         _arbiterSignal.Dispose();
     }
 
-    private async Task RunVirtualReaderAsync(SerialPortStream virtualPort, CancellationToken cancellationToken)
+    private async Task RunVirtualReaderAsync(IBridgePort virtualPort, CancellationToken cancellationToken)
     {
         var buffer = new byte[8192];
         try
@@ -398,7 +400,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
         }
     }
 
-    private async Task RunVirtualWriterAsync(SerialPortStream virtualPort, CancellationToken cancellationToken)
+    private async Task RunVirtualWriterAsync(IBridgePort virtualPort, CancellationToken cancellationToken)
     {
         var replayer = new BridgeGapReplayer(_clock);
         var grouper = new BridgeDeviceChunkGrouper();
@@ -539,7 +541,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
     }
 
     private async Task WriteDeviceChunkToVirtualAsync(
-        SerialPortStream virtualPort,
+        IBridgePort virtualPort,
         BridgeGapReplayer replayer,
         BridgeRxChunk chunk,
         CancellationToken cancellationToken)
@@ -920,8 +922,13 @@ public sealed class SerialBridgeService : ISerialBridgeService
     private static BoundedByteQueue<BridgeRxChunk> CreateDeviceQueue(int chunks, int bytes) => new(chunks, bytes);
     private static BoundedByteQueue<byte[]> CreateByteQueue(int chunks, int bytes) => new(chunks, bytes);
 
-    private static SerialPortStream CreateVirtualPort(string portName, SerialSettings settings) =>
-        new(portName, settings.BaudRate, 8, Parity.None, StopBits.One)
+    private sealed class RjcpBridgePort(string portName, int baudRate)
+        : SerialPortStream(portName, baudRate, 8, Parity.None, StopBits.One), IBridgePort;
+
+    internal static IBridgePort CreateVirtualPort(string portName, SerialSettings settings) =>
+        settings.Engine == SerialEngine.Win32
+        ? new Win32SerialTransport(new SerialSettings { PortName = portName, BaudRate = settings.BaudRate }, new())
+        : new RjcpBridgePort(portName, settings.BaudRate)
         {
             Handshake = Handshake.None,
             ReadBufferSize = 1024 * 1024,
@@ -932,7 +939,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
             RtsEnable = false
         };
 
-    private static void SafeCloseAndDispose(SerialPortStream? serialPort)
+    private static void SafeCloseAndDispose(IBridgePort? serialPort)
     {
         if (serialPort is null) return;
         try { serialPort.Close(); } catch { }
