@@ -22,6 +22,7 @@ public sealed partial class SshCommandPanel : UserControl
     private SshCommand? _lastSent;
     private int _repeats;
     private bool _busy;
+    private Control? _returnFocus;
 
     internal SshCommandPanel(SshTab tab, SshProfileStore store, SshSession session, CancellationToken token)
     {
@@ -68,6 +69,17 @@ public sealed partial class SshCommandPanel : UserControl
     }
 
     private void HideClick(object sender, RoutedEventArgs e) => _tab.HideCommands();
+
+    // Track focus inside this SSH tab only. Clicking the terminal clears the
+    // target even when the search row is still open. Never retain recycled rows.
+    internal void RememberFocus(Control? source)
+    {
+        _returnFocus = source == Search || source == CommandName || source == CommandText || source == this
+            ? source : null;
+    }
+
+    internal bool RestoreFocus() => Visibility == Visibility.Visible &&
+        _returnFocus?.Focus(FocusState.Programmatic) == true;
 
     private void SearchKeyDown(object sender, KeyRoutedEventArgs e)
     {

@@ -290,7 +290,7 @@ public static partial class StartupHook
             foreach (var control in new[] { Field(window, "UpdateCheckButton"), update })
             {
                 FocusGroupControl(control);
-                await PressQuickFindAsync();
+                PressQuickFind();
                 await Until(() => Get(Field(window, "SearchBar"), "Visibility").ToString() == "Visible" &&
                     Get(Field(pages[2], "SearchBar"), "Visibility").ToString() == "Collapsed",
                     "Ctrl+F from shared control searches only the active serial tab");

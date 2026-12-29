@@ -81,6 +81,9 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _body.Children.Add(_hint);
         layout.Children.Add(_body);
         Content = layout;
+        // GotFocus can arrive after a rapid switch away and back. Record the
+        // target synchronously without changing focus during the event.
+        GettingFocus += (_, args) => _commandPanel?.RememberFocus(args.NewFocusedElement as Control);
         ActualThemeChanged += (_, _) => ApplyAppearance();
         Update();
     }
@@ -234,13 +237,20 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         if (visible == wasVisible && active == _terminal.Active) return;
         _terminal.Active = active;
         Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        if (visible && !wasVisible) ApplyAppearance();
+        if (visible && !wasVisible)
+        {
+            var restored = active && _commandPanel?.RestoreFocus() == true;
+            UpdateTerminal(focus: active && !restored);
+        }
     }
 
-    private void ApplyAppearance()
+    // Theme and settings notifications do not mean the user selected the console.
+    private void ApplyAppearance() => UpdateTerminal(focus: false);
+
+    private void UpdateTerminal(bool focus)
     {
         if (_closed) return;
-        try { _terminal.Apply(); }
+        try { _terminal.Apply(focus); }
         catch (Exception ex) { Fail(ex); }
     }
 
@@ -325,7 +335,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             _hint.Visibility = Visibility.Collapsed;
             await InitializeTerminalAsync().WaitAsync(token);
             token.ThrowIfCancellationRequested();
-            ApplyAppearance();
+            UpdateTerminal(focus: true);
             string? savedPin = null;
             if (login.UseSaved)
             {

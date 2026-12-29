@@ -28,21 +28,27 @@ public static partial class StartupHook
     [DllImport("user32.dll")]
     private static extern bool SetKeyboardState(byte[] state);
 
-    // Only the test UI thread sees Ctrl. Never send a system-wide shortcut.
-    private static Task PressQuickFindAsync() => PressControlKeyAsync(0x46, 0x21);
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
 
-    private static async Task PressControlKeyAsync(byte key, int scanCode, bool shift = false)
+    // A posted F can run after a timer has restored Ctrl on a busy dispatcher.
+    // Deliver both messages synchronously, only to our own focused UI thread.
+    private static void PressQuickFind()
     {
+        var hwnd = GetFocus();
+        var thread = GetWindowThreadProcessId(hwnd, out var pid);
+        Check(hwnd != 0 && pid == Environment.ProcessId && thread == GetCurrentThreadId(),
+            "Ctrl+F target belongs to the test UI thread");
         var previous = new byte[256];
         Check(GetKeyboardState(previous), "Read test thread keyboard state");
-        var state = (byte[])previous.Clone();
+        var state = new byte[256];
         state[0x11] = state[0xA2] = 0x80;
-        if (shift) state[0x10] = state[0xA0] = 0x80;
         try
         {
             Check(SetKeyboardState(state), "Hold Ctrl on the test thread");
-            PostSetupKey(key, scanCode);
-            await Task.Delay(160);
+            const int flags = 1 | (0x21 << 16); // F scan code, one press
+            SendMessage(hwnd, 0x100, 0x46, flags);
+            SendMessage(hwnd, 0x101, 0x46, flags | unchecked((int)0xc0000000));
         }
         finally { Check(SetKeyboardState(previous), "Restore test thread keyboard state"); }
     }

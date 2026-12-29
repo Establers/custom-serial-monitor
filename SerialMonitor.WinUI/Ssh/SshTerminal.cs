@@ -173,11 +173,11 @@ internal sealed class SshTerminal(SerialTabWindow host,
         };
     }
 
-    internal void Apply()
+    internal void Apply(bool focus)
     {
         if (!_startup.Ready) return;
         Post(Appearance());
-        if (Active && View.Visibility == Visibility.Visible)
+        if (focus && Active && View.Visibility == Visibility.Visible)
         {
             Post(new { type = "focus" });
             View.Focus(FocusState.Programmatic);

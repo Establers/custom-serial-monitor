@@ -133,14 +133,47 @@ public static partial class StartupHook
         bool SearchFocused() => Get(Control("Search"), "FocusState").ToString() != "Unfocused";
         Check(!Searching(), "Quick commands open without a search row");
         var fullHeight = (double)Get(Control("Commands"), "ActualHeight");
-        await PressQuickFindAsync();
+        PressQuickFind();
         await Until(() => Searching() && SearchFocused(), "Ctrl+F immediately focuses command search");
         TypeText("Search", "uptime");
         await Until(() => Lines().Length == 1, "Filter by a command");
         await CaptureElementAsync(panel, "ssh-commands-search.png");
         Check((double)Get(Control("Commands"), "ActualHeight") < fullHeight, "Search only uses space while open");
-        await PressQuickFindAsync();
-        Check((int)Get(Control("Search"), "SelectionLength") == 6, "Repeated Ctrl+F selects the query");
+        var search = Control("Search");
+        bool Selected(int start, int length) => SearchFocused() && (string)Get(search, "Text") == "uptime" &&
+            (int)Get(search, "SelectionStart") == start && (int)Get(search, "SelectionLength") == length;
+        Call(search, "Select", 6, 0);
+        PressQuickFind();
+        await Until(() => Selected(0, 6), "Repeated Ctrl+F selects the entire query");
+        Call(search, "Select", 1, 2);
+        Call(tab, "SettingsChanged");
+        await Task.Yield();
+        Check(Selected(1, 2), "SSH settings keep the quick command search focus and selection");
+        Set(tab, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Light"));
+        await Until(() => Get(search, "ActualTheme").ToString() == "Light", "Command search switches to light theme");
+        await CaptureElementAsync(panel, "ssh-commands-search-light.png");
+        Check(Selected(1, 2), "Theme change keeps the quick command search focus and selection");
+        Set(tab, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
+        Call(host, "Select", serial);
+        await Until(() => !Visible(tab), "SSH tab hidden while searching");
+        Call(host, "Select", tab);
+        await Until(() => Visible(tab) && Selected(1, 2), "Returning to SSH restores the active command search");
+        PressQuickFind();
+        await Until(() => Selected(0, 6), "Repeated Ctrl+F selects the query without inserting F");
+        await CaptureElementAsync(panel, "ssh-commands-search-selected.png");
+        Check(Selected(0, 6), "Command search selection survives layout");
+        var console = Field(tab, "_terminal");
+        bool ConsoleFocused() => Get(Get(console, "View"), "FocusState").ToString() != "Unfocused";
+        Call(console, "FocusConsole");
+        await Until(ConsoleFocused, "User can leave search for the SSH console");
+        Call(host, "Select", serial);
+        await Until(() => !Visible(tab), "Hide SSH with focus in the console");
+        Call(host, "Select", tab);
+        await Until(() => Visible(tab) && ConsoleFocused() && !SearchFocused(),
+            "A visible search row does not steal focus back from the console");
+        Check(Searching() && (string)Get(search, "Text") == "uptime" && Input() == "",
+            "Focus changes keep the filter and send nothing to SSH");
+        FocusGroupControl(search);
         PostSetupKey(27, 1);
         await Until(() => !Searching() && Lines().Length == 5 &&
             (double)Get(Control("Commands"), "ActualHeight") == fullHeight, "Escape restores all commands and list space");
@@ -171,7 +204,7 @@ public static partial class StartupHook
         Press(Control("CancelEdit"));
         await Until(() => Visible(Control("Browse")) && Lines().Contains("uptime"), "Cancel leaves the command unchanged");
         Check(!Searching(), "Cancelling an edit does not open search");
-        await PressQuickFindAsync();
+        PressQuickFind();
         await Until(() => Searching() && SearchFocused(), "Ctrl+F works again after editing");
         TypeText("Search", "no matches");
         await Until(() => Lines().Length == 0 && Visible(Control("Empty")), "No-match hint");
@@ -228,6 +261,11 @@ public static partial class StartupHook
         Press(toggle);
         await Until(() => Visible(panel) && !Searching() && Lines().Length == 5 && !Lines().Contains("hostname"),
             "Reopening shows the full list without search or the deleted item");
+        PressQuickFind();
+        await Until(() => Searching() && SearchFocused() && (string)Get(search, "Text") == "",
+            "Ctrl+F opens a fresh search after reopening the command panel");
+        PostSetupKey(27, 1);
+        await Until(() => !Searching() && Input() == expected, "Closing search after reopening sends no data");
         Press(Field(tab, "_files"));
         await Until(() => !Visible(panel) && Field(tab, "_browser") is not null, "File panel replaces commands");
         var session = Field(tab, "_session");
