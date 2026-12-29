@@ -2281,7 +2281,8 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpEditorBusy" xml:space="preserve"><value>Wait for the current SFTP operation to finish.</value></data>
   <data name="SftpEditorLimit" xml:space="preserve"><value>Close an editor tab first. Up to 8 files can be open.</value></data>
   <data name="SftpEditorFormat" xml:space="preserve"><value>Open a UTF-8 text file with LF or CRLF and no special permission bits.</value></data>
-  <data name="SftpEditorTooLarge" xml:space="preserve"><value>Only this edit was skipped. Keep the file under {0} MiB.</value></data>
+  <data name="SftpEditorTooLarge" xml:space="preserve"><value>Keep editing. Reduce the file to under {0} MiB to save.</value></data>
+  <data name="SftpEditorPasteTooLarge" xml:space="preserve"><value>Paste skipped. Paste smaller sections at a time.</value></data>
   <data name="SftpEditorSave" xml:space="preserve"><value>Save remote</value></data>
   <data name="SftpEditorReload" xml:space="preserve"><value>Reload from device</value></data>
   <data name="SftpEditorLine" xml:space="preserve"><value>Ln</value></data>

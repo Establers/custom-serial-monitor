@@ -15,7 +15,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     private readonly bool _plainText;
     private CancellationTokenSource? _operation;
     private bool _active, _closed, _ready, _failed;
-    private bool _unconfirmed;
+    private bool _unconfirmed, _tooLarge;
     private string _notice = "";
     internal RemoteFileBrowser? Owner { get; private set; }
     internal string RemotePath => _file.Entry.Path;
@@ -101,7 +101,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         PageLabel.Text = $"{_file.PageIndex + 1} / {_file.PageCount}";
         PreviousPage.IsEnabled = online && _file.PageIndex > 0;
         NextPage.IsEnabled = online && _file.PageIndex + 1 < _file.PageCount;
-        SaveButton.IsEnabled = online && !_file.IsReadOnly && Dirty;
+        SaveButton.IsEnabled = online && !_file.IsReadOnly && Dirty && !_tooLarge;
         CancelOperation.Visibility = Busy ? Visibility.Visible : Visibility.Collapsed;
         SaveButton.Visibility = Busy || _file.IsReadOnly ? Visibility.Collapsed : Visibility.Visible;
         StateLabel.Text = _failed ? UiText.Get("SftpEditorError", "Editor error") :
@@ -123,16 +123,15 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     private void ShowNotice(string message)
     {
         if (_closed) return;
+        if (_tooLarge)
+        {
+            var warning = UiText.Format("SftpEditorTooLarge",
+                "Keep editing. Reduce the file to under {0} MiB to save.", MaxMiB);
+            message = message.Length == 0 ? warning : warning + "\n" + message;
+        }
         Notice.Text = message;
         Notice.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         AppToolTipService.SetToolTip(Notice, message);
-    }
-
-    private void ShowLimit(bool limited)
-    {
-        var warning = UiText.Format("SftpEditorTooLarge",
-            "Only this edit was skipped. Keep the file under {0} MiB.", MaxMiB);
-        ShowNotice(limited ? (_notice.Length == 0 ? warning : warning + "\n" + _notice) : _notice);
     }
 
     private void ShowError(Exception ex) => ReportError(ex switch
@@ -179,15 +178,18 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         var locked = !_file.IsReadOnly;
         try
         {
-            // Read-only pages never need a second copy of the displayed text.
+            // Reload needs only a locked dirty flag, never a copy of the draft.
             var text = _file.Text;
+            var discard = false;
             if (locked)
             {
-                var raw = await Surface.QueryAsync("snapshot", DocumentId, 5);
+                var raw = await Surface.QueryAsync(reload ? "lockForReload" : "snapshot", DocumentId, 5);
                 operation.Token.ThrowIfCancellationRequested();
-                text = JsonSerializer.Deserialize<string>(raw) ?? throw new InvalidDataException();
+                if (reload) discard = JsonSerializer.Deserialize<bool>(raw);
+                else if (raw == "false") return; // Oversized draft stays in Monaco.
+                else text = JsonSerializer.Deserialize<string>(raw) ?? throw new InvalidDataException();
             }
-            if (reload && text != _file.Text)
+            if (discard)
             {
                 var dialog = SshUi.Dialog(this, UiText.Get("SftpDiscardTitle", "Discard unsaved changes?"),
                     TabLabel, UiText.Get("SftpEditorReload", "Reload from device"));
@@ -204,7 +206,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             if (_closed) return;
             if (reload) LoadText();
             else FinishSave(true);
-            locked = Dirty = _unconfirmed = false;
+            locked = Dirty = _unconfirmed = _tooLarge = false;
             if (Owner is not null && !_failed) ReportError("");
         }
         catch (RemoteSaveUnconfirmedException ex)
@@ -243,7 +245,6 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             id = DocumentId, plainText = _plainText, transfer, show = Surface.Current == this,
             format = FileFormat(),
             readOnly = _file.IsReadOnly, limit = RemoteTextFile.MaxBytes - 1,
-            bytes = _file.Entry.Length,
             bom = _file.Bom, crlf = _file.NewLine == "\r\n",
             lang = System.Globalization.CultureInfo.CurrentUICulture.Name,
             labels = new
@@ -277,8 +278,13 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
                 Update();
                 break;
             case "limit" when !_file.IsReadOnly:
-                // A rejected edit must not erase a conflict or disconnect notice.
-                ShowLimit(data.GetProperty("value").GetBoolean());
+                _tooLarge = data.GetProperty("value").GetBoolean();
+                ShowNotice(_notice);
+                Update();
+                break;
+            case "pasteLimit" when !_file.IsReadOnly:
+                var warning = UiText.Get("SftpEditorPasteTooLarge", "Paste skipped. Paste smaller sections at a time.");
+                ShowNotice(_notice.Length == 0 ? warning : warning + "\n" + _notice);
                 break;
             case "save" when _active && _ready && Surface.Current == this && !_file.IsReadOnly: _ = ChangeAsync(false); break;
             case "goToLine" when _active && _ready && Surface.Current == this: _ = GoToLineAsync(); break;

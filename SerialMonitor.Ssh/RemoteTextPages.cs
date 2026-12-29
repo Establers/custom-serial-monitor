@@ -7,7 +7,8 @@ internal static class RemoteTextPages
     internal const int PageBytes = 2 * 1024 * 1024;
     private const int LookBehind = 4096;
 
-    internal static long Count(long length) => length == 0 ? 1 : 1 + (length - 1) / PageBytes;
+    // Every editable document must include the full file for hashing and saving.
+    internal static long Count(long length) => length < RemoteTextFile.MaxBytes ? 1 : 1 + (length - 1) / PageBytes;
 
     internal static async Task<ReadOnlyMemory<byte>> ReadAsync(
         Stream input, long length, long page, CancellationToken token)

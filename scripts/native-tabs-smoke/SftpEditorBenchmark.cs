@@ -91,7 +91,8 @@ public static partial class StartupHook
             var start = clock.ElapsedMilliseconds;
             var pageCount = (long)Get(Field(editor, "_file"), "PageCount");
             var readOnly = (bool)Get(Field(editor, "_file"), "IsReadOnly");
-            Check(readOnly == !source, "Log samples open read-only and firmware remains editable");
+            Check(readOnly == (bytes >= 8 * 1024 * 1024) && (pageCount > 1) == readOnly,
+                "Only files of 8 MiB or larger use read-only pages");
             for (long page = 1; page < pageCount; page++)
             {
                 Press(Named(editor, "NextPage"));
@@ -220,7 +221,7 @@ public static partial class StartupHook
         hash.AppendData(prefix);
         for (var i = 1; i < mib * 8192; i++) { output.Write(row); hash.AppendData(row); }
         output.Write(end);
-        hash.AppendData(end);
+        hash.AppendData(mib < 8 ? Row("SFTP_END_MARKER", 128 - prefix.Length, "1") : end);
         return hash.GetHashAndReset();
     }
 }

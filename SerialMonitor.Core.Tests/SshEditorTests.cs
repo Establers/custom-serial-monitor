@@ -15,25 +15,33 @@ public sealed partial class SshSessionTests
         var exact = "\uFEFF한\r\n" + new string('x', RemoteTextFile.MaxBytes - 8);
         await File.WriteAllTextAsync(path, exact, Token);
         var entry = Assert.Single((await files.ListAsync("/editor-view", Token)).Entries);
+        Assert.Equal(8 * 1024 * 1024, RemoteTextFile.MaxBytes);
         Assert.Equal(RemoteTextFile.MaxBytes, entry.Length);
         var preview = await files.ReadTextAsync(entry, Token);
         Assert.True(preview.IsReadOnly);
         Assert.True(preview.Bom);
-        Assert.Equal("한\n" + exact[4..], preview.Text);
+        Assert.Equal(4, preview.PageCount);
+        Assert.StartsWith("한\n", preview.Text);
         await Assert.ThrowsAsync<InvalidOperationException>(() => files.SaveTextAsync(preview, "short", Token));
         Assert.Equal(Encoding.UTF8.GetBytes(exact), await File.ReadAllBytesAsync(path, Token));
 
         await File.WriteAllTextAsync(path, "\uFEFFsmall\r\n", Token);
         var editable = await files.ReloadTextAsync(preview, Token);
         Assert.False(editable.IsReadOnly);
-        await Assert.ThrowsAsync<InvalidDataException>(() => files.SaveTextAsync(editable, preview.Text, Token));
-        var saved = await files.SaveTextAsync(editable, preview.Text[..^1], Token);
+        var normalized = "한\n" + exact[4..];
+        await Assert.ThrowsAsync<InvalidDataException>(() => files.SaveTextAsync(editable, normalized, Token));
+        Assert.Equal("\uFEFFsmall\r\n", Encoding.UTF8.GetString(await File.ReadAllBytesAsync(path, Token)));
+        var saved = await files.SaveTextAsync(editable, normalized[..^1], Token);
         Assert.Equal(RemoteTextFile.MaxBytes - 1, saved.Entry.Length);
         Assert.False(saved.IsReadOnly);
+        Assert.Equal(Encoding.UTF8.GetBytes(exact[..^1]), await File.ReadAllBytesAsync(path, Token));
+        var reopened = await files.ReloadTextAsync(saved, Token);
+        Assert.Equal(1, reopened.PageCount);
+        Assert.Equal(saved.Text, reopened.Text);
         await File.AppendAllTextAsync(path, "xx", Token);
         var larger = await files.ReloadTextAsync(saved, Token);
         Assert.True(larger.IsReadOnly);
-        Assert.EndsWith("xx", larger.Text);
+        Assert.EndsWith("xx", (await files.ReadTextPageAsync(larger, larger.PageCount - 1, Token)).Text);
         Assert.Single(folder.GetFiles());
     }
 
@@ -44,17 +52,20 @@ public sealed partial class SshSessionTests
     [InlineData("line\n한글")]
     public async Task TextPagesKeepMultibyteCharactersAndLineEndingsTogether(string marker)
     {
-        var half = RemoteTextPages.PageBytes / 2 + 100;
-        var text = new string('a', half - 1) + marker;
-        text += new string('b', half * 2 - Encoding.UTF8.GetByteCount(text));
+        var text = new string('a', RemoteTextPages.PageBytes - 1) + marker;
+        text += new string('b', RemoteTextFile.MaxBytes - Encoding.UTF8.GetByteCount(text));
         using var input = new MemoryStream(Encoding.UTF8.GetBytes(text));
         var utf8 = new UTF8Encoding(false, true);
-        var first = await RemoteTextPages.ReadAsync(input, input.Length, 0, Token);
-        var second = await RemoteTextPages.ReadAsync(input, input.Length, 1, Token);
-        var left = utf8.GetString(first.Span);
-        var right = utf8.GetString(second.Span);
-        Assert.False(left.EndsWith('\r'));
-        Assert.Equal(text, left + right);
+        var offset = 0;
+        for (long page = 0; page < RemoteTextPages.Count(input.Length); page++)
+        {
+            var bytes = await RemoteTextPages.ReadAsync(input, input.Length, page, Token);
+            var part = utf8.GetString(bytes.Span);
+            Assert.False(part.EndsWith('\r'));
+            Assert.Equal(text.AsSpan(offset, part.Length), part.AsSpan());
+            offset += part.Length;
+        }
+        Assert.Equal(text.Length, offset);
     }
 
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]
@@ -64,16 +75,16 @@ public sealed partial class SshSessionTests
         using var files = await ssh.OpenFilesAsync(Token);
         var folder = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "editor-pages"));
         var path = Path.Combine(folder.FullName, "device.log");
-        var source = new string('x', RemoteTextPages.PageBytes + 1) + "한글\nlast";
+        var source = new string('x', RemoteTextFile.MaxBytes + 1) + "한글\nlast";
         await File.WriteAllTextAsync(path, source, Token);
         var file = await files.ReadTextAsync(Assert.Single((await files.ListAsync("/editor-pages", Token)).Entries), Token);
-        Assert.Equal(2, file.PageCount);
+        Assert.Equal(5, file.PageCount);
         Assert.True(file.IsReadOnly);
-        var last = await files.ReadTextPageAsync(file, 1, Token);
-        Assert.Equal(1, last.PageIndex);
-        Assert.Equal(source, file.Text + last.Text);
+        var last = await files.ReadTextPageAsync(file, file.PageCount - 1, Token);
+        Assert.Equal(file.PageCount - 1, last.PageIndex);
+        Assert.EndsWith("한글\nlast", last.Text);
         Assert.Equal(file.Text, (await files.ReadTextPageAsync(last, 0, Token)).Text);
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => files.ReadTextPageAsync(last, 2, Token));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => files.ReadTextPageAsync(last, file.PageCount, Token));
         using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(Token);
         cancelled.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => files.ReadTextPageAsync(last, 0, cancelled.Token));
@@ -81,6 +92,11 @@ public sealed partial class SshSessionTests
         await Assert.ThrowsAnyAsync<IOException>(() => files.ReadTextPageAsync(last, 0, Token));
         var updated = await files.ReloadTextAsync(last, Token);
         Assert.EndsWith("lastnew", updated.Text);
+        await File.WriteAllTextAsync(path, "small", Token);
+        var shrunk = await files.ReloadTextAsync(updated, Token);
+        Assert.Equal(0, shrunk.PageIndex);
+        Assert.False(shrunk.IsReadOnly);
+        Assert.Equal("small", shrunk.Text);
         Assert.Single(folder.GetFiles());
     }
 
@@ -267,7 +283,7 @@ public sealed partial class SshSessionTests
         var path = Path.Combine(folder.FullName, "input.sh");
         async Task<RemoteTextFile> Open() =>
             await files.ReadTextAsync(Assert.Single((await files.ListAsync("/editor-bounds", Token)).Entries), Token);
-        foreach (byte[] bytes in new byte[][] { [0, 1], [0xff, 0x81], "a\r\nb\n"u8.ToArray(), new byte[1048577] })
+        foreach (byte[] bytes in new byte[][] { [0, 1], [0xff, 0x81], "a\r\nb\n"u8.ToArray(), new byte[RemoteTextFile.MaxBytes + 1] })
         {
             await File.WriteAllBytesAsync(path, bytes, Token);
             await Assert.ThrowsAsync<InvalidDataException>(Open);
@@ -275,7 +291,7 @@ public sealed partial class SshSessionTests
         await File.WriteAllBytesAsync(path, [], Token);
         var empty = await Open();
         await Assert.ThrowsAsync<InvalidDataException>(() =>
-            files.SaveTextAsync(empty, new string('한', 400000), Token));
+            files.SaveTextAsync(empty, new string('한', RemoteTextFile.MaxBytes / 3 + 1), Token));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
         stop.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => files.SaveTextAsync(empty, "cancel", stop.Token));

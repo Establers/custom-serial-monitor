@@ -35,9 +35,8 @@ const { chromium } = require('playwright');
     const load = async (language,text,options={},keep=false) => {
       if (!keep && active) await send({type:'dispose',id:active});
       active = ++id;
-      const bytes = Buffer.byteLength(options.crlf ? text.replaceAll('\n','\r\n') : text) + (options.bom ? 3 : 0);
       const ext = {python:'py',javascript:'js',typescript:'ts',rust:'rs',shell:'sh'};
-      await send({type:'load',id,text,bytes,limit:1048575,focus:true,name:'app.'+(ext[language]||language),
+      await send({type:'load',id,text,limit:8*1024*1024-1,focus:true,name:'app.'+(ext[language]||language),
         format:'UTF-8 · LF',lang:'ko-KR',labels:{line:'행',column:'열',goToLine:'행 이동'},...options});
       await page.waitForFunction(id=>sent.some(m=>m.type==='loaded' && m.id===id),id);
     };
@@ -46,6 +45,8 @@ const { chromium } = require('playwright');
     const snapshot = () => page.evaluate(() => remoteEditor.snapshot());
     const press = key => page.keyboard.press(key);
     const finish = saved => send({type:'finish',id:active,saved});
+    const waitLimit = value => page.waitForFunction(({id,value}) =>
+      sent.findLast(m=>m.type==='limit' && m.id===id)?.value===value,{id:active,value});
     // Windows otherwise defaults to CRLF when there is no first newline to infer.
     const eol = () => page.evaluate(()=>Monaco.editor.getEditors()[0].getModel().getEOL());
     for (const body of ['', 'a', '한글', '\ufeffa', 'a\nb']) {
@@ -75,7 +76,19 @@ const { chromium } = require('playwright');
     assert.equal(await text(),'한글\nb');
     await press('Control+End');
     await page.keyboard.type('x');
-    assert.equal(await text(),'한글\nb','CRLF counted only once');
+    assert.equal(await text(),'한글\nbx');
+    await waitLimit(true);
+    const oversized = await page.evaluate(id=>remoteEditor.transfer(id),active);
+    await load('txt','한글',{bom:true,crlf:true,limit:12,transfer:oversized});
+    await waitLimit(true);
+    assert.equal(await page.evaluate(id=>remoteEditor.lockForReload(id),active),true);
+    await finish(false);
+    assert.equal(await snapshot(),false,'Oversized transferred draft cannot be saved');
+    await finish(false);
+    await press('Control+z');
+    await waitLimit(false);
+    assert.equal(await dirty(),false);
+    assert.equal(await text(),'한글');
     for (const [language,body] of Object.entries({
       c:'#include <stdint.h>\nint port = 7; // 센서',cpp:'class Device { public: int value = 3; };',
       python:'def status():\n    return "ready"',javascript:'const port = 3;',typescript:'let port: number = 5;',
@@ -168,15 +181,14 @@ const { chromium } = require('playwright');
       await load('c',body,options);
       await press('Control+End');
       await page.keyboard.insertText(last+'x');
-      assert.equal(await text(),body);
-      assert.deepEqual(await page.evaluate(()=>sent.at(-1)),{type:'limit',id,value:true});
-      await page.keyboard.insertText(last);
+      assert.equal(await text(),body+last+'x');
+      assert.equal(await snapshot(),false,'Save checks bytes even before the delayed warning');
+      await finish(false);
+      await waitLimit(true);
+      await press('Backspace');
       assert.equal(await snapshot(),body+last);
       await finish(false);
-      await press('Control+z');
-      assert.equal(await text(),body);
-      await press('Control+y');
-      assert.equal(await text(),body+last);
+      await waitLimit(false);
     }
     const ime=await page.context().newCDPSession(page);
     for(const limit of [5,6]) {
@@ -184,32 +196,27 @@ const { chromium } = require('playwright');
       await press('Control+End');
       for(const s of ['ㄱ','그','글']) await ime.send('Input.imeSetComposition',{text:s,selectionStart:1,selectionEnd:1});
       await ime.send('Input.insertText',{text:'글'});
-      assert.equal(await text(),limit===6?'한글':'한');
+      assert.equal(await text(),'한글');
+      assert.equal(await snapshot(),limit===6?'한글':false);
+      await finish(false);
     }
-    // Reject even a single keystroke before it can replace an existing redo
-    // entry. Check the version because undoing a rejected edit looks identical.
-    const version = () => page.evaluate(()=>Monaco.editor.getEditors()[0].getModel().getVersionId());
-    const full = 'a'.repeat(1048574);
+    await ime.detach();
+    const maxBytes = 8 * 1024 * 1024;
+    const full = ('a'.repeat(127)+'\n').repeat(maxBytes/128).slice(0,-2);
     await load('txt',full);
     await press('Control+End');
-    await page.keyboard.type('b');
-    const atLimit = await version();
-    await page.keyboard.type('c');
-    assert.equal(await version(),atLimit,'A rejected key must not mutate the model');
-    assert.deepEqual(await page.evaluate(()=>sent.at(-1)),{type:'limit',id,value:true});
-    await press('Control+y');
-    assert.equal(await version(),atLimit,'Redo cannot replay rejected input');
-    await press('Control+z');
-    assert.equal(await text(),full);
-    await press('Control+y');
-    assert.equal(await text(),full+'b');
-    await press('Backspace');
-    await press('Control+z');
-    const beforeRejectedKey = await version();
+    await page.keyboard.type('bc');
+    await waitLimit(true);
+    assert.equal(await snapshot(),false,'Exactly 8 MiB cannot be saved');
+    await finish(false);
     await page.keyboard.type('d');
-    assert.equal(await version(),beforeRejectedKey);
-    await press('Control+y');
-    assert.equal(await text(),full,'Redo still deletes the last character');
+    assert.ok(await page.evaluate(()=>Monaco.editor.getEditors()[0].getModel().getValue().endsWith('bcd')));
+    await press('Backspace');
+    await press('Backspace');
+    await waitLimit(false);
+    assert.equal(await page.evaluate(()=>remoteEditor.snapshot().length),maxBytes-1);
+    await finish(true);
+    assert.equal(await dirty(),false);
     await load('txt','한\nx',{limit:9,bom:true,crlf:true});
     await press('Control+End');
     await press('Shift+ArrowLeft');
@@ -221,49 +228,35 @@ const { chromium } = require('playwright');
     assert.equal(await text(),'1234()');
     assert.equal(await page.evaluate(()=>Monaco.editor.getEditors()[0].getPosition().column),7,
       'At the limit, typing an auto-inserted closing bracket still moves past it');
-    // IME and Enter can bypass insertText. A rejected action must not trap
-    // redo, including after undoing and redoing an earlier valid change.
-    for (const input of ['ime','enter']) {
-      await load('txt','abc',{limit:4});
-      await press('Control+End');
-      await page.keyboard.type('d');
-      if (input === 'ime') {
-        await ime.send('Input.imeSetComposition',{text:'ㅎ',selectionStart:1,selectionEnd:1});
-        await ime.send('Input.insertText',{text:'한'});
-      } else await press('Enter');
-      assert.equal(await text(),'abcd');
-      const rejected = await version();
-      await press('Control+y');
-      assert.equal(await version(),rejected,input);
-      await press('Control+z');
-      assert.equal(await text(),'abc');
-      await press('Control+y');
-      assert.equal(await text(),'abcd');
-      const restored = await version();
-      await press('Control+Shift+z');
-      assert.equal(await version(),restored,input);
-      await press('Backspace');
-      await press('Control+z');
-      await press('Control+y');
-      assert.equal(await text(),'abc','A new valid change replaces the rejected redo');
-    }
-    await ime.detach();
-    // Force the setValue recovery path on a fresh single-line model.
+    // A split can dispose the source model before its deferred size check.
+    await load('txt','abcd',{limit:4});
+    assert.deepEqual(await page.evaluate(id=>{
+      const view = Monaco.editor.getEditors()[0];
+      view.trigger('keyboard','paste',{text:'x',pasteOnNewLine:false});
+      view.trigger('keyboard','undo');
+      return [remoteEditor.transfer(id).draft, sent.filter(m=>m.id===id && m.type==='limit').map(m=>m.value)];
+    },active),[null,[true,false]],'Undoing to the saved text clears the warning before a split');
     await load('txt','a',{limit:3});
+    await press('Control+End');
     await page.evaluate(()=>Monaco.editor.getEditors()[0].trigger('keyboard','paste',
       {text:'too long',pasteOnNewLine:false}));
+    assert.equal(await text(),'atoo long');
+    await waitLimit(true);
+    await press('Control+z');
+    await waitLimit(false);
     assert.equal(await text(),'a');
-    assert.equal(await eol(),'\n','Rollback keeps internal LF');
+    assert.equal(await eol(),'\n','Undo keeps internal LF');
+    await press('Control+y');
+    assert.equal(await text(),'atoo long');
+    await press('Control+z');
     await press('Control+End');
     await press('Enter');
     await page.keyboard.type('b');
     assert.equal(await snapshot(),'a\nb');
     await finish(false);
-    // A rejected paste must never enter the model, not even briefly. In
-    // particular, Monaco must still be able to redo the previous valid edit.
     const paste = value => page.evaluate(value => {
       const clipboardData = new DataTransfer();
-      clipboardData.setData('text/plain',value);
+      clipboardData.setData('text/plain',typeof value==='number' ? 'x'.repeat(value) : value);
       document.activeElement.dispatchEvent(new ClipboardEvent('paste',
         {bubbles:true,cancelable:true,clipboardData}));
     },value);
@@ -271,43 +264,39 @@ const { chromium } = require('playwright');
     await press('Control+End');
     await page.keyboard.type('ok');
     await press('Control+z');
-    const before = await version();
-    await paste('한'.repeat(350000));
-    assert.equal(await version(),before,'Oversized paste never reaches the undo stack');
-    assert.deepEqual(await page.evaluate(()=>sent.at(-1)),{type:'limit',id,value:true});
+    await paste(2*maxBytes+1);
+    assert.equal(await text(),'// ','Abnormally large clipboard input is skipped before it reaches Monaco');
+    assert.equal(await page.evaluate(()=>sent.at(-1).type),'pasteLimit');
     await press('Control+y');
     assert.equal(await text(),'// ok');
-    // A programmatic command can bypass the browser clipboard event.
-    await load('c','\ufeffx\ny');
-    await press('Control+End');
-    await page.evaluate(() => Monaco.editor.getEditors()[0].trigger('keyboard','paste',
-      {text:'한'.repeat(350000),pasteOnNewLine:false}));
-    assert.equal(await text(),'\ufeffx\ny');
-    assert.deepEqual(await page.evaluate(()=>remoteEditor.lines()),[2,2]);
-    assert.equal(await page.evaluate(()=>Monaco.editor.getEditors()[0].getPosition().column),2);
-    assert.equal(await page.evaluate(()=>Monaco.editor.getEditors()[0].getModel().canRedo()),false,
-      'A rejected command on a fresh model must not retain a large redo entry');
+    await waitLimit(false);
     await load('txt','old\n',{limit:12,bom:true,crlf:true});
     await press('Control+a');
     await paste('한글\r\nx!');
-    assert.equal(await text(),'old\n');
-    await paste('한글\r\nx');
-    assert.equal(await text(),'한글\nx');
+    assert.equal(await text(),'한글\nx!');
+    await waitLimit(true);
     await press('Control+z');
     assert.equal(await text(),'old\n');
+    await waitLimit(false);
+    await press('Control+y');
+    assert.equal(await text(),'한글\nx!');
+    await press('Control+End');
+    await press('Backspace');
+    assert.equal(await snapshot(),'한글\nx');
+    await finish(false);
+    const twoCursors = () => page.evaluate(()=>Monaco.editor.getEditors()[0].setSelections([
+      new Monaco.Selection(1,1,1,1), new Monaco.Selection(2,1,2,1)]));
     await load('txt','aa\nbb',{limit:11});
-    await page.evaluate(()=>Monaco.editor.getEditors()[0].setSelections([
-      new Monaco.Selection(1,1,1,1), new Monaco.Selection(2,1,2,1)]));
-    const beforeMultiple = await version();
+    await twoCursors();
     await paste('한글');
-    assert.equal(await version(),beforeMultiple);
+    assert.equal(await text(),'한글aa\n한글bb');
+    await waitLimit(true);
+    await press('Control+z');
+    await waitLimit(false);
+    await twoCursors();
     await paste('한\n글');
-    assert.equal(await text(),'한aa\n글bb','Monaco can distribute a paste across cursors');
-    await load('c','한글\n🙂\n',{bom:true,crlf:true,limit:24});
-    await page.evaluate(()=>Monaco.editor.getEditors()[0].setSelections([
-      new Monaco.Selection(1,1,1,1), new Monaco.Selection(2,1,2,1)]));
-    await page.keyboard.insertText('한글');
-    assert.equal(await text(),'한글\n🙂\n','Multiple cursors must fit as one edit');
+    assert.equal(await snapshot(),'한aa\n글bb','Monaco distributes the paste across cursors');
+    await finish(false);
     await load('javascript','let n=1;'+'n+=2;n=n%3;'.repeat(80000));
     await press('Control+End');
     await page.keyboard.type('z');
@@ -319,8 +308,10 @@ const { chromium } = require('playwright');
     await press('Control+End');
     await page.keyboard.insertText('한글');
     assert.ok((await text()).endsWith('한글'));
-    await page.keyboard.insertText('한'.repeat(100000));
-    assert.ok((await text()).endsWith('한글'));
+    await paste('한'.repeat(100000));
+    assert.ok((await text()).endsWith('한글'+'한'.repeat(100000)),'Pasting past the old 1 MiB limit succeeds');
+    assert.ok(await snapshot());
+    await finish(true);
     assert.deepEqual(errors,[]);
     console.log('PASS Monaco offline languages, view state, search, save, undo, read-only, UTF-8 limits and Korean IME');
   } finally { await browser.close(); }

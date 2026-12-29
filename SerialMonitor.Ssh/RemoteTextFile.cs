@@ -11,7 +11,7 @@ public sealed class RemoteSaveUnconfirmedException(Exception cause) :
 // Only one bounded UTF-8 snapshot is retained. The editor uses LF internally.
 public sealed class RemoteTextFile
 {
-    public const int MaxBytes = 1024 * 1024;
+    public const int MaxBytes = 8 * 1024 * 1024;
     public bool IsReadOnly => Entry.Length >= MaxBytes;
     public long PageIndex { get; }
     public long PageCount => RemoteTextPages.Count(Entry.Length);
@@ -59,12 +59,12 @@ public sealed class RemoteTextFile
     internal byte[] Encode(string text)
     {
         if (IsReadOnly) throw new InvalidOperationException("The remote file is open read-only.");
-        if (text.Length >= MaxBytes) throw new InvalidDataException("Text must be under 1 MiB.");
+        if (text.Length >= MaxBytes) throw TooLarge();
         Validate(text);
         // Encode directly into the upload buffer. Expanding LF and prepending
         // the BOM as strings can otherwise require two extra document copies.
         var length = Utf8.GetByteCount(text) + (Bom ? 3 : 0) + (NewLine == "\r\n" ? text.AsSpan().Count('\n') : 0);
-        if (length >= MaxBytes) throw new InvalidDataException("Text must be under 1 MiB.");
+        if (length >= MaxBytes) throw TooLarge();
         var bytes = new byte[length];
         if (Bom) Encoding.UTF8.Preamble.CopyTo(bytes);
         var offset = Bom ? 3 : 0;
@@ -82,6 +82,8 @@ public sealed class RemoteTextFile
         }
         Utf8.GetBytes(remaining, bytes.AsSpan(offset));
         return bytes;
+
+        static InvalidDataException TooLarge() => new($"Text must be under {MaxBytes / (1024 * 1024)} MiB.");
     }
 }
 

@@ -30,25 +30,14 @@ const remoteEditor = (() => {
       unicodeHighlight:{nonBasicASCII:false}, find:{addExtraSpaceOnTop:false}
     });
     editor.onDidChangeCursorPosition(position);
-    editor.onDidCompositionStart(() => {
-      if (!active) return;
-      editor.pushUndoStop();
-      active.composing = true;
-    });
-    editor.onDidCompositionEnd(() => {
-      if (!active?.composing) return;
-      active.composing = false;
-      active.checkSize();
-    });
+    editor.onDidCompositionStart(() => { if (active) active.composing = true; });
+    editor.onDidCompositionEnd(() => { if (active) active.composing = false; });
   }
 
   function show(doc, focus) {
     if (active && active !== doc) {
       active.viewState = editor.saveViewState();
-      if (active.composing) {
-        active.composing = false;
-        active.checkSize();
-      }
+      active.composing = false;
       editor.trigger('sftp','closeFindWidget');
     }
     active = doc;
@@ -78,43 +67,23 @@ const remoteEditor = (() => {
     doc.model.dispose();
   }
 
+  // Bound the worst-case clipboard expansion across cursors before it
+  // enters Monaco's undo stack. Normal edits can cross the save limit.
   document.addEventListener('paste', event => {
-    if (!active || !editor.hasTextFocus() || !event.clipboardData || !event.cancelable) return;
+    if (!active || active.blocked || !editor.hasTextFocus() || !event.clipboardData || !event.cancelable) return;
     const text = event.clipboardData.getData('text/plain');
-    if (text && !active.acceptsInsertion(text,editor.getSelections(),true)) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    }
+    if (text.length * editor.getSelections().length <= 16 * 1024 * 1024) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    active.limited = null; // Refresh the notice on the next edit.
+    active.notify('pasteLimit');
   },true);
 
-  // Check even a single key before it can replace redo history. Leave normal
-  // typing to Monaco and keep multi-character commits atomic.
-  document.addEventListener('beforeinput', event => {
-    if (!active || active.composing || event.isComposing || !event.cancelable ||
-        event.inputType !== 'insertText' || !event.data ||
-        !editor.hasTextFocus()) return;
-    const selections = editor.getSelections();
-    if (!active.acceptsInsertion(event.data,selections)) {
-      event.preventDefault();
-      return;
-    }
-    if (event.data.length === 1) return;
-    event.preventDefault();
-    editor.pushUndoStop();
-    editor.executeEdits('sftp',selections.map(range =>
-      ({range,text:event.data,forceMoveMarkers:true})));
-    editor.pushUndoStop();
-  },true);
   const find = () => editor.trigger('sftp','actions.find');
   const jump = () => { if (active && !active.locked) post('goToLine',active.id); };
   cursor.addEventListener('click',jump);
   document.addEventListener('keydown', event => {
     if (!active) return;
-    if (active.redoRejected && matches('DocumentRedo',event) && editor.hasTextFocus()) {
-      event.preventDefault();
-      event.stopPropagation();
-      return;
-    }
     const tab = ['NextTab','PreviousTab','NewSerialTab','ReopenSerialTab'].find(name => matches(name,event));
     const save = matches('SftpSave',event), go = matches('GoTo',event);
     const previous = matches('SearchPrevious',event), next = matches('SearchNext',event);
@@ -165,6 +134,13 @@ const remoteEditor = (() => {
       }
     }
   });
+  function lock(id) {
+    const doc = documents.get(id);
+    if (!doc || doc.readOnly || doc.composing) return null;
+    doc.locked = true;
+    if (doc === active) editor.updateOptions({readOnly:true});
+    return doc;
+  }
   // Start with no model: a speculative warm-up must never create or read a file.
   create();
   post('ready');
@@ -173,11 +149,12 @@ const remoteEditor = (() => {
       return active?.id === id ? [editor.getPosition().lineNumber,active.model.getLineCount()] : null;
     },
     snapshot(id = active?.id) {
-      const doc = documents.get(id);
-      if (!doc || doc.readOnly || doc.composing || doc.reverting) return null;
-      doc.locked = true;
-      if (doc === active) editor.updateOptions({readOnly:true});
-      return doc.model.getValue();
+      const doc = lock(id);
+      if (!doc) return null;
+      return doc.checkSize(true) ? false : doc.model.getValue();
+    },
+    lockForReload(id) {
+      return lock(id)?.dirty ?? null;
     },
     dirty(id = active?.id) {
       const doc = documents.get(id);
@@ -185,7 +162,7 @@ const remoteEditor = (() => {
     },
     transferPristine(id) {
       const doc = documents.get(id);
-      if (!doc || doc.dirty || doc.locked || doc.composing || doc.reverting ||
+      if (!doc || doc.dirty || doc.locked || doc.composing ||
           doc.model.canUndo() || doc.model.canRedo()) return null;
       doc.moving = true;
       if (active === doc) editor.updateOptions({readOnly:true});
@@ -193,7 +170,7 @@ const remoteEditor = (() => {
     },
     transfer(id) {
       const doc = documents.get(id);
-      if (!doc || doc.composing || doc.reverting || doc.locked) return null;
+      if (!doc || doc.composing || doc.locked) return null;
       return {viewState:doc === active ? editor.saveViewState() : doc.viewState,
         draft:doc.dirty ? doc.model.getValue() : null};
     }

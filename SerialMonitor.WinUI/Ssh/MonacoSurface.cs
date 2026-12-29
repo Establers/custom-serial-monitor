@@ -1,4 +1,6 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Unicode;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
@@ -10,6 +12,8 @@ namespace SerialMonitor.WinUI;
 // snapshot and operations. Neither ownership changes when switching models.
 internal sealed class MonacoSurface : IDisposable
 {
+    // Keep non-ASCII text such as Korean compact in WebView2 JSON messages.
+    private static readonly JsonSerializerOptions MessageOptions = new() { Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) };
     private readonly Dictionary<string, RemoteEditorTab> _tabs = [];
     private readonly TaskCompletionSource<bool> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly string _url = "https://editor.serialmonitor.local/sftp-editor.html" +
@@ -114,7 +118,7 @@ internal sealed class MonacoSurface : IDisposable
     internal void Post(object message)
     {
         if (_disposed || _failed || _core is null) return;
-        try { _core.PostWebMessageAsJson(JsonSerializer.Serialize(message)); }
+        try { _core.PostWebMessageAsJson(JsonSerializer.Serialize(message, MessageOptions)); }
         catch (Exception ex)
         {
             RuntimeDiagnostics.RecordError("SFTP.EditorPost", ex);

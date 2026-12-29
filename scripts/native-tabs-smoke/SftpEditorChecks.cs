@@ -88,7 +88,7 @@ public static partial class StartupHook
         }
         Check(JsonSerializer.Deserialize<string>(await Script(doc + ".getValue()")) == source &&
             !Dirty() && !(bool)Get(Control("SaveButton"), "IsEnabled"), "Loaded the exact remote text without edits");
-        var maxBytes = (int)Field(editor, "_file").GetType().GetField("MaxBytes")!.GetRawConstantValue()!;
+        const int maxBytes = 8 * 1024 * 1024;
         var full = source.PadRight(maxBytes - (System.Text.Encoding.UTF8.GetByteCount(source) - source.Length));
         await File.WriteAllTextAsync(path, full);
         await InvokeAsync(editor, "ChangeAsync", true);
@@ -102,7 +102,8 @@ public static partial class StartupHook
         await Script("document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true}))");
         await InvokeAsync(editor, "ChangeAsync", false);
         Check(!Dirty() && !Busy() && (string)Get(Control("Notice"), "Text") == "" &&
-            await Script(doc + ".getModel().getValueLength()") == full.Length.ToString() && File.ReadAllText(path) == full,
+            await Script(doc + ".getModel().getValueLength()") == ((string)Get(Field(editor, "_file"), "Text")).Length.ToString() &&
+            (long)Get(Field(editor, "_file"), "PageCount") == 4 && File.ReadAllText(path) == full,
             "Read-only input and save leave both copies unchanged without a warning");
         await File.WriteAllTextAsync(path, source);
         await InvokeAsync(editor, "ChangeAsync", true);
@@ -168,13 +169,23 @@ public static partial class StartupHook
         var conflictNotice = (string)Get(Control("Notice"), "Text");
         await CaptureElementAsync(Control("Notice"), "sftp-editor-conflict.png");
         var limit = $"{maxBytes / (1024 * 1024)} MiB";
+        await Script(doc + ".pushUndoStop()");
+        var chars = maxBytes / 3 + 1;
         await Script("((v) => v.executeEdits('test',[{range:v.getModel().getFullModelRange(),text:'한'.repeat(" +
-            (maxBytes / 3 + 1) + ")}]))(" + doc + ")");
-        await Until(() => ((string)Get(Control("Notice"), "Text")).Contains(limit), "Reject oversized UTF-8 input");
-        Check(await Script(doc + ".getValue()") == "\"local edits\"" && Dirty() &&
-            ((string)Get(Control("Notice"), "Text")).Contains(conflictNotice), "Size warning preserves edits and conflict");
-        await Replace("smaller edit");
-        await Until(() => (string)Get(Control("Notice"), "Text") == conflictNotice, "A valid edit clears only the size warning");
+            chars + ")}]))(" + doc + ")");
+        await Until(() => ((string)Get(Control("Notice"), "Text")).Contains(limit), "Warn about oversized UTF-8 input");
+        await Task.Delay(150);
+        await CaptureElementAsync(Control("Notice"), "sftp-editor-limit.png");
+        await InvokeAsync(editor, "ChangeAsync", false);
+        Check(await Script(doc + ".getModel().getValueLength()") == chars.ToString() && Dirty() &&
+            !(bool)Get(Control("SaveButton"), "IsEnabled") && File.ReadAllText(path) == "other writer" &&
+            ((string)Get(Control("Notice"), "Text")).Contains(conflictNotice), "Keep oversized edits and conflict without saving");
+        await Script(doc + ".trigger('keyboard','undo')");
+        await Until(() => (string)Get(Control("Notice"), "Text") == conflictNotice &&
+            (bool)Get(Control("SaveButton"), "IsEnabled"), "Undo clears only the size warning and enables saving");
+        Check(await Script(doc + ".getValue()") == "\"local edits\"", "Undo restores the previous edit");
+        await Script(doc + ".trigger('keyboard','redo')");
+        await Until(() => ((string)Get(Control("Notice"), "Text")).Contains(limit), "Redo restores the oversized draft");
         var close = InvokeAsync(host, "CloseTabAsync", editor);
         await Until(() => (bool)Get(editor, "HasDialog"), "Closing dirty tab asks before discarding changes");
         await Task.Delay(400);
@@ -240,14 +251,14 @@ public static partial class StartupHook
         Confirm(Dialog(serial));
         await discard;
         Call(host, "Select", tab);
-        await CheckPlainDocumentAsync(tab, browser, files, folder, host, serial);
+        await CheckPlainDocumentAsync(tab, browser, files, folder, host, serial, maxBytes);
         await InvokeAsync(browser, "Navigate", "/", false);
         folder.MoveTo(Path.Combine(root, "sample-config"));
         await InvokeAsync(browser, "Navigate", "/", false);
     }
 
     private static async Task CheckPlainDocumentAsync(object tab, object browser, object files,
-        DirectoryInfo folder, object host, object serial)
+        DirectoryInfo folder, object host, object serial, int maxBytes)
     {
         var path = Path.Combine(folder.FullName, "main.c");
         const string code = "#define RATE 100\r\n\t// 한글 🐈\r\n\r\nint rate = RATE;\r\n";
@@ -384,7 +395,19 @@ public static partial class StartupHook
             Check(!Dirty() && File.ReadAllBytes(path).SequenceEqual(System.Text.Encoding.UTF8.GetBytes(singleLine + "\nb")),
                 "First newline saves as LF and preserves the original BOM");
         }
-        await File.WriteAllTextAsync(path, new string('x', 1048576));
+        // Start two bytes below the limit, including the original BOM and CRLFs.
+        var large = "\uFEFF" + string.Concat(Enumerable.Repeat(new string('x', 126) + "\r\n", maxBytes / 128 - 1)) +
+            new string('y', 120) + "한";
+        await File.WriteAllTextAsync(path, large);
+        await InvokeAsync(editor, "ChangeAsync", true);
+        await Until(() => (bool)Field(editor, "_ready"), "Loaded full multi-MiB document");
+        await Script(view + ".setPosition(" + view + ".getModel().getFullModelRange().getEndPosition());" +
+            view + ".trigger('keyboard','type',{text:'z'})");
+        await Until(Dirty, "Edited the last line");
+        await InvokeAsync(editor, "ChangeAsync", false);
+        Check(!Dirty() && File.ReadAllBytes(path).SequenceEqual(System.Text.Encoding.UTF8.GetBytes(large + "z")),
+            "Save one byte below the limit preserves the entire file, BOM and CRLF");
+        await File.AppendAllTextAsync(path, "x");
         await InvokeAsync(editor, "ChangeAsync", true);
         await Until(() => (bool)Field(editor, "_ready") && (bool)Get(Field(editor, "_file"), "IsReadOnly"),
             "Reload at the size limit");
