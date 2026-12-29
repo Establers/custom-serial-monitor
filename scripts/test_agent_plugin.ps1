@@ -94,7 +94,14 @@ try {
         'plugins/serial-monitor/plugin.json', 'plugins/serial-monitor/mcp.json', 'plugins/serial-monitor/.mcp.json',
         'plugins/serial-monitor/.claude-plugin/plugin.json', 'plugins/serial-monitor/.codex-plugin/plugin.json',
         'plugins/serial-monitor/scripts/Start-SerialMonitorMcp.ps1',
-        'plugins/serial-monitor/skills/serial-monitor-control/SKILL.md')) {
+        'plugins/serial-monitor/skills/serial-monitor-control/SKILL.md',
+        'plugins/serial-monitor/skills/serial-monitor-ssh/SKILL.md',
+        'plugins/serial-monitor-linux/plugin.json', 'plugins/serial-monitor-linux/.claude-plugin/plugin.json',
+        'plugins/serial-monitor-linux/.codex-plugin/plugin.json', 'plugins/serial-monitor-linux/LICENSE',
+        'plugins/serial-monitor-linux/skills/serial-monitor-control/references/cli.md',
+        'plugins/serial-monitor-linux/skills/serial-monitor-control/references/mcp.md',
+        'plugins/serial-monitor-linux/skills/serial-monitor-control/SKILL.md',
+        'plugins/serial-monitor-linux/skills/serial-monitor-ssh/SKILL.md')) {
         Assert-True ($entries -contains ('SerialMonitorPlugin/' + $required)) "ZIP is missing a required/hidden file: $required"
     }
     Assert-True (@($entries | Where-Object { $_ -match '\.(exe|dll|pdb|bin)$|serial-monitor\.local\.json|\.serial-monitor-skill\.json' }).Count -eq 0) 'Plugin ZIP contains app binaries or machine-specific settings.'
@@ -435,6 +442,7 @@ $checked = & $checker -PortableDirectory $payload
 Assert-True ($checked.Checked -and $checked.Version -eq $appVersion) 'Valid release payload was rejected.'
 $passed++
 foreach ($relative in @('tools\serialctl.exe', 'agent-plugin\plugins\serial-monitor\skills\serial-monitor-control\SKILL.md',
+    'agent-plugin\plugins\serial-monitor-linux\skills\serial-monitor-ssh\SKILL.md',
     'agent-plugin\.agents\plugins\marketplace.json', 'docs\ssh-serial-agent.md')) {
     $path = Join-Path $payload $relative
     $backup = $path + '.original'

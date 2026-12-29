@@ -9,8 +9,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 $pluginRoot = Join-Path $repoRoot 'plugins\serial-monitor'
-$skillSource = Join-Path $repoRoot 'skills\serial-monitor-control'
-$skillTarget = Join-Path $pluginRoot 'skills\serial-monitor-control'
+$pluginsRoot = Join-Path $repoRoot 'plugins'
+$pluginNames = @('serial-monitor', 'serial-monitor-linux')
+$skillNames = @('serial-monitor-control', 'serial-monitor-ssh')
 $marketplaceSource = Join-Path $repoRoot '.claude-plugin\marketplace.json'
 $codexMarketplaceSource = Join-Path $repoRoot '.agents\plugins\marketplace.json'
 $excludedNames = @('serial-monitor.local.json', '.serial-monitor-skill.json')
@@ -46,64 +47,87 @@ function Test-SameFile([string]$Left, [string]$Right) {
         (Get-FileHash -LiteralPath $Right -Algorithm SHA256).Hash
 }
 
-$sourceFiles = @(Get-PackageFiles $skillSource)
-$sourcePrefix = $skillSource.TrimEnd('\', '/') + '\'
-$expectedSkillFiles = @{}
-foreach ($file in $sourceFiles) {
-    $relative = $file.FullName.Substring($sourcePrefix.Length)
-    $expectedSkillFiles[$relative] = $file.FullName
-}
-if (-not $expectedSkillFiles.ContainsKey('SKILL.md')) { throw 'The canonical skill is missing SKILL.md.' }
+function Sync-PluginSkill([string]$Root, [string]$Name) {
+    $skillSource = Join-Path $repoRoot "skills\$Name"
+    $skillTarget = Join-Path $Root "skills\$Name"
+    $sourceFiles = @(Get-PackageFiles $skillSource)
+    $sourcePrefix = $skillSource.TrimEnd('\', '/') + '\'
+    $expectedSkillFiles = @{}
+    foreach ($file in $sourceFiles) {
+        $relative = $file.FullName.Substring($sourcePrefix.Length)
+        $expectedSkillFiles[$relative] = $file.FullName
+    }
+    if (-not $expectedSkillFiles.ContainsKey('SKILL.md')) { throw 'The canonical skill is missing SKILL.md.' }
 
-# Only this generated, repository-owned skill subtree is synchronized. Never touch
-# a user's discovered skill directories or the AI client's installed plugin cache.
-if (Test-Path -LiteralPath $skillTarget) {
-    $targetRootItem = Get-Item -LiteralPath $skillTarget -Force
-    if ($targetRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Generated skill root must not be a symbolic link.' }
-    foreach ($file in @(Get-PackageFiles $skillTarget)) {
-        $relative = $file.FullName.Substring($skillTarget.TrimEnd('\', '/').Length + 1)
-        if (-not $expectedSkillFiles.ContainsKey($relative)) {
-            if ($Check) { throw "Generated plugin skill has an unexpected file: $relative" }
-            $safeFile = Assert-ChildPath $file.FullName $skillTarget
-            Remove-Item -LiteralPath $safeFile -Force
+    # Only this generated, repository-owned skill subtree is synchronized. Never touch
+    # a user's discovered skill directories or the AI client's installed plugin cache.
+    if (Test-Path -LiteralPath $skillTarget) {
+        $targetRootItem = Get-Item -LiteralPath $skillTarget -Force
+        if ($targetRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Generated skill root must not be a symbolic link.' }
+        foreach ($file in @(Get-PackageFiles $skillTarget)) {
+            $relative = $file.FullName.Substring($skillTarget.TrimEnd('\', '/').Length + 1)
+            if (-not $expectedSkillFiles.ContainsKey($relative)) {
+                if ($Check) { throw "Generated plugin skill has an unexpected file: $relative" }
+                $safeFile = Assert-ChildPath $file.FullName $skillTarget
+                Remove-Item -LiteralPath $safeFile -Force
+            }
+        }
+    }
+    foreach ($relative in $expectedSkillFiles.Keys) {
+        $destination = Assert-ChildPath (Join-Path $skillTarget $relative) $Root
+        if (-not (Test-SameFile $expectedSkillFiles[$relative] $destination)) {
+            if ($Check) { throw "Generated plugin skill is out of date: $relative. Run scripts\package_agent_plugin.ps1 -SyncOnly." }
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+            Copy-Item -LiteralPath $expectedSkillFiles[$relative] -Destination $destination -Force
         }
     }
 }
-foreach ($relative in $expectedSkillFiles.Keys) {
-    $destination = Assert-ChildPath (Join-Path $skillTarget $relative) $pluginRoot
-    if (-not (Test-SameFile $expectedSkillFiles[$relative] $destination)) {
-        if ($Check) { throw "Generated plugin skill is out of date: $relative. Run scripts\package_agent_plugin.ps1 -SyncOnly." }
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
-        Copy-Item -LiteralPath $expectedSkillFiles[$relative] -Destination $destination -Force
-    }
-}
-$licenseDestination = Join-Path $pluginRoot 'LICENSE'
-if (-not (Test-SameFile (Join-Path $repoRoot 'LICENSE') $licenseDestination)) {
-    if ($Check) { throw 'The plugin LICENSE is out of date.' }
-    Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination $licenseDestination -Force
-}
 
-$manifest = [IO.File]::ReadAllText((Join-Path $pluginRoot 'plugin.json')) | ConvertFrom-Json
 $marketplace = [IO.File]::ReadAllText($marketplaceSource) | ConvertFrom-Json
-$compatibility = [IO.File]::ReadAllText((Join-Path $pluginRoot 'compatibility.json')) | ConvertFrom-Json
 $codexMarketplace = [IO.File]::ReadAllText($codexMarketplaceSource) | ConvertFrom-Json
-if ($manifest.name -ne 'serial-monitor' -or $marketplace.name -ne 'serial-monitor-tools') { throw 'Unexpected plugin or marketplace identity.' }
-if ($manifest.version -ne $compatibility.pluginVersion -or $manifest.version -ne $marketplace.plugins[0].version) {
-    throw 'Plugin, marketplace and compatibility versions must match.'
+$compatibility = [IO.File]::ReadAllText((Join-Path $pluginRoot 'compatibility.json')) | ConvertFrom-Json
+$version = $compatibility.pluginVersion
+if ($marketplace.name -ne 'serial-monitor-tools' -or $codexMarketplace.name -ne $marketplace.name -or
+    @($marketplace.plugins).Count -ne $pluginNames.Count -or @($codexMarketplace.plugins).Count -ne $pluginNames.Count) {
+    throw 'Unexpected plugin marketplace identity or plugin count.'
 }
-if ($codexMarketplace.name -ne $marketplace.name -or @($codexMarketplace.plugins).Count -ne 1 -or
-    $codexMarketplace.plugins[0].name -ne $manifest.name -or
-    $codexMarketplace.plugins[0].source.source -ne 'local' -or
-    $codexMarketplace.plugins[0].source.path -ne './plugins/serial-monitor') {
-    throw 'The native Codex marketplace must reference the same local plugin as the portable marketplace.'
+$pluginFiles = @()
+foreach ($name in $pluginNames) {
+    $root = Join-Path $pluginsRoot $name
+    $path = "./plugins/$name"
+    $entry = @($marketplace.plugins | Where-Object { $_.name -eq $name })
+    $native = @($codexMarketplace.plugins | Where-Object { $_.name -eq $name })
+    if ($entry.Count -ne 1 -or $entry[0].source -ne $path -or $entry[0].version -ne $version -or
+        $native.Count -ne 1 -or $native[0].source.source -ne 'local' -or $native[0].source.path -ne $path) {
+        throw "Inconsistent marketplace entry for $name."
+    }
+    foreach ($dir in @($root, (Join-Path $root 'skills'))) {
+        if ((Test-Path -LiteralPath $dir) -and ((Get-Item -LiteralPath $dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Plugin paths must not contain symbolic links: $dir"
+        }
+    }
+    foreach ($relative in @('plugin.json', '.codex-plugin\plugin.json', '.claude-plugin\plugin.json')) {
+        $overlay = [IO.File]::ReadAllText((Join-Path $root $relative)) | ConvertFrom-Json
+        if ($overlay.name -ne $name -or $overlay.version -ne $version) { throw "Plugin identity/version mismatch: $path/$relative" }
+        if ($name -eq 'serial-monitor-linux' -and $overlay.mcpServers) { throw 'Linux must not auto-start a local MCP.' }
+    }
+    foreach ($skill in $skillNames) { Sync-PluginSkill $root $skill }
+    foreach ($dir in @(Get-ChildItem -LiteralPath (Join-Path $root 'skills') -Directory -Force)) {
+        if ($dir.Name -notin $skillNames) { throw "Unexpected plugin skill: $($dir.FullName)" }
+    }
+    $licenseDestination = Join-Path $root 'LICENSE'
+    if (-not (Test-SameFile (Join-Path $repoRoot 'LICENSE') $licenseDestination)) {
+        if ($Check) { throw "The $name LICENSE is out of date." }
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination $licenseDestination -Force
+    }
+    $files = @(Get-PackageFiles $root)
+    if ($name -eq 'serial-monitor-linux' -and @($files | Where-Object { $_.Name -match '^\.?mcp(\..*)?\.json$|^Start-SerialMonitorMcp\.ps1$' }).Count) {
+        throw 'The Linux plugin cannot include an MCP launcher.'
+    }
+    $pluginFiles += $files
 }
-foreach ($relative in @('.codex-plugin\plugin.json', '.claude-plugin\plugin.json')) {
-    $overlay = [IO.File]::ReadAllText((Join-Path $pluginRoot $relative)) | ConvertFrom-Json
-    if ($overlay.name -ne $manifest.name -or $overlay.version -ne $manifest.version) { throw "Plugin overlay identity/version does not match: $relative" }
-}
-$pluginFiles = @(Get-PackageFiles $pluginRoot)
 if ($Check -or $SyncOnly) {
-    return [PSCustomObject]@{ PluginRoot = $pluginRoot; Version = $manifest.version; Files = $pluginFiles.Count; Checked = [bool]$Check }
+    return [PSCustomObject]@{ PluginRoot = $pluginRoot; Version = $version; Files = $pluginFiles.Count; Checked = [bool]$Check }
 }
 
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $repoRoot 'release' }
@@ -111,7 +135,8 @@ $outputRoot = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Force -Path $outputRoot | Out-Null
 if (-not $StageDirectory) { $StageDirectory = Join-Path $outputRoot 'SerialMonitorPlugin' }
 $stageRoot = [IO.Path]::GetFullPath($StageDirectory)
-if ($stageRoot -eq $repoRoot -or $stageRoot -eq $pluginRoot -or $stageRoot -eq $outputRoot) {
+if ($stageRoot -eq $repoRoot -or $stageRoot -eq $pluginsRoot -or $stageRoot -eq $outputRoot -or
+    $stageRoot.StartsWith($pluginsRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
     throw 'The package stage must be a dedicated output directory.'
 }
 $stageMarker = Join-Path $stageRoot '.serial-monitor-plugin-package.json'
@@ -133,8 +158,8 @@ Copy-Item -LiteralPath $marketplaceSource -Destination (Join-Path $stageRoot '.c
 New-Item -ItemType Directory -Force -Path (Join-Path $stageRoot '.agents\plugins') | Out-Null
 Copy-Item -LiteralPath $codexMarketplaceSource -Destination (Join-Path $stageRoot '.agents\plugins\marketplace.json') -Force
 foreach ($file in $pluginFiles) {
-    $relative = $file.FullName.Substring($pluginRoot.TrimEnd('\', '/').Length + 1)
-    $destination = Assert-ChildPath (Join-Path $stageRoot ('plugins\serial-monitor\' + $relative)) $stageRoot
+    $relative = $file.FullName.Substring($pluginsRoot.TrimEnd('\', '/').Length + 1)
+    $destination = Assert-ChildPath (Join-Path $stageRoot ('plugins\' + $relative)) $stageRoot
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
     Copy-Item -LiteralPath $file.FullName -Destination $destination -Force
 }
@@ -166,7 +191,9 @@ For agents running on Linux, see docs/ssh-serial-agent.md. Serial sharing
 requires a Windows app and bundled CLI that both support the feature.
 
 Local marketplace name: serial-monitor-tools
-Plugin name: serial-monitor
+Install one plugin on the agent host. Both include the control and SSH skills.
+Windows: serial-monitor with local MCP
+Linux: serial-monitor-linux using the shared CLI or an already connected MCP
 Marketplace root: this directory (the parent of .agents, .claude-plugin and plugins).
 
 The application installer carries the same source under its agent-plugin folder.
@@ -175,7 +202,7 @@ No program binaries, device commands, credentials or machine-specific settings
 are included in this plugin package.
 '@
 [IO.File]::WriteAllText((Join-Path $stageRoot 'README.md'), $readme, $utf8)
-[IO.File]::WriteAllText($stageMarker, (@{ name = 'serial-monitor-tools'; version = $manifest.version } | ConvertTo-Json), $utf8)
+[IO.File]::WriteAllText($stageMarker, (@{ name = 'serial-monitor-tools'; version = $version } | ConvertTo-Json), $utf8)
 
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -199,4 +226,4 @@ finally {
 $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash
 $checksumPath = $zipPath + '.sha256'
 Set-Content -LiteralPath $checksumPath -Value "$hash *SerialMonitorPlugin.zip" -Encoding ASCII
-[PSCustomObject]@{ ZipPath = $zipPath; ChecksumPath = $checksumPath; StageDirectory = $stageRoot; Version = $manifest.version; Files = @(Get-PackageFiles $stageRoot).Count }
+[PSCustomObject]@{ ZipPath = $zipPath; ChecksumPath = $checksumPath; StageDirectory = $stageRoot; Version = $version; Files = @(Get-PackageFiles $stageRoot).Count }

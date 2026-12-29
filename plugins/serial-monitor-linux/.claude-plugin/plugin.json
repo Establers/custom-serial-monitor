@@ -1,0 +1,10 @@
+{
+  "name": "serial-monitor-linux",
+  "version": "1.2.0",
+  "description": "Linux and VS Code Remote-SSH board access via Windows Serial Monitor. Both skills, no local MCP launcher.",
+  "author": {
+    "name": "Serial Monitor"
+  },
+  "repository": "https://github.com/Establers/custom-serial-monitor",
+  "license": "MIT"
+}

@@ -1,9 +1,27 @@
 # Plugin and standalone skill installation
 
+Choose one plugin for the machine running the agent. Both 1.2.0 variants include
+`serial-monitor-control`, `serial-monitor-ssh` and their references. Installing on
+Windows does not register a plugin on a Linux server.
+
+## Linux and VS Code Remote-SSH
+
+Use the marketplace below in the **Linux terminal**, substituting
+`serial-monitor-linux@serial-monitor-tools` for the Windows plugin ID in the
+install and update commands. Keep only one copy of each skill enabled. Use
+**Plugin → Linux plugin** for the exact commands for your client. Without plugin
+support, use **Install SSH skill only** for the selected account instead.
+With the board connected, **Share serial over SSH** to that same Linux account.
+Linux needs Python 3. The Linux plugin starts no MCP server automatically.
+Use the `serial-monitor-ssh` workflow for the shared port. The local Windows
+setup, commands and paths below apply only when the agent runs on Windows.
+
+## Windows local control
+
 Install the `serial-monitor` plugin from the `serial-monitor-tools` marketplace
 to receive this skill and a local MCP launcher together. Use Serial Monitor 1.6.0
 or later. The launcher checks the CLI's `describe --json` result before starting
-MCP; plugin 1.0.x requires CLI >=1.6.0 and control API 1.x. The GUI still needs to
+MCP. The local plugin requires CLI >=1.6.0 and control API 1.x. The GUI still needs to
 be running for device operations.
 
 ## Plugin installation and updates

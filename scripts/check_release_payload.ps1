@@ -50,9 +50,11 @@ $null = & (Join-Path $PSScriptRoot 'package_agent_plugin.ps1') -Check
 foreach ($relative in @('.agents\plugins\marketplace.json', '.claude-plugin\marketplace.json',
     'docs\agent_plugins.md', 'docs\ai_control.md', 'docs\automation-modbus.md', 'docs\automation-rx-check.md',
     'docs\ssh-serial-agent.md')) { Assert-SameFile $relative }
-foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'plugins\serial-monitor') -Recurse -Force -File)) {
-    if ($file.Name -in @('serial-monitor.local.json', '.serial-monitor-skill.json')) { continue }
-    Assert-SameFile $file.FullName.Substring($repoRoot.TrimEnd('\', '/').Length + 1)
+foreach ($name in @('serial-monitor', 'serial-monitor-linux')) {
+    foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $repoRoot "plugins\$name") -Recurse -Force -File)) {
+        if ($file.Name -in @('serial-monitor.local.json', '.serial-monitor-skill.json')) { continue }
+        Assert-SameFile $file.FullName.Substring($repoRoot.TrimEnd('\', '/').Length + 1)
+    }
 }
 
 $launcher = Join-Path $payloadRoot 'agent-plugin\plugins\serial-monitor\scripts\Start-SerialMonitorMcp.ps1'

@@ -65,6 +65,31 @@ class LinuxSkillTests(unittest.TestCase):
         self.install("conflict")
         self.assertEqual(extra.read_bytes(), b"mine")
 
+    def test_destinations_are_isolated_and_unknown_values_are_rejected(self):
+        self.payload = json.dumps(dict(self.data, destination="claude")).encode() + b"\n"
+        self.install("installed")
+        self.install("current")
+        claude = self.home / ".claude/skills/serial-monitor-ssh/SKILL.md"
+        self.assertEqual(claude.read_text(encoding="utf-8"), self.data["skill"])
+        self.assertFalse(self.folder.exists())
+        claude.write_bytes(b"my command notes")
+        self.install("conflict")
+        self.payload = json.dumps(dict(self.data, destination="agents")).encode() + b"\n"
+        self.install("installed")
+        self.assertEqual(claude.read_bytes(), b"my command notes")
+        self.assertTrue(self.folder.exists())
+        for target in ("other", ".claude", "../traversal"):
+            result = subprocess.run([sys.executable, "-I", str(INSTALLER)],
+                                    input=json.dumps(dict(self.data, destination=target)).encode() + b"\n",
+                                    env=dict(os.environ, HOME=str(self.home)), capture_output=True, timeout=5)
+            self.assertNotEqual(result.returncode, 0)
+
+    def test_released_skill_digests_remain_upgradable(self):
+        self.assertTrue({
+            "0d124ca38dc7371b772197b2d5e2605458029f8f89f539aaf36133070b99f3d6",
+            "e786dc1f4e6c08daff2c9d3076fb889845946aa06a58467cbeaa92ee3654ba11",
+        }.issubset(runpy.run_path(str(INSTALLER))["PREVIOUS"]))
+
     def test_unsafe_parent_and_links_are_rejected(self):
         outside = self.home / "outside"
         outside.mkdir()

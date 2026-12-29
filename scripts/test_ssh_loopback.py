@@ -178,7 +178,7 @@ async def main(project, serial_rounds, native_commands, app, explorer, editor_sa
                     repo = Path(__file__).resolve().parents[1]
                     script = (repo / "SerialMonitor.Ssh/Agent/install_skill.py").read_text(encoding="utf-8")
                     skill = repo / "skills/serial-monitor-ssh"
-                    expected = {"skill": (skill / "SKILL.md").read_text(encoding="utf-8"),
+                    expected = {"destination": "agents", "skill": (skill / "SKILL.md").read_text(encoding="utf-8"),
                                 "ui": (skill / "agents/openai.yaml").read_text(encoding="utf-8")}
                     if (shlex.split(process.command) != ["python3", "-I", "-u", "-c", script]
                             or json.loads(await process.stdin.readline()) != expected):

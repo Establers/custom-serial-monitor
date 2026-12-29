@@ -14,35 +14,37 @@ internal static class PluginClientConfiguration
     public const string Marketplace = "serial-monitor-tools";
     public const string PluginName = "serial-monitor";
     public const string PluginId = PluginName + "@" + Marketplace;
+    public const string LinuxPluginId = PluginName + "-linux@" + Marketplace;
 
     public static bool SupportsPlugin(PluginClient client) => client != PluginClient.CodexVsCode;
     public static bool UsesChatCommands(PluginClient client) => client is PluginClient.ClaudeVsCode or PluginClient.CopilotVsCode;
 
-    public static string InstallCommands(PluginClient client)
+    public static string InstallCommands(PluginClient client, bool linux = false)
     {
         RequirePluginClient(client);
-        var quoted = QuotePowerShellLiteral(GitRepositoryUrl);
+        var id = linux ? LinuxPluginId : PluginId;
+        var quoted = linux ? GitRepositoryUrl : QuotePowerShellLiteral(GitRepositoryUrl);
         return client switch
         {
-            PluginClient.Codex => $"codex plugin marketplace add {quoted}\ncodex plugin add {PluginId}",
-            PluginClient.ClaudeCode => $"claude plugin marketplace add {quoted}\nclaude plugin install {PluginId} --scope user",
-            PluginClient.CopilotCli => $"copilot plugin marketplace add {quoted}\ncopilot plugin install {PluginId}",
-            PluginClient.ClaudeVsCode => $"/plugin marketplace add {GitRepositoryUrl}\n/plugin install {PluginId}",
-            PluginClient.CopilotVsCode => $"/plugin marketplace add {GitRepositoryUrl}\n/plugin install {PluginId}",
+            PluginClient.Codex => $"codex plugin marketplace add {quoted}\ncodex plugin add {id}",
+            PluginClient.ClaudeCode => $"claude plugin marketplace add {quoted}\nclaude plugin install {id} --scope user",
+            PluginClient.CopilotCli => $"copilot plugin marketplace add {quoted}\ncopilot plugin install {id}",
+            PluginClient.ClaudeVsCode or PluginClient.CopilotVsCode => $"/plugin marketplace add {GitRepositoryUrl}\n/plugin install {id}",
             _ => throw new ArgumentOutOfRangeException(nameof(client))
         };
     }
 
-    public static string UpdateCommands(PluginClient client)
+    public static string UpdateCommands(PluginClient client, bool linux = false)
     {
         RequirePluginClient(client);
+        var id = linux ? LinuxPluginId : PluginId;
         return client switch
         {
             PluginClient.Codex => $"codex plugin marketplace upgrade {Marketplace}\ncodex plugin list",
-            PluginClient.ClaudeCode => $"claude plugin update {PluginId}",
-            PluginClient.CopilotCli => $"copilot plugin marketplace update {Marketplace}\ncopilot plugin update {PluginId}",
-            PluginClient.ClaudeVsCode => $"claude plugin update {PluginId}",
-            PluginClient.CopilotVsCode => $"/plugin marketplace update {Marketplace}\n/plugin update {PluginId}",
+            PluginClient.ClaudeCode when linux => $"claude plugin marketplace update {Marketplace}\nclaude plugin update {id}",
+            PluginClient.ClaudeCode or PluginClient.ClaudeVsCode => $"claude plugin update {id}",
+            PluginClient.CopilotCli => $"copilot plugin marketplace update {Marketplace}\ncopilot plugin update {id}",
+            PluginClient.CopilotVsCode => $"/plugin marketplace update {Marketplace}\n/plugin update {id}",
             _ => throw new ArgumentOutOfRangeException(nameof(client))
         };
     }

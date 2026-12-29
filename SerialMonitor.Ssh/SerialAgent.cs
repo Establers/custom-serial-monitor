@@ -33,8 +33,8 @@ public sealed class SerialAgentConnection : IDisposable
         return SerialAgent.RunAsync(_connection.Client, executable, target, changed, token);
     }
 
-    public Task<LinuxSkillResult> InstallCodexSkillAsync(CancellationToken token) =>
-        LinuxSkillInstaller.InstallAsync(_connection.Client, token);
+    public Task<LinuxSkillResult> InstallSkillAsync(LinuxSkillDestination destination, CancellationToken token) =>
+        LinuxSkillInstaller.InstallAsync(_connection.Client, destination, token);
 
     public void Dispose() => _connection.Dispose();
 }

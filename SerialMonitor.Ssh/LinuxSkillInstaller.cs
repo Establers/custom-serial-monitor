@@ -5,15 +5,22 @@ using Renci.SshNet;
 namespace SerialMonitor.Ssh;
 
 public enum LinuxSkillResult { Installed, Updated, Current, Conflict, Unsafe, Busy, PythonUnavailable, Failed }
+public enum LinuxSkillDestination { Agents, Claude }
 
 internal static class LinuxSkillInstaller
 {
     // Send data on stdin. Neither credentials, target IDs nor remote paths are
     // part of the skill or interpolated into the fixed Linux command.
-    internal static byte[] Payload()
+    internal static byte[] Payload(LinuxSkillDestination destination)
     {
         var json = JsonSerializer.Serialize(new
         {
+            destination = destination switch
+            {
+                LinuxSkillDestination.Agents => "agents",
+                LinuxSkillDestination.Claude => "claude",
+                _ => throw new ArgumentOutOfRangeException(nameof(destination))
+            },
             skill = SerialAgent.Resource("SKILL.md"),
             ui = SerialAgent.Resource("openai.yaml")
         });
@@ -22,10 +29,10 @@ internal static class LinuxSkillInstaller
         return bytes;
     }
 
-    internal static async Task<LinuxSkillResult> InstallAsync(SshClient client, CancellationToken token)
+    internal static async Task<LinuxSkillResult> InstallAsync(SshClient client, LinuxSkillDestination destination, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var payload = Payload();
+        var payload = Payload(destination);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(20));
         // The active relay, if any, keeps its own exec channel on this connection.

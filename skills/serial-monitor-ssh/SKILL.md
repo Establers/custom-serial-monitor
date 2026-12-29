@@ -1,34 +1,52 @@
 ---
 name: serial-monitor-ssh
-description: "Use on Linux or VS Code Remote-SSH to inspect a board shared from Windows Serial Monitor, send authorized shell or HEX commands, and check UART RX. 보드 셸, 시리얼 공유, 펌웨어 응답 확인."
+description: "Use for 보드 버전 확인해 줘, 퓨징 후 펌웨어 확인, 보드 셸 명령, 시리얼 로그·UART RX 확인 on Linux or VS Code Remote-SSH with Windows Serial Monitor. Check the running board firmware version, inspect shared serial captures or send authorized shell or HEX queries. Skip source-only version checks."
 ---
 
 # SSH로 공유한 시리얼 포트 사용
 
-Windows의 Serial Monitor가 COM 포트를 소유한다. 리눅스의 공유 계정에서 사용한다. 일반 코드 수정이나 빌드 요청만으로 보드에 송신하지 않는다. 스킬 설치와 공유 시작은 별개다.
+리눅스에서 Windows가 공유한 COM 포트를 사용한다. 설치만으로 공유·송신 권한이 생기지 않는다. Windows 로컬은 `serial-monitor-control`을 사용한다. 로컬 도구·제품 메모·저장 명령은 공유되지 않는다.
+
+## “보드 버전 확인해 줘”
+
+1. 소스 조회나 빌드만 요청하면 송신하지 않는다. 실제 보드라면 아래 상태 확인 후 이번 부팅의 RX를 찾는다. 퓨징 전 기록은 제외한다.
+2. 조회가 필요하면 제품 문서나 UART 셸 등록 코드·파서에서 모델, 빌드 옵션, 읽기 전용 명령, 인자, 줄 끝과 응답 형식을 확인한다. `help`, `version`, 개행도 추측해 보내지 않는다. 불명확하면 모델이나 명세를 묻는다.
+3. 허용된 조회만 한 번 실행한다. RX의 실행 버전과 빌드 식별자를 구분한다. 재부팅·퓨징은 별도 요청이 필요하다.
+
+## 사용 가능한 기능
+
+| 작업 | 리눅스 CLI | 공유 MCP |
+| --- | --- | --- |
+| 권한·기능·공유 대상 목록 | — | `serial_doctor`, `serial_get_capabilities`, `serial_list_instances` |
+| 연결과 대상 확인 | `status` | `serial_get_status` |
+| 캡처 목록·본문 조회 | `captures`, `read` | `serial_list_captures`, `serial_read_capture` |
+| 새 RX 수집 · 권한 필요 | `capture` | `serial_capture_rx` |
+| 텍스트·HEX 송신 후 수집 · 권한 필요 | `request` | `serial_send_and_capture` |
+
+`--help`, `request --help`로 옵션을 확인한다. 포트 설정·시퀀스·Modbus 전용 도구는 지원하지 않는다.
 
 ## 연결 확인
 
-새 작업을 시작할 때 다음 명령으로 상태만 확인한다. 보드에는 전송하지 않는다. 이미 해당 공유에 MCP가 연결돼 있으면 마지막 절의 MCP 도구를 사용한다.
+공유 MCP(`mcp`)가 이미 연결됐으면 CLI 대신 마지막 절을 따른다. 아니면 작업마다 송신 없이 상태부터 확인한다.
 
 ```bash
 python3 -I "$HOME/.cache/serial-monitor-ssh/client-v2.py" status
 ```
 
-- 도우미가 없거나 연결되지 않으면 Windows 앱에서 **Plugin → SSH로 시리얼 공유**가 켜져 있고 서버와 계정이 같은지 확인한다. 한 번에 클라이언트 하나만 쓸 수 있다. 다른 작업의 연결을 강제로 끊지 않는다.
-- `success`, `data.connected`, `data.port`, `data.baudRate`, `data.busy`를 확인한다. 사용자가 지정한 포트·장치와 일치해야 한다. 대상이 불명확하거나 연결이 끊겼거나 사용 중이면 송신하지 않는다. CLI의 `status`는 송신 권한을 알려주지 않는다.
-- 이번 작업에서 확인한 `data.target`을 고정한다. 이전 대화의 값은 재사용하지 않는다. 사용자가 준 요청문에 대상이 있으면 그 값과도 대조한다. 재연결이나 퓨징 이후에는 상태와 보드를 다시 확인한다. 불일치 오류가 나면 새 대상으로 바꿔 자동 재시도하지 않는다.
+- 실패하면 Windows의 **Plugin → SSH로 시리얼 공유**와 서버·계정을 확인한다. 동시 연결은 하나다. 다른 작업을 끊지 않는다.
+- `success`, `data.connected`, `data.port`, `data.baudRate`, `data.busy`를 확인한다. 끊김·사용 중·대상 불명 시 송신하지 않는다. `status`는 송신 권한을 알려주지 않는다.
+- 이번 `data.target`을 요청한 장치·대상과 대조해 고정한다. 이전 대화의 값은 쓰지 않는다. 재연결·퓨징 후 다시 확인한다. 불일치 시 새 대상으로 자동 재시도하지 않는다.
 
 ## 명령과 결과
 
-아래 변수는 인자 자리다. `TARGET`은 이번 작업의 `data.target`이다. 호출마다 값을 명시하고, 셸 변수나 별칭이 다음 호출에 남는다고 가정하지 않는다. 명령의 공백과 특수문자를 보존한다. 인자 배열을 사용하거나 셸에서 안전하게 인용한다. 명령을 셸 코드에 끼워 넣거나 `eval`로 실행하지 않는다.
+`TARGET`은 이번 `data.target`이다. 변수는 자리표시자다. 매 호출에 값을 명시하고 인자 배열이나 안전한 인용으로 공백·특수문자를 보존한다. 명령을 셸 코드에 삽입하거나 `eval`하지 않는다.
 
 ```bash
 python3 -I "$HOME/.cache/serial-monitor-ssh/client-v2.py" --target "$TARGET" captures
 python3 -I "$HOME/.cache/serial-monitor-ssh/client-v2.py" --target "$TARGET" read --capture-id "$CAPTURE_ID" --offset 0
 ```
 
-기본 권한은 조회 전용이다. 새 RX 캡처와 송신에는 Windows 공유의 **명령 송신과 RX 캡처 허용**이 필요하다. 권한을 시험하려고 송신하거나 거부된 요청을 다른 경로로 우회하지 않는다. 사용자가 허용한 작업에서 확인된 명령만 실행한다. 내용, 줄 끝과 대기 시간은 사용자 지시나 펌웨어 명세에 맞춘다. HEX에는 줄 끝을 추가하지 않는다.
+기본은 조회 전용이다. 새 캡처·송신은 Windows 공유에서 **명령 송신과 RX 캡처 허용**이 필요하다. 시험 송신·권한 우회는 금지한다. 사용자와 명세가 허용한 명령·줄 끝·대기 시간을 쓴다. HEX에 줄 끝을 추가하지 않는다.
 
 ```bash
 python3 -I "$HOME/.cache/serial-monitor-ssh/client-v2.py" --target "$TARGET" capture --duration-ms 2000

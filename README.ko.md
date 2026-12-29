@@ -138,7 +138,7 @@ Windows 10/11 **x64**에서 실행합니다. 터미널을 표시하려면 Micros
 **Codex, Claude Code, GitHub Copilot** 중 사용할 도구와 Serial Monitor를 같은 PC에서 같은 Windows 계정으로 실행하세요.
 COM 포트는 앱이 열고, CLI와 MCP는 앱을 통해 명령을 보내거나 RX를 수집합니다.
 
-**리눅스에서 Codex를 쓴다면** Windows 앱의 **Plugin → 리눅스 스킬 설치**에서 한 번 설정하세요. 보드를 쓸 때 **SSH로 시리얼 공유**를 시작하고 같은 리눅스 계정의 새 Codex 대화에서 `$serial-monitor-ssh`를 호출하세요. [설치, 업데이트와 보드 셸 사용법](docs/ssh-serial-agent.md)
+**리눅스나 VS Code Remote-SSH에서 AI를 실행한다면** Windows 앱의 **Plugin → 리눅스 플러그인**에서 Codex CLI, Claude Code, Copilot CLI 중 하나를 선택하세요. 해당 계정에 `serial-monitor-linux`를 한 번 설치하면 두 스킬이 함께 들어갑니다. **SSH로 시리얼 공유**를 켠 뒤 “Serial Monitor로 공유한 보드 버전 확인해 줘”라고 요청하세요. [설치와 보드 셸 사용법](docs/ssh-serial-agent.md)
 
 1. 앱(v1.6.0 이상)의 **Plugin** 탭에서 사용할 도구의 [설치 명령](docs/agent_plugins.md)을 복사해 실행합니다. 앱과 플러그인은 각각 업데이트합니다.
 2. 새 AI 세션에서 먼저 연결 상태만 확인하세요. 탭이나 창이 여러 개라면 대상 탭의 인스턴스 ID와 포트를 확인합니다.

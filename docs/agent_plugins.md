@@ -1,18 +1,21 @@
 # Serial Monitor Plugin 설치와 업데이트
 
-플러그인은 [GitHub 저장소](https://github.com/Establers/custom-serial-monitor)에서 설치합니다.
-프로그램 v1.6.0 이상을 설치하고 GUI를 실행한 뒤, 같은 Windows PC의 AI 도구에서
-아래 명령을 실행하세요. 플러그인 이름은 `serial-monitor`, 마켓플레이스 이름은
-`serial-monitor-tools`입니다.
+에이전트가 실행되는 곳에 맞게 [마켓플레이스](https://github.com/Establers/custom-serial-monitor)에서 **하나만** 설치하세요.
+두 플러그인 모두 `serial-monitor-control`, `serial-monitor-ssh`와 CLI·MCP 참고 자료를 포함합니다.
+스킬을 따로 설치할 필요가 없습니다.
 
-**리눅스 Codex는 Windows 앱의 Plugin → 리눅스 스킬 설치**에서 한 번 설정하세요.
-사용할 리눅스 계정으로 SSH에 접속해 **설치 · 업데이트**를 누른 뒤, 보드를 쓸 때 **SSH로 시리얼 공유**를 시작합니다.
-새 대화에서 `$serial-monitor-ssh`로 호출합니다. 기존 대화에는 **요청문 복사**도 사용할 수 있습니다. 리눅스에는 Python 3가 필요합니다.
-Windows용 플러그인은 로컬 `serialctl.exe`를 실행합니다. SSH 공유 기능은 Windows 앱과 CLI에 들어 있어
-플러그인 업데이트만으로는 추가되지 않습니다. 해당 메뉴가 있는 앱과 함께 배포된 CLI를 사용하세요.
-[SSH 공유와 리눅스 명령 사용법](ssh-serial-agent.md)
+| 에이전트 실행 위치 | 플러그인 | 보드 연결 |
+| --- | --- | --- |
+| Windows 로컬 | `serial-monitor@serial-monitor-tools` | 같은 PC에서 실행 중인 Serial Monitor와 로컬 MCP |
+| 리눅스 서버, 원격 터미널에서 실행한 AI | `serial-monitor-linux@serial-monitor-tools` | Windows 앱의 **SSH로 시리얼 공유**, 리눅스 Python 3 |
 
-## 빠른 설치
+리눅스에서는 **Plugin → 리눅스 플러그인**에서 AI를 선택해 [리눅스 설치 명령과 사용법](ssh-serial-agent.md#리눅스-플러그인-설치)을 확인하세요.
+Windows에 설치한 플러그인은 서버에 자동 등록되지 않습니다. 플러그인 업데이트로 앱에 SSH 공유 메뉴가 생기지는 않습니다.
+해당 메뉴가 있는 앱과 함께 배포된 `tools\serialctl.exe`를 사용하세요.
+
+## Windows 빠른 설치
+
+Windows용은 프로그램 v1.6.0 이상을 설치하고 GUI를 실행한 뒤 같은 PC의 AI 도구에 등록합니다.
 
 사용할 도구의 명령만 실행합니다. GUI의 **Plugin** 탭에서도 복사할 수 있습니다.
 
@@ -124,7 +127,7 @@ VS Code Copilot은 `/plugin update serial-monitor@serial-monitor-tools` 또는
 | AI 작업 절차·skill 변경 | 플러그인 업데이트 후 재로드·새 세션 |
 | 버전 호환 오류 | 안내된 프로그램 또는 플러그인을 업데이트 |
 
-프로그램과 플러그인의 버전 번호는 같을 필요가 없습니다. 현재 플러그인은 **v1.1.2**이며
+프로그램과 플러그인의 버전 번호는 같을 필요가 없습니다. 현재 플러그인은 **v1.2.0**입니다. Windows 로컬 제어는
 CLI v1.6.0 이상과 제어 API 1.x를 사용합니다. 탭 정보 조회와 상속 설정 보호는 CLI와 GUI에서
 `serial-tabs`, `sequence-inheritance-guard` 지원을 확인하세요. CLI·MCP 입력 검증, 취소·종료,
 포화 상태의 취소 경로, 원래 연결 세션에 묶인 TX, 캡처 페이지와 다중 바이트 문자

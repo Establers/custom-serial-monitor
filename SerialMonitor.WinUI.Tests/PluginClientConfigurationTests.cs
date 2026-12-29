@@ -7,19 +7,35 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class PluginClientConfigurationTests
 {
-    [Fact]
-    public void LinuxSkillHasItsOwnGuideWithoutWindowsInstallerOrExecutableSettings()
+    [Theory]
+    [InlineData(0, "codex", LinuxSkillDestination.Agents)]
+    [InlineData(1, "claude", LinuxSkillDestination.Claude)]
+    [InlineData(2, "copilot", LinuxSkillDestination.Agents)]
+    public void LinuxGuidePackagesBothSkillsAndOffersTheSelectedClientFallback(int index, string tool, LinuxSkillDestination destination)
     {
         var model = new PluginGuideViewModel
         {
             SelectedClientIndex = (int)PluginClient.CodexVsCode,
+            LinuxClientIndex = index,
             SelectedPageIndex = PluginGuideViewModel.LinuxSkillPage
         };
         Assert.Equal(Visibility.Visible, model.LinuxSkillVisibility);
         Assert.Equal(Visibility.Collapsed, model.SetupVisibility);
         Assert.Equal(Visibility.Collapsed, model.ToolPathVisibility);
-        var example = Assert.Single(model.Sections.SelectMany(section => section.Snippets));
-        Assert.StartsWith("$serial-monitor-ssh ", example.Text);
+        var snippets = model.Sections.SelectMany(section => section.Snippets).ToArray();
+        Assert.Equal(4, snippets.Length);
+        Assert.StartsWith($"{tool} plugin marketplace add https://", snippets[0].Text);
+        Assert.Contains($"\n{tool} plugin {(index == 0 ? "add" : "install")} serial-monitor-linux@serial-monitor-tools", snippets[0].Text);
+        Assert.DoesNotContain("$serial-monitor", snippets[1].Text);
+        Assert.Contains("Serial Monitor", snippets[1].Text);
+        Assert.Contains(index switch { 0 => "AGENTS.md", 1 => "CLAUDE.md", _ => ".github/copilot-instructions.md" }, snippets[2].Title);
+        Assert.Contains("serial-monitor-ssh", snippets[2].Text);
+        Assert.StartsWith($"{tool} plugin ", snippets[3].Text);
+        Assert.DoesNotContain("serial-monitor@serial-monitor-tools", snippets[3].Text);
+        Assert.Equal(destination, model.LinuxDestination);
+        model.LinuxClientIndex = (index + 1) % 3;
+        Assert.NotEqual(snippets[0].Text, model.Sections.First().Snippets.Single().Text);
+        Assert.Equal((int)PluginClient.CodexVsCode, model.SelectedClientIndex);
         model.SelectedPageIndex = 0;
         Assert.Equal(Visibility.Collapsed, model.LinuxSkillVisibility);
         Assert.Equal(Visibility.Visible, model.ToolPathVisibility);

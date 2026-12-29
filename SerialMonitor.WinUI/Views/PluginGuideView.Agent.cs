@@ -24,7 +24,8 @@ public sealed partial class PluginGuideView
     {
         _serial = serial;
         _host = host;
-        InstallLinuxSkill.Content = UiText.Get("LinuxSkillInstall", "Install Linux skill");
+        OpenLinuxGuide.Content = UiText.Get("LinuxSkillPage", "Linux plugin");
+        InstallLinuxSkill.Content = UiText.Get("LinuxSkillInstall", "Install SSH skill only");
         ResetShare(UiText.Get("EditorShareHint", "Use this port from Linux terminals and VS Code Remote-SSH."));
     }
 

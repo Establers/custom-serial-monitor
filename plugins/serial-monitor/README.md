@@ -1,7 +1,10 @@
 # Serial Monitor plugin
 
-This plugin contains the shared `serial-monitor-control` skill and a local Windows
-MCP launcher. Install the Serial Monitor application separately (1.6.0 or later).
+Version 1.2.0 includes both `serial-monitor-control` and `serial-monitor-ssh` plus
+the local Windows MCP launcher. Install this variant on Windows. If your agent
+runs on Linux, choose **serial-monitor-linux** on that host instead. Both
+variants include the same instructions. No separate skill install is needed.
+Install the Serial Monitor application separately (1.6.0 or later for local control).
 Keep the GUI running while using its serial tools.
 
 Plugin 1.1.2 covers targeting individual serial tabs and protecting shared sequences.
@@ -54,10 +57,9 @@ Codex alongside `.claude-plugin/marketplace.json` for Claude Code and Copilot.
 timeout does not configure modern portable-plugin clients. Keep collection windows
 within the active AI host's timeout, or change that host's supported timeout setting.
 
-The canonical skill is maintained at `skills/serial-monitor-control` in the source
-repository. Run `scripts/package_agent_plugin.ps1 -SyncOnly` after changing that
-source, and include the generated plugin skill copy in the same commit. CI checks
-that the copy is in sync. Do not edit the generated copy here.
+The canonical skills live under `skills/` in the source repository. Run
+`scripts/package_agent_plugin.ps1 -SyncOnly` after editing them and commit the
+generated copies for both variants. CI checks that the copies are in sync.
 
 See the [plugin guide](https://github.com/Establers/custom-serial-monitor/blob/main/docs/agent_plugins.md)
 for installation, updates, migration from standalone skills/MCP, and troubleshooting.

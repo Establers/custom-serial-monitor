@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using SerialMonitor.Ssh;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
@@ -16,9 +17,28 @@ public sealed class PluginGuideViewModel : ViewModelBase
 
     internal const int LinuxSkillPage = 5;
     public IReadOnlyList<string> Pages { get; } = ["빠른 시작", "업데이트", "사용 예시", "문제 해결", "연결 상태와 외부 제어",
-        UiText.Get("LinuxSkillPage", "Linux Codex")];
+        UiText.Get("LinuxSkillPage", "Linux plugin")];
     public IReadOnlyList<string> Clients { get; } =
         ["Claude Code CLI", "Codex 데스크톱 · CLI", "GitHub Copilot CLI", "VS Code · Claude Code", "VS Code · Codex (MCP 대안)", "VS Code · GitHub Copilot"];
+
+    private static readonly (PluginClient Client, string Name, string Instructions)[] LinuxOptions =
+    [
+        (PluginClient.Codex, "Codex CLI", "AGENTS.md"),
+        (PluginClient.ClaudeCode, "Claude Code", "CLAUDE.md"),
+        (PluginClient.CopilotCli, "GitHub Copilot CLI", ".github/copilot-instructions.md")
+    ];
+    private int _linuxClientIndex;
+    public IReadOnlyList<string> LinuxClients { get; } = LinuxOptions.Select(option => option.Name).ToArray();
+    public int LinuxClientIndex
+    {
+        get => _linuxClientIndex;
+        set { if (value >= 0 && value < LinuxClients.Count && SetProperty(ref _linuxClientIndex, value)) Rebuild(); }
+    }
+    private PluginClient LinuxClient => LinuxOptions[LinuxClientIndex].Client;
+    internal LinuxSkillDestination LinuxDestination => LinuxClient == PluginClient.ClaudeCode
+        ? LinuxSkillDestination.Claude : LinuxSkillDestination.Agents;
+    public string LinuxAlternative => UiText.Get("LinuxAlternative",
+        "Without plugin support or Git access, install just the SSH skill for the selected client. Choose one method.");
 
     public int SelectedPageIndex
     {
@@ -54,7 +74,7 @@ public sealed class PluginGuideViewModel : ViewModelBase
     public string PageTitle => Pages[SelectedPageIndex];
     public string PageDescription => SelectedPageIndex switch
     {
-        LinuxSkillPage => UiText.Get("LinuxSkillIntro", "Install once per Linux account. Your next Codex chat can use the skill without a long prompt."),
+        LinuxSkillPage => UiText.Get("LinuxSkillIntro", "Install one Linux plugin on the agent host. It includes both serial control and SSH skills."),
         4 => "이 창에 들어오는 CLI·MCP·AI 요청을 관리합니다.",
         1 => "플러그인은 아래 명령으로, 앱은 설치 프로그램으로 업데이트하세요.",
         2 => "COM7과 status는 실제 포트와 장치 명령으로 바꾸세요.",
@@ -176,16 +196,23 @@ public sealed class PluginGuideViewModel : ViewModelBase
             OnPropertyChanged(property);
     }
 
-    private static IReadOnlyList<PluginGuideSection> LinuxSkillGuide() =>
-    [
-        PluginGuideSection.Text(UiText.Get("LinuxSkillGuideInstall", "1. Install or update over SSH"),
-            UiText.Get("LinuxSkillGuideAccount", "Select Install Linux skill. Use the same host and account as Codex. No COM connection or MCP registration is required.")),
-        new(UiText.Get("LinuxSkillGuideShare", "2. Share the port and check the connection"),
-            UiText.Get("LinuxSkillGuideTest", "Connect the board and select Share serial over SSH. Open a new Codex chat. For an existing chat, use Copy agent prompt."),
-            [new(UiText.Get("LinuxSkillExample", "New Codex chat"), UiText.Get("LinuxSkillPrompt",
-                "$serial-monitor-ssh Check the shared port without sending any commands."))], []),
-        PluginGuideSection.Text(UiText.Get("LinuxSkillGuideSafety", "When the board changes"),
-            UiText.Get("LinuxSkillGuideRecheck", "Start sharing again after reconnecting the board. Verify the new target before sending. Installation never grants TX permission."))
+    private IReadOnlyList<PluginGuideSection> LinuxSkillGuide() =>
+    (PluginGuideSection[])[
+        new(UiText.Get("LinuxSkillGuideInstall", "1. Install on the Linux host"),
+            UiText.Get("LinuxSkillGuideAccount", "Run in the agent's Linux terminal. If the marketplace is already registered, refresh it and run the second command."),
+            (PluginGuideSnippet[])[new(UiText.Get("LinuxInstallCommands", "Linux terminal · Install"),
+                PluginClientConfiguration.InstallCommands(LinuxClient, linux: true))], []),
+        new(UiText.Get("LinuxSkillGuideShare", "2. Share the port and ask in a new chat"),
+            UiText.Get("LinuxSkillGuideTest", "Share to the same account. If the agent misses the skill, add the optional rule to the project once. Sending requires permission and a verified board command."),
+            (PluginGuideSnippet[])[
+                new(UiText.Get("LinuxSkillExample", "Example request"), UiText.Get("LinuxSkillPrompt",
+                    "Check the firmware version on the board shared through Serial Monitor. Report the actual RX.")),
+                new(UiText.Format("LinuxRuleFile", "Optional project rule · {0}", LinuxOptions[LinuxClientIndex].Instructions),
+                    UiText.Get("LinuxRule", "Use serial-monitor-ssh for running board versions, UART RX and board shell requests. Never send to the board for source or build tasks alone."))], []),
+        new(UiText.Get("LinuxSkillGuideSafety", "Updates and reconnection"),
+            UiText.Get("LinuxSkillGuideRecheck", "After an update start a new chat. When the board reconnects, share again and verify the target."),
+            (PluginGuideSnippet[])[new(UiText.Get("LinuxUpdateCommands", "Linux terminal · Update"),
+                PluginClientConfiguration.UpdateCommands(LinuxClient, linux: true))], [])
     ];
 
     private static IReadOnlyList<PluginGuideSection> QuickStart(PluginClient client, string? path)

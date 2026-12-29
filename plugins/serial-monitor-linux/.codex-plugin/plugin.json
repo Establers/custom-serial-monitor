@@ -1,0 +1,10 @@
+{
+  "name": "serial-monitor-linux",
+  "version": "1.2.0",
+  "description": "Linux and VS Code Remote-SSH board access via Windows Serial Monitor. Both skills, no local MCP launcher.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Serial Monitor for Linux",
+    "shortDescription": "Check a shared board over SSH and inspect actual UART RX"
+  }
+}

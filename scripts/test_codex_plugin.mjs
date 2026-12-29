@@ -16,6 +16,7 @@ const artifacts = join(repo, 'artifacts');
 const cliBuild = join(repo, 'SerialMonitor.Cli/bin/Release/net11.0');
 const codex = process.argv[2] ? resolve(process.argv[2]) : 'codex.exe';
 const pluginId = 'serial-monitor@serial-monitor-tools';
+const linuxPluginId = 'serial-monitor-linux@serial-monitor-tools';
 mkdirSync(artifacts, { recursive: true });
 assert.equal(realpathSync(artifacts), artifacts);
 const scratch = mkdtempSync(join(artifacts, 'codex-plugin-'));
@@ -59,7 +60,7 @@ function prepareFixture() {
   ].join('\n'));
   const index = '.agents/plugins/marketplace.json';
   cpSync(join(repo, index), join(marketplace, index));
-  cpSync(join(repo, 'plugins/serial-monitor'), join(marketplace, 'plugins/serial-monitor'), {
+  cpSync(join(repo, 'plugins'), join(marketplace, 'plugins'), {
     recursive: true,
     filter: path => !['serial-monitor.local.json', '.serial-monitor-skill.json'].includes(basename(path).toLowerCase()),
   });
@@ -76,7 +77,7 @@ function run(executable, ...args) {
 
 // The app server can list a tool even when Codex omits it from the model's
 // request. Inspect that request on loopback. No real model or device is used.
-async function checkAgentPrompt(expected) {
+async function checkAgentPrompt(expected, plugin, skillName) {
   let observed;
   const receiver = createServer(async (req, res) => {
     if (req.method !== 'POST' || req.url !== '/v1/responses') {
@@ -117,15 +118,19 @@ async function checkAgentPrompt(expected) {
     const runClient = promisify(execFile)(codex, [
       'exec', '--skip-git-repo-check', '--ephemeral', '--sandbox', 'read-only', '--json',
       '-c', 'model_providers.offline.base_url="' + url + '"', '-m', 'serial-monitor-fixture',
-      'Use $serial-monitor:serial-monitor-control. List supported features without device access.',
+      `Use $${plugin}:${skillName}. List supported features without device access.`,
     ], { ...options, env: { ...env, NO_PROXY: '127.0.0.1,localhost' } });
     runClient.child.stdin.end();
     const { stdout, stderr } = await runClient;
     assert.ok(observed, 'No request reached the local fixture');
     const namespace = observed.tools.find(t => t.name === 'mcp__serial_monitor');
+    if (plugin === 'serial-monitor-linux') {
+      assert.ok(!observed.tools.some(t => t.name?.startsWith('mcp__serial_monitor')),
+        'The Linux plugin must not register a Windows MCP server');
+    }
     const actual = namespace?.tools.map(t => t.name) ?? [];
     const missing = expected.tools.map(t => t.name).filter(name => !actual.includes(name));
-    const skill = readFileSync(join(marketplace, 'plugins/serial-monitor/skills/serial-monitor-control/SKILL.md'), 'utf8');
+    const skill = readFileSync(join(marketplace, 'plugins', plugin, 'skills', skillName, 'SKILL.md'), 'utf8');
     const normalize = text => text.replace(/\r\n/g, '\n').trim();
     const body = normalize(skill).replace(/^---\n[\s\S]*?\n---\n/, '').trim();
     assert.ok(body.length, 'Empty skill body');
@@ -133,7 +138,7 @@ async function checkAgentPrompt(expected) {
       message.content.some(part => part.text && normalize(part.text).includes(body)));
     const truncated = /Skill .* was truncated/i.test(stdout + stderr);
     assert.deepEqual({ missing, complete, truncated }, { missing: [], complete: true, truncated: false });
-    console.log('Codex exposed all %d tools and the complete skill to the model.', actual.length);
+    console.log('Codex exposed %d local tools and the complete %s skill to the model.', actual.length, skillName);
   } finally {
     receiver.close();
     receiver.closeAllConnections();
@@ -174,8 +179,10 @@ async function checkHost(expected) {
       cwd, ephemeral: true, sandbox: 'read-only', approvalPolicy: 'never',
     });
     const { data } = await request('skills/list', { cwds: [cwd] });
-    assert.ok(data[0].skills.some(s => s.enabled && s.pluginId === pluginId &&
-      s.name === 'serial-monitor:serial-monitor-control'), 'Codex did not load the plugin skill');
+    for (const skill of ['serial-monitor-control', 'serial-monitor-ssh']) {
+      assert.ok(data[0].skills.some(s => s.enabled && s.pluginId === pluginId &&
+        s.name === 'serial-monitor:' + skill), 'Codex did not load ' + skill);
+    }
     const threadId = thread.id;
     const server = await waitForPluginServer(
       () => request('mcpServerStatus/list', { threadId, detail: 'toolsAndAuthOnly' }), pluginId);
@@ -228,7 +235,10 @@ try {
   assert.ok(plugin?.enabled && plugin.installed, 'Codex did not enable the local plugin');
   assert.equal(plugin.version, pluginVersion);
   await checkHost(description.data);
-  await checkAgentPrompt(description.data);
+  await checkAgentPrompt(description.data, 'serial-monitor', 'serial-monitor-control');
+  run(codex, 'plugin', 'remove', pluginId);
+  run(codex, 'plugin', 'add', linuxPluginId);
+  await checkAgentPrompt({ tools: [] }, 'serial-monitor-linux', 'serial-monitor-ssh');
   console.log('Codex loaded plugin %s and skill, CLI %s, %d tools. Capabilities and instance listing passed.',
     pluginVersion, description.data.cliVersion, description.data.tools.length);
 } finally {

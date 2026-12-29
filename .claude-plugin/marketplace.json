@@ -4,14 +4,25 @@
     "name": "Serial Monitor"
   },
   "metadata": {
-    "description": "Local Windows Serial Monitor control for Codex, Claude Code and GitHub Copilot."
+    "description": "Windows and Linux Serial Monitor plugins for Codex, Claude Code and GitHub Copilot."
   },
   "plugins": [
     {
       "name": "serial-monitor",
-      "description": "Control the running Windows Serial Monitor and inspect actual UART RX.",
-      "version": "1.1.2",
+      "description": "Windows Serial Monitor with local MCP and both local and Remote-SSH board skills.",
+      "version": "1.2.0",
       "source": "./plugins/serial-monitor",
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    },
+    {
+      "name": "serial-monitor-linux",
+      "description": "Linux and VS Code Remote-SSH board access via Windows Serial Monitor. Both skills, no local MCP launcher.",
+      "version": "1.2.0",
+      "source": "./plugins/serial-monitor-linux",
       "policy": {
         "installation": "AVAILABLE",
         "authentication": "ON_INSTALL"

@@ -1,6 +1,6 @@
 # SSH로 시리얼 공유
 
-빌드 서버에서 실행 중인 Codex, Claude Code 또는 셸 스크립트로 Windows에 연결한 보드를 시험할 수 있습니다. Windows에는 Serial Monitor와 함께 제공되는 `tools\serialctl.exe`가 필요합니다. 리눅스에는 Python 3가 필요합니다. Windows OpenSSH Server 설치, 관리자 권한, 인바운드 방화벽 설정은 필요 없습니다.
+빌드 서버에서 실행 중인 Codex, Claude Code, GitHub Copilot CLI 또는 셸 스크립트로 Windows에 연결한 보드를 시험할 수 있습니다. Windows에는 Serial Monitor와 함께 제공되는 `tools\serialctl.exe`가 필요합니다. 리눅스에는 Python 3가 필요합니다. Windows OpenSSH Server 설치, 관리자 권한, 인바운드 방화벽 설정은 필요 없습니다.
 
 ## 연결 원리
 
@@ -12,16 +12,95 @@ Windows에서 리눅스 서버로 공유 전용 SSH 연결을 엽니다. 서버�
 
 COM 포트는 Windows 앱이 계속 소유합니다. 앱이 수신한 보드 응답은 같은 경로를 거꾸로 돌아갑니다. 편집기의 기존 SSH 세션은 공유를 시작하거나 중지해도 유지됩니다. 공유하면 같은 리눅스 계정의 다른 프로그램도 허용 범위 안에서 이 포트를 사용할 수 있습니다.
 
-## 리눅스 Codex 스킬 한 번 설치하기
+## 리눅스 플러그인 설치
 
-1. Windows 앱에서 **Plugin → 리눅스 스킬 설치**를 누릅니다. *리눅스 Codex* 안내는 Plugin 목차에서도 열 수 있습니다.
-2. VS Code 또는 터미널에서 Codex를 실행하는 리눅스 서버와 계정을 확인합니다. 이 시리얼 탭의 Plugin에서 이미 공유 중이면 기존 SSH 연결을 사용합니다. 공유 전에는 SSH 로그인과 호스트 키 확인만 필요합니다. 보드가 연결되어 있지 않아도 됩니다.
-3. **설치 · 업데이트**를 누릅니다. 앱에 들어 있는 `SKILL.md`와 `agents/openai.yaml`을 해당 리눅스 계정의 `~/.agents/skills/serial-monitor-ssh/`에 저장합니다. 서버에서 Git, 별도 압축 파일이나 관리자 권한이 필요하지 않습니다. 셸 설정과 MCP 등록은 변경하지 않습니다.
-4. 보드 사용 시 **SSH로 시리얼 공유**를 시작합니다. 새 Codex 대화에서 `$serial-monitor-ssh 공유된 보드 상태만 확인해 줘`라고 요청해 보세요. 스킬 설치로 송신 권한이 생기지는 않습니다.
+Windows 앱의 **Plugin → 리눅스 플러그인**에서 사용하는 AI를 선택하세요. 리눅스 에이전트를 실행하는
+계정의 터미널에서 아래 한 쌍만 실행합니다. VS Code Remote-SSH라면 원격 터미널에서 실행하세요.
+`serial-monitor-linux` v1.2.0부터 시리얼 제어와 SSH 스킬, CLI·MCP 명령 참고 자료가 함께 들어 있습니다.
+Windows용 `serial-monitor`와 스킬을 따로 설치할 필요가 없습니다.
 
-**업데이트와 복구**도 같은 버튼으로 진행합니다. 내용이 같으면 파일을 다시 쓰지 않습니다. 최초 배포된 압축본이 그대로 설치되어 있다면 기존 스킬을 업데이트합니다. 직접 수정한 파일, 알 수 없는 버전, 추가 파일 또는 심볼릭 링크가 있으면 그대로 두고 안내를 표시합니다. 이때는 기존 폴더를 먼저 확인하세요. 연결이 끊겨 결과를 확인하지 못했을 때도 같은 버튼으로 설치 상태를 확인할 수 있습니다.
+```bash
+# Codex CLI
+codex plugin marketplace add https://github.com/Establers/custom-serial-monitor.git
+codex plugin add serial-monitor-linux@serial-monitor-tools
 
-스킬은 사용법만 보관합니다. 공유 중에는 새 대화마다 긴 요청문을 붙여넣거나 MCP를 등록할 필요가 없습니다. 포트를 다시 열었다면 새로 공유하고 보드를 확인합니다. 설치된 스킬은 공유를 중지해도 남아 있습니다.
+# Claude Code
+claude plugin marketplace add https://github.com/Establers/custom-serial-monitor.git
+claude plugin install serial-monitor-linux@serial-monitor-tools --scope user
+
+# GitHub Copilot CLI
+copilot plugin marketplace add https://github.com/Establers/custom-serial-monitor.git
+copilot plugin install serial-monitor-linux@serial-monitor-tools
+```
+
+이미 마켓플레이스가 있으면 우선 갱신하고 설치 명령만 실행하세요. 오프라인 패키지는 첫 줄의
+Git URL 대신 압축을 푼 `SerialMonitorPlugin` 폴더의 절대 경로를 씁니다. 일부 클라이언트는
+원본을 직접 읽으므로 그 폴더를 유지하세요. 새 세션에서 각 도구의 `plugin list`로 설치와 활성 상태를 확인합니다.
+리눅스용은 Windows PowerShell이나 상시 MCP를 시작하지 않습니다. 한 번에 한 클라이언트만 쓸 수 있어
+기본은 필요할 때 실행하는 CLI입니다. 공유 MCP가 이미 연결됐다면 그 도구를 사용합니다.
+
+VS Code 확장이 로컬에서 동작하는지, 리눅스에서 동작하는지와 스킬 목록을 확인하세요. 터미널 CLI와
+확장이 설치 정보를 항상 공유하지는 않습니다. 윈도우에서 실행하는 AI에는 [Windows 설치 방법](agent_plugins.md)을 사용하세요.
+플러그인을 지원하지 않고 개인 스킬을 읽는 환경에서는 아래의 **SSH 스킬만 설치**를 사용합니다.
+
+### 매번 스킬 이름을 써야 하나요?
+
+아닙니다. Windows에서 보드를 연결하고 **SSH로 시리얼 공유**를 켠 뒤 새 대화에서
+“Serial Monitor로 공유한 보드 버전을 확인해 줘. 실제 RX도 보여 줘.”라고 요청해 보세요.
+“보드 버전 확인해 줘”만으로도 문맥에 따라 선택되지만 소스 버전과 혼동할 수 있습니다.
+처음에는 “공유된 시리얼 포트 상태만 확인해 줘. 보드에 송신하지 마.”로 연결을 확인하는 것도 좋습니다.
+
+자동 선택이 안 되면 AI의 스킬 목록에서 `serial-monitor-ssh`를 선택하세요. 리눅스 플러그인 기준
+Codex CLI에서는 `$serial-monitor-linux:serial-monitor-ssh`, Claude Code에서는
+`/serial-monitor-linux:serial-monitor-ssh`입니다. 단독 설치한 Codex 스킬만 `$serial-monitor-ssh`로 표시됩니다.
+프로젝트에서 같은 작업을 자주 한다면 **리눅스 플러그인 → 프로젝트 지침(선택)**에서 문장을 복사해
+표시된 파일에 한 번 추가하세요. [Codex의 AGENTS.md](https://developers.openai.com/codex/guides/agents-md/),
+[Claude Code의 CLAUDE.md](https://code.claude.com/docs/en/memory),
+[Copilot CLI의 .github/copilot-instructions.md](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions)를 안내합니다.
+설치 프로그램은 프로젝트 지침을 변경하지 않습니다.
+
+> 실제 보드 버전, UART 응답, 보드 셸 요청에는 serial-monitor-ssh 스킬을 먼저 사용한다.
+> 소스 버전 조회나 빌드만 요청하면 보드에 송신하지 않는다.
+
+스킬에는 포트 상태, 캡처 조회, 텍스트·HEX 송신 등 **도구 사용법**이 있습니다. 보드마다 다른 셸 명령은
+해당 펌웨어의 명령 등록 코드나 제품 문서에서 확인합니다. 버전 조회 명령을 추측해서 보내지 않습니다.
+빌드 버전과 실제 RX를 구분합니다. Windows 제품 메모나 저장 명령은 서버로 복사되지 않으며
+포트 설정, 시퀀스, Modbus 전용 도구도 공유되지 않습니다. 설치만으로 공유나 송신이 허용되지는 않습니다.
+
+### 플러그인 업데이트
+
+```bash
+# Codex CLI
+codex plugin marketplace upgrade serial-monitor-tools
+codex plugin list
+
+# Claude Code
+claude plugin marketplace update serial-monitor-tools
+claude plugin update serial-monitor-linux@serial-monitor-tools
+
+# GitHub Copilot CLI
+copilot plugin marketplace update serial-monitor-tools
+copilot plugin update serial-monitor-linux@serial-monitor-tools
+```
+
+사용한 클라이언트에서만 실행하고 새 세션에서 버전을 확인합니다. 단독 스킬에서 전환했다면 플러그인의 두 스킬을 확인하고,
+기존에 직접 설치한 `serial-monitor-ssh`만 검색 경로 밖에 백업해 중복을 피하세요.
+
+### 대안 · SSH 스킬만 설치
+
+플러그인이나 Git을 사용할 수 없다면 **Plugin → 리눅스 플러그인**에서 AI를 고르고 **SSH 스킬만 설치**를 누르세요.
+플러그인과 중복해서 설치하지 마세요. 플러그인의 SSH 스킬과 동일한 `SKILL.md`와 `agents/openai.yaml`을 저장합니다.
+
+| 선택한 도구 | 리눅스 사용자 경로 |
+| --- | --- |
+| Codex CLI, GitHub Copilot CLI | `~/.agents/skills/serial-monitor-ssh/` |
+| Claude Code | `~/.claude/skills/serial-monitor-ssh/` |
+
+공유 중에는 같은 SSH 연결을 사용합니다. 공유 전에는 계정 로그인과 호스트 키 확인만 필요합니다.
+COM 연결, Git, 관리자 권한이나 파일 이동은 필요 없습니다. MCP·셸 설정은 변경하지 않습니다.
+기존 압축본과 이전 앱의 순정 스킬은 같은 버튼으로 업데이트합니다. 내용이 같으면 다시 쓰지 않습니다.
+직접 수정한 파일, 알 수 없는 버전, 추가 파일이나 심볼릭 링크가 있으면 그대로 둡니다.
+설치 중 연결이 끊겼다면 같은 계정과 도구로 다시 확인하세요. 공유를 중지해도 스킬은 남습니다.
 
 ## 리눅스 터미널이나 VS Code Remote-SSH에서 이미 작업 중일 때
 

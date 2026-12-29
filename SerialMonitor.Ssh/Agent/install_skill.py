@@ -1,4 +1,4 @@
-"""Install only the two bundled Codex skill files, on explicit user request."""
+"""Install the standalone SSH skill in the selected client's user directory."""
 import fcntl
 import hashlib
 import json
@@ -9,9 +9,13 @@ import sys
 import tempfile
 
 
-# SHA-256 of the first distributed SKILL.md, normalized to LF. Accept only
+# SHA-256 of distributed SKILL.md files, normalized to LF. Accept only
 # known predecessors, never user edits or an unknown newer installation.
-PREVIOUS = {"0d124ca38dc7371b772197b2d5e2605458029f8f89f539aaf36133070b99f3d6"}
+PREVIOUS = {
+    "0d124ca38dc7371b772197b2d5e2605458029f8f89f539aaf36133070b99f3d6",  # archive
+    "e786dc1f4e6c08daff2c9d3076fb889845946aa06a58467cbeaa92ee3654ba11",  # 1989dfc
+}
+HOMES = {"agents": ".agents", "claude": ".claude"}
 
 
 def checked_directory(path):
@@ -30,8 +34,8 @@ def read_owned(path):
     return path.read_bytes().replace(b"\r\n", b"\n")
 
 
-def install(skill, ui):
-    agents = Path.home() / ".agents"
+def install(skill, ui, destination="agents"):
+    agents = Path.home() / HOMES[destination]
     skills = agents / "skills"
     checked_directory(agents)
     checked_directory(skills)
@@ -58,7 +62,7 @@ def install(skill, ui):
                 return "current"
             if hashlib.sha256(old).hexdigest() not in PREVIOUS:
                 return "conflict"
-            # Only SKILL.md changed in the supported predecessor. Atomically
+            # Only SKILL.md changed in supported predecessors. Atomically
             # replace that one file after rechecking for concurrent edits.
             with tempfile.TemporaryDirectory(dir=work, prefix=".serial-monitor-ssh-") as scratch:
                 pending = Path(scratch) / "pending"
@@ -93,7 +97,7 @@ def main():
     if not skill.startswith(b"---\nname: serial-monitor-ssh\n") or not ui.startswith(b"interface:"):
         raise ValueError("Unexpected skill")
     try:
-        result = install(skill, ui)
+        result = install(skill, ui, payload.get("destination", "agents"))
     except BlockingIOError:
         result = "busy"
     except (FileExistsError, PermissionError, NotADirectoryError):

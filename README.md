@@ -22,6 +22,6 @@ Review logs for secrets before sharing them.
 <a id="ai-skill-install"></a>
 <a id="ai-plugin-install"></a>
 
-For Codex on Linux, choose **Plugin → Install Linux skill** in the Windows app. Install once per Linux account. When using the board, choose **Share serial over SSH** and invoke `$serial-monitor-ssh` in a new Codex chat on that host. Linux needs Python 3. [Serial sharing guide (Korean)](docs/ssh-serial-agent.md)
+For an agent running on Linux or VS Code Remote-SSH, choose **Plugin → Linux plugin** in the Windows app. Install `serial-monitor-linux` once on that agent host with Codex CLI, Claude Code or Copilot CLI. Both skills are included. Choose **Share serial over SSH** when you need the board, then ask “Check the firmware version of the board shared through Serial Monitor.” Linux needs Python 3. [Serial sharing guide (Korean)](docs/ssh-serial-agent.md)
 
 [Full guide (Korean)](README.ko.md) · [SSH & SFTP](docs/ssh-sftp.md) · [CLI & AI plugins](docs/agent_plugins.md) · [Build and test](docs/development-workflow.md) · [MIT license](LICENSE)

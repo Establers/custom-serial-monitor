@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "serial-monitor",
-  "version": "1.1.2",
-  "description": "Control the running Windows Serial Monitor, send documented device commands and inspect actual UART RX.",
+  "version": "1.2.0",
+  "description": "Windows Serial Monitor with local MCP and both local and Remote-SSH board skills.",
   "author": {
     "name": "Serial Monitor"
   },

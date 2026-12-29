@@ -1,0 +1,4 @@
+interface:
+  display_name: "Serial Monitor SSH"
+  short_description: "리눅스에서 Windows가 공유한 보드 포트와 RX 응답 확인"
+  default_prompt: "$serial-monitor-ssh 로 공유된 보드의 연결 상태만 확인해 줘. 아직 명령은 보내지 마."

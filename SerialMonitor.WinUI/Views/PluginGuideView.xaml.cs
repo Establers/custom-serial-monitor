@@ -116,6 +116,7 @@ public sealed partial class PluginGuideView : UserControl
 
     private void Client_SelectionChanged(object sender, SelectionChangedEventArgs args)
     {
+        if (ReferenceEquals(sender, LinuxClientPicker) && LinuxSkillStatus is not null) LinuxSkillStatus.Text = "";
         if (CopyFeedback is not null) CopyFeedback.Visibility = Visibility.Collapsed;
     }
 
@@ -124,9 +125,9 @@ public sealed partial class PluginGuideView : UserControl
         var compact = args.NewSize.Width < 680;
         var stacked = args.NewSize.Width < 600;
         var narrow = args.NewSize.Width < 410;
-        Grid.SetColumn(InstallLinuxSkill, narrow ? 0 : 2);
-        Grid.SetColumnSpan(InstallLinuxSkill, narrow ? 4 : 1);
-        Grid.SetRow(InstallLinuxSkill, narrow ? 1 : 0);
+        Grid.SetColumn(OpenLinuxGuide, narrow ? 0 : 2);
+        Grid.SetColumnSpan(OpenLinuxGuide, narrow ? 4 : 1);
+        Grid.SetRow(OpenLinuxGuide, narrow ? 1 : 0);
         Grid.SetColumn(EditorShareStatus, stacked ? 0 : 3);
         Grid.SetColumnSpan(EditorShareStatus, stacked ? 4 : 1);
         Grid.SetRow(EditorShareStatus, narrow ? 2 : stacked ? 1 : 0);
