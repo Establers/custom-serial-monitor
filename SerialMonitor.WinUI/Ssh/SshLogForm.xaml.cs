@@ -22,8 +22,7 @@ public sealed partial class SshLogForm : UserControl
         InitializeComponent();
         Header.SetTarget("\uE7C8", "SSH Log", profile);
         AutomationProperties.SetName(Header, UiText.Get("SshLogTitle", "SSH output log"));
-        AppToolTipService.SetToolTip(FolderLabel, UiText.Get("SshLogDirectory", "Save folder"));
-        AutomationProperties.SetLabeledBy(SshLogDirectory, FolderLabel);
+        SshUi.LabelField(SshLogDirectory, FolderLabel, UiText.Get("SshLogDirectory", "Save folder"));
         SshLogDirectory.Text = folder;
         SshUi.LabelIcon(SshLogBrowse, UiText.Get("SshBrowse", "Browse"));
         Note.Text = UiText.Get("SshLogHint", "All new device output is saved as-is to a .log file.");

@@ -37,14 +37,21 @@ public sealed partial class SshCommandPanel : UserControl
         Search.PlaceholderText = UiText.Get("SshCommandSearch", "Search by name or command");
         AutomationProperties.SetName(Search, Search.PlaceholderText);
         AutomationProperties.SetName(Commands, UiText.Get("SshSavedCommands", "Saved commands"));
-        AppToolTipService.SetToolTip(CommandNameLabel, UiText.Get("DialogName", "Name"));
-        AppToolTipService.SetToolTip(CommandTextLabel, UiText.Get("SshCommandLine", "Command"));
-        AutomationProperties.SetLabeledBy(CommandName, CommandNameLabel);
-        AutomationProperties.SetLabeledBy(CommandText, CommandTextLabel);
+        SshUi.LabelField(CommandName, CommandNameLabel, UiText.Get("DialogName", "Name"));
+        SshUi.LabelField(CommandText, CommandTextLabel, UiText.Get("SshCommandLine", "Command"));
         Duplicate.Text = UiText.Get("SshCommandDuplicate", "This name is already in use.");
         SshUi.LabelIcon(CancelEdit, UiText.Get("DialogCancel", "Cancel"));
         CommandName.TextChanged += (_, _) => UpdateDraft();
         CommandText.TextChanged += (_, _) => UpdateDraft();
+        SizeChanged += (_, args) =>
+        {
+            // Below the normal one-line form height, reclaim spacing before
+            // scrolling the fields. The action row stays outside the viewport.
+            var compact = args.NewSize.Height < 164;
+            PanelLayout.Padding = new Thickness(11, compact ? 1 : 9, 11, compact ? 1 : 9);
+            PanelLayout.RowSpacing = compact ? 2 : 10;
+            EditorLayout.RowSpacing = compact ? 4 : 16;
+        };
     }
 
     private void CommandActionChanged(FrameworkElement sender, DataContextChangedEventArgs args)

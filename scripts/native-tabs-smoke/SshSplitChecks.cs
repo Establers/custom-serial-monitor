@@ -60,6 +60,12 @@ public static partial class StartupHook
         Split(peer, tab, "Left");
         Call(host, "Select", tab);
         await Until(() => Width(tab) is > 260 and < 310, "Narrow SSH group");
+        var address = Field(tab, "_address");
+        var original = (string)Get(address, "Text");
+        Set(address, "Text", "embedded@linux-board-with-a-long-hostname.example.invalid:2222");
+        await Until(() => (bool)Get(address, "IsTextTrimmed"), "Long SSH login has an ellipsis in a narrow group");
+        Set(address, "Text", original);
+        await Until(() => !(bool)Get(address, "IsTextTrimmed"), "Short login fits after changing the address");
         Press(Field(tab, "_files"));
         await Until(() => Field(tab, "_browser") is { } b && Field(b, "_folder") is not null, "Narrow SFTP list loaded");
         var browser = Field(tab, "_browser");
@@ -207,6 +213,18 @@ public static partial class StartupHook
         await Until(() => Math.Abs(Height(commands) - initialHeight) < 1, "Command height restored to default");
         Check((string)Get(editor, "Text") == "draft stays local" &&
             Inside(Field(commands, "SaveCommand")) && Inside(Field(commands, "CancelEdit")), "Editor retained and usable");
+        var resizer = Get(commands, "Resizer");
+        Call(resizer, "Resize", 120d);
+        await Until(() => Height(commands) <= 120, "Command editor at minimum panel height");
+        bool InPanel(object item) => Inside(item) && Origin(item).Y >= Origin(commands).Y &&
+            Origin(item).Y + Height(item) <= Origin(commands).Y + Height(commands) + 1;
+        Check(InPanel(Field(commands, "SaveCommand")) && InPanel(Field(commands, "CancelEdit")) &&
+            InPanel(Field(commands, "DeleteCommand")), "Short panel keeps command actions visible");
+        Set(editor, "Text", new string('a', 250));
+        await Until(() => Height(editor) > 40, "Long draft wraps in the short panel");
+        Check(InPanel(Field(commands, "SaveCommand")) && InPanel(Field(commands, "CancelEdit")),
+            "Wrapping a draft does not push actions below the panel");
+        Call(resizer, "ResetSize");
         Press(Field(commands, "CancelEdit"));
         await Until(() => Call(list, "ContainerFromIndex", 0) is not null, "List restored");
         await CaptureElementAsync(tab, "ssh-commands.png");

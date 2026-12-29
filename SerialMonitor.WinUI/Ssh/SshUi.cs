@@ -43,6 +43,16 @@ internal static class SshUi
         AppToolTipService.SetToolTip(button, label);
     }
 
+    internal static void LabelField(TextBox input, TextBlock label, string meaning)
+    {
+        // Keep the visible abbreviation in the accessible name for voice input.
+        var name = label.Text == meaning ? meaning : $"{label.Text} · {meaning}";
+        AppToolTipService.SetToolTip(label, meaning);
+        AutomationProperties.SetName(label, name);
+        AutomationProperties.SetLabeledBy(input, label);
+        AutomationProperties.SetName(input, name);
+    }
+
     internal static TextBox Input(string name, string value = "", int max = 256) => new()
     {
         Name = name, Text = value, MaxLength = max, MinWidth = 0,

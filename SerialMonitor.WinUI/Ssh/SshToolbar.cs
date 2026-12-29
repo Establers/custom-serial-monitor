@@ -13,6 +13,7 @@ internal sealed partial class SshToolbar : Panel
     private readonly Grid _identity;
     private readonly TextBlock _status;
     private readonly FrameworkElement[] _single, _connection, _tools;
+    private double _identityWidth, _statusWidth;
 
     internal SshToolbar(TextBlock address, TextBlock status, Button find, Button connect,
         Button commands, Button files, Button agent, Button log, Button logFolder, Button disconnect)
@@ -42,6 +43,10 @@ internal sealed partial class SshToolbar : Panel
     protected override Size MeasureOverride(Size availableSize)
     {
         foreach (var child in Children) child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        // Wrapping needs the full widths, even after we measure the text again
+        // in the space left by the actions to let WinUI draw its ellipsis.
+        _identityWidth = _identity.DesiredSize.Width;
+        _statusWidth = _status.Visibility == Visibility.Visible ? _status.DesiredSize.Width + Gap : 0;
         return LayoutRows(availableSize.Width, false);
     }
 
@@ -57,12 +62,16 @@ internal sealed partial class SshToolbar : Panel
     private Size LayoutRows(double available, bool arrange)
     {
         var actions = Space(_single);
-        var status = _status.Visibility == Visibility.Visible ? _status.DesiredSize.Width + Gap : 0;
-        var width = double.IsFinite(available) ? available : actions + status + _identity.DesiredSize.Width;
-        var wrap = width < actions + status + Math.Min(120, _identity.DesiredSize.Width);
+        var width = double.IsFinite(available) ? available : actions + _statusWidth + _identityWidth;
+        var wrap = width < actions + _statusWidth + Math.Min(120, _identityWidth);
         var first = wrap ? _connection : _single;
         var remaining = Math.Max(0, width - Space(first));
-        var caption = Math.Min(status, Math.Max(0, remaining - Math.Min(80, remaining / 2)));
+        var caption = Math.Min(_statusWidth, Math.Max(0, remaining - Math.Min(80, remaining / 2)));
+        if (!arrange)
+        {
+            _identity.Measure(new Size(remaining - caption, double.PositiveInfinity));
+            if (_statusWidth > 0) _status.Measure(new Size(Math.Max(0, caption - Gap), double.PositiveInfinity));
+        }
         var height = Math.Max(_identity.DesiredSize.Height, _status.DesiredSize.Height);
         foreach (var button in _single) height = Math.Max(height, button.DesiredSize.Height);
 
@@ -89,7 +98,7 @@ internal sealed partial class SshToolbar : Panel
         }
 
         Place(_identity, remaining - caption);
-        if (status > 0) Place(_status, caption - Gap);
+        if (_statusWidth > 0) Place(_status, caption - Gap);
         Buttons(first);
         if (wrap)
         {

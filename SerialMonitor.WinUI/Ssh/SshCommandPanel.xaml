@@ -5,7 +5,7 @@
     xmlns:infra="using:SerialMonitor.WinUI.Infrastructure"
     IsTabStop="True" PreviewKeyDown="SearchKeyDown">
     <Border Style="{StaticResource CompactToolbarBorderStyle}">
-        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Padding="11,9">
+        <Grid x:Name="PanelLayout" RowDefinitions="Auto,*,Auto" RowSpacing="10" Padding="11,9">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
                 <TextBlock x:Name="Heading" Style="{StaticResource CompactPanelHeadingStyle}" />
                 <Button x:Name="AddCommand" Grid.Column="1" Click="AddClick" Style="{StaticResource CompactActionButtonStyle}">
@@ -67,27 +67,30 @@
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
             </Grid>
 
-            <ScrollViewer x:Name="Editor" Grid.Row="1" Visibility="Collapsed" HorizontalContentAlignment="Stretch">
-                <StackPanel Spacing="16">
-                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
-                        <TextBlock x:Name="CommandNameLabel" Text="Name" Style="{StaticResource CompactShortLabelStyle}" Width="Auto" />
-                        <TextBox x:Name="CommandName" Grid.Column="1" Style="{StaticResource CompactFormTextBoxStyle}" MaxLength="64"
-                                 IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
-                        <TextBlock x:Name="Duplicate" Grid.Row="1" Grid.Column="1" Visibility="Collapsed" FontSize="12"
-                                   TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
-                        <TextBlock x:Name="CommandTextLabel" Grid.Row="2" Text="Cmd" Style="{StaticResource CompactShortLabelStyle}" Width="Auto" />
-                        <TextBox x:Name="CommandText" Grid.Row="2" Grid.Column="1" FontFamily="Consolas"
-                                 Style="{StaticResource CompactWrappingTextBoxStyle}" MaxLength="2048" PlaceholderText="systemctl status myapp" />
-                    </Grid>
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+            <ContentControl x:Name="Editor" Grid.Row="1" Visibility="Collapsed" IsTabStop="False"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
+                <Grid x:Name="EditorLayout" RowDefinitions="*,Auto" RowSpacing="16">
+                    <ScrollViewer HorizontalContentAlignment="Stretch">
+                        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" Style="{StaticResource CompactFormGridStyle}">
+                            <TextBlock x:Name="CommandNameLabel" Text="Name" Style="{StaticResource CompactShortLabelStyle}" Width="Auto" />
+                            <TextBox x:Name="CommandName" Grid.Column="1" Style="{StaticResource CompactFormTextBoxStyle}" MaxLength="64"
+                                     IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
+                            <TextBlock x:Name="Duplicate" Grid.Row="1" Grid.Column="1" Visibility="Collapsed" FontSize="12"
+                                       TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                            <TextBlock x:Name="CommandTextLabel" Grid.Row="2" Text="Cmd" Style="{StaticResource CompactShortLabelStyle}" Width="Auto" />
+                            <TextBox x:Name="CommandText" Grid.Row="2" Grid.Column="1" FontFamily="Consolas"
+                                     Style="{StaticResource CompactWrappingTextBoxStyle}" MaxLength="2048" PlaceholderText="systemctl status myapp" />
+                        </Grid>
+                    </ScrollViewer>
+                    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                         <Button x:Name="DeleteCommand" HorizontalAlignment="Left" Style="{StaticResource CompactActionButtonStyle}" Click="DeleteClick">
                             <FontIcon Glyph="&#xE74D;" FontSize="14" />
                         </Button>
                         <Button x:Name="CancelEdit" Grid.Column="1" Content="Cancel" MinWidth="60" Style="{StaticResource CompactDialogButtonStyle}" Click="CancelClick" />
                         <Button x:Name="SaveCommand" Grid.Column="2" MinWidth="60" Style="{StaticResource CompactDialogPrimaryButtonStyle}" Click="SaveClick" />
                     </Grid>
-                </StackPanel>
-            </ScrollViewer>
+                </Grid>
+            </ContentControl>
             <Grid Grid.Row="2">
                 <TextBlock x:Name="Summary" FontSize="12" TextTrimming="CharacterEllipsis"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />

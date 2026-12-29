@@ -272,6 +272,8 @@ public static partial class StartupHook
         await Until(() => Lines().Contains("uptime -p") && Visible(Control("Browse")), "Edited command reloaded");
         Press(Control("AddCommand"));
         await Until(EditorReady, "Blank command form");
+        CheckSshFieldName(Control("CommandName"), Control("CommandNameLabel"));
+        CheckSshFieldName(Control("CommandText"), Control("CommandTextLabel"));
         Check((string)Get(Control("Heading"), "Text") == "New Command" &&
             (string)Get(Control("CommandNameLabel"), "Text") == "Name" && (string)Get(Control("CommandTextLabel"), "Text") == "Cmd" &&
             Call(panel, "FindName", "Address") is null && Call(panel, "FindName", "Note") is null,

@@ -102,6 +102,7 @@ public static partial class StartupHook
             {
                 await Until(() => Get(path, "FocusState").ToString() != "Unfocused" &&
                     (int)Get(path, "SelectionLength") == ((string)Get(path, "Text")).Length, "Folder path selected on open");
+                CheckSshFieldName(path, caption);
                 Check(Get(browse, "Content").GetType().Name == "FontIcon" &&
                     Xaml("Automation.AutomationProperties").GetMethod("GetName")!.Invoke(null, [browse]) is string { Length: > 0 },
                     "SSH log folder picker has a named icon");
@@ -120,6 +121,15 @@ public static partial class StartupHook
             await CaptureElementAsync(surface, "ssh-log-folder.png");
         }
         finally { Call(form, "Close"); }
+    }
+
+    private static void CheckSshFieldName(object field, object label)
+    {
+        var tip = Xaml("Controls.ToolTipService").GetMethod("GetToolTip")!.Invoke(null, [label])!;
+        var peer = Activator.CreateInstance(Xaml("Automation.Peers.TextBoxAutomationPeer"), field)!;
+        var name = (string)Call(peer, "GetName")!;
+        Check(Get(tip, "Content") is string { Length: > 0 } localized && name.Contains(localized) &&
+            name.Contains((string)Get(label, "Text")), $"{Get(field, "Name")} announces its short label and localized meaning");
     }
 
     private static void CheckConnectionRows(object dialog, object surface, params string[] fields)
