@@ -891,14 +891,14 @@
       }
 
       const head = appendQueue[appendQueueHead];
-      // A host write may already be in transit when a tab is hidden. The
-      // browser can suspend animation frames until the next activation.
-      if (window.document?.hidden && head.directInputSessionId === undefined) {
+      // Hidden WebViews can suspend frames. Finish in-flight writes in queue
+      // order, including any local echo ahead of a direct RX acknowledgement.
+      if (window.document?.hidden) {
         drainAppendQueue();
         return;
       }
       appendDrainScheduled = true;
-      if (!head.catchUp && head.requestId && !window.document?.hidden)
+      if (!head.catchUp && head.requestId)
         head.frameRequested = window.performance?.now();
       appendFrameId = window.requestAnimationFrame(drainAppendQueue);
     }
@@ -910,8 +910,7 @@
     }
 
     window.document?.addEventListener?.('visibilitychange', () => {
-      if (!window.document.hidden || !appendDrainScheduled ||
-          appendQueue[appendQueueHead]?.directInputSessionId !== undefined) return;
+      if (!window.document.hidden || !appendDrainScheduled) return;
       cancelAppendFrame();
       queueAppendDrain();
     });

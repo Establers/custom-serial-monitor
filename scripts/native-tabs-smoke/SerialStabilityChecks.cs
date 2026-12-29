@@ -164,6 +164,7 @@ public static partial class StartupHook
         await Until(() => Number(vm, "LastAppliedXtermScrollbackSize") == 20000, "Restored scrollback size");
         Check(await Script("terminal.options.fontSize") == size.ToString() &&
             await Script("terminal.options.scrollback") == "20000", "Restored hidden settings without traffic");
+        await CheckDirectVisibilityAsync(host, page, vm);
         await InvokeAsync(host, "ShutdownWindowAsync");
         Check((bool)Field(host, "_allowClose"), "Closed cleanly");
     }

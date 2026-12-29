@@ -19,7 +19,7 @@ function createBridge(document) {
   const terminal = {
     write: (text, callback) => pending.push(() => {
       rendered.push(text);
-      callback();
+      callback?.();
     }),
     scrollToBottom() {},
     reset() { rendered.length = 0; }
@@ -61,33 +61,102 @@ function createBridge(document) {
   } };
 }
 
-test('hiding the WebView completes the in-flight log even when animation frames stop', () => {
+function visibilityBridge() {
   let visibility;
   const document = { hidden: false, addEventListener(name, fn) {
     if (name === 'visibilitychange') visibility = fn;
   } };
-  const { window, messages, flush, renderedText } = createBridge(document);
+  const bridge = createBridge(document);
+  const { window } = bridge;
   const frames = new Map();
   let next = 0;
   window.requestAnimationFrame = fn => { frames.set(++next, fn); return next; };
   window.cancelAnimationFrame = id => frames.delete(id);
+  return { ...bridge, frames, hide(hidden = true) { document.hidden = hidden; visibility(); } };
+}
+
+function directBridge() {
+  const bridge = visibilityBridge();
+  Object.assign(bridge.terminal, { options: {}, focus() {} });
+  Object.assign(bridge.context, {
+    directInputSessionId: 7, directInputLocalEcho: true, directInputLocked: false,
+    consoleInput: { normalizeReceived: text => text, resetReceive() {} },
+    directInputEcho: { needsWrap: () => false, render: text => text },
+    hexReflow: { cancel: () => false }, directSearch: { setSession() {} },
+    resetDirectEchoRange() {}, reportDirectEchoError(error) { throw error; }
+  });
+  runInNewContext(section('    window.serialMonitorSetDirectInput =', '    terminal.onData(sendDirectInput);'),
+    bridge.context);
+  return bridge;
+}
+
+test('hiding the WebView completes the in-flight log even when animation frames stop', () => {
+  const { window, messages, flush, renderedText, hide, frames } = visibilityBridge();
   window.serialMonitorAppendLog('posted', true, 1);
-  document.hidden = true;
-  visibility?.();
+  hide();
   assert.equal(messages.length, 0);
   flush();
   assert.equal(renderedText(), 'posted');
   assert.equal(frames.size, 0);
   window.serialMonitorAppendLog(' in transit', true, 2);
   flush();
-  document.hidden = false;
-  visibility?.();
+  hide(false);
   window.serialMonitorAppendLog(' visible', true, 3);
   assert.equal(frames.size, 1);
   for (const frame of frames.values()) frame();
   flush();
   assert.equal(renderedText(), 'posted in transit visible');
   assert.deepEqual(messages.map(m => [m.requestId, m.success]), [[1,true],[2,true],[3,true]]);
+});
+
+test('direct RX arriving after hide waits for parsing but never a suspended frame', () => {
+  const { window, hide, frames, messages, flush, renderedText } = directBridge();
+  hide();
+  assert.equal(window.serialMonitorAppendDirectOutput('RX', 7, true, 1), true);
+  assert.equal(frames.size, 0);
+  assert.equal(messages.length, 0);
+  flush();
+  assert.equal(renderedText(), 'RX');
+  assert.equal(window.serialMonitorAppendDirectOutput('stale', 6, true, 2), false);
+  hide(false);
+  window.serialMonitorAppendDirectOutput('next', 7, true, 3);
+  assert.equal(frames.size, 1);
+  for (const frame of frames.values()) frame();
+  flush();
+  assert.equal(renderedText(), 'RXnext');
+  assert.deepEqual(messages.map(m => [m.requestId, m.success]), [[1,true],[2,false],[3,true]]);
+});
+
+for (const echo of ['', 'abc\r\ndef']) {
+  test('hide after posting direct RX preserves parser order' + (echo ? ' behind local echo' : ''), () => {
+    const { window, context, hide, frames, messages, pending, flush, renderedText } = directBridge();
+    if (echo) context.sendDirectInput(echo);
+    window.serialMonitorAppendDirectOutput('RX', 7, true, 4);
+    assert.equal(frames.size, 1);
+    hide();
+    assert.equal(frames.size, 0);
+    if (echo) pending.shift()();
+    assert.ok(!messages.some(m => m.type === 'xtermAppendCompleted'));
+    flush();
+    assert.equal(renderedText(), echo + 'RX');
+    assert.equal(context.pendingLocalEchoChunks, 0);
+    const results = messages.filter(m => m.type === 'xtermAppendCompleted');
+    assert.deepEqual(results.map(m => [m.requestId, m.success]), [[4,true]]);
+  });
+}
+
+test('a session change while hidden cancels RX and the remaining local echo', () => {
+  const { window, context, hide, messages, flush, renderedText } = directBridge();
+  context.sendDirectInput('first\r\nold');
+  window.serialMonitorAppendDirectOutput('stale', 7, true, 1);
+  hide();
+  assert.equal(window.serialMonitorSetDirectInput(true, 8, true), true);
+  window.serialMonitorAppendDirectOutput('new', 8, true, 2);
+  flush();
+  assert.equal(renderedText(), 'first\x18\x1b[0mnew');
+  assert.equal(context.pendingLocalEchoChunks, 0);
+  const results = messages.filter(m => m.type === 'xtermAppendCompleted');
+  assert.deepEqual(results.map(m => [m.requestId, m.success]), [[1,false],[2,true]]);
 });
 
 test('a canceled frame cannot hold the next restore behind a hidden tab', () => {

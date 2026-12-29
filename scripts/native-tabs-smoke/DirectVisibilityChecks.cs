@@ -1,0 +1,98 @@
+public static partial class StartupHook
+{
+    private static async Task CheckDirectVisibilityAsync(object host, object first, object model)
+    {
+        var page = Call(host, "OpenTab", Call(Get(model, "TabGroup"), "NewTab"))!;
+        var vm = Get(page, "Model");
+        await Until(() => (bool)Field(page, "_isXtermReady") && !(bool)Get(vm, "IsBusy"), "Console tab ready");
+        await ConnectMock(vm);
+        await Until(() => (bool)Get(vm, "CanEnableTerminalDirectInput"), "Console input available");
+        Set(vm, "IsTerminalDirectInputEnabled", true);
+        await Until(() => (long)Field(page, "_displayedDirectInputSessionId") > 0, "Console input active");
+        var session = (long)Get(vm, "TerminalDirectInputSessionId");
+        var web = Get(Field(page, "XtermLogWebView"), "CoreWebView2");
+        var gate = (SemaphoreSlim)Field(page, "_xtermAppendGate");
+        bool PumpRunning() => (bool)Field(page, "_terminalOutputPumpRunning");
+        long RequestId() => (long)Field(page, "_nextXtermAppendRequestId");
+        bool Active() => (bool)Get(vm, "IsTerminalDirectInputEnabled") &&
+            (long)Field(page, "_displayedDirectInputSessionId") == session;
+        async Task WaitForScript(string expression, string message)
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                var result = await (Windows.Foundation.IAsyncOperation<string>)Call(web, "ExecuteScriptAsync", expression)!;
+                if (result == "true") { Checks.Add(message); return; }
+                await Task.Delay(50);
+            }
+            throw new TimeoutException(message);
+        }
+
+        // Inject identifiable bytes into this MOCK session's real RX buffer. No TX.
+        void Receive(int marker)
+        {
+            var bytes = System.Text.Encoding.ASCII.GetBytes($"\r\nRXMARK{marker}\r\n");
+            var chunk = vm.GetType().Assembly.GetType("SerialMonitor.WinUI.Models.ReceivedByteChunk")!
+                .GetMethod("Capture")!.Invoke(null, [bytes]);
+            Call(vm, "OnTerminalBytesReceived", Field(vm, "_terminalInputSerialGeneration"), chunk);
+        }
+        Task CheckMarkers(string expected) => WaitForScript($$"""
+            (() => {
+                const b = terminal.buffer.active, markers = [];
+                for (let i = 0; i < b.length; i++) {
+                    const line = b.getLine(i).translateToString(true);
+                    if (line.startsWith('RXMARK')) markers.push(line.slice(6));
+                }
+                return !document.hidden && directInputSessionId === {{session}} && markers.join('') === '{{expected}}';
+            })()
+            """, $"Visible console RX in order: {expected}");
+
+        // The tick is already waiting for the gate when the host hides the tab.
+        Check(await gate.WaitAsync(TimeSpan.FromSeconds(5)), "Acquired console append gate");
+        var before = RequestId();
+        try
+        {
+            Receive(1);
+            await Until(PumpRunning, "Console tick waiting for gate");
+            Call(host, "Select", first);
+            await WaitForScript("document.hidden", "Console hidden before gate release");
+        }
+        finally { gate.Release(); }
+        await Until(() => !PumpRunning(), "Hidden tick released the gate");
+        Check(Active() && RequestId() == before, "No console write started while hidden");
+        Receive(2);
+        Call(host, "Select", page);
+        await CheckMarkers("12");
+
+        // This time the host posted the write. Withhold only its animation
+        // frame so that completion depends on the real visibilitychange.
+        Check(await gate.WaitAsync(TimeSpan.FromSeconds(5)), "Acquired gate before posting");
+        try
+        {
+            await WaitForScript("""
+                (() => {
+                    const schedule = window.requestAnimationFrame;
+                    window.requestAnimationFrame = function (action) {
+                        if (action !== drainAppendQueue) return schedule.call(window, action);
+                        window.requestAnimationFrame = schedule;
+                        window.heldConsoleFrame = true;
+                        return 0;
+                    };
+                    return true;
+                })()
+                """, "Held the next console frame");
+            Receive(3);
+        }
+        finally { gate.Release(); }
+        await WaitForScript("window.heldConsoleFrame && appendDrainScheduled", "Console frame pending before hide");
+        Call(host, "Select", first);
+        await WaitForScript("document.hidden && !appendDrainScheduled && !appendWriting && !appendQueueLength()",
+            "Hidden console drained without a frame");
+        await Until(() => !PumpRunning(), "Console write acknowledged while hidden");
+        Check(Active(), "Same console session after hidden acknowledgement");
+        Receive(4);
+        Call(host, "Select", page);
+        await CheckMarkers("1234");
+        Check(Active(), "Console input remained active after both tab switches");
+        await InvokeAsync(vm, "DisconnectAsync", CancellationToken.None);
+    }
+}

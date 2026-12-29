@@ -202,8 +202,10 @@ public sealed partial class MainWindow
             await _xtermAppendGate.WaitAsync();
             try
             {
-                if (IsClosingOrClosed || !_viewModel.IsTerminalDirectInputEnabled || sessionId != _viewModel.TerminalDirectInputSessionId ||
-                    sessionId != _displayedDirectInputSessionId) return;
+                // The tab can be hidden while another write holds the gate.
+                // Leave RX in the session buffer until the next visible tick.
+                if (IsClosingOrClosed || IsXtermVisualAppendSuspended() || !_viewModel.IsTerminalDirectInputEnabled ||
+                    sessionId != _viewModel.TerminalDirectInputSessionId || sessionId != _displayedDirectInputSessionId) return;
                 var text = _viewModel.DrainTerminalOutput(sessionId);
                 if (text.Length == 0) return;
                 if (!await ExecuteXtermAppendChunksAsync([new XtermAppendChunk(text, 0)],
