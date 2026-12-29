@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using SerialMonitor.Ssh;
@@ -109,7 +110,9 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _find.IsEnabled = true;
     }
 
-    internal bool CanBrowseFiles => !_closed && _files.IsEnabled;
+    // Cancellation precedes toolbar updates and teardown of the separate SFTP client.
+    [MemberNotNullWhen(true, nameof(_session))]
+    internal bool CanBrowseFiles => !_closed && _session is not null && _connection is { IsCancellationRequested: false };
     internal bool CanFocusFiles => CanBrowseFiles && _terminal.Active && !HasDialog && _browser?.Panel.Visibility == Visibility.Visible;
 
     internal bool ShowEditorFolder(RemoteFileBrowser browser)
@@ -129,7 +132,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
 
     private void ToggleFiles()
     {
-        if (_session is null || _closed || _connection is not { IsCancellationRequested: false }) return;
+        if (!CanBrowseFiles) return;
         _commandPanel?.Resizer.SetVisible(false);
         if (_browser is not null)
         {
@@ -216,7 +219,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             UiText.Get("SshDisconnected", "Disconnected"));
         _connect.Content = _attempted ? UiText.Get("SshReconnect", "Reconnect") : UiText.Get("ActionConnect", "Connect");
         _connect.IsEnabled = CanConfigure;
-        _commands.IsEnabled = _files.IsEnabled = _session is not null && _connection is { IsCancellationRequested: false };
+        _commands.IsEnabled = _files.IsEnabled = CanBrowseFiles;
         _agent.IsEnabled = _files.IsEnabled;
         UpdateLogButtons();
         _disconnect.IsEnabled = _connection is not null;
@@ -408,9 +411,9 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         var session = _session;
         _session = null;
         _agent.IsEnabled = false;
-        await StopAgentAsync();
         UpdateLogButtons();
         _commands.IsEnabled = _files.IsEnabled = _connect.IsEnabled = false;
+        await StopAgentAsync();
         if (_commandPanel is not null)
         {
             _body.Children.Remove(_commandPanel.ResizeHandle);

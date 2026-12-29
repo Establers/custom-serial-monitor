@@ -25,7 +25,7 @@ public sealed partial class PlainTextEditor : UserControl
     internal event Action<string>? Error;
     internal event Action? Save;
     internal event Action? Jump;
-    internal int CurrentLineNumber => _document.Row(_start) + 1;
+    internal int CurrentLineNumber => _document.Row(SelectionCaret) + 1;
     internal int LineCount => _document.Rows;
 
     private void JumpClick(object sender, RoutedEventArgs e) => Jump?.Invoke();
@@ -249,11 +249,11 @@ public sealed partial class PlainTextEditor : UserControl
         else if (Match(AppShortcutAction.DocumentSelectAll)) Reveal(0, _document.Length);
         else if (Match(AppShortcutAction.DocumentStart)) Reveal(0, 0);
         else if (Match(AppShortcutAction.DocumentEnd)) Reveal(_document.Length, _document.Length);
-        else if (Match(AppShortcutAction.DocumentSelectStart)) Reveal(0, _end, atStart: true);
-        else if (Match(AppShortcutAction.DocumentSelectEnd)) Reveal(_start, _document.Length);
+        else if (Match(AppShortcutAction.DocumentSelectStart)) Reveal(0, SelectionAnchor, atStart: true);
+        else if (Match(AppShortcutAction.DocumentSelectEnd)) Reveal(SelectionAnchor, _document.Length);
         else
         {
-            if (_start > _view.End || _end < _view.Start) Reveal(_start, _end);
+            if (_start > _view.End || _end < _view.Start) Reveal(_start, _end, atStart: _caretAtStart);
             return;
         }
         e.Handled = true;

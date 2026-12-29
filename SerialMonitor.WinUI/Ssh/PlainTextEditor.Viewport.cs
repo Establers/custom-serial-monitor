@@ -10,6 +10,10 @@ public sealed partial class PlainTextEditor
     private int _top;
     private int _visible = 48;
     private double? _windowOffset;
+    // The TextBox exposes ordered bounds even when selection runs backwards.
+    private bool _caretAtStart;
+    private int SelectionCaret => _caretAtStart ? _start : _end;
+    private int SelectionAnchor => _caretAtStart ? _end : _start;
     private bool SelectionClipped => _start < _view.Start || _end > _view.End;
 
     private void SelectionChanged()
@@ -20,10 +24,12 @@ public sealed partial class PlainTextEditor
         if (end > _document.Length) return;
         if (start == _view.Start + _view.Local(_start) && end == _view.Start + _view.Local(_end)) return;
         _windowOffset = null;
+        var anchor = SelectionAnchor;
         // An endpoint beyond the rendered rows stays anchored while the
         // opposite endpoint is extended using the keyboard or mouse.
         if (start == end || start > _view.Start || _start >= _view.Start) _start = start;
         if (start == end || end < _view.End || _end <= _view.End) _end = end;
+        _caretAtStart = _start != _end && _end == anchor;
         Schedule();
     }
 
@@ -84,7 +90,8 @@ public sealed partial class PlainTextEditor
     private void Reveal(int start, int end, bool refresh = false, bool atStart = false)
     {
         (_start, _end) = (start, end);
-        var cursor = atStart ? start : end;
+        _caretAtStart = atStart;
+        var cursor = SelectionCaret;
         var row = _document.Row(cursor);
         var top = row >= _top && row < _top + _visible ? _top : Math.Max(0, row - _visible / 2);
         if (refresh || cursor < _view.Start || cursor > _view.End || top != _top)
@@ -131,8 +138,8 @@ public sealed partial class PlainTextEditor
     {
         _queued = false;
         if (_loading || _pending || !IsLoaded || _scroll is not { } scroll || Numbers.ActualHeight <= 0 || Numbers.ActualWidth <= 8) return;
-        var active = _document.Row(_start);
-        Position.Text = $"{_line} {active + 1}  ·  {_column} {_start - _document.Start(active) + 1}";
+        var active = _document.Row(SelectionCaret);
+        Position.Text = $"{_line} {active + 1}  ·  {_column} {SelectionCaret - _document.Start(active) + 1}";
         var viewport = new Rect(0, 0, Stripe.ActualWidth, Stripe.ActualHeight);
         if (Stripe.Clip?.Rect != viewport)
         {

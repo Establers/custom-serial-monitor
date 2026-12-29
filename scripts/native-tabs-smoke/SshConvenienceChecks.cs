@@ -69,16 +69,27 @@ public static partial class StartupHook
         FocusGroupControl(path);
         await FolderShortcutAsync(0x26, 0x48);
         await Until(() => Ready("/navigation/child"), "Alt+Up opens the parent");
-        FocusGroupControl(path);
+        await CaptureElementAsync(panel, "sftp-parent-focus.png");
+        bool CanTypePath() => Get(path, "FocusState").ToString() != "Unfocused" && !(bool)Get(path, "IsReadOnly");
+        Check(CanTypePath(), "Alt+Up keeps focus in the address bar");
         await FolderShortcutAsync(0x25, 0x4b);
         await Until(() => Ready("/navigation/child/sub"), "Alt+Left returns to the previous folder");
-        if (Environment.GetEnvironmentVariable("SM_TEST_SFTP_POINTER") == "1")
+        Check(CanTypePath(), "History navigation keeps address focus");
+        // The first Back consumed the parent jump. The next Back must undo
+        // the direct jump to child/sub, not navigate to its parent again.
+        var pointer = Environment.GetEnvironmentVariable("SM_TEST_SFTP_POINTER") == "1";
+        if (pointer)
         {
             await Task.Delay(200);
             await ClickPanelAsync(list, back: true);
-            await Until(() => Ready("/navigation/child"), "Mouse Back uses history");
         }
-        await InvokeAsync(browser, "Navigate", "/navigation", false);
+        else await FolderShortcutAsync(0x25, 0x4b);
+        await Until(() => Ready("/navigation"), pointer ? "Mouse Back uses history" : "Repeated Alt+Left uses history");
+        FocusGroupControl(path);
+        var listing = Field(browser, "_folder");
+        PostSetupKey(0x74, 0x3f);
+        await Until(() => Field(browser, "_folder") != listing && Ready("/navigation"), "F5 re-reads the folder from the address bar");
+        Check(CanTypePath(), "The address bar stays editable after refresh");
         async Task ToggleHidden(int expected)
         {
             FocusGroupControl(Field(browser, "_parent"));

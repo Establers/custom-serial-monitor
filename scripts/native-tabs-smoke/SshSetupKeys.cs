@@ -31,12 +31,13 @@ public static partial class StartupHook
     // Only the test UI thread sees Ctrl. Never send a system-wide shortcut.
     private static Task PressQuickFindAsync() => PressControlKeyAsync(0x46, 0x21);
 
-    private static async Task PressControlKeyAsync(byte key, int scanCode)
+    private static async Task PressControlKeyAsync(byte key, int scanCode, bool shift = false)
     {
         var previous = new byte[256];
         Check(GetKeyboardState(previous), "Read test thread keyboard state");
         var state = (byte[])previous.Clone();
         state[0x11] = state[0xA2] = 0x80;
+        if (shift) state[0x10] = state[0xA0] = 0x80;
         try
         {
             Check(SetKeyboardState(state), "Hold Ctrl on the test thread");

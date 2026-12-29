@@ -48,7 +48,8 @@ internal sealed partial class RemoteFileBrowser
     private bool _closed;
     private int _fileVersion;
     private bool Busy => _operation is not null;
-    private bool ShowingCurrentPath => _folder is not null && _path.Text == _folder.Path && _list.ItemsSource is not null;
+    private bool ShowingCurrentPath => _tab.CanBrowseFiles && _folder is not null &&
+        _path.Text == _folder.Path && _list.ItemsSource is not null;
     internal bool Transferring { get; private set; }
     internal SshPanelResize Resizer { get; }
     internal ResizeHandleControl ResizeHandle => Resizer.ResizeHandle;
@@ -100,7 +101,7 @@ internal sealed partial class RemoteFileBrowser
         {
             if (!AppShortcuts.Matches(AppShortcutAction.EditorConfirm, e.Key)) return;
             e.Handled = true;
-            _ = Navigate(_path.Text);
+            if (!Busy && !e.KeyStatus.WasKeyDown) _ = Navigate(_path.Text);
         };
         _list.SelectionChanged += (_, _) => UpdateButtons();
         _list.DoubleTapped += async (_, e) =>
@@ -147,7 +148,10 @@ internal sealed partial class RemoteFileBrowser
 
     private void UpdateButtons()
     {
-        _refresh.IsEnabled = _path.IsEnabled = !Busy;
+        _refresh.IsEnabled = !Busy;
+        // Disabling a focused path hands Enter to the next enabled button (Close).
+        // Keep focus where the user put it, even across slow and cancelled reads.
+        _path.IsReadOnly = Busy;
         // A typed path is only a draft until navigation succeeds. Never act
         // on the previous directory while the address bar shows another one.
         _list.IsEnabled = ShowingCurrentPath;
@@ -257,7 +261,7 @@ internal sealed partial class RemoteFileBrowser
 
     private Task StartOperationAsync(Func<CancellationToken, Task> work, bool transfer, Action<Exception>? onError)
     {
-        if (_closed || Busy) return Task.CompletedTask;
+        if (_closed || Busy || !_tab.CanBrowseFiles) return Task.CompletedTask;
         _operation = new CancellationTokenSource();
         Transferring = transfer;
         UpdateButtons();

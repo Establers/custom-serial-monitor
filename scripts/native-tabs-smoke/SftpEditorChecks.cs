@@ -4,12 +4,14 @@ using Windows.Storage.Streams;
 
 public static partial class StartupHook
 {
-    private static async Task GoToEditorLineAsync(object serial, object editor, int line, bool capture)
+    private static async Task GoToEditorLineAsync(object serial, object editor, int line, bool capture, int? current = null)
     {
         await Until(() => (bool)Get(editor,"HasDialog"), "Go to line dialog opened");
         await Task.Delay(350);
         var dialog = Dialog(serial);
         var entry = Named(dialog, "SftpLineNumber");
+        if (current.HasValue)
+            Check((string)Get(entry, "Text") == current.Value.ToString(), "Go to line starts at the active selection end");
         Set(entry, "Text", "0");
         await Until(() => !(bool)Get(dialog, "IsPrimaryButtonEnabled"), "Zero is not a valid line number");
         Set(entry, "Text", "9000000");
@@ -259,8 +261,18 @@ public static partial class StartupHook
         Check((int)Get(text,"SelectionStart") == Content().IndexOf("int rate", StringComparison.Ordinal) &&
             !Dirty() && ((string)Get(Named(plain,"Position"),"Text")).Contains("4"), "Native Ctrl+G moves to the line without editing");
         await CaptureElementAsync(plain, "sftp-cursor.png");
+        var anchor = Content().IndexOf("int rate", StringComparison.Ordinal);
+        await PressControlKeyAsync(0x23, 0x4f, shift: true); // Ctrl+Shift+End
+        await CaptureElementAsync(plain, "sftp-selection-end.png");
+        Check((int)Get(text, "SelectionStart") == anchor && (int)Get(text, "SelectionLength") == Content().Length - anchor,
+            "Forward selection starts on line four and ends on the blank last line");
+        Check(((string)Get(Named(plain, "Position"), "Text")).Contains("5"), "Position follows the caret to line five");
+        await PressControlKeyAsync(0x24, 0x47, shift: true); // Ctrl+Shift+Home
+        Check((int)Get(text, "SelectionStart") == 0 && (int)Get(text, "SelectionLength") == anchor,
+            "Reversing a selection preserves its anchor");
+        await PressControlKeyAsync(0x23, 0x4f, shift: true);
         Press(Named(plain, "JumpToLine"));
-        await GoToEditorLineAsync(serial, editor, 1, false);
+        await GoToEditorLineAsync(serial, editor, 1, false, current: 5);
         Check((int)Get(text, "SelectionStart") == 0, "Position button jumps back to the first line");
         Call(text, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"));
         await PressQuickFindAsync();

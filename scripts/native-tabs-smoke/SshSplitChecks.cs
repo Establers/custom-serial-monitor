@@ -221,7 +221,27 @@ public static partial class StartupHook
         await Until(() => input() == "uptime\r", "One command reached the same loopback shell");
         Press(Field(commands, "HideCommands"));
         Check((bool)Get(Field(serial, "_viewModel"), "IsConnected"), "Serial peer retained");
-        Press(Field(tab, "_disconnect"));
+        // Observe the same click, before asynchronous transport cleanup can
+        // remove the browser. The toolbar can still look enabled at this point.
+        var disconnect = Field(tab, "_disconnect");
+        var click = disconnect.GetType().GetEvent("Click")!;
+        bool? couldReveal = null;
+        bool startedRead = false;
+        Action<object, object> observe = (_, _) =>
+        {
+            couldReveal = (bool)Get(browser, "CanReveal");
+            Call(browser, "Navigate", "/logs", false);
+            startedRead = (bool)Get(browser, "Busy");
+        };
+        var handler = observe.Method.CreateDelegate(click.EventHandlerType!, observe.Target);
+        click.AddEventHandler(disconnect, handler);
+        try
+        {
+            Press(disconnect);
+            await Until(() => couldReveal.HasValue, "Disconnect click reached the SSH tab");
+            Check(couldReveal == false && !startedRead, "Disconnect immediately blocks reveal and directory reads");
+        }
+        finally { click.RemoveEventHandler(disconnect, handler); }
         await Until(() => Field(tab, "_connection") is null, "Disconnected from narrow group");
         await InvokeAsync(Field(serial, "_viewModel"), "DisconnectAsync", CancellationToken.None);
         await InvokeAsync(host, "ShutdownWindowAsync");
