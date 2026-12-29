@@ -304,8 +304,14 @@ internal sealed partial class SerialTabWindow : Window
     private void Select(IConnectionTab view)
     {
         if (_building || !_items.ContainsKey(view) || _active == view) return;
+        // Add/close/move already changed the workspace before selection.
+        // Only a plain switch in a settled serial strip can reuse its layout.
+        var previous = _active as MainWindow;
+        var switchOnly = previous is not null && view is MainWindow &&
+            ReferenceEquals(_workspace.Active, previous) && _bars.Count == 1 &&
+            ReferenceEquals(_bars[0].Pane?.Selected, previous) && _bars[0].Strip.TabItems.Count == _items.Count;
         _workspace.Select(view);
-        RefreshWorkspace();
+        RefreshWorkspaceCore(switchOnly ? previous : null);
     }
 
     internal void Cycle(bool previous)

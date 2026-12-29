@@ -54,7 +54,8 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
         sender.Open();
         sender.DiscardOutBuffer();
 
-        var expectedGroups = SendDeterministicGroups(sender, groupCount, timeout.Token);
+        var timing = new GroupTiming[groupCount];
+        var expectedGroups = SendDeterministicGroups(sender, timing, timeout.Token);
         var expectedBytes = expectedGroups.SelectMany(group => group).ToArray();
         var actualGroups = new List<ReceivedByteChunk>(groupCount);
         // A merged group used to leave this test waiting for a nonexistent
@@ -72,6 +73,7 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
         Assert.Equal(idleTimeoutMs, receiver.AppliedReceiveIdleTimeoutMs);
         Assert.Equal(expectedBytes, actualGroups.SelectMany(chunk => chunk.Bytes).ToArray());
         output.WriteLine($"All {received} bytes matched in order. Expected {groupCount} groups, received {actualGroups.Count}.");
+        ReportTiming(timing, expectedGroups, actualGroups);
         for (var index = 0; index < Math.Min(groupCount, actualGroups.Count); index++)
         {
             if (expectedGroups[index].Length == actualGroups[index].Bytes.Length) continue;
@@ -278,11 +280,42 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
         return TimeSpan.FromHours(hours);
     }
 
+    private readonly record struct GroupTiming(long Start, long LastWrite, double MaxInnerMs, int Queued);
+
+    private void ReportTiming(GroupTiming[] timing, IReadOnlyList<byte[]> expected, List<ReceivedByteChunk> actual)
+    {
+        // Compare cumulative offsets so a single merge does not shift every
+        // later match. Write returns after admission, not necessarily delivery.
+        var boundaries = new Dictionary<int, long>();
+        var bytes = 0;
+        foreach (var chunk in actual)
+            boundaries[bytes += chunk.Bytes.Length] = chunk.ReceivedTimestamp;
+        bytes = 0;
+        var shortest = double.MaxValue;
+        for (int i = 0; i < timing.Length; i++)
+        {
+            var group = timing[i];
+            var start = bytes;
+            bytes += expected[i].Length;
+            var split = boundaries.Keys.Any(offset => offset > start && offset < bytes);
+            var gap = i + 1 < timing.Length
+                ? Stopwatch.GetElapsedTime(group.LastWrite, timing[i + 1].Start).TotalMilliseconds
+                : double.PositiveInfinity;
+            shortest = Math.Min(shortest, gap);
+            var completion = boundaries.TryGetValue(bytes, out var at)
+                ? $"{Stopwatch.GetElapsedTime(group.LastWrite, at).TotalMilliseconds:F2}ms" : "merged";
+            if (i == 0 || split || at == 0 || group.MaxInnerMs >= 15)
+                output.WriteLine($"timing group={i} split={split} innerMax={group.MaxInnerMs:F2}ms afterWrite={group.Queued}B nextWrite={gap:F2}ms completion={completion}");
+        }
+        output.WriteLine($"timing maxInner={timing.Max(t => t.MaxInnerMs):F2}ms minBetween={shortest:F2}ms");
+    }
+
     private static IReadOnlyList<byte[]> SendDeterministicGroups(
         SerialPortStream sender,
-        int groupCount,
+        GroupTiming[] timing,
         CancellationToken cancellationToken)
     {
+        var groupCount = timing.Length;
         var random = new Random(384_009_600);
         var groups = new List<byte[]>(groupCount);
         var sequence = 0;
@@ -291,10 +324,16 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
         {
             using var expectedGroup = new MemoryStream();
             var packetCount = random.Next(2, 9);
+            long first = 0, last = 0;
+            double maxInner = 0;
             for (var packetIndex = 0; packetIndex < packetCount; packetIndex++)
             {
                 var packet = CreatePacket(random.Next(24, 97), sequence++, group, random);
+                var now = Stopwatch.GetTimestamp();
+                if (packetIndex == 0) first = now;
+                else maxInner = Math.Max(maxInner, Stopwatch.GetElapsedTime(last, now).TotalMilliseconds);
                 sender.Write(packet, 0, packet.Length);
+                last = Stopwatch.GetTimestamp();
                 expectedGroup.Write(packet);
 
                 if (packetIndex + 1 < packetCount)
@@ -303,6 +342,7 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
                 }
             }
 
+            timing[group] = new(first, last, maxInner, sender.BytesToWrite);
             groups.Add(expectedGroup.ToArray());
             // More than twice the configured 15 ms timeout gives the scheduler
             // enough guard band while still exercising a dense packet stream.

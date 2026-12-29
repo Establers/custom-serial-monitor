@@ -275,9 +275,12 @@ internal sealed partial class SerialTabWindow
         }
     }
 
-    private void RefreshWorkspace()
+    private void RefreshWorkspace() => RefreshWorkspaceCore(null);
+
+    private void RefreshWorkspaceCore(MainWindow? previous)
     {
         if (_building || _workspace.Active is not { } next) return;
+        using var work = UiWorkScope.Start();
         _building = true;
         try
         {
@@ -285,25 +288,50 @@ internal sealed partial class SerialTabWindow
             var serial = next as MainWindow;
             _group.Active = serial?.Model;
             _selected(serial);
-            var panes = _workspace.Panes.ToArray();
-            SyncBars(panes);
-            UpdateOrder();
-            var split = SplitMode;
-            foreach (var view in _items.Keys)
+            if (previous is not null && serial is not null)
             {
-                var visible = view == next || split && panes.Any(p => p.Selected == view);
-                view.SetTabState(visible, view == next);
-                if (view is MainWindow window)
-                    window.SetSplitPresentation(split ? _tools : null, _toolsOpen);
+                var bar = _bars[0];
+                if (!ReferenceEquals(bar.Strip.SelectedItem, _items[next])) bar.Strip.SelectedItem = _items[next];
+                previous.SetTabState(false, false);
+                serial.SetTabState(true, true);
+            }
+            else
+            {
+                var panes = _workspace.Panes.ToArray();
+                SyncBars(panes);
+                UpdateOrder();
+                var split = SplitMode;
+                foreach (var view in _items.Keys)
+                {
+                    var visible = view == next || split && panes.Any(p => p.Selected == view);
+                    view.SetTabState(visible, view == next);
+                    if (view is MainWindow window)
+                        window.SetSplitPresentation(split ? _tools : null, _toolsOpen);
+                }
             }
             UpdateToolsButtons();
             if (serial is not null) ApplyTheme(serial, serial.Content is FrameworkElement root ? root.RequestedTheme : ElementTheme.Default);
             next.RefreshHeader();
-            SizeTools();
-            SyncDividers();
+            if (previous is null)
+            {
+                SizeTools();
+                SyncDividers();
+            }
         }
         finally { _building = false; }
-        ArrangeWorkspace();
+        // A compact picker needs a fresh caption and menu. A full-width
+        // single strip already owns the whole client area, including after
+        // a resize. Update only the selected page's inset in that case.
+        if (previous is not null && next is MainWindow page &&
+            _bars[0].Strip.Visibility == Visibility.Visible &&
+            _bars[0].Pane is { } pane && pane.Bounds.Width == _pages.ActualWidth &&
+            pane.Bounds.Height == _pages.ActualHeight && _pages.ActualHeight > 0)
+        {
+            page.SetTabStripHeight(Math.Min(pane.Bounds.Height, _bars[0].Row.ActualHeight));
+            Place(page, pane.Bounds);
+            QueueDragRegions();
+        }
+        else ArrangeWorkspace();
     }
 
     private void ToggleTools()
@@ -355,14 +383,16 @@ internal sealed partial class SerialTabWindow
         var parent = child == _preview ? _layout : _pages;
         var scale = parent.XamlRoot?.RasterizationScale ?? 1;
         double Snap(double edge) => Math.Round(edge * scale) / scale;
-        child.Margin = new Thickness(Math.Max(0, Snap(b.X)), Math.Max(0, Snap(b.Y)),
+        var margin = new Thickness(Math.Max(0, Snap(b.X)), Math.Max(0, Snap(b.Y)),
             Math.Max(0, parent.ActualWidth - Snap(b.X + b.Width)),
             Math.Max(0, parent.ActualHeight - Snap(b.Y + b.Height)));
+        if (!child.Margin.Equals(margin)) child.Margin = margin;
     }
 
     private void ArrangeWorkspace()
     {
         if (_building || _pages.ActualWidth <= 0 || _pages.ActualHeight <= 0) return;
+        using var work = UiWorkScope.Start();
         _workspace.TopRightInset = TopRightInset;
         _workspace.Arrange(new PaneBounds(0, 0, _pages.ActualWidth, _pages.ActualHeight));
         _activeGroupStripe.Visibility = SplitMode ? Visibility.Visible : Visibility.Collapsed;

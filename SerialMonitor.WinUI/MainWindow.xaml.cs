@@ -88,6 +88,8 @@ public sealed partial class MainWindow : UserControl
     private long _lastHiddenXtermRequestId;
     private int _pendingLiveXtermLines;
     private bool _isXtermReady;
+    private readonly TerminalSetting<int> _scrollbackSetting = new();
+    private readonly TerminalSetting<(string Family, int Size)> _fontSetting = new();
     private bool _searchResultScrollQueued;
     private bool _xtermFitDispatchQueued;
     private LatestRequestAsyncOperation<bool>? _xtermFitOperation;
@@ -342,6 +344,7 @@ public sealed partial class MainWindow : UserControl
             return;
         }
 
+        using var work = UiWorkScope.Start();
         _isWindowMinimized = isMinimized;
         if (ProtocolTabViewItem.Content is Views.ProtocolView protocol)
             protocol.SetPageActive(!_backgroundTab && !isMinimized);
@@ -361,7 +364,9 @@ public sealed partial class MainWindow : UserControl
             return;
         }
 
+        // Hidden settings can change without a pending restore or any new RX.
         _ = SyncXtermFontAsync();
+        _ = SyncXtermScrollbackSizeAsync();
 
         if (_xtermNeedsFullRerenderAfterRestore)
         {
@@ -642,16 +647,24 @@ public sealed partial class MainWindow : UserControl
         {
             if (AppWindowTitleBar.IsCustomizationSupported())
             {
-                AppWindow.TitleBar.PreferredTheme = _themeSettings.HighContrast
+                // Even assigning the same value can repaint the non-client area
+                // synchronously. Read the window's current state (shared across
+                // tabs) so real theme, contrast and background changes still apply.
+                var bar = AppWindow.TitleBar;
+                var contrast = _themeSettings.HighContrast;
+                var theme = contrast
                     ? TitleBarTheme.UseDefaultAppMode
                     : Root.ActualTheme == ElementTheme.Dark
                         ? TitleBarTheme.Dark
                         : TitleBarTheme.Light;
-                var color = !_themeSettings.HighContrast ? (Root.Background as SolidColorBrush)?.Color : null;
-                AppWindow.TitleBar.BackgroundColor = color;
-                var transparent = _host.ExtendsContentIntoTitleBar && !_themeSettings.HighContrast;
-                AppWindow.TitleBar.ButtonBackgroundColor = transparent ? Microsoft.UI.Colors.Transparent : color;
-                AppWindow.TitleBar.ButtonInactiveBackgroundColor = transparent ? Microsoft.UI.Colors.Transparent : null;
+                if (bar.PreferredTheme != theme) bar.PreferredTheme = theme;
+                var color = !contrast ? (Root.Background as SolidColorBrush)?.Color : null;
+                if (!Nullable.Equals(bar.BackgroundColor, color)) bar.BackgroundColor = color;
+                var transparent = _host.ExtendsContentIntoTitleBar && !contrast;
+                var button = transparent ? Microsoft.UI.Colors.Transparent : color;
+                Windows.UI.Color? inactive = transparent ? Microsoft.UI.Colors.Transparent : null;
+                if (!Nullable.Equals(bar.ButtonBackgroundColor, button)) bar.ButtonBackgroundColor = button;
+                if (!Nullable.Equals(bar.ButtonInactiveBackgroundColor, inactive)) bar.ButtonInactiveBackgroundColor = inactive;
                 return;
             }
 
@@ -2311,6 +2324,8 @@ public sealed partial class MainWindow : UserControl
         FailPendingXtermAppendAcknowledgements();
         var wasReady = _isXtermReady;
         _isXtermReady = false;
+        _scrollbackSetting.Reset();
+        _fontSetting.Reset();
         if (!args.IsSuccess)
         {
             _viewModel.RecordXtermAppendError($"xterm navigation failed: {args.WebErrorStatus}");
@@ -2793,6 +2808,7 @@ public sealed partial class MainWindow : UserControl
 
     private void OnXtermWebMessageReceived(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
     {
+        using var work = UiWorkScope.Start();
         if (IsClosingOrClosed)
         {
             return;
@@ -3756,16 +3772,18 @@ public sealed partial class MainWindow : UserControl
         }
     }
 
-    private async Task<bool> SyncXtermScrollbackSizeAsync()
+    private Task<bool> SyncXtermScrollbackSizeAsync()
     {
         if (!_isXtermReady || IsClosingOrClosed || _isVisualAppendSuspendedForMinimize)
-        {
-            return false;
-        }
+            return Task.FromResult(false);
+        return _scrollbackSetting.ApplyAsync(Math.Max(1_000, _viewModel.EffectiveXtermScrollbackSize),
+            ApplyXtermScrollbackAsync);
+    }
 
+    private async Task<bool> ApplyXtermScrollbackAsync(int scrollbackSize)
+    {
         try
         {
-            var scrollbackSize = Math.Max(1_000, _viewModel.EffectiveXtermScrollbackSize);
             // A tab can change its limit while a restore is in flight. Read back
             // in the same script so another request cannot replace this value.
             var result = await ExecuteXtermScriptAsync(
@@ -3795,17 +3813,20 @@ public sealed partial class MainWindow : UserControl
         }
     }
 
-    private async Task<bool> SyncXtermFontAsync()
+    private Task<bool> SyncXtermFontAsync()
     {
         if (!_isXtermReady || IsClosingOrClosed || _isVisualAppendSuspendedForMinimize)
-        {
-            return false;
-        }
+            return Task.FromResult(false);
+        return _fontSetting.ApplyAsync((_viewModel.EffectiveXtermFontCssFamily, _viewModel.XtermFontSize),
+            ApplyXtermFontAsync);
+    }
 
+    private async Task<bool> ApplyXtermFontAsync((string Family, int Size) font)
+    {
         try
         {
-            var fontFamilyJson = JsonSerializer.Serialize(_viewModel.EffectiveXtermFontCssFamily);
-            var fontSize = _viewModel.XtermFontSize;
+            var fontFamilyJson = JsonSerializer.Serialize(font.Family);
+            var fontSize = font.Size;
             var result = await ExecuteXtermScriptAsync(
                 $"window.serialMonitorSetFont && window.serialMonitorSetFont({fontFamilyJson}, {fontSize});");
             if (TryParseScriptBoolean(result) == true)

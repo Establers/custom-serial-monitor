@@ -177,6 +177,14 @@ the concatenated stream, then verifies all 80 boundaries individually. A split
 or merged read still fails the check even when the byte stream matches.
 See the [burst review](serial-burst-review.md) for the observed timing variation.
 
+Use `--logger "console;verbosity=detailed"` to inspect the measured gaps in the
+grouped test. The timer starts on return from a buffered write. The output
+includes the largest interval before the next write within that group,
+pending bytes immediately after its last write, the time to the next group
+and the native completion time at the expected cumulative byte offset.
+These timings cannot establish when each byte reached the wire. Split and
+merged boundaries still fail the test. See the [phase 5 measurements](serial-ui-stalls.md).
+
 The hardware-dependent body does not run unless `SERIAL_COM0COM_STRESS_TEST=1`,
 so normal CI and local unit-test runs do not depend on com0com.
 

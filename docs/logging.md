@@ -132,6 +132,12 @@ for thresholds, limitations and the minimize/restore regression test. The
 [burst and GC review](serial-burst-review.md) covers live rendering and
 outstanding writes when a tab becomes hidden.
 
+The most recent instrumented UI callback taking at least 100ms also writes
+`last_ui_work.txt` in the same instance directory. This captures the caller
+when the work returns. The optional [UI stack observer](serial-ui-stalls.md)
+can capture a managed stack during a pending delay. It takes a brief process
+snapshot and is intended for separate diagnostic runs.
+
 ## Searching and copying during reception
 
 Search and range copy capture the current visible history, including the

@@ -12,6 +12,49 @@ public sealed class UiResponsivenessTests
     }
 
     [Fact]
+    public void ABlockedDispatchOffersOneLiveSampleAndClosesTheSameRequestOnRecovery()
+    {
+        var clock = new Clock();
+        Action? reply = null;
+        var samples = new List<UiStackRequest>();
+        using var monitor = new UiResponsivenessMonitor(
+            action => { reply = action; return true; }, clock, () => 20, () => TimeSpan.Zero, _ => { }, samples.Add);
+        monitor.Pulse();
+        clock.Now = 200;
+        monitor.Pulse();
+        Assert.Empty(samples);
+        clock.Now = 300;
+        monitor.Pulse();
+        clock.Now = 1400;
+        monitor.Pulse();
+        var live = Assert.Single(samples);
+        Assert.True(live.Waiting);
+        Assert.Equal(Environment.CurrentManagedThreadId, live.ThreadId);
+        reply!();
+        Assert.Equal(live with { Waiting = false }, samples[1]);
+        Assert.Equal(2, samples.Count);
+        clock.Now += 2000;
+        monitor.Pulse();
+        reply!();
+        Assert.Equal(2, samples.Count);
+    }
+
+    [Fact]
+    public void SlowCallbackReportsOnlyMethodNamesAndNeverFailsTheCaller()
+    {
+        var clock = new Clock();
+        var reports = new List<string>();
+        using (new UiWorkScope("quick", clock, reports.Add)) clock.Now += 1;
+        Assert.Empty(reports);
+        using (new UiWorkScope("layout", clock, reports.Add)) clock.Now += 250;
+        var slow = Assert.Single(reports);
+        Assert.Contains("layout", slow);
+        Assert.Contains(nameof(SlowCallbackReportsOnlyMethodNamesAndNeverFailsTheCaller), slow);
+        Assert.DoesNotContain(".cs:", slow);
+        using (new UiWorkScope("error", clock, _ => throw new IOException())) clock.Now += 250;
+    }
+
+    [Fact]
     public void AnUnresponsiveWindowHasOnlyOnePendingCallbackAndOneIncident()
     {
         var clock = new Clock();

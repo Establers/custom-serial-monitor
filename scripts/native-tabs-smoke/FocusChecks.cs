@@ -11,6 +11,35 @@ public static partial class StartupHook
         var second = Call(host, "OpenTab", Call(group, "NewTab"))!;
         var peer = Get(second, "Model");
         await Until(() => (bool)Field(second, "_isXtermReady"), "Second terminal ready");
+        // A selection is not a structural change. It must not invalidate
+        // readers of the window's ordered list of live serial sessions.
+        var sessions = ((IEnumerable)Get(group, "Tabs")).GetEnumerator();
+        Check(sessions.MoveNext() && sessions.Current == vm, "First tab in session order");
+        Call(host, "Cycle", true);
+        Check(Field(host, "_active") == first && Get(group, "Active") == vm, "Previous tab owns commands");
+        Check(sessions.MoveNext() && sessions.Current == peer, "Selection preserved the session list");
+        Call(host, "Cycle", false);
+        Check(Field(host, "_active") == second && Get(group, "Active") == peer && !sessions.MoveNext(),
+            "Next tab restored without replacing sessions");
+        if (Field(host, "_captionInput") is not null)
+        {
+            var bar = Get(Get(host, "AppWindow"), "TitleBar");
+            var original = Get(peer, "SelectedAppTheme");
+            try
+            {
+                foreach (var theme in new[] { "Dark", "Light" })
+                {
+                    Set(peer, "SelectedAppTheme", Enum.Parse(original.GetType(), theme));
+                    await Until(() => Get(Field(second, "Root"), "ActualTheme").ToString() == theme, "Active theme " + theme);
+                    var expected = (bool)Get(Field(second, "_themeSettings"), "HighContrast") ? "UseDefaultAppMode" : theme;
+                    await Until(() => Get(bar, "PreferredTheme").ToString() == expected, "Updated caption " + expected);
+                    Call(host, "Cycle", true);
+                    Call(host, "Cycle", false);
+                    await Until(() => Get(bar, "PreferredTheme").ToString() == expected, "Caption after switching " + expected);
+                }
+            }
+            finally { Set(peer, "SelectedAppTheme", original); }
+        }
         await ConnectMock(vm);
         await ConnectMock(peer);
         var drop = host.GetType().Assembly.GetType("SerialMonitor.WinUI.Infrastructure.TabDrop")!;

@@ -12,14 +12,22 @@ public static partial class StartupHook
         async Task<string> Script(string source) =>
             await (Windows.Foundation.IAsyncOperation<string>)Call(web, "ExecuteScriptAsync", source)!;
         bool Hidden() => (bool)Field(page, "_isWindowMinimized");
-        async Task HideFor(int milliseconds)
+        async Task HideFor(int milliseconds, bool exceedLimit = false)
         {
             try
             {
                 Call(presenter, "Minimize");
                 await Until(Hidden, "Window minimized");
                 var before = tab.Generated;
+                var previous = Number(vm, "SuspendedXtermQueueCollapseCount");
                 await Task.Delay(milliseconds);
+                if (exceedLimit)
+                {
+                    var received = tab.Generated - before;
+                    await Until(() => tab.Generated - before > Number(vm, "MaxVisibleLogLines") &&
+                        Number(vm, "SuspendedXtermQueueCollapseCount") > previous,
+                        $"Exceeded retention while hidden ({received} records at {milliseconds}ms)");
+                }
                 Check(tab.Generated > before, "MOCK RX advanced while hidden");
             }
             finally { Call(presenter, "Restore"); }
@@ -38,6 +46,14 @@ public static partial class StartupHook
         await Task.Delay(200);
         await InvokeAsync(vm, "StartMockStressAsync");
         await Until(() => tab.Generated >= 1000, "Active reception");
+        await TrackLayoutCallsAsync(web);
+        var bridgeRefreshes = 0;
+        void ObserveStatus(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == "BridgeStateText") bridgeRefreshes++;
+        }
+        var source = (System.ComponentModel.INotifyPropertyChanged)vm;
+        source.PropertyChanged += ObserveStatus;
 
         var frameCount = Number(vm, "LateXtermFrameCount");
         Check(await Script("""
@@ -97,16 +113,17 @@ public static partial class StartupHook
         await File.WriteAllTextAsync(Path.Combine(folder, "ui-delay.txt"), diagnostic);
         await Until(() => !(bool)Get(monitor, "UnderPressure"), "Normal cadence recovered");
 
-        await HideFor(4500);
+        await HideFor(4500, exceedLimit: true);
         var target = tab.Generated;
         var latest = await WaitForScreenAsync(tab, target, false);
         Check(latest.Last >= target && Number(vm, "SuspendedXtermQueueCollapseCount") > 0,
-            "Restore after exceeding the history bound");
+            $"Restore after exceeding the history bound, target={target}, screen={latest}");
         for (var i = 0; i < 3; i++)
         {
             await HideFor(250);
             await Task.Delay(35);
         }
+        source.PropertyChanged -= ObserveStatus;
         await InvokeAsync(vm, "StopMockStressAsync");
         await Task.Delay(750);
         await InvokeAsync(vm, "DisconnectAsync", CancellationToken.None);
@@ -124,6 +141,23 @@ public static partial class StartupHook
             disk.Rows == Number(tab.Writer, "DurableLineCount") && disk.Rows == Number(tab.Writer, "AcceptedLineCount"),
             "Sequential file through delay and restore");
         Check(Errors(tab).Count == 0, "No unexpected pipeline errors");
+        Check(bridgeRefreshes <= 1, $"Idle bridge refreshes during ordinary RX: {bridgeRefreshes}");
+        var calls = await Script("window.layoutCalls");
+        Check(calls == "{\"font\":0,\"scrollback\":0}", $"Unchanged settings on restore: {calls}");
+        // A hidden tab with no more RX still needs to apply the latest settings.
+        var size = Number(vm, "XtermFontSize") == 14 ? 13 : 14;
+        try
+        {
+            Call(presenter, "Minimize");
+            await Until(Hidden, "Hidden before settings change");
+            Set(vm, "XtermFontSize", size);
+            Set(vm, "MaxVisibleLogLines", 20000);
+        }
+        finally { Call(presenter, "Restore"); }
+        await Until(() => !Hidden(), "Restored after settings change");
+        await Until(() => Number(vm, "LastAppliedXtermScrollbackSize") == 20000, "Restored scrollback size");
+        Check(await Script("terminal.options.fontSize") == size.ToString() &&
+            await Script("terminal.options.scrollback") == "20000", "Restored hidden settings without traffic");
         await InvokeAsync(host, "ShutdownWindowAsync");
         Check((bool)Field(host, "_allowClose"), "Closed cleanly");
     }

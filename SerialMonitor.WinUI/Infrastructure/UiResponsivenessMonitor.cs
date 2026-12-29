@@ -17,13 +17,15 @@ internal readonly record struct UiDelay(bool Pending, long DispatchMs, long Prob
 // wait in the UI queue, including during a prolonged stall.
 internal sealed class UiResponsivenessMonitor(
     Func<Action, bool> post, TimeProvider clock, Func<int> sampleCpu,
-    Func<TimeSpan> readPause, Action<UiDelay> report) : IDisposable
+    Func<TimeSpan> readPause, Action<UiDelay> report, Action<UiStackRequest>? trace = null) : IDisposable
 {
     private const int IntervalMs = 100;
     private readonly object _gate = new();
     private ITimer? _timer;
     private int _sampling;
     private bool _disposed, _waiting, _reported;
+    private readonly int _threadId = Environment.CurrentManagedThreadId;
+    private UiStackRequest? _traceRequest;
     private long _posted;
     private long? _previousPulse;
     private long _probeGap;
@@ -42,7 +44,8 @@ internal sealed class UiResponsivenessMonitor(
     {
         var cpu = new SystemCpuSampler();
         var monitor = new UiResponsivenessMonitor(new UiThreadDispatcher(dispatcher).TryEnqueue,
-            TimeProvider.System, cpu.Sample, GC.GetTotalPauseDuration, RuntimeDiagnostics.RecordUiDelay);
+            TimeProvider.System, cpu.Sample, GC.GetTotalPauseDuration, RuntimeDiagnostics.RecordUiDelay,
+            RuntimeDiagnostics.RecordStackRequest);
         var interval = TimeSpan.FromMilliseconds(IntervalMs);
         monitor._timer = TimeProvider.System.CreateTimer(static state =>
             ((UiResponsivenessMonitor)state!).Pulse(), monitor, interval, interval);
@@ -63,6 +66,12 @@ internal sealed class UiResponsivenessMonitor(
                 if (_waiting)
                 {
                     var delay = (long)clock.GetElapsedTime(_posted, now).TotalMilliseconds;
+                    if (delay >= 250 && trace is not null && !_traceRequest.HasValue)
+                    {
+                        var request = new UiStackRequest(_threadId, _posted, true);
+                        _traceRequest = request;
+                        NotifyObserver(request);
+                    }
                     if (!_reported && delay >= 1000) Record(delay, pending: true);
                     return;
                 }
@@ -104,6 +113,7 @@ internal sealed class UiResponsivenessMonitor(
         {
             if (_disposed || !_waiting) return;
             _waiting = false;
+            EndTrace();
             var now = clock.GetTimestamp();
             var delay = (long)clock.GetElapsedTime(_posted, now).TotalMilliseconds;
             // Do not count this outstanding probe again as a late timer tick.
@@ -147,9 +157,23 @@ internal sealed class UiResponsivenessMonitor(
         {
             if (_disposed) return;
             _disposed = true;
+            EndTrace();
             _underPressure = false;
         }
         _timer?.Dispose();
+    }
+
+    private void EndTrace()
+    {
+        if (_traceRequest is not { } request) return;
+        _traceRequest = null;
+        NotifyObserver(request with { Waiting = false });
+    }
+
+    private void NotifyObserver(UiStackRequest request)
+    {
+        try { trace?.Invoke(request); }
+        catch (Exception) { /* A failed stack request cannot disable the heartbeat. */ }
     }
 
     private sealed class SystemCpuSampler

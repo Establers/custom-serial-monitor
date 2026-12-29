@@ -334,6 +334,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private int _autoReconnectSessionServicesPreserved;
     private long _pendingLogDropCount;
     private int _backgroundStatusSnapshotDirty;
+    private int _bridgeStatusSnapshotDirty;
+    private (string Connection, string Status, bool Faulted)? _lastConnectionRefresh;
     private int _serialConnectionFaulted;
     private int _fileLogStatusSnapshotDirty;
     private (bool Active, string Status, string? Path, string? Error)? _lastFileLogUiSnapshot;
@@ -6335,7 +6337,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         await _serialService.SendBytesAsync(bytes, FormatBytesAsHex(bytes), cancellationToken);
         if (!_bridgeLogProcessor.TryEnqueue(bytes, SelectedRxDisplayMode, SelectedRxEncoding))
         {
-            Volatile.Write(ref _backgroundStatusSnapshotDirty, 1);
+            InvalidateBridgeStatus();
         }
     }
 
@@ -11973,7 +11975,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
         Interlocked.Decrement(ref _bridgeVisualLogPendingCount);
         Interlocked.Increment(ref _bridgeVisualLogDroppedCount);
-        Volatile.Write(ref _backgroundStatusSnapshotDirty, 1);
+        InvalidateBridgeStatus();
     }
 
     private async Task ObserveBridgeVisualLogsAsync(CancellationToken cancellationToken)
@@ -12004,7 +12006,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 BridgeVisualObserverHealthKey,
                 $"Bridge visual log observer failed: {ex.Message}");
             Interlocked.Increment(ref _bridgeVisualLogDroppedCount);
-            Volatile.Write(ref _backgroundStatusSnapshotDirty, 1);
+            InvalidateBridgeStatus();
         }
     }
 
@@ -12020,6 +12022,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private void ApplyLogRenderBatch(IEnumerable<LogLine> batch)
     {
+        using var work = UiWorkScope.Start();
         var pendingDrops = Interlocked.Exchange(ref _pendingLogDropCount, 0);
         Log.AddPendingDropCount((int)Math.Min(int.MaxValue, pendingDrops));
         UpdateMax(ref _maxVisualBacklogLineCount, PendingVisualLineCount);
@@ -12802,7 +12805,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         if (ReferenceEquals(sender, _bridgeService) || ReferenceEquals(sender, _bridgeLogProcessor))
         {
             _bridgeMeter.RecordError(message);
-            Volatile.Write(ref _backgroundStatusSnapshotDirty, 1);
+            InvalidateBridgeStatus();
         }
         if (ReferenceEquals(sender, _serialService))
             CaptureSerialConnectionFaultState();
@@ -12961,7 +12964,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         finally
         {
             Volatile.Write(ref _bridgeStopForSerialDisconnectRunning, 0);
-            Volatile.Write(ref _backgroundStatusSnapshotDirty, 1);
+            InvalidateBridgeStatus();
         }
     }
 
@@ -13053,6 +13056,12 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         Volatile.Write(ref _backgroundStatusSnapshotDirty, 1);
     }
 
+    private void InvalidateBridgeStatus()
+    {
+        Volatile.Write(ref _bridgeStatusSnapshotDirty, 1);
+        Volatile.Write(ref _backgroundStatusSnapshotDirty, 1);
+    }
+
     private void OnBridgeStatusChanged(object? sender, EventArgs args)
     {
         if (_bridgeService.IsRunning && string.IsNullOrWhiteSpace(_bridgeService.LastError))
@@ -13070,7 +13079,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             });
         }
 
-        Volatile.Write(ref _backgroundStatusSnapshotDirty, 1);
+        InvalidateBridgeStatus();
     }
 
     private void OnManualTxStateChanged(object? sender, ManualTxStateChangedEventArgs args)
@@ -13123,7 +13132,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             RuntimeDiagnostics.RecordError("MainViewModel.ObserveBridgeProcessedLogsAsync", ex);
             _lastBackgroundError = $"Bridge log observer failed: {ex.Message}";
             SetActiveBackgroundHealthError(BridgeProcessedObserverHealthKey, _lastBackgroundError);
-            Volatile.Write(ref _backgroundStatusSnapshotDirty, 1);
+            InvalidateBridgeStatus();
         }
     }
 
@@ -13133,6 +13142,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private void RefreshStatusOnTick()
     {
         if (IsShuttingDown) return;
+        using var work = UiWorkScope.Start();
         RefreshSerialControlLineProperties(onlyIfChanged: true);
         RefreshSequenceTxActivity();
         // ProtocolView owns the visible role's presentation timer.
@@ -13146,10 +13156,20 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         if (backgroundStatusChanged)
         {
             IsConnected = _serialService.IsConnected;
-            OnPropertyChanged(nameof(ConnectionStateText));
-            OnPropertyChanged(nameof(CompactConnectionStatusText));
-            NotifyBridgePropertiesChanged();
+            var connection = (ConnectionStateText, StatusText, IsSerialConnectionFaulted);
+            if (_lastConnectionRefresh != connection)
+            {
+                _lastConnectionRefresh = connection;
+                OnPropertyChanged(nameof(ConnectionStateText));
+                OnPropertyChanged(nameof(CompactConnectionStatusText));
+            }
         }
+        // File flushes, parser progress and RX counts share the status tick.
+        // They must not invalidate every bridge binding and TX command.
+        // Consume the final stop/fault notice even when the bridge is idle.
+        if (Interlocked.Exchange(ref _bridgeStatusSnapshotDirty, 0) != 0 ||
+            (backgroundStatusChanged && (IsBridgeActive || IsBridgeStarting)))
+            NotifyBridgePropertiesChanged();
 
         RefreshEventStatistics();
         RefreshSerialBusUtilizationMeasurement();

@@ -7,6 +7,8 @@ public static partial class StartupHook
 {
     private sealed record SoakTab(object Page, object Model, object Web, string Folder, int Rate)
     {
+        public int BridgeRefreshes;
+        public int ConnectionRefreshes;
         public long Generated => Number(Model, "MockGeneratedLineCount");
         public object Writer => Field(Model, "_fileLogWriter");
         public object Detector => Field(Model, "_eventDetector");
@@ -37,9 +39,32 @@ public static partial class StartupHook
             Set(vm, "SelectedMockStressLinesPerSecond", rate * multiplier);
             Set(vm, "SelectedMockStressBurstSize", rate * multiplier / 20);
             Set(vm, "IsMockStressEventInjectionEnabled", true);
-            tabs.Add(new(page, vm, Get(Field(page, "XtermLogWebView"), "CoreWebView2"), folder, rate * multiplier));
+            var tab = new SoakTab(page, vm, Get(Field(page, "XtermLogWebView"), "CoreWebView2"), folder, rate * multiplier);
+            tabs.Add(tab);
+            ((System.ComponentModel.INotifyPropertyChanged)vm).PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == "BridgeStateText") tab.BridgeRefreshes++;
+                if (args.PropertyName == "ConnectionStateText") tab.ConnectionRefreshes++;
+            };
+            await TrackLayoutCallsAsync(tab.Web);
         }
         return tabs.ToArray();
+    }
+
+    private static async Task TrackLayoutCallsAsync(object web)
+    {
+        const string script = """
+            (() => {
+                const counts = window.layoutCalls = { font: 0, scrollback: 0 };
+                for (const [key, name] of [['font','serialMonitorSetFont'], ['scrollback','serialMonitorSetScrollback']]) {
+                    const original = window[name];
+                    window[name] = (...args) => { counts[key]++; return original(...args); };
+                }
+                return true;
+            })()
+            """;
+        var value = await (Windows.Foundation.IAsyncOperation<string>)Call(web, "ExecuteScriptAsync", script)!;
+        if (value != "true") throw new InvalidOperationException("Cannot observe terminal settings.");
     }
 
     // Read the real terminal, independent of the host's last-dispatched sequence.
@@ -93,7 +118,8 @@ public static partial class StartupHook
 
     private static object Counters(SoakTab tab) => new
     {
-        tab.Rate, tab.Generated, parsed = Number(tab.Model, "MockLastParsedSequence"),
+        tab.Rate, tab.Generated, tab.BridgeRefreshes, tab.ConnectionRefreshes,
+        parsed = Number(tab.Model, "MockLastParsedSequence"),
         accepted = Number(tab.Writer, "AcceptedLineCount"), durable = Number(tab.Writer, "DurableLineCount"),
         fileQueue = Number(tab.Writer, "PendingRequestCount"), uiQueue = Number(tab.Model, "TotalPendingUiCount"),
         events = Number(tab.Detector, "DetectedEventCount"), eventQueue = Number(tab.Detector, "PendingInputLineCount"),
@@ -369,7 +395,9 @@ public static partial class StartupHook
             var screen = await ReadScreenAsync(tab, int.MaxValue);
             var disk = await Task.Run(() => ScanLogs(tab.Folder));
             var counters = Counters(tab);
-            results.Add(new { counters, disk, screen });
+            var calls = await (Windows.Foundation.IAsyncOperation<string>)Call(tab.Web, "ExecuteScriptAsync", "window.layoutCalls")!;
+            var layout = JsonSerializer.Deserialize<Dictionary<string, int>>(calls);
+            results.Add(new { counters, disk, screen, layout });
             var rows = Number(tab.Writer, "DurableLineCount");
             if (tab.Generated == 0 || disk.Count != tab.Generated || disk.Last != tab.Generated || disk.Gaps != 0 ||
                 disk.Rows != rows || rows != Number(tab.Writer, "AcceptedLineCount") ||

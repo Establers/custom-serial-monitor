@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory = $true)][string]$AppPath,
     [switch]$LifecycleChecks,
     [switch]$StabilityChecks,
+    [switch]$TraceUiStalls,
     [switch]$ProfileChecks,
     [switch]$GroupChecks,
     [switch]$GroupPointerChecks,
@@ -17,7 +18,7 @@ param(
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts/tabs-native')
 )
 $ErrorActionPreference = 'Stop'
-if ($StabilityChecks -and ($PSBoundParameters.Keys | Where-Object { $_ -notin 'StabilityChecks','AppPath','OutputDirectory' })) {
+if ($StabilityChecks -and ($PSBoundParameters.Keys | Where-Object { $_ -notin 'StabilityChecks','TraceUiStalls','AppPath','OutputDirectory' })) {
     throw 'Run the isolated UI stall and minimize checks separately.'
 }
 if ($GroupPointerChecks) { $GroupChecks = $true }
@@ -44,6 +45,11 @@ $app = (Resolve-Path -LiteralPath $AppPath).Path
 $hook = Join-Path $PSScriptRoot 'native-tabs-smoke'
 dotnet build (Join-Path $hook 'NativeTabsHook.csproj') -c Release --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Tab test hook build failed.' }
+if ($TraceUiStalls) {
+    $trace = Join-Path $PSScriptRoot 'ui-stall-trace'
+    dotnet build (Join-Path $trace 'UiStallTrace.csproj') -c Release --nologo
+    if ($LASTEXITCODE -ne 0) { throw 'UI trace build failed.' }
+}
 
 $directory = Join-Path ([IO.Path]::GetFullPath($OutputDirectory)) ([guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $directory -Force | Out-Null
@@ -68,6 +74,7 @@ $start.Environment['SERIAL_TABS_SOAK_SECONDS'] = $SoakSeconds
 $start.Environment['SERIAL_TABS_SOAK_RATE'] = $RateMultiplier
 $start.Environment['SERIAL_MONITOR_LAYOUT_PATH'] = Join-Path $directory 'inspector-layout.json'
 $process = $null
+$observer = $null
 $explorer = $null
 try {
     if ($SftpExplorer) {
@@ -77,11 +84,29 @@ try {
         $start.Environment['SERIAL_TABS_EXPLORER'] = Get-ExplorerTargets $explorer
     }
     $process = [Diagnostics.Process]::Start($start)
+    if ($TraceUiStalls) {
+        $watch = [Diagnostics.ProcessStartInfo]::new('dotnet')
+        $watch.UseShellExecute = $false
+        $watch.CreateNoWindow = $true
+        $watch.ArgumentList.Add((Join-Path $trace 'bin/Release/net11.0-windows/UiStallTrace.dll'))
+        $watch.ArgumentList.Add([string]$process.Id)
+        $watch.ArgumentList.Add('--test')
+        $observer = [Diagnostics.Process]::Start($watch)
+    }
     $timeout = if ($SoakSeconds) { ($SoakSeconds + 240) * 1000 } elseif ($GroupChecks -or $WorkbenchChecks -or $FocusChecks) { 150000 } else { 90000 }
     if (!$process.WaitForExit($timeout)) { throw "Native tab test timed out: $result" }
     if (!(Test-Path -LiteralPath $result)) { throw "Missing report (exit $($process.ExitCode)): $result" }
     $report = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
     if ($report.error) { throw $report.error }
+    if ($observer) {
+        if (!$observer.WaitForExit(10000) -or $observer.ExitCode) { throw 'UI trace observer failed.' }
+        $stack = Get-ChildItem "$env:TEMP/SerialMonitor.WinUI.Tests/diagnostics/instance-$($process.Id)-*/last_ui_stack.txt" |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($stack) { Copy-Item -LiteralPath $stack.FullName -Destination $directory }
+        if ($StabilityChecks -and (!$stack -or !(Select-String -LiteralPath $stack.FullName -SimpleMatch 'CheckSerialStabilityAsync'))) {
+            throw "Did not capture the injected UI stall. See $directory"
+        }
+    }
     if ($SoakSeconds -and !(Test-Path -LiteralPath (Join-Path $directory 'soak.json'))) {
         throw "Missing soak report: $directory"
     }
@@ -103,6 +128,10 @@ try {
     if ($process) {
         if (!$process.HasExited) { Stop-Process -InputObject $process -Force }
         $process.Dispose()
+    }
+    if ($observer) {
+        if (!$observer.WaitForExit(2000)) { Stop-Process -InputObject $observer -Force }
+        $observer.Dispose()
     }
     if ($explorer -and $explorer.Document.Folder.Self.Path -eq (Join-Path $env:SM_TEST_SSH_ROOT 'Explorer-test')) {
         $explorer.Quit()

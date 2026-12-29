@@ -20,6 +20,11 @@ public static class RuntimeDiagnostics
     internal static void RecordUiDelay(UiDelay delay) =>
         Writer.Enqueue(DiagnosticFile.UiDelay, $"{DateTimeOffset.UtcNow:O} {delay}{Environment.NewLine}");
 
+    internal static void RecordUiWork(string text) => Writer.Enqueue(DiagnosticFile.UiWork, text);
+
+    internal static void RecordStackRequest(UiStackRequest request) =>
+        Writer.Enqueue(DiagnosticFile.UiStackRequest, request.ToString());
+
     public static void RecordStartup()
     {
         ClearLastError();
@@ -97,6 +102,8 @@ public static class RuntimeDiagnostics
             DiagnosticFile.Startup => StartupPath,
             DiagnosticFile.Shutdown => LastShutdownPath,
             DiagnosticFile.UiDelay => LastUiDelayPath,
+            DiagnosticFile.UiWork => Path.Combine(DirectoryPath, "last_ui_work.txt"),
+            DiagnosticFile.UiStackRequest => Path.Combine(DirectoryPath, "ui_stack_request.txt"),
             _ => throw new ArgumentOutOfRangeException(nameof(file))
         };
         if (text is null) { File.Delete(path); return; }
