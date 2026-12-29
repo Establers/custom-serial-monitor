@@ -7,12 +7,15 @@ const remoteEditor = (() => {
   const utf8 = new TextEncoder();
   const byteCounts = new WeakMap();
   const paint = cm.HighlightStyle.define([
-    { tag: [t.propertyName, t.definition(t.variableName), t.attributeName, t.heading], color: 'var(--key)' },
-    { tag: [t.string, t.special(t.string)], color: 'var(--string)' },
-    { tag: t.number, color: 'var(--number)' },
-    { tag: [t.keyword, t.bool, t.null, t.atom, t.standard(t.variableName), t.function(t.variableName)], color: 'var(--keyword)' },
-    { tag: [t.meta, t.variableName], color: 'var(--key)' },
-    { tag: t.comment, color: 'var(--comment)', fontStyle: 'italic' }
+    { tag: [t.variableName, t.propertyName, t.attributeName, t.labelName], color: 'var(--key)' },
+    { tag: [t.string, t.character, t.attributeValue, t.regexp, t.monospace], color: 'var(--string)' },
+    { tag: [t.number, t.color, t.unit, t.inserted], color: 'var(--number)' },
+    { tag: [t.keyword, t.bool, t.null, t.atom, t.modifier, t.tagName, t.heading], color: 'var(--keyword)' },
+    { tag: [t.controlKeyword, t.meta, t.macroName, t.annotation, t.deleted], color: 'var(--directive)' },
+    { tag: [t.typeName, t.className, t.namespace], color: 'var(--type)' },
+    { tag: [t.definition(t.variableName), t.standard(t.variableName), t.function(t.variableName),
+      t.function(t.propertyName)], color: 'var(--function)' },
+    { tag: t.comment, color: 'var(--comment)' }
   ]);
   let view, original, dirty = false, locked = false, readOnly = false, labels;
   const matches = (action, event) => serialMonitorShortcuts.matches(action, event);
@@ -73,11 +76,42 @@ const remoteEditor = (() => {
     }
     return { dom, top: true, mount() { queueMicrotask(update); } };
   }
-  function language(kind) {
-    if (kind === 'json') return cm.json();
-    if (kind === 'sh') return cm.StreamLanguage.define(cm.shell);
-    if (kind === 'ini') return cm.StreamLanguage.define(cm.properties);
-    if (kind === 'log') return cm.StreamLanguage.define({
+  // Only enable syntax, not completion, automatic tag insertion or language keymaps.
+  const languages = new Map([
+    ['json', cm.jsonLanguage], ['js', cm.javascriptLanguage], ['jsx', cm.jsxLanguage],
+    ['ts', cm.typescriptLanguage], ['tsx', cm.tsxLanguage], ['html', cm.htmlLanguage],
+    ['css', cm.cssLanguage], ['markdown', cm.markdownLanguage]
+  ]);
+  const streams = {
+    ...cm.streams, sh: cm.streams.shell, ini: cm.streams.properties, sql: cm.streams.standardSQL,
+    batch: {
+      token(stream) {
+        if (stream.eatSpace()) return null;
+        if (stream.match(/^(?:@?rem\b|::).*/i)) return 'comment';
+        if (stream.match(/^:[\w.-]+/)) return 'def';
+        if (stream.match(/^@?(?:echo|set|setlocal|endlocal|for|in|do|if|else|goto|call|exit|cd|copy|move|del|pause|start|errorlevel|exist)\b/i))
+          return 'keyword';
+        if (stream.match(/^(?:%[\w.]+%|!\w+!|%[%~]?\w)/)) return 'variableName';
+        if (stream.match(/^"[^"]*"?/)) return 'string';
+        if (!stream.eatWhile(/[\w.-]/)) stream.next();
+        return null;
+      }
+    },
+    make: {
+      token(stream) {
+        if (stream.eatSpace()) return null;
+        if (stream.match(/^#.*/)) return 'comment';
+        if (stream.match(/^(?:-?include|ifdef|ifndef|ifeq|ifneq|endif|else|export|override|define|endef)\b/)) return 'keyword';
+        if (stream.match(/^\$(?:\([^)]*\)|\{[^}]*\}|.)/)) return 'variableName';
+        if (stream.match(/^(?:"(?:[^"\\]|\\.)*"|'[^']*')/)) return 'string';
+        if (stream.match(/^[\w./%-]+/)) {
+          if (stream.match(/^\s*[:?+]?=/, false)) return 'variableName';
+          if (stream.match(/^\s*:/, false)) return 'def';
+        } else stream.next();
+        return null;
+      }
+    },
+    log: {
       token(stream) {
         if (stream.match(/^(?:ERROR|FATAL|FAIL|PANIC)\b/i)) return 'keyword';
         if (stream.match(/^(?:WARN|WARNING)\b/i)) return 'number';
@@ -86,8 +120,15 @@ const remoteEditor = (() => {
         stream.match(/^\w+/) || stream.next();
         return null;
       }
-    });
-    return [];
+    }
+  };
+  function language(kind) {
+    if (!languages.has(kind)) {
+      if (kind === 'php') languages.set(kind, cm.php({ baseLanguage: cm.htmlLanguage }).language);
+      else if (Object.hasOwn(streams, kind)) languages.set(kind, cm.StreamLanguage.define(streams[kind]));
+      else return [];
+    }
+    return languages.get(kind);
   }
   function load(data) {
     labels = data.labels;
@@ -100,6 +141,7 @@ const remoteEditor = (() => {
       if (limited !== value) post('limit', { value: limited = value });
     };
     document.documentElement.lang = data.lang;
+    document.documentElement.classList.toggle('log', data.kind === 'log');
     document.querySelector('#format').textContent = data.format;
     const state = cm.EditorState.create({ doc: data.text, extensions: [
       cm.lineNumbers(), cm.highlightActiveLine(), cm.highlightActiveLineGutter(), cm.drawSelection(),

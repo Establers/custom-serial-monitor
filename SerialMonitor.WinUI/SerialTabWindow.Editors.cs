@@ -20,10 +20,10 @@ internal sealed partial class SerialTabWindow
         throw new IOException(UiText.Get("SftpEditorLimit", "Close an editor tab first. Up to 8 files can be open."));
     }
 
-    internal void OpenEditor(SshTab source, RemoteFileBrowser owner, RemoteTextFile file)
+    internal void OpenEditor(SshTab source, RemoteFileBrowser owner, RemoteTextFile file, SftpSyntax syntax)
     {
         if (!ReferenceEquals(_active, source) || SelectOpenEditor(owner, file.Entry.Path)) return;
-        var view = new RemoteEditorTab(this, owner, file, source.Profile.DisplayAddress());
+        var view = new RemoteEditorTab(this, owner, file, source.Profile.DisplayAddress(), syntax);
         var item = ConnectionTabItem(view);
         var name = file.Entry.Name;
         var caption = TabCaption();

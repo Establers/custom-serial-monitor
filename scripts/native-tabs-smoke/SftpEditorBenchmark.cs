@@ -11,10 +11,11 @@ public static partial class StartupHook
     {
         var mib = int.Parse(Environment.GetEnvironmentVariable("SM_TEST_EDITOR_MIB")!);
         Check(mib is >= 1 and <= 32, "Benchmark size in range");
-        var source = sample is "c" or "c-comments";
+        var native = sample is "c" or "c-comments";
+        var source = native || sample == "c-color";
         var dir = Path.GetDirectoryName(Output)!;
         var file = Path.Combine(root, "files", "logs", source ? "device.c" : "device.log");
-        var expected = await Task.Run(() => source ? CreateEditorSource(file, sample == "c-comments")
+        var expected = await Task.Run(() => source ? CreateEditorSource(file, sample != "c")
             : CreateEditorLog(file, mib, sample == "log"));
         var firstLine = source ? File.ReadLines(file).First() : "";
         Press(Field(tab, "_files"));
@@ -57,7 +58,8 @@ public static partial class StartupHook
         var monitor = MonitorAsync();
         try
         {
-            await InvokeAsync(browser, "OpenItemAsync", entry);
+            if (native) await InvokeAsync(browser, "OpenTextAsync", entry, true);
+            else await InvokeAsync(browser, "OpenItemAsync", entry);
             if (Field(host, "_active") == tab)
             {
                 await CaptureElementAsync(Get(browser, "Footer"), "editor-rejected.png");
@@ -65,20 +67,23 @@ public static partial class StartupHook
             }
             var editor = Field(host, "_active");
             await Until(() => (bool)Field(editor, "_ready"), "Document ready");
-            if (source) Check(!Tree(editor).Any(n => n.GetType().Name == "WebView2"),
+            if (native) Check(!Tree(editor).Any(n => n.GetType().Name == "WebView2"),
                 "Plain C source requires no per-file browser control");
-            var web = source ? null : Get(Named(editor, "Editor"), "CoreWebView2");
-            var plain = source ? Field(editor, "_plain") : null;
-            var inputBox = source ? Named(editor, "PlainText") : null;
+            var web = native ? null : Get(Named(editor, "Editor"), "CoreWebView2");
+            var plain = native ? Field(editor, "_plain") : null;
+            var inputBox = native ? Named(editor, "PlainText") : null;
             async Task<string> Script(string js) => await (IAsyncOperation<string>)Call(web!, "ExecuteScriptAsync", js)!;
-            if (!source) await Script("window.benchView=CodeMirror.EditorView.findFromDOM(document.querySelector('.cm-content'))");
+            if (!native) await Script("window.benchView=CodeMirror.EditorView.findFromDOM(document.querySelector('.cm-content')); true");
             else await Until(() => (double)Get(inputBox!, "ActualHeight") > 0, "Native text layout ready");
             var openMs = clock.ElapsedMilliseconds;
             await Task.Delay(800);
             var openGapMs = maxGap;
             var openMiB = Memory() - baseline;
-            if (source) Check(((string)Get(inputBox!, "Text")).Length < bytes / 4,
+            if (native) Check(((string)Get(inputBox!, "Text")).Length < bytes / 4,
                 "Initial layout only includes a window of the document");
+            if (sample == "c-color")
+                Check(await Script("document.querySelectorAll('.cm-line span').length > 0 && document.querySelectorAll('.cm-line').length < 500") == "true",
+                    "Large C source is highlighted with bounded line layout");
             var start = clock.ElapsedMilliseconds;
             var pageCount = (long)Get(Field(editor, "_file"), "PageCount");
             var readOnly = (bool)Get(Field(editor, "_file"), "IsReadOnly");
@@ -91,13 +96,13 @@ public static partial class StartupHook
             }
             var navigateMs = clock.ElapsedMilliseconds - start;
             start = clock.ElapsedMilliseconds;
-            if (source)
+            if (native)
             {
                 Call(plain!, "Find");
                 Set(Named(plain!, "Query"), "Text", "SFTP_END_MARKER");
                 Call(plain!, "FindNext", false);
             }
-            var found = source ? ((string)Get(inputBox!, "SelectedText") == "SFTP_END_MARKER" ? "true" : "false")
+            var found = native ? ((string)Get(inputBox!, "SelectedText") == "SFTP_END_MARKER" ? "true" : "false")
                 : await Script("""
                 (() => {
                   document.dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true}));
@@ -111,7 +116,7 @@ public static partial class StartupHook
                 """);
             var searchMs = clock.ElapsedMilliseconds - start;
             Check(found == "true", "Found the last line");
-            if (source) Call(plain!, "HideSearch");
+            if (native) Call(plain!, "HideSearch");
             else await Script("CodeMirror.closeSearchPanel(benchView)");
             await Task.Delay(200);
             if (readOnly)
@@ -134,12 +139,16 @@ public static partial class StartupHook
                 return;
             }
             var edits = new List<double>();
-            int at = ((string)Get(inputBox!, "Text")).Length - 2;
+            int at = (native ? ((string)Get(inputBox!, "Text")).Length : int.Parse(await Script("benchView.state.doc.length"))) - 2;
             for (var i = 1; i <= 15; i++)
             {
                 var timer = Stopwatch.StartNew();
-                Call(inputBox!, "Select", at, 1);
-                Set(inputBox!, "SelectedText", (i % 2).ToString());
+                if (native)
+                {
+                    Call(inputBox!, "Select", at, 1);
+                    Set(inputBox!, "SelectedText", (i % 2).ToString());
+                }
+                else await Script($"benchView.dispatch({{changes:{{from:{at},to:{at + 1},insert:'{i % 2}'}}}})");
                 edits.Add(timer.Elapsed.TotalMilliseconds);
                 await Task.Delay(40);
             }
@@ -165,6 +174,11 @@ public static partial class StartupHook
             await File.WriteAllTextAsync(Path.Combine(dir, "editor-benchmark.json"), JsonSerializer.Serialize(result));
             Check(result.saved, "Save confirmed: " + result.notice);
             Check(result.verified, "Saved bytes match expected edit");
+            if (!native)
+            {
+                await InvokeAsync(host, "CloseTabAsync", editor);
+                return;
+            }
             await CaptureElementAsync(plain!, "source-end.png");
             Call(plain!, "FocusDocument");
             await Until(() => Get(inputBox!, "FocusState").ToString() != "Unfocused",

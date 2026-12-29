@@ -14,6 +14,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     private readonly DialogGate _dialogs;
     private readonly TaskCompletionSource _loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private RemoteTextFile _file;
+    private readonly SftpSyntax _syntax;
     private PlainTextEditor? _plain;
     private WebView2? _web;
     private CoreWebView2? _core;
@@ -37,9 +38,10 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     public IReadOnlyList<string> ActiveJobs() => Array.Empty<string>();
     public Task ShowTabSettingsAsync() => Task.CompletedTask;
 
-    internal RemoteEditorTab(SerialTabWindow host, RemoteFileBrowser owner, RemoteTextFile file, string address)
+    internal RemoteEditorTab(SerialTabWindow host, RemoteFileBrowser owner, RemoteTextFile file, string address, SftpSyntax syntax)
     {
         (_host, Owner, _file) = (host, owner, file);
+        _syntax = syntax;
         _dialogs = new(ShowError);
         TabLabel = $"{address}  ·  {RemotePath}";
         InitializeComponent();
@@ -325,22 +327,15 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
 
     private void Theme() => Post(new { type = "theme", light = ActualTheme == ElementTheme.Light });
 
-    private string Kind => Path.GetExtension(_file.Entry.Name).ToLowerInvariant() switch
-    {
-        ".json" => "json", ".cfg" or ".ini" or ".conf" or ".properties" => "ini",
-        ".sh" or ".bash" => "sh", ".log" => "log", _ => "txt"
-    };
-
-    // Preserve the existing choice for dense, very wide or highlighted files
-    // and read-only pages. An existing web editor can reload either mode.
-    private bool UsePlainText() => Kind == "txt" && !_file.IsReadOnly &&
+    // An open tab keeps its language across reloads and read-only page changes.
+    private bool UsePlainText() => _syntax == SftpSyntax.Plain && !_file.IsReadOnly &&
         PlainTextEditor.CanLayout(_file.Text);
 
     private string FileFormat()
     {
         var encoding = _file.Bom ? "UTF-8 BOM" : "UTF-8";
         var eol = _file.NewLine == "\r\n" ? "CRLF" : "LF";
-        return $"{Kind.ToUpperInvariant()}   ·   {encoding}   ·   {eol}";
+        return $"{_syntax.Label}   ·   {encoding}   ·   {eol}";
     }
 
     private void LoadText()
@@ -350,7 +345,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             ? UiText.Format("SftpReadOnlyHint", "Files of {0} MiB or more open read-only.", MaxMiB) : null);
         Post(new
         {
-            type = "load", text = _file.Text, name = _file.Entry.Name, kind = Kind, focus = _active,
+            type = "load", text = _file.Text, name = _file.Entry.Name, kind = _syntax.Kind, focus = _active,
             format = FileFormat(),
             readOnly = _file.IsReadOnly, limit = RemoteTextFile.MaxBytes - 1,
             bytes = _file.Entry.Length,

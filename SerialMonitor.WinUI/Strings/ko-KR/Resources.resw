@@ -2274,6 +2274,7 @@
   <data name="SftpUploadFiles" xml:space="preserve"><value>파일 업로드</value></data>
   <data name="SftpDownload" xml:space="preserve"><value>다운로드</value></data>
   <data name="SftpEdit" xml:space="preserve"><value>텍스트 편집</value></data>
+  <data name="SftpPlain" xml:space="preserve"><value>일반 텍스트로 열기</value></data>
   <data name="SftpView" xml:space="preserve"><value>읽기 전용으로 열기</value></data>
   <data name="SftpEditorReadOnly" xml:space="preserve"><value>읽기 전용</value></data>
   <data name="SftpReadOnlyHint" xml:space="preserve"><value>{0} MiB 이상은 읽기 전용입니다.</value></data>

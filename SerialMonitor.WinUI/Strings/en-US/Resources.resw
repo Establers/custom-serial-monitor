@@ -2271,6 +2271,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpUploadFiles" xml:space="preserve"><value>Upload files</value></data>
   <data name="SftpDownload" xml:space="preserve"><value>Download</value></data>
   <data name="SftpEdit" xml:space="preserve"><value>Edit text</value></data>
+  <data name="SftpPlain" xml:space="preserve"><value>Open as plain text</value></data>
   <data name="SftpView" xml:space="preserve"><value>Open read-only</value></data>
   <data name="SftpEditorReadOnly" xml:space="preserve"><value>Read-only</value></data>
   <data name="SftpReadOnlyHint" xml:space="preserve"><value>Files of {0} MiB or more open read-only.</value></data>

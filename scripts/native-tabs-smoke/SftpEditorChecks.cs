@@ -232,9 +232,32 @@ public static partial class StartupHook
         await File.WriteAllBytesAsync(path, original);
         await InvokeAsync(browser, "Navigate", "/config", false);
         Set(files, "SelectedIndex", 0);
-        await InvokeAsync(browser, "OpenItemAsync", ((Array)Call(browser, "Selection")!).GetValue(0));
+        var entry = ((Array)Call(browser, "Selection")!).GetValue(0)!;
+        await InvokeAsync(browser, "OpenItemAsync", entry);
+        var highlighted = Field(host, "_active");
+        await Until(() => (bool)Field(highlighted, "_ready"), "Default C editor loaded");
+        var core = Get(Named(highlighted, "Editor"), "CoreWebView2");
+        async Task<string> Script(string js) => await (IAsyncOperation<string>)Call(core, "ExecuteScriptAsync", js)!;
+        Check(await Script("document.querySelector('#format').textContent.startsWith('C ')") == "true",
+            "A C extension selects the source language");
+        await Task.Delay(250);
+        var colors = await Script("new Set([...document.querySelectorAll('.cm-line span')].map(el => getComputedStyle(el).color)).size");
+        Check(int.Parse(colors) >= 3, "Default C view distinguishes directives, comments and types");
+        Check(!(bool)Get(highlighted, "Dirty") && File.ReadAllBytes(path).SequenceEqual(original),
+            "Highlighting alone preserves BOM, Korean comments and CRLF");
+        await InvokeAsync(host, "CloseTabAsync", highlighted);
+        Call(host, "Select", tab);
+        await Until(() => Call(files, "ContainerFromIndex", 0) is not null, "C file row visible again");
+        FocusGroupControl(Call(files, "ContainerFromIndex", 0)!);
+        PostSetupKey(0x5d, 0x5d);
+        var actions = await WaitForMenuAsync(files, "Source file context menu opened");
+        await CaptureElementAsync(actions, "sftp-source-actions.png");
+        var openPlain = Named(actions, "SftpPlain");
+        Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), openPlain)!, "Invoke");
+        await Until(() => Field(host, "_active") != tab, "Plain text action opens a new editor");
         var editor = Field(host, "_active");
         await Until(() => (bool)Field(editor, "_ready"), "Native editor ready");
+        Check(!Tree(editor).Any(node => node.GetType().Name == "WebView2"), "Plain text stays on the native editor");
         var plain = Field(editor, "_plain");
         var text = Named(plain, "PlainText");
         string Content() => (string)Get(text, "Text");

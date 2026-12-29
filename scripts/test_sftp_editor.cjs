@@ -28,6 +28,71 @@ const { chromium } = require('playwright');
     const snapshot = () => page.evaluate(() => remoteEditor.snapshot());
     const dirty = () => page.evaluate(() => remoteEditor.dirty());
     const press = key => page.keyboard.press(key);
+    // Use real files' idioms: markup must stay inert, and styles must not
+    // disappear or become part of the saved text after an edit or reload.
+    const samples = {
+      c: '#include <stdint.h>\nint main(void) { return 42; } // 한글',
+      cpp: 'class Device { public: int port = 3; };',
+      csharp: 'public class Sensor { string name = "uart"; }',
+      java: 'public class Sensor { int port = 12; }',
+      kotlin: 'fun status() = "ready"', scala: 'val name = "sensor"',
+      swift: 'let port = 9600 // serial', dart: 'void main() { print("OK"); }',
+      objectiveC: '@interface Board : NSObject\n@end', objectiveCpp: 'int sample = 13;',
+      python: 'def read(port):\n    return "센서" # note',
+      js: 'const read = () => "OK";', jsx: 'const card = <span title="OK" />;',
+      ts: 'let value: number = 4;', tsx: 'const card: JSX.Element = <b>{42}</b>;',
+      go: 'package main\nfunc run() { return }', rust: 'fn main() { let baud = 9600; }',
+      ruby: 'def read\n  puts "ready"\nend', php: '<?php echo "ready"; ?>',
+      lua: 'local baud = 115200', perl: 'my $port = "COM3";',
+      r: 'value <- function(x) x + 42', julia: 'function read()\n  return 42\nend',
+      groovy: 'def value = "sensor"', haskell: 'module Sensor where\nx = 2',
+      fSharp: 'let sensor = 42', vb: 'Dim port As Integer = 42',
+      html: '<section><script>window.executed=true</script></section>',
+      xml: '<sensor name="adc"/>', css: '.card { color: #036; }',
+      sCSS: '$value: #fff;', less: '@value: #fff;', sass: '$color: #fff',
+      markdown: '# Device\n**firmware**', yaml: 'baud: 115200\nactive: true',
+      toml: '[device]\nport = "COM3"', sql: 'SELECT id FROM sensors WHERE id = 42;',
+      powerShell: '$baud = 115200 # serial', dockerFile: 'FROM alpine\nRUN echo ready',
+      cmake: 'set(BOARD "nucleo")', make: 'CC := gcc\nmain: main.c\n\t$(CC) -o $@ $<', nginx: 'server { listen 80; }',
+      protobuf: 'message Board { string name = 1; }', diff: '+added line\n-removed line',
+      gas: '.text\nmov %rax, %rbx', shader: 'void main() { float x = 1.0; }',
+      gasArm: '.text\nmov r0, #42', octave: 'function y = square(x)\ny = x^2;\nend',
+      batch: '@echo off\nREM compile\nset "BAUD=115200"',
+      verilog: 'module test; initial begin end endmodule', vhdl: 'entity uart is end uart;',
+      tcl: 'set baud 9600; # port'
+    };
+    for (const [kind, text] of Object.entries(samples)) {
+      await load(kind, text);
+      const colors = await page.locator('.cm-line span').evaluateAll(nodes =>
+        nodes.filter(el => getComputedStyle(el).color !== getComputedStyle(el.closest('.cm-line')).color)
+          .map(el => getComputedStyle(el).color));
+      assert.ok(colors.length, 'No syntax colors for ' + kind);
+      assert.equal(await snapshot(), text, kind);
+      assert.equal(await dirty(), false, kind);
+    }
+    assert.equal(await page.evaluate(() => window.executed),undefined);
+    await load('python','def read():\n    return 42 # 온도\n');
+    const tokenColor = token => page.locator('.cm-line span').evaluateAll((nodes, token) =>
+      getComputedStyle(nodes.find(n => n.textContent === token)).color, token);
+    const palette = async () => Promise.all(['def', '42', '# 온도'].map(tokenColor));
+    const dark = await palette();
+    assert.equal(new Set(dark).size,3);
+    await send({type:'theme',light:true});
+    const light = await palette();
+    assert.equal(new Set(light).size,3);
+    assert.ok(light.every((color, i) => color !== dark[i]));
+    await press('Control+End');
+    await page.keyboard.insertText('print("ready")');
+    assert.ok(await tokenColor('"ready"'));
+    await press('Control+z');
+    assert.equal(await dirty(),false);
+    await send({type:'theme',light:false});
+    await load('cpp',samples.cpp,{readOnly:true});
+    assert.ok(await page.locator('.cm-line span').count());
+    await page.keyboard.insertText('ignored');
+    assert.equal(await snapshot(),samples.cpp);
+    await load('txt',samples.cpp);
+    assert.equal(await page.locator('.cm-line span').count(),0,'No residual source colors in plain text');
     for (const [kind,text] of Object.entries({json:'{"name":"한글"}',ini:'[board]\nname=sample',
       sh:'#!/bin/sh\necho hello',log:'INFO ready\nERROR test'})) {
       await load(kind,text);

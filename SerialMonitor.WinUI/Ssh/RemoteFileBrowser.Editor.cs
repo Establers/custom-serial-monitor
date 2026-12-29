@@ -14,14 +14,17 @@ internal sealed partial class RemoteFileBrowser
         return RunAsync(token => ListAsync(ParentPath(path), false, token, path));
     }
 
-    private async Task OpenItemAsync(RemoteEntry entry)
+    private Task OpenItemAsync(RemoteEntry entry) =>
+        entry.Directory ? Navigate(entry.Path) : OpenTextAsync(entry, plain: false);
+
+    private async Task OpenTextAsync(RemoteEntry entry, bool plain)
     {
-        if (entry.Directory) { await Navigate(entry.Path); return; }
         if (!entry.File || _host.SelectOpenEditor(this, entry.Path)) return;
         try
         {
             var file = await EditAsync((service, token) => service.ReadTextAsync(entry, token), false);
-            if (!_closed) _host.OpenEditor(_tab, this, file);
+            if (!_closed)
+                _host.OpenEditor(_tab, this, file, plain ? SftpSyntax.Plain : SftpSyntax.Detect(entry.Name, file.Text));
         }
         catch (InvalidDataException) { Message(RemoteEditorTab.FormatError); }
     }
