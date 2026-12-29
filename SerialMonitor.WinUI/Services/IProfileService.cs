@@ -50,4 +50,7 @@ public interface IProfileService
     // conflict. A generic stale profile save may legitimately preserve disk data.
     Task SaveSequenceChangeAsync(string path, AppProfile profile, string sequenceName, CancellationToken cancellationToken) =>
         throw new NotSupportedException("Explicit sequence persistence is not supported by this profile provider.");
+
+    Task SaveRuleChangeAsync(string path, AppProfile profile, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("Explicit rule persistence is not supported by this profile provider.");
 }

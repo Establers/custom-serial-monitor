@@ -207,7 +207,7 @@ namespace SerialMonitor.Plugin {
         $features = @('terminal-and-hex','live-serial-configuration','bounded-rx-capture','saved-sequences',
             'background-sequence-runs','serial-control-lines','live-serial-framing','capture-recovery',
             'scoped-capture-cancel','session-guard','live-capture-pages','modbus-rtu','sequence-rx-check',
-            'automation-reports','busy-reason','doctor','read-only-mcp')
+            'automation-reports','busy-reason','doctor','read-only-mcp','log-rules')
         $missing = @($features | Where-Object { $_ -notin $data.features })
         $result = @{ success = $true; data = @{ cliPath = $executable; resolution = $resolution; cliVersion = $data.cliVersion;
             controlApiVersion = $data.controlApiVersion; pluginVersion = $compatibility.pluginVersion; skillVersion = $skillVersion;

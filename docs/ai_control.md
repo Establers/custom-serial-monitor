@@ -35,9 +35,9 @@ CLI나 MCP가 목록을 조회하는 중에도 탭을 닫으면 `%LOCALAPPDATA%\
 | 허용 범위 | 이 GUI에서 처리하는 외부 요청 |
 | --- | --- |
 | 모두 차단 | 상태 조회를 포함한 모든 GUI 요청 차단 |
-| 읽기 전용 | 상태·포트·제어선·명령·시퀀스 조회, 기존 캡처와 진행 중 RX 조회, 보고서 |
+| 읽기 전용 | 상태·포트·제어선·명령·시퀀스 조회, 룰 조회·샘플 검사, 기존 캡처와 진행 중 RX 조회, 보고서 |
 | 조회 및 수신 캡처 | 읽기 전용 범위와 새 수신 캡처 및 캡처 취소 |
-| 전체 제어 | 위 기능과 연결·설정 변경, 송신, Modbus 읽기·쓰기, 시퀀스 변경·실행·취소 |
+| 전체 제어 | 위 기능과 룰 변경·미리보기, 연결·설정 변경, 송신, Modbus 읽기·쓰기, 시퀀스 변경·실행·취소 |
 
 CLI, MCP, 플러그인은 같은 GUI 권한 검사를 거친다. 제한된 요청은 `permission_denied`로 거절한다.
 Modbus 읽기도 장치로 요청을 보내므로 전체 제어가 필요하다. 모두 차단해도 기본 인스턴스 목록,
@@ -52,6 +52,89 @@ Modbus 읽기도 장치로 요청을 보내므로 전체 제어가 필요하다.
 다시 저장할 수 있다. 잘못된 설정을 읽어 차단된 경우에도 같은 버튼으로 차단 상태를 저장한다.
 최근 이력은 각 탭에서 처리한 요청과 시퀀스 종료 결과 중 30건만 메모리에 유지한다.
 시각, 정해진 작업 이름, 결과 분류만 표시한다. 기존 캡처·통신 로그의 저장 정책은 유지한다.
+
+<a id="log-rules"></a>
+
+## 터미널·HEX 룰 한 번에 관리하기
+
+Windows에서 실행 중인 GUI와 `serialctl describe` 모두 `log-rules`를 지원해야 합니다.
+원하는 탭의 **Plugin**에서 ID를 복사하세요. 장치 연결 없이 두 모드의 룰을 관리할 수 있습니다.
+현재 모드, 화면 로그와 포트 설정은 유지됩니다. SSH로 공유한 연결에서는 사용할 수 없습니다.
+
+```powershell
+$cli = '.\tools\serialctl.exe'
+$tab = '복사한 instanceId'
+& $cli status --instance $tab
+& $cli rule list --instance $tab
+& $cli rule list --instance $tab --mode hex --enabled true
+```
+
+[터미널·HEX 룰 4개가 담긴 예제](rule_batch_example.json)를 `rules.json`으로 복사해 편집하거나,
+아래 배열을 UTF-8로 `rules.json`에 저장합니다.
+
+```json
+[
+  {"op":"add","name":"온도 경고","mode":"terminal","keyword":"TEMP=(WARN|HIGH)","regex":true,"event":true,"foreground":"Red","direction":"rx"},
+  {"op":"add","name":"응답 헤더","mode":"hex","keyword":"AA 55","foreground":"Cyan","filter":true,"direction":"rx"}
+]
+```
+
+```powershell
+$preview = & $cli rule apply --instance $tab --file rules.json --dry-run | ConvertFrom-Json
+if (!$preview.success) { throw $preview.error.message }
+$preview.data.results | Format-Table
+# 결과를 확인한 뒤 적용
+& $cli rule apply --instance $tab --file rules.json --revision $preview.data.revision
+& $cli rule test --instance $tab --mode terminal --sample 'TEMP=HIGH'
+& $cli rule test --instance $tab --mode hex --sample '00 AA 55 FF' --direction rx
+```
+
+`rule test`는 입력한 한 줄에 일치하는 활성 룰만 반환합니다. 기본 방향은 RX이고 TX도 지정할 수 있습니다.
+로그와 이벤트를 기록하지 않고 알림, 송신, 시퀀스 실행도 생략합니다. 터미널 예시에서 줄 끝 문자는 빼세요.
+
+같은 파일에 `{"op":"update","name":"온도 경고","popup":true}`나
+`{"op":"delete","name":"응답 헤더"}`처럼 수정·삭제할 **기존** 룰을 섞어도 됩니다.
+한 번에 1~200건, 파일과 요청 배열은 각각 최대 96 KiB입니다. 자동화로 최대 1,000개까지 등록합니다.
+변경 전 목록을 기준으로 각 룰을 한 번씩만 지정하세요. 잘못된 항목이 하나라도 있으면 저장하지 않습니다.
+설정이 같은 추가 요청은 건너뜁니다. 결과의 `added`, `updated`, `deleted`, `unchanged`와 `persisted`를 확인하세요.
+미리보기에서 새로 추가할 룰의 ID는 임시 값입니다. 실제 적용 결과나 목록의 ID를 사용하세요.
+
+한 건씩 작업할 때도 변경 명령에 `--dry-run`과 `--revision`을 사용할 수 있습니다.
+
+```powershell
+& $cli rule add --instance $tab --mode terminal --name '통신 오류' --keyword 'RX ERR' --event true --foreground Orange
+& $cli rule add --instance $tab --mode hex --name '종료 바이트' --keyword '0D 0A'
+& $cli rule update --instance $tab --name '통신 오류' --rename 'RX 오류' --popup true --cooldown-seconds 60
+& $cli rule disable --instance $tab --name '종료 바이트'
+& $cli rule enable --instance $tab --name '종료 바이트'
+& $cli rule delete --instance $tab --id $ruleId --dry-run
+```
+
+- `list`는 `--mode`, `--enabled`, `--name`, `--id`로 좁힐 수 있습니다. 한 페이지는 최대 100건입니다.
+  `hasMore`가 참이면 `nextOffset`을 다음 `--offset`으로 전달합니다.
+- 수정·삭제는 `id` 또는 대소문자를 무시해도 유일한 `name`으로 지정합니다. 이름이 겹치면
+  `rule_ambiguous`가 반환됩니다. 목록에서 ID를 확인하세요. 수정에서 생략한 값은 유지됩니다.
+- **창 전체**에서 이름, 모드, 키워드, 정규식, 방향, 색상, 우선순위, 알림 간격, 시퀀스 연결을 공유합니다.
+  추가·삭제도 공유합니다. 공통 룰을 변경하면 모든 탭에서 RX 자동 실행 허용이 해제됩니다.
+- **선택한 탭**에서 켜기·끄기, 대소문자 구분, 이벤트, 강조, 필터, 알림 종류를 바꿉니다.
+  처음 추가할 때 지정한 값은 다른 탭의 기본값이 됩니다. 필터를 켜면 해당 룰을 필터 목록에서 선택할 수 있습니다.
+- `rule_conflict`는 목록을 다시 조회하고 변경 내용을 비교하세요. `profile_conflict`는 저장된 프로필을
+  확인하고 다시 불러온 뒤 진행하세요. 연결 중인 장치를 임의로 해제하거나 변경을 자동 재시도하지 마세요.
+
+| JSON 필드 | CLI 옵션 | 값 |
+| --- | --- | --- |
+| `mode`, `keyword` | `--mode`, `--keyword` | 추가 시 필수. `terminal` 문자열 또는 `hex` 원시 바이트. 최대 16,384자, HEX에서 `??` 사용 불가 |
+| `name`, `rename` | `--name`, `--rename` | 이름은 최대 512자. 추가 시 생략하면 키워드 사용. 이름 변경은 `rename` |
+| `regex`, `caseSensitive` | `--regex`, `--case-sensitive` | 터미널에서 사용. 정규식 최대 1,024자 |
+| `direction`, `priority` | `--direction`, `--priority` | `rx`, `tx`, `both` 중 선택. 우선순위는 32비트 정수 |
+| `enabled`, `event`, `highlight`, `filter` | `--enabled`, `--event`, `--highlight`, `--filter` | `true` / `false`. 기본으로 룰과 강조 켜짐 |
+| `foreground`, `background` | `--foreground`, `--background` | Default, Red, Orange, Yellow, Green, Cyan, Blue, Magenta, White, Gray. 배경 해제는 `none` |
+| `tray`, `sound`, `popup`, `cooldownSeconds` | `--tray`, `--sound`, `--popup`, `--cooldown-seconds` | 알림별 `true` / `false`, 간격 5~86,400초 |
+| `triggerSequence` | `--trigger-sequence` | 활성 단계가 있는 시퀀스 이름. RX 또는 양방향만 지원. 해제는 빈 문자열 또는 `--trigger-sequence=`. 새 연결 룰은 기본으로 꺼짐. 자동 실행은 GUI에서 직접 허용 |
+
+MCP에서는 `serial_rule_list`로 조회하고 `mode`, `sample`, 선택 사항인 `direction`을 함께 주면 예시를 검사합니다.
+`serial_rule_apply`에는 파일 내용과 같은 배열을 `changes`에 넣습니다. `dryRun: true`로 확인하고
+같은 탭의 `revision`을 지정해 저장합니다. 두 도구 모두 대상 탭의 `instanceId`를 전달하세요.
 
 ## 자동화 진단과 실행 결과
 
@@ -609,6 +692,7 @@ CLI/MCP의 디스크 캡처 메타데이터는 ID·경로·기본값을 복원�
 | `serial_get_status`, `serial_list_ports` | 연결·설정·오류와 포트 조회 |
 | `serial_set_mode` | GUI Terminal/HEX 모드 변경 (`mode`: `terminal` / `hex`) |
 | `serial_list_commands` | GUI의 저장 명령과 줄 끝 조회 |
+| `serial_rule_list`, `serial_rule_apply` | [터미널·HEX 룰 조회, 예시 검사, 일괄 변경과 미리보기](#log-rules) |
 | `serial_connect`, `serial_disconnect` | GUI 연결·해제 |
 | `serial_configure` | 현재 연결 BPS·HEX byte timeout 변경 (`baudRate`, `byteTimeoutMs`) |
 | `serial_send` | 명령 한 번 전송 |

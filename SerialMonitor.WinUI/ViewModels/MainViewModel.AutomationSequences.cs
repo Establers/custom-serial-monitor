@@ -56,7 +56,7 @@ public sealed partial class MainViewModel
             }
             case "sequence_save":
             {
-                EnsureAutomationSequenceReservation();
+                EnsureAutomationLibraryReservation();
                 if (!args.TryGetProperty("sequence", out var input))
                     throw new AutomationException("invalid_argument", "sequence is required.");
                 var definition = AutomationSequenceValidation.Parse(input);
@@ -87,7 +87,7 @@ public sealed partial class MainViewModel
             }
             case "sequence_delete":
             {
-                EnsureAutomationSequenceReservation();
+                EnsureAutomationLibraryReservation();
                 var existing = FindAutomationSequence(args);
                 var index = CommandSequences.IndexOf(existing);
                 var profile = CreateProfileFromCurrentState();
@@ -108,10 +108,10 @@ public sealed partial class MainViewModel
         }
     }
 
-    private void EnsureAutomationSequenceReservation()
+    private void EnsureAutomationLibraryReservation()
     {
         if (TabGroup?.SequenceWritePending == true)
-            throw new AutomationException("busy", "Another tab is saving the shared sequence library.");
+            throw new AutomationException("busy", "Another tab is saving rules or sequences.");
         if (!IsAutomationBusy) throw new AutomationException("busy", "No control reservation.");
         if (_profileReset.Pending)
             throw new AutomationException("busy", "Profile reset pending. Use Save or Load in Settings first.");

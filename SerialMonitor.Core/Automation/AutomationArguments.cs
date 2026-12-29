@@ -24,6 +24,8 @@ public static class AutomationArguments
             "get_control_lines" => "instanceId port",
             "set_control_line" => "instanceId port line enabled sessionGeneration",
             "list_commands" or "sequence_list" => "instanceId offset limit",
+            "rule_list" => "instanceId mode id name enabled offset limit revision sample direction",
+            "rule_apply" => "instanceId changes dryRun revision",
             "list_captures" when allowReadScope => "instanceId offset limit requestId port sessionGeneration",
             "list_captures" => "instanceId offset limit requestId",
             "connect" => "instanceId port baudRate",
@@ -50,7 +52,8 @@ public static class AutomationArguments
             var valid = field.Name switch
             {
                 "sequence" => field.Value.ValueKind == JsonValueKind.Object,
-                "overwrite" or "enabled" or "summary" => field.Value.ValueKind is JsonValueKind.True or JsonValueKind.False,
+                "changes" => field.Value.ValueKind == JsonValueKind.Array,
+                "overwrite" or "enabled" or "summary" or "dryRun" => field.Value.ValueKind is JsonValueKind.True or JsonValueKind.False,
                 "sessionGeneration" => field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetInt64(out var generation) && generation > 0,
                 "baudRate" or "byteTimeoutMs" or "dataBits" or "offset" or "limit" or "previewBytes" or "durationMs" =>
                     field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetInt32(out _),
@@ -60,7 +63,13 @@ public static class AutomationArguments
             if (field.Value.ValueKind == JsonValueKind.String)
             {
                 var value = field.Value.GetString()!;
-                var max = field.Name == "command" ? 16384 : 128;
+                var max = field.Name switch
+                {
+                    "command" => 16384,
+                    "sample" => AutomationRuleInput.MaxKeyword,
+                    "name" when operation == "rule_list" => 512,
+                    _ => 128
+                };
                 if (value.Length == 0 || value.Length > max ||
                     (field.Name is "instanceId" or "port" or "name" or "runId" or "captureId" or "requestId" && string.IsNullOrWhiteSpace(value)))
                     Invalid(field.Name + " must contain 1.." + max + " characters.");
@@ -77,6 +86,7 @@ public static class AutomationArguments
             "set_control_line" => ["line", "enabled"],
             "sequence_get" or "sequence_delete" or "sequence_start" => ["name"],
             "sequence_save" => ["sequence"], "sequence_cancel" => ["runId"],
+            "rule_apply" => ["changes"],
             "send" or "send_and_capture" => ["command"], "read_capture" or "read_live" => ["captureId"], _ => []
         };
         foreach (var field in required)
@@ -95,8 +105,9 @@ public static class AutomationArguments
         CheckRange(args, "durationMs", 0, 60000);
         CheckRange(args, "previewBytes", 4, 65536);
         CheckRange(args, "offset", 0, int.MaxValue);
-        CheckRange(args, "limit", operation is "sequence_list" or "list_commands" or "list_captures" ? 1 : 4,
-            operation is "sequence_list" or "list_commands" or "list_captures" ? 100 : 65536);
+        var countLimit = operation is "sequence_list" or "list_commands" or "list_captures" or "rule_list";
+        CheckRange(args, "limit", countLimit ? 1 : 4, countLimit ? 100 : 65536);
+        if (operation is "rule_apply" or "rule_list") AutomationRuleInput.Validate(args);
     }
 
     public static void CheckSession(JsonElement args, long generation)

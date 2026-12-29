@@ -15,6 +15,23 @@ internal static class CliUsage
     serialctl export (--capture CAPTURE_ID|--run RUN_ID) [--out report.json] [--instance INSTANCE_ID]
     serialctl status|ports [--instance INSTANCE_ID]
     serialctl commands [--offset 0] [--limit 100] [--instance INSTANCE_ID]
+    serialctl rule list [--mode terminal|hex] [--name NAME] [--id ID] [--enabled true|false] [--offset 0] [--limit 100]
+    serialctl rule test --mode terminal|hex --sample "ONE LINE OR HEX BYTES" [--direction rx|tx] [--id ID|--name NAME]
+    Test lists enabled rules matching one sample (default rx). No TX, log entries, events, notifications or triggers.
+    serialctl rule add --mode terminal|hex --keyword PATTERN [--name NAME] [settings]
+    serialctl rule update (--id ID|--name NAME) [--rename NAME] [settings]
+    serialctl rule enable|disable|delete (--id ID|--name NAME)
+    serialctl rule apply --file changes.json [--dry-run]
+    All rule commands accept --instance INSTANCE_ID and --revision REVISION from rule list. Preview writes with --dry-run.
+    Settings: --mode terminal|hex, --keyword PATTERN, --direction rx|tx|both, --priority N, --cooldown-seconds 5..86400,
+    --foreground COLOR, --background COLOR|none, --trigger-sequence NAME (clear with --trigger-sequence=).
+    Boolean settings (true|false): --enabled --regex --case-sensitive --event --highlight --filter --tray --sound --popup.
+    Colors: Default Red Orange Yellow Green Cyan Blue Magenta White Gray. Regex is Terminal only.
+    Definitions and deletions are shared across tabs. Enabled, case, event, highlight, filter and alerts are tab settings.
+    No mode switch or TX. Rule changes never arm RX triggers. Use IDs for duplicate names. Follow nextOffset while hasMore.
+    rule apply takes a UTF-8 array of 1..200 changes (96 KiB), all or none. Example:
+    [{"op":"add","name":"Fault","mode":"terminal","keyword":"ERROR","event":true},{"op":"add","mode":"hex","keyword":"AA 55"}]
+    [{"op":"update","name":"Fault","caseSensitive":true,"foreground":"Red"},{"op":"delete","name":"AA 55"}]
     serialctl mode [--set terminal|hex] [--instance INSTANCE_ID]
     serialctl connect --port COM7 [--baud 115200] [--instance INSTANCE_ID]
     serialctl configure [--baud 115200] [--byte-timeout-ms 50] [--port COM7] [--instance INSTANCE_ID]

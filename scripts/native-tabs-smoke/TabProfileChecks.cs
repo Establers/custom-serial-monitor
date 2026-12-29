@@ -86,6 +86,7 @@ public static partial class StartupHook
         var second = Call(host, "OpenTab", Call(group, "NewTab"))!;
         var b = Field(second, "_viewModel");
         await Until(() => (bool)Field(second, "_isXtermReady") && !(bool)Get(b, "IsBusy"), "Peer ready");
+        await CheckRuleAutomationAsync(a, b, path);
         static object FirstRule(object vm) => ((IList)Get(vm, "LogRules"))[0]!;
         var ruleId = (Guid)Get(FirstRule(a), "TabRuleId");
         await InvokeAsync(a, "SaveProfileAsync", true);

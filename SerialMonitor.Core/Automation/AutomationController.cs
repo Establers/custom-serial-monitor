@@ -55,6 +55,7 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
                 case "list_commands":
                 case "sequence_list":
                 case "sequence_get":
+                case "rule_list":
                     data = await device.InvokeAsync(request.Operation, request.Arguments, cancellationToken).ConfigureAwait(false);
                     break;
                 case "connect":
@@ -64,6 +65,7 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
                 case "set_control_line":
                 case "sequence_save":
                 case "sequence_delete":
+                case "rule_apply":
                     if (request.Operation == "set_mode" && request.Arguments.String("mode") is not ("terminal" or "hex"))
                         throw new AutomationException("invalid_argument", "mode must be terminal or hex. Changing mode clears the visible log and changes GUI manual TX interpretation; per-call txMode is independent.");
                     if (request.Operation == "configure")

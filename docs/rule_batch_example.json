@@ -1,0 +1,40 @@
+[
+  {
+    "op": "add",
+    "name": "온도 경고",
+    "mode": "terminal",
+    "keyword": "TEMP=(WARN|HIGH)",
+    "regex": true,
+    "direction": "rx",
+    "foreground": "Red",
+    "event": true,
+    "filter": true
+  },
+  {
+    "op": "add",
+    "name": "부팅 완료",
+    "mode": "terminal",
+    "keyword": "BOOT OK",
+    "direction": "rx",
+    "foreground": "Green",
+    "event": true
+  },
+  {
+    "op": "add",
+    "name": "응답 헤더",
+    "mode": "hex",
+    "keyword": "AA 55",
+    "direction": "rx",
+    "foreground": "Cyan",
+    "filter": true
+  },
+  {
+    "op": "add",
+    "name": "송신 종료 바이트",
+    "mode": "hex",
+    "keyword": "0D 0A",
+    "direction": "tx",
+    "background": "Blue",
+    "filter": true
+  }
+]

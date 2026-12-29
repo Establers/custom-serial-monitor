@@ -26,6 +26,9 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
     public Func<TabLayoutSettings?>? CaptureLayout { get; init; }
     public int Revision { get; private set; }
     public bool SequenceWritePending { get; private set; }
+    // Rules share the sequence write barrier because both persist trigger
+    // references. A concurrent manual edit cancels the pending disk write.
+    internal CancellationTokenSource? PendingRuleWrite { get; set; }
 
     public void SetSequenceWritePending(bool value)
     {
@@ -118,9 +121,9 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
     public void Publish(MainViewModel sender, LibraryPart part)
     {
         // A reset previews only tab settings. The shared library stays live in every tab.
-        // Automation may finish a durable sequence write while the window is closing.
+        // Automation may finish a durable library write while the window is closing.
         if (_publishing || !sender.TabReady || !Tabs.Contains(sender) ||
-            (sender.IsShuttingDown && part != LibraryPart.Sequences)) return;
+            (sender.IsShuttingDown && part != LibraryPart.Sequences && part != LibraryPart.Rules)) return;
         if (part == LibraryPart.Commands)
             Library.SavedCommands = sender.Commands.SavedCommands.Select(MainViewModel.CloneTxCommand).ToList();
         if (part == LibraryPart.Sequences)
@@ -131,6 +134,7 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
         }
         if (part.HasFlag(LibraryPart.Rules))
         {
+            PendingRuleWrite?.Cancel();
             sender.SerialTab!.CaptureRuleOptions(sender.LogRules);
             var known = Library.LogRules.Select(r => r.TabRuleId).ToHashSet();
             foreach (var r in sender.LogRules.Where(r => !r.Enabled && !known.Contains(r.TabRuleId)))

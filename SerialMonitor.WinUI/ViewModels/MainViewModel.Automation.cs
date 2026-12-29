@@ -33,6 +33,7 @@ public sealed partial class MainViewModel
     {
         void CancelActive()
         {
+            if (policy.Permissions.Scope != AutomationScope.Full) TabGroup?.PendingRuleWrite?.Cancel();
             _automationController?.CancelActiveSequence();
             _captures?.Cancel();
         }
@@ -206,6 +207,9 @@ public sealed partial class MainViewModel
                 return ReadAutomationControlLines(args);
             case "set_control_line":
                 return await ChangeAutomationControlLineAsync(args, cancellationToken);
+            case "rule_list":
+            case "rule_apply":
+                return await InvokeRuleAutomationOnUiAsync(operation, args, cancellationToken);
             case "sequence_list":
             case "sequence_get":
             case "sequence_save":
@@ -224,14 +228,14 @@ public sealed partial class MainViewModel
                         hex ? "none" : (command.LineEndingMode ?? SelectedTxLineEnding).ToString().ToLowerInvariant());
                 }, args);
             case "reserve":
-                var serialControl = args.String("operation") is "set_control_line" or "configure";
-                var busy = serialControl
+                var keepDirectInput = args.String("operation") is "set_control_line" or "configure" or "rule_apply";
+                var busy = keepDirectInput
                     ? IsBusy || IsModbusBusy || IsSequenceRunning || IsBridgeActive || IsBridgeStarting || IsAutoReconnectRunning ||
                         IsAutomationBusy || _activeGuiSends > 0 || _isProfileSaveActive || _serialConfigurationBusy || _serialControlLineBusy
                     : AutomationState().Busy;
                 if (busy || !_automationControl.TryReserveAutomation())
                     throw new AutomationException("busy", "GUI TX, sequence, bridge, reconnect, connection change or another AI/CLI operation is active.");
-                _automationSerialControl = serialControl;
+                _automationSerialControl = keepDirectInput;
                 _automationLastResult = null;
                 SetAutomationStatus(UiText.Get("AutomationActive", "AI/CLI active — RX capture / control"));
                 return AutomationState();

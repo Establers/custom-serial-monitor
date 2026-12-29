@@ -1,11 +1,15 @@
 # Serial Monitor plugin
 
-Version 1.2.0 includes both `serial-monitor-control` and `serial-monitor-ssh` plus
+Version 1.3.0 includes both `serial-monitor-control` and `serial-monitor-ssh` plus
 the local Windows MCP launcher. Install this variant on Windows. If your agent
 runs on Linux, choose **serial-monitor-linux** on that host instead. Both
 variants include the same instructions. No separate skill install is needed.
 Install the Serial Monitor application separately (1.6.0 or later for local control).
 Keep the GUI running while using its serial tools.
+
+With `log-rules` in both the CLI and GUI, use `serial_rule_list` and
+`serial_rule_apply` to preview and save Terminal and HEX rule batches.
+See the [CLI examples](skills/serial-monitor-control/references/cli.md#terminal-and-hex-log-rules).
 
 Plugin 1.1.2 covers targeting individual serial tabs and protecting shared sequences.
 Check the GUI and CLI for `serial-tabs` and `sequence-inheritance-guard` support.

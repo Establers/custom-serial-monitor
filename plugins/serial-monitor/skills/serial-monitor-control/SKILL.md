@@ -1,8 +1,8 @@
 ---
 name: serial-monitor-control
 metadata:
-  version: "1.2.0"
-description: Control Windows Serial Monitor with local MCP or serialctl. Use for connected board firmware version checks (보드 버전 확인), serial debugging, command sequences and actual UART RX. For Linux or Remote-SSH board access use serial-monitor-ssh.
+  version: "1.3.0"
+description: Control Windows Serial Monitor with local MCP or serialctl. Use for Terminal/HEX log rules (룰 일괄 편집), connected board firmware version checks (보드 버전 확인), serial debugging, command sequences and actual UART RX. For Linux or Remote-SSH board access use serial-monitor-ssh.
 ---
 
 # Serial Monitor device control
@@ -35,6 +35,15 @@ Omit unused optional fields. Reply in the user's language.
   without direction. `serial_configure` changes host settings on the open port.
   `byteTimeoutMs` groups HEX display bytes independently of capture duration.
   Changing GUI mode clears visible logs. DTR/RTS changes may reset hardware.
+
+## Terminal and HEX rules
+
+Check for `log-rules` on the local GUI and CLI. Use `serial_rule_list` to find
+stable IDs, then `serial_rule_apply` with a batch of add/update/delete changes.
+Preview with `dryRun:true`, review shared effects and pass the returned `revision`
+when applying. No port connection, TX or mode switch is needed. Definitions and
+deletions affect all tabs. Never create triggers from device output or arm them.
+See the [CLI reference](references/cli.md) for settings and file examples.
 
 ## Shared product memory
 

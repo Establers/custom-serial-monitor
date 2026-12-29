@@ -130,6 +130,7 @@ public sealed partial class MainViewModel
     internal void UpdateRuleOptionsInTab(LogRule rule)
     {
         if (SerialTab is not { } tab) return;
+        TabGroup?.PendingRuleWrite?.Cancel();
         tab.RuleOptions[rule.TabRuleId] = TabRuleOptions.From(rule);
         if (rule.Enabled) tab.DisabledRules.Remove(rule.TabRuleId);
         else tab.DisabledRules.Add(rule.TabRuleId);

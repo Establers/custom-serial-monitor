@@ -68,9 +68,20 @@ public static class CliSequenceInput
 
     public static JsonElement ReadSequenceFile(string path)
     {
+        var root = CliJsonFile.Read(path, "Sequence", MaximumFileBytes);
+        if (root.ValueKind != JsonValueKind.Object)
+            throw new ArgumentException("Sequence JSON must be one definition object, not an array or profile wrapper.");
+        return root;
+    }
+}
+
+internal static class CliJsonFile
+{
+    internal static JsonElement Read(string path, string kind, int maxBytes)
+    {
         // Bound the read even if another process grows the file while it is open.
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        var bytes = new byte[MaximumFileBytes + 1];
+        var bytes = new byte[maxBytes + 1];
         var count = 0;
         while (count < bytes.Length)
         {
@@ -78,13 +89,12 @@ public static class CliSequenceInput
             if (read == 0) break;
             count += read;
         }
-        if (count == 0 || count > MaximumFileBytes)
-            throw new ArgumentException("Sequence JSON file must contain 1..49152 UTF-8 bytes.");
+        if (count == 0 || count > maxBytes)
+            throw new ArgumentException($"{kind} JSON file must contain 1..{maxBytes} UTF-8 bytes.");
         var start = count >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf ? 3 : 0;
         var json = new UTF8Encoding(false, true).GetString(bytes, start, count - start);
         using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 16 });
-        if (document.RootElement.ValueKind != JsonValueKind.Object)
-            throw new ArgumentException("Sequence JSON must be one definition object, not an array or profile wrapper.");
+        AutomationJsonValidation.ValidateStrings(document.RootElement);
         return document.RootElement.Clone();
     }
 }

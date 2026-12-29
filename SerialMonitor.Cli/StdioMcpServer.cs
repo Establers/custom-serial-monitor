@@ -48,7 +48,8 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
         ["serial_sequence_start"] = "sequence_start", ["serial_sequence_status"] = "sequence_status",
         ["serial_sequence_cancel"] = "sequence_cancel",
         ["serial_send"] = "send", ["serial_send_and_capture"] = "send_and_capture", ["serial_capture_rx"] = "capture_rx",
-        ["serial_read_capture"] = "read_capture", ["serial_list_captures"] = "list_captures", ["serial_cancel_capture"] = "cancel_capture"
+        ["serial_read_capture"] = "read_capture", ["serial_list_captures"] = "list_captures", ["serial_cancel_capture"] = "cancel_capture",
+        ["serial_rule_list"] = "rule_list", ["serial_rule_apply"] = "rule_apply"
     };
 
     public async Task RunAsync(TextReader input, TextWriter output, CancellationToken cancellationToken)
@@ -334,7 +335,7 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
     private static bool IsReadOnly(string operation) => operation is "capabilities" or "doctor" or
         "list_instances" or "status" or "ports" or "list_commands" or "get_control_lines" or
         "sequence_list" or "sequence_get" or "sequence_status" or "read_capture" or "read_live" or
-        "list_captures" or "report" or "modbus_build" or "modbus_decode";
+        "list_captures" or "report" or "modbus_build" or "modbus_decode" or "rule_list";
 
     private static IEnumerable<KeyValuePair<string, string>> AvailableTools(bool readOnly, bool shared) =>
         Operations.Where(pair => (!readOnly || IsReadOnly(pair.Value)) && (!shared || SharedSerialSession.Allowed(pair.Value)));
@@ -398,7 +399,25 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
             Property("mode", "string", "GUI display and manual TX mode.", true);
             ((Dictionary<string, object>)properties["mode"])["enum"] = new[] { "terminal", "hex" };
         }
-        if (pair.Value is "sequence_list" or "list_commands" or "list_captures")
+        if (pair.Value is "rule_list" or "rule_apply")
+            Property("revision", "string", "Reject changes since this tab's rule list or dry run.");
+        if (pair.Value == "rule_list")
+        {
+            properties["mode"] = new { type = "string", @enum = new[] { "terminal", "hex" } };
+            Property("id", "string", "Rule ID.");
+            Property("name", "string", "Exact name, ignoring case.");
+            Property("enabled", "boolean", "Filter by this tab's setting.");
+            properties["sample"] = new { type = "string", minLength = 1, maxLength = AutomationRuleInput.MaxKeyword,
+                description = "With mode, test one line or HEX bytes against enabled rules. No TX, alerts or triggers." };
+            properties["direction"] = new { type = "string", @enum = new[] { "rx", "tx" }, description = "Sample only. Default rx." };
+        }
+        if (pair.Value == "rule_apply")
+        {
+            properties["changes"] = CliRuleInput.ChangesSchema();
+            required.Add("changes");
+            Property("dryRun", "boolean", "Validate and preview without saving.");
+        }
+        if (pair.Value is "sequence_list" or "list_commands" or "list_captures" or "rule_list")
         {
             Property("offset", "integer", "Start at 0, then use nextOffset.", minimum: 0);
             Property("limit", "integer", pair.Value == "list_captures" ? "Default 10." : "Default 100.", minimum: 1, maximum: 100);
@@ -469,6 +488,8 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
             "set_control_line" => "Change DTR, RTS or RTS toggle. Handshaking owns AUTO lines. DTR/RTS may reset hardware.",
             "set_mode" => "Change GUI mode. This clears visible logs and affects manual TX. Saved RX remains intact.",
             "sequence_list" => "List saved sequences. Follow nextOffset while hasMore.",
+            "rule_list" => "List Terminal and HEX rules with stable IDs and this tab's settings. Follow nextOffset while hasMore.",
+            "rule_apply" => "Apply a batch of log rule changes atomically. Definitions and deletions are shared. Enabled, case, event, highlight, filter and alerts are tab-local. No TX or mode switch. Never arms triggers.",
             "sequence_get" => "Read enabled TX/RX steps with this tab's defaults resolved. Excludes disabled steps and rejects legacy ResponseCheck.",
             "sequence_save" => "Save across tabs without TX. Use rxPattern for RX checks, never command. Existing names need overwrite=true. Preserve inherited settings or use a new name.",
             "sequence_delete" => "Remove a sequence shared by all tabs without TX.",

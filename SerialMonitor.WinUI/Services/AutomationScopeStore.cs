@@ -1,4 +1,5 @@
 using SerialMonitor.Core.Automation;
+using SerialMonitor.WinUI.Infrastructure;
 
 namespace SerialMonitor.WinUI.Services;
 
@@ -6,8 +7,7 @@ namespace SerialMonitor.WinUI.Services;
 internal sealed class AutomationScopeStore(string path)
 {
     public static AutomationScopeStore Default { get; } = new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "SerialMonitor", "automation", "access.txt"));
+        RuntimeInstanceStorage.Current.AutomationRoot, "access.txt"));
 
     public AutomationScope Load()
     {

@@ -342,6 +342,7 @@ $rpcErrors = @($responses | Where-Object { $_.error })
 Assert-True ($rpcErrors.Count -eq 0) ('MCP launcher returned JSON-RPC errors: ' + ($rpcErrors | ConvertTo-Json -Depth 6 -Compress))
 $tools = @($responses | Where-Object id -eq 3)[0].result.tools
 Assert-True (@($tools | Where-Object name -eq 'serial_get_capabilities').Count -eq 1) 'Live discovery tool is missing from MCP.'
+Assert-True ('serial_rule_list' -in $tools.name -and 'serial_rule_apply' -in $tools.name) 'Rule tools missing from MCP.'
 $capabilityResponse = @($responses | Where-Object id -eq 4)[0].result
 Assert-True (-not $capabilityResponse.isError) 'Read-only capability discovery failed through MCP.'
 $passed++
@@ -364,6 +365,7 @@ $result = Run-Launcher $pluginRoot '' 'mcp' $inputText $settingsEnv
 Assert-True ($result.ExitCode -eq 0 -and !$result.Error) ('Inspection launch failed: ' + $result.Error)
 $restricted = @($result.Output -split '\r?\n' | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object id -eq 3)[0].result.tools
 Assert-True ('serial_modbus_build' -in $restricted.name -and 'serial_modbus_read' -notin $restricted.name -and
+    'serial_rule_list' -in $restricted.name -and 'serial_rule_apply' -notin $restricted.name -and
     'serial_send' -notin $restricted.name -and 'serial_capture_rx' -notin $restricted.name) 'Unexpected tools in inspection mode.'
 $passed++
 $result = Run-Launcher $pluginRoot $mockCli 'mcp' '' @{ LOCALAPPDATA = $localSettings; SERIAL_MONITOR_TEST_METADATA = $goodJson }
@@ -428,7 +430,7 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'SerialMonitor.WinUI\Assets\FunBackg
     -Destination (Join-Path $payload 'Assets\FunBackgrounds\default_cute_bg.jpg')
 Copy-Item -LiteralPath $package.StageDirectory -Destination (Join-Path $payload 'agent-plugin') -Recurse
 New-Item -ItemType Directory -Force -Path (Join-Path $payload 'docs') | Out-Null
-foreach ($guide in @('agent_plugins.md', 'ai_control.md', 'automation-modbus.md', 'automation-rx-check.md', 'ssh-serial-agent.md')) {
+foreach ($guide in @('agent_plugins.md', 'ai_control.md', 'rule_batch_example.json', 'automation-modbus.md', 'automation-rx-check.md', 'ssh-serial-agent.md')) {
     Copy-Item -LiteralPath (Join-Path $repoRoot ('docs\' + $guide)) -Destination (Join-Path $payload ('docs\' + $guide))
 }
 Copy-Item -LiteralPath (Split-Path -Parent $CliPath) -Destination (Join-Path $payload 'tools') -Recurse
@@ -443,7 +445,7 @@ Assert-True ($checked.Checked -and $checked.Version -eq $appVersion) 'Valid rele
 $passed++
 foreach ($relative in @('tools\serialctl.exe', 'agent-plugin\plugins\serial-monitor\skills\serial-monitor-control\SKILL.md',
     'agent-plugin\plugins\serial-monitor-linux\skills\serial-monitor-ssh\SKILL.md',
-    'agent-plugin\.agents\plugins\marketplace.json', 'docs\ssh-serial-agent.md')) {
+    'agent-plugin\.agents\plugins\marketplace.json', 'docs\ssh-serial-agent.md', 'docs\rule_batch_example.json')) {
     $path = Join-Path $payload $relative
     $backup = $path + '.original'
     Copy-Item -LiteralPath $path -Destination $backup

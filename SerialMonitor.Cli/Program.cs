@@ -10,7 +10,10 @@ Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
 try
 {
     var command = args.FirstOrDefault() ?? "help";
-    var flags = command is "sequence" or "modbus" ? new Dictionary<string, string>() : CliOptions.Parse(command, args.Skip(1).ToArray());
+    if (command == "rules" && (args.Length == 1 || args[1].StartsWith("--", StringComparison.Ordinal) && args[1] != "--help"))
+        args = ["rules", "list", .. args.Skip(1)];
+    var grouped = command is "sequence" or "modbus" or "rule" or "rules";
+    var flags = grouped ? new Dictionary<string, string>() : CliOptions.Parse(command, args.Skip(1).ToArray());
     if (flags.ContainsKey("set") && command != "mode")
         throw new ArgumentException("--set is only supported by serialctl mode.");
     if (flags.ContainsKey("byte-timeout-ms") && command != "configure")
@@ -59,7 +62,7 @@ try
         catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
     }
     if (command is "help" or "--help" or "-h" ||
-        (command is "sequence" or "modbus" && args.Length == 2 && args[1] is "help" or "--help" or "-h"))
+        (grouped && args.Length == 2 && args[1] is "help" or "--help" or "-h"))
     {
         await CliOutput.WriteLineAsync(CliUsage.Text, stop.Token);
         return 0;
@@ -88,6 +91,7 @@ try
     Add("capture", "captureId"); Add("offset", "offset", true); Add("limit", "limit", true); Add("format", "format");
     CliCommandInput.AddArguments(flags, arguments);
     var request = command == "sequence" ? CliSequenceInput.Parse(args.Skip(1).ToArray()) :
+        command is "rule" or "rules" ? CliRuleInput.Parse(args[1..]) :
         command == "modbus" ? CliModbusInput.Parse(args.Skip(1).ToArray()) :
         command == "lines" ? CliControlLineInput.Parse(flags) :
         new AutomationRequest(operation, JsonSerializer.SerializeToElement(arguments, AutomationJson.Options));

@@ -23,6 +23,11 @@ public static class CliOptions
             "read" or "live" => "instance capture offset limit format",
             _ => throw new ArgumentException("Unknown command: " + command)
         };
+        return Parse(command, flags, fields);
+    }
+
+    internal static Dictionary<string, string> Parse(string command, string[] flags, string fields)
+    {
         var allowed = fields.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var i = 0; i < flags.Length; i++)
@@ -34,7 +39,7 @@ public static class CliOptions
             if (!name.StartsWith("--") || !allowed.Contains(name[2..]))
                 throw new ArgumentException("Unsupported option for " + command + ": " + name);
             string value;
-            if (name == "--read-only" && equal < 0) value = "true";
+            if (name is "--read-only" or "--dry-run" && equal < 0) value = "true";
             else if (equal >= 0) value = option[(equal + 1)..];
             else
             {

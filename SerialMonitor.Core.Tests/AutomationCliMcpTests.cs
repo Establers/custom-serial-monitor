@@ -439,6 +439,10 @@ public sealed partial class AutomationCliMcpTests
             }
             switch (operation)
             {
+                case "rule_list":
+                case "rule_apply":
+                    Assert.Equal(operation == "rule_apply", Reserved);
+                    return Task.FromResult<object>(new { operation, arguments });
                 case "get_control_lines":
                     return Task.FromResult<object>(new { connected = true, sessionGeneration = 1,
                         dtr = _dtr ? "ON" : "OFF", rts = _rtsToggle ? "TX" : _rts ? "ON" : "OFF", cts = true });

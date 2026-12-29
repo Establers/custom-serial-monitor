@@ -45,6 +45,9 @@ values fails with `unsupported_sequence_feature`. Use the GUI or a new name.
 | `mode --set terminal\|hex` | `serial_set_mode` | `instanceId`, `mode`: `terminal` or `hex` |
 | `ports` | `serial_list_ports` | `instanceId` |
 | `commands` | `serial_list_commands` | `instanceId`, `offset`, `limit` (1..100); follow `nextOffset` while `hasMore` |
+| `rule list` | `serial_rule_list` | `instanceId`, optional `id`, `name`, `mode`, `enabled`, `offset`, `limit`, `revision` |
+| `rule test` | `serial_rule_list` | `instanceId`, `mode`, `sample`, optional `direction` (rx/tx). Matches enabled rules without TX or actions. |
+| `rule apply` | `serial_rule_apply` | `instanceId`, `changes` array, optional `dryRun` and `revision`. See [rule examples](cli.md#terminal-and-hex-log-rules). |
 | `connect` | `serial_connect` | `instanceId`, `port`, `baudRate` |
 | `configure` | `serial_configure` | `instanceId`, optional expected `port`, `baudRate`, `byteTimeoutMs`, `dataBits`, `parity`, `stopBits`, `handshake`; at least one setting |
 | `disconnect` | `serial_disconnect` | `instanceId` |

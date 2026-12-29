@@ -14,6 +14,57 @@ Scope cancellation with `cancel --request-id ID`. Use `export --run RUN_ID` or
 Optional `--out FILE` creates a new file. The report does not embed raw RX.
 Use `mcp --read-only` for inspection and offline operations.
 
+## Terminal and HEX log rules
+
+Require `log-rules` in both `describe` and the selected tab's `status`. Use local
+Windows control only. Listing works read-only. Writes and previews require full
+control. No serial connection, mode switch or TX is needed.
+
+```powershell
+& $cli rule list --instance $instance --mode hex --limit 50
+& $cli rule test --instance $instance --mode hex --sample '00 AA 55 FF' --direction rx
+& $cli rule test --instance $instance --mode terminal --sample 'WARN temperature high'
+& $cli rule add --instance $instance --mode terminal --name Alarm --keyword 'WARN|FAULT' --regex true --foreground Red
+& $cli rule update --instance $instance --name Alarm --event true --direction rx --filter true
+& $cli rule disable --instance $instance --name Alarm
+& $cli rule enable --instance $instance --name Alarm
+& $cli rule delete --instance $instance --id $ruleId --dry-run
+& $cli rule apply --instance $instance --file rules.json --dry-run
+& $cli rule apply --instance $instance --file rules.json --revision $reviewedRevision
+```
+
+Follow `nextOffset` while `hasMore`. Filter by `--mode`, `--enabled`, `--name` or
+`--id`. Prefer the stable ID to a name. Update and delete take exactly one ID
+or unique name (case-insensitive across modes). Use `--rename` to change a name.
+Use lowercase true/false for CLI switches, and JSON booleans in files.
+
+The file is a UTF-8 array of 1..200 changes, up to 96 KiB. MCP uses the same array
+as `changes`. This example assumes the named rules already exist for the last two edits.
+
+```json
+[
+  {"op":"add","name":"Fault","mode":"terminal","keyword":"ERROR","event":true},
+  {"op":"add","name":"Header","mode":"hex","keyword":"AA 55","foreground":"Cyan"},
+  {"op":"update","name":"Alarm","highlight":false,"caseSensitive":true},
+  {"op":"delete","name":"Obsolete"}
+]
+```
+
+Add requires `mode` and `keyword`. Terminal retains whitespace and allows `regex`.
+HEX uses literal bytes. No wildcards. Settings use camelCase in JSON and
+kebab-case flags (`--case-sensitive`, `--cooldown-seconds`) in the CLI.
+Definitions, including `direction` (rx/tx/both), `priority`, `foreground`,
+`background` (none to clear), `cooldownSeconds` (5..86400) and `triggerSequence`
+(empty to unlink), are shared. Deletions are shared too. New rules supply defaults
+to all tabs. On updates, `enabled`, `caseSensitive`, `event`, `highlight`, `filter`,
+`tray`, `sound` and `popup` affect only the target tab. A new linked rule defaults
+to disabled. Shared edits disarm RX triggers. Only the user can arm them in the GUI.
+
+Target each original rule at most once. Unspecified settings survive updates.
+Identical additions are skipped. Review `results` and the counts on dry run.
+Pass its `revision` to guard against intervening changes. On `rule_conflict`,
+`profile_conflict` or a lost response, inspect the rules again before acting.
+
 ## Modbus RTU
 
 ```powershell

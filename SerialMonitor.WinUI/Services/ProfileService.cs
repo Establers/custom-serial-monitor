@@ -35,6 +35,7 @@ public sealed class ProfileService : IProfileService
     private readonly Dictionary<string, IReadOnlyDictionary<string, string>> _sequenceBaselines = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _sequenceBaselineOrder = [];
     private readonly Dictionary<string, string> _failedLoadDiskHashes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string?> _loadedProfileHashes = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -265,6 +266,7 @@ public sealed class ProfileService : IProfileService
                 await using var lease = await ProfileFileLease.AcquireAsync(path, cancellationToken);
                 _failedLoadDiskHashes.Remove(path);
                 var profile = await LoadCoreAsync(path, requireExisting, cancellationToken);
+                _loadedProfileHashes[path] = await TryReadProfileHashAsync(path, cancellationToken);
                 ProfileInputHistory.Apply(profile);
                 NormalizeSerialTabs(profile);
                 RememberSequenceBaseline(path, ProfileSequenceMerge.Snapshot(profile.CommandSequences));
@@ -476,8 +478,15 @@ public sealed class ProfileService : IProfileService
         finally { _ioGate.Release(); }
     }
 
+    public async Task SaveRuleChangeAsync(string path, AppProfile profile, CancellationToken cancellationToken)
+    {
+        await _ioGate.WaitAsync(cancellationToken);
+        try { await SaveCoreAsync(path, profile, cancellationToken, requireUnchangedProfile: true); }
+        finally { _ioGate.Release(); }
+    }
+
     private async Task SaveCoreAsync(string path, AppProfile profile, CancellationToken cancellationToken, bool fileLeaseHeld = false,
-        string? requiredSequenceName = null)
+        string? requiredSequenceName = null, bool requireUnchangedProfile = false)
     {
         string? tempPath = null;
         string? backupPath = null;
@@ -485,6 +494,12 @@ public sealed class ProfileService : IProfileService
         {
             path = Path.GetFullPath(path);
             await using var lease = fileLeaseHeld ? null : await ProfileFileLease.AcquireAsync(path, cancellationToken);
+            // A rule write can change both shared definitions and per-tab
+            // overrides. Never replace another window's newer profile with it.
+            if (requireUnchangedProfile && (!_loadedProfileHashes.TryGetValue(path, out var expected) ||
+                expected is null || _failedLoadDiskHashes.ContainsKey(path) ||
+                expected != await TryReadProfileHashAsync(path, cancellationToken)))
+                throw new ProfileConflictException("Profile changed or could not be verified. Reload the saved profile before editing rules.");
             var normalized = NormalizeProfile(profile, out _);
             await PreserveBackgroundImagesAsync(path, normalized.UiSettings, cancellationToken);
             var localHistories = ProfileInputHistory.CapturePorts(normalized);
@@ -554,6 +569,7 @@ public sealed class ProfileService : IProfileService
             // disk list instead would turn the next stale save into a deletion of
             // remote additions (or a resurrection of remote deletions).
             RememberSequenceBaseline(path, localBaseline);
+            _loadedProfileHashes[path] = await TryReadProfileHashAsync(path, CancellationToken.None);
             _historyBaselines[path] = localHistories;
             _tabHistories[path] = tabHistories;
             _failedLoadDiskHashes.Remove(path);
@@ -618,6 +634,7 @@ public sealed class ProfileService : IProfileService
         _sequenceBaselines.Remove(_sequenceBaselineOrder[0]);
         _historyBaselines.Remove(_sequenceBaselineOrder[0]);
         _failedLoadDiskHashes.Remove(_sequenceBaselineOrder[0]);
+        _loadedProfileHashes.Remove(_sequenceBaselineOrder[0]);
         _sequenceBaselineOrder.RemoveAt(0);
     }
 

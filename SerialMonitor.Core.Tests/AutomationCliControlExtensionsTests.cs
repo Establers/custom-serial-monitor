@@ -34,13 +34,14 @@ public sealed partial class AutomationCliMcpTests
         var names = metadata.GetProperty("tools").EnumerateArray().Select(t => t.String("name")).ToArray();
         foreach (var tool in new[] { "serial_modbus_read", "serial_modbus_write", "serial_send", "serial_cancel_capture",
             "serial_connect", "serial_disconnect", "serial_capture_rx", "serial_sequence_start", "serial_sequence_save",
-            "serial_sequence_cancel", "serial_set_mode", "serial_configure", "serial_set_control_line", "serial_sequence_delete" })
+            "serial_sequence_cancel", "serial_set_mode", "serial_configure", "serial_set_control_line", "serial_sequence_delete", "serial_rule_apply" })
         {
             Assert.DoesNotContain(tool, names);
             var rejection = await mcp.CallAsync(tool, new { command = "ignored" });
             Assert.Equal("read_only", rejection.GetProperty("structuredContent").GetProperty("error").String("code"));
         }
         Assert.Contains("serial_modbus_build", names);
+        Assert.Contains("serial_rule_list", names);
         Assert.False((await mcp.CallAsync("serial_get_status", new { })).GetProperty("isError").GetBoolean());
         Assert.Equal(0, gui.Device.SendCount);
         Assert.Equal(0, gui.Device.DisconnectCount);
