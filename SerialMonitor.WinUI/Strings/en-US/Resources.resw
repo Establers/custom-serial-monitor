@@ -2288,6 +2288,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpEditorFind" xml:space="preserve"><value>Find in file</value></data>
   <data name="SftpEditorLine" xml:space="preserve"><value>Ln</value></data>
   <data name="SftpEditorColumn" xml:space="preserve"><value>Col</value></data>
+  <data name="SftpEditorHighlightSkipped" xml:space="preserve"><value>Highlighting skipped</value></data>
   <data name="SftpEditorLoading" xml:space="preserve"><value>Loading…</value></data>
   <data name="SftpEditorError" xml:space="preserve"><value>Editor error</value></data>
   <data name="SftpEditorWorking" xml:space="preserve"><value>Working…</value></data>

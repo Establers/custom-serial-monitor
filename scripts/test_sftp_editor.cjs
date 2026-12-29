@@ -100,6 +100,81 @@ const { chromium } = require('playwright');
       assert.equal(await dirty(),false);
       await page.locator('.cm-line span').first().waitFor();
     }
+    // Assert which parser runs, not wall-clock timings that vary across machines.
+    const limit = 1048575;
+    const styled = () => page.locator('.cm-line span').evaluateAll(nodes =>
+      nodes.some(el => getComputedStyle(el).color !== getComputedStyle(el.closest('.cm-line')).color));
+    const status = () => page.locator('#format').textContent();
+    const ligatures = () => page.locator('.cm-content').evaluate(el => getComputedStyle(el).fontVariantLigatures);
+    const fullParser = name => page.evaluate(name => CodeMirror[name].isActiveAt(
+      CodeMirror.EditorView.findFromDOM(document.querySelector('.cm-content')).state, 0), name);
+    for (const [kind, small, parser] of [
+      ['js', samples.js, 'javascriptLanguage'], ['ts', samples.ts, 'typescriptLanguage'],
+      ['json', '{"name":"sensor","id":1}', 'jsonLanguage']
+    ]) {
+      await load(kind,small,{limit});
+      assert.ok(await fullParser(parser));
+      const body = kind === 'json' ? '[\n' + (small+',\n').repeat(9000) + '{}]' : (small+'\n').repeat(9000);
+      await load(kind,body,{limit});
+      assert.equal(await fullParser(parser),false,kind);
+      assert.ok(await styled(),kind);
+      await press('Control+End');
+      await page.keyboard.insertText(' ');
+      assert.equal(await snapshot(),body+' ');
+      await send({type:'finish',saved:false});
+      await press('Control+z');
+      assert.equal(await dirty(),false);
+    }
+    const dense = 'n+=2;n=n%3;'.repeat(25000);
+    for (const [kind, body, readOnly] of [
+      ['js',dense,false], ['json','['+'123,456,'.repeat(150000)+'0]',true],
+      ['c',('int x = 1;'.repeat(40)+'\n').repeat(100),false],
+      ['markdown','# Device\n\n'+'word word word\n'.repeat(12000),false]
+    ]) {
+      await load(kind,body,{limit,readOnly});
+      assert.match(await status(),/Highlighting skipped/);
+      assert.equal(await ligatures(),'none');
+      assert.equal(await styled(),false,kind);
+      assert.equal(await dirty(),false);
+      assert.equal(await snapshot(),body);
+    }
+    // Pasting, deleting a newline, undo, redo and reload must switch the
+    // language in the same edit, without losing selection or changing bytes.
+    const insert = text => page.evaluate(text => {
+      const v = CodeMirror.EditorView.findFromDOM(document.querySelector('.cm-content'));
+      v.dispatch({...v.state.replaceSelection(text), userEvent:'input.paste'});
+    }, text);
+    await load('js',samples.js,{limit});
+    await insert('x'.repeat(limit));
+    assert.ok(await fullParser('javascriptLanguage'));
+    assert.equal(await dirty(),false);
+    await insert(dense);
+    assert.match(await status(),/Highlighting skipped/);
+    assert.equal(await fullParser('javascriptLanguage'),false);
+    assert.deepEqual(await page.evaluate(() => remoteEditor.lines()), [1,1]);
+    assert.match(await page.locator('#cursor').innerText(), new RegExp('Col ' + (dense.length+1) + '$'));
+    assert.equal(await snapshot(),dense+samples.js);
+    await send({type:'finish',saved:false});
+    await press('Control+z');
+    assert.equal(await dirty(),false);
+    assert.ok(await fullParser('javascriptLanguage'));
+    assert.notEqual(await ligatures(),'none');
+    assert.equal(await status(),'UTF-8 · LF');
+    assert.ok(await styled());
+    await press('Control+y');
+    assert.match(await status(),/Highlighting skipped/);
+    assert.equal(await snapshot(),dense+samples.js);
+    const split = 'const n=1;'+' '.repeat(4100)+'\n'.repeat(48)+' '.repeat(4100)+'let m=2;';
+    await load('js',split,{limit});
+    assert.ok(await fullParser('javascriptLanguage'));
+    await send({type:'goToLine',line:2});
+    await press('Backspace');
+    assert.match(await status(),/Highlighting skipped/);
+    await press('Control+z');
+    assert.ok(await fullParser('javascriptLanguage'));
+    assert.equal(await snapshot(),split);
+    await load('markdown',('# Device\n\n'+('sensor value\n').repeat(100)+'\n').repeat(150),{limit});
+    assert.ok(await styled(),'Separate Markdown paragraphs stay highlighted');
     const original = '<img onerror=alert(1)> hello\nworld';
     await load('txt',original);
     const gutterColor = () => page.locator('.cm-gutters').evaluate(x => getComputedStyle(x).backgroundColor);

@@ -4,6 +4,10 @@ const remoteEditor = (() => {
   const cm = CodeMirror, t = cm.tags, host = window.chrome.webview;
   const post = (type, fields = {}) => host.postMessage({ type, ...fields });
   const lock = new cm.Compartment();
+  const syntax = new cm.Compartment();
+  // Ligature shaping can stall horizontal and vertical scrolling even without
+  // syntax spans. Scope the cheaper rendering to the same dense documents.
+  const skipped = cm.EditorView.contentAttributes.of({ class: 'dense' });
   const utf8 = new TextEncoder();
   const byteCounts = new WeakMap();
   const paint = cm.HighlightStyle.define([
@@ -82,6 +86,11 @@ const remoteEditor = (() => {
     ['ts', cm.typescriptLanguage], ['tsx', cm.tsxLanguage], ['html', cm.htmlLanguage],
     ['css', cm.cssLanguage], ['markdown', cm.markdownLanguage]
   ]);
+  const largeSources = new Map([
+    ['js', cm.StreamLanguage.define(cm.streams.javascript)],
+    ['ts', cm.StreamLanguage.define(cm.streams.typescript)],
+    ['json', cm.StreamLanguage.define(cm.streams.json)]
+  ]);
   const streams = {
     ...cm.streams, sh: cm.streams.shell, ini: cm.streams.properties, sql: cm.streams.standardSQL,
     batch: {
@@ -130,6 +139,60 @@ const remoteEditor = (() => {
     }
     return languages.get(kind);
   }
+  // A few visible lines of generated code can expand to tens of thousands of
+  // spans. Look for >8 Ki UTF-16 units in any 48 lines, including a single line.
+  // Jump over all the windows that fit, without flattening the document.
+  function dense(doc, from, to) {
+    const width = 8192, rows = 48;
+    if (doc.length <= width) return false;
+    let first = Math.max(1, doc.lineAt(from).number - rows + 1);
+    const last = doc.lineAt(to).number;
+    while (first <= last) {
+      const edge = doc.line(first).from + width;
+      if (edge >= doc.length) break;
+      const line = doc.lineAt(edge).number;
+      if (line - first < rows) return true;
+      first = line - rows + 1;
+    }
+    return false;
+  }
+  const largeSource = 128 * 1024;
+  const maxParagraph = 128 * 1024;
+  // Markdown parses an entire paragraph in one step, even across short lines.
+  function longParagraph(doc, from, to) {
+    if (doc.length <= maxParagraph) return false;
+    const text = doc.sliceString(Math.max(0, from - maxParagraph), Math.min(doc.length, to + maxParagraph));
+    let start = 0, end;
+    while ((end = text.indexOf('\n\n', start)) !== -1) {
+      if (end - start > maxParagraph) return true;
+      start = end + 2;
+    }
+    return text.length - start > maxParagraph;
+  }
+  function highlighting(kind, doc, changes) {
+    if (kind === 'txt') return [];
+    const heavy = (from, to) => dense(doc, from, to) || (kind === 'markdown' && longParagraph(doc, from, to));
+    let skip = false;
+    if (changes) changes.iterChangedRanges((_a, _b, from, to) => { skip ||= heavy(from, to); });
+    else skip = heavy(0, doc.length);
+    if (skip) return skipped;
+    if (doc.length > largeSource && largeSources.has(kind)) return largeSources.get(kind);
+    return language(kind);
+  }
+  function adjustSyntax(kind) {
+    return cm.EditorState.transactionExtender.of(tr => {
+      if (!tr.docChanged || kind === 'txt') return null;
+      // Reconfigure before the parser sees a large paste. Only a previously
+      // skipped document needs a full recheck to safely restore highlighting.
+      const previous = syntax.get(tr.startState);
+      const next = highlighting(kind, tr.newDoc, previous === skipped ? null : tr.changes);
+      return next === previous ? null : { effects: syntax.reconfigure(next) };
+    });
+  }
+  function showFormat(format, mode) {
+    document.querySelector('#format').textContent = mode === skipped
+      ? (labels.skipped || 'Highlighting skipped') + '   ·   ' + format : format;
+  }
   function load(data) {
     labels = data.labels;
     cursor.title = labels.goToLine || 'Go to line (Ctrl+G)';
@@ -142,11 +205,14 @@ const remoteEditor = (() => {
     };
     document.documentElement.lang = data.lang;
     document.documentElement.classList.toggle('log', data.kind === 'log');
-    document.querySelector('#format').textContent = data.format;
-    const state = cm.EditorState.create({ doc: data.text, extensions: [
+    const { kind, format } = data;
+    const doc = cm.Text.of(data.text.split('\n'));
+    const mode = highlighting(kind, doc);
+    showFormat(format, mode);
+    const state = cm.EditorState.create({ doc, extensions: [
       cm.lineNumbers(), cm.highlightActiveLine(), cm.highlightActiveLineGutter(), cm.drawSelection(),
       readOnly ? [] : cm.history({ minDepth: 24 }), cm.keymap.of([...cm.historyKeymap, ...cm.defaultKeymap]),
-      cm.bracketMatching(), language(data.kind), cm.syntaxHighlighting(paint),
+      cm.bracketMatching(), syntax.of(mode), adjustSyntax(kind), cm.syntaxHighlighting(paint),
       cm.search({ top: true, createPanel }), lock.of(cm.EditorState.readOnly.of(readOnly)),
       cm.EditorView.editable.of(!readOnly),
       cm.EditorView.contentAttributes.of({
@@ -163,6 +229,7 @@ const remoteEditor = (() => {
       }),
       cm.EditorView.updateListener.of(update => {
         if (update.docChanged || locked) showLimit(false);
+        if (syntax.get(update.startState) !== syntax.get(update.state)) showFormat(format, syntax.get(update.state));
         if (update.docChanged) changed();
         if (update.selectionSet || update.docChanged) position(update.state);
       })

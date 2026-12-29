@@ -7,6 +7,7 @@ const assets = path.resolve(__dirname, '../../SerialMonitor.WinUI/Assets/xterm')
 // Bundle a fixed set of parsers. Opening a remote file never fetches a module.
 const streams = {
   clike: ['c', 'cpp', 'java', 'csharp', 'kotlin', 'scala', 'dart', 'objectiveC', 'objectiveCpp', 'shader'],
+  javascript: ['javascript', 'typescript', 'json'],
   css: ['sCSS', 'less'], dockerfile: ['dockerFile'], mllike: ['fSharp'],
   powershell: ['powerShell'], sql: ['standardSQL'], gas: ['gas', 'gasArm']
 };
@@ -15,7 +16,7 @@ for (const mode of ['properties', 'shell', 'python', 'go', 'rust', 'swift', 'rub
   'diff', 'verilog', 'vhdl', 'tcl']) streams[mode] = [mode];
 const result = buildSync({
   stdin: { resolveDir: __dirname, contents: [
-    'export { EditorState, Compartment } from "@codemirror/state"',
+    'export { EditorState, Compartment, Text } from "@codemirror/state"',
     'export { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from "@codemirror/view"',
     'export { syntaxHighlighting, HighlightStyle, StreamLanguage, bracketMatching } from "@codemirror/language"',
     'export { history, historyKeymap, defaultKeymap, isolateHistory } from "@codemirror/commands"',

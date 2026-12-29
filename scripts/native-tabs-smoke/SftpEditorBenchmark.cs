@@ -9,6 +9,14 @@ public static partial class StartupHook
     // One clean process per file. The temporary SSH server never runs commands.
     private static async Task BenchmarkEditorAsync(object host, object tab, string root, string sample)
     {
+        // Let the measurement and its WebView script closure leave scope first.
+        var closed = await MeasureEditorAsync(host, tab, root, sample);
+        if (closed.Length > 0) await CheckReleasedAsync(closed,
+            "Closing a highlighted tab releases the editor, source text and WebView");
+    }
+
+    private static async Task<WeakReference[]> MeasureEditorAsync(object host, object tab, string root, string sample)
+    {
         var mib = int.Parse(Environment.GetEnvironmentVariable("SM_TEST_EDITOR_MIB")!);
         Check(mib is >= 1 and <= 32, "Benchmark size in range");
         var native = sample is "c" or "c-comments";
@@ -136,7 +144,7 @@ public static partial class StartupHook
                     baselineMiB = baseline, openMiB, peakMiB = peak - baseline, openGapMs, verified
                 }));
                 Check(verified, "Read-only log bytes unchanged");
-                return;
+                return [];
             }
             var edits = new List<double>();
             int at = (native ? ((string)Get(inputBox!, "Text")).Length : int.Parse(await Script("benchView.state.doc.length"))) - 2;
@@ -176,8 +184,10 @@ public static partial class StartupHook
             Check(result.verified, "Saved bytes match expected edit");
             if (!native)
             {
+                WeakReference[] closed = [new(editor), new(Get(Field(editor, "_file"), "Text")),
+                    new(Named(editor, "Editor")), new(web)];
                 await InvokeAsync(host, "CloseTabAsync", editor);
-                return;
+                return closed;
             }
             await CaptureElementAsync(plain!, "source-end.png");
             Call(plain!, "FocusDocument");
@@ -199,6 +209,7 @@ public static partial class StartupHook
             await InvokeAsync(host, "CloseTabAsync", editor);
             Check(Field(editor, "_plain") is null && ((string)Get(inputBox!, "Text")).Length == 0 &&
                 !(bool)Get(inputBox!, "CanUndo"), "Close releases the document and undo history");
+            return [];
         }
         finally { done = true; await monitor; }
     }

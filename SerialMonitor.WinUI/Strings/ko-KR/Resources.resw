@@ -2291,6 +2291,7 @@
   <data name="SftpEditorFind" xml:space="preserve"><value>파일에서 찾기</value></data>
   <data name="SftpEditorLine" xml:space="preserve"><value>행</value></data>
   <data name="SftpEditorColumn" xml:space="preserve"><value>열</value></data>
+  <data name="SftpEditorHighlightSkipped" xml:space="preserve"><value>구문 강조 생략</value></data>
   <data name="SftpEditorLoading" xml:space="preserve"><value>여는 중…</value></data>
   <data name="SftpEditorError" xml:space="preserve"><value>편집기 오류</value></data>
   <data name="SftpEditorWorking" xml:space="preserve"><value>처리 중…</value></data>

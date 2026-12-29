@@ -297,13 +297,9 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             core.Settings.AreBrowserAcceleratorKeysEnabled = core.Settings.IsStatusBarEnabled = false;
             core.SetVirtualHostNameToFolderMapping("editor.serialmonitor.local",
                 Path.Combine(AppContext.BaseDirectory, "Assets", "xterm"), CoreWebView2HostResourceAccessKind.Deny);
-            core.NavigationStarting += (_, e) =>
-            {
-                e.Cancel = _closed || _navigated || e.Uri != Url;
-                if (!e.Cancel) _navigated = true;
-            };
-            core.NewWindowRequested += (_, e) => e.Handled = true;
-            core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
+            core.NavigationStarting += OnNavigationStarting;
+            core.NewWindowRequested += static (_, e) => e.Handled = true;
+            core.PermissionRequested += static (_, e) => e.State = CoreWebView2PermissionState.Deny;
             core.ProcessFailed += Failed;
             core.WebMessageReceived += Message;
             _web.Source = new Uri(Url);
@@ -316,6 +312,12 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             Update();
             ShowError(ex);
         }
+    }
+
+    private void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
+    {
+        args.Cancel = _closed || _navigated || args.Uri != Url;
+        if (!args.Cancel) _navigated = true;
     }
 
     private void Post(object message)
@@ -357,6 +359,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
                 previous = UiText.Get("SshPreviousMatch", "Previous"),
                 next = UiText.Get("SshNextMatch", "Next"), close = UiText.Get("DialogCancel", "Cancel"),
                 goToLine = JumpLabel,
+                skipped = UiText.Get("SftpEditorHighlightSkipped", "Highlighting skipped"),
                 line = UiText.Get("SftpEditorLine", "Ln"), column = UiText.Get("SftpEditorColumn", "Col")
             }
         });
@@ -406,16 +409,28 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         _closed = true;
         Owner = null;
         _loaded.TrySetResult();
+        // Close alone leaves the editor and its document reachable through
+        // CoreWebView2 event handlers. Break the cycle even if teardown fails.
+        var core = _core;
+        var web = _web;
+        _core = null;
+        _web = null;
         try
         {
-            if (_core is not null)
+            if (core is not null)
             {
-                _core.ProcessFailed -= Failed;
-                _core.WebMessageReceived -= Message;
+                core.NavigationStarting -= OnNavigationStarting;
+                core.ProcessFailed -= Failed;
+                core.WebMessageReceived -= Message;
             }
         }
         catch (Exception ex) { RuntimeDiagnostics.RecordError("SFTP.EditorClose", ex); }
-        _web?.Close();
+        if (web is not null)
+        {
+            try { web.Close(); }
+            catch (Exception ex) { RuntimeDiagnostics.RecordError("SFTP.EditorClose", ex); }
+            EditorSlot.Children.Remove(web);
+        }
         ReleasePlainText();
         return Task.CompletedTask;
     }

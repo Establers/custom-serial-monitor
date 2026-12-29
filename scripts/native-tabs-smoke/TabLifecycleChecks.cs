@@ -35,14 +35,19 @@ public static partial class StartupHook
         var closed = new List<WeakReference>();
         for (var i = 0; i < 12; i++) closed.AddRange(await ClosePopulatedTabAsync(host, group));
         Check((int)Get(Field(host, "_closed"), "Count") == 10, "Reopen history is bounded");
+        await CheckReleasedAsync(closed, "Closed visual trees, models and log buffers are collectible");
+
+        await CheckExitFailureAsync(host, window, a, second, group, path);
+    }
+
+    private static async Task CheckReleasedAsync(IReadOnlyList<WeakReference> closed, string message)
+    {
         for (var i = 0; i < 12 && closed.Any(w => w.IsAlive); i++)
         {
             await Task.Delay(350);
             await Task.Run(() => { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); });
         }
-        Check(closed.All(w => !w.IsAlive), "Closed visual trees, models and log buffers are collectible");
-
-        await CheckExitFailureAsync(host, window, a, second, group, path);
+        Check(closed.All(w => !w.IsAlive), message);
     }
 
     private static async Task CheckTemplateAsync(object host, object window, object second, object a, object b)
