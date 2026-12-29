@@ -15,6 +15,11 @@ public static class RuntimeDiagnostics
 
     public static string LastShutdownPath => Path.Combine(DirectoryPath, "last_shutdown.txt");
 
+    public static string LastUiDelayPath => Path.Combine(DirectoryPath, "last_ui_delay.txt");
+
+    internal static void RecordUiDelay(UiDelay delay) =>
+        Writer.Enqueue(DiagnosticFile.UiDelay, $"{DateTimeOffset.UtcNow:O} {delay}{Environment.NewLine}");
+
     public static void RecordStartup()
     {
         ClearLastError();
@@ -91,6 +96,7 @@ public static class RuntimeDiagnostics
             DiagnosticFile.Error => LastErrorPath,
             DiagnosticFile.Startup => StartupPath,
             DiagnosticFile.Shutdown => LastShutdownPath,
+            DiagnosticFile.UiDelay => LastUiDelayPath,
             _ => throw new ArgumentOutOfRangeException(nameof(file))
         };
         if (text is null) { File.Delete(path); return; }

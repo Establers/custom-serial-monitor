@@ -85,6 +85,7 @@ public sealed partial class MainWindow : UserControl
     private bool _updatingLogRestoreProgress;
     private int _logRestoreProgressLineCount;
     private long _nextXtermAppendRequestId;
+    private long _lastHiddenXtermRequestId;
     private int _pendingLiveXtermLines;
     private bool _isXtermReady;
     private bool _searchResultScrollQueued;
@@ -185,6 +186,7 @@ public sealed partial class MainWindow : UserControl
             new BridgeLogProcessor(),
             group.Profiles,
             dispatcherQueue);
+        _viewModel.UiMonitor = host.Responsiveness;
         group.Attach(_viewModel, tab);
 
         _viewModel.ConfirmProfileResetAsync = ConfirmProfileResetAsync;
@@ -342,6 +344,8 @@ public sealed partial class MainWindow : UserControl
         if (ProtocolTabViewItem.Content is Views.ProtocolView protocol)
             protocol.SetPageActive(!_backgroundTab && !isMinimized);
         _isVisualAppendSuspendedForMinimize = isMinimized;
+        // A frame requested before/during minimization may resume much later.
+        _lastHiddenXtermRequestId = Interlocked.Read(ref _nextXtermAppendRequestId);
         UpdateLogNavigationActivity();
         _viewModel.RecordWindowMinimizeState(isMinimized);
         _viewModel.SetVisualAppendSuspendedForMinimize(isMinimized);
@@ -1630,6 +1634,11 @@ public sealed partial class MainWindow : UserControl
         finally
         {
             _xtermAppendGate.Release();
+            // A rejected delta may already have been partly parsed. Rebuild
+            // from retained history, never replay the uncertain write. The
+            // visibility and clear checks run again on the dispatcher.
+            if (_xtermNeedsFullRerenderAfterRestore && !IsXtermVisualAppendSuspended() && !IsClosingOrClosed)
+                QueueXtermFullRerenderAfterRestore(_pendingXtermFullRerenderReason);
         }
     }
 
@@ -2852,7 +2861,11 @@ public sealed partial class MainWindow : UserControl
 
                 var success = !root.TryGetProperty("success", out var successElement) ||
                     successElement.ValueKind == JsonValueKind.True;
-                CompleteXtermAppendAcknowledgement(requestId, success);
+                if (CompleteXtermAppendAcknowledgement(requestId, success) && success &&
+                    !_isVisualAppendSuspendedForMinimize && requestId > _lastHiddenXtermRequestId &&
+                    root.TryGetProperty("frameWaitMs", out var frame) && frame.ValueKind == JsonValueKind.Number &&
+                    frame.TryGetInt32(out var delay) && delay >= 50)
+                    _viewModel.RecordLateXtermFrame(delay);
                 return;
             }
 
@@ -3155,6 +3168,11 @@ public sealed partial class MainWindow : UserControl
             if (IsClosingOrClosed) return;
             if (!idle)
             {
+                if (renderEntryXtermGeneration == Interlocked.Read(ref _xtermRenderGeneration))
+                {
+                    MarkXtermFullRerenderNeeded("xterm queue busy before redraw");
+                    QueueRestoreRerenderRetry();
+                }
                 _viewModel.RecordFullXtermRerenderEndedAfterError(
                     "busy",
                     "xterm append queue did not become idle before full re-render",
@@ -3193,7 +3211,8 @@ public sealed partial class MainWindow : UserControl
             // The bulk-replace bridge does not scroll between transport chunks.
             suppressedIntermediateAutoScrollCount = 0;
 
-            var totalChars = await Task.Run(snapshot.Measure);
+            var lifetime = _xtermSearchCancellation.Token;
+            var totalChars = await Task.Run(() => snapshot.Measure(lifetime), lifetime);
             if (IsClosingOrClosed) return;
             _viewModel.RecordXtermAppendQueued(totalChars);
             var appendCompleted = false;
@@ -3238,7 +3257,10 @@ public sealed partial class MainWindow : UserControl
             if (!idle)
             {
                 if (xtermRenderGeneration == Interlocked.Read(ref _xtermRenderGeneration))
+                {
                     MarkXtermFullRerenderNeeded("xterm full re-render completion interrupted");
+                    QueueRestoreRerenderRetry();
+                }
                 _viewModel.RecordFullXtermRerenderEndedAfterError(
                     "timeout",
                     "xterm full re-render completion timed out",
@@ -3707,7 +3729,7 @@ public sealed partial class MainWindow : UserControl
         return true;
     }
 
-    private void CompleteXtermAppendAcknowledgement(long requestId, bool success)
+    private bool CompleteXtermAppendAcknowledgement(long requestId, bool success)
     {
         TaskCompletionSource<bool>? acknowledgement;
         lock (_xtermAppendAckGate)
@@ -3715,7 +3737,7 @@ public sealed partial class MainWindow : UserControl
             _xtermAppendAcknowledgements.TryGetValue(requestId, out acknowledgement);
         }
 
-        acknowledgement?.TrySetResult(success);
+        return acknowledgement?.TrySetResult(success) == true;
     }
 
     private void FailPendingXtermAppendAcknowledgements()

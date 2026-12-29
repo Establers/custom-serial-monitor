@@ -1,8 +1,8 @@
 namespace SerialMonitor.WinUI.Infrastructure;
 
-internal enum DiagnosticFile { Error, Startup, Shutdown }
+internal enum DiagnosticFile { Error, Startup, Shutdown, UiDelay }
 
-// Only the latest pending value for each of the three diagnostic files is kept.
+// Only the latest pending value for each diagnostic file is kept.
 // A stalled disk cannot grow the queue or hold a caller/UI lock.
 internal sealed class DiagnosticFileWriter(Func<DiagnosticFile, string?, Task> write)
 {

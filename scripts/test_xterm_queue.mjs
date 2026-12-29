@@ -60,6 +60,31 @@ function createBridge() {
   } };
 }
 
+test('frame diagnostics measure only the visible live animation wait, excluding parse time and restores', () => {
+  const { window, pending, messages, flush } = createBridge();
+  let now = 0;
+  window.performance = { now: () => now };
+  window.document = { hidden: false };
+  window.serialMonitorAppendLog('live', true, 1);
+  now = 110;
+  pending.shift()();
+  now += 900;
+  flush();
+  assert.equal(messages[0].frameWaitMs, 110);
+  window.serialMonitorAppendLog('fast', false, 2);
+  now += 20;
+  flush();
+  window.serialMonitorAppendLog('restore', false, 3, true);
+  now += 300;
+  flush();
+  window.serialMonitorAppendLog('hidden', true, 4);
+  window.document.hidden = true;
+  now += 500;
+  flush();
+  assert.deepEqual(messages.map(m => m.requestId), [1, 2, 3, 4]);
+  assert.ok(messages.slice(1).every(m => m.success && !('frameWaitMs' in m)));
+});
+
 test('host data is acknowledged after parsing, with no replay after cancel or reload', () => {
   const bridge = createBridge();
   const { window, messages } = bridge;

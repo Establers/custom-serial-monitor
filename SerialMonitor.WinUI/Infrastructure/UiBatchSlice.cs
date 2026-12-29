@@ -7,11 +7,12 @@ internal sealed class UiBatchSlice<T>(MemoryBoundedQueue<T> queue, TimeSpan dura
 {
     public int Count { get; private set; }
 
-    public IEnumerable<T> Read(int limit)
+    public IEnumerable<T> Read(int limit, bool underPressure = false)
     {
         Count = 0;
         var budget = new UiBatchCostBudget(maxCost);
         var start = clock.GetTimestamp();
+        var timeBudget = underPressure ? duration / 2 : duration;
         while (Count < limit && budget.HasRoom && queue.TryDequeue(out var item))
         {
             Count++;
@@ -19,7 +20,7 @@ internal sealed class UiBatchSlice<T>(MemoryBoundedQueue<T> queue, TimeSpan dura
             yield return item;
             // Include the consumer's formatting work. Always finish at least
             // one record, including an expensive rule or an oversized packet.
-            if (clock.GetElapsedTime(start) >= duration) yield break;
+            if (clock.GetElapsedTime(start) >= timeBudget) yield break;
         }
     }
 }

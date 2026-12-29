@@ -2,6 +2,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$AppPath,
     [switch]$LifecycleChecks,
+    [switch]$StabilityChecks,
     [switch]$ProfileChecks,
     [switch]$GroupChecks,
     [switch]$GroupPointerChecks,
@@ -16,6 +17,9 @@ param(
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts/tabs-native')
 )
 $ErrorActionPreference = 'Stop'
+if ($StabilityChecks -and ($PSBoundParameters.Keys | Where-Object { $_ -notin 'StabilityChecks','AppPath','OutputDirectory' })) {
+    throw 'Run the isolated UI stall and minimize checks separately.'
+}
 if ($GroupPointerChecks) { $GroupChecks = $true }
 if ($FocusChecks -and ($WorkbenchChecks -or $GroupChecks -or $SoakSeconds -or $LifecycleChecks -or $ProfileChecks -or $SftpProgress -or $SshSetup -or $SshCommands)) {
     throw 'Run the focus checks separately.'
@@ -50,6 +54,7 @@ if (!$SftpProgress -and !$SshSetup -and !$SshCommands) { $start.WindowStyle = [D
 $start.WorkingDirectory = Split-Path -Parent $app
 $start.Environment['DOTNET_STARTUP_HOOKS'] = Join-Path $hook 'bin/Release/net11.0-windows10.0.19041.0/NativeTabsHook.dll'
 $start.Environment['SERIAL_TABS_TEST_RESULT'] = $result
+$start.Environment['SERIAL_TABS_STABILITY'] = [int]$StabilityChecks.IsPresent
 $start.Environment['SERIAL_TABS_GROUPS'] = [int]$GroupChecks.IsPresent
 $start.Environment['SERIAL_TABS_POINTER'] = [int]$GroupPointerChecks.IsPresent
 $start.Environment['SERIAL_TABS_WORKBENCH'] = [int]$WorkbenchChecks.IsPresent
@@ -91,6 +96,7 @@ try {
         if (!(Test-Path -LiteralPath (Join-Path $directory $expected))) { throw "Missing $expected in $directory" }
     }
     $minimum = if ($SshSetup -or $SftpProgress -or $SshCommands) { 5 } elseif ($SoakSeconds) { 23 } elseif ($GroupChecks) { 30 } elseif ($ProfileChecks) { 20 } else { 141 }
+    if ($StabilityChecks) { $minimum = 20 }
     if ($process.ExitCode -ne 0 -or $report.checks.Count -lt $minimum) { throw "Incomplete checks: $result" }
     Write-Output "PASS: $($report.checks.Count) native tab checks. Report: $result"
 } finally {

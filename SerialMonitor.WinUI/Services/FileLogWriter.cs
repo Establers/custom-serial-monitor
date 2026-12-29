@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Threading.Channels;
 using SerialMonitor.WinUI.Models;
@@ -511,7 +512,7 @@ public sealed class FileLogWriter : IFileLogWriter
         var currentLogIdentity = string.Empty;
         var currentSizeBytes = 0L;
         var rotationIndex = 0;
-        var batch = new List<string>(FlushLineInterval);
+        var batch = new List<FileRecord>(FlushLineInterval);
         var batchBytes = 0L;
         long? batchStartedAt = null;
 
@@ -647,34 +648,30 @@ public sealed class FileLogWriter : IFileLogWriter
                 return;
             }
 
-            if (request.OpenedAt.HasValue)
+            if (request.OpenCompletion is { } completion)
             {
                 try
                 {
                     var openNaming = GetLogFileNamingSnapshot();
-                    var opened = await CreateInitialWriterAsync(request.OpenedAt.Value, openNaming, cancellationToken);
+                    var opened = await CreateInitialWriterAsync(request.Record.Timestamp, openNaming, cancellationToken);
                     writer = opened.Writer;
                     firstPath = opened.Path;
                     currentLogIdentity = CreateLogFileIdentity(openNaming);
                     currentSizeBytes = 0;
                     rotationIndex = 0;
                     SetCurrentLogFilePath(firstPath);
-                    request.OpenCompletion?.TrySetResult(firstPath);
+                    completion.TrySetResult(firstPath);
                 }
                 catch (Exception ex)
                 {
-                    request.OpenCompletion?.TrySetException(ex);
+                    completion.TrySetException(ex);
                     throw;
                 }
 
                 return;
             }
 
-            var line = request.Line;
-            if (line is null)
-            {
-                return;
-            }
+            var line = request.Record;
 
             var lineWasAddedToBatch = false;
             try
@@ -710,13 +707,11 @@ public sealed class FileLogWriter : IFileLogWriter
                     SetCurrentLogFilePath(path);
                 }
 
-                var formatted = line.FileFormatted;
-                var bytesWritten = Encoding.UTF8.GetByteCount(formatted) + Encoding.UTF8.GetByteCount(Environment.NewLine);
-                batch.Add(formatted);
+                batch.Add(line);
                 lineWasAddedToBatch = true;
-                batchBytes += bytesWritten;
+                batchBytes += line.EncodedBytes;
                 batchStartedAt ??= Stopwatch.GetTimestamp();
-                currentSizeBytes += bytesWritten;
+                currentSizeBytes += line.EncodedBytes;
 
                 if (batch.Count >= FlushLineInterval || batchBytes >= FlushByteInterval ||
                     (batchStartedAt.HasValue && Stopwatch.GetElapsedTime(batchStartedAt.Value) >= FlushTimeInterval))
@@ -937,7 +932,7 @@ public sealed class FileLogWriter : IFileLogWriter
     {
         while (TryReadRequest(out var request))
         {
-            if (request.Line is not null)
+            if (request.Naming is null && request.OpenCompletion is null)
             {
                 Interlocked.Increment(ref _abandonedLineCount);
             }
@@ -1082,14 +1077,19 @@ public sealed class FileLogWriter : IFileLogWriter
         }
     }
 
-    private Task WriteBatchAsync(StreamWriter writer, string[] lines, CancellationToken cancellationToken)
+    private Task WriteBatchAsync(StreamWriter writer, FileRecord[] lines, CancellationToken cancellationToken)
     {
         return RunFileOperationAsync(writer, "batch write/flush", async operationCancellation =>
         {
+            // This scratch space belongs to the I/O operation, including when
+            // a slow stream completes after a timeout or recovery.
+            var prefix = new char[40];
             foreach (var line in lines)
             {
                 operationCancellation.ThrowIfCancellationRequested();
-                await writer.WriteLineAsync(line.AsMemory(), operationCancellation).ConfigureAwait(false);
+                var used = line.WritePrefix(prefix);
+                await writer.WriteAsync(prefix.AsMemory(0, used), operationCancellation).ConfigureAwait(false);
+                await writer.WriteLineAsync(line.Text.AsMemory(), operationCancellation).ConfigureAwait(false);
             }
 
             await writer.FlushAsync(operationCancellation).ConfigureAwait(false);
@@ -1453,31 +1453,60 @@ public sealed class FileLogWriter : IFileLogWriter
             : $"explicit|{LogFileName}";
     }
 
+    // Keep only immutable file data. Queuing an RX record must not pin the
+    // original byte array, per-read metadata or a separate display preview.
+    private readonly record struct FileRecord(DateTimeOffset Timestamp, string Direction, string Text, long EncodedBytes)
+    {
+        private static readonly string Pattern = LogLine.GetTimestampFormatPattern(TimestampDisplayFormat.DateTimeMilliseconds);
+
+        public static FileRecord Capture(LogLine line)
+        {
+            // Timestamp, brackets, direction and both spaces are fixed-width ASCII.
+            var bytes = Pattern.Length + 4L + line.DirectionText.Length + Environment.NewLine.Length +
+                Encoding.UTF8.GetByteCount(line.FileText);
+            return new(line.Timestamp, line.DirectionText, line.FileText, bytes);
+        }
+
+        public int WritePrefix(Span<char> destination)
+        {
+            destination[0] = '[';
+            if (!Timestamp.LocalDateTime.TryFormat(destination[1..], out var length, Pattern,
+                    CultureInfo.InvariantCulture) || length != Pattern.Length)
+                throw new InvalidOperationException("Unexpected serial log timestamp length.");
+            var used = length + 1;
+            destination[used++] = ']';
+            destination[used++] = ' ';
+            Direction.AsSpan().CopyTo(destination[used..]);
+            used += Direction.Length;
+            destination[used++] = ' ';
+            return used;
+        }
+    }
+
     private readonly record struct FileLogWriteRequest(
-        LogLine? Line,
+        FileRecord Record,
         LogFileNamingSnapshot? Naming,
-        DateTimeOffset? OpenedAt,
         TaskCompletionSource<string>? OpenCompletion,
         long ByteCount)
     {
         public static FileLogWriteRequest ForLine(LogLine line)
         {
-            var byteCount = Encoding.UTF8.GetByteCount(line.FileFormatted) + Encoding.UTF8.GetByteCount(Environment.NewLine);
-            // Bound retained memory as well as encoded output (HEX/raw payloads
-            // and UTF-16 strings can be much larger than the saved text).
+            var record = FileRecord.Capture(line);
+            // Preserve the existing conservative admission limit even though
+            // the queue no longer retains the entire source record.
             var retainedBytes = 128L + 2L * line.Text.Length + 2L * line.DisplayText.Length +
                 (line.RawBytes?.LongLength ?? 0) + line.HexReadStorageBytes;
             if (!ReferenceEquals(line.FileText, line.Text) && !ReferenceEquals(line.FileText, line.DisplayText))
             {
                 retainedBytes += 2L * line.FileText.Length;
             }
-            return new(line, null, null, null, Math.Max(byteCount, retainedBytes));
+            return new(record, null, null, Math.Max(record.EncodedBytes, retainedBytes));
         }
 
-        public static FileLogWriteRequest ForNaming(LogFileNamingSnapshot naming) => new(null, naming, null, null, 0);
+        public static FileLogWriteRequest ForNaming(LogFileNamingSnapshot naming) => new(default, naming, null, 0);
 
         public static FileLogWriteRequest ForOpen(
             DateTimeOffset openedAt,
-            TaskCompletionSource<string> completion) => new(null, null, openedAt, completion, 0);
+            TaskCompletionSource<string> completion) => new(new(openedAt, "", "", 0), null, completion, 0);
     }
 }

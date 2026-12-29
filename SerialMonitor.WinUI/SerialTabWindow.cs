@@ -27,6 +27,7 @@ internal sealed partial class SerialTabWindow : Window
     private Task<CoreWebView2Environment>? _environment;
     private TaskCompletionSource _browserExited = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _webViewDirectoryReady;
+    internal UiResponsivenessMonitor Responsiveness { get; }
 
     // Only the dispatcher requests environments. Share an in-progress attempt,
     // but allow a later tab or reconnect to recover from startup or browser loss.
@@ -54,6 +55,8 @@ internal sealed partial class SerialTabWindow : Window
         AppWindow.Closing += WindowClosing;
         _layout.PreviewKeyDown += OnShortcut;
         RegisterNotifications();
+        Responsiveness = UiResponsivenessMonitor.Start(DispatcherQueue);
+        Closed += (_, _) => Responsiveness.Dispose();
     }
 
     internal async Task OpenAsync()

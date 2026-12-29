@@ -867,6 +867,9 @@
       }
 
       appendDrainScheduled = true;
+      const head = appendQueue[appendQueueHead];
+      if (!head.catchUp && head.requestId && !window.document?.hidden)
+        head.frameRequested = window.performance?.now();
       window.requestAnimationFrame(drainAppendQueue);
     }
 
@@ -890,6 +893,7 @@
         window.chrome.webview.postMessage({
           type: 'xtermAppendCompleted',
           requestId: Number(item.requestId),
+          ...(item.frameWaitMs !== undefined ? { frameWaitMs: item.frameWaitMs } : {}),
           success: !!success,
           error: error ? String(error) : ''
         });
@@ -987,6 +991,10 @@
       }
 
       const item = appendQueue[appendQueueHead];
+      if (item.frameRequested !== undefined && !window.document?.hidden) {
+        const wait = window.performance.now() - item.frameRequested;
+        if (wait >= 50) item.frameWaitMs = Math.floor(wait);
+      }
       appendQueue[appendQueueHead++] = null;
       compactAppendQueueIfNeeded();
       appendWriting = true;

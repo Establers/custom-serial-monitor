@@ -88,6 +88,7 @@ public sealed partial class LogViewModel : ViewModelBase
         public readonly long Id = id;
         public readonly long Timestamp = timestamp;
         public readonly LogDirection Direction = direction;
+        public VisibleLine Freeze() => (VisibleLine)MemberwiseClone();
     }
 
     private int _capacity;

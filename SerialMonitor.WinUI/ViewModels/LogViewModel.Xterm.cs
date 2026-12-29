@@ -7,36 +7,26 @@ public sealed partial class LogViewModel
 {
     internal readonly record struct XtermRow(long Id, long Time, string Text, bool HasEnding);
 
-    // The dispatcher owns the mutable visible nodes. Freeze just their values
-    // and string references before allowing live appends and recoloring again.
     internal XtermSnapshot CaptureXtermSnapshot()
     {
         FlushActivePartialRxLineToNodes();
-        // A 5,000-row restore used to allocate a single 160 KB array on the
-        // UI thread. Keep each immutable page below the large-object threshold.
-        const int pageSize = 1024;
-        var count = _visibleLines.Count;
-        var pages = new XtermRow[(count + pageSize - 1) / pageSize][];
-        var index = 0;
-        foreach (var line in _visibleLines)
-        {
-            var page = index / pageSize;
-            if (index % pageSize == 0) pages[page] = new XtermRow[Math.Min(pageSize, count - index)];
-            pages[page][index % pageSize] = new(line.Id, line.Timestamp, line.DisplayText, line.HasLineEnding);
-            index++;
-        }
-        return new(pages);
+        // A late match may recolor earlier fragments, even across a TX.
+        // All rows preceding this group have immutable display values.
+        var firstMutable = _terminalHighlightLines.TryPeek(out var first)
+            ? first.Id : _lastVisibleLine?.Id ?? long.MaxValue;
+        return _visibleLines.CaptureDisplay(firstMutable);
     }
 
-    internal sealed class XtermSnapshot(XtermRow[][] pages)
+    internal sealed class XtermSnapshot(IEnumerable<XtermRow> rows)
     {
-        internal int Measure()
+        internal int Measure(CancellationToken cancellationToken = default)
         {
             Span<char> digits = stackalloc char[20];
             var length = 0;
-            foreach (var rows in pages)
+            var index = 0;
             foreach (var row in rows)
             {
+                if ((index++ & 1023) == 0) cancellationToken.ThrowIfCancellationRequested();
                 row.Id.TryFormat(digits, out var id, provider: CultureInfo.InvariantCulture);
                 row.Time.TryFormat(digits, out var time, provider: CultureInfo.InvariantCulture);
                 length += XtermLineIdentityOscPrefix.Length + id + 1 + time + XtermOscTerminator.Length
@@ -72,15 +62,14 @@ public sealed partial class LogViewModel
         // consuming it before advancing to the next acknowledged chunk.
         internal IEnumerable<int> WriteChunks(XtermRestoreBuffer buffer)
         {
-            // BeginReplace must always have a matching commit, even at startup.
-            if (pages.Length == 0) { yield return buffer.Commit(0); yield break; }
             const int maxHeaderAndEnding = 64;
             var limit = buffer.Capacity;
             ArgumentOutOfRangeException.ThrowIfLessThan(limit, maxHeaderAndEnding);
             var used = 0;
-            foreach (var rows in pages)
+            var empty = true;
             foreach (var row in rows)
             {
+                empty = false;
                 if (used > 0 && used + row.Text.Length + maxHeaderAndEnding > limit)
                 {
                     yield return buffer.Commit(used);
@@ -106,7 +95,8 @@ public sealed partial class LogViewModel
                 ending.AsSpan().CopyTo(buffer.Characters[used..]);
                 used += ending.Length;
             }
-            if (used > 0) yield return buffer.Commit(used);
+            // BeginReplace needs a matching commit even for an empty history.
+            if (empty || used > 0) yield return buffer.Commit(used);
         }
     }
 }

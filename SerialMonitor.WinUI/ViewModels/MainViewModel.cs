@@ -422,6 +422,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private int _maxXtermAppendCharacterCount;
     private long _lastXtermAppendDurationMs;
     private long _maxXtermAppendDurationMs;
+    private int _maxLateXtermFrameMs;
+    internal long LateXtermFrameCount { get; private set; }
     private long _xtermBackpressureEventAutoScrollSuppressedCount;
     private long _xtermBackpressureAutoScrollSuppressedCount;
     private long _xtermBackpressureFullRerenderDeferredCount;
@@ -3213,6 +3215,12 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             : "Rendering live";
 
     public int PendingVisualLineCount => _logBatchDispatcher.PendingItemCount;
+
+    internal UiResponsivenessMonitor? UiMonitor
+    {
+        get => _logBatchDispatcher.Monitor;
+        set => _logBatchDispatcher.Monitor = value;
+    }
 
     public long CurrentViewPauseOmittedLineCount
     {
@@ -10271,6 +10279,12 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         UpdateMax(ref _maxXtermAppendDurationMs, durationMs);
     }
 
+    internal void RecordLateXtermFrame(int delayMs)
+    {
+        LateXtermFrameCount++;
+        _maxLateXtermFrameMs = Math.Max(_maxLateXtermFrameMs, delayMs);
+    }
+
     public void RecordXtermAppendQueued(int characterCount)
     {
         if (characterCount <= 0)
@@ -11024,7 +11038,11 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 $"{Environment.NewLine}{HealthReasonDetails}" +
                 $"{Environment.NewLine}Event statistics: {_eventDetector.Statistics.Total:N0} matches since reset. " +
                 $"Detector lifetime (including notification and trigger rules): {_eventDetector.DetectedEventCount:N0} matches, " +
-                $"{_eventDetector.DroppedInputLineCount:N0} input lines dropped.");
+                $"{_eventDetector.DroppedInputLineCount:N0} input lines dropped." +
+                $"{Environment.NewLine}{UiMonitor?.Summary}" +
+                $"{Environment.NewLine}Tab: reduced refresh batches: {_logBatchDispatcher.PressureBatchCount:N0}, " +
+                $"xterm frame waits >=50ms: {LateXtermFrameCount:N0}, max late frame: {_maxLateXtermFrameMs}ms, " +
+                $"max append: {MaxXtermAppendDurationText}.");
             Clipboard.SetContent(package);
             Clipboard.Flush();
             SetStatus(UiText.Get("FooterStatusCopied", "Footer status copied to clipboard."));

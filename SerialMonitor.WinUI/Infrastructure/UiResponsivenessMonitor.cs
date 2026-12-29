@@ -1,0 +1,174 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+using Microsoft.UI.Dispatching;
+
+namespace SerialMonitor.WinUI.Infrastructure;
+
+internal readonly record struct UiDelay(bool Pending, long DispatchMs, long ProbeGapMs, long GcMs,
+    int CpuPercent, long StallCount, long LongDelayCount, long MaximumMs)
+{
+    private string State => Pending ? "pending" : DispatchMs >= 250 ? "recovered" : "late probe";
+    public override string ToString() => string.Create(CultureInfo.InvariantCulture,
+        $"UI {State} dispatch={DispatchMs}ms probeGap={ProbeGapMs}ms gc={GcMs}ms systemCpu={CpuPercent}% delays={StallCount} over1s={LongDelayCount} max={MaximumMs}ms");
+}
+
+// One monitor per window, independent of the number of visible and hidden tabs.
+// No device data or controls are read by the worker. At most one probe can
+// wait in the UI queue, including during a prolonged stall.
+internal sealed class UiResponsivenessMonitor(
+    Func<Action, bool> post, TimeProvider clock, Func<int> sampleCpu,
+    Func<TimeSpan> readPause, Action<UiDelay> report) : IDisposable
+{
+    private const int IntervalMs = 100;
+    private readonly object _gate = new();
+    private ITimer? _timer;
+    private int _sampling;
+    private bool _disposed, _waiting, _reported;
+    private long _posted;
+    private long? _previousPulse;
+    private long _probeGap;
+    private TimeSpan _gc, _previousPause;
+    private int _cpu = -1, _busySamples, _healthySamples;
+    private volatile bool _underPressure;
+    private long _stalls, _longDelays, _maximum;
+
+    internal bool UnderPressure => _underPressure;
+    internal long StallCount => Interlocked.Read(ref _stalls);
+    internal long LongDelayCount => Interlocked.Read(ref _longDelays);
+    internal string Summary => string.Create(CultureInfo.InvariantCulture,
+        $"UI delays >=250ms: {StallCount}, >=1s: {LongDelayCount}, max: {Interlocked.Read(ref _maximum)}ms, reduced refresh: {UnderPressure}");
+
+    internal static UiResponsivenessMonitor Start(DispatcherQueue dispatcher)
+    {
+        var cpu = new SystemCpuSampler();
+        var monitor = new UiResponsivenessMonitor(new UiThreadDispatcher(dispatcher).TryEnqueue,
+            TimeProvider.System, cpu.Sample, GC.GetTotalPauseDuration, RuntimeDiagnostics.RecordUiDelay);
+        var interval = TimeSpan.FromMilliseconds(IntervalMs);
+        monitor._timer = TimeProvider.System.CreateTimer(static state =>
+            ((UiResponsivenessMonitor)state!).Pulse(), monitor, interval, interval);
+        return monitor;
+    }
+
+    internal void Pulse()
+    {
+        if (Interlocked.Exchange(ref _sampling, 1) != 0) return;
+        try
+        {
+            var cpu = sampleCpu();
+            lock (_gate)
+            {
+                if (_disposed) return;
+                _cpu = cpu;
+                var now = clock.GetTimestamp();
+                if (_waiting)
+                {
+                    var delay = (long)clock.GetElapsedTime(_posted, now).TotalMilliseconds;
+                    if (!_reported && delay >= 1000) Record(delay, pending: true);
+                    return;
+                }
+                _probeGap = _previousPulse is long before
+                    ? Math.Max(0, (long)clock.GetElapsedTime(before, now).TotalMilliseconds - IntervalMs) : 0;
+                _previousPulse = _posted = now;
+                // A GC or suspended process can delay the sampling thread
+                // itself. Keep that interval separate from the UI queue wait.
+                var pause = readPause();
+                _gc = _probeGap >= 250 ? _previousPause : pause;
+                _previousPause = pause;
+                _reported = false;
+                _waiting = true;
+            }
+            if (!post(Respond)) Dispose();
+        }
+        catch (Exception error)
+        {
+            Dispose();
+            RuntimeDiagnostics.RecordError(nameof(UiResponsivenessMonitor), error);
+        }
+        finally { Volatile.Write(ref _sampling, 0); }
+    }
+
+    private void Respond()
+    {
+        try { ObserveResponse(); }
+        catch (Exception error)
+        {
+            // A diagnostic failure cannot escape a WinRT dispatcher callback.
+            Dispose();
+            RuntimeDiagnostics.RecordError(nameof(UiResponsivenessMonitor), error);
+        }
+    }
+
+    private void ObserveResponse()
+    {
+        lock (_gate)
+        {
+            if (_disposed || !_waiting) return;
+            _waiting = false;
+            var now = clock.GetTimestamp();
+            var delay = (long)clock.GetElapsedTime(_posted, now).TotalMilliseconds;
+            // Do not count this outstanding probe again as a late timer tick.
+            if (delay >= IntervalMs)
+            {
+                _previousPulse = now;
+                _previousPause = readPause();
+            }
+            if (delay >= 250 || _probeGap >= 250) Record(delay, pending: false);
+            if (_cpu >= 85 || delay >= 40)
+            {
+                _healthySamples = 0;
+                _busySamples = Math.Min(3, _busySamples + 1);
+                if (delay >= 100 || _busySamples == 3) _underPressure = true;
+            }
+            else
+            {
+                _busySamples = 0;
+                _healthySamples = _cpu < 75 && delay < 20 ? Math.Min(20, _healthySamples + 1) : 0;
+                if (_healthySamples == 20) _underPressure = false;
+            }
+        }
+    }
+
+    private void Record(long delay, bool pending)
+    {
+        if (!_reported && delay >= 250)
+        {
+            _stalls++;
+            if (delay >= 1000) _longDelays++;
+            _reported = true;
+        }
+        _maximum = Math.Max(_maximum, delay);
+        var gc = (long)(readPause() - _gc).TotalMilliseconds;
+        report(new(pending, delay, _probeGap, gc, _cpu, _stalls, _longDelays, _maximum));
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _underPressure = false;
+        }
+        _timer?.Dispose();
+    }
+
+    private sealed class SystemCpuSampler
+    {
+        [DllImport("kernel32.dll")]
+        private static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+
+        private long _idle, _total;
+        public int Sample()
+        {
+            if (!GetSystemTimes(out var idle, out var kernel, out var user)) return -1;
+            // Windows includes idle time in kernel time.
+            var total = kernel + user;
+            var elapsed = total - _total;
+            var busy = elapsed - (idle - _idle);
+            var result = _total == 0 || elapsed <= 0 ? -1 : (int)Math.Clamp(100d * busy / elapsed, 0, 100);
+            _total = total;
+            _idle = idle;
+            return result;
+        }
+    }
+}

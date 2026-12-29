@@ -324,7 +324,9 @@ public sealed class Com0ComNativeIdleStressTests
                 return;
             }
 
-            if (remaining > TimeSpan.FromMilliseconds(2.5))
+            // Sleep(1) can take a full Windows timer tick (~15 ms), which
+            // itself ends the group. Sleep only for the long inter-group gap.
+            if (remaining > TimeSpan.FromMilliseconds(5))
             {
                 Thread.Sleep(Math.Max(1, (int)remaining.TotalMilliseconds - 2));
             }

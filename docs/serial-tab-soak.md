@@ -14,6 +14,15 @@ $app = 'SerialMonitor.WinUI/bin/x64/Release/net11.0-windows10.0.19041.0/win10-x6
 약 0.5GB의 로그를 생성한다. `-OutputDirectory`로 상위 폴더를 바꿀 수 있다. 일반 탭 검사와
 `-ProfileChecks`, `-LifecycleChecks`는 장시간 시험과 각각 따로 실행한다.
 
+## 멈춤 감지와 최소화 복원
+
+`./scripts/test_tabs_native.ps1 -AppPath $app -StabilityChecks`를 단독 실행하면
+임시 프로필에서 MOCK을 수신하면서 한 프레임을 늦추고, 복원 전송을 한 번 거절하고,
+시험 창의 UI 스레드만 1.45초간 멈춘다. 이어서 이력 한도를 넘긴 복원과 빠른 최소화·복원을
+확인한다. `stability.json`은 파일과 보관 화면의 순번을, `ui-delay.txt`는 해당 지연 기록을 담는다.
+의도적으로 멈춤을 넣는 이 실행은 일반 부하 시험과 구분한다.
+[3차 안정성 검사](serial-runtime-stability.md)에서 판정 기준과 결과를 확인할 수 있다.
+
 ## 분할 화면 검사
 
 같은 빌드에서 다음 검사를 실행한다. 포인터 검사는 실제 마우스를 움직이므로 검사 창이 가려지지 않게 둔다.

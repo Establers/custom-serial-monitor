@@ -1,4 +1,5 @@
 using System.Collections;
+using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI.ViewModels;
 
@@ -15,6 +16,7 @@ public sealed partial class LogViewModel
             public int Start;
             public int End;
             public bool Shared;
+            public long LastRxId;
         }
 
         private readonly Queue<Page> _pages = new();
@@ -29,6 +31,7 @@ public sealed partial class LogViewModel
                 _pages.Enqueue(_tail);
             }
             _tail.Lines[_tail.End++] = line;
+            if (line.Direction == LogDirection.Rx) _tail.LastRxId = line.Id;
             Count++;
         }
 
@@ -78,20 +81,55 @@ public sealed partial class LogViewModel
         public IReadOnlyList<VisibleLogSearchLine> Capture()
         {
             if (_tail is null) return Array.Empty<VisibleLogSearchLine>();
+            // Only the final row can still grow, even when it fills a page.
+            // Recoloring earlier rows changes DisplayText, never SearchText.
+            return new Snapshot(CapturePages(), _pages.Peek().Start, Count, Project(_tail.Lines[_tail.End - 1]));
+        }
+
+        public XtermSnapshot CaptureDisplay(long firstMutableId)
+        {
+            if (_tail is null) return new(Array.Empty<XtermRow>());
+            // Take ownership of the page references here, not when the
+            // transfer worker begins enumerating them.
+            return new(DisplayRows(CapturePages(firstMutableId), _pages.Peek().Start));
+        }
+
+        private static IEnumerable<XtermRow> DisplayRows(VisibleLine[][] pages, int start)
+        {
+            foreach (var page in pages)
+            {
+                for (var index = start; index < page.Length; index++)
+                {
+                    var line = page[index];
+                    yield return new(line.Id, line.Timestamp, line.DisplayText, line.HasLineEnding);
+                }
+                start = 0;
+            }
+        }
+
+        private VisibleLine[][] CapturePages(long? firstMutableId = null)
+        {
             var pages = new VisibleLine[_pages.Count][];
             var index = 0;
             foreach (var page in _pages)
             {
-                if (page.End == PageSize)
+                // An unfinished RX can span many TX-only pages. Neither TX,
+                // markers nor system lines participate in later RX recoloring.
+                if (firstMutableId is long first && page.LastRxId >= first)
+                {
+                    var copy = page.Lines[..page.End];
+                    for (int i = page.End - 1; i >= page.Start && copy[i].Id >= first; i--)
+                        if (copy[i].Direction == LogDirection.Rx) copy[i] = copy[i].Freeze();
+                    pages[index++] = copy;
+                }
+                else if (page.End == PageSize)
                 {
                     page.Shared = true;
                     pages[index++] = page.Lines;
                 }
                 else pages[index++] = page.Lines[..page.End];
             }
-            // Only the final row can still grow, even when it fills a page.
-            // Recoloring earlier rows changes DisplayText, never SearchText.
-            return new Snapshot(pages, _pages.Peek().Start, Count, Project(_tail.Lines[_tail.End - 1]));
+            return pages;
         }
 
         private static VisibleLogSearchLine Project(VisibleLine line) =>

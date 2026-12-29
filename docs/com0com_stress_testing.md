@@ -174,3 +174,10 @@ idle timeout and asserts all of the following:
 
 The hardware-dependent body does not run unless `SERIAL_COM0COM_STRESS_TEST=1`,
 so normal CI and local unit-test runs do not depend on com0com.
+
+For the short intra-group waits the sender checks a monotonic deadline without
+calling Sleep. A Windows sleep can last an entire 15 ms timer tick. The longer
+inter-group waits still allow the test thread to sleep. This applies only to
+the opt-in generator. The receiver continues to use the configured idle timeout.
+The test may use part of one CPU core and scheduling delays can still change
+observed packet boundaries. See the [stability results](serial-runtime-stability.md).

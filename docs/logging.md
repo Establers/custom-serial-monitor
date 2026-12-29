@@ -19,9 +19,11 @@ other tabs continue recording. Event detection is independent from file logging.
 - Turning Log Save OFF immediately stops new file-log enqueues, drains lines
   already accepted by the bounded writer queue, flushes, closes the file, and
   retains the completed file path for Open and Copy path actions.
-- The file writer bounds both queue records (100,000) and queued UTF-8 bytes
-  (64 MiB). It flushes every 100 records or by a wall-clock two-second deadline,
-  including when no new line arrives.
+- The file writer bounds the queue to 100,000 records and 64 MiB. Admission
+  charges the larger of the encoded line size and the conservative source size
+  estimate. The queue keeps the timestamp, direction, file text and accounting
+  data. Raw RX arrays and separate display previews can be released independently.
+  The writer flushes at 100 records, 1 MiB or two seconds, including during idle RX.
 - `Accepted`, `Durable`, `Uncertain`, and `Abandoned` counts are tracked
   separately. A write/flush failure retries the current uncommitted batch in a
   new segment up to three times; a successful retry can duplicate data because
@@ -114,6 +116,19 @@ and file logging are unchanged. If the bounded queue overflows, check
 `Drop UI` for display losses. Use Log Save for a continuous capture.
 See the [live display comparison](live-log-performance.md) for measured
 trade-offs and reproducible checks.
+
+## Diagnosing a pause
+
+Right-click the status bar and choose **Copy status**. The last lines report
+window-wide UI queue delays, the current load adjustment, and the tab's delayed
+WebView2 frame requests. A frame wait measures the time from scheduling a live
+write to its animation callback. It excludes idle time between packets.
+
+The latest slow UI probe for each launch is saved asynchronously in
+`%LOCALAPPDATA%\SerialMonitor\diagnostics\instance-*\last_ui_delay.txt`.
+It contains timing and load counters only. A late background timer is recorded
+separately from an unresponsive UI. See the [stability checks](serial-runtime-stability.md)
+for thresholds, limitations and the minimize/restore regression test.
 
 ## Searching and copying during reception
 

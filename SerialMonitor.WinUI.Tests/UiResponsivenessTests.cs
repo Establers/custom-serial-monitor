@@ -1,0 +1,149 @@
+using SerialMonitor.WinUI.Infrastructure;
+
+namespace SerialMonitor.WinUI.Tests;
+
+public sealed class UiResponsivenessTests
+{
+    private sealed class Clock : TimeProvider
+    {
+        public override long TimestampFrequency => 1000;
+        public long Now { get; set; }
+        public override long GetTimestamp() => Now;
+    }
+
+    [Fact]
+    public void AnUnresponsiveWindowHasOnlyOnePendingCallbackAndOneIncident()
+    {
+        var clock = new Clock();
+        var pending = new Queue<Action>();
+        var reports = new List<UiDelay>();
+        var gc = TimeSpan.Zero;
+        using var monitor = new UiResponsivenessMonitor(
+            action => { pending.Enqueue(action); return true; }, clock, () => 16, () => gc, reports.Add);
+        monitor.Pulse();
+        for (int i = 1; i <= 1000; i++)
+        {
+            clock.Now = i * 100;
+            monitor.Pulse();
+        }
+        Assert.Single(pending);
+        Assert.True(Assert.Single(reports).Pending);
+        Assert.Equal(1, monitor.StallCount);
+        Assert.Equal(1, monitor.LongDelayCount);
+        gc = TimeSpan.FromMilliseconds(35);
+        pending.Dequeue()();
+        Assert.Equal(2, reports.Count);
+        Assert.False(reports[1].Pending);
+        Assert.Equal(100000, reports[1].DispatchMs);
+        Assert.Equal(35, reports[1].GcMs);
+        Assert.Equal(1, monitor.StallCount);
+        Assert.Equal(1, monitor.LongDelayCount);
+        Assert.True(monitor.UnderPressure);
+        monitor.Pulse();
+        clock.Now += 250;
+        pending.Dequeue()();
+        Assert.Equal(2, monitor.StallCount);
+        Assert.Equal(1, monitor.LongDelayCount);
+    }
+
+    [Fact]
+    public void SustainedCpuOrSlowUiEnablesCoalescingUntilTheWindowSettles()
+    {
+        var clock = new Clock();
+        var cpu = 90;
+        Action? pending = null;
+        using var monitor = new UiResponsivenessMonitor(action => { pending = action; return true; },
+            clock, () => cpu, () => TimeSpan.Zero, _ => { });
+        void Step(int delay = 0)
+        {
+            clock.Now += 100;
+            monitor.Pulse();
+            clock.Now += delay;
+            pending!();
+        }
+        Step();
+        Assert.False(monitor.UnderPressure);
+        Step();
+        Step();
+        Assert.True(monitor.UnderPressure);
+        cpu = 40;
+        Step();
+        Assert.True(monitor.UnderPressure);
+        for (int i = 0; i < 25; i++) Step();
+        Assert.False(monitor.UnderPressure);
+        Step(130);
+        Assert.True(monitor.UnderPressure);
+        Assert.Equal(0, monitor.StallCount);
+    }
+
+    [Fact]
+    public void DelayedSamplingReportsTheGapAndGcWithoutBlamingTheUiQueue()
+    {
+        var clock = new Clock();
+        var gc = TimeSpan.Zero;
+        var reports = new List<UiDelay>();
+        using var monitor = new UiResponsivenessMonitor(action => { action(); return true; },
+            clock, () => -1, () => gc, reports.Add);
+        monitor.Pulse();
+        clock.Now = 1600;
+        gc = TimeSpan.FromMilliseconds(1200);
+        monitor.Pulse();
+        var gap = Assert.Single(reports);
+        Assert.Equal(1500, gap.ProbeGapMs);
+        Assert.Equal(1200, gap.GcMs);
+        Assert.Equal(0, gap.DispatchMs);
+        Assert.Equal(0, monitor.StallCount);
+        Assert.Equal(0, monitor.LongDelayCount);
+        Assert.False(monitor.UnderPressure);
+        Assert.DoesNotContain("recovered", gap.ToString());
+    }
+
+    [Fact]
+    public void RejectedDispatcherDuringShutdownDoesNotKeepSampling()
+    {
+        var attempts = 0;
+        using var monitor = new UiResponsivenessMonitor(_ => { attempts++; return false; },
+            new Clock(), () => 0, () => TimeSpan.Zero, _ => { });
+        monitor.Pulse();
+        monitor.Pulse();
+        Assert.Equal(1, attempts);
+    }
+
+    [Fact]
+    public void LateTimerAndQueuedCallbacksAfterShutdownDoNothing()
+    {
+        var clock = new Clock();
+        var queue = new Queue<Action>();
+        var reports = new List<UiDelay>();
+        using var monitor = new UiResponsivenessMonitor(action => { queue.Enqueue(action); return true; },
+            clock, () => -1, () => TimeSpan.Zero, reports.Add);
+        monitor.Pulse();
+        monitor.Dispose();
+        clock.Now = 5000;
+        monitor.Pulse();
+        queue.Dequeue()();
+        Assert.Empty(reports);
+        Assert.Empty(queue);
+    }
+
+    [Fact]
+    public void BusyUiCoalescesShortBurstsButNeverThrottlesABacklog()
+    {
+        var limits = new UiBatchLimits(40, 400, 80);
+        Assert.True(limits.Coalesce(100, 0, true));
+        Assert.False(limits.Coalesce(100, 0, false));
+        Assert.False(limits.Coalesce(100, 1, true));
+        Assert.False(limits.Coalesce(400, 0, true));
+        Assert.False(limits.Coalesce(9000, 8000, true));
+        var clock = new Clock();
+        var queue = new MemoryBoundedQueue<int>(10, 0, _ => 0);
+        for (var i = 0; i < 8; i++) queue.Enqueue(i);
+        var slice = new UiBatchSlice<int>(queue, TimeSpan.FromMilliseconds(3), 100, _ => 1, clock);
+        var read = new List<int>();
+        foreach (var item in slice.Read(8, underPressure: true)) { read.Add(item); clock.Now++; }
+        Assert.Equal([0, 1], read);
+        foreach (var item in slice.Read(8)) { read.Add(item); clock.Now++; }
+        Assert.Equal([0, 1, 2, 3, 4], read);
+        Assert.Equal(new[] { 5, 6, 7 }, slice.Read(8));
+    }
+}

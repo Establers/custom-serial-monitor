@@ -4,6 +4,10 @@ namespace SerialMonitor.WinUI.Infrastructure;
 
 internal readonly record struct UiBatchLimits(int Normal, int Maximum, int CatchUpThreshold)
 {
+    // Any spill from the previous tick takes priority over reducing refreshes.
+    public bool Coalesce(int pending, int deferred, bool underPressure) =>
+        underPressure && deferred == 0 && pending < Maximum;
+
     public int ForPending(int pending, int deferred)
     {
         if (CatchUpThreshold <= 0) return Normal;
@@ -55,6 +59,8 @@ public sealed class UiBatchDispatcher<T> : IDisposable
     }
 
     internal bool IsBackground { get; set; }
+    internal UiResponsivenessMonitor? Monitor { get; set; }
+    internal long PressureBatchCount { get; private set; }
 
     public UiBatchDispatcher(
         DispatcherQueue dispatcherQueue,
@@ -173,9 +179,11 @@ public sealed class UiBatchDispatcher<T> : IDisposable
     {
         if (Volatile.Read(ref _disposed)) return;
         var pendingCount = IsPaused ? 0 : PendingItemCount;
+        var reduce = _slice is not null && _limits.Coalesce(pendingCount, _deferred, Monitor?.UnderPressure == true);
+        var combine = IsBackground || reduce;
         // Hidden tabs can combine a whole burst. Keep the fast timer when
         // either the time or character limit left work for the next tick.
-        if (pendingCount == 0 || (IsBackground && _deferred == 0 && pendingCount < _limits.Maximum))
+        if (pendingCount == 0 || _limits.Coalesce(pendingCount, _deferred, combine))
         {
             if (_ticksUntilIdle > 0 && --_ticksUntilIdle == 0) _timer.Interval = _idleInterval;
             if (pendingCount == 0)
@@ -189,13 +197,14 @@ public sealed class UiBatchDispatcher<T> : IDisposable
             if (_ticksUntilIdle == 0) _timer.Interval = _activeInterval;
             _ticksUntilIdle = EmptyTicksBeforeIdle;
         }
-        var batchLimit = IsBackground ? _limits.Maximum : _limits.ForPending(pendingCount, _deferred);
+        var batchLimit = combine ? _limits.Maximum : _limits.ForPending(pendingCount, _deferred);
         if (_slice is not null)
         {
-            _onStream!(_slice.Read(batchLimit));
+            _onStream!(_slice.Read(batchLimit, reduce));
             _deferred = Math.Max(0, pendingCount - _slice.Count);
             if (_slice.Count > 0)
             {
+                if (reduce) PressureBatchCount++;
                 Interlocked.Increment(ref _flushCount);
                 UpdateMaxBatchSize(_slice.Count);
             }

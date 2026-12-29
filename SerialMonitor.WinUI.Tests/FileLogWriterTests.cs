@@ -7,6 +7,64 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class FileLogWriterTests
 {
     [Fact]
+    public async Task DelayedFlushDoesNotPinRawTrafficOrFormatLargeLinesOnTheProducer()
+    {
+        using var directory = new TemporaryDirectory();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var writer = new FileLogWriter((_, _) => new SignaledFlushStream(entered, release.Task));
+        try
+        {
+            await writer.StartAsync(directory.Path, CancellationToken.None);
+            for (var i = 0; i < 100; i++) Assert.True(writer.TryEnqueue(LogLine.Rx("ready")));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            var (raw, allocated) = EnqueueLargeRecord(writer);
+            Assert.Equal(1, writer.PendingRequestCount);
+            GC.Collect();
+            Assert.False(raw.IsAlive);
+            Assert.InRange(allocated, 0, 32 * 1024);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await writer.StopAsync(CancellationToken.None);
+        }
+        Assert.Equal(101, writer.DurableLineCount);
+        Assert.Equal(0, writer.DroppedLineCount);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static (WeakReference Raw, long Allocated) EnqueueLargeRecord(FileLogWriter writer)
+    {
+        var raw = new byte[128 * 1024];
+        var reference = new WeakReference(raw);
+        var line = LogLine.Rx("decoded", raw, displayText: "preview", fileText: new string('A', 256 * 1024));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var accepted = writer.TryEnqueue(line);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(accepted);
+        return (reference, allocated);
+    }
+
+    [Fact]
+    public async Task FileByteAccountingMatchesEveryDirectionAndExactPayloadAcrossBufferBoundaries()
+    {
+        using var directory = new TemporaryDirectory();
+        await using var writer = new FileLogWriter();
+        await writer.StartAsync(directory.Path, CancellationToken.None);
+        var timestamp = DateTimeOffset.FromUnixTimeMilliseconds(1767225600123);
+        var lines = Enum.GetValues<LogDirection>().SelectMany(direction =>
+            new[] { "", "한글🚀\0\t", new string('a', 65504) + "🚀한글", "\ud800", "끝" }
+            .Select(text => new LogLine(timestamp, direction, "raw", displayText: "preview", fileText: text))).ToArray();
+        foreach (var line in lines) Assert.True(writer.TryEnqueue(line));
+        await writer.StopAsync(CancellationToken.None);
+        var expected = System.Text.Encoding.UTF8.GetBytes(string.Concat(lines.Select(l => l.FileFormatted + Environment.NewLine)));
+        Assert.Equal(expected, await File.ReadAllBytesAsync(writer.LastLogFilePath!, TestContext.Current.CancellationToken));
+        Assert.Equal(expected.LongLength, writer.DurableByteCount);
+        Assert.Equal(lines.Length, writer.DurableLineCount);
+    }
+
+    [Fact]
     public async Task FaultedCapture_CountsEveryRejectionWithoutPerLineNotifications()
     {
         using var directory = new TemporaryDirectory();
