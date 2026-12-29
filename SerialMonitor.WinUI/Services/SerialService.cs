@@ -23,7 +23,7 @@ public sealed partial class SerialService : ISerialService
     private string? _lastError;
     private long _receivedByteCount;
     private long _receivedChunkCount;
-    private long _writtenByteCount;
+    private readonly SerialTxLedger _tx = new();
     private long _connectionErrorCount;
     private long _serialLineErrorBoundarySuppressionCount;
     private int _appliedReceiveIdleTimeoutMs;
@@ -77,7 +77,7 @@ public sealed partial class SerialService : ISerialService
         {
             lock (_stateGate)
             {
-                return _lastError;
+                return _lastError ?? _tx.Issue?.Message;
             }
         }
     }
@@ -86,7 +86,11 @@ public sealed partial class SerialService : ISerialService
 
     public long ReceivedChunkCount => Interlocked.Read(ref _receivedChunkCount);
 
-    public long WrittenByteCount => Interlocked.Read(ref _writtenByteCount);
+    public long WrittenByteCount => _tx.Written;
+    internal bool IsTxHeld => _tx.Held;
+    internal SerialQueueSnapshot TxQueue => Volatile.Read(ref _currentReceiveSession)?.Port is Win32SerialTransport port
+        ? port.QueueSnapshot : default;
+    internal SerialRxTiming? RxTiming => Volatile.Read(ref _currentReceiveSession)?.Timing;
 
     public long ConnectionErrorCount => Interlocked.Read(ref _connectionErrorCount);
 
@@ -196,10 +200,14 @@ public sealed partial class SerialService : ISerialService
         return result;
     }
 
-    public async Task ConnectAsync(
-        SerialSettings settings,
-        SerialReceiveOptions receiveOptions,
-        CancellationToken cancellationToken)
+    public Task ConnectAsync(SerialSettings settings, SerialReceiveOptions receiveOptions, CancellationToken cancellationToken) =>
+        ConnectCoreAsync(settings, receiveOptions, cancellationToken, automatic: false);
+
+    internal Task ReconnectAsync(SerialSettings settings, SerialReceiveOptions receiveOptions, CancellationToken cancellationToken) =>
+        ConnectCoreAsync(settings, receiveOptions, cancellationToken, automatic: true);
+
+    private async Task ConnectCoreAsync(SerialSettings settings, SerialReceiveOptions receiveOptions,
+        CancellationToken cancellationToken, bool automatic)
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(settings);
@@ -225,6 +233,8 @@ public sealed partial class SerialService : ISerialService
 
             await StopCurrentConnectionAsync(cancellationToken, publishDisconnected: false);
             cancellationToken.ThrowIfCancellationRequested();
+            // A pending write may only have become uncertain during cleanup.
+            if (automatic && _tx.Held) throw new SerialTxBlockedException(_tx.Issue?.Message ?? "Incomplete TX.");
 
             Volatile.Write(ref _rawBridgePriorityEnabled, 0);
             Interlocked.Exchange(ref _bridgePriorityDroppedPipelineByteCount, 0);
@@ -257,7 +267,7 @@ public sealed partial class SerialService : ISerialService
             Task? openTask = null;
             try
             {
-                serialPort = CreateSerialPort(settings, normalizedReceiveOptions, _writeGate);
+                serialPort = CreateSerialPort(settings, normalizedReceiveOptions, _writeGate, _tx, session.Generation, session.Timing);
                 session.Port = serialPort;
                 // Subscribe before Open(). Some adapters can report errors as
                 // soon as DTR/RTS and the driver state are applied during open.
@@ -405,7 +415,7 @@ public sealed partial class SerialService : ISerialService
 
         var payload = Infrastructure.TxPayloadEncoder.Encode(command.CommandText, TxSendMode.Terminal,
             command.LineEndingMode ?? TxLineEndingMode.None);
-        await SendPayloadAsync(payload, $"{command.CommandText}{Environment.NewLine}", cancellationToken);
+        await SendPayloadAsync(payload, command.CommandText, cancellationToken);
     }
 
     public async Task SendBytesAsync(byte[] payload, string mockEchoText, CancellationToken cancellationToken)
@@ -413,7 +423,7 @@ public sealed partial class SerialService : ISerialService
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(payload);
 
-        await SendPayloadAsync(payload, $"{mockEchoText}{Environment.NewLine}", cancellationToken);
+        await SendPayloadAsync(payload, mockEchoText, cancellationToken);
     }
 
     public Task SendTerminalInputAsync(byte[] payload, long expectedSessionGeneration, CancellationToken cancellationToken)
@@ -421,11 +431,16 @@ public sealed partial class SerialService : ISerialService
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(payload);
         // MOCK echoes a stream too: a keypress must not inject a new line.
-        return SendPayloadAsync(payload, Encoding.UTF8.GetString(payload), cancellationToken, expectedSessionGeneration);
+        return SendPayloadAsync(payload, "", cancellationToken, expectedSessionGeneration, echo: MockEcho.Terminal);
     }
 
+    internal Task SendBridgeBytesAsync(byte[] payload, CancellationToken cancellationToken) =>
+        SendPayloadAsync(payload, "", cancellationToken, echo: MockEcho.Bridge);
+
+    private enum MockEcho { Line, Terminal, Bridge, Exclusive }
+
     private async Task SendPayloadAsync(byte[] payload, string mockResponse, CancellationToken cancellationToken,
-        long? expectedSessionGeneration = null, ExclusiveSession? exclusiveSession = null)
+        long? expectedSessionGeneration = null, ExclusiveSession? exclusiveSession = null, MockEcho echo = MockEcho.Line)
     {
         // Bind before either admission or physical-write contention: connection
         // teardown/reopen does not need the admission lock and may overtake us.
@@ -442,16 +457,28 @@ public sealed partial class SerialService : ISerialService
             if (!IsConnected || session is null || !IsCurrentReceiveSession(session))
             {
                 const string message = "Write failed: the original serial session is disconnected or has been replaced.";
-                ReportError(message, countConnectionError: false);
+                if (session is not null && IsCurrentReceiveSession(session) &&
+                    ConnectionState != SerialConnectionState.Faulted)
+                    ReportError(message, countConnectionError: false);
                 throw new InvalidOperationException(message);
             }
 
+            if (_tx.Held) throw new SerialTxBlockedException(_tx.Issue?.Message ?? "Incomplete TX.");
             var serialPort = session.Port;
             if (serialPort is null)
             {
-                var responseBytes = Encoding.UTF8.GetBytes(mockResponse);
+                // Materialize echoes only for the simulated endpoint. In
+                // particular a binary bridge write never needs a HEX string.
+                var responseBytes = Encoding.UTF8.GetBytes(echo switch
+                {
+                    MockEcho.Terminal => Encoding.UTF8.GetString(payload),
+                    MockEcho.Exclusive => Convert.ToHexString(payload),
+                    MockEcho.Bridge => HexFormatter.Format(payload) + Environment.NewLine,
+                    _ => mockResponse + Environment.NewLine
+                });
                 await PublishReceivedBytesAsync(session, responseBytes, cancellationToken, countReceived: false);
-                AddWrittenBytes(payload.Length);
+                _tx.Record(session.Generation, new(payload.Length, null));
+                NotifyTraffic(session);
                 return;
             }
 
@@ -459,7 +486,15 @@ public sealed partial class SerialService : ISerialService
             {
                 using var writing = CancellationTokenSource.CreateLinkedTokenSource(session.CancellationToken, cancellationToken);
                 await serialPort.WriteAsync(payload, writing.Token);
-                AddWrittenBytes(payload.Length);
+            }
+            catch (SerialWriteInterruptedException ex) when (ex.InnerException is OperationCanceledException)
+            {
+                NotifyTxIssue(session, ex);
+                if (!cancellationToken.IsCancellationRequested && IsCurrentReceiveSession(session) &&
+                    ConnectionState == SerialConnectionState.Faulted)
+                    throw new InvalidOperationException(LastError ?? ex.Message, ex);
+                throw new OperationCanceledException(ex.Message, ex,
+                    cancellationToken.IsCancellationRequested ? cancellationToken : session.CancellationToken);
             }
             catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested &&
                 IsCurrentReceiveSession(session) && ConnectionState == SerialConnectionState.Faulted)
@@ -472,15 +507,10 @@ public sealed partial class SerialService : ISerialService
             {
                 throw;
             }
-            catch (SerialQueueFullException ex)
+            catch (SerialTxBlockedException) { throw; }
+            catch (Exception ex) when (ex is SerialQueueFullException or SerialQueueExpiredException or SerialWriteTimeoutException)
             {
-                if (IsCurrentReceiveSession(session)) ReportError(ex.Message, countConnectionError: false);
-                throw;
-            }
-            catch (SerialWriteTimeoutException ex)
-            {
-                if (ex.Written > 0) AddWrittenBytes(ex.Written);
-                if (IsCurrentReceiveSession(session)) ReportError(ex.Message, countConnectionError: false);
+                NotifyTxIssue(session, ex);
                 throw;
             }
             catch (Exception ex)
@@ -498,6 +528,9 @@ public sealed partial class SerialService : ISerialService
                     WaitForWriteIdleAsync());
                 throw new InvalidOperationException(message, ex);
             }
+
+            if (_tx.TakeRecovery(session.Generation)) RaiseStatusChanged();
+            else NotifyTraffic(session);
         }
         finally
         {
@@ -854,6 +887,7 @@ public sealed partial class SerialService : ISerialService
             if (ReferenceEquals(Volatile.Read(ref _currentReceiveSession), session) &&
                 _connectionState == SerialConnectionState.Connecting)
             {
+                _tx.Connected(session.Generation);
                 _connectionState = SerialConnectionState.Connected;
                 _lastError = null;
                 changed = true;
@@ -1086,9 +1120,10 @@ public sealed partial class SerialService : ISerialService
 
     internal static ISerialTransport CreateSerialPort(
         SerialSettings settings,
-        SerialReceiveOptions receiveOptions, SemaphoreSlim? driverGate = null)
+        SerialReceiveOptions receiveOptions, SemaphoreSlim? driverGate = null, SerialTxLedger? ledger = null,
+        long generation = 0, SerialRxTiming? timing = null)
     {
-        return new Win32SerialTransport(settings, receiveOptions, driverGate);
+        return new Win32SerialTransport(settings, receiveOptions, driverGate, ledger, generation, timing);
     }
 
     private void SetCurrentReceiveSession(ReceiveSession session)
@@ -1116,15 +1151,27 @@ public sealed partial class SerialService : ISerialService
         return IsConnected && Volatile.Read(ref _currentReceiveSession)?.IsMock == true;
     }
 
-    private void AddReceivedChunk(int byteCount)
+    private void AddReceivedChunk(ReceiveSession session, int byteCount)
     {
         Interlocked.Add(ref _receivedByteCount, byteCount);
-        var chunks = Interlocked.Increment(ref _receivedChunkCount);
+        Interlocked.Increment(ref _receivedChunkCount);
+        NotifyTraffic(session);
+    }
 
-        if (chunks == 1 || chunks % 16 == 0)
-        {
+    private void NotifyTraffic(ReceiveSession session)
+    {
+        // Counters remain exact. Only routine progress notifications are
+        // coalesced. Connection, line errors and recovery still notify immediately.
+        if (IsCurrentReceiveSession(session) && session.Notifications.TryNotify(System.Diagnostics.Stopwatch.GetTimestamp()))
             RaiseStatusChanged();
-        }
+    }
+
+    private void NotifyTxIssue(ReceiveSession session, Exception error)
+    {
+        // A newer success may already have cleared this transient error.
+        if (!IsCurrentReceiveSession(session) || !ReferenceEquals(_tx.Issue, error)) return;
+        SerialObservers.Raise(this, Error, error.Message, nameof(Error));
+        RaiseStatusChanged();
     }
 
     private void OnSerialErrorReceived(ISerialTransport sender, SerialLineError error)
@@ -1185,7 +1232,7 @@ public sealed partial class SerialService : ISerialService
         token.ThrowIfCancellationRequested();
         if (!IsCurrentReceiveSession(session)) return;
         var chunk = ReceivedByteChunk.Rent(read.Bytes.Span, read.CompletedTimestamp,
-            read.EndsAtNativeIdleBoundary, session.PublishedBytes, session.Buffers, read.Progress, read.FirstObserved);
+            read.EndsAtNativeIdleBoundary, session.PublishedBytes, session.Buffers, read.Progress, read.FirstObserved, read.TxStart);
         int length = chunk.Length;
         session.PublishedBytes += length;
         bool accepted = false;
@@ -1208,7 +1255,7 @@ public sealed partial class SerialService : ISerialService
                 session.Channel.Writer.WriteAsync(chunk, token).AsTask().GetAwaiter().GetResult();
                 accepted = true;
             }
-            AddReceivedChunk(length);
+            AddReceivedChunk(session, length);
         }
         finally
         {
@@ -1310,7 +1357,7 @@ public sealed partial class SerialService : ISerialService
 
             if (countReceived)
             {
-                AddReceivedChunk(bytes.Length);
+                AddReceivedChunk(session, bytes.Length);
             }
         }
         finally
@@ -1341,12 +1388,6 @@ public sealed partial class SerialService : ISerialService
         }
     }
 
-    private void AddWrittenBytes(int byteCount)
-    {
-        Interlocked.Add(ref _writtenByteCount, byteCount);
-        RaiseStatusChanged();
-    }
-
     private void ReportError(string message, bool countConnectionError, SerialConnectionState? state = null)
     {
         if (countConnectionError)
@@ -1363,7 +1404,7 @@ public sealed partial class SerialService : ISerialService
             }
         }
 
-        Error?.Invoke(this, message);
+        SerialObservers.Raise(this, Error, message, nameof(Error));
         RaiseStatusChanged();
     }
 
@@ -1383,7 +1424,7 @@ public sealed partial class SerialService : ISerialService
 
     private void RaiseStatusChanged()
     {
-        StatusChanged?.Invoke(this, EventArgs.Empty);
+        SerialObservers.Status(this, StatusChanged);
     }
 
     private void SafeCloseAndDispose(ISerialTransport? serialPort)
@@ -1483,8 +1524,9 @@ public sealed partial class SerialService : ISerialService
             : MockGeneratorPattern.NormalLines;
     }
 
-    private static Channel<ReceivedByteChunk> CreateChannel() =>
-        new ByteBoundedChannel<ReceivedByteChunk>(4096, 16L * 1024 * 1024, chunk => chunk.Capacity);
+    private static Channel<ReceivedByteChunk> CreateChannel(SerialRxTiming? timing = null) =>
+        new ByteBoundedChannel<ReceivedByteChunk>(4096, 16L * 1024 * 1024, chunk => chunk.Capacity,
+            timing is null ? null : timing.Dequeued);
 
     private static Channel<ReceivedByteChunk> CreateCompletedChannel()
     {
@@ -1502,6 +1544,8 @@ public sealed partial class SerialService : ISerialService
         // total retained). Disconnect releases the pool with the session.
         public System.Buffers.ArrayPool<byte>? Buffers { get; }
         public long PublishedBytes { get; set; }
+        public SerialRxTiming? Timing { get; }
+        public TrafficNotifications Notifications { get; } = new();
         private readonly CancellationTokenSource _cancellation;
         private readonly object _portLifecycleGate = new();
         private Task? _portRetirementTask;
@@ -1512,7 +1556,8 @@ public sealed partial class SerialService : ISerialService
             Generation = generation;
             IsMock = isMock;
             if (!isMock) Buffers = System.Buffers.ArrayPool<byte>.Create(64 * 1024, 8);
-            Channel = CreateChannel();
+            if (!isMock) Timing = new SerialRxTiming();
+            Channel = CreateChannel(Timing);
             _cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetimeToken);
             CancellationToken = _cancellation.Token;
         }

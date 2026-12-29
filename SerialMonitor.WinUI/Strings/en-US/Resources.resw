@@ -827,6 +827,8 @@
     <value>+{0} more</value>
     <comment>Footer tooltip suffix for hidden health reasons.</comment>
   </data>
+  <data name="SerialTxPending" xml:space="preserve"><value>{0:N0} pending / {1:N0} B</value></data>
+  <data name="SerialTxHold" xml:space="preserve"><value>TX paused · Check the device and reconnect</value></data>
   <data name="FooterStatusCopied" xml:space="preserve">
     <value>Footer status copied to clipboard.</value>
     <comment>Status shown after copying footer health.</comment>

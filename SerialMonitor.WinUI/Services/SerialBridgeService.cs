@@ -18,6 +18,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
     private readonly SemaphoreSlim _arbiterSignal = new(0, 1);
     private readonly object _stateGate = new();
     private readonly IBridgeClock _clock;
+    private readonly TrafficNotifications _traffic = new();
     private BoundedByteQueue<BridgeRxChunk> _deviceToVirtualQueue;
     private BoundedByteQueue<byte[]> _virtualToDeviceQueue;
     private CancellationTokenSource? _cancellation;
@@ -489,6 +490,14 @@ public sealed class SerialBridgeService : ISerialBridgeService
                         chunk,
                         cancellationToken);
                 }
+                catch (Exception ex) when (ex is SerialWriteInterruptedException or SerialWriteTimeoutException)
+                {
+                    int confirmed = new SerialWriteResult(chunk.Bytes.Length, ex).Confirmed;
+                    Interlocked.Add(ref _deviceToVirtualByteCount, confirmed);
+                    Interlocked.Increment(ref _droppedDeviceToVirtualChunkCount);
+                    Interlocked.Add(ref _droppedDeviceToVirtualByteCount, chunk.Bytes.Length - confirmed);
+                    throw;
+                }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     throw;
@@ -621,10 +630,12 @@ public sealed class SerialBridgeService : ISerialBridgeService
                         lock (_stateGate) MarkBridgeActivityLocked();
                         RaiseStatusChangedPeriodically(count);
                     }
-                    catch
+                    catch (Exception ex)
                     {
+                        int confirmed = new SerialWriteResult(bridgeBytes.Length, ex).Confirmed;
+                        Interlocked.Add(ref _virtualToDeviceByteCount, confirmed);
                         Interlocked.Increment(ref _droppedVirtualToDeviceChunkCount);
-                        Interlocked.Add(ref _droppedVirtualToDeviceByteCount, bridgeBytes.Length);
+                        Interlocked.Add(ref _droppedVirtualToDeviceByteCount, bridgeBytes.Length - confirmed);
                         throw;
                     }
                     finally
@@ -754,7 +765,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
 
         Interlocked.Increment(ref _errorCount);
         RaiseManualTxStateChanged(stateChange);
-        Error?.Invoke(this, message);
+        SerialObservers.Raise(this, Error, message, nameof(Error));
         RaiseStatusChanged();
     }
 
@@ -861,16 +872,16 @@ public sealed class SerialBridgeService : ISerialBridgeService
     {
         Interlocked.Increment(ref _errorCount);
         lock (_stateGate) _lastError = message;
-        Error?.Invoke(this, message);
+        SerialObservers.Raise(this, Error, message, nameof(Error));
         RaiseStatusChanged();
     }
 
     private void RaiseStatusChangedPeriodically(long count)
     {
-        if (count == 1 || count % 16 == 0) RaiseStatusChanged();
+        if (count == 1 || _traffic.TryNotify(System.Diagnostics.Stopwatch.GetTimestamp())) RaiseStatusChanged();
     }
 
-    private void RaiseStatusChanged() => StatusChanged?.Invoke(this, EventArgs.Empty);
+    private void RaiseStatusChanged() => SerialObservers.Status(this, StatusChanged);
 
     private ManualTxStateChangedEventArgs? SetManualTxStateLocked(ManualTxState state)
     {
@@ -891,14 +902,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
             return;
         }
 
-        try
-        {
-            ManualTxStateChanged?.Invoke(this, args);
-        }
-        catch (Exception ex)
-        {
-            ReportError($"Manual TX state observer failed: {ex.Message}");
-        }
+        SerialObservers.Raise(this, ManualTxStateChanged, args, nameof(ManualTxStateChanged));
     }
 
     internal static BridgeQueueEnqueueResult TryEnqueueVirtualToDevice(

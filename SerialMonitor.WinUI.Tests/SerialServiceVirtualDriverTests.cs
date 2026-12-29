@@ -75,6 +75,107 @@ public sealed class SerialServiceVirtualDriverTests(ITestOutputHelper output)
     }
 
     [Com0comPair0Fact]
+    public async Task LargePhysicalSendsDoNotAllocateMockTextAndCancelBeforeDispatch()
+    {
+        VerifyEmulatorEndpoint("CNCA0");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = deadline.Token;
+        await using var serial = new SerialService();
+        await serial.ConnectAsync(new() { PortName = "CNCA0" }, new(), token);
+        var gate = (SemaphoreSlim)typeof(SerialService).GetField("_writeGate",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(serial)!;
+        byte[] large = new byte[1024 * 1024];
+        await gate.WaitAsync(token);
+        try
+        {
+            await CheckAsync(ct => serial.SendBridgeBytesAsync(large, ct));
+            await CheckAsync(ct => serial.SendTerminalInputAsync(large, serial.ReceiveSessionGeneration, ct));
+            await using var lease = serial.AcquireExclusiveSession("wire");
+            await CheckAsync(ct => lease.SendAsync(large, ct));
+            Assert.False(serial.IsTxHeld);
+            Assert.Equal(0, serial.WrittenByteCount);
+        }
+        finally { gate.Release(); }
+
+        async Task CheckAsync(Func<CancellationToken, Task> start)
+        {
+            using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var pending = start(cancel.Token);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(token));
+            Assert.True(allocated < 512 * 1024, $"Allocated {allocated:N0} bytes before dispatch.");
+            output.WriteLine($"1 MiB request, caller allocations before dispatch: {allocated:N0} B.");
+        }
+    }
+
+    [Com0comPair0Fact]
+    public async Task CancelBetweenNativeWritesHoldsTxButKeepsRxAndRequiresExplicitReconnect()
+    {
+        VerifyEmulatorEndpoint("CNCA0");
+        VerifyEmulatorEndpoint("CNCB0");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var token = deadline.Token;
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+        await using var sender = new SerialService();
+        await using var peer = new SerialService();
+        var settings = new SerialSettings { PortName = "CNCA0" };
+        await peer.ConnectAsync(new() { PortName = "CNCB0" }, new(), token);
+        await sender.ConnectAsync(settings, new(), token);
+        var generation = sender.ReceiveSessionGeneration;
+        var port = GetOpenPort(sender);
+        // Pause immediately after a real, successful first WriteFile. The
+        // remainder and the second command must never reach the peer.
+        var field = typeof(Win32SerialTransport).GetField("_writePart", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var write = (Func<ReadOnlyMemory<byte>, CancellationToken, int>)field.GetValue(port)!;
+        var entered = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        field.SetValue(port, new Func<ReadOnlyMemory<byte>, CancellationToken, int>((part, ct) =>
+        {
+            int bytes = write(part, ct);
+            entered.TrySetResult(bytes);
+            release.Wait(token);
+            return bytes;
+        }));
+        var payload = new byte[32 * 1024];
+        new Random(83).NextBytes(payload);
+        var first = sender.SendBytesAsync(payload, "", cancel.Token);
+        int confirmed;
+        Task queued;
+        try
+        {
+            confirmed = await entered.Task.WaitAsync(token);
+            Assert.InRange(confirmed, 1, payload.Length - 1);
+            queued = sender.SendBytesAsync([0x91], "", token);
+            cancel.Cancel();
+            Assert.False(first.IsCompleted);
+        }
+        finally { release.Set(); }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        await Assert.ThrowsAsync<SerialTxBlockedException>(() => queued);
+        Assert.True(sender.IsConnected);
+        Assert.True(sender.IsTxHeld);
+        Assert.Equal(confirmed, sender.WrittenByteCount);
+        Assert.Equal(payload[..confirmed], await ReadBytesAsync(peer, confirmed, token));
+        await Assert.ThrowsAsync<SerialTxBlockedException>(() => sender.SendBytesAsync([0x92], "", token));
+        Assert.Throws<SerialTxBlockedException>(() => sender.AcquireExclusiveSession("Modbus"));
+        await AssertNoRxAsync(peer, token);
+        await peer.SendBytesAsync([0x55], "", token);
+        Assert.Equal(new byte[] { 0x55 }, await ReadBytesAsync(sender, 1, token));
+        await sender.DisconnectAsync(token);
+        await Assert.ThrowsAsync<SerialTxBlockedException>(() => sender.ReconnectAsync(settings, new(), token));
+        Assert.Equal(generation, sender.ReceiveSessionGeneration);
+        Assert.True(sender.IsTxHeld);
+        await sender.ConnectAsync(settings, new(), token);
+        Assert.False(sender.IsTxHeld);
+        Assert.Null(sender.LastError);
+        await sender.SendBytesAsync([0x93], "", token);
+        Assert.Equal(new byte[] { 0x93 }, await ReadBytesAsync(peer, 1, token));
+        Assert.Equal(confirmed + 1, sender.WrittenByteCount);
+    }
+
+    [Com0comPair0Fact]
     public async Task CtsPausePreservesFifoAndRejectsConcurrentDriverChanges()
     {
         VerifyEmulatorEndpoint("CNCA0");
@@ -128,11 +229,14 @@ public sealed class SerialServiceVirtualDriverTests(ITestOutputHelper output)
         var error = await Assert.ThrowsAsync<SerialWriteTimeoutException>(() => sender.SendBytesAsync([1], "", token));
         Assert.Equal(0, error.Written);
         Assert.True(sender.IsConnected);
+        Assert.False(sender.IsTxHeld);
+        Assert.Equal(error.Message, sender.LastError);
         await peer.SetControlLineAsync(SerialControlLine.Rts, true, peer.ReceiveSessionGeneration, token);
         await sender.SendBytesAsync([2], "", token);
         Assert.Equal(new byte[] { 2 }, await ReadBytesAsync(peer, 1, token));
         await AssertNoRxAsync(peer, token);
         Assert.Equal(1, sender.WrittenByteCount);
+        Assert.Null(sender.LastError);
         Assert.Equal(generation, sender.ReceiveSessionGeneration);
     }
 
@@ -457,6 +561,14 @@ public sealed class SerialServiceVirtualDriverTests(ITestOutputHelper output)
             await receiver.ConnectAsync(new() { PortName = "CNCA0" },
                 new() { UseNativeIdleTimeout = attempt % 2 == 0, IdleTimeoutMs = 15 }, deadline.Token);
             var generation = receiver.ReceiveSessionGeneration;
+            // Interrupting a previous in-flight peer write may have left its
+            // outcome unknown. Start a new, explicit test session in that case.
+            if (peer.IsTxHeld)
+            {
+                await peer.DisconnectAsync(deadline.Token);
+                await peer.ConnectAsync(new() { PortName = "CNCB0" }, new(), deadline.Token);
+                Assert.False(peer.IsTxHeld);
+            }
             var before = receiver.ReceivedByteCount;
             using var producing = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
             var writes = Task.Run(async () =>
@@ -470,7 +582,8 @@ public sealed class SerialServiceVirtualDriverTests(ITestOutputHelper output)
             });
             try
             {
-                await WaitUntilAsync(() => receiver.ReceivedByteCount > before, deadline.Token);
+                await WaitUntilAsync(() => receiver.ReceivedByteCount > before || writes.IsCompleted, deadline.Token);
+                if (writes.IsCompleted) await writes;
                 await Task.Run(GetOpenPort(receiver).Close, deadline.Token).WaitAsync(TimeSpan.FromSeconds(3));
                 await WaitUntilAsync(() => receiver.ConnectionState == SerialConnectionState.Faulted, deadline.Token);
                 var timer = Stopwatch.StartNew();

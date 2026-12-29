@@ -1513,7 +1513,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public bool CanEditBridgePort => !IsBridgeActive && !IsBridgeStarting && !IsBusy;
 
     public bool CanStartBridge =>
-        Protocol?.SelectedViewIndex is not 4 && !IsShuttingDown && IsConnected &&
+        !IsTxHeld && Protocol?.SelectedViewIndex is not 4 && !IsShuttingDown && IsConnected &&
         !IsModbusBusy &&
         !IsTerminalDirectInputEnabled &&
         !IsAutomationBusy &&
@@ -1585,7 +1585,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     internal bool IsShuttingDown => Volatile.Read(ref _shutdownStarted) != 0;
 
-    public bool CanSendManualTx => Protocol?.SelectedViewIndex is not 4 && !IsShuttingDown && IsConnected && !IsBusy && !IsModbusBusy && !IsManualTxBusy && !IsAutomationBusy && !SequenceLocksInput && !_serialControlLineBusy && !_serialConfigurationBusy;
+    public bool CanSendManualTx => !IsTxHeld && Protocol?.SelectedViewIndex is not 4 && !IsShuttingDown && IsConnected && !IsBusy && !IsModbusBusy && !IsManualTxBusy && !IsAutomationBusy && !SequenceLocksInput && !_serialControlLineBusy && !_serialConfigurationBusy;
 
     public string ManualTxStateText => ManualTxState switch
     {
@@ -2832,7 +2832,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             }
 
             _currentUiSettings.AutoReconnectEnabled = value;
-            if (value && IsConnected && !CurrentPortIsMock)
+            if (value && IsConnected && !CurrentPortIsMock && !IsTxHeld)
             {
                 Volatile.Write(ref _autoReconnectArmed, 1);
             }
@@ -6323,7 +6323,10 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private async Task ForwardBridgeBytesToDeviceAsync(byte[] bytes, CancellationToken cancellationToken)
     {
-        await _serialService.SendBytesAsync(bytes, FormatBytesAsHex(bytes), cancellationToken);
+        if (_serialService is SerialService serial)
+            await serial.SendBridgeBytesAsync(bytes, cancellationToken);
+        else
+            await _serialService.SendBytesAsync(bytes, HexFormatter.Format(bytes), cancellationToken);
         if (!_bridgeLogProcessor.TryEnqueue(bytes, SelectedRxDisplayMode, SelectedRxEncoding))
         {
             InvalidateBridgeStatus();
@@ -7002,7 +7005,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private void ArmAutoReconnect(SerialSettings settings)
     {
-        var shouldArm = AutoReconnectEnabled && !IsMockPortName(settings.PortName);
+        var shouldArm = AutoReconnectEnabled && !IsTxHeld && !IsMockPortName(settings.PortName);
         Volatile.Write(ref _autoReconnectArmed, shouldArm ? 1 : 0);
         NotifyAutoReconnectPropertiesChanged();
     }
@@ -7060,7 +7063,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private void TryStartAutoReconnect()
     {
-        if (IsModbusBusy) return;
+        if (IsModbusBusy || IsTxHeld) return;
         var settings = _lastSuccessfulSerialSettings?.Clone();
         if (settings is null ||
             (_autoReconnectTask is not null && !_autoReconnectTask.IsCompleted) ||
@@ -7104,6 +7107,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 NotifyAutoReconnectPropertiesChanged();
                 SetStatus($"Auto reconnect attempt {attempt:N0} for {settings.PortName} in {delay.TotalSeconds:0} s...");
                 await Task.Delay(delay, cancellationToken);
+                if (IsTxHeld) break;
 
                 await RefreshPortsAsync(cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
@@ -7119,6 +7123,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 {
                     await CleanupTransportForAutoReconnectAsync(cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
+                    if (IsTxHeld) break;
                     RecordConnectRequested(settings);
                     await StartTransportForAutoReconnectAsync(settings, cancellationToken);
 
@@ -7141,6 +7146,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     _lastAutoReconnectError = ex.Message;
                     RuntimeDiagnostics.RecordError("MainViewModel.AutoReconnectAttempt", ex);
                     await CleanupTransportForAutoReconnectAsync(CancellationToken.None);
+                    if (IsTxHeld) break;
                     SetStatus($"Auto reconnect attempt {attempt:N0} failed: {ex.Message}");
                     NotifyAutoReconnectPropertiesChanged();
                 }
@@ -7176,6 +7182,11 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             _autoReconnectTask = null;
             _autoReconnectNextDelayText = "(none)";
             IsAutoReconnectRunning = false;
+            if (IsTxHeld)
+            {
+                Volatile.Write(ref _autoReconnectArmed, 0);
+                SetStatus(TxHoldText);
+            }
             NotifyAutoReconnectPropertiesChanged();
 
             if (AutoReconnectPolicy.ShouldStart(
@@ -7239,10 +7250,11 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         var requestedHexGroupTimeoutMs = HexGroupTimeoutMs;
         _connectionCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-        await _serialService.ConnectAsync(
-            settings,
-            CreateLiveModeReceiveOptions(requestedHexGroupTimeoutMs),
-            _connectionCancellation.Token);
+        var receive = CreateLiveModeReceiveOptions(requestedHexGroupTimeoutMs);
+        if (_serialService is SerialService serial)
+            await serial.ReconnectAsync(settings, receive, _connectionCancellation.Token);
+        else
+            await _serialService.ConnectAsync(settings, receive, _connectionCancellation.Token);
         EnsureSerialConnectedAfterStartup();
         ApplyRxDisplayRuntime(
             requestedRxDisplayMode,
@@ -7971,7 +7983,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         var sequence = parameter is SequenceRunRequest request
             ? request.Sequence
             : SelectedCommandSequence;
-        return Protocol?.SelectedViewIndex is not 4 && !IsShuttingDown && IsConnected &&
+        return !IsTxHeld && Protocol?.SelectedViewIndex is not 4 && !IsShuttingDown && IsConnected &&
             !IsBusy &&
             !IsModbusBusy &&
             !IsAutomationBusy &&
@@ -8184,7 +8196,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private bool CanWaitForSequenceReconnect()
     {
-        return AutoReconnectEnabled &&
+        return !IsTxHeld && AutoReconnectEnabled &&
             Volatile.Read(ref _autoReconnectArmed) != 0 &&
             Volatile.Read(ref _shutdownStarted) == 0 &&
             _autoReconnectCancellation?.IsCancellationRequested != true &&
@@ -8202,7 +8214,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (IsShuttingDown) return false;
+            if (IsShuttingDown || IsTxHeld) return false;
             if (IsConnected && _serialService.ConnectionState == SerialConnectionState.Connected &&
                 !IsAutoReconnectRunning && !IsBusy && !IsBridgeActive)
             {
@@ -8255,6 +8267,12 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         var commandText = sourceCommand.CommandText;
         if (commandText.Length == 0 || (!isAutomation && !preserveWhitespace && string.IsNullOrWhiteSpace(commandText)))
         {
+            return false;
+        }
+
+        if (IsTxHeld)
+        {
+            RecordTxError(TxHoldText);
             return false;
         }
 
@@ -8360,33 +8378,12 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         return CanSendManualTx && !string.IsNullOrWhiteSpace(Commands.CurrentCommandText);
     }
 
-    private static string FormatBytesAsHex(byte[] bytes)
-    {
-        if (bytes.Length == 0)
-        {
-            return string.Empty;
-        }
-
-        var builder = new StringBuilder(bytes.Length * 3);
-        for (var index = 0; index < bytes.Length; index++)
-        {
-            if (index > 0)
-            {
-                builder.Append(' ');
-            }
-
-            builder.Append(bytes[index].ToString("X2", CultureInfo.InvariantCulture));
-        }
-
-        return builder.ToString();
-    }
-
     internal static string FormatTxLogText(TxSendMode mode, string commandText, byte[] rawBytes)
     {
         ArgumentNullException.ThrowIfNull(commandText);
         ArgumentNullException.ThrowIfNull(rawBytes);
         return mode == TxSendMode.Hex
-            ? FormatBytesAsHex(rawBytes)
+            ? HexFormatter.Format(rawBytes)
             : commandText;
     }
 
@@ -11031,6 +11028,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             var package = new DataPackage();
             package.SetText(
                 $"{FooterStatusText}{Environment.NewLine}" +
+                CreateSerialDiagnostics() +
                 $"{UiText.Get("HealthReasonLabel", "Health reason")}:" +
                 $"{Environment.NewLine}{HealthReasonDetails}" +
                 $"{Environment.NewLine}Event statistics: {_eventDetector.Statistics.Total:N0} matches since reset. " +
@@ -12903,6 +12901,12 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private void OnSerialStatusChanged(object? sender, EventArgs args)
     {
+        if (IsTxHeld)
+        {
+            Volatile.Write(ref _autoReconnectArmed, 0);
+            if (_autoReconnectCancellation is not null)
+                RunOnUiThread(() => { if (IsTxHeld) CancelAutoReconnect(); });
+        }
         CaptureSerialConnectionFaultState();
         if (_serialService.IsConnected && string.IsNullOrWhiteSpace(_serialService.LastError))
         {
@@ -13153,6 +13157,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         using var work = UiWorkScope.Start();
         RefreshSerialControlLineProperties(onlyIfChanged: true);
         RefreshSequenceTxActivity();
+        SampleSerialRates();
         // ProtocolView owns the visible role's presentation timer.
         StartResourceSnapshotRefreshIfDue();
         var backgroundStatusChanged = Interlocked.Exchange(ref _backgroundStatusSnapshotDirty, 0) != 0;
@@ -13165,6 +13170,15 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             IsConnected = _serialService.IsConnected;
             var connection = (ConnectionStateText, StatusText, IsSerialConnectionFaulted);
+            if (_lastTxHeld != IsTxHeld)
+            {
+                _lastTxHeld = IsTxHeld;
+                OnPropertyChanged(nameof(CanSendManualTx));
+                OnPropertyChanged(nameof(CanStartBridge));
+                OnPropertyChanged(nameof(CanEnableTerminalDirectInput));
+                StartBridgeCommand.NotifyCanExecuteChanged();
+                NotifyCommandStates();
+            }
             if (_lastConnectionRefresh != connection)
             {
                 _lastConnectionRefresh = connection;
@@ -13297,6 +13311,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         return
             $"{HealthStateText} | " +
             $"Uptime {FormatUptime(_connectionUptime?.Elapsed ?? TimeSpan.Zero)} | " +
+            $"{CreateTxStatus()} | " +
             $"RX {_logPipeline.ParsedLineCount:N0} l / {_serialService.ReceivedByteCount:N0} B | " +
             $"Drop RX/F/UI {RecordedRxDropCount:N0}/{_fileLogWriter.DroppedLineCount:N0}/{RecordedUiDropCount:N0} | " +
             $"Lost F {_fileLogWriter.AbandonedLineCount:N0} | " +
@@ -13338,6 +13353,12 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         var reasons = new List<string>();
         var hasError = false;
         var hasWarning = false;
+
+        if (IsTxHeld)
+        {
+            hasError = true;
+            reasons.Add(TxHoldText);
+        }
 
         foreach (var backgroundError in GetActiveBackgroundHealthErrors())
         {

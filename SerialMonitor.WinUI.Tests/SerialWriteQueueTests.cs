@@ -26,6 +26,8 @@ public sealed class SerialWriteQueueTests
         {
             canceled.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => second.WaitAsync(deadline.Token));
+            Assert.Equal(2, queue.Snapshot().Count);
+            Assert.Equal(2, queue.PendingBytes);
             Assert.False(first.IsCompleted);
             Assert.False(third.IsCompleted);
             Assert.Throws<SerialQueueFullException>(() =>
@@ -38,7 +40,36 @@ public sealed class SerialWriteQueueTests
     }
 
     [Fact]
-    public async Task ItemLimitIncludesActiveWriteAndTimeoutDoesNotReplayPrefix()
+    public async Task StaleWaitingItemExpiresWithoutCancelingTheActiveWrite()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var token = deadline.Token;
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writes = new List<byte>();
+        using var queue = new SerialWriteQueue((bytes, ct) =>
+        {
+            entered.TrySetResult();
+            release.Wait(ct);
+            writes.Add(bytes.Span[0]);
+        }, maxWait: TimeSpan.FromMilliseconds(500));
+        var active = queue.Enqueue(new byte[] { 1 }, token).AsTask();
+        await entered.Task.WaitAsync(token);
+        try
+        {
+            var waiting = queue.Enqueue(new byte[] { 2 }, token).AsTask();
+            await Assert.ThrowsAsync<SerialQueueExpiredException>(() => waiting.WaitAsync(token));
+            Assert.False(active.IsCompleted);
+            Assert.Equal(1, queue.PendingBytes);
+        }
+        finally { release.Set(); }
+        await active.WaitAsync(token);
+        await queue.Enqueue(new byte[] { 3 }, token);
+        Assert.Equal(new byte[] { 1, 3 }, writes);
+    }
+
+    [Fact]
+    public async Task ItemLimitIncludesActiveWriteAndPartialTimeoutPreventsEveryFollowingWrite()
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         using var release = new ManualResetEventSlim();
@@ -58,7 +89,108 @@ public sealed class SerialWriteQueueTests
         finally { release.Set(); }
         var error = await Assert.ThrowsAsync<SerialWriteTimeoutException>(() => tasks[0]);
         Assert.Equal(1, error.Written);
-        await Task.WhenAll(tasks.Skip(1)).WaitAsync(deadline.Token);
-        Assert.Equal(SerialWriteQueue.MaxRequests, calls);
+        foreach (var task in tasks.Skip(1))
+            await Assert.ThrowsAsync<SerialTxBlockedException>(() => task.WaitAsync(deadline.Token));
+        Assert.Equal(1, calls);
+        Assert.Equal(0, queue.PendingBytes);
+        Assert.NotNull(queue.Snapshot().Hold);
+        Assert.Throws<SerialTxBlockedException>(() => { _ = queue.Enqueue(new byte[1], deadline.Token); });
+    }
+
+    [Fact]
+    public async Task CanceledWaiterImmediatelyReleasesBytesAndItemCreditDuringCtsStall()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var release = new ManualResetEventSlim();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+        int calls = 0;
+        using var queue = new SerialWriteQueue((_, token) => { release.Wait(token); calls++; });
+        var first = queue.Enqueue(new byte[1], deadline.Token).AsTask();
+        var large = new byte[SerialWriteQueue.MaxBytes - 1];
+        var waiting = queue.Enqueue(large, cancel.Token).AsTask();
+        try
+        {
+            Assert.Throws<SerialQueueFullException>(() => { _ = queue.Enqueue(new byte[1], deadline.Token); });
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+            Assert.Equal(1, queue.PendingBytes);
+            var replacement = queue.Enqueue(large, deadline.Token).AsTask();
+            Assert.Equal(SerialWriteQueue.MaxBytes, queue.Snapshot().PeakBytes);
+            release.Set();
+            await Task.WhenAll(first, replacement).WaitAsync(deadline.Token);
+            Assert.Equal(2, calls);
+        }
+        finally { release.Set(); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancellationAfterACompletedPartAccountsForThePrefixOnlyOnce(bool shortCompletion)
+    {
+        using var cancel = new CancellationTokenSource();
+        var ledger = new SerialTxLedger();
+        ledger.Connected(1);
+        var calls = 0;
+        using var queue = new SerialWriteQueue((bytes, token) =>
+            Win32SerialTransport.WriteInParts(bytes, 4, (part, _) =>
+            {
+                calls++;
+                cancel.Cancel();
+                return shortCompletion ? 2 : part.Length;
+            }, token), ledger: ledger, generation: 1);
+        var error = await Assert.ThrowsAsync<SerialWriteInterruptedException>(() =>
+            queue.Enqueue(new byte[12], cancel.Token).AsTask());
+        Assert.IsAssignableFrom<OperationCanceledException>(error.InnerException);
+        Assert.False(error.Uncertain);
+        Assert.Equal(1, calls);
+        Assert.Equal(shortCompletion ? 2 : 4, ledger.Written);
+        Assert.True(ledger.Held);
+        Assert.Throws<SerialTxBlockedException>(() => { _ = queue.Enqueue(new byte[1], TestContext.Current.CancellationToken); });
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task UnknownNativeCompletionBlocksEvenWithoutAConfirmedPrefix(int completed)
+    {
+        var ledger = new SerialTxLedger();
+        ledger.Connected(17);
+        int calls = 0;
+        using var queue = new SerialWriteQueue((bytes, token) =>
+            Win32SerialTransport.WriteInParts(bytes, 4, (part, _) =>
+            {
+                if (calls++ == completed)
+                    throw new Win32SerialIo.UnconfirmedWriteException(new OperationCanceledException());
+                return part.Length;
+            }, token), ledger: ledger, generation: 17);
+        var error = await Assert.ThrowsAsync<SerialWriteInterruptedException>(() =>
+            queue.Enqueue(new byte[12], TestContext.Current.CancellationToken).AsTask());
+        Assert.True(error.Uncertain);
+        Assert.Equal(4 * completed, ledger.Written);
+        Assert.True(ledger.Held);
+        Assert.NotNull(queue.Snapshot().Hold);
+        Assert.Equal(completed + 1, calls);
+    }
+
+    [Fact]
+    public async Task ConfirmedZeroTimeoutAllowsNextRequestAndClearsTransientError()
+    {
+        int calls = 0;
+        var ledger = new SerialTxLedger();
+        ledger.Connected(3);
+        using var queue = new SerialWriteQueue((bytes, token) =>
+            Win32SerialTransport.WriteInParts(bytes, 4, (part, _) => calls++ == 0 ? 0 : part.Length, token),
+            ledger: ledger, generation: 3);
+        var token = TestContext.Current.CancellationToken;
+        var failure = await Assert.ThrowsAsync<SerialWriteTimeoutException>(() => queue.Enqueue(new byte[4], token).AsTask());
+        Assert.Same(failure, ledger.Issue);
+        Assert.False(ledger.Held);
+        Assert.Equal(0, ledger.Written);
+        await queue.Enqueue(new byte[3], token);
+        Assert.Equal(3, ledger.Written);
+        Assert.Null(ledger.Issue);
+        Assert.True(ledger.TakeRecovery(3));
+        Assert.False(ledger.TakeRecovery(3));
     }
 }

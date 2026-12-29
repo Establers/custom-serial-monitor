@@ -89,6 +89,7 @@ public sealed class SerialQueuedSendSessionTests
             await Assert.ThrowsAsync<InvalidOperationException>(() => sending.WaitAsync(TimeSpan.FromSeconds(3)));
             Assert.Equal(0, serial.WrittenByteCount);
             Assert.True(serial.IsConnected);
+            Assert.Null(serial.LastError);
         }
         finally { context.Drain(); await Record.ExceptionAsync(() => sending); }
     }

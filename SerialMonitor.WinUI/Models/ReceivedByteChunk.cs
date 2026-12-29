@@ -47,10 +47,11 @@ public sealed class ReceivedByteChunk : IDisposable
     public byte[] Bytes => _owned ??= Memory.ToArray();
     internal NativeReadProgress? Progress { get; private init; }
     internal long FirstObserved { get; private init; }
+    internal long TxStart { get; private init; }
     internal int Capacity => _rental?.Length ?? Length;
 
     internal static ReceivedByteChunk Rent(ReadOnlySpan<byte> source, long timestamp, bool idle, long offset,
-        ArrayPool<byte>? pool = null, NativeReadProgress? progress = null, long firstObserved = 0)
+        ArrayPool<byte>? pool = null, NativeReadProgress? progress = null, long firstObserved = 0, long txStart = 0)
     {
         pool ??= ArrayPool<byte>.Shared;
         var buffer = pool.Rent(source.Length);
@@ -62,6 +63,7 @@ public sealed class ReceivedByteChunk : IDisposable
             _pool = pool,
             Progress = progress,
             FirstObserved = firstObserved,
+            TxStart = txStart,
             Length = source.Length
         };
     }

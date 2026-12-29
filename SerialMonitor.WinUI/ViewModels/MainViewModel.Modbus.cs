@@ -15,14 +15,14 @@ public sealed partial class MainViewModel
     {
         _modbusService = new ModbusRtuMonitorService(_serialService, (bytes, generation) =>
         {
-            var line = LogLine.Tx(FormatBytesAsHex(bytes), bytes, contentMode: LogRuleMatchMode.Hex);
+            var line = LogLine.Tx(HexFormatter.Format(bytes), bytes, contentMode: LogRuleMatchMode.Hex);
             FanOutLogLine(line, fileEligible: true, detectEvent: true, protocolSession: generation);
         });
         Modbus = new ModbusRtuViewModel(_modbusService, CanStartModbusOperation, SaveModbusSettingsAsync,
             ModbusStateChanged, ModbusUnavailableReason);
         Protocol.Modbus = Modbus;
         Sensor = new(new ModbusSensorService(_serialService, (bytes, generation) =>
-            FanOutLogLine(LogLine.Tx(FormatBytesAsHex(bytes), bytes, contentMode: LogRuleMatchMode.Hex),
+            FanOutLogLine(LogLine.Tx(HexFormatter.Format(bytes), bytes, contentMode: LogRuleMatchMode.Hex),
                 fileEligible: true, detectEvent: true, protocolSession: generation)),
             () => Protocol.SelectedViewIndex == 4 && CanStartModbusTransport(), ModbusStateChanged, ModbusTransportUnavailableReason);
         Protocol.Sensor = Sensor;
@@ -46,7 +46,7 @@ public sealed partial class MainViewModel
     }
 
     private bool CanStartModbusOperation() => Protocol.SelectedViewIndex == 2 && CanStartModbusTransport();
-    private bool CanStartModbusTransport() => !IsShuttingDown && _serialService.IsConnected && !IsBusy &&
+    private bool CanStartModbusTransport() => !IsTxHeld && !IsShuttingDown && _serialService.IsConnected && !IsBusy &&
         !IsSequenceRunning && !IsAutomationBusy && !IsBridgeActive && !IsBridgeStarting && !IsAutoReconnectRunning &&
         _activeGuiSends == 0 && !_serialConfigurationBusy && !_serialControlLineBusy && !_isProfileSaveActive &&
         !IsTerminalDirectInputEnabled && _terminalInputCleanup.IsCompleted && !_serialService.IsMockStressRunning &&
@@ -60,6 +60,7 @@ public sealed partial class MainViewModel
 
     private string ModbusTransportUnavailableReason()
     {
+        if (IsTxHeld) return TxHoldText;
         if (!_serialService.IsConnected)
             return UiText.Get("ModbusMonitorNeedConnection", "Connect a serial port before reading or writing.");
         if ((_serialService.AppliedConfiguration?.DataBits ?? 8) != 8)

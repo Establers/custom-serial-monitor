@@ -93,13 +93,24 @@ internal static unsafe class Win32SerialIo
         }
     }
 
-    internal static int Write(SafeFileHandle handle, ReadOnlySpan<byte> bytes, ManualResetEvent done, WaitHandle stop, CancellationToken token)
+    internal sealed class UnconfirmedWriteException(Exception cause)
+        : IOException("Windows did not confirm the pending serial write.", cause);
+
+    internal static int Write(SafeFileHandle handle, ReadOnlySpan<byte> bytes, ManualResetEvent done, WaitHandle stop,
+        CancellationToken token, bool trackSubmission = false)
     {
         var request = Prepare(done, token);
         fixed (byte* data = bytes)
         {
             var completed = WriteFile(handle, data, bytes.Length, null, &request);
-            return Finish(handle, &request, completed, done, stop, token, "WriteFile");
+            bool submitted = completed || Marshal.GetLastPInvokeError() == ErrorIoPending;
+            try { return Finish(handle, &request, completed, done, stop, token, "WriteFile"); }
+            catch (Exception ex) when (trackSubmission && submitted)
+            {
+                // A failed overlapped result does not certify a zero-byte
+                // write. Never derive a byte count from a failed operation.
+                throw new UnconfirmedWriteException(ex);
+            }
         }
     }
 

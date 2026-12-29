@@ -291,6 +291,7 @@ public sealed partial class MainViewModel
                 return AutomationState();
             }
             case "validate_send":
+                if (IsTxHeld) throw new AutomationException("tx_paused", TxHoldText);
                 var requestedText = args.String("command") ?? throw new AutomationException("invalid_argument", "command is required.");
                 if (args.String("txMode", "text") == "hex" && !HexPayloadParser.TryParse(requestedText, out _, out var hexError))
                     throw new AutomationException("invalid_argument", hexError);
@@ -299,6 +300,7 @@ public sealed partial class MainViewModel
             {
                 if (!IsAutomationBusy) throw new AutomationException("busy", "No control reservation.");
                 AutomationSendContext.Verify(args, CaptureConnectionSnapshot);
+                if (IsTxHeld) throw new AutomationException("tx_paused", TxHoldText);
                 var command = args.String("command") ?? throw new AutomationException("invalid_argument", "command is required.");
                 SetAutomationStatus("AI/CLI RX: " + (command.Length > 40 ? command[..40] + "…" : command));
                 if (!Enum.TryParse<TxLineEndingMode>(args.String("lineEnding", "crlf"), true, out var ending))

@@ -6,7 +6,7 @@ namespace SerialMonitor.WinUI.Infrastructure;
 // item's byte charge and one channel slot. TryWrite is used by bridge priority.
 internal sealed class ByteBoundedChannel<T> : Channel<T>
 {
-    public ByteBoundedChannel(int maxItems, long maxBytes, Func<T, long> estimate)
+    public ByteBoundedChannel(int maxItems, long maxBytes, Func<T, long> estimate, Action<T>? onRead = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxBytes);
         var channel = Channel.CreateBounded<T>(new BoundedChannelOptions(maxItems)
@@ -16,7 +16,11 @@ internal sealed class ByteBoundedChannel<T> : Channel<T>
         });
         var writer = new BudgetWriter(channel, maxItems, maxBytes, estimate);
         Writer = writer;
-        Reader = new ReleasingChannelReader<T>(channel.Reader, writer.Release);
+        Reader = new ReleasingChannelReader<T>(channel.Reader, onRead is null ? writer.Release : item =>
+        {
+            writer.Release(item);
+            onRead(item);
+        });
     }
 
     private sealed class BudgetWriter(Channel<T> channel, int maxItems, long maxBytes, Func<T, long> estimate)

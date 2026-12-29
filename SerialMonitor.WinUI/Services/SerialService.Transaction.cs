@@ -37,6 +37,7 @@ public sealed partial class SerialService
             var session = Volatile.Read(ref _currentReceiveSession);
             if (!IsConnected || session is null)
                 throw new InvalidOperationException("Connect the serial port before starting a Modbus session.");
+            if (_tx.Held) throw new SerialTxBlockedException(_tx.Issue?.Message ?? "Incomplete TX.");
             if (_exclusiveSession is not null || _normalOperations != 0 || IsRawBridgePriorityEnabled)
                 throw new InvalidOperationException("Serial TX, a driver change, bridge or another exclusive session is active.");
             return _exclusiveSession = new ExclusiveSession(this, owner, session.Generation);
@@ -134,7 +135,7 @@ public sealed partial class SerialService
         public Task SendAsync(byte[] payload, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(payload);
-            return service.SendPayloadAsync(payload, Convert.ToHexString(payload), cancellationToken, Generation, this);
+            return service.SendPayloadAsync(payload, "", cancellationToken, Generation, this, MockEcho.Exclusive);
         }
 
         public ValueTask DisposeAsync() => service.CloseExclusiveSession(this);

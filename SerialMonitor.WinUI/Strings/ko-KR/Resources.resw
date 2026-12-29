@@ -826,6 +826,8 @@
     <value>그 외 {0}건</value>
     <comment>English: +{0} more</comment>
   </data>
+  <data name="SerialTxPending" xml:space="preserve"><value>처리 중 {0:N0}건 / {1:N0} B</value></data>
+  <data name="SerialTxHold" xml:space="preserve"><value>TX 보류 · 장치 확인 후 다시 연결하세요</value></data>
   <data name="FooterStatusCopied" xml:space="preserve">
     <value>하단 상태를 복사했습니다.</value>
     <comment>English: Footer status copied to clipboard.</comment>

@@ -7,7 +7,7 @@ using SerialMonitor.WinUI.Models;
 namespace SerialMonitor.WinUI.Services;
 
 internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiveOptions options,
-    SemaphoreSlim? driverGate = null)
+    SemaphoreSlim? driverGate = null, SerialTxLedger? ledger = null, long generation = 0, SerialRxTiming? timing = null)
     : ISerialTransport, IBridgePort
 {
     private readonly string _port = settings.PortName;
@@ -19,6 +19,7 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
     private readonly NativeReadProgress? _progress = options.UseNativeIdleTimeout ? new() : null;
     private readonly ManualResetEvent _writeDone = new(false);
     private SerialWriteQueue? _tx;
+    private Func<ReadOnlyMemory<byte>, CancellationToken, int>? _writePart;
     private WaitHandle[]? _readWaits;
     private CancellationToken _readToken;
     private bool _poll;
@@ -36,6 +37,7 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
     // intentionally queued behind it and cannot count as driver backlog.
     public int BytesToWrite => checked((int)ReadStatus().OutQueue);
     internal int PendingBytes => _tx?.PendingBytes ?? 0;
+    internal SerialQueueSnapshot QueueSnapshot => _tx?.Snapshot() ?? default;
     internal SerialPortConfiguration ReadConfiguration() => Control.ReadConfiguration();
     // With an interval timeout and continuous data the driver may wait
     // until the request is full. Limit this to the smaller of half the
@@ -59,7 +61,8 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
             _poll = !Win32SerialIo.Initialize(_handle, ReadInterval(_options), out _receiveCapacity);
             _control = new WindowsSerialControlLines(_handle);
             _control.Configure(_configuration, initialize: true);
-            _tx = new SerialWriteQueue(Write, driverGate);
+            _writePart = WritePart;
+            _tx = new SerialWriteQueue(Write, driverGate, ledger, generation);
         }
         catch
         {
@@ -77,20 +80,20 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
         lock (_readDone)
         {
             var buffer = _buffer ??= new byte[64 * 1024];
-            int count = Read(buffer, cancellationToken, out long timestamp, out int requested);
+            int count = Read(buffer, cancellationToken, out long timestamp, out int requested, out long txStart);
             var error = Interlocked.Exchange(ref _lineError, 0) != 0;
             return NativeReadCompletion.FromRead(buffer.AsMemory(0, requested), count, timestamp,
-                _options.UseNativeIdleTimeout, error, _progress);
+                _options.UseNativeIdleTimeout, error, _progress, txStart);
         }
     }
 
     // The bridge runs a dedicated reader and owns its own bounded buffer.
     ValueTask<int> IBridgePort.ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
     {
-        lock (_readDone) return new(Read(buffer.Span, cancellationToken, out _, out _));
+        lock (_readDone) return new(Read(buffer.Span, cancellationToken, out _, out _, out _));
     }
 
-    private int Read(Span<byte> buffer, CancellationToken token, out long timestamp, out int requested)
+    private int Read(Span<byte> buffer, CancellationToken token, out long timestamp, out int requested, out long txStart)
     {
         if (_readWaits is null || _readToken != token)
         {
@@ -138,6 +141,7 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
                 _progress?.Abandon();
                 continue;
             }
+            txStart = timing?.CaptureTxStart(timestamp) ?? 0;
             // A line error can also complete a short native interval read.
             if (_options.UseNativeIdleTimeout) ReadStatus();
             return count;
@@ -147,6 +151,7 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
     private Win32SerialIo.CommStatus ReadStatus()
     {
         var status = Win32SerialIo.Status(Handle, out var errors);
+        timing?.ObserveDriverQueue(status.InQueue, _receiveCapacity);
         if (UnderPressure(status.InQueue, _receiveCapacity)) ReportPressure();
         if (errors != 0) Report(DecodeErrors(errors));
         return status;
@@ -190,24 +195,56 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
     public ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken) =>
         (_tx ?? throw new InvalidOperationException("Serial port is not open.")).Enqueue(buffer, cancellationToken);
 
+    private int WritePart(ReadOnlyMemory<byte> bytes, CancellationToken token)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _closed) != 0, this);
+        return Win32SerialIo.Write(Handle, bytes.Span, _writeDone, _stop, token, trackSubmission: true);
+    }
+
     private void Write(ReadOnlyMemory<byte> payload, CancellationToken token)
     {
-        var buffer = payload.Span;
         // A single writer owns _writeDone. Allow slow links to drain between
         // chunks while leaving room for a stalled CTS/DSR or XOFF to recover.
-        int limit = Math.Clamp(BaudRate / 12, 1, 64 * 1024);
-        while (!buffer.IsEmpty)
+        token.ThrowIfCancellationRequested();
+        timing?.MarkTxStart(Stopwatch.GetTimestamp());
+        try { WriteInParts(payload, Math.Clamp(BaudRate / 12, 1, 64 * 1024), _writePart!, token); }
+        catch
         {
-            token.ThrowIfCancellationRequested();
-            ObjectDisposedException.ThrowIf(Volatile.Read(ref _closed) != 0, this);
-            int size = Math.Min(buffer.Length, limit);
-            int written = Win32SerialIo.Write(Handle, buffer[..size], _writeDone, _stop, token);
-            if (written != size)
+            timing?.MarkTxStart(0);
+            throw;
+        }
+    }
+
+    internal static void WriteInParts(ReadOnlyMemory<byte> payload, int limit,
+        Func<ReadOnlyMemory<byte>, CancellationToken, int> write, CancellationToken token)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+        int confirmed = 0;
+        while (confirmed < payload.Length)
+        {
+            int size = Math.Min(payload.Length - confirmed, limit);
+            int written;
+            try
             {
                 token.ThrowIfCancellationRequested();
-                throw new SerialWriteTimeoutException(payload.Length - buffer.Length + written, payload.Length);
+                written = write(payload.Slice(confirmed, size), token);
             }
-            buffer = buffer[size..];
+            catch (Win32SerialIo.UnconfirmedWriteException ex)
+            {
+                throw new SerialWriteInterruptedException(confirmed, payload.Length, true, ex.InnerException!);
+            }
+            catch (Exception ex) when (confirmed > 0)
+            {
+                throw new SerialWriteInterruptedException(confirmed, payload.Length, false, ex);
+            }
+            confirmed += written;
+            if (written != size)
+            {
+                if (confirmed > 0 && token.IsCancellationRequested)
+                    throw new SerialWriteInterruptedException(confirmed, payload.Length, false, new OperationCanceledException(token));
+                token.ThrowIfCancellationRequested();
+                throw new SerialWriteTimeoutException(confirmed, payload.Length);
+            }
         }
     }
 
