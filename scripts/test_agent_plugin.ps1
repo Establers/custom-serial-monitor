@@ -90,7 +90,7 @@ Assert-True (Test-Path -LiteralPath $package.ChecksumPath -PathType Leaf) 'Plugi
 $archive = [IO.Compression.ZipFile]::OpenRead($package.ZipPath)
 try {
     $entries = @($archive.Entries | ForEach-Object FullName)
-    foreach ($required in @('.agents/plugins/marketplace.json', '.claude-plugin/marketplace.json', 'README.md', 'LICENSE', 'docs/agent_plugins.md', 'docs/ai_control.md', 'docs/automation-modbus.md', 'docs/automation-rx-check.md',
+    foreach ($required in @('.agents/plugins/marketplace.json', '.claude-plugin/marketplace.json', 'README.md', 'LICENSE', 'docs/agent_plugins.md', 'docs/ai_control.md', 'docs/automation-modbus.md', 'docs/automation-rx-check.md', 'docs/ssh-serial-agent.md',
         'plugins/serial-monitor/plugin.json', 'plugins/serial-monitor/mcp.json', 'plugins/serial-monitor/.mcp.json',
         'plugins/serial-monitor/.claude-plugin/plugin.json', 'plugins/serial-monitor/.codex-plugin/plugin.json',
         'plugins/serial-monitor/scripts/Start-SerialMonitorMcp.ps1',
@@ -421,7 +421,7 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'SerialMonitor.WinUI\Assets\FunBackg
     -Destination (Join-Path $payload 'Assets\FunBackgrounds\default_cute_bg.jpg')
 Copy-Item -LiteralPath $package.StageDirectory -Destination (Join-Path $payload 'agent-plugin') -Recurse
 New-Item -ItemType Directory -Force -Path (Join-Path $payload 'docs') | Out-Null
-foreach ($guide in @('agent_plugins.md', 'ai_control.md', 'automation-modbus.md', 'automation-rx-check.md')) {
+foreach ($guide in @('agent_plugins.md', 'ai_control.md', 'automation-modbus.md', 'automation-rx-check.md', 'ssh-serial-agent.md')) {
     Copy-Item -LiteralPath (Join-Path $repoRoot ('docs\' + $guide)) -Destination (Join-Path $payload ('docs\' + $guide))
 }
 Copy-Item -LiteralPath (Split-Path -Parent $CliPath) -Destination (Join-Path $payload 'tools') -Recurse
@@ -435,7 +435,7 @@ $checked = & $checker -PortableDirectory $payload
 Assert-True ($checked.Checked -and $checked.Version -eq $appVersion) 'Valid release payload was rejected.'
 $passed++
 foreach ($relative in @('tools\serialctl.exe', 'agent-plugin\plugins\serial-monitor\skills\serial-monitor-control\SKILL.md',
-    'agent-plugin\.agents\plugins\marketplace.json')) {
+    'agent-plugin\.agents\plugins\marketplace.json', 'docs\ssh-serial-agent.md')) {
     $path = Join-Path $payload $relative
     $backup = $path + '.original'
     Copy-Item -LiteralPath $path -Destination $backup
@@ -449,5 +449,39 @@ foreach ($relative in @('tools\serialctl.exe', 'agent-plugin\plugins\serial-moni
     finally { Move-Item -LiteralPath $backup -Destination $path -Force }
     $passed++
 }
+
+# A prior CLI with the same product version and API can pass ordinary discovery
+# while rejecting the options used by the GUI's SSH sharing worker.
+$legacySource = @'
+using System;
+using System.Reflection;
+[assembly: AssemblyInformationalVersion("APP_VERSION")]
+public static class LegacyCli {
+    public static int Main(string[] args) {
+        if (args.Length > 0 && args[0] == "describe") {
+            Console.WriteLine("{\"success\":true,\"data\":{\"schemaVersion\":1,\"controlApiVersion\":\"1.0\",\"cliVersion\":\"APP_VERSION\",\"minimumPluginVersion\":\"1.0.0\"}}");
+            return 0;
+        }
+        return Array.IndexOf(args, "--share-port") >= 0 ? 1 : 0;
+    }
+}
+'@
+$legacyCli = Join-Path $scratch 'legacy-same-version.exe'
+Add-Type -TypeDefinition ($legacySource.Replace('APP_VERSION', $appVersion)) -OutputAssembly $legacyCli -OutputType ConsoleApplication
+$path = Join-Path $payload 'tools\serialctl.exe'
+$backup = $path + '.original'
+Copy-Item -LiteralPath $path -Destination $backup
+try {
+    Copy-Item -LiteralPath $legacyCli -Destination $path -Force
+    $failed = $false
+    try { $null = & $checker -PortableDirectory $payload }
+    catch {
+        if ($_.Exception.Message -notlike '*SSH sharing worker*') { throw }
+        $failed = $true
+    }
+    Assert-True $failed 'Release check accepted a CLI without SSH sharing support.'
+}
+finally { Move-Item -LiteralPath $backup -Destination $path -Force }
+$passed++
 
 Write-Output "Plugin packaging, compatibility, stdio and release payload tests passed: $passed"

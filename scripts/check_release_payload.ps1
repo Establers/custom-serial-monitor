@@ -64,5 +64,26 @@ $metadata = ($description -join "`n") | ConvertFrom-Json
 if (-not $metadata.success -or [version](($metadata.data.cliVersion -split '[-+]')[0]) -ne $appVersion) {
     throw 'Bundled CLI discovery does not match the release version.'
 }
+# Same-version builds can support ordinary MCP but reject the SSH worker flags.
+# Start the exact scoped mode with closed stdin. No RPC, GUI or COM access.
+$start = [Diagnostics.ProcessStartInfo]::new((Join-Path $payloadRoot 'tools\serialctl.exe'),
+    'mcp --instance release-probe --share-port MOCK --share-generation 1 --read-only')
+$start.CreateNoWindow = $true
+$start.UseShellExecute = $false
+$start.RedirectStandardInput = $true
+$start.RedirectStandardOutput = $true
+$start.RedirectStandardError = $true
+$probe = [Diagnostics.Process]::Start($start)
+try {
+    $probe.StandardInput.Close()
+    if (-not $probe.WaitForExit(10000)) {
+        $probe.Kill()
+        throw 'Bundled SSH sharing worker did not exit after stdin closed.'
+    }
+    if ($probe.ExitCode -ne 0 -or $probe.StandardOutput.Peek() -ge 0 -or $probe.StandardError.Peek() -ge 0) {
+        throw 'Bundled CLI cannot start the SSH sharing worker. Rebuild the app and CLI together.'
+    }
+}
+finally { $probe.Dispose() }
 $plugin = Read-Json (Join-Path $payloadRoot 'agent-plugin\plugins\serial-monitor\plugin.json')
 [PSCustomObject]@{ Version = $appVersion.ToString(); PluginVersion = $plugin.version; PortableDirectory = $payloadRoot; Checked = $true }

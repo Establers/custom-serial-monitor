@@ -139,7 +139,7 @@ foreach ($file in $pluginFiles) {
     Copy-Item -LiteralPath $file.FullName -Destination $destination -Force
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $stageRoot 'docs') | Out-Null
-foreach ($relative in @('docs\agent_plugins.md', 'docs\ai_control.md', 'docs\automation-modbus.md', 'docs\automation-rx-check.md', 'LICENSE')) {
+foreach ($relative in @('docs\agent_plugins.md', 'docs\ai_control.md', 'docs\automation-modbus.md', 'docs\automation-rx-check.md', 'docs\ssh-serial-agent.md', 'LICENSE')) {
     $source = Join-Path $repoRoot $relative
     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Plugin documentation is missing: $relative" }
     if ([IO.Path]::GetExtension($relative) -eq '.md') {
@@ -162,6 +162,8 @@ Copilot. Install the Windows Serial Monitor application separately (1.6.0+).
 
 Read docs/agent_plugins.md for Git installation, local installation, updates,
 custom executable paths, and migration from standalone skill/MCP registrations.
+For agents running on Linux, see docs/ssh-serial-agent.md. Serial sharing
+requires a Windows app and bundled CLI that both support the feature.
 
 Local marketplace name: serial-monitor-tools
 Plugin name: serial-monitor
