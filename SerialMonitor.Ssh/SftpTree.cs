@@ -189,10 +189,9 @@ public sealed partial class SftpService
                 // destinations to snapshot the version shown for confirmation.
                 var original = item.DestinationExisted
                     ? await ReadRegularFileAsync(Child(item.Directory, item.Name), ct).ConfigureAwait(false) : null;
-                saved = await UploadKnownAsync(item.Source, item.Directory, original, Confirm, report, ct, item)
-                    .ConfigureAwait(false);
+                saved = await UploadKnownAsync(item, original, Confirm, report, ct).ConfigureAwait(false);
             }
-            else saved = await DownloadFileAsync(item, Confirm, report, ct, checkSnapshot: true).ConfigureAwait(false);
+            else saved = await DownloadFileAsync(item, Confirm, report, ct).ConfigureAwait(false);
             batch.FinishFile(saved, item.Length);
         }).ConfigureAwait(false);
         return batch.Finish();

@@ -233,6 +233,36 @@ public sealed partial class SshSessionTests
     [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
     [InlineData(true)]
     [InlineData(false)]
+    public async Task SingleFileTransferRejectsSourceReplacementDuringOverwritePrompt(bool upload)
+    {
+        var token = Token;
+        using var ssh = await SshSession.ConnectAsync(Target, Setting("PASSWORD"), Store, Accept, 80, 24, token);
+        using var files = await ssh.OpenFilesAsync(token);
+        var folder = Directory.CreateDirectory(Path.Combine(Setting("ROOT"), "files", "single-" + upload));
+        var local = Path.Combine(_root.FullName, "device.ini");
+        var remote = Path.Combine(folder.FullName, "device.ini");
+        var (source, destination) = upload ? (local, remote) : (remote, local);
+        await File.WriteAllTextAsync(source, "first", token);
+        await File.WriteAllTextAsync(destination, "keep", token);
+        var listing = await files.ListAsync("/" + folder.Name, token);
+
+        async Task<bool> Confirm(string _)
+        {
+            await File.WriteAllTextAsync(source, "other", token);
+            File.SetLastWriteTimeUtc(source, DateTime.UtcNow.AddMinutes(-5));
+            return true;
+        }
+
+        await Assert.ThrowsAsync<IOException>(() => upload
+            ? files.UploadTreeAsync(local, listing.Path, Confirm, (_, _) => { }, token)
+            : files.DownloadTreeAsync(listing.Entries, _root.FullName, Confirm, (_, _) => { }, token));
+        Assert.Equal("other", await File.ReadAllTextAsync(source, token));
+        Assert.Equal("keep", await File.ReadAllTextAsync(destination, token));
+    }
+
+    [Theory(Skip = Skip, SkipUnless = nameof(Loopback))]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task LoopbackUploadPreservesSameSecondEdits(bool editDuringPrompt)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);

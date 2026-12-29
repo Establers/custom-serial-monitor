@@ -172,16 +172,17 @@ public sealed partial class SftpService : IDisposable
     public async Task<bool> UploadAsync(string source, string directory, Func<string, Task<bool>> overwrite,
         Action<TransferProgress> progress, CancellationToken token)
     {
-        var target = Child(directory, Path.GetFileName(source));
-        var original = await FindAsync(target, token).ConfigureAwait(false);
-        return await UploadKnownAsync(source, directory, original, overwrite, progress, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        var local = new FileInfo(source);
+        var file = new TransferFile(source, local.Name, directory, local.Length, ModifiedUtc: local.LastWriteTimeUtc);
+        var original = await FindAsync(Child(directory, file.Name), token).ConfigureAwait(false);
+        return await UploadKnownAsync(file, original, overwrite, progress, token).ConfigureAwait(false);
     }
 
-    private async Task<bool> UploadKnownAsync(string source, string directory, ISftpFile? original,
-        Func<string, Task<bool>> overwrite, Action<TransferProgress> progress, CancellationToken token,
-        TransferFile? planned = null)
+    private async Task<bool> UploadKnownAsync(TransferFile file, ISftpFile? original,
+        Func<string, Task<bool>> overwrite, Action<TransferProgress> progress, CancellationToken token)
     {
-        var target = Child(directory, Path.GetFileName(source));
+        var target = Child(file.Directory, file.Name);
         if (original is { IsRegularFile: false } or { IsSymbolicLink: true }) throw new IOException("Destination is not a regular file.");
         // Capture the version being confirmed, including edits made while the
         // prompt is open. If it cannot be read, it cannot be safely replaced.
@@ -194,26 +195,22 @@ public sealed partial class SftpService : IDisposable
         }
 
         token.ThrowIfCancellationRequested();
-        if (planned is { } file)
+        // Even a single file may change while the overwrite dialog is open.
+        await CheckDirectoryAsync(file.Directory, token).ConfigureAwait(false);
+        var current = new FileInfo(file.Source);
+        var parent = current.Directory;
+        for (var level = 0; level < file.Depth; level++)
         {
-            // A queued file may wait through other transfers and user prompts.
-            // Reject redirected directories on either side before opening it.
-            await CheckDirectoryAsync(directory, token).ConfigureAwait(false);
-            var current = new FileInfo(source);
-            var parent = current.Directory;
-            for (var level = 0; level < file.Depth; level++)
-            {
-                if (parent is null || !parent.Exists || parent.Attributes.HasFlag(FileAttributes.ReparsePoint))
-                    throw new IOException($"Local directory changed before upload: {source}");
-                parent = parent.Parent;
-            }
-            if (!current.Exists || current.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
-                current.Length != file.Length || current.LastWriteTimeUtc != file.ModifiedUtc)
-                throw new IOException($"Local file changed before upload: {source}");
+            if (parent is null || !parent.Exists || parent.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                throw new IOException($"Local directory changed before upload: {file.Source}");
+            parent = parent.Parent;
         }
-        await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read,
-            planned is { Length: <= 65536 } ? 1 : 65536, true);
-        await PublishAsync(input, directory, target, original, originalDigest, progress, token).ConfigureAwait(false);
+        if (!current.Exists || current.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
+            current.Length != file.Length || current.LastWriteTimeUtc != file.ModifiedUtc)
+            throw new IOException($"Local file changed before upload: {file.Source}");
+        await using var input = new FileStream(file.Source, FileMode.Open, FileAccess.Read, FileShare.Read,
+            file.Length <= 65536 ? 1 : 65536, true);
+        await PublishAsync(input, file.Directory, target, original, originalDigest, progress, token).ConfigureAwait(false);
         return true;
     }
 
@@ -333,20 +330,19 @@ public sealed partial class SftpService : IDisposable
         Action<TransferProgress> progress, CancellationToken token)
     {
         if (!IsLocalName(entry.Name) || !entry.File) throw new ArgumentException("Invalid Windows file name or type.");
-        return await DownloadFileAsync(new(entry.Path, entry.Name, directory, entry.Length),
-            overwrite, progress, token, checkSnapshot: false).ConfigureAwait(false);
+        return await DownloadFileAsync(new(entry.Path, entry.Name, directory, entry.Length, ModifiedUtc: entry.ModifiedUtc),
+            overwrite, progress, token).ConfigureAwait(false);
     }
 
     private async Task<bool> DownloadFileAsync(TransferFile item, Func<string, Task<bool>> overwrite,
-        Action<TransferProgress> progress, CancellationToken token, bool checkSnapshot)
+        Action<TransferProgress> progress, CancellationToken token)
     {
         var destination = await DownloadDestination.ConfirmAsync(Path.Combine(item.Directory, item.Name),
             overwrite, token, progress, item.Depth).ConfigureAwait(false);
         if (destination is null) return false;
         var file = await ReadRegularFileAsync(item.Source, token).ConfigureAwait(false);
         // A later version would invalidate both the selected contents and the batch total.
-        if (checkSnapshot && (file.Length != item.Length ||
-            (item.ModifiedUtc != default && file.LastWriteTimeUtc != item.ModifiedUtc)))
+        if (file.Length != item.Length || (item.ModifiedUtc != default && file.LastWriteTimeUtc != item.ModifiedUtc))
             throw new IOException($"Remote file changed before download: {item.Source}");
         var pending = Path.Combine(item.Directory, $".sm-{Guid.NewGuid():N}.part");
         var owned = false;
