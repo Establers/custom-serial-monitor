@@ -4,7 +4,7 @@ using System.Windows.Automation;
 
 namespace SerialMonitor.WinUI.Infrastructure;
 
-// Run the real folder events with a private shell history and two sample folders.
+// Run the real folder events with a private shell history and sample folders.
 // All input targets this process's dialog. No SSH connection or desktop clicks.
 internal static partial class DestinationPicker
 {
@@ -14,6 +14,10 @@ internal static partial class DestinationPicker
     private static extern nint FindWindow(string className, string caption);
     [DllImport("user32.dll", EntryPoint = "PostMessageW")]
     private static extern bool PostMessage(nint window, uint message, nint wParam, nint lParam);
+    [DllImport("user32.dll")]
+    private static extern bool ScreenToClient(nint window, ref System.Drawing.Point point);
+    [DllImport("user32.dll")]
+    private static extern nint GetAncestor(nint window, uint flags);
 
     private static async Task Main()
     {
@@ -21,9 +25,11 @@ internal static partial class DestinationPicker
         try
         {
             root.CreateSubdirectory("backup/december");
+            root.CreateSubdirectory("existing");
             await CheckNavigation(root.FullName, "device-logs");
             await CheckNavigation(root.FullName, "장비 기록");
-            Console.WriteLine("PASS: folder selection, two levels, Back and confirmed path with both names");
+            await CheckNavigation(root.FullName, "existing");
+            Console.WriteLine("PASS: navigation and confirmed path with default, edited and existing folder names");
         }
         finally { root.Delete(true); }
     }
@@ -75,8 +81,33 @@ internal static partial class DestinationPicker
                 picker = FindWindow("#32770", title);
                 if (picker != 0) edit = GetDlgItem(picker, 0x0480);
             } while (edit == 0 || Text() != original);
-            if (expected != original && !SetWindowText(edit, expected)) throw new IOException("Cannot edit name");
-            await Open("backup");
+            if (expected == "existing")
+            {
+                SendMessage(edit, 0x00b1, 0, -1); // EM_SETSEL
+                foreach (var c in expected) SendMessage(edit, 0x0102, c, 1); // WM_CHAR
+                if (Text() != expected) throw new IOException("Cannot type the existing name");
+                // UI Automation Select moves focus first, hiding the case where
+                // the row overwrites the text before the edit loses focus.
+                var row = await Row("backup");
+                var rect = row.Current.BoundingRectangle;
+                while (row.Current.NativeWindowHandle == 0) row = TreeWalker.RawViewWalker.GetParent(row);
+                var list = (nint)row.Current.NativeWindowHandle;
+                var point = new System.Drawing.Point((int)rect.Left + 28, (int)(rect.Top + rect.Height / 2));
+                if (GetAncestor(list, 2) != picker || !ScreenToClient(list, ref point))
+                    throw new IOException("Cannot locate the test picker list");
+                var at = (nint)((point.Y << 16) | point.X);
+                PostMessage(list, 0x0200, 0, at); // WM_MOUSEMOVE
+                PostMessage(list, 0x0201, 1, at); // WM_LBUTTONDOWN
+                PostMessage(list, 0x0202, 0, at); // WM_LBUTTONUP
+                await Task.Delay(60, timeout.Token);
+                PostMessage(list, 0x0203, 1, at); // WM_LBUTTONDBLCLK
+                PostMessage(list, 0x0202, 0, at);
+            }
+            else
+            {
+                if (expected != original && !SetWindowText(edit, expected)) throw new IOException("Cannot edit name");
+                await Open("backup");
+            }
             await Open("december");
             await Task.Delay(500, timeout.Token);
             if (Text() != expected) throw new IOException($"Opening a folder changed the name to {Text()}");

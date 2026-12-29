@@ -99,7 +99,7 @@ internal static partial class DestinationPicker
     [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
     private sealed class FolderEvents(string suggestedName) : IFileDialogEvents
     {
-        private const uint WmCommand = 0x0111, WmNcDestroy = 0x0082;
+        private const uint WmCommand = 0x0111, WmNcDestroy = 0x0082, EmGetModify = 0x00b8;
         private const int IdOk = 1, FolderEdit = 0x0480; // edt1 in the Windows common dialog
         private const int EnKillFocus = 0x0200, EnChange = 0x0300, EnUpdate = 0x0400;
         private IFileDialog? _dialog;
@@ -197,7 +197,10 @@ internal static partial class DestinationPicker
                     // Remember typing, but ignore updates from the selected row.
                     try
                     {
-                        if (notification == EnKillFocus || !HasSelection(_dialog!)) RememberName(_dialog!);
+                        // A typed name that matches an existing folder also
+                        // counts as a shell selection. Keep the user's last edit.
+                        if (notification == EnKillFocus || SendMessage(_edit, EmGetModify, 0, 0) != 0 ||
+                            !HasSelection(_dialog!)) RememberName(_dialog!);
                     }
                     catch (Exception) { /* Keep the last known name across a native callback failure. */ }
                 }
@@ -263,6 +266,8 @@ internal static partial class DestinationPicker
     private static extern nint SetFocus(nint window);
     [DllImport("user32.dll")]
     private static extern nint GetDlgItem(nint window, int id);
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendMessage(nint window, uint message, nint wParam, nint lParam);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetWindowTextLength(nint window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]

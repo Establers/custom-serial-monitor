@@ -216,7 +216,7 @@ python scripts/test_ssh_loopback.py --project SerialMonitor.WinUI.Tests
 .\scripts\test_tabs_native.ps1 -AppPath .\SerialMonitor.WinUI\bin\x64\Release\net11.0-windows10.0.19041.0\win10-x64\SerialMonitor.WinUI.exe
 ```
 
-Windows에서 `dotnet run --project scripts/sftp-picker-smoke -c Release`를 실행하면 임시 폴더 두 단계에 들어갔다가 뒤로 간 뒤 기본 이름과 수정한 이름이 표시되고 실제로 선택되는지 검사합니다.
+Windows에서 `dotnet run --project scripts/sftp-picker-smoke -c Release`를 실행하면 두 단계 아래의 임시 폴더를 열고 뒤로 돌아왔을 때 저장 이름과 최종 경로를 검사합니다. 기본 이름, 한글로 바꾼 이름, 현재 위치에 이미 있는 폴더와 같은 이름을 직접 입력한 경우를 확인합니다.
 
 Windows에서 빠른 명령, SSH 출력 로그 저장·재연결과 SFTP 권한 변경을 검사하려면 다음 명령을 실행하세요. 임시 SSH 서버에서 동작을 확인하고 `artifacts/tabs-native`에 각 화면을 캡처합니다. Windows의 테스트 서버는 유닉스 권한 비트를 메모리에 보관합니다.
 
