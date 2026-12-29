@@ -48,13 +48,27 @@ class SftpRevertGutter {
     button.onmouseup = event => event.stopPropagation();
     button.onclick = event => {
       event.stopPropagation();
-      if (event.detail > 1 || this.buttons.get(index) !== button) return;
+      if (event.detail > 1 || !button.isConnected || this.buttons.get(index) !== button) return;
+      // Scrolling and view-zone changes can move a hunk before the next
+      // animation frame has moved its button. Never apply a stale click.
+      const y = this.top(change) - this.editor.getScrollTop();
+      if (Math.abs(y - parseFloat(button.style.top)) >= 0.5) {
+        this.render();
+        return;
+      }
       this.editor.focus();
       this.revert(index,change);
     };
     this.buttons.set(index,button);
     this.node.appendChild(button);
     return button;
+  }
+
+  top(change) {
+    const line = change.modifiedStartLineNumber;
+    if (!line) return 0;
+    return change.modifiedEndLineNumber ? this.editor.getTopForLineNumber(line)
+      : this.editor.getBottomForLineNumber(line);
   }
 
   render() {
@@ -64,12 +78,7 @@ class SftpRevertGutter {
     const row = this.editor.getOption(Monaco.editor.EditorOption.lineHeight);
     const scroll = this.editor.getScrollTop();
     Object.assign(this.node.style,{left:glyphMarginLeft+'px',width:glyphMarginWidth+'px',height:Math.max(0,bottom)+'px'});
-    const top = i => {
-      const c = this.changes[i], line = c.modifiedStartLineNumber;
-      if (!line) return -scroll;
-      return (c.modifiedEndLineNumber ? this.editor.getTopForLineNumber(line)
-        : this.editor.getBottomForLineNumber(line)) - scroll;
-    };
+    const top = i => this.top(this.changes[i]) - scroll;
     // Search the ordered hunks and keep only the visible buttons in the DOM.
     let first = 0, end = this.changes.length;
     while (first < end) {
@@ -111,8 +120,10 @@ class SftpComparison {
     this.host = document.querySelector('#diff');
     this.observer = new ResizeObserver(() => {
       if (!this.diff) return;
-      this.diff.layout();
-      this.arrange();
+      try {
+        this.diff.layout();
+        this.arrange();
+      } catch { this.failed(this.labels.failed); }
     });
     this.status = document.querySelector('#diff-count');
     this.previous = document.querySelector('#prev-change');
@@ -144,7 +155,7 @@ class SftpComparison {
   }
 
   open(doc, other) {
-    if (doc.blocked || doc.composing) return;
+    if (doc.blocked || doc.composing || doc.model.isDisposed() || this.editor.getModel() !== doc.model) return;
     this.close();
     this.doc = doc;
     const source = other?.text ?? doc.original;
@@ -188,14 +199,16 @@ class SftpComparison {
       const original = this.original;
       this.subscription = this.diff.onDidUpdateDiff(() => {
         if (this.original !== original || this.doc !== doc || doc.model.isDisposed()) return;
-        const result = this.diff.getDiffComputationResult();
-        if (!result) return;
-        clearTimeout(this.deadline);
-        if (result.quitEarly) return this.failed(this.labels.incomplete);
-        this.changes = result.changes;
-        this.version = doc.model.getVersionId();
-        this.index = Math.min(this.index, Math.max(0,this.changes.length-1));
-        this.move(0);
+        try {
+          const result = this.diff.getDiffComputationResult();
+          if (!result) return;
+          clearTimeout(this.deadline);
+          if (result.quitEarly) return this.failed(this.labels.incomplete);
+          this.changes = result.changes;
+          this.version = doc.model.getVersionId();
+          this.index = Math.min(this.index, Math.max(0,this.changes.length-1));
+          this.move(0);
+        } catch { this.failed(this.labels.failed); }
       });
       this.begin();
       this.viewModel = this.diff.createViewModel({original,modified:doc.model});
@@ -220,10 +233,15 @@ class SftpComparison {
 
   failed(message) {
     clearTimeout(this.deadline);
-    this.subscription?.dispose();
     this.changes = null;
-    this.update();
+    this.previous.disabled = this.next.disabled = this.layout.hidden = true;
     this.status.textContent = message + ' · ' + this.labels.retry;
+    // Monaco may be notifying its observers. Detach after the transaction,
+    // and only if this is still the comparison that failed.
+    const original = this.original;
+    queueMicrotask(() => {
+      if (this.doc && this.original === original) this.release();
+    });
   }
 
   move(delta) {
@@ -266,39 +284,49 @@ class SftpComparison {
 
   revert(index,c) {
     const doc = this.doc;
-    if (!this.gutter || this.changes?.[index] !== c || doc.blocked || this.editor.getModel() !== doc.model ||
+    if (!doc || !this.gutter || this.changes?.[index] !== c || doc.blocked || this.editor.getModel() !== doc.model ||
         doc.model.getVersionId() !== this.version) return;
     this.index = index;
-    const first = c.modifiedEndLineNumber ? c.modifiedStartLineNumber : c.modifiedStartLineNumber+1;
-    const preceding = first > 1;
-    const source = SftpComparison.range(this.original,c.originalStartLineNumber,c.originalEndLineNumber,preceding);
-    const range = SftpComparison.range(doc.model,c.modifiedStartLineNumber,c.modifiedEndLineNumber,preceding);
-    this.begin();
     try {
+      const first = c.modifiedEndLineNumber ? c.modifiedStartLineNumber : c.modifiedStartLineNumber+1;
+      const preceding = first > 1;
+      const source = SftpComparison.range(this.original,c.originalStartLineNumber,c.originalEndLineNumber,preceding);
+      const range = SftpComparison.range(doc.model,c.modifiedStartLineNumber,c.modifiedEndLineNumber,preceding);
+      this.begin();
+      const text = this.original.getValueInRange(source);
       this.editor.pushUndoStop();
-      if (!this.editor.executeEdits('restore',[{range,text:this.original.getValueInRange(source)}]))
+      if (!this.editor.executeEdits('restore',[{range,text}]))
         this.failed(this.labels.failed);
       this.editor.pushUndoStop();
     } catch { this.failed(this.labels.failed); }
   }
 
-  close(focus = false) {
-    if (!this.doc) return;
+  release() {
     clearTimeout(this.deadline);
     this.observer.disconnect();
-    this.subscription?.dispose();
-    this.subscription = null;
-    this.gutter?.dispose();
-    this.gutter = null;
-    this.highlight?.clear();
-    this.highlight = null;
-    this.diff?.setModel(null);
-    // Detaching alone defers Monaco's cancellation until a later tick.
-    // Cancel in-flight comparisons before releasing either text model.
-    this.viewModel?.dispose();
-    this.viewModel = null;
-    this.original?.dispose();
-    this.diff = this.original = this.doc = this.changes = null;
+    // Invalidate pending callbacks first. A failure in one Monaco cleanup
+    // must not strand the draft behind an inert editor or skip cancellation.
+    const {subscription,gutter,highlight,diff,viewModel,original} = this;
+    this.subscription = this.gutter = this.highlight = this.changes = null;
+    this.diff = this.viewModel = this.original = null;
+    for (const cleanup of [
+      () => subscription?.dispose(),
+      () => gutter?.dispose(),
+      () => highlight?.clear(),
+      () => diff?.setModel(null),
+      // setModel(null) alone defers cancellation until a later tick.
+      () => viewModel?.dispose(),
+      () => original?.dispose()
+    ]) {
+      try { cleanup(); }
+      catch (error) { console.warn('SFTP comparison cleanup',error); }
+    }
+  }
+
+  close(focus = false) {
+    if (!this.doc) return;
+    this.doc = null;
+    this.release();
     this.panel.hidden = true;
     document.querySelector('main').inert = document.querySelector('footer').inert = false;
     this.editor.layout();

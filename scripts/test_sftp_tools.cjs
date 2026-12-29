@@ -162,8 +162,13 @@ module.exports = async function checkEditorTools({page,load,press,text,dirty,sen
   await showChanges();
   await page.evaluate(()=>{
     const right=Monaco.editor.getDiffEditors()[0].getModifiedEditor();
+    const oldButton=document.querySelector('#diff .sftp-revert');
     right.setScrollTop(right.getTopForLineNumber(990));
+    // Force the click before the scroll handler's animation frame. The
+    // obsolete button must not undo a change that is no longer visible.
+    oldButton.click();
   });
+  assert.equal(await text(),modified.join('\n'),'Ignore a click on the previous viewport');
   const scrolled = page.locator('#diff .sftp-revert[aria-label*="(1001행)"]');
   await scrolled.waitFor();
   assert.ok(await restore.count()<20);
@@ -188,8 +193,42 @@ module.exports = async function checkEditorTools({page,load,press,text,dirty,sen
   }
   assert.equal(await text(),'b\n'.repeat(20000));
   assert.equal(await page.evaluate(()=>document.querySelector('main').inert),false);
+  await checkComparisonFailure(page,load,replace,text,modelCount);
   console.log('PASS Monaco language, indentation, sticky scroll, token-only JSON, diff restoration, tab and device isolation');
 };
+
+async function checkComparisonFailure(page,load,replace,text,modelCount) {
+  await load('txt','saved');
+  await replace('draft');
+  await page.evaluate(()=>{
+    const diff=Monaco.editor.getDiffEditors()[0], read=diff.getDiffComputationResult;
+    diff.getDiffComputationResult=()=>{
+      diff.getDiffComputationResult=read;
+      throw Error('Simulated result failure');
+    };
+    document.querySelector('#compare').click();
+  });
+  await page.waitForFunction(()=>document.querySelector('#diff-count').textContent.includes('비교 실패'));
+  assert.equal(await modelCount(),1,'A failed comparison releases the snapshot before dismissal');
+  assert.equal(await page.locator('.sftp-revert').count(),0);
+  await page.keyboard.press('Escape');
+  await page.locator('#compare').click();
+  await page.locator('.sftp-revert').waitFor();
+  await page.evaluate(()=>{
+    const diff=Monaco.editor.getDiffEditors()[0], detach=diff.setModel;
+    diff.setModel=function(model) {
+      this.setModel=detach;
+      detach.call(this,model);
+      throw Error('Simulated post-detach failure');
+    };
+    document.querySelector('#close-diff').click();
+  });
+  assert.equal(await modelCount(),1);
+  assert.equal(await text(),'draft');
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('!');
+  assert.equal(await text(),'draft!','The main editor accepts input even if closing the diff failed');
+}
 
 async function checkStickyRows(page,load,send,dirty) {
   const title = '장비 연결 설정 ' + 'long_heading_'.repeat(8);
