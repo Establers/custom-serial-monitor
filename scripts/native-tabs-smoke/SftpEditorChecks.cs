@@ -4,6 +4,25 @@ using Windows.Storage.Streams;
 
 public static partial class StartupHook
 {
+    private static async Task GoToEditorLineAsync(object serial, object editor, int line, bool capture)
+    {
+        await Until(() => (bool)Get(editor,"HasDialog"), "Go to line dialog opened");
+        await Task.Delay(350);
+        var dialog = Dialog(serial);
+        var entry = Named(dialog, "SftpLineNumber");
+        Set(entry, "Text", "0");
+        await Until(() => !(bool)Get(dialog, "IsPrimaryButtonEnabled"), "Zero is not a valid line number");
+        Set(entry, "Text", "9000000");
+        await Task.Delay(60);
+        Check(!(bool)Get(dialog, "IsPrimaryButtonEnabled"), "Line past end is rejected");
+        Set(entry, "Text", line.ToString());
+        await Until(() => (bool)Get(dialog, "IsPrimaryButtonEnabled"), "Destination line is valid");
+        if (capture) await CaptureElementAsync(Named(dialog, "BackgroundElement"), "sftp-go-line.png");
+        Confirm(dialog);
+        await Until(() => !(bool)Get(editor,"HasDialog"), "Line dialog closed");
+        await Task.Delay(260);
+    }
+
     private static async Task CheckRemoteEditorAsync(object tab, object browser, object files, object serial)
     {
         var root = Environment.GetEnvironmentVariable("SM_TEST_SSH_ROOT")!;
@@ -35,8 +54,10 @@ public static partial class StartupHook
         await File.WriteAllTextAsync(path, source);
         await InvokeAsync(browser, "Navigate", "/config", false);
         var host = Field(tab, "_host");
+        await Until(() => Call(files, "ContainerFromIndex", 0) is { } row && (string)Get(Get(row, "Content"), "Name") == "sensor.json",
+            "Editor entry realized");
         Set(files, "SelectedIndex", 0);
-        Call(files, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"));
+        FocusGroupControl(Call(files, "ContainerFromIndex", 0)!);
         await Task.Delay(200);
         PostSetupKey(13, 0x1c);
         await Until(() => Field(host, "_active").GetType().Name == "RemoteEditorTab", "Enter opens a remote file in its own tab");
@@ -94,7 +115,25 @@ public static partial class StartupHook
         await Until(Dirty, "Editing marks the tab dirty");
         Check(!Tree(Control("Toolbar")).Any(node => node.GetType().Name == "CheckBox"),
             "No backup option in the editor toolbar");
+        await Script("document.dispatchEvent(new KeyboardEvent('keydown',{key:'g', ctrlKey:true}))");
+        await GoToEditorLineAsync(serial, editor, 4, true);
+        Check(await Script("remoteEditor.lines()[0]") == "4" && Dirty(), "Ctrl+G moved CodeMirror without losing edits");
         await CaptureEditor("sftp-editor");
+        await InvokeAsync(browser, "Navigate", "/", false);
+        var tabItem = ((System.Collections.IDictionary)Field(host, "_items"))[editor]!;
+        var flyout = Get(tabItem, "ContextFlyout");
+        Call(flyout, "ShowAt", tabItem);
+        var presenter = await WaitForMenuAsync(editor, "Editor tab context menu opened");
+        var reveal = Named(presenter,"SftpReveal");
+        Check((bool)Get(reveal, "IsEnabled"), "Reveal original file action enabled");
+        await CaptureElementAsync(presenter, "sftp-editor-menu.png");
+        Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), reveal)!, "Invoke");
+        await Until(() => Field(host, "_active") == tab && !(bool)Get(browser,"Busy") &&
+            (string)Get(Field(browser,"_path"),"Text") == "/config" && (int)Get(files,"SelectedIndex") == 0,
+            "Original tab opens the exact parent and selects the source");
+        Call(host, "Select", editor);
+        Check(Dirty() && JsonSerializer.Deserialize<string>(await Script(doc + ".state.doc.toString()")) == edited,
+            "Opening source folder preserves local edits");
         Set(editor, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Light"));
         await CaptureEditor("sftp-editor-light");
         Set(editor, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
@@ -176,14 +215,14 @@ public static partial class StartupHook
         Confirm(Dialog(serial));
         await discard;
         Call(host, "Select", tab);
-        await CheckPlainDocumentAsync(tab, browser, files, folder, host);
+        await CheckPlainDocumentAsync(tab, browser, files, folder, host, serial);
         await InvokeAsync(browser, "Navigate", "/", false);
         folder.MoveTo(Path.Combine(root, "sample-config"));
         await InvokeAsync(browser, "Navigate", "/", false);
     }
 
     private static async Task CheckPlainDocumentAsync(object tab, object browser, object files,
-        DirectoryInfo folder, object host)
+        DirectoryInfo folder, object host, object serial)
     {
         var path = Path.Combine(folder.FullName, "main.c");
         const string code = "#define RATE 100\r\n\t// 한글 🐈\r\n\r\nint rate = RATE;\r\n";
@@ -214,6 +253,15 @@ public static partial class StartupHook
         }
         Check(Content() == code.Replace("\r\n", "\r") && !Dirty(), "CRLF source and tabs survived the native load");
         Check(!(bool)Get(text, "CanUndo"), "Opening a document is not an edit");
+        FocusGroupControl(text);
+        await PressControlKeyAsync(0x47, 0x22);
+        await GoToEditorLineAsync(serial, editor, 4, false);
+        Check((int)Get(text,"SelectionStart") == Content().IndexOf("int rate", StringComparison.Ordinal) &&
+            !Dirty() && ((string)Get(Named(plain,"Position"),"Text")).Contains("4"), "Native Ctrl+G moves to the line without editing");
+        await CaptureElementAsync(plain, "sftp-cursor.png");
+        Press(Named(plain, "JumpToLine"));
+        await GoToEditorLineAsync(serial, editor, 1, false);
+        Check((int)Get(text, "SelectionStart") == 0, "Position button jumps back to the first line");
         Call(text, "Focus", Enum.Parse(Xaml("FocusState"), "Programmatic"));
         await PressQuickFindAsync();
         var query = Named(plain, "Query");

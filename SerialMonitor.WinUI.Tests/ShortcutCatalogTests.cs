@@ -27,7 +27,7 @@ public sealed class ShortcutCatalogTests
     }
 
     [Fact]
-    public void EveryActualAppBindingAndModifierVariantIsReserved()
+    public void EveryBindingAvailableInSerialTabsIsReserved()
     {
         var catalog = AppShortcuts.Catalog;
         Assert.Equal(Enum.GetValues<AppShortcutAction>().Length, catalog.Bindings.Select(binding => binding.Action).Distinct().Count());
@@ -35,6 +35,7 @@ public sealed class ShortcutCatalogTests
         {
             var text = SavedCommandShortcut.CreateGestureText(binding.Key, binding.Modifiers)!;
             Assert.True(catalog.Matches(binding.Action, binding.Key, binding.Modifiers), text);
+            if (catalog.SftpOnly(binding.Action)) continue;
             Assert.NotNull(ShortcutReservations.Find(text));
             Assert.Null(SavedCommandShortcut.CreateText(binding.Key, binding.Modifiers));
             Assert.False(MainViewModel.TryNormalizeSavedCommandShortcut(text, out _, out _), text);
@@ -47,7 +48,7 @@ public sealed class ShortcutCatalogTests
             Directory.CreateDirectory(Path.GetDirectoryName(auditPath)!);
             File.WriteAllText(auditPath, JsonSerializer.Serialize(catalog.Bindings.Select(binding => new
             {
-                action = binding.Action.ToString(),
+                action = binding.Action.ToString(), sftpOnly = catalog.SftpOnly(binding.Action),
                 gesture = SavedCommandShortcut.CreateGestureText(binding.Key, binding.Modifiers)
             })));
         }
@@ -64,7 +65,7 @@ public sealed class ShortcutCatalogTests
             if (recorded is null) continue;
             Assert.True(MainViewModel.TryNormalizeSavedCommandShortcut(recorded, out _, out _), recorded);
             Assert.Null(AppShortcuts.Catalog.Find(recorded));
-            foreach (var action in Enum.GetValues<AppShortcutAction>())
+            foreach (var action in Enum.GetValues<AppShortcutAction>().Where(a => !AppShortcuts.Catalog.SftpOnly(a)))
                 Assert.False(AppShortcuts.Catalog.Matches(action, key, modifiers), $"{action}: {recorded}");
         }
     }
@@ -78,6 +79,8 @@ public sealed class ShortcutCatalogTests
         var future = ShortcutCatalog.ParseAsset(ShortcutCatalog.AssetPrefix + definitions.ToJsonString() + ";");
 
         Assert.Null(AppShortcuts.Catalog.Find("F2"));
+        Assert.True(AppShortcuts.Catalog.Matches(AppShortcutAction.SftpRename, VirtualKey.F2, VirtualKeyModifiers.None));
+        Assert.Equal("F2", SavedCommandShortcut.CreateText(VirtualKey.F2, VirtualKeyModifiers.None));
         Assert.False(AppShortcuts.Catalog.Matches(AppShortcutAction.GoTo, VirtualKey.F2, VirtualKeyModifiers.None));
         Assert.True(future.Matches(AppShortcutAction.GoTo, VirtualKey.F2, VirtualKeyModifiers.None));
         Assert.NotNull(future.Find("F2"));

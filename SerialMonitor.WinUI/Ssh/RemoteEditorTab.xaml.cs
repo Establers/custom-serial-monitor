@@ -56,6 +56,12 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         CancelOperation.Content = UiText.Get("DialogCancel", "Cancel");
         CancelOperation.Click += (_, _) => _operation?.Cancel();
         ReloadButton.Click += async (_, _) => await ChangeAsync(true);
+        PreviewKeyDown += (_, e) =>
+        {
+            if (!AppShortcuts.Matches(AppShortcutAction.GoTo, e.Key)) return;
+            e.Handled = true;
+            if (!e.KeyStatus.WasKeyDown) _ = GoToLineAsync();
+        };
         Tools.PreviewKeyDown += async (_, e) =>
         {
             var save = AppShortcuts.Matches(AppShortcutAction.SftpSave, e.Key);
@@ -260,6 +266,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
                     _plain.Limit += ShowLimit;
                     _plain.Error += ReportError;
                     _plain.Save += async () => await ChangeAsync(false);
+                    _plain.Jump += () => _ = GoToLineAsync();
                 }
                 if (_plain.TryLoadFile(_file, FileFormat()))
                 {
@@ -354,6 +361,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
                 find = paged ? UiText.Get("SftpFindPage", "Find in this section") : UiText.Get("SftpEditorFind", "Find in file"),
                 previous = UiText.Get("SshPreviousMatch", "Previous"),
                 next = UiText.Get("SshNextMatch", "Next"), close = UiText.Get("DialogCancel", "Cancel"),
+                goToLine = JumpLabel,
                 line = UiText.Get("SftpEditorLine", "Ln"), column = UiText.Get("SftpEditorColumn", "Col")
             }
         });
@@ -376,6 +384,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
                     ShowLimit(data.GetProperty("value").GetBoolean());
                     break;
                 case "save" when _active && !_file.IsReadOnly: _ = ChangeAsync(false); break;
+                case "goToLine" when _active: _ = GoToLineAsync(); break;
                 case "shortcut" when _active:
                     _host.TerminalTabCommand(this, data.GetProperty("action").GetString() switch
                     {

@@ -64,11 +64,12 @@
           if ((matched & ~ignored) !== required.flags) continue;
           const text = format(required.key, flags);
           gestures.add(text);
-          reserved.add(text);
+          if (!definition.sftpOnly) reserved.add(text);
         }
       }
     }
     return Object.freeze({
+      controlOnly: event => event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey,
       matches(action, event) {
         if (!actions.has(action)) throw new Error(`Unknown shortcut action: ${action}`);
         const input = gesture(event);

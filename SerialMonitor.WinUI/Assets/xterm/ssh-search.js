@@ -189,7 +189,7 @@ function sshSearch(term) {
     schedule();
   }
   const editing = () => !bar.hidden && bar.contains(document.activeElement);
-  return { open, configure, editing, dispose(keepInput) {
+  return { open, close, configure, editing, dispose(keepInput) {
     lifecycle.abort();
     bar.classList.remove('below');
     clearTimeout(timer);

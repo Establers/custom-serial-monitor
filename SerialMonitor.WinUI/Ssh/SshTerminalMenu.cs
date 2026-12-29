@@ -13,7 +13,7 @@ internal sealed class SshTerminalMenu
 
     internal void Cancel() => _cancel?.Invoke();
 
-    internal void Show(WebView2 view, CoreWebView2ContextMenuRequestedEventArgs args, Action selectAll)
+    internal void Show(WebView2 view, CoreWebView2ContextMenuRequestedEventArgs args, Action<string> invoke)
     {
         args.Handled = true;
         Cancel();
@@ -41,9 +41,12 @@ internal sealed class SshTerminalMenu
 
             // The browser's Select All only sees xterm's hidden textarea. Ctrl+A belongs to the shell.
             var all = new MenuFlyoutItem { Name = "selectAll", Text = UiText.Get("TerminalSelectAll", "Select all") };
-            var selectBuffer = false;
-            all.Click += (_, _) => selectBuffer = true;
+            string? localAction = null;
+            all.Click += (_, _) => localAction = "selectAll";
             menu.Items.Add(all);
+            var clear = new MenuFlyoutItem { Name = "clearScreen", Text = UiText.Get("SshClearScreen", "Clear screen") };
+            clear.Click += (_, _) => localAction = "clearScreen";
+            menu.Items.Add(clear);
 
             var scale = view.XamlRoot.RasterizationScale;
             var location = new Point(args.Location.X / scale, args.Location.Y / scale);
@@ -61,7 +64,7 @@ internal sealed class SshTerminalMenu
                         else if (selected is int id) args.SelectedCommandId = id;
                     }
                     finally { deferral.Complete(); }
-                    if (!cancel && selectBuffer) selectAll();
+                    if (!cancel && localAction is not null) invoke(localAction);
                 }
                 catch (Exception ex)
                 {

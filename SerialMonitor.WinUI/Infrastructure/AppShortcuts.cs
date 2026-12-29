@@ -12,7 +12,8 @@ internal enum AppShortcutAction
     SearchNext, SearchPrevious, SearchCase, SearchWord, SearchRegex, GoTo, Marker,
     Copy, AutoScroll, FocusNavigation, FocusNext, TextNavigation, TextEditing, BrowserControls, WindowControls,
     NextTab, PreviousTab, NewSerialTab, ReopenSerialTab, ConsoleEnter, ConsoleBackspace, Paste, SshFind, SftpCut, SftpDelete, SftpSave,
-    DocumentUndo, DocumentRedo, DocumentSelectAll, DocumentStart, DocumentEnd, DocumentSelectStart, DocumentSelectEnd
+    DocumentUndo, DocumentRedo, DocumentSelectAll, DocumentStart, DocumentEnd, DocumentSelectStart, DocumentSelectEnd,
+    SftpRename, SftpRefresh, SftpParent, SftpBack
 }
 
 internal static class AppShortcuts
@@ -38,6 +39,8 @@ internal sealed class ShortcutCatalog
     private readonly Dictionary<AppShortcutAction, string[]> _gestures = new();
     private readonly Dictionary<string, ShortcutReservations.Reservation> _reservations = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly HashSet<AppShortcutAction> _sftpOnly = [];
+    public bool SftpOnly(AppShortcutAction action) => _sftpOnly.Contains(action);
     public IReadOnlyCollection<string> ReservedKeys => _reservations.Keys;
     // Help shows the authored gestures, without expanding ignored modifiers or OS aliases.
     public IReadOnlyList<string> Gestures(AppShortcutAction action) => _gestures[action];
@@ -72,6 +75,7 @@ internal sealed class ShortcutCatalog
                 !catalog._bindings.TryAdd(definition.Action, new()))
                 throw new InvalidDataException($"Invalid or duplicate shortcut action: {definition.Action}.");
             catalog._gestures.Add(definition.Action, definition.Gestures);
+            if (definition.SftpOnly) catalog._sftpOnly.Add(definition.Action);
             var ignored = VirtualKeyModifiers.None;
             foreach (var modifier in definition.IgnoreModifiers)
             {
@@ -93,6 +97,8 @@ internal sealed class ShortcutCatalog
                         matched = (matched & ~VirtualKeyModifiers.Windows) | VirtualKeyModifiers.Control;
                     if ((matched & ~ignored) != required) continue;
                     catalog._bindings[definition.Action].Add((key, modifiers));
+                    // SFTP list gestures never run on serial tabs. Keep user shortcuts such as F2.
+                    if (definition.SftpOnly) continue;
                     catalog._reservations.TryAdd(SavedCommandShortcut.CreateGestureText(key, modifiers)!,
                         new(definition.ResourceId, definition.Description));
                 }
@@ -109,6 +115,7 @@ internal sealed class ShortcutCatalog
         public required string[] Gestures { get; init; }
         public string[] IgnoreModifiers { get; init; } = [];
         public bool AcceptMetaAsControl { get; init; }
+        public bool SftpOnly { get; init; }
         public required string ResourceId { get; init; }
         public required string Description { get; init; }
     }

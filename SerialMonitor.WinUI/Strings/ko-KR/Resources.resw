@@ -764,7 +764,7 @@
   <data name="HelpKeySearchRegex" xml:space="preserve"><value>로그 검색 · 정규식 사용</value></data>
   <data name="HelpKeySearchCancel" xml:space="preserve"><value>검색창 닫고 터미널로 복귀</value></data>
   <data name="HelpKeyListActivate" xml:space="preserve"><value>Search 선택 결과로 이동</value></data>
-  <data name="HelpKeyGoTo" xml:space="preserve"><value>시간 이동 → 시각 지정 → 이동 또는 이전 위치</value></data>
+  <data name="HelpKeyGoTo" xml:space="preserve"><value>시리얼 로그에서 시간 이동, 원격 편집기에서 줄 이동</value></data>
   <data name="HelpKeyFocusNext" xml:space="preserve"><value>시간 이동에서 초 입력 후 이동 버튼 선택</value></data>
   <data name="HelpKeyMarker" xml:space="preserve"><value>로그에 빠른 마커 추가 (입력창 밖에서)</value></data>
   <data name="HelpKeyAutoScroll" xml:space="preserve"><value>로그 보기에서 자동 스크롤 켜기·끄기</value></data>
@@ -2303,7 +2303,19 @@
   <data name="SftpDiscardTitle" xml:space="preserve"><value>저장하지 않은 변경 사항을 버릴까요?</value></data>
   <data name="SftpDiscard" xml:space="preserve"><value>변경 내용 버리기</value></data>
   <data name="SftpHide" xml:space="preserve"><value>파일 패널 접기</value></data>
-  <data name="SftpResize" xml:space="preserve"><value>끌거나 방향키로 파일 목록 크기 조절</value></data>
+  <data name="SftpResize" xml:space="preserve"><value>파일 목록 크기 조절 · 두 번 클릭하면 기본 크기</value></data>
+  <data name="SshCommandResize" xml:space="preserve"><value>빠른 명령 크기 조절 · 두 번 클릭하면 기본 크기</value></data>
+  <data name="SshCopyCommand" xml:space="preserve"><value>명령어 복사</value></data>
+  <data name="SshCommandCopied" xml:space="preserve"><value>복사됨 · {0}</value></data>
+  <data name="SshClearScreen" xml:space="preserve"><value>화면 지우기</value></data>
+  <data name="SftpSelectedCount" xml:space="preserve"><value>{0:N0}개 선택</value></data>
+  <data name="SftpFileTotal" xml:space="preserve"><value>파일 {0}</value></data>
+  <data name="SftpShowHidden" xml:space="preserve"><value>숨김 파일 표시</value></data>
+  <data name="SftpGoToLine" xml:space="preserve"><value>줄 이동</value></data>
+  <data name="SftpGoToSectionLine" xml:space="preserve"><value>현재 구간에서 줄 이동</value></data>
+  <data name="SftpGo" xml:space="preserve"><value>이동</value></data>
+  <data name="SftpReveal" xml:space="preserve"><value>원본 폴더 열기</value></data>
+  <data name="SftpMissingFile" xml:space="preserve"><value>폴더에서 파일을 찾지 못했습니다.</value></data>
   <data name="SftpBack" xml:space="preserve"><value>이전 위치</value></data>
   <data name="SftpParent" xml:space="preserve"><value>상위 폴더</value></data>
   <data name="SftpRefresh" xml:space="preserve"><value>새로 고침</value></data>
@@ -2403,6 +2415,10 @@
   <data name="HelpKeySshFind" xml:space="preserve"><value>SSH 터미널에서 찾기</value></data>
   <data name="HelpKeySftpCut" xml:space="preserve"><value>원격 파일·폴더 잘라내기</value></data>
   <data name="HelpKeySftpDelete" xml:space="preserve"><value>선택한 원격 파일·폴더 삭제</value></data>
+  <data name="HelpKeySftpRename" xml:space="preserve"><value>선택한 원격 파일·폴더 이름 변경</value></data>
+  <data name="HelpKeySftpRefresh" xml:space="preserve"><value>원격 파일 목록 새로고침</value></data>
+  <data name="HelpKeySftpParent" xml:space="preserve"><value>원격 상위 폴더 열기</value></data>
+  <data name="HelpKeySftpBack" xml:space="preserve"><value>이전에 열었던 원격 폴더로 이동</value></data>
   <data name="HelpKeySftpSave" xml:space="preserve"><value>편집 중인 원격 파일 저장</value></data>
   <data name="HelpKeyDocumentUndo" xml:space="preserve"><value>원격 파일 편집 취소·다시 실행. 저장 후에도 같은 탭에서 사용할 수 있습니다.</value></data>
   <data name="HelpKeyDocumentSelectAll" xml:space="preserve"><value>편집 중인 원격 파일 전체 선택</value></data>

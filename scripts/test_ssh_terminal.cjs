@@ -311,6 +311,23 @@ const { chromium } = require('playwright');
     assert.equal(await result(), '1/4');
     await page.click('#close');
     assert.equal(await page.locator('#find').isVisible(), false);
+    await send({ type: 'start', session: 9 });
+    await page.evaluate(() => new Promise(resolve => terminal.write('old\r\nprompt> ', resolve)));
+    await page.evaluate(() => { messages.length = 0; });
+    const wheel = (deltaY,ctrlKey) => page.evaluate(({deltaY,ctrlKey}) =>
+      document.querySelector('#terminal').dispatchEvent(new WheelEvent('wheel',
+        {deltaY, ctrlKey, bubbles:true, cancelable:true})), {deltaY,ctrlKey});
+    await wheel(-100, false);
+    await checkFont(standard);
+    assert.equal(await wheel(-100, true),false);
+    await page.waitForFunction(() => terminal.options.fontSize === 14);
+    await wheel(100, true);
+    await checkFont(standard);
+    await send({type:'clearScreen',session:8});
+    assert.equal(await snapshot(),'old');
+    await send({type:'clearScreen',session:9});
+    assert.equal(await snapshot(),'prompt> ');
+    assert.ok(await page.evaluate(() => messages.every(m => m.type === 'resize')));
     assert.deepEqual(errors, []);
     console.log('PASS SSH input, clipboard shortcuts, paste framing and limits, tabs, UTF-8, resize, theme, reconnect and search counts');
   } finally { await browser.close(); }

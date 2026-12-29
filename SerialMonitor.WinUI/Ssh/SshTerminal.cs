@@ -53,6 +53,7 @@ internal sealed class SshTerminal(SerialTabWindow host,
         var core = _core = View.CoreWebView2;
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+        core.Settings.IsZoomControlEnabled = false;
         core.Settings.AreHostObjectsAllowed = false;
         core.Settings.IsStatusBarEnabled = false;
         core.SetVirtualHostNameToFolderMapping("ssh.serialmonitor.local",
@@ -68,7 +69,8 @@ internal sealed class SshTerminal(SerialTabWindow host,
 
     private void ContextMenuRequested(CoreWebView2 sender, CoreWebView2ContextMenuRequestedEventArgs args)
     {
-        if (Active && CanReuse && View.IsLoaded) _menu.Show(View, args, () => Post(new { type = "selectAll" }));
+        if (Active && CanReuse && View.IsLoaded)
+            _menu.Show(View, args, action => Post(new { type = action, session = _session is null ? 0 : _generation }));
         else args.Handled = true;
     }
 
@@ -177,6 +179,17 @@ internal sealed class SshTerminal(SerialTabWindow host,
             Post(new { type = "focus" });
             View.Focus(FocusState.Programmatic);
         }
+    }
+
+    internal void FocusConsole()
+    {
+        if (!Active || !CanReuse || !_startup.Ready || !View.IsLoaded || _session is null) return;
+        try
+        {
+            View.Focus(FocusState.Programmatic);
+            Post(new { type = "focusConsole", session = _generation });
+        }
+        catch (Exception ex) { report(ex.Message); }
     }
 
     internal void Find()

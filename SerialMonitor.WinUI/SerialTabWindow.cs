@@ -191,6 +191,12 @@ internal sealed partial class SerialTabWindow : Window
             menu.Items.Add(option);
         }
         AddGroupMenu(menu, view);
+        if (view is RemoteEditorTab editor)
+        {
+            var folder = EditorFolderAction(editor);
+            menu.Opening += (_, _) => folder.IsEnabled = CanOpenFolder(editor);
+            menu.Items.Add(folder);
+        }
         if (renameTab is not null) ActionItem("탭 이름 변경", async () => await renameTab());
         if (duplicate is not null) ActionItem("탭 복제", duplicate);
         if (view is not RemoteEditorTab)

@@ -43,6 +43,30 @@ internal sealed partial class SerialTabWindow
         _ = view.InitializeAsync();
     }
 
+    private bool CanOpenFolder(RemoteEditorTab editor) =>
+        !Blocked && !editor.Busy && _items.ContainsKey(editor) && editor.Owner is { CanReveal: true } owner &&
+        _items.ContainsKey(owner.SourceTab);
+
+    private MenuFlyoutItem EditorFolderAction(RemoteEditorTab editor)
+    {
+        var item = new MenuFlyoutItem
+        {
+            Name = "SftpReveal", Text = UiText.Get("SftpReveal", "Open containing folder"),
+            IsEnabled = CanOpenFolder(editor)
+        };
+        item.Click += async (_, _) =>
+        {
+            if (!CanOpenFolder(editor) || editor.Owner is not { } owner) return;
+            try
+            {
+                Select(owner.SourceTab);
+                if (ReferenceEquals(_active, owner.SourceTab)) await owner.RevealAsync(editor.RemotePath);
+            }
+            catch (Exception ex) { owner.SourceTab.ReportError(ex.Message); }
+        };
+        return item;
+    }
+
     internal void DetachEditors(RemoteFileBrowser owner)
     {
         foreach (var editor in _items.Keys.OfType<RemoteEditorTab>().Where(e => e.Owner == owner))

@@ -145,6 +145,14 @@ public static partial class StartupHook
         await Until(() => !Searching() && Lines().Length == 5 &&
             (double)Get(Control("Commands"), "ActualHeight") == fullHeight, "Escape restores all commands and list space");
         await Until(() => RowButton("EditCommand", "uptime") is not null, "Restored list is interactive");
+        var copyButton = RowButton("CopyCommand", "uptime")!;
+        CheckIcon(copyButton, "\uE8C8");
+        string? copied = null;
+        // Verify the row action without replacing the user's clipboard.
+        Func<string, CancellationToken, Task> copy = (text, _) => { copied = text; return Task.CompletedTask; };
+        await InvokeAsync(panel, "CopyCommandAsync", copyButton, copy);
+        Check(copied == "uptime" && Input() == "", "Copy command does not append Enter or send SSH input");
+        await CaptureElementAsync(panel, "ssh-command-copied.png");
         CheckIcon(RowButton("EditCommand", "uptime")!, "\uE70F");
         CheckIcon(RowButton("RunCommand", "uptime")!, "\uE768");
         Press(RowButton("EditCommand", "uptime")!);

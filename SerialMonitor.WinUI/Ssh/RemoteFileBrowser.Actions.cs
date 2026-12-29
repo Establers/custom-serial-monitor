@@ -21,17 +21,18 @@ internal sealed partial class RemoteFileBrowser
     private bool Current(RemoteFolder? folder) =>
         !_closed && !Busy && ShowingCurrentPath && ReferenceEquals(folder, _folder);
 
-    private void ApplySort()
+    private void ApplySort(bool preserve = false)
     {
         if (_folder is null || _closed) return;
-        var sorted = _folder.Entries.OrderByDescending(e => e.Directory);
-        _list.ItemsSource = (_sort switch
+        var sorted = _folder.Entries.Where(e => _showHidden || !e.Name.StartsWith('.')).OrderByDescending(e => e.Directory);
+        var rows = (_sort switch
         {
             SortBy.Modified => _descending ? sorted.ThenByDescending(e => e.ModifiedUtc) : sorted.ThenBy(e => e.ModifiedUtc),
             SortBy.Size => _descending ? sorted.ThenByDescending(e => e.Length) : sorted.ThenBy(e => e.Length),
             _ => _descending ? sorted.ThenByDescending(e => e.Name, StringComparer.OrdinalIgnoreCase)
                 : sorted.ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
         }).ThenBy(e => e.Name, StringComparer.Ordinal).Select(e => new FileRow(e)).ToArray();
+        ReplaceRows(rows, preserve);
         UpdateButtons();
     }
 
@@ -117,7 +118,7 @@ internal sealed partial class RemoteFileBrowser
             items.Add(new MenuFlyoutSeparator());
             if (entries.Length == 1)
             {
-                Add(items, "SftpRename", "Rename", () => EditNameAsync(entry));
+                Add(items, "SftpRename", "Rename", () => EditNameAsync(entry), AppShortcuts.Catalog.Gestures(AppShortcutAction.SftpRename)[0]);
                 if (entry.File || entry.Directory)
                     Add(items, "SftpPermissions", "Change permissions", () => EditPermissionsAsync(entry));
             }
@@ -135,11 +136,23 @@ internal sealed partial class RemoteFileBrowser
             items.Add(new MenuFlyoutSeparator());
         }
         items.Add(SortMenu(folder));
+        var hidden = new ToggleMenuFlyoutItem
+        {
+            Name = "SftpShowHidden", Text = UiText.Get("SftpShowHidden", "Show hidden files"), IsChecked = _showHidden
+        };
+        hidden.Click += (_, _) =>
+        {
+            if (!Current(folder) || _drag is not null) return;
+            _showHidden = hidden.IsChecked;
+            ApplySort();
+        };
+        items.Add(hidden);
         if (_history.Count > 0)
         {
             var previous = _history[^1];
             items.Add(new MenuFlyoutSeparator());
-            var back = Add(items, "SftpBack", "Previous location", () => Navigate(previous, back: true));
+            var back = Add(items, "SftpBack", "Previous location", () => Navigate(previous, back: true),
+                AppShortcuts.Catalog.Gestures(AppShortcutAction.SftpBack)[0]);
             AppToolTipService.SetToolTip(back, previous);
         }
         return menu;
@@ -171,11 +184,16 @@ internal sealed partial class RemoteFileBrowser
         var paste = AppShortcuts.Matches(AppShortcutAction.Paste, e.Key);
         var delete = AppShortcuts.Matches(AppShortcutAction.SftpDelete, e.Key);
         var open = AppShortcuts.Matches(AppShortcutAction.ListActivate, e.Key);
-        if (!cut && !copy && !paste && !delete && !open) return;
+        var rename = AppShortcuts.Matches(AppShortcutAction.SftpRename, e.Key);
+        if (!cut && !copy && !paste && !delete && !open && !rename) return;
         e.Handled = true;
         if (e.KeyStatus.WasKeyDown) return;
         var entries = Selection();
-        if (open)
+        if (rename)
+        {
+            if (entries.Length == 1) await FileActionAsync(() => EditNameAsync(entries[0]));
+        }
+        else if (open)
         {
             if (entries.Length == 1) await FileActionAsync(() => OpenItemAsync(entries[0]));
         }
@@ -191,6 +209,13 @@ internal sealed partial class RemoteFileBrowser
         var folder = _folder!;
         var input = Input("RemoteName", entry?.Name ?? "");
         var label = entry is null ? UiText.Get("SftpNewFolder", "New folder") : UiText.Get("SftpRename", "Rename");
+        input.Loaded += (_, _) =>
+        {
+            input.Focus(FocusState.Programmatic);
+            if (entry is null) return;
+            int dot = entry.Name.LastIndexOf('.');
+            input.Select(0, entry.File && dot > 0 && dot < entry.Name.Length - 1 ? dot : entry.Name.Length);
+        };
         var field = CompactForm.Row(UiText.Get("DialogName", "Name"), input, shortLabel: true);
         var dialog = Dialog(_tab, label, field, UiText.Get("SerialTabApply", "Apply"));
         dialog.DefaultButton = ContentDialogButton.Primary;
@@ -227,6 +252,7 @@ internal sealed partial class RemoteFileBrowser
         var data = await PrepareClipboardAsync(entries, move);
         if (_closed) return;
         Clipboard.SetContent(data);
+        _selectionInfo.Visibility = Visibility.Collapsed;
         _dragHint.Visibility = Visibility.Visible;
         _dragHint.Text = move ? UiText.Format("SftpCutCount", "{0} cut", entries.Length)
             : UiText.Format("SftpCopyCount", "{0} copied", entries.Length);

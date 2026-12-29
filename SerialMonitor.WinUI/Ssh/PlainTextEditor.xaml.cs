@@ -24,6 +24,19 @@ public sealed partial class PlainTextEditor : UserControl
     internal event Action<bool>? Limit;
     internal event Action<string>? Error;
     internal event Action? Save;
+    internal event Action? Jump;
+    internal int CurrentLineNumber => _document.Row(_start) + 1;
+    internal int LineCount => _document.Rows;
+
+    private void JumpClick(object sender, RoutedEventArgs e) => Jump?.Invoke();
+
+    internal void GoToLine(int number)
+    {
+        if (_pending || _loading || _composing || number < 1 || number > LineCount) return;
+        var offset = _document.Start(number - 1);
+        FocusDocument();
+        Reveal(offset, offset);
+    }
 
     internal static bool CanLayout(ReadOnlySpan<char> text)
     {
@@ -42,6 +55,7 @@ public sealed partial class PlainTextEditor : UserControl
     internal PlainTextEditor()
     {
         InitializeComponent();
+        SshUi.LabelIcon(JumpToLine, RemoteEditorTab.JumpLabel);
         Query.PlaceholderText = UiText.Get("SftpEditorFind", "Find in file");
         AutomationProperties.SetName(Query, Query.PlaceholderText);
         SshUi.LabelIcon(Previous, UiText.Get("SshPreviousMatch", "Previous"));
@@ -100,7 +114,7 @@ public sealed partial class PlainTextEditor : UserControl
         _scroll = null;
         Changed = Limit = null;
         Error = null;
-        Save = null;
+        Save = Jump = null;
         _loading = true;
         _pending = false;
         _view = default;

@@ -28,8 +28,24 @@ surface.addEventListener('paste', event => {
 const resize = () => {
   if (surface.clientWidth && surface.clientHeight) fit.fit();
 };
+// Keep wheel zoom local to this tab and fit at most once per frame.
+let zoom, zoomFrame;
+surface.addEventListener('wheel', event => {
+  if (!terminal || !event.deltaY || !serialMonitorShortcuts.controlOnly(event)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  zoom = Math.min(32, Math.max(10, (zoom ?? settings.fontSize) - Math.sign(event.deltaY)));
+  if (!zoomFrame) zoomFrame = requestAnimationFrame(() => {
+    zoomFrame = 0;
+    if (zoom !== undefined && zoom !== terminal.options.fontSize) {
+      terminal.options.fontSize = zoom;
+      resize();
+    }
+  });
+}, { capture: true, passive: false });
 function configure() {
-  const { fontFamily, fontSize, light } = settings;
+  const { fontFamily, light } = settings;
+  const fontSize = zoom ?? settings.fontSize;
   const theme = light ?
     { background: '#ffffff', foreground: '#1b1b1b', cursor: '#1b1b1b', selectionBackground: '#add6ff',
       red: '#c50f1f', green: '#107c10', yellow: '#765b00', blue: '#005a9e', cyan: '#00666f' } :
@@ -97,6 +113,7 @@ function create(id) {
 
 async function applySettings(data) {
   if (JSON.stringify(settings) === JSON.stringify(data)) return;
+  if (settings?.fontSize !== data.fontSize) zoom = undefined;
   settings = data;
   // Measure the selected face before opening the PTY or refitting an existing session.
   try {
@@ -117,6 +134,11 @@ host.addEventListener('message', ({ data }) => {
     applySettings(data);
   } else if (data.type === 'find') {
     tools?.open();
+  } else if (data.type === 'clearScreen' && data.session === session) {
+    tools.close();
+    terminal.clear();
+  } else if (data.type === 'focusConsole' && data.session === session) {
+    terminal.focus();
   } else if (data.type === 'selectAll') {
     const input = document.getElementById('query');
     if (document.activeElement === input) input.select();

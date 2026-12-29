@@ -8,18 +8,19 @@ using static SerialMonitor.WinUI.SshUi;
 
 namespace SerialMonitor.WinUI;
 
-internal sealed partial class RemoteFileBrowser
+internal sealed class SshPanelResize
 {
     internal const double HandleSize = 8;
     internal ResizeHandleControl ResizeHandle { get; } = new()
     {
-        Name = "SftpResize", IsTabStop = true,
+        IsTabStop = true,
         HorizontalContentAlignment = HorizontalAlignment.Stretch,
         VerticalContentAlignment = VerticalAlignment.Stretch
     };
     private readonly Border _grip = new() { Style = Style("WorkbenchAccentStyle"), CornerRadius = new(2), Opacity = .6 };
     private bool _below;
-    private double _maximumSize;
+    private readonly FrameworkElement _panel;
+    private double _defaultSize, _maximumSize;
     private double? _preferredWidth, _preferredHeight;
     private uint? _resizePointer;
 
@@ -27,6 +28,7 @@ internal sealed partial class RemoteFileBrowser
     {
         if (_below != below) CancelResize();
         _below = below;
+        _defaultSize = defaultSize;
         _maximumSize = maximum;
         ResizeHandle.SetHorizontal(!below);
         ResizeHandle.HorizontalAlignment = below ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
@@ -43,8 +45,15 @@ internal sealed partial class RemoteFileBrowser
 
     private void Resize(double size)
     {
-        if (_below) _preferredHeight = Panel.Height = Fit(size);
-        else _preferredWidth = Panel.Width = Fit(size);
+        if (_below) _preferredHeight = _panel.Height = Fit(size);
+        else _preferredWidth = _panel.Width = Fit(size);
+    }
+
+    private void ResetSize()
+    {
+        CancelResize();
+        if (_below) { _preferredHeight = null; _panel.Height = Fit(_defaultSize); }
+        else { _preferredWidth = null; _panel.Width = Fit(_defaultSize); }
     }
 
     private void CancelResize()
@@ -54,18 +63,31 @@ internal sealed partial class RemoteFileBrowser
         _grip.Opacity = .6;
         // Releasing capture inside SizeChanged can re-enter WinUI layout and
         // terminate the process. Ignore moves now and release after layout.
-        _queue.TryEnqueue(() =>
+        ResizeHandle.DispatcherQueue.TryEnqueue(() =>
         {
-            if (!_closed && _resizePointer is null && ResizeHandle.IsLoaded)
+            if (_resizePointer is null && ResizeHandle.IsLoaded)
                 ResizeHandle.ReleasePointerCaptures();
         });
     }
 
-    private void ConfigureResizeHandle()
+    internal void SetVisible(bool visible)
     {
+        if (!visible) CancelResize();
+        ResizeHandle.Visibility = _panel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    internal SshPanelResize(FrameworkElement panel, string name, string label)
+    {
+        _panel = panel;
         var handle = ResizeHandle;
+        handle.Name = name;
         handle.Content = new Border { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Child = _grip };
-        AutomationProperties.SetName(handle, UiText.Get("SftpResize", "Resize the file list with the mouse or arrow keys"));
+        AutomationProperties.SetName(handle, label);
+        handle.DoubleTapped += (_, e) =>
+        {
+            ResetSize();
+            e.Handled = true;
+        };
         double start = 0;
         double Position(PointerRoutedEventArgs e)
         {
@@ -79,13 +101,14 @@ internal sealed partial class RemoteFileBrowser
             if (_resizePointer is not null || !e.GetCurrentPoint(null).Properties.IsLeftButtonPressed ||
                 !handle.CapturePointer(e.Pointer)) return;
             _resizePointer = e.Pointer.PointerId;
-            start = Position(e) + (_below ? Panel.ActualHeight : Panel.ActualWidth);
+            start = Position(e) + (_below ? _panel.ActualHeight : _panel.ActualWidth);
             _grip.Opacity = 1;
             e.Handled = true;
         };
         handle.PointerMoved += (_, e) =>
         {
             if (_resizePointer != e.Pointer.PointerId) return;
+            if (!e.GetCurrentPoint(null).Properties.IsLeftButtonPressed) { CancelResize(); return; }
             Resize(start - Position(e));
             e.Handled = true;
         };
@@ -109,7 +132,7 @@ internal sealed partial class RemoteFileBrowser
             var delta = AppShortcuts.Matches(AppShortcutAction.DividerBack, e.Key) ? 20 :
                 AppShortcuts.Matches(AppShortcutAction.DividerForward, e.Key) ? -20 : 0;
             if (delta == 0) return;
-            Resize((_below ? Panel.Height : Panel.Width) + delta);
+            Resize((_below ? _panel.Height : _panel.Width) + delta);
             e.Handled = true;
         };
     }

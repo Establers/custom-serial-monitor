@@ -765,7 +765,7 @@
   <data name="HelpKeySearchRegex" xml:space="preserve"><value>Log search — use regex</value></data>
   <data name="HelpKeySearchCancel" xml:space="preserve"><value>Close log search and return to the terminal</value></data>
   <data name="HelpKeyListActivate" xml:space="preserve"><value>Jump to the selected Search result</value></data>
-  <data name="HelpKeyGoTo" xml:space="preserve"><value>Open Go to time → pick a time → Go or Back</value></data>
+  <data name="HelpKeyGoTo" xml:space="preserve"><value>Go to a time in serial logs or a line in the remote editor.</value></data>
   <data name="HelpKeyFocusNext" xml:space="preserve"><value>Focus Go after entering seconds</value></data>
   <data name="HelpKeyMarker" xml:space="preserve"><value>Add a quick marker outside text fields</value></data>
   <data name="HelpKeyAutoScroll" xml:space="preserve"><value>In Log view, toggle auto-scroll</value></data>
@@ -2300,7 +2300,19 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpDiscardTitle" xml:space="preserve"><value>Discard unsaved changes?</value></data>
   <data name="SftpDiscard" xml:space="preserve"><value>Discard changes</value></data>
   <data name="SftpHide" xml:space="preserve"><value>Hide files</value></data>
-  <data name="SftpResize" xml:space="preserve"><value>Resize the file list with the mouse or arrow keys</value></data>
+  <data name="SftpResize" xml:space="preserve"><value>Resize files. Double-click to reset.</value></data>
+  <data name="SshCommandResize" xml:space="preserve"><value>Resize quick commands. Double-click to reset.</value></data>
+  <data name="SshCopyCommand" xml:space="preserve"><value>Copy command</value></data>
+  <data name="SshCommandCopied" xml:space="preserve"><value>Copied · {0}</value></data>
+  <data name="SshClearScreen" xml:space="preserve"><value>Clear screen</value></data>
+  <data name="SftpSelectedCount" xml:space="preserve"><value>{0:N0} selected</value></data>
+  <data name="SftpFileTotal" xml:space="preserve"><value>Files {0}</value></data>
+  <data name="SftpShowHidden" xml:space="preserve"><value>Show hidden files</value></data>
+  <data name="SftpGoToLine" xml:space="preserve"><value>Go to line</value></data>
+  <data name="SftpGoToSectionLine" xml:space="preserve"><value>Go to line in this section</value></data>
+  <data name="SftpGo" xml:space="preserve"><value>Go</value></data>
+  <data name="SftpReveal" xml:space="preserve"><value>Open containing folder</value></data>
+  <data name="SftpMissingFile" xml:space="preserve"><value>File not found in this folder.</value></data>
   <data name="SftpBack" xml:space="preserve"><value>Previous location</value></data>
   <data name="SftpParent" xml:space="preserve"><value>Parent directory</value></data>
   <data name="SftpRefresh" xml:space="preserve"><value>Reload directory</value></data>
@@ -2400,6 +2412,10 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="HelpKeySshFind" xml:space="preserve"><value>Find text in the SSH terminal.</value></data>
   <data name="HelpKeySftpCut" xml:space="preserve"><value>Cut selected remote files or folders.</value></data>
   <data name="HelpKeySftpDelete" xml:space="preserve"><value>Delete selected remote files or folders.</value></data>
+  <data name="HelpKeySftpRename" xml:space="preserve"><value>Rename the selected remote file or folder.</value></data>
+  <data name="HelpKeySftpRefresh" xml:space="preserve"><value>Refresh the remote folder.</value></data>
+  <data name="HelpKeySftpParent" xml:space="preserve"><value>Open the remote parent folder.</value></data>
+  <data name="HelpKeySftpBack" xml:space="preserve"><value>Return to the previous remote folder.</value></data>
   <data name="HelpKeySftpSave" xml:space="preserve"><value>Save the file in the remote editor.</value></data>
   <data name="HelpKeyDocumentUndo" xml:space="preserve"><value>Undo or redo an edit, even after saving in the same remote editor tab.</value></data>
   <data name="HelpKeyDocumentSelectAll" xml:space="preserve"><value>Select the entire document in the remote editor.</value></data>

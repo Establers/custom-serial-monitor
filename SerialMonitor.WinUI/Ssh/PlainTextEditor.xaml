@@ -68,10 +68,12 @@
             <primitives:ScrollBar x:Name="Rows" Grid.Column="2" Orientation="Vertical" IndicatorMode="MouseIndicator"
                                   IsTabStop="False" Visibility="Collapsed" SmallChange="1" />
         </Grid>
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Background="{ThemeResource EditorBar}"
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*" ColumnSpacing="6" Background="{ThemeResource EditorBar}"
               Padding="10,4" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-            <TextBlock x:Name="Position" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <TextBlock x:Name="Format" Grid.Column="1" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Button x:Name="JumpToLine" Style="{StaticResource CompactActionButtonStyle}" Click="JumpClick">
+                <TextBlock x:Name="Position" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Button>
+            <TextBlock x:Name="Format" Grid.Column="1" FontSize="12" TextAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </Grid>
     </Grid>
 </UserControl>

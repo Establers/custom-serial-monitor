@@ -108,11 +108,34 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _find.IsEnabled = true;
     }
 
+    internal bool CanBrowseFiles => !_closed && _files.IsEnabled;
+    internal bool CanFocusFiles => CanBrowseFiles && _terminal.Active && !HasDialog && _browser?.Panel.Visibility == Visibility.Visible;
+
+    internal bool ShowEditorFolder(RemoteFileBrowser browser)
+    {
+        if (_browser != browser || !CanBrowseFiles || !_terminal.Active) return false;
+        _commandPanel?.Resizer.SetVisible(false);
+        browser.Resizer.SetVisible(true);
+        return true;
+    }
+
+    internal void HideFiles()
+    {
+        if (_browser?.Panel.Visibility != Visibility.Visible) return;
+        _browser.Resizer.SetVisible(false);
+        _terminal.FocusConsole();
+    }
+
     private void ToggleFiles()
     {
         if (_session is null || _closed || _connection is not { IsCancellationRequested: false }) return;
-        if (_commandPanel is not null) _commandPanel.Visibility = Visibility.Collapsed;
-        if (_browser is not null) { _browser.Toggle(); return; }
+        _commandPanel?.Resizer.SetVisible(false);
+        if (_browser is not null)
+        {
+            if (_browser.Panel.Visibility == Visibility.Visible) HideFiles();
+            else _browser.Show();
+            return;
+        }
         _browser = new(_host, this, _session);
         Grid.SetRow(_browser.Footer, 2);
         _body.Children.Add(_browser.Panel);
@@ -127,24 +150,21 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     private void ArrangePanels()
     {
         if (_body.ActualWidth <= 0 || _body.ActualHeight <= 0) return;
-        if (_browser is { } browser) Place(browser.Panel, 368, browser);
-        if (_commandPanel is not null) Place(_commandPanel, 334);
+        if (_browser is { } browser) Place(browser.Panel, 368, browser.Resizer);
+        if (_commandPanel is not null) Place(_commandPanel, 334, _commandPanel.Resizer);
 
-        void Place(FrameworkElement panel, double sideWidth, RemoteFileBrowser? files = null)
+        void Place(FrameworkElement panel, double sideWidth, SshPanelResize resizer)
         {
             const double minimumConsoleWidth = 200;
-            var gap = files is null ? 4 : RemoteFileBrowser.HandleSize;
+            const double gap = SshPanelResize.HandleSize;
             // Use the default width for docking so dragging cannot switch axes.
             var maxWidth = _body.ActualWidth - gap - minimumConsoleWidth;
             var below = maxWidth < sideWidth;
             var maxHeight = _body.ActualHeight * .75;
             var size = below ? Math.Min(maxHeight, Math.Max(200, _body.ActualHeight * .5)) : sideWidth;
             Position(panel);
-            if (files is not null)
-            {
-                Position(files.ResizeHandle);
-                size = files.ArrangeResizeHandle(below, size, below ? maxHeight : maxWidth);
-            }
+            Position(resizer.ResizeHandle);
+            size = resizer.ArrangeResizeHandle(below, size, below ? maxHeight : maxWidth);
             panel.Width = below ? double.NaN : size;
             panel.Height = below ? size : double.NaN;
             panel.Margin = below ? new Thickness(0, gap, 0, 0) : new Thickness(gap, 0, 0, 0);
@@ -388,6 +408,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _commands.IsEnabled = _files.IsEnabled = _connect.IsEnabled = false;
         if (_commandPanel is not null)
         {
+            _body.Children.Remove(_commandPanel.ResizeHandle);
             _body.Children.Remove(_commandPanel);
             _commandPanel = null;
         }

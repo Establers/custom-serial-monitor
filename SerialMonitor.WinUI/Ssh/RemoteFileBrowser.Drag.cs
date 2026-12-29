@@ -192,6 +192,7 @@ internal sealed partial class RemoteFileBrowser
         using var drag = _drag = new CancellationTokenSource();
         try
         {
+            _selectionInfo.Visibility = Visibility.Collapsed;
             _dragHint.Visibility = Visibility.Visible;
             var cancel = $"Esc {UiText.Get("DialogCancel", "Cancel")}";
             _dragHint.Text = single ? $"{cancel}    ·    ↓  {entry.Name}" : cancel;

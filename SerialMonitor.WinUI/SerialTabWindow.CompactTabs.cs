@@ -105,6 +105,7 @@ internal sealed partial class SerialTabWindow
             };
             menu.Items.Add(entry);
         }
+        if (view is RemoteEditorTab editor) menu.Items.Add(EditorFolderAction(editor));
         if (bar.Actions.Visibility == Visibility.Collapsed)
         {
             if (bar.Add.Visibility == Visibility.Collapsed)

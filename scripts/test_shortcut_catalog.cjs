@@ -86,6 +86,11 @@ assert.equal(catalog.matches('TextNavigation', { key: 'End', code: 'Numpad1' }),
 assert.equal(catalog.matches('BrowserControls', { key: '-', code: 'Digit6', ctrlKey: true }), true);
 
 const futureDefinitions = JSON.parse(JSON.stringify(context.serialMonitorShortcutDefinitions));
+assert.equal(catalog.matches('SftpRename', eventFor('F2')), true);
+assert.equal(catalog.userShortcut(eventFor('F2')), 'F2', 'The SSH-only key stays available on serial tabs');
+assert.equal(catalog.matches('SftpBack', eventFor('Alt+Left')), true);
+assert.equal(catalog.matches('SftpParent', eventFor('Alt+Up')), true);
+assert.equal(catalog.matches('SftpRefresh', eventFor('F5')), true);
 futureDefinitions.find(definition => definition.action === 'GoTo').gestures.push('F2');
 const future = catalog.createCatalog(futureDefinitions);
 assert.equal(catalog.matches('GoTo', eventFor('F2')), false);
@@ -104,7 +109,7 @@ if (process.argv[2]) {
   const nativeReserved = new Set();
   for (const binding of bindings) {
     assert.equal(catalog.matches(binding.action, eventFor(binding.gesture)), true, `${binding.action}: ${binding.gesture}`);
-    nativeReserved.add(binding.gesture.toUpperCase());
+    if (!binding.sftpOnly) nativeReserved.add(binding.gesture.toUpperCase());
   }
   assert.deepEqual([...nativeReserved].sort(), [...catalog.reservedKeys].sort(), 'Native and browser reservations must match exactly');
   nativeBindings = bindings.length;

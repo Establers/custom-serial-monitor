@@ -10,6 +10,8 @@ namespace SerialMonitor.WinUI;
 
 public sealed partial class SshCommandPanel : UserControl
 {
+    internal SshPanelResize Resizer { get; }
+    internal ResizeHandleControl ResizeHandle => Resizer.ResizeHandle;
     private readonly SshTab _tab;
     private readonly SshProfileStore _store;
     private readonly SshSession _session;
@@ -25,6 +27,7 @@ public sealed partial class SshCommandPanel : UserControl
     {
         (_tab, _store, _session, _token) = (tab, store, session, token);
         InitializeComponent();
+        Resizer = new(this, "SshCommandResize", UiText.Get("SshCommandResize", "Resize commands. Double-click to reset."));
         Heading.Text = UiText.Get("SshCommands", "Quick commands");
         Address.Text = session.Profile.DisplayAddress();
         AppToolTipService.SetToolTip(Address, Address.Text);
@@ -50,13 +53,14 @@ public sealed partial class SshCommandPanel : UserControl
         if (sender is not Button button || args.NewValue is not SshCommand command) return;
         var label = button.Name == "RunCommand"
             ? $"{UiText.Get("SshCommandRun", "Run")} · {command.Text}"
+            : button.Name == "CopyCommand" ? UiText.Get("SshCopyCommand", "Copy command")
             : $"{UiText.Get("SshCommandEdit", "Edit")} · {command.Name}";
         SshUi.LabelIcon(button, label);
     }
 
     internal async Task OpenAsync()
     {
-        Visibility = Visibility.Visible;
+        Resizer.SetVisible(true);
         CloseSearch();
         if (Editor.Visibility == Visibility.Visible) return;
         Focus(FocusState.Programmatic);
@@ -128,6 +132,25 @@ public sealed partial class SshCommandPanel : UserControl
                 current == command ? command : null;
         }
         return null;
+    }
+
+    private async void CopyClick(object sender, RoutedEventArgs e) =>
+        await CopyCommandAsync(sender, ClipboardTextCopy.CopyAsync);
+
+    private async Task CopyCommandAsync(object sender, Func<string, CancellationToken, Task> copy)
+    {
+        if (CurrentRow(sender) is not { } command || _token.IsCancellationRequested) return;
+        try
+        {
+            await copy(command.Text, _token);
+            if (!_token.IsCancellationRequested && CurrentRow(sender) == command)
+            {
+                Message("");
+                Summary.Text = UiText.Format("SshCommandCopied", "Copied · {0}", command.Name);
+            }
+        }
+        catch (OperationCanceledException) when (_token.IsCancellationRequested) { }
+        catch (Exception ex) { if (!_token.IsCancellationRequested) Message(ex.Message); }
     }
 
     private void RunClick(object sender, RoutedEventArgs e)

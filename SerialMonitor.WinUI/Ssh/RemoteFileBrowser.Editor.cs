@@ -5,6 +5,15 @@ namespace SerialMonitor.WinUI;
 
 internal sealed partial class RemoteFileBrowser
 {
+    internal SshTab SourceTab => _tab;
+    internal bool CanReveal => !_closed && !Busy && _drag is null && _tab.CanBrowseFiles;
+
+    internal Task RevealAsync(string path)
+    {
+        if (!CanReveal || !_tab.ShowEditorFolder(this)) return Task.CompletedTask;
+        return RunAsync(token => ListAsync(ParentPath(path), false, token, path));
+    }
+
     private async Task OpenItemAsync(RemoteEntry entry)
     {
         if (entry.Directory) { await Navigate(entry.Path); return; }

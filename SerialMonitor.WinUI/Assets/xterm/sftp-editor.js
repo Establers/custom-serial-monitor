@@ -17,6 +17,10 @@ const remoteEditor = (() => {
   let view, original, dirty = false, locked = false, readOnly = false, labels;
   const matches = (action, event) => serialMonitorShortcuts.matches(action, event);
   const cursor = document.querySelector('#cursor');
+  function askLine() {
+    if (view && !locked) post('goToLine');
+  }
+  cursor.addEventListener('click', askLine);
   const position = state => {
     const offset = state.selection.main.head, line = state.doc.lineAt(offset);
     cursor.textContent = labels.line + ' ' + line.number + '  ·  ' + labels.column + ' ' + (offset - line.from + 1);
@@ -87,6 +91,7 @@ const remoteEditor = (() => {
   }
   function load(data) {
     labels = data.labels;
+    cursor.title = labels.goToLine || 'Go to line (Ctrl+G)';
     readOnly = !!data.readOnly;
     const { limit, bom, crlf } = data;
     const budget = { limit, bom, crlf };
@@ -137,12 +142,14 @@ const remoteEditor = (() => {
     if (!view) return;
     const tab = ['NextTab','PreviousTab','NewSerialTab','ReopenSerialTab'].find(action => matches(action, e));
     const save = matches('SftpSave', e);
-    if (save || tab || matches('SearchFocus', e)) {
+    const jump = matches('GoTo', e);
+    if (save || tab || jump || matches('SearchFocus', e)) {
       e.preventDefault();
       e.stopPropagation();
       if (e.repeat) return;
       if (tab) post('shortcut', { action: tab });
       else if (save) { if (!readOnly && !locked && dirty) post('save'); }
+      else if (jump) askLine();
       else find();
     } else if (matches('SearchCancel', e) && cm.closeSearchPanel(view)) {
       e.preventDefault();
@@ -160,6 +167,12 @@ const remoteEditor = (() => {
     if (data.type === 'theme') document.documentElement.classList.toggle('light', data.light);
     else if (data.type === 'load') load(data);
     else if (data.type === 'find') find();
+    else if (data.type === 'goToLine' && view && !locked && Number.isInteger(data.line) &&
+             data.line >= 1 && data.line <= view.state.doc.lines) {
+      const anchor = view.state.doc.line(data.line).from;
+      view.dispatch({ selection: { anchor }, scrollIntoView: true });
+      view.focus();
+    }
     else if (data.type === 'focus') view?.focus();
     else if (data.type === 'finish') {
       if (data.saved) {
@@ -173,6 +186,7 @@ const remoteEditor = (() => {
   });
   post('ready');
   return {
+    lines() { return [view.state.doc.lineAt(view.state.selection.main.head).number, view.state.doc.lines]; },
     snapshot() { setLock(true); return view.state.doc.toString(); },
     dirty() { return dirty; }
   };

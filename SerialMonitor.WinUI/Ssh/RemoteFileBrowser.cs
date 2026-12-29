@@ -50,6 +50,8 @@ internal sealed partial class RemoteFileBrowser
     private bool Busy => _operation is not null;
     private bool ShowingCurrentPath => _folder is not null && _path.Text == _folder.Path && _list.ItemsSource is not null;
     internal bool Transferring { get; private set; }
+    internal SshPanelResize Resizer { get; }
+    internal ResizeHandleControl ResizeHandle => Resizer.ResizeHandle;
     internal Border Panel { get; } = new() { Style = Style("CompactToolbarBorderStyle") };
     internal Border Footer { get; } = new() { Style = Style("CompactToolbarBorderStyle"), Visibility = Visibility.Collapsed };
 
@@ -76,18 +78,21 @@ internal sealed partial class RemoteFileBrowser
         Grid.SetRow(_empty, 1);
         grid.Children.Add(_list);
         grid.Children.Add(_empty);
-        var status = WithActions(_dragHint, _cancelBrowse);
+        var summary = new Grid();
+        summary.Children.Add(_selectionInfo);
+        summary.Children.Add(_dragHint);
+        var status = WithActions(summary, _cancelBrowse);
         status.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         Grid.SetRow(status, 2);
         grid.Children.Add(status);
         Panel.Child = grid;
-        ConfigureResizeHandle();
+        Resizer = new(Panel, "SftpResize", UiText.Get("SftpResize", "Resize files. Double-click to reset."));
         _list.PreviewKeyDown += FileKeys;
         var progress = WithActions(_message, _progress, _speed, _cancel);
         progress.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
         progress.ColumnSpacing = 12;
         Footer.Child = progress;
-        close.Click += (_, _) => Toggle();
+        close.Click += (_, _) => _tab.HideFiles();
         _parent.Click += (_, _) => _ = Navigate("..");
         _refresh.Click += (_, _) => _ = Navigate(_path.Text.Length > 0 ? _path.Text : _folder?.Path);
         _path.TextChanged += (_, _) => UpdateButtons();
@@ -107,6 +112,8 @@ internal sealed partial class RemoteFileBrowser
         _list.ContextRequested += Context;
         status.ContextRequested += Context;
         EnableDrag();
+        Panel.PreviewKeyDown += NavigationKeys;
+        Panel.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(BackButton), true);
         _cancelBrowse.Visibility = Visibility.Collapsed;
         _cancelBrowse.Click += (_, _) => _operation?.Cancel();
         _cancel.Click += (_, _) =>
@@ -119,11 +126,10 @@ internal sealed partial class RemoteFileBrowser
 
     internal void Open() => _ = Navigate(null);
 
-    internal void Toggle()
+    internal void Show()
     {
-        if (Panel.Visibility == Visibility.Visible) CancelResize();
-        ResizeHandle.Visibility = Panel.Visibility = Panel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-        if (Panel.Visibility == Visibility.Visible && _folder is null) _ = Navigate(null);
+        Resizer.SetVisible(true);
+        if (_folder is null) _ = Navigate(null);
     }
 
     private RemoteEntry[] Selection() => _list.SelectedItems.Cast<FileRow>().Select(row => row.Entry).ToArray();
@@ -153,6 +159,7 @@ internal sealed partial class RemoteFileBrowser
             _empty.Text = stale ? UiText.Get("SftpRefreshNeeded", "Refresh to reload files.") : UiText.Get("SftpEmpty", "Empty directory");
         _dragHint.Visibility = !Busy && ShowingCurrentPath && _drag is not null
             ? Visibility.Visible : Visibility.Collapsed;
+        ScheduleSelectionInfo();
         _cancel.Content = Busy ? UiText.Get("DialogCancel", "Cancel") : "×";
         _progress.Visibility = _speed.Visibility = Transferring ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -167,7 +174,7 @@ internal sealed partial class RemoteFileBrowser
 
     private Task Navigate(string? target, bool back = false) => RunAsync(token => ListAsync(target, back, token));
 
-    private async Task ListAsync(string? target, bool back, CancellationToken token)
+    private async Task ListAsync(string? target, bool back, CancellationToken token, string? reveal = null)
     {
         var displayedDirectory = _folder?.Path;
         var folder = await Task.Run(() => _files!.ListAsync(target, displayedDirectory, token), token);
@@ -178,12 +185,30 @@ internal sealed partial class RemoteFileBrowser
             _history.Add(_folder.Path);
             if (_history.Count > 64) _history.RemoveAt(0);
         }
+        // Replacing a ListView source makes WinUI clear every selected row.
+        // Keep the visual rows on a no-change refresh, but advance the folder
+        // snapshot so outstanding context menus cannot act on an earlier read.
+        var preserve = reveal is null && displayedDirectory == folder.Path;
+        var unchanged = preserve && _list.ItemsSource is not null &&
+            _folder is { } previous && previous.Entries.SequenceEqual(folder.Entries);
         _folder = folder;
         _path.Text = folder.Path;
         var label = UiText.Get("SftpParent", "Parent folder");
         var parent = ParentPath(folder.Path);
         LabelIcon(_parent, folder.Path == "/" ? label : $"{label} · {parent}");
-        ApplySort();
+        if (reveal is not null && Path.GetFileName(reveal).StartsWith('.')) _showHidden = true;
+        if (!unchanged) ApplySort(preserve);
+        if (reveal is not null && _list.ItemsSource is FileRow[] rows)
+        {
+            var index = Array.FindIndex(rows, row => row.Entry.Path == reveal);
+            if (index < 0) Message(UiText.Get("SftpMissingFile", "File not found in this folder."));
+            else
+            {
+                _list.SelectedIndex = index;
+                _list.ScrollIntoView(rows[index]);
+                if (_tab.CanFocusFiles) _list.Focus(FocusState.Programmatic);
+            }
+        }
     }
 
     private static string ParentPath(string path) => path[..Math.Max(1, path.LastIndexOf('/'))];
@@ -204,6 +229,9 @@ internal sealed partial class RemoteFileBrowser
         }
 
         public string Modified => Entry.ModifiedUtc == default ? "" : Entry.ModifiedUtc.ToLocalTime().ToString("yy-MM-dd HH:mm");
+        public string Details => Name + (Entry.File ? $"\n{SizeText}" : "") +
+            (Entry.File && Entry.Length >= 1024 ? $"  ({Entry.Length:N0} B)" : "") +
+            (Entry.ModifiedUtc == default ? "" : $"\n{Entry.ModifiedUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}");
         public string SizeText => Entry.File ? Size(Entry.Length) : "";
         public Style IconStyle => Style(IconKey());
         public override string ToString() => Name;

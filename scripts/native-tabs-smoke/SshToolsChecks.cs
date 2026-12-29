@@ -135,7 +135,7 @@ public static partial class StartupHook
             var presenter = await WebMenuAsync(view, x, y);
             CheckMenuRows(presenter, "SSH");
             var actions = ((IEnumerable)Get(presenter, "Items")).Cast<object>().Select(item => (string)Get(item, "Name"));
-            Check(actions.SequenceEqual(["copy", "paste", "selectAll"]), "Only terminal actions in SSH menu");
+            Check(actions.SequenceEqual(["copy", "paste", "selectAll", "clearScreen"]), "SSH menu includes local clear");
             var all = ActionNamed(presenter, "selectAll")!;
             Check(string.IsNullOrEmpty((string)Get(all, "KeyboardAcceleratorTextOverride")), "Ctrl+A stays with the shell");
             Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), all)!, "Invoke");
@@ -161,6 +161,24 @@ public static partial class StartupHook
         await SelectAll(116, 58, """
             terminal.getSelection().includes('journalctl -u sensor') && terminal.getSelection().includes('sensor ready')
             """, "Select all in the terminal selects the output from an empty selection");
+        var clear = await WebMenuAsync(view, 116, 58);
+        await CaptureElementAsync(clear, "ssh-clear.png");
+        Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), ActionNamed(clear, "clearScreen")!)!, "Invoke");
+        await Until(() => OpenMenu(view) is null, "Clear menu closed");
+        await Task.Delay(250);
+        Check(await script("!terminal.hasSelection() && terminal.buffer.active.baseY === 0 && terminal.buffer.active.cursorY === 0") == "true",
+            "Clear removed prior output and selection");
+        var web = Get(view, "CoreWebView2");
+        var original = int.Parse(await script("terminal.options.fontSize"));
+        foreach (var direction in new[] { -1, 1 })
+        {
+            await (IAsyncOperation<string>)Call(web, "CallDevToolsProtocolMethodAsync", "Input.dispatchMouseEvent",
+                JsonSerializer.Serialize(new { type = "mouseWheel", x = 110, y = 50, deltaX = 0, deltaY = direction * 120, modifiers = 2 }))!;
+            var expected = direction < 0 ? original + 1 : original;
+            for (int i = 0; i < 20 && await script("terminal.options.fontSize") != expected.ToString(); i++) await Task.Delay(60);
+            Check(await script("terminal.options.fontSize") == expected.ToString() && await script("window.visualViewport.scale") == "1",
+                $"Ctrl+wheel changes only the terminal font to {expected}");
+        }
     }
 
     private static async Task CheckItemMenuAsync(object browser, object files)
@@ -230,7 +248,7 @@ public static partial class StartupHook
         bool NoFileCount() => Get(hint, "Visibility").ToString() == "Collapsed" &&
             (double)Get(Get(hint, "Parent"), "ActualHeight") == 0;
         Check(NoFileCount(), "No item count or reserved footer space while browsing");
-        var listHeight = (double)Get(files, "ActualHeight");
+        var total = Field(browser, "_selectionInfo");
         var addressBar = Field(browser, "_path");
         var arrow = (Point)Call(Call(parent, "TransformToVisual", addressBar)!, "TransformPoint", new Point())!;
         Check((bool)Get(parent, "IsEnabled") && arrow.X < 0 && Math.Abs(arrow.Y) <= 1 &&
@@ -279,8 +297,8 @@ public static partial class StartupHook
         }
         Check(!Tree(source).Any(node => node.GetType().GetProperty("Name")?.GetValue(node) as string == "Indicator"),
             "No stripe beside a selected file");
-        Check(NoFileCount() && (double)Get(files, "ActualHeight") == listHeight,
-            "Multi-selection keeps the full list height without a selection count");
+        Check(Get(total, "Visibility").ToString() == "Visible" && ((string)Get(total, "Text")).Contains("4")
+            && ((string)Get(total, "Text")).Contains("30.1 KiB"), "Four selected files show their combined size");
         Check(Call(browser, "DragPreview", source, 4) is null, "Batch drag has no selection count preview");
         Set(panel, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Light"));
         await CaptureElementAsync(panel, "sftp-selection-light.png");
@@ -293,7 +311,8 @@ public static partial class StartupHook
         Set(panel, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Default"));
         Set(panel, "Height", double.NaN);
         Call(files, "SelectAll");
-        Check(NoFileCount(), "Select all keeps the footer collapsed");
+        await Until(() => Get(total, "Visibility").ToString() == "Visible" && ((string)Get(total,"Text")).Contains("10"),
+            "Select all counts folders too");
         var selection = (Array)Call(browser, "Selection")!;
         Check(selection.Length == 10 && selection.Cast<object>().All(item => (string)Get(item, "Name") != ".."),
             "Select all excludes parent navigation");

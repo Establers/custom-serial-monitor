@@ -318,7 +318,7 @@
     </Style>
     <DataTemplate x:Key="CompactFileListItemTemplate">
         <Grid ColumnDefinitions="16,*,Auto,Auto" ColumnSpacing="5" VerticalAlignment="Center"
-              infra:AppToolTipService.ToolTip="{Binding Name}">
+              infra:AppToolTipService.ToolTip="{Binding Details}">
             <FontIcon Style="{Binding IconStyle}" FontSize="13" AutomationProperties.AccessibilityView="Raw" />
             <Grid Grid.Column="1" ColumnDefinitions="*,Auto" HorizontalAlignment="Left" VerticalAlignment="Center"
                   AutomationProperties.Name="{Binding Name}">

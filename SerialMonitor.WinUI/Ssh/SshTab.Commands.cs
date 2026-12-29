@@ -24,11 +24,12 @@ internal sealed partial class SshTab
         }
 
         // Files and commands share one panel slot. The transfer footer stays in its own row.
-        if (_browser?.Panel.Visibility == Visibility.Visible) _browser.Toggle();
+        _browser?.Resizer.SetVisible(false);
         if (_commandPanel is null)
         {
             _commandPanel = new(this, _store, session, _connection!.Token);
             _body.Children.Add(_commandPanel);
+            _body.Children.Add(_commandPanel.ResizeHandle);
             ArrangePanels();
         }
         await _commandPanel.OpenAsync();
@@ -37,8 +38,8 @@ internal sealed partial class SshTab
     internal void HideCommands()
     {
         if (_commandPanel is null) return;
-        _commandPanel.Visibility = Visibility.Collapsed;
-        _terminal.View.Focus(FocusState.Programmatic);
+        _commandPanel.Resizer.SetVisible(false);
+        _terminal.FocusConsole();
     }
 
     internal bool SendCommand(SshSession session, string text)
