@@ -103,7 +103,13 @@ internal sealed partial class RemoteFileBrowser
             e.Handled = true;
             if (!Busy && !e.KeyStatus.WasKeyDown) _ = Navigate(_path.Text);
         };
-        _list.SelectionChanged += (_, _) => UpdateButtons();
+        _list.SelectionChanged += (_, _) =>
+        {
+            UpdateButtons();
+            if (!_closed && !Busy && ShowingCurrentPath && _list.SelectedItems.Count == 1 &&
+                _list.SelectedItem is FileRow { Entry.File: true })
+                _host.PrepareEditorOnSelection(this);
+        };
         _list.DoubleTapped += async (_, e) =>
         {
             if (Current(_folder) && EntryAt(e.OriginalSource) is { } entry)

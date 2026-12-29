@@ -19,7 +19,7 @@ public sealed partial class RemoteEditorTab
         var file = _file;
         try
         {
-            var json = await _core!.ExecuteScriptAsync("remoteEditor.lines()").AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+            var json = await Surface.QueryAsync("lines", DocumentId, 2);
             if (JsonSerializer.Deserialize<int[]>(json) is not [var current, var count]) return;
             if (_closed || !_active || !_ready || Busy || _file != file || HasDialog) return;
             var input = SshUi.Input("SftpLineNumber", current.ToString(CultureInfo.InvariantCulture), 9);
@@ -34,9 +34,8 @@ public sealed partial class RemoteEditorTab
             var result = await ShowDialogAsync(dialog);
             if (_closed || !_active || !_ready || Busy || _file != file) return;
             if (result == ContentDialogResult.Primary && number >= 1 && number <= count)
-                Post(new { type = "goToLine", line = number });
-            _web?.Focus(FocusState.Programmatic);
-            Post(new { type = "focus" });
+                Post(new { type = "goToLine", id = DocumentId, line = number });
+            FocusDocument();
         }
         catch (Exception ex) { if (!_closed) ReportError(ex.Message); }
         finally { _requestingLine = false; }

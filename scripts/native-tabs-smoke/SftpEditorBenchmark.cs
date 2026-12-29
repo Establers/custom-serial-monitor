@@ -10,7 +10,9 @@ public static partial class StartupHook
     private static async Task BenchmarkEditorAsync(object host, object tab, string root, string sample)
     {
         // Let the measurement and its WebView script closure leave scope first.
-        var closed = await MeasureEditorAsync(host, tab, root, sample);
+        var closed = sample == "workspace"
+            ? await MeasureEditorWorkspaceAsync(host, tab, root)
+            : await MeasureEditorAsync(host, tab, root, sample);
         if (closed.Length > 0) await CheckReleasedAsync(closed,
             "Closing a Monaco tab releases the editor, source text and WebView");
     }
@@ -30,8 +32,8 @@ public static partial class StartupHook
         var browser = Field(tab, "_browser");
         await InvokeAsync(browser, "Navigate", "/logs", false);
         var list = Field(browser, "_list");
-        Set(list, "SelectedIndex", 0);
-        var entry = ((Array)Call(browser, "Selection")!).GetValue(0)!;
+        // Open directly so the cold-start sample doesn't benefit from selection warm-up.
+        var entry = Get(((Array)Get(list, "ItemsSource")).GetValue(0)!, "Entry");
         var shell = Get(Get(Field(tab, "_terminal"), "View"), "CoreWebView2");
         var bytes = new FileInfo(file).Length;
         Check((long)Get(entry, "Length") == bytes && (source || bytes == mib * 1048576L), "Exact on-disk size");

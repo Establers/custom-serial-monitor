@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.Web.WebView2.Core;
 using SerialMonitor.Ssh;
 using SerialMonitor.WinUI.Infrastructure;
 
@@ -9,16 +8,13 @@ namespace SerialMonitor.WinUI;
 
 public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
 {
-    private const string EditorOrigin = "https://editor.serialmonitor.local/";
     private readonly SerialTabWindow _host;
     private readonly DialogGate _dialogs;
     private TaskCompletionSource _loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private RemoteTextFile _file;
     private readonly bool _plainText;
-    private WebView2? _web;
-    private CoreWebView2? _core;
     private CancellationTokenSource? _operation;
-    private bool _active, _closed, _ready, _navigated, _failed;
+    private bool _active, _closed, _ready, _failed;
     private bool _unconfirmed;
     private string _notice = "";
     internal RemoteFileBrowser? Owner { get; private set; }
@@ -37,10 +33,11 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     public IReadOnlyList<string> ActiveJobs() => Array.Empty<string>();
     public Task ShowTabSettingsAsync() => Task.CompletedTask;
 
-    internal RemoteEditorTab(SerialTabWindow host, RemoteFileBrowser owner, RemoteTextFile file, string address, bool plainText)
+    internal RemoteEditorTab(SerialTabWindow host, RemoteFileBrowser owner, RemoteTextFile file, string address, bool plainText, MonacoSurface surface)
     {
         (_host, Owner, _file) = (host, owner, file);
         _plainText = plainText;
+        Surface = surface;
         _dialogs = new(ShowError);
         TabLabel = $"{address}  ·  {RemotePath}";
         InitializeComponent();
@@ -84,13 +81,14 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         Tools.SizeChanged += ArrangeTools;
         Actions.SizeChanged += ArrangeTools;
         ActualThemeChanged += (_, _) => Theme();
+        Surface.Attach(this);
         Update();
     }
 
     private void Find()
     {
-        _web?.Focus(FocusState.Programmatic);
-        Post(new { type = "find" });
+        Surface.Web.Focus(FocusState.Programmatic);
+        Post(new { type = "find", id = DocumentId });
     }
 
     private void Update()
@@ -164,8 +162,8 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     {
         if (_file.IsReadOnly) return false;
         // Also query the page in case a final input message is still in flight.
-        if (Dirty || !_ready || _core is null) return Dirty;
-        try { return await _core.ExecuteScriptAsync("remoteEditor.dirty()").AsTask().WaitAsync(TimeSpan.FromSeconds(2)) != "false"; }
+        if (Dirty || !_hasModel) return Dirty;
+        try { return await Surface.QueryAsync("dirty", DocumentId, 2) != "false"; }
         catch (Exception) { return true; }
     }
 
@@ -185,7 +183,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             var text = _file.Text;
             if (locked)
             {
-                var raw = await _core!.ExecuteScriptAsync("remoteEditor.snapshot()").AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+                var raw = await Surface.QueryAsync("snapshot", DocumentId, 5);
                 operation.Token.ThrowIfCancellationRequested();
                 text = JsonSerializer.Deserialize<string>(raw) ?? throw new InvalidDataException();
             }
@@ -220,84 +218,11 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             if (locked) FinishSave(false);
             _operation = null;
             Update();
+            PresentIfNeeded();
         }
     }
 
-    private void FinishSave(bool saved) => Post(new { type = "finish", saved });
-
-    public void SetTabState(bool visible, bool active)
-    {
-        var focus = !_active && active;
-        _active = active;
-        Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        if (visible && !_closed && !_failed && _viewState.HasValue && !_restoring)
-        {
-            _restoring = true;
-            _loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            _ = InitializeAsync();
-            return;
-        }
-        if (focus && _ready)
-        {
-            _web?.Focus(FocusState.Programmatic);
-            Post(new { type = "focus" });
-        }
-    }
-
-    internal async Task InitializeAsync()
-    {
-        try
-        {
-            _ready = false;
-            if (await TryReuseAsync())
-            {
-                Theme();
-                LoadText();
-                await _loaded.Task.WaitAsync(TimeSpan.FromSeconds(20));
-                return;
-            }
-            if (_closed || (_restoring && Visibility != Visibility.Visible)) return;
-            var environment = await _host.WebEnvironment;
-            if (_closed) return;
-            _web = new WebView2 { Name = "Editor" };
-            EditorSlot.Children.Add(_web);
-            await _web.EnsureCoreWebView2Async(environment);
-            if (_closed) return;
-            var core = _core = _web.CoreWebView2;
-            core.Settings.AreDevToolsEnabled = core.Settings.AreHostObjectsAllowed = false;
-            core.Settings.AreBrowserAcceleratorKeysEnabled = core.Settings.IsStatusBarEnabled = false;
-            core.SetVirtualHostNameToFolderMapping("editor.serialmonitor.local",
-                Path.Combine(AppContext.BaseDirectory, "Assets", "xterm"), CoreWebView2HostResourceAccessKind.Deny);
-            Subscribe(core);
-            core.NewWindowRequested += static (_, e) => e.Handled = true;
-            core.PermissionRequested += static (_, e) => e.State = CoreWebView2PermissionState.Deny;
-            _web.Source = new Uri(_url);
-            await _loaded.Task.WaitAsync(TimeSpan.FromSeconds(20));
-        }
-        catch (Exception ex)
-        {
-            if (_closed) return;
-            _failed = true;
-            Update();
-            ShowError(ex);
-        }
-        finally { _restoring = false; }
-    }
-
-    private void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
-    {
-        args.Cancel = _closed || _navigated || args.Uri != _url;
-        if (!args.Cancel) _navigated = true;
-    }
-
-    private void Post(object message)
-    {
-        if (_closed || _core is null) return;
-        try { _core.PostWebMessageAsJson(JsonSerializer.Serialize(message)); }
-        catch (Exception ex) { ShowError(ex); }
-    }
-
-    private void Theme() => Post(new { type = "theme", light = ActualTheme == ElementTheme.Light });
+    private void FinishSave(bool saved) => Post(new { type = "finish", id = DocumentId, saved });
 
     private string FileFormat()
     {
@@ -306,18 +231,16 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         return $"{encoding}   ·   {eol}";
     }
 
-    private void LoadText()
+    private void LoadText(JsonElement? transfer = null)
     {
         _ready = false;
-        var cached = TakeModel(_web);
-        if (!cached) _documentId = Guid.NewGuid().ToString("N");
-        _edited = false;
+        if (transfer is null) _hasEdits = false;
         AppToolTipService.SetToolTip(StateLabel, _file.IsReadOnly
             ? UiText.Format("SftpReadOnlyHint", "Files of {0} MiB or more open read-only.", MaxMiB) : null);
         Post(new
         {
-            type = "load", text = cached ? null : _file.Text, name = _file.Entry.Name, focus = _active,
-            id = _documentId, plainText = _plainText, viewState = _viewState,
+            type = "load", text = _file.Text, name = _file.Entry.Name, focus = _active,
+            id = DocumentId, plainText = _plainText, transfer, show = Surface.Current == this,
             format = FileFormat(),
             readOnly = _file.IsReadOnly, limit = RemoteTextFile.MaxBytes - 1,
             bytes = _file.Entry.Length,
@@ -331,64 +254,44 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         });
     }
 
-    private void Message(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
+    internal void Receive(MonacoSurface sender, string? type, JsonElement data)
     {
-        // WebView2 can project a different managed sender for the same control.
-        // Validate the local page and the document id on this subscription.
-        if (_closed || _core is null || args.Source != _url) return;
-        try
+        if (_closed || sender != Surface) return;
+        switch (type)
         {
-            using var json = JsonDocument.Parse(args.WebMessageAsJson);
-            var data = json.RootElement;
-            var type = data.GetProperty("type").GetString();
-            if (type != "ready" &&
-                (!data.TryGetProperty("id", out var id) || id.GetString() != _documentId)) return;
-            switch (type)
-            {
-                case "ready" when !_ready: Theme(); LoadText(); break;
-                case "missing" when !_ready && _viewState.HasValue: LoadText(); break;
-                case "loaded":
-                    _viewState = null;
-                    _ready = true;
-                    _failed = false;
-                    _loaded.TrySetResult();
-                    if (_web is { Visibility: Visibility.Collapsed } web)
-                    {
-                        web.Visibility = Visibility.Visible;
-                        if (_active) { web.Focus(FocusState.Programmatic); Post(new { type = "focus" }); }
-                    }
-                    Update();
-                    break;
-                case "failed": EditorFailed(); break;
-                case "dirty" when !_file.IsReadOnly:
-                    Dirty = data.GetProperty("value").GetBoolean();
-                    _edited |= Dirty;
-                    Update();
-                    break;
-                case "limit" when !_file.IsReadOnly:
-                    // A rejected edit must not erase a conflict or disconnect notice.
-                    ShowLimit(data.GetProperty("value").GetBoolean());
-                    break;
-                case "save" when _active && !_file.IsReadOnly: _ = ChangeAsync(false); break;
-                case "goToLine" when _active: _ = GoToLineAsync(); break;
-                case "shortcut" when _active:
-                    _host.TerminalTabCommand(this, data.GetProperty("action").GetString() switch
-                    {
-                        "NextTab" => "next", "PreviousTab" => "previous", "NewSerialTab" => "new",
-                        "ReopenSerialTab" => "reopen", _ => null
-                    });
-                    break;
-            }
+            case "loaded":
+                _hasModel = _ready = true;
+                _loaded.TrySetResult();
+                if (Surface.Current == this)
+                {
+                    Surface.Web.Visibility = Visibility.Visible;
+                    if (_active) FocusDocument();
+                }
+                Update();
+                break;
+            case "failed": EditorFailed(); break;
+            case "dirty" when !_file.IsReadOnly:
+                Dirty = data.GetProperty("value").GetBoolean();
+                _hasEdits |= Dirty;
+                Update();
+                break;
+            case "limit" when !_file.IsReadOnly:
+                // A rejected edit must not erase a conflict or disconnect notice.
+                ShowLimit(data.GetProperty("value").GetBoolean());
+                break;
+            case "save" when _active && _ready && Surface.Current == this && !_file.IsReadOnly: _ = ChangeAsync(false); break;
+            case "goToLine" when _active && _ready && Surface.Current == this: _ = GoToLineAsync(); break;
+            case "shortcut" when _active && _ready && Surface.Current == this:
+                _host.TerminalTabCommand(this, data.GetProperty("action").GetString() switch
+                {
+                    "NextTab" => "next", "PreviousTab" => "previous", "NewSerialTab" => "new",
+                    "ReopenSerialTab" => "reopen", _ => null
+                });
+                break;
         }
-        catch (Exception ex) { ShowError(ex); }
     }
 
-    private void Failed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args)
-    {
-        if (!_closed && _core is not null) EditorFailed();
-    }
-
-    private void EditorFailed()
+    internal void EditorFailed()
     {
         _ready = false;
         _failed = true;
@@ -402,8 +305,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         _closed = true;
         Owner = null;
         _loaded.TrySetResult();
-        TakeModel(null);
-        CloseWeb();
+        Surface.Release(this);
         return Task.CompletedTask;
     }
 }

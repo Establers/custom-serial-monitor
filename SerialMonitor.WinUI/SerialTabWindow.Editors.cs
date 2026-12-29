@@ -10,8 +10,61 @@ internal sealed partial class SerialTabWindow
 {
     internal bool CanEdit(RemoteEditorTab tab) => !Blocked && ReferenceEquals(_active, tab);
 
-    internal RemoteEditorTab? ReusableEditor(RemoteEditorTab target) =>
-        _items.Keys.OfType<RemoteEditorTab>().FirstOrDefault(tab => tab.CanLendTo(target));
+    private MonacoSurface? _editorPreview;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _previewExpiry;
+
+    private MonacoSurface? AvailableEditor(RemoteFileBrowser owner) =>
+        _items.Keys.OfType<RemoteEditorTab>()
+            .FirstOrDefault(tab => tab.Owner == owner && tab.Surface.Available)?.Surface;
+
+    // A single short-lived blank surface per window. No SFTP traffic or file
+    // data until OpenTextAsync. A timeout releases it if the file isn't opened.
+    internal void PrepareEditorOnSelection(RemoteFileBrowser owner)
+    {
+        if (Blocked || !ReferenceEquals(_active, owner.SourceTab) || _editorPreview is not null ||
+            AvailableEditor(owner) is not null) return;
+        try
+        {
+            _editorPreview = new MonacoSurface(this, _pages);
+            _previewExpiry = DispatcherQueue.CreateTimer();
+            _previewExpiry.Interval = TimeSpan.FromSeconds(5);
+            _previewExpiry.IsRepeating = false;
+            _previewExpiry.Tick += ExpirePreview;
+            _previewExpiry.Start();
+        }
+        catch (Exception ex)
+        {
+            TakePreview()?.Dispose();
+            RuntimeDiagnostics.RecordError("SFTP.EditorWarmup", ex);
+        }
+    }
+
+    private void ExpirePreview(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    {
+        if (_previewExpiry == sender) TakePreview()?.Dispose();
+    }
+
+    private MonacoSurface? TakePreview()
+    {
+        if (_previewExpiry is not null)
+        {
+            _previewExpiry.Stop();
+            _previewExpiry.Tick -= ExpirePreview;
+            _previewExpiry = null;
+        }
+        var surface = _editorPreview;
+        _editorPreview = null;
+        return surface;
+    }
+
+    internal MonacoSurface PrepareEditor(RemoteFileBrowser owner)
+    {
+        var preview = TakePreview();
+        var existing = AvailableEditor(owner);
+        if (existing is null && preview is { Available: true }) return preview;
+        preview?.Dispose();
+        return existing ?? new MonacoSurface(this, _pages);
+    }
 
     internal bool SelectOpenEditor(RemoteFileBrowser owner, string path)
     {
@@ -23,10 +76,12 @@ internal sealed partial class SerialTabWindow
         throw new IOException(UiText.Get("SftpEditorLimit", "Close an editor tab first. Up to 8 files can be open."));
     }
 
-    internal void OpenEditor(SshTab source, RemoteFileBrowser owner, RemoteTextFile file, bool plainText)
+    internal void OpenEditor(SshTab source, RemoteFileBrowser owner, RemoteTextFile file, bool plainText,
+        MonacoSurface prepared)
     {
         if (!ReferenceEquals(_active, source) || SelectOpenEditor(owner, file.Entry.Path)) return;
-        var view = new RemoteEditorTab(this, owner, file, source.Profile.DisplayAddress(), plainText);
+        var surface = prepared.Available ? prepared : PrepareEditor(owner);
+        var view = new RemoteEditorTab(this, owner, file, source.Profile.DisplayAddress(), plainText, surface);
         var item = ConnectionTabItem(view);
         var name = file.Entry.Name;
         var caption = TabCaption();
@@ -43,7 +98,6 @@ internal sealed partial class SerialTabWindow
         };
         AttachPage(view, item, static () => { }, null, null);
         Select(view);
-        _ = view.InitializeAsync();
     }
 
     private bool CanOpenFolder(RemoteEditorTab editor) =>
@@ -72,6 +126,7 @@ internal sealed partial class SerialTabWindow
 
     internal void DetachEditors(RemoteFileBrowser owner)
     {
+        TakePreview()?.Dispose();
         foreach (var editor in _items.Keys.OfType<RemoteEditorTab>().Where(e => e.Owner == owner))
             editor.Detach();
     }

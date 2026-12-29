@@ -1,130 +1,170 @@
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.Web.WebView2.Core;
 using SerialMonitor.WinUI.Infrastructure;
 
 namespace SerialMonitor.WinUI;
 
 public sealed partial class RemoteEditorTab
 {
-    private string _documentId = "";
-    private JsonElement? _viewState;
-    private WeakReference<WebView2>? _modelView;
-    private bool _lending, _restoring, _edited;
+    internal string DocumentId { get; } = Guid.NewGuid().ToString("N");
+    internal MonacoSurface Surface { get; private set; }
+    private bool _presenting, _hasModel, _hasEdits;
 
-    private readonly string _url = EditorOrigin + "sftp-editor.html" +
-        (System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ko" ? "?ko" : "");
-
-    // A hidden, untouched source can be reconstructed from the original LF
-    // snapshot. A saved document can still have undo history, so never move it.
-    internal bool CanLendTo(RemoteEditorTab target) =>
-        !_lending && Eligible(target);
-
-    private bool Eligible(RemoteEditorTab target) =>
-        target != this && Owner is not null && Owner == target.Owner && _url == target._url &&
-        _core is not null && _web is not null && _ready &&
-        !_closed && !_failed && !_edited && !Dirty && !Busy && !_requestingLine &&
-        !HasDialog && Visibility == Visibility.Collapsed;
-
-    private async Task<bool> TryReuseAsync()
+    public void SetTabState(bool visible, bool active)
     {
-        // SetTabState may visit the new selection before hiding the old one.
-        // Wait until all split panes have their final visibility.
-        if (_restoring) await Task.Yield();
-        if (_closed || Visibility != Visibility.Visible) return false;
-        if (_host.ReusableEditor(this) is not { } previous) return false;
-        previous._lending = true;
-        var previousCore = previous._core!;
-        var previousId = previous._documentId;
+        var focus = !_active && active;
+        _active = active;
+        Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (!visible || _closed || _failed) return;
+        if (Surface.Current != this) PresentIfNeeded();
+        else if (focus && _ready) FocusDocument();
+    }
+
+    // A save locks its model until its own finish message. If the user moves
+    // the tab in the meantime, defer any split transfer until after that message.
+    private void PresentIfNeeded()
+    {
+        if (!Showing || Surface.Current == this || _presenting || Busy) return;
+        _ready = false;
+        _ = PresentAsync();
+    }
+
+    private void FocusDocument()
+    {
+        if (Surface.Current != this) return;
+        Surface.Web.Focus(FocusState.Programmatic);
+        Post(new { type = "focus", id = DocumentId });
+    }
+
+    private bool Showing => !_closed && !_failed && Visibility == Visibility.Visible;
+
+    private async Task PresentAsync()
+    {
+        _presenting = true;
+        // The previous selection may be later in the workspace enumeration.
+        // Wait for the visibility of every pane before claiming a surface.
+        await Task.Yield();
         try
         {
-            // The page makes the model read-only before returning its selection,
-            // folds and scroll position. It can also veto a move during IME/search.
-            var raw = await previousCore.ExecuteScriptAsync("remoteEditor.park()").AsTask()
-                .WaitAsync(TimeSpan.FromSeconds(1));
-            if (raw == "null" || _closed || !previous.Eligible(this) ||
-                previous._documentId != previousId || Visibility != Visibility.Visible)
-                return false;
-            var state = JsonSerializer.Deserialize<JsonElement>(raw);
-            if (state.ValueKind != JsonValueKind.Object) return false;
-
-            var web = previous._web!;
-            previous.Unsubscribe(previousCore);
-            previous._viewState = state;
-            previous._modelView = new(web);
-            previous._ready = false;
-            previous._web = null;
-            previous._core = null;
-            previous._navigated = false;
-            previous.EditorSlot.Children.Remove(web);
-            _web = web;
-            _core = previousCore;
-            _navigated = true;
-            web.Visibility = Visibility.Collapsed;
-            EditorSlot.Children.Add(web);
-            Subscribe(previousCore);
-            return true;
+            if (!Showing) return;
+            await Surface.EnsureReadyAsync();
+            if (!Showing) return;
+            if (!Surface.Available && Surface.Current != this)
+            {
+                await SplitAsync();
+                return;
+            }
+            await ShowModelAsync(null);
         }
         catch (Exception ex)
         {
-            RuntimeDiagnostics.RecordError("SFTP.EditorReuse", ex);
-            if (_web is not null) CloseWeb();
-            return false;
+            if (_closed || !Showing) return;
+            RuntimeDiagnostics.RecordError("SFTP.EditorShow", ex);
+            EditorFailed();
         }
         finally
         {
-            previous._lending = false;
-            if (previous._core == previousCore && !previous._closed && previous._documentId == previousId)
-                previous.Post(new { type = "resume" });
+            _presenting = false;
+            PresentIfNeeded();
         }
     }
 
-    // The model belongs to Monaco, not the tab currently displaying its view.
-    // A split or close can take the tab away from that view. In that case
-    // discard just this dormant model and keep the original SFTP snapshot.
-    private bool TakeModel(WebView2? destination)
+    private async Task ShowModelAsync(JsonElement? transfer)
     {
-        var reference = _modelView;
-        _modelView = null;
-        if (reference is null || !reference.TryGetTarget(out var web)) return false;
-        if (web == destination) return true;
+        Surface.Present(this, EditorSlot);
+        _loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Theme();
+        if (_hasModel) Post(new { type = "show", id = DocumentId, focus = _active });
+        else LoadText(transfer);
+        await _loaded.Task.WaitAsync(TimeSpan.FromSeconds(20));
+    }
+
+    // A Monaco model cannot be moved between renderer processes. Prefer moving
+    // an untouched neighbor so the edited file retains its native undo stack.
+    private async Task SplitAsync()
+    {
+        var source = Surface;
+        var destination = new MonacoSurface(_host, EditorSlot);
         try
         {
-            if (web.Parent is not null)
-                web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "dispose", id = _documentId }));
+            await destination.EnsureReadyAsync();
+            if (!Showing || source.Available) return;
+            if (_hasEdits && source.Current is { } neighbor && neighbor != this &&
+                !neighbor._hasEdits && neighbor._ready && !neighbor.Busy && !neighbor._presenting)
+            {
+                neighbor._presenting = true;
+                try
+                {
+                    if (await neighbor.MoveModelAsync(destination, pristineOnly: true)) return;
+                }
+                finally
+                {
+                    neighbor._presenting = false;
+                    neighbor.PresentIfNeeded();
+                }
+            }
+            if (Showing && !source.Available)
+                await MoveModelAsync(destination, pristineOnly: false);
         }
-        catch (Exception ex) { RuntimeDiagnostics.RecordError("SFTP.EditorDispose", ex); }
-        return false;
+        finally { destination.DisposeIfUnused(); }
     }
 
-    private void Subscribe(CoreWebView2 core)
+    private async Task<bool> MoveModelAsync(MonacoSurface destination, bool pristineOnly)
     {
-        core.NavigationStarting += OnNavigationStarting;
-        core.ProcessFailed += Failed;
-        core.WebMessageReceived += Message;
+        var source = Surface;
+        var hadModel = _hasModel;
+        var wasReady = _ready;
+        _ready = false;
+        try
+        {
+            JsonElement? state = null;
+            if (hadModel)
+            {
+                // The visible neighbor is briefly locked while taking its
+                // snapshot. The page can veto this if an edit is in flight.
+                var query = pristineOnly ? "transferPristine" : "transfer";
+                var raw = await source.QueryAsync(query, DocumentId, 5);
+                if (!Showing || source.Available || (pristineOnly && raw == "null")) return false;
+                state = JsonSerializer.Deserialize<JsonElement>(raw);
+                if (state.Value.ValueKind != JsonValueKind.Object) throw new InvalidOperationException("No Monaco snapshot");
+            }
+            destination.Attach(this);
+            Surface = destination;
+            _hasModel = false;
+            try
+            {
+                await ShowModelAsync(state);
+                if (!_closed && !_ready) throw new InvalidOperationException("Monaco split failed");
+                source.Release(this);
+                return true;
+            }
+            catch
+            {
+                destination.Release(this);
+                Surface = source;
+                _hasModel = hadModel;
+                if (_closed) source.Release(this);
+                throw;
+            }
+        }
+        finally
+        {
+            if (!_closed && Surface == source)
+            {
+                _ready = wasReady;
+                if (pristineOnly) source.Post(new { type = "resume", id = DocumentId });
+            }
+        }
     }
 
-    private void Unsubscribe(CoreWebView2 core)
+    private void Post(object data)
     {
-        core.NavigationStarting -= OnNavigationStarting;
-        core.ProcessFailed -= Failed;
-        core.WebMessageReceived -= Message;
+        if (!_closed) Surface.Post(data);
     }
 
-    private void CloseWeb()
+    private void Theme()
     {
-        // Closing alone leaves the editor reachable through WebView2 events.
-        var core = _core;
-        var web = _web;
-        _core = null;
-        _web = null;
-        _navigated = false;
-        try { if (core is not null) Unsubscribe(core); }
-        catch (Exception ex) { RuntimeDiagnostics.RecordError("SFTP.EditorClose", ex); }
-        if (web is null) return;
-        try { web.Close(); }
-        catch (Exception ex) { RuntimeDiagnostics.RecordError("SFTP.EditorClose", ex); }
-        if (web.Parent == EditorSlot) EditorSlot.Children.Remove(web);
+        if (Surface.Current == this) Post(new { type = "theme", light = ActualTheme == ElementTheme.Light });
     }
 }

@@ -28,21 +28,24 @@ const { chromium } = require('playwright');
     });
     await page.goto('http://127.0.0.1/sftp-editor.html?ko');
     assert.equal(await page.evaluate(() => sent[0]?.type),'ready');
+    assert.equal(await page.evaluate(() => Monaco.editor.getModels().length),0,'No document during warmup');
     const send = data => page.evaluate(data => receive(data),data);
-    let id = 0;
-    const load = async (language,text,options={}) => {
+    let id = 0, active;
+    const select = target => { active = target; return send({type:'show',id:target,focus:true}); };
+    const load = async (language,text,options={},keep=false) => {
+      if (!keep && active) await send({type:'dispose',id:active});
+      active = ++id;
       const bytes = Buffer.byteLength(options.crlf ? text.replaceAll('\n','\r\n') : text) + (options.bom ? 3 : 0);
       const ext = {python:'py',javascript:'js',typescript:'ts',rust:'rs',shell:'sh'};
-      await send({type:'load',id:++id,text,bytes,limit:1048575,focus:true,name:'app.'+(ext[language]||language),
+      await send({type:'load',id,text,bytes,limit:1048575,focus:true,name:'app.'+(ext[language]||language),
         format:'UTF-8 · LF',lang:'ko-KR',labels:{line:'행',column:'열',goToLine:'행 이동'},...options});
       await page.waitForFunction(id=>sent.some(m=>m.type==='loaded' && m.id===id),id);
     };
-    const text = () => page.evaluate(() => Monaco.editor.getModels()[0].getValue());
+    const text = () => page.evaluate(() => Monaco.editor.getEditors()[0].getModel().getValue());
     const dirty = () => page.evaluate(() => remoteEditor.dirty());
     const snapshot = () => page.evaluate(() => remoteEditor.snapshot());
-    const park = () => page.evaluate(() => remoteEditor.park());
     const press = key => page.keyboard.press(key);
-    const finish = saved => send({type:'finish',saved});
+    const finish = saved => send({type:'finish',id:active,saved});
     for (const [language,body] of Object.entries({
       c:'#include <stdint.h>\nint port = 7; // 센서',cpp:'class Device { public: int value = 3; };',
       python:'def status():\n    return "ready"',javascript:'const port = 3;',typescript:'let port: number = 5;',
@@ -58,7 +61,7 @@ const { chromium } = require('playwright');
       assert.equal(await page.evaluate(()=>Monaco.editor.getModels().length),1);
     }
     assert.equal(await page.evaluate(()=>window.executed),undefined);
-    const currentLanguage = () => page.evaluate(() => Monaco.editor.getModels()[0].getLanguageId());
+    const currentLanguage = () => page.evaluate(() => Monaco.editor.getEditors()[0].getModel().getLanguageId());
     for (const [name,expected,body=''] of [
       ['board.c','c'], ['pins.H','c'], ['server.hpp','cpp'], ['sketch.ino','cpp'],
       ['app.jsx','javascript'], ['app.tsx','typescript'], ['main.rs','rust'], ['sensor.Py','python'],
@@ -76,33 +79,36 @@ const { chromium } = require('playwright');
     assert.equal(await currentLanguage(),'plaintext');
     const sample='int baud = 115200;\n// sensor\n';
     await load('c',sample);
-    await send({type:'goToLine',line:2});
+    await send({type:'goToLine',id:active,line:2});
     assert.deepEqual(await page.evaluate(()=>remoteEditor.lines()),[2,3]);
     const first = id;
-    const state=await park();
-    assert.ok(state);
-    await load('python','print("new")');
+    await load('python','print("new")',{},true);
     assert.equal(await page.evaluate(()=>Monaco.editor.getModels().length),2);
     const second = id;
-    await park();
-    await send({type:'load',id:first,name:'app.c',text:null,viewState:state,focus:true,limit:1048575,
-      bytes:Buffer.byteLength(sample),format:'UTF-8 · LF',lang:'ko-KR',labels:{line:'행',column:'열'}});
-    await send({type:'dispose',id:second});
-    assert.equal(await page.evaluate(()=>Monaco.editor.getModels().length),1);
+    await page.keyboard.type('xyz');
+    await select(first);
+    assert.equal(await page.evaluate(id=>remoteEditor.dirty(id),second),true);
     assert.equal(await text(),sample);
     assert.deepEqual(await page.evaluate(()=>remoteEditor.lines()),[2,3]);
     await press('Control+Home');
     await page.keyboard.type('//');
     assert.ok(await dirty());
-    assert.equal(await park(),null);
     await press('Control+s');
     assert.deepEqual(await page.evaluate(()=>sent.at(-1)),{type:'save',id:first});
     assert.equal(await snapshot(),'//'+sample);
     await page.keyboard.insertText('blocked');
     assert.equal(await text(),'//'+sample);
-    await finish(true);
+    await select(second);
+    await send({type:'finish',id:first,saved:true});
+    assert.equal(await dirty(),true,'A late save only unlocks its own model');
+    assert.equal(await text(),'xyzprint("new")');
+    await press('Control+z');
     assert.equal(await dirty(),false);
-    assert.equal(await park(),null,'Save keeps undo history with this view');
+    await select(first);
+    assert.equal(await text(),'//'+sample);
+    assert.equal(await dirty(),false);
+    await send({type:'dispose',id:second});
+    assert.equal(await page.evaluate(()=>Monaco.editor.getModels().length),1);
     await press('Control+z');
     assert.equal(await text(),sample);
     assert.ok(await dirty());

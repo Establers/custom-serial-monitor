@@ -20,13 +20,17 @@ internal sealed partial class RemoteFileBrowser
     private async Task OpenTextAsync(RemoteEntry entry, bool plain)
     {
         if (!entry.File || _host.SelectOpenEditor(this, entry.Path)) return;
+        // Start WebView initialization alongside the SFTP read. A failed read,
+        // disconnect or intervening navigation must not leave an idle browser.
+        var surface = _host.PrepareEditor(this);
         try
         {
             var file = await EditAsync((service, token) => service.ReadTextAsync(entry, token), false);
             if (!_closed)
-                _host.OpenEditor(_tab, this, file, plain);
+                _host.OpenEditor(_tab, this, file, plain, surface);
         }
         catch (InvalidDataException) { Message(RemoteEditorTab.FormatError); }
+        finally { surface.DisposeIfUnused(); }
     }
 
     // Use the browser's existing pinned SFTP session and single-operation gate.

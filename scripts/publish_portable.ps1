@@ -232,6 +232,7 @@ $requiredAssets = @(
     "Assets\xterm\monaco-licenses.txt",
     "Assets\xterm\sftp-editor.html",
     "Assets\xterm\sftp-editor.css",
+    "Assets\xterm\sftp-document.js",
     "Assets\xterm\sftp-editor.js",
     "Assets\xterm\compact-scrollback.js",
     "Assets\xterm\fonts\JetBrainsMono-Regular.woff2",

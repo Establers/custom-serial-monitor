@@ -189,6 +189,16 @@ public static partial class StartupHook
         await Task.Delay(200);
         Check(await Script(doc + ".getValue()") == "\"other writer\"", "Reload reads the latest version");
         var savedStatus = (string)Get(Control("StateLabel"), "Text");
+        Call(host, "Select", tab);
+        await File.WriteAllTextAsync(Path.Combine(folder.FullName, "z-peer.txt"), "independent");
+        await InvokeAsync(browser, "Navigate", "/config", false);
+        var peerEntry = ((Array)Get(files, "ItemsSource")).Cast<object>().Select(row => Get(row, "Entry"))
+            .Single(file => (string)Get(file, "Name") == "z-peer.txt");
+        await InvokeAsync(browser, "OpenItemAsync", peerEntry);
+        var peer = Field(host, "_active");
+        await Until(() => (bool)Field(peer, "_ready"), "Peer opened before the delayed save");
+        Call(host, "Select", editor);
+        await Until(() => (bool)Field(editor, "_ready"), "Source ready before the delayed save");
         File.WriteAllText(Path.Combine(root, "hold-on-save"), "");
         await Replace("confirmed after cancel");
         await Until(Dirty, "Edit before late cancellation");
@@ -197,8 +207,19 @@ public static partial class StartupHook
         Press(Control("CancelOperation"));
         await Until(() => Busy() && (bool)Get(Field(editor, "_operation"), "IsCancellationRequested"),
             "Cancel while waiting for the rename reply");
+        Call(host, "Select", peer);
+        await Until(() => (bool)Field(peer, "_ready"), "Peer remains available while the save is locked");
+        var drop = host.GetType().Assembly.GetType("SerialMonitor.WinUI.Infrastructure.TabDrop")!;
+        Call(host, "MoveTab", editor, peer, Enum.Parse(drop, "Right"), -1);
         File.WriteAllText(Path.Combine(root, "editor-ui.release"), "");
         await Until(() => !Busy() && !Dirty(), "Late cancellation still confirms the remote save");
+        await Until(() => Get(peer, "Surface") != Get(editor, "Surface") &&
+            Get(Get(editor, "Surface"), "Current") == editor && (bool)Field(editor, "_ready"),
+            "Split finishes after a delayed save without exporting the locked model");
+        Check(await Script(doc + ".getValue()") == "\"confirmed after cancel\"" && !(bool)Get(peer, "Dirty"),
+            "Late save acknowledgement belongs only to its original file");
+        await InvokeAsync(host, "CloseTabAsync", peer);
+        Call(host, "Select", editor);
         Check(File.ReadAllText(path) == "confirmed after cancel" && (string)Get(Control("StateLabel"), "Text") == savedStatus &&
             (string)Get(Control("Notice"), "Text") == "", "Confirmed save does not report cancellation");
         File.WriteAllText(Path.Combine(root, "remove-on-save"), "");
@@ -270,32 +291,42 @@ public static partial class StartupHook
         await GoToEditorLineAsync(serial, editor, 4, false);
         Check(await Script("remoteEditor.lines()[0]") == "4" && !Dirty(), "Clicking the cursor indicator goes to a line");
 
-        // Open two files on one connection. A pristine hidden editor can move,
-        // but simultaneous split panes and any tab with undo history cannot.
+        // All files on one connection share a browser until both panes are visible.
         await File.WriteAllTextAsync(Path.Combine(folder.FullName, "sample.py"), "print('ready')\n");
         Call(host, "Select", tab);
         await InvokeAsync(browser, "Navigate", "/config", false);
         var python = ((Array)Get(files,"ItemsSource")).Cast<object>().Select(row => Get(row,"Entry"))
             .Single(file => (string)Get(file,"Name") == "sample.py");
-        var shared = Field(editor, "_web");
+        var shared = Get(editor, "Surface");
         await Script("window.firstModel = Monaco.editor.getEditors()[0].getModel(); true");
         await InvokeAsync(browser, "OpenItemAsync", python);
         var other = Field(host, "_active");
         await Until(() => (bool)Field(other, "_ready"), "Second file loaded");
-        Check(Field(editor, "_web") is null && Field(other, "_web") == shared &&
+        Check(Get(editor, "Surface") == shared && Get(other, "Surface") == shared &&
             await Content() == "print('ready')\n" && await Script(view + ".getModel().getLanguageId()") == "\"python\"",
             "Unedited documents reuse a single Monaco editor");
+        await Script(view + ".trigger('keyboard','type',{text:'x'})");
+        await Until(() => (bool)Get(other, "Dirty"), "Second tab retains an unsaved edit");
         Call(host, "Select", editor);
         await Until(() => (bool)Field(editor, "_ready"), "Original file restored");
-        Check(Field(editor, "_web") == shared && await Content() == lf && await Script("remoteEditor.lines()[0]") == "4" &&
+        Check(Get(editor, "Surface") == shared && await Content() == lf && await Script("remoteEditor.lines()[0]") == "4" &&
             await Script(view + ".getModel() === window.firstModel") == "true",
             "Returning restores the same Monaco model and cursor");
         var side = host.GetType().Assembly.GetType("SerialMonitor.WinUI.Infrastructure.TabDrop")!;
         Call(host, "MoveTab", other, editor, Enum.Parse(side, "Right"), -1);
         await Until(() => (bool)Field(other, "_ready"), "Split file ready");
-        Check(Field(other, "_web") != shared && Field(editor, "_web") == shared && await Content() == lf &&
+        core = Get(Named(editor, "Editor"), "CoreWebView2");
+        Check(Get(other, "Surface") == shared && Get(editor, "Surface") != shared && await Content() == lf &&
             await Script("Monaco.editor.getModels().length") == "1",
-            "Split editors have independent views");
+            "Split moves the pristine view and keeps the edited model in its original browser");
+        shared = Get(editor, "Surface");
+        var splitCore = Get(Named(other, "Editor"), "CoreWebView2");
+        async Task<string> SplitScript(string js) =>
+            await (IAsyncOperation<string>)Call(splitCore,"ExecuteScriptAsync",js)!;
+        Check((bool)Get(other, "Dirty") && await SplitScript(view + ".getModel().getLineContent(1).startsWith('x')") == "true",
+            "Split preserves the unsaved draft in the other pane");
+        await SplitScript(view + ".trigger('keyboard','undo')");
+        await Until(() => !(bool)Get(other, "Dirty"), "Undo restores original source in the split pane");
         await InvokeAsync(host, "CloseTabAsync", other);
         Call(host, "Select", editor);
 
@@ -318,10 +349,23 @@ public static partial class StartupHook
         await InvokeAsync(browser, "OpenItemAsync", python);
         var reopened = Field(host, "_active");
         await Until(() => (bool)Field(reopened, "_ready"), "Reopened second file ready");
-        Check(Field(editor, "_web") == shared && Field(reopened, "_web") != shared,
+        Check(Get(editor, "Surface") == shared && Get(reopened, "Surface") == shared,
             "Saving a document keeps the original model for undo");
+        await Script(view + ".trigger('keyboard','type',{text:'z'})");
+        await Until(() => (bool)Get(reopened, "Dirty"), "Reopened file edited");
+        Call(host, "Select", editor);
+        await Until(() => (bool)Field(editor, "_ready"), "Showing the saved editor");
+        Call(host, "MoveTab", reopened, editor, Enum.Parse(side, "Right"), -1);
+        await Until(() => (bool)Field(reopened, "_ready"), "Split two previously edited documents");
+        splitCore = Get(Named(reopened, "Editor"), "CoreWebView2");
+        Check(Get(reopened, "Surface") != shared && (bool)Get(reopened, "Dirty") &&
+            await SplitScript(view + ".getValue().startsWith('z')") == "true" && await Content() == expected,
+            "Split preserves the transferred draft and the other editor's saved state");
+        await SplitScript(view + ".trigger('keyboard','undo')");
+        await Until(() => !(bool)Get(reopened, "Dirty"), "Transferred draft can return to disk content");
         await InvokeAsync(host, "CloseTabAsync", reopened);
         Call(host, "Select", editor);
+        await Until(() => (bool)Field(editor, "_ready"), "Saved model reactivated after neighbor closed");
         await Script(view + ".trigger('keyboard','undo')");
         await Until(Dirty, "Undo crosses the save boundary");
         Check(await Content() == lf, "Undo restored the original text");
