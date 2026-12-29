@@ -20,6 +20,9 @@ internal sealed class UiResponsivenessMonitor(
     Func<TimeSpan> readPause, Action<UiDelay> report, Action<UiStackRequest>? trace = null) : IDisposable
 {
     private const int IntervalMs = 100;
+    private const int RecoverySamples = 20;
+    private readonly int[] _recoveryCpu = new int[RecoverySamples];
+    private int _recoveryIndex;
     private readonly object _gate = new();
     private ITimer? _timer;
     private int _sampling;
@@ -125,16 +128,24 @@ internal sealed class UiResponsivenessMonitor(
             if (delay >= 250 || _probeGap >= 250) Record(delay, pending: false);
             if (_cpu >= 85 || delay >= 40)
             {
-                _healthySamples = 0;
                 _busySamples = Math.Min(3, _busySamples + 1);
                 if (delay >= 100 || _busySamples == 3) _underPressure = true;
             }
-            else
+            else _busySamples = 0;
+
+            if (!_underPressure) return;
+            // Require two seconds of responsive dispatch. A single unrelated CPU
+            // spike counts toward the average, but does not restart the whole window.
+            if (delay >= 20 || _busySamples == 3)
             {
-                _busySamples = 0;
-                _healthySamples = _cpu < 75 && delay < 20 ? Math.Min(20, _healthySamples + 1) : 0;
-                if (_healthySamples == 20) _underPressure = false;
+                _healthySamples = 0;
+                return;
             }
+            _recoveryCpu[_recoveryIndex] = Math.Max(0, _cpu);
+            _recoveryIndex = (_recoveryIndex + 1) % RecoverySamples;
+            _healthySamples = Math.Min(RecoverySamples, _healthySamples + 1);
+            if (_healthySamples == RecoverySamples && _cpu < 75 && _recoveryCpu.Sum() < 75 * RecoverySamples)
+                _underPressure = false;
         }
     }
 

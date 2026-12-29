@@ -52,6 +52,7 @@ public static partial class StartupHook
 
         await Activate(first, "Log");
         var log = Field(first, "LogForm");
+        await CheckBusyFolderValidationAsync(a, folderA);
         Press(Field(first, "LogFolderLink"));
         await Until(() => ShownInRow(Field(first, "LogDestinationPage")), "Folder link opens location settings");
         var invalid = Path.Combine(folderA, "invalid?name");
@@ -117,5 +118,78 @@ public static partial class StartupHook
         await Edit(size, "16", log);
         await Until(() => (string)Get(a, "SizeRotationMegabytesText") == "16" &&
             (string)Get(a, "LogRotationError") == "", "Correcting file size clears the field error");
+    }
+
+    private static async Task CheckBusyFolderValidationAsync(object model, string folder)
+    {
+        var validator = Field(model, "_logDirectoryValidator");
+        var probe = validator.GetType().GetField("_probe", Members)!;
+        var original = probe.GetValue(validator);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        var path = Path.Combine(folder, "unavailable");
+        try
+        {
+            probe.SetValue(validator, (Func<string, string>)(_ =>
+            {
+                entered.TrySetResult();
+                release.Wait(TimeSpan.FromSeconds(10));
+                throw new IOException("Folder unavailable");
+            }));
+            var checking = (Task<bool>)Call(model, "SetLogSaveDirectoryAsync", path)!;
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Set(model, "IsBusy", true);
+            release.Set();
+            Check(!await checking, "Folder check rejected during a busy transition");
+        }
+        finally
+        {
+            release.Set();
+            probe.SetValue(validator, original);
+            Set(model, "IsBusy", false);
+        }
+        Check((string)Get(model, "LogDirectoryInput") == path && !(bool)Get(model, "CanStartFileLogging"),
+            "A transient busy state does not restore the previous folder silently");
+        Check(await (Task<bool>)Call(model, "SetLogSaveDirectoryAsync", folder)!, "Revalidated previous folder");
+    }
+
+    private static async Task CheckSlowLogOpenOnCloseAsync(object host, object neighbor)
+    {
+        var page = Call(host, "OpenTab", Call(Field(host, "_group"), "NewTab"))!;
+        var model = Get(page, "Model");
+        await Until(() => (bool)Field(page, "_isXtermReady") && (bool)Get(model, "TabReady"), "Extra tab ready");
+        await ConnectMock(model);
+        Call(host, "ShowSplitTools", page);
+        var tools = Field(page, "InspectorTabView");
+        Set(tools, "SelectedItem", Field(page, "LogTabViewItem"));
+        var folder = Path.GetDirectoryName(Output)!;
+        await InvokeAsync(model, "SetLogSaveDirectoryFromPickerAsync", folder);
+        Check((string)Get(model, "LogSaveDirectory") == folder && ShownInRow(Field(page, "InspectorPanel")),
+            "Slow file test uses the active split panel and temporary storage");
+        var writer = Field(model, "_fileLogWriter");
+        var opening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        writer.GetType().GetField("_streamFactory", Members)!.SetValue(writer,
+            (Func<string, FileMode, Stream>)((_, _) =>
+            {
+                opening.TrySetResult();
+                release.Task.Wait(TimeSpan.FromSeconds(15));
+                return new MemoryStream();
+            }));
+        try
+        {
+            var starting = InvokeAsync(model, "ToggleFileLoggingAsync");
+            await opening.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var closing = InvokeAsync(host, "CloseTabAsync", page);
+            await Task.Delay(500);
+            Confirm(Dialog(page));
+            await Until(() => (bool)Get(model, "IsShuttingDown"), "Closing the tab during file open");
+            Check(!(bool)Get(tools, "IsEnabled"), "Detached split controls disabled while closing");
+            await starting.WaitAsync(TimeSpan.FromSeconds(4));
+            await closing.WaitAsync(TimeSpan.FromSeconds(7));
+            Check(Field(page, "_viewModel") is null && !(bool)Get(model, "FileLoggingEnabled") &&
+                (bool)Get(Get(neighbor, "Model"), "IsConnected"), "Slow file open cannot keep a tab or stop a peer");
+        }
+        finally { release.TrySetResult(); }
     }
 }

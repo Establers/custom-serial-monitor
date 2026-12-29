@@ -266,6 +266,12 @@ public sealed partial class MainWindow : UserControl
         if (_sequenceResultsWindow is { } resultsWindow)
             HideWindowForShutdown(resultsWindow.AppWindow);
         DisableShutdownInput(Root);
+        // In split view these controls are hosted outside Root until the tab is removed.
+        if (_splitMode)
+        {
+            DisableShutdownInput(InspectorPanel);
+            DisableShutdownInput(StatusFooter);
+        }
         UpdateLogNavigationActivity();
         _xtermSearchCancellation.Cancel();
         CancelPendingXtermAppendAcknowledgements();
@@ -514,6 +520,7 @@ public sealed partial class MainWindow : UserControl
 
     private async void ConnectionButton_Click(object sender, RoutedEventArgs args)
     {
+        if (IsClosingOrClosed) return;
         if (_viewModel.IsAutoReconnectRunning)
         {
             if (_viewModel.ToggleConnectionCommand.CanExecute(null))
@@ -4347,12 +4354,13 @@ public sealed partial class MainWindow : UserControl
 
     private void ApplyHexGroupTimeout_Click(object sender, RoutedEventArgs args)
     {
+        if (IsClosingOrClosed) return;
         _viewModel.ApplyHexGroupTimeoutDraft();
     }
 
     private void HexGroupTimeoutTextBox_KeyDown(object sender, KeyRoutedEventArgs args)
     {
-        if (!AppShortcuts.Matches(AppShortcutAction.EditorConfirm, args.Key))
+        if (IsClosingOrClosed || !AppShortcuts.Matches(AppShortcutAction.EditorConfirm, args.Key))
         {
             return;
         }
@@ -4617,6 +4625,7 @@ public sealed partial class MainWindow : UserControl
 
     private async void SaveLogHistory_Click(object sender, RoutedEventArgs args)
     {
+        if (IsClosingOrClosed) return;
         await _viewModel.ExportLogHistoryAsync(suggestedName => DestinationPicker.PickLogAsync(
             WinRT.Interop.WindowNative.GetWindowHandle(_host),
             suggestedName,
@@ -4627,6 +4636,7 @@ public sealed partial class MainWindow : UserControl
 
     private async void BrowseLogFolder_Click(object sender, RoutedEventArgs args)
     {
+        if (IsClosingOrClosed || !_viewModel.CanEditLogSaveDirectory) return;
         try
         {
             var picker = new FolderPicker
@@ -4639,17 +4649,19 @@ public sealed partial class MainWindow : UserControl
             WinRT.Interop.InitializeWithWindow.Initialize(picker, windowHandle);
 
             var folder = await picker.PickSingleFolderAsync();
+            if (IsClosingOrClosed) return;
             await _viewModel.SetLogSaveDirectoryFromPickerAsync(folder?.Path);
         }
         catch (Exception ex)
         {
+            if (IsClosingOrClosed) return;
             _viewModel.RecordSaveDirectoryBrowseError($"Browse log folder failed: {ex.Message}");
         }
     }
 
     private async void BrowseCuteBackgroundImage_Click(object sender, RoutedEventArgs args)
     {
-        if (!_viewModel.CanEditBackgroundPresets) return;
+        if (IsClosingOrClosed || !_viewModel.CanEditBackgroundPresets) return;
         var presetNumber = _viewModel.SelectedBackgroundPreset;
         try
         {
@@ -4664,10 +4676,12 @@ public sealed partial class MainWindow : UserControl
             WinRT.Interop.InitializeWithWindow.Initialize(picker, windowHandle);
 
             var file = await picker.PickSingleFileAsync();
+            if (IsClosingOrClosed) return;
             await _viewModel.SetCuteBackgroundImagePathFromPickerAsync(file?.Path, presetNumber);
         }
         catch (Exception ex)
         {
+            if (IsClosingOrClosed) return;
             _viewModel.RecordCuteBackgroundLoadResult(fileExists: false, loaded: false, $"Browse background image failed: {ex.Message}");
         }
     }

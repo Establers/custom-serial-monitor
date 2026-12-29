@@ -845,7 +845,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         OpenCurrentSerialLogCommand = new AsyncRelayCommand(OpenCurrentSerialLogAsync, CanUseCurrentSerialLogPath);
         CopySerialLogPathCommand = new AsyncRelayCommand(CopySerialLogPathAsync, CanUseCurrentSerialLogPath);
         ToggleFileLoggingCommand = new AsyncRelayCommand(ToggleFileLoggingAsync,
-            () => !IsBusy && (FileLoggingEnabled || CanStartFileLogging));
+            () => !IsShuttingDown && !IsBusy && (FileLoggingEnabled || CanStartFileLogging));
         SaveProfileCommand = new AsyncRelayCommand(() => SaveProfileAsync(explicitSave: true),
             () => !IsBusy && !IsAutomationBusy && !_serialControlLineBusy && !_isProfileSaveActive && !_isLogSaveDirectoryValidating);
         LoadProfileCommand = new AsyncRelayCommand(
@@ -2426,6 +2426,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     }
 
     public bool CanEditLogFileName =>
+        !IsShuttingDown &&
         !FileLoggingEnabled &&
         !IsBusy &&
         Volatile.Read(ref _fileLoggingTransitionCount) == 0;
@@ -2709,9 +2710,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
     }
 
-    public bool CanEditConnectionSettings => !IsConnected && !IsBusy && !IsModbusBusy && !IsAutoReconnectRunning && !IsAutomationBusy;
+    public bool CanEditConnectionSettings => !IsShuttingDown && !IsConnected && !IsBusy && !IsModbusBusy && !IsAutoReconnectRunning && !IsAutomationBusy;
 
-    public bool CanEditSizeRotationMegabytes => !IsBusy && SizeRotationEnabled;
+    public bool CanEditSizeRotationMegabytes => !IsShuttingDown && !IsBusy && SizeRotationEnabled;
 
     public bool CanManualDisconnect => IsConnected && !IsBusy;
 
@@ -6530,7 +6531,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             ApplySessionFileNaming(requestNewFile: false);
             if (FileLoggingEnabled)
             {
-                await TryStartFileLoggingAsync(settings.SaveDirectory, CancellationToken.None);
+                await TryStartFileLoggingAsync(settings.SaveDirectory, _settingsValidationCancellation.Token);
+                if (IsShuttingDown) return;
+                cancellationToken.ThrowIfCancellationRequested();
             }
 
             await _eventDetector.StartAsync(
@@ -11346,14 +11349,17 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private async Task SetFileLoggingEnabledAsync(bool enabled, bool recordSettingChange)
     {
+        if (IsShuttingDown || _settingsValidationCancellation.IsCancellationRequested) return;
+        var lifetime = _settingsValidationCancellation.Token;
         var gateEntered = false;
         Interlocked.Increment(ref _fileLoggingTransitionCount);
         OnPropertyChanged(nameof(CanEditLogFileName));
         OnPropertyChanged(nameof(CanEditLogSaveDirectory));
         try
         {
-            await _connectionLifecycleGate.WaitAsync();
+            await _connectionLifecycleGate.WaitAsync(lifetime);
             gateEntered = true;
+            if (IsShuttingDown || lifetime.IsCancellationRequested) return;
 
             if (_currentLogSettings.FileLoggingEnabled == enabled)
             {
@@ -11378,10 +11384,10 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 var started = true;
                 if (IsConnected)
                 {
-                    started = await TryStartFileLoggingAsync(LogSaveDirectory, CancellationToken.None);
+                    started = await TryStartFileLoggingAsync(LogSaveDirectory, lifetime);
                 }
 
-                if (started)
+                if (started && !IsShuttingDown && !lifetime.IsCancellationRequested)
                 {
                     _currentLogSettings.FileLoggingEnabled = true;
                     if (recordSettingChange)
@@ -11409,6 +11415,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
             NotifyFileLoggingStateChanged();
         }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception ex)
         {
             RecordLogToggleError($"Log saving toggle failed: {ex.Message}");
@@ -11434,11 +11441,19 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             ApplySizeRotationSettings();
             await _fileLogWriter.StartAsync(directory, cancellationToken);
+            if (IsShuttingDown || cancellationToken.IsCancellationRequested) return false;
             ClearPendingLogStartSettings();
             _fileWriterDroppedHealthBaseline = _fileLogWriter.DroppedLineCount;
             _fileWriterErrorHealthBaseline = _fileLogWriter.FileErrorCount;
             RefreshLogFileActionProperties();
             return true;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // StartAsync unwinds a cancelled open. An established writer has its
+            // own lifetime and is still drained by the normal disconnect path.
+            _currentLogSettings.FileLoggingEnabled = false;
+            return false;
         }
         catch (Exception ex)
         {
@@ -11511,6 +11526,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public async Task SetLogSaveDirectoryFromPickerAsync(string? selectedDirectory)
     {
+        if (IsShuttingDown) return;
         try
         {
             if (string.IsNullOrWhiteSpace(selectedDirectory))

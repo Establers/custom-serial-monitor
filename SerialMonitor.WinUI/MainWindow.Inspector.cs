@@ -25,6 +25,7 @@ public sealed partial class MainWindow
 
     private void HelpView_Navigate(HelpTab target, InspectorSection? section)
     {
+        if (IsClosingOrClosed) return;
         InspectorTabView.SelectedItem = target switch
         {
             HelpTab.Events => EventsTabViewItem,
@@ -42,17 +43,22 @@ public sealed partial class MainWindow
             form.ShowSection(section.Value);
     }
 
-    private void ShowLogDestination_Click(object sender, RoutedEventArgs args) =>
-        LogForm.ShowSection(InspectorSection.LogDestination);
+    private void ShowLogDestination_Click(object sender, RoutedEventArgs args)
+    {
+        if (!IsClosingOrClosed) LogForm.ShowSection(InspectorSection.LogDestination);
+    }
 
-    private async void RestoreLogDirectory_Click(object sender, RoutedEventArgs args) =>
+    private async void RestoreLogDirectory_Click(object sender, RoutedEventArgs args)
+    {
+        if (IsClosingOrClosed) return;
         await _viewModel.SetLogSaveDirectoryAsync(_viewModel.LogSaveDirectory);
+    }
 
     private bool _inspectorRevealQueued;
 
     private void InspectorTabView_SizeChanged(object sender, SizeChangedEventArgs args)
     {
-        if (_inspectorRevealQueued || args.NewSize.Width <= 0 || args.NewSize.Width >= args.PreviousSize.Width) return;
+        if (IsClosingOrClosed || _inspectorRevealQueued || args.NewSize.Width <= 0 || args.NewSize.Width >= args.PreviousSize.Width) return;
         // The tab strip updates its scroll extent after the resize, including a move to a side dock.
         _inspectorRevealQueued = DispatcherQueue.TryEnqueue(() =>
         {

@@ -59,15 +59,17 @@ public sealed partial class MainViewModel
     public string LogFolderPrefix => LogFolderSummary[..FolderSplit];
     public string LogFolderSuffix => LogFolderSummary[FolderSplit..];
 
-    internal bool CanStartFileLogging => !_isLogSaveDirectoryValidating && _rejectedLogDirectory is null;
+    internal bool CanStartFileLogging => !IsShuttingDown && !_isLogSaveDirectoryValidating && _rejectedLogDirectory is null;
 
     public int PendingLogStartSettingsCount => _pendingLogStartSettings.Count;
 
     public async Task<bool> SetLogSaveDirectoryAsync(string? directory)
     {
+        if (IsShuttingDown || _settingsValidationCancellation.IsCancellationRequested) return false;
         if (!CanEditLogSaveDirectory)
         {
             OnPropertyChanged(nameof(LogSaveDirectory));
+            OnPropertyChanged(nameof(LogDirectoryInput));
             return false;
         }
 
@@ -84,7 +86,9 @@ public sealed partial class MainViewModel
         try
         {
             var result = await _logDirectoryValidator.ValidateAsync(normalized, cancellationToken);
-            if (cancellationToken.IsCancellationRequested || version != _logDestinationVersion || !CanEditLogFileName)
+            // A temporarily busy tab still owns the pending edit. Dropping its result
+            // would re-enable recording to the previous directory after a failed check.
+            if (cancellationToken.IsCancellationRequested || version != _logDestinationVersion || IsShuttingDown)
             {
                 return false;
             }
@@ -110,7 +114,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception ex)
         {
-            if (version != _logDestinationVersion || cancellationToken.IsCancellationRequested) return false;
+            if (version != _logDestinationVersion || cancellationToken.IsCancellationRequested || IsShuttingDown) return false;
             _rejectedLogDirectory = normalized;
             LogDirectoryErrorDetail = ex.Message;
             RuntimeDiagnostics.RecordError("LogFolder.Validation", ex);
@@ -120,7 +124,7 @@ public sealed partial class MainViewModel
         finally
         {
             _isLogSaveDirectoryValidating = false;
-            if (!cancellationToken.IsCancellationRequested)
+            if (!cancellationToken.IsCancellationRequested && !IsShuttingDown)
             {
                 OnPropertyChanged(nameof(LogSaveDirectory));
                 OnPropertyChanged(nameof(LogDirectoryInput));

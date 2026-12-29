@@ -159,6 +159,7 @@ public static partial class StartupHook
             "Focus never sends or clears a draft");
 
         await CheckSplitInspectorAsync(host, first, second);
+        await CheckSlowLogOpenOnCloseAsync(host, first);
         await InvokeAsync(peer, "DisconnectAsync", CancellationToken.None);
         await InvokeAsync(vm, "DisconnectAsync", CancellationToken.None);
         Call(host, "Select", second);
@@ -255,6 +256,11 @@ public static partial class StartupHook
         }
         finally { gate.Release(); }
         await render.WaitAsync(TimeSpan.FromSeconds(5));
+        Check(!await (Task<bool>)Call(model, "SetLogSaveDirectoryAsync", Path.GetDirectoryName(Output))!,
+            "Late folder edit ignored after disposal");
+        foreach (var callback in new[] { "ShowLogDestination_Click", "RestoreLogDirectory_Click",
+            "ApplyHexGroupTimeout_Click", "ConnectionButton_Click", "SaveLogHistory_Click" })
+            Call(page, callback, null, null);
         var batchType = model.GetType().Assembly.GetType("SerialMonitor.WinUI.ViewModels.LogTextBatch")!;
         Call(page, "RouteLiveXtermBatch", Activator.CreateInstance(batchType, "late", 0, 1, 1L, null));
         Call(page, "QueueOrDeferVisibleLogRerender", "filter");

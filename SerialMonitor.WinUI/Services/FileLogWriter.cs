@@ -303,7 +303,16 @@ public sealed class FileLogWriter : IFileLogWriter
             _writerTask = Task.Run(() => ProcessAsync(_writerCancellation.Token), CancellationToken.None);
 
             // File open has its own timeout and late-operation cleanup.
-            await openCompletion.Task.WaitAsync(cancellationToken);
+            try
+            {
+                await openCompletion.Task.WaitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // The writer may still report an open error after the caller stopped waiting.
+                TrackLateTask(openCompletion.Task);
+                throw;
+            }
             if (State == FileLogWriterState.Starting)
             {
                 SetState(FileLogWriterState.Running);
@@ -874,8 +883,10 @@ public sealed class FileLogWriter : IFileLogWriter
                 $"File open timed out after {_fileIoTimeout}.",
                 ex);
         }
-        catch (OperationCanceledException) when (!openTask.IsCompleted)
+        catch (OperationCanceledException)
         {
+            // The open may have succeeded between WaitAsync cancelling and this
+            // handler. No caller took ownership of that stream.
             TrackLateWriterCreation(openTask);
             throw;
         }

@@ -600,6 +600,39 @@ public sealed class FileLogWriterTests
     }
 
     [Fact]
+    public async Task CancellingAnOpenReleasesTheCallerAndDisposesTheLateStream()
+    {
+        using var directory = new TemporaryDirectory();
+        using var cancellation = new CancellationTokenSource();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        var testToken = TestContext.Current.CancellationToken;
+        using var stream = new MemoryStream();
+        await using var writer = new FileLogWriter((_, _) =>
+        {
+            entered.TrySetResult();
+            release.Wait(TimeSpan.FromSeconds(10), testToken);
+            return stream;
+        });
+        try
+        {
+            var start = writer.StartAsync(directory.Path, cancellation.Token);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), testToken);
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                start.WaitAsync(TimeSpan.FromSeconds(3), testToken));
+            Assert.False(writer.IsRunning);
+            Assert.Equal(0, writer.FileIoTimeoutCount);
+            Assert.True(writer.PendingLateOperationCount > 0);
+        }
+        finally
+        {
+            release.Set();
+        }
+        await WaitUntilAsync(() => !stream.CanWrite && writer.PendingLateOperationCount == 0, TimeSpan.FromSeconds(3));
+    }
+
+    [Fact]
     public async Task HangingOpen_FaultsWithinIoTimeoutAndTracksLateCreation()
     {
         using var directory = new TemporaryDirectory();

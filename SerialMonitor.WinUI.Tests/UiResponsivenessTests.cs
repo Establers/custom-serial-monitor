@@ -120,6 +120,36 @@ public sealed class UiResponsivenessTests
     }
 
     [Fact]
+    public void RecoveryToleratesBriefCpuSpikesButRequiresResponsiveDispatchAndLowAverageLoad()
+    {
+        var clock = new Clock();
+        var cpu = 0;
+        Action? pending = null;
+        using var monitor = new UiResponsivenessMonitor(action => { pending = action; return true; },
+            clock, () => cpu, () => TimeSpan.Zero, _ => { });
+        void Step(int load, int delay = 0)
+        {
+            cpu = load;
+            clock.Now += 100;
+            monitor.Pulse();
+            clock.Now += delay;
+            pending!();
+        }
+
+        Step(45, 130);
+        Assert.True(monitor.UnderPressure);
+        for (var i = 0; i < 40; i++) Step(i % 2 == 0 ? 82 : 72);
+        Assert.True(monitor.UnderPressure);
+        Step(50, 25);
+        for (var i = 0; i < 19; i++) Step(i % 4 == 0 ? 90 : 60);
+        Assert.True(monitor.UnderPressure);
+        Step(60);
+        Assert.False(monitor.UnderPressure);
+        for (var i = 0; i < 3; i++) Step(90);
+        Assert.True(monitor.UnderPressure);
+    }
+
+    [Fact]
     public void DelayedSamplingReportsTheGapAndGcWithoutBlamingTheUiQueue()
     {
         var clock = new Clock();

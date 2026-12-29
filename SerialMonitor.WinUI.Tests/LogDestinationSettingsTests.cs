@@ -55,6 +55,23 @@ public sealed class LogDestinationSettingsTests
     }
 
     [Fact]
+    public async Task LateFolderEditAfterShutdownDoesNotAccessDisposedCancellationOrStartLogging()
+    {
+        var cancellation = new CancellationTokenSource();
+        var model = CreateValidationState(new LogDirectoryValidator(_ => throw new InvalidOperationException()), cancellation);
+        SetField(model, "_shutdownStarted", 1);
+        cancellation.Cancel();
+        cancellation.Dispose();
+
+        Assert.False(model.CanEditLogSaveDirectory);
+        Assert.False(model.CanStartFileLogging);
+        Assert.False(await model.SetLogSaveDirectoryAsync("late folder"));
+        await model.SetLogSaveDirectoryFromPickerAsync("late picker");
+        Assert.Equal("original folder", model.LogSaveDirectory);
+        Assert.Equal(0, model.SettingsValidationErrorCount);
+    }
+
+    [Fact]
     public async Task ValidatedFolder_UpdatesBothSavedPathsWithoutChangingConnection()
     {
         using var cancellation = new CancellationTokenSource();
@@ -91,6 +108,7 @@ public sealed class LogDestinationSettingsTests
             var check = model.SetLogSaveDirectoryAsync("obsolete folder");
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
             Assert.False(model.CanEditLogSaveDirectory);
+            Assert.False(model.CanStartFileLogging);
             if (shutdown)
             {
                 cancellation.Cancel();

@@ -53,6 +53,12 @@ public sealed partial class MainViewModel
     }
 
     // A two-way TextBox ignores synchronous source updates inside its own LostFocus commit.
-    private void RestoreNumberText(string propertyName) =>
-        _dispatcherQueue.TryEnqueue(() => OnPropertyChanged(propertyName));
+    private void RestoreNumberText(string propertyName)
+    {
+        if (IsShuttingDown) return;
+        _dispatcherQueue.TryEnqueue(() =>
+        {
+            if (!IsShuttingDown) OnPropertyChanged(propertyName);
+        });
+    }
 }
