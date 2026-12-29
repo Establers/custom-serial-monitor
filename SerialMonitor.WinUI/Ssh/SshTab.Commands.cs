@@ -10,7 +10,8 @@ internal sealed partial class SshTab
 {
     private readonly Button _commands = SshUi.Button("", "SshCommands");
     private SshCommandPanel? _commandPanel;
-    private bool PaletteOpen => _commandPanel?.Visibility == Visibility.Visible;
+    private bool CommandsOpen => _commandPanel?.Visibility == Visibility.Visible;
+    private bool _restoreFiles;
 
     private bool CanSendInput(SshSession session) =>
         !_closed && !_changingProfile && !HasDialog && _terminal.Active &&
@@ -18,17 +19,17 @@ internal sealed partial class SshTab
 
     private void UpdateCommandTool()
     {
-        var label = PaletteOpen ? UiText.Get("SshCommandHide", "Close quick commands") :
+        var label = CommandsOpen ? UiText.Get("SshCommandHide", "Close quick commands") :
             UiText.Get("SshCommands", "Quick commands");
-        SshTool.Set(_commands, SshTool.Commands, label, active: PaletteOpen);
-        if (!PaletteOpen)
+        SshTool.Set(_commands, SshTool.Commands, label, active: CommandsOpen);
+        if (!CommandsOpen)
             AppToolTipService.SetToolTip(_commands, label + "  " +
-                AppShortcuts.Catalog.Gestures(AppShortcutAction.SshCommandPalette)[0]);
+                AppShortcuts.Catalog.Gestures(AppShortcutAction.SshQuickCommands)[0]);
     }
 
     private void CommandKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Handled || !AppShortcuts.Matches(AppShortcutAction.SshCommandPalette, e.Key)) return;
+        if (e.Handled || !AppShortcuts.Matches(AppShortcutAction.SshQuickCommands, e.Key)) return;
         e.Handled = true;
         if (!e.KeyStatus.WasKeyDown) _ = OpenCommandsAsync();
     }
@@ -38,7 +39,7 @@ internal sealed partial class SshTab
         if (_session is not { } session || !CanSendInput(session)) return;
         try
         {
-            if (PaletteOpen)
+            if (CommandsOpen)
             {
                 _commandPanel!.FocusInput();
                 return;
@@ -47,12 +48,15 @@ internal sealed partial class SshTab
             if (_commandPanel is null)
             {
                 _commandPanel = new(this, _store, session, _connection!.Token);
-                // Overlay the body in the same star-sized cell. The SFTP dock,
-                // its transfer footer and the shell's PTY grid remain untouched.
-                Grid.SetRow(_commandPanel, 1);
-                _layout.Children.Add(_commandPanel);
+                _body.Children.Add(_commandPanel);
+                _body.Children.Add(_commandPanel.ResizeHandle);
+                ArrangePanels();
             }
-            _commandPanel.Visibility = Visibility.Visible;
+            // Borrow the dock, not the SFTP session. Keep its listing,
+            // selection, size and any ongoing transfer intact.
+            _restoreFiles = _browser?.Panel.Visibility == Visibility.Visible;
+            if (_restoreFiles) SetFilesVisible(false);
+            _commandPanel.Resizer.SetVisible(true);
             UpdateCommandTool();
             await _commandPanel.OpenAsync();
         }
@@ -61,16 +65,18 @@ internal sealed partial class SshTab
 
     internal void HideCommands(bool focusConsole = true)
     {
-        if (!PaletteOpen) return;
+        if (!CommandsOpen) return;
         _commandPanel!.Dismiss();
+        if (_restoreFiles && CanBrowseFiles) SetFilesVisible(true);
+        _restoreFiles = false;
         UpdateCommandTool();
         if (focusConsole) _terminal.FocusConsole();
     }
 
-    internal bool CanUsePalette(SshSession session) => CanSendInput(session) && PaletteOpen;
+    internal bool CanUseCommands(SshSession session) => CanSendInput(session) && CommandsOpen;
 
     internal bool SendCommand(SshSession session, string text) =>
-        CanUsePalette(session) && SshCommand.IsValidText(text) && session.TrySend(text + "\r");
+        CanUseCommands(session) && SshCommand.IsValidText(text) && session.TrySend(text + "\r");
 
     private void Paste(SshSession session, string data)
     {

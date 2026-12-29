@@ -60,9 +60,12 @@ const { chromium } = require('playwright');
     for (const key of ['Control+Tab', 'Control+Shift+Tab', 'Control+t', 'Control+Shift+t', 'Control+Shift+p'])
       await page.keyboard.press(key);
     assert.deepEqual(await page.evaluate(() => messages.filter(m => m.type === 'shortcut').map(m => m.action)),
-      ['NextTab', 'PreviousTab', 'NewSerialTab', 'ReopenSerialTab', 'SshCommandPalette']);
+      ['NextTab', 'PreviousTab', 'NewSerialTab', 'ReopenSerialTab', 'SshQuickCommands']);
     assert.equal(await snapshot(), '');
     assert.equal(await page.evaluate(() => messages.filter(m => m.type === 'input').map(m => m.data).join('')), 'ls\x1b[A\x03');
+    await page.keyboard.press('Control+Shift+q');
+    await page.keyboard.press('F1');
+    assert.equal(await page.evaluate(() => messages.filter(m => m.type === 'shortcut').length), 5);
     const output = (bytes, sequence, session = 1) =>
       send({ type: 'output', session, bytes: Buffer.from(bytes).toString('base64'), sequence });
     const text = Buffer.from('보드\x1b[32m OK\x1b[0m');

@@ -56,10 +56,10 @@ public sealed partial class SshCommandPanel
         try
         {
             await copy(command.Text, _token);
-            if (Current(command))
+            if (Current(command) && ReferenceEquals(Commands.SelectedItem, command))
             {
                 Message("");
-                Summary.Text = UiText.Format("SshCommandCopied", "Copied · {0}", command.Name);
+                Feedback("✓", UiText.Format("SshCommandCopied", "Copied · {0}", command.Name));
             }
         }
         catch (OperationCanceledException) when (_token.IsCancellationRequested) { }
@@ -73,13 +73,13 @@ public sealed partial class SshCommandPanel
 
     private async Task DeleteAsync(SshCommand command)
     {
-        if (_busy || !_tab.CanUsePalette(_session)) return;
+        if (_busy || !_tab.CanUseCommands(_session)) return;
         try
         {
             var details = new TextBlock { Text = command.Name + "\n" + command.Text, TextWrapping = TextWrapping.Wrap };
             var dialog = SshUi.Dialog(this, UiText.Get("SshCommandDeletePrompt", "Delete this saved command?"),
                 SshUi.Scroll(this, details), UiText.Get("DialogDelete", "Delete"));
-            if (await _tab.ShowDialogAsync(dialog) == ContentDialogResult.Primary && _tab.CanUsePalette(_session))
+            if (await _tab.ShowDialogAsync(dialog) == ContentDialogResult.Primary && _tab.CanUseCommands(_session))
                 await RefreshAsync(command, null);
         }
         catch (Exception ex) { Message(ex.Message); }

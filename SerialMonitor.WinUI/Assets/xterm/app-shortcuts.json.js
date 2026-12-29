@@ -13,7 +13,7 @@ globalThis.serialMonitorShortcutDefinitions = [
   { "action": "HistoryPrevious", "gestures": ["Up"], "ignoreModifiers": ["Shift"], "resourceId": "ShortcutActionNavigation", "description": "previous history entry" },
   { "action": "HistoryNext", "gestures": ["Down"], "ignoreModifiers": ["Shift"], "resourceId": "ShortcutActionNavigation", "description": "next history entry" },
   { "action": "SshFind", "gestures": ["Ctrl+Shift+F"], "resourceId": "ShortcutActionSearch", "description": "find in SSH terminal" },
-  { "action": "SshCommandPalette", "gestures": ["Ctrl+Shift+P"], "sftpOnly": true, "resourceId": "SshCommands", "description": "open SSH quick commands" },
+  { "action": "SshQuickCommands", "gestures": ["Ctrl+Shift+P"], "sftpOnly": true, "resourceId": "SshCommands", "description": "open the SSH quick command panel" },
   { "action": "SftpRename", "gestures": ["F2"], "sftpOnly": true, "resourceId": "ShortcutActionNavigation", "description": "rename selected remote item" },
   { "action": "SftpRefresh", "gestures": ["F5"], "sftpOnly": true, "resourceId": "ShortcutActionNavigation", "description": "refresh remote folder" },
   { "action": "SftpParent", "gestures": ["Alt+Up"], "sftpOnly": true, "resourceId": "ShortcutActionNavigation", "description": "open parent folder" },

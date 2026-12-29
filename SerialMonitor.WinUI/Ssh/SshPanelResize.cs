@@ -24,7 +24,31 @@ internal sealed class SshPanelResize
     private double? _preferredWidth, _preferredHeight;
     private uint? _resizePointer;
 
-    internal double ArrangeResizeHandle(bool below, double defaultSize, double maximum)
+    // Each tool owns its preferred sizes, but both use the same auto column
+    // or bottom row. Only the available space can change the docking axis.
+    internal void Arrange(double width, double height, double sideWidth)
+    {
+        const double minimumConsoleWidth = 200;
+        var maxWidth = width - HandleSize - minimumConsoleWidth;
+        var below = maxWidth < sideWidth;
+        var maxHeight = height * .75;
+        var preferred = below ? Math.Min(maxHeight, Math.Max(200, height * .5)) : sideWidth;
+        Position(_panel);
+        Position(ResizeHandle);
+        var size = ArrangeResizeHandle(below, preferred, below ? maxHeight : maxWidth);
+        _panel.Width = below ? double.NaN : size;
+        _panel.Height = below ? size : double.NaN;
+        _panel.Margin = below ? new Thickness(0, HandleSize, 0, 0) : new Thickness(HandleSize, 0, 0, 0);
+
+        void Position(FrameworkElement element)
+        {
+            Grid.SetRow(element, below ? 1 : 0);
+            Grid.SetColumn(element, below ? 0 : 1);
+            Grid.SetColumnSpan(element, below ? 2 : 1);
+        }
+    }
+
+    private double ArrangeResizeHandle(bool below, double defaultSize, double maximum)
     {
         if (_below != below) CancelResize();
         _below = below;

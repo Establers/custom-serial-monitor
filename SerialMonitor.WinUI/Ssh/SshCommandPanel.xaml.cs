@@ -10,6 +10,8 @@ namespace SerialMonitor.WinUI;
 
 public sealed partial class SshCommandPanel : UserControl
 {
+    internal SshPanelResize Resizer { get; }
+    internal ResizeHandleControl ResizeHandle => Resizer.ResizeHandle;
     private readonly SshTab _tab;
     private readonly SshProfileStore _store;
     private readonly SshSession _session;
@@ -18,7 +20,7 @@ public sealed partial class SshCommandPanel : UserControl
     private SshCommand? _original;
     private SshCommand? _lastSent;
     private int _repeats;
-    private bool _busy, _composing;
+    private bool _busy, _composing, _hadPanelFocus;
     private string? _loadError;
     private Control? _returnFocus;
     private MenuFlyout? _menu;
@@ -28,12 +30,18 @@ public sealed partial class SshCommandPanel : UserControl
     {
         (_tab, _store, _session, _token) = (tab, store, session, token);
         InitializeComponent();
+        Resizer = new(this, "SshCommandResize", UiText.Get("SshCommandResize", "Resize quick commands. Double-click to reset."));
+        // The grip is a sibling, so its keyboard events don't bubble through this control.
+        ResizeHandle.PreviewKeyDown += PanelKeyDown;
         AutomationProperties.SetName(this, UiText.Get("SshCommands", "Quick commands"));
         SshUi.LabelIcon(AddCommand, UiText.Get("SshCommandNew", "Add command"));
         SshUi.LabelIcon(HideCommands, UiText.Get("SshCommandHide", "Close quick commands"));
         SshUi.LabelIcon(CommandActions, UiText.Get("SshCommandActions", "Manage selected command"));
         SshUi.LabelIcon(DeleteCommand, UiText.Get("SshCommandDelete", "Delete command"));
         AutomationProperties.SetName(Search, UiText.Get("SshCommandSearch", "Search by name or command"));
+        var keys = UiText.Get("HelpKeySshQuickCommands", "Enter runs and closes. Shift+Enter keeps the panel open. Esc closes.");
+        AutomationProperties.SetHelpText(Search, keys);
+        AppToolTipService.SetToolTip(Search, keys);
         AutomationProperties.SetName(Commands, UiText.Get("SshSavedCommands", "Saved commands"));
         SshUi.LabelField(CommandName, CommandNameLabel, UiText.Get("DialogName", "Name"));
         SshUi.LabelField(CommandText, CommandTextLabel, UiText.Get("SshCommandLine", "Command"));
@@ -41,75 +49,90 @@ public sealed partial class SshCommandPanel : UserControl
         SshUi.LabelIcon(CancelEdit, UiText.Get("DialogCancel", "Cancel"));
         CommandName.TextChanged += (_, _) => UpdateDraft();
         CommandText.TextChanged += (_, _) => UpdateDraft();
-        Search.TextCompositionStarted += (_, _) => _composing = true;
-        Search.TextCompositionEnded += (_, _) => _composing = false;
+        foreach (var field in new[] { Search, CommandName, CommandText })
+        {
+            field.TextCompositionStarted += (_, _) => _composing = true;
+            field.TextCompositionEnded += (_, _) => _composing = false;
+            field.LostFocus += (_, _) => _composing = false;
+        }
         // Update synchronously so Enter can never execute a result from the previous query.
         Search.TextChanging += (_, _) => Filter();
-        Commands.SelectionChanged += (_, _) => UpdateActions();
-        SizeChanged += (_, args) =>
+        Commands.SelectionChanged += (_, _) =>
         {
-            var compact = args.NewSize.Height < 190;
-            Surface.Margin = compact ? new Thickness(3) : new Thickness(8, 14, 8, 6);
-            Hints.Visibility = args.NewSize.Width < 440 ? Visibility.Collapsed : Visibility.Visible;
+            Summary.Visibility = Visibility.Collapsed;
+            UpdateActions();
         };
         Surface.SizeChanged += (_, args) =>
         {
-            var compact = args.NewSize.Height < 160 && Editing;
-            PanelLayout.Padding = compact ? new Thickness(7, 1, 7, 1) : new Thickness(7, 6, 7, 6);
-            PanelLayout.RowSpacing = compact ? 2 : 8;
+            var compact = args.NewSize.Height < 150;
+            PanelLayout.Padding = compact ? new Thickness(4, 1, 4, 1) : new Thickness(4);
+            PanelLayout.RowSpacing = compact ? 2 : 4;
             EditorLayout.RowSpacing = compact ? 4 : 12;
         };
-        Loaded += (_, _) => FocusInput();
+        Loaded += FirstLoad;
+    }
+
+    private void FirstLoad(object sender, RoutedEventArgs e)
+    {
+        Loaded -= FirstLoad;
+        FocusInput();
     }
 
     internal async Task OpenAsync()
     {
-        if (!Editing) Search.Text = "";
+        if (!Editing)
+        {
+            Search.Text = "";
+            Commands.SelectedItem = null;
+        }
         FocusInput();
         if (!Editing) await RefreshAsync();
     }
 
     internal void FocusInput()
     {
-        if (!IsLoaded || !_tab.CanUsePalette(_session)) return;
-        if (Editing) (_original is null ? CommandName : CommandText).Focus(FocusState.Programmatic);
-        else
-        {
-            Search.Focus(FocusState.Programmatic);
-            Search.SelectAll();
-        }
+        if (!IsLoaded || !_tab.CanUseCommands(_session)) return;
+        var field = !Editing ? Search : _original is null ? CommandName : CommandText;
+        // A save temporarily disables the editor. An explicit request to focus
+        // quick commands must still move keyboard input away from the shell.
+        if (!field.IsEnabled || !field.Focus(FocusState.Programmatic))
+            HideCommands.Focus(FocusState.Programmatic);
+        else if (field == Search) Search.SelectAll();
     }
 
     internal void Dismiss()
     {
         _menu?.Hide();
         _composing = false;
-        Visibility = Visibility.Collapsed;
+        Resizer.SetVisible(false);
     }
 
     private void HideClick(object sender, RoutedEventArgs e) => _tab.HideCommands();
 
-    private void OutsidePressed(object sender, PointerRoutedEventArgs e)
+    internal void RememberFocus(DependencyObject? source)
     {
-        e.Handled = true;
-        _tab.HideCommands();
+        // Never retain a recycled ListViewItem. Only the panel's own text
+        // fields can restore the exact caret and selection.
+        _returnFocus = source == Search || source == CommandName || source == CommandText ? (Control)source : null;
+        _hadPanelFocus = false;
+        for (var node = source; node is not null && node != _tab; node = VisualTreeHelper.GetParent(node))
+        {
+            if (node != this && node != ResizeHandle) continue;
+            _hadPanelFocus = true;
+            break;
+        }
     }
 
-    internal void RememberFocus(Control? source)
+    internal bool RestoreFocus()
     {
-        _returnFocus = source == Search || source == CommandName || source == CommandText ? source : null;
-    }
-
-    internal void RestoreFocus()
-    {
-        // Only text fields are stable across recycling. A button or result may
-        // have moved while hidden. Never send those keystrokes to the shell.
+        if (!_hadPanelFocus) return false;
         if (_returnFocus?.Focus(FocusState.Programmatic) != true) FocusInput();
+        return true;
     }
 
-    private void PaletteKeyDown(object sender, KeyRoutedEventArgs e)
+    private void PanelKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Handled || _composing || _menu?.IsOpen == true || !_tab.CanUsePalette(_session)) return;
+        if (e.Handled || _composing || _menu?.IsOpen == true || !_tab.CanUseCommands(_session)) return;
         if (AppShortcuts.Matches(AppShortcutAction.SearchCancel, e.Key))
         {
             e.Handled = true;
@@ -143,17 +166,21 @@ public sealed partial class SshCommandPanel : UserControl
         }
     }
 
-    private void Filter(SshCommand? select = null)
+    private void Filter(string? selectedName = null)
     {
         var term = Search.Text.Trim();
         var matches = term.Length == 0 ? _items : _items.Where(item =>
             item.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
             item.Text.Contains(term, StringComparison.OrdinalIgnoreCase)).ToArray();
         Commands.ItemsSource = matches;
-        Commands.SelectedItem = matches.FirstOrDefault(c => c == select) ?? matches.FirstOrDefault();
+        // A new query starts at the top. A refresh restores the same command
+        // from disk or leaves no selection if another tab removed it.
+        Commands.SelectedItem = selectedName is null ? matches.FirstOrDefault() :
+            matches.FirstOrDefault(item => item.Name == selectedName);
         if (Commands.SelectedItem is { } selected) Commands.ScrollIntoView(selected);
         _lastSent = null;
-        Summary.Text = term.Length == 0 ? $"Commands · {_items.Count}" : $"{matches.Count} / {_items.Count}";
+        Search.PlaceholderText = $"Search commands  ·  {_items.Count}";
+        Summary.Visibility = Visibility.Collapsed;
         Empty.Visibility = matches.Count == 0 && _loadError is null ? Visibility.Visible : Visibility.Collapsed;
         Empty.Text = _items.Count == 0
             ? UiText.Get("SshCommandEmpty", "Select + to save a command for this login.")
@@ -168,11 +195,19 @@ public sealed partial class SshCommandPanel : UserControl
     {
         Notice.Text = text;
         Notice.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        Footer.Visibility = text.Length == 0 && !Editing ? Visibility.Visible : Visibility.Collapsed;
+        if (text.Length > 0) Summary.Visibility = Visibility.Collapsed;
+    }
+
+    private void Feedback(string text, string description)
+    {
+        Summary.Text = text;
+        AutomationProperties.SetName(Summary, description);
+        AppToolTipService.SetToolTip(Summary, description);
+        Summary.Visibility = Visibility.Visible;
     }
 
     private bool Current(SshCommand command) => !_busy && !Editing && !_token.IsCancellationRequested &&
-        _tab.CanUsePalette(_session) && Commands.Items.Contains(command);
+        _tab.CanUseCommands(_session) && Commands.Items.Contains(command);
 
     private SshCommand? CurrentRow(DependencyObject? source)
     {
@@ -233,7 +268,7 @@ public sealed partial class SshCommandPanel : UserControl
         _repeats = command == _lastSent ? _repeats + 1 : 1;
         _lastSent = command;
         Message("");
-        Summary.Text = UiText.Format("SshCommandRepeat", "Sent ×{0} · {1}", _repeats, command.Name);
+        Feedback($"×{_repeats}", UiText.Format("SshCommandRepeat", "Sent ×{0} · {1}", _repeats, command.Name));
         Search.Focus(FocusState.Programmatic);
     }
 
@@ -276,7 +311,14 @@ public sealed partial class SshCommandPanel : UserControl
         SaveCommand.IsEnabled = !duplicate && draft != _original && draft.IsValid();
     }
 
-    private void CancelClick(object sender, RoutedEventArgs e) => ShowList();
+    private async void CancelClick(object sender, RoutedEventArgs e)
+    {
+        ShowList();
+        FocusInput();
+        // A draft can outlive edits from another tab for this login. Gate
+        // execution immediately until the current command list is available.
+        await RefreshAsync();
+    }
 
     private void ShowList()
     {
@@ -285,7 +327,6 @@ public sealed partial class SshCommandPanel : UserControl
         Heading.Visibility = Editor.Visibility = Visibility.Collapsed;
         SearchRow.Visibility = CommandActions.Visibility = AddCommand.Visibility = Browse.Visibility = Visibility.Visible;
         Message(_loadError ?? "");
-        FocusInput();
     }
 
     private async void SaveClick(object sender, RoutedEventArgs e)
@@ -313,18 +354,22 @@ public sealed partial class SshCommandPanel : UserControl
             if (_token.IsCancellationRequested) return;
             _loadError = null;
             _items = items;
+            // A save may finish after the user has gone back to typing in the console.
+            var restoreSearch = changing && _hadPanelFocus;
+            var selectedName = changing ? (replacement ?? expected)?.Name :
+                (Commands.SelectedItem as SshCommand)?.Name;
             if (changing && ok && Editing)
             {
                 ShowList();
                 if (replacement is not null) Search.Text = "";
             }
-            Filter(ok ? replacement : null);
+            Filter(selectedName);
             if (!ok)
             {
                 if (Editing) UpdateDraft();
                 Message(UiText.Get("SshCommandConflict", "The saved command changed. Cancel and reopen it, or save a copy."));
             }
-            else if (changing && !Editing && _tab.CanUsePalette(_session)) Search.Focus(FocusState.Programmatic);
+            else if (restoreSearch && !Editing && _tab.CanUseCommands(_session)) Search.Focus(FocusState.Programmatic);
         }
         catch (OperationCanceledException) when (_token.IsCancellationRequested) { }
         catch (Exception ex)

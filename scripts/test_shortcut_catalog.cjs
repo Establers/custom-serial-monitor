@@ -101,9 +101,10 @@ assert.equal(catalog.matches('SftpWordWrap', eventFor('Alt+Z')), true);
 assert.equal(catalog.matches('SftpWordWrap', eventFor('Alt+Shift+Z')), false);
 assert.equal(catalog.matches('SftpCommandPalette', eventFor('Ctrl+Shift+P')), true);
 assert.equal(catalog.matches('SftpCommandPalette', eventFor('F1')), true);
-assert.equal(catalog.matches('SshCommandPalette', eventFor('Ctrl+Shift+P')), true);
-assert.equal(catalog.matches('SshCommandPalette', eventFor('F1')), false);
-assert.equal(catalog.matches('SshCommandPalette', eventFor('Ctrl+P')), false);
+assert.equal(catalog.matches('SftpCommandPalette', eventFor('Ctrl+Shift+Q')), false);
+assert.equal(catalog.matches('SshQuickCommands', eventFor('Ctrl+Shift+P')), true);
+for (const key of ['Ctrl+Shift+Q','F1','Ctrl+Q','Ctrl+P'])
+  assert.equal(catalog.matches('SshQuickCommands', eventFor(key)), false, key);
 for (const gesture of ['Alt+Z','F1']) assert.equal(catalog.userShortcut(eventFor(gesture)), gesture);
 futureDefinitions.find(definition => definition.action === 'GoTo').gestures.push('F2');
 const future = catalog.createCatalog(futureDefinitions);

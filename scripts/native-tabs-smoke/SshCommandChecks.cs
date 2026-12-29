@@ -174,13 +174,17 @@ public static partial class StartupHook
         }
         TypeText("Search", "");
         await InvokeAsync(panel, "RefreshAsync", null, null);
-        await Until(() => Lines().Length == 5 && !Visible(Control("Notice")), "Retry restores the palette");
+        await Until(() => Lines().Length == 5 && !Visible(Control("Notice")), "Retry restores the command list");
         await CaptureElementAsync(surface, "ssh-commands.png");
-        Check((double)Get(terminalView, "ActualWidth") == originalWidth && (double)Get(terminalView, "ActualHeight") == originalHeight,
-            "Opening the palette does not resize the terminal");
+        var position = (Windows.Foundation.Point)Call(Call(panel, "TransformToVisual", terminalView)!,
+            "TransformPoint", new Windows.Foundation.Point())!;
+        Check(position.X >= (double)Get(terminalView, "ActualWidth") && (double)Get(terminalView, "ActualWidth") < originalWidth &&
+            (double)Get(terminalView, "ActualHeight") == originalHeight, "Quick commands dock to the right without covering output");
+        Check(!Visible(Control("Summary")) && ((string)Get(Control("Search"), "PlaceholderText")).Contains("5") &&
+            Call(panel, "FindName", "Footer") is null, "Count in search, no permanent footer");
         bool Searching() => Visible(Control("SearchRow"));
         bool SearchFocused() => Get(Control("Search"), "FocusState").ToString() != "Unfocused";
-        Check(Searching() && SearchFocused(), "Command palette opens with search focused");
+        Check(Searching() && SearchFocused(), "Command panel opens with search focused");
         PressQuickFind();
         await Until(() => Searching() && SearchFocused(), "Ctrl+F immediately focuses command search");
         TypeText("Search", "uptime");
@@ -223,18 +227,31 @@ public static partial class StartupHook
         bool ConsoleFocused() => Get(terminalView, "FocusState").ToString() != "Unfocused";
         FocusGroupControl(Control("CommandActions"));
         Call(host, "Select", serial);
-        await Until(() => !Visible(tab), "Hide SSH with the palette menu button focused");
+        await Until(() => !Visible(tab), "Hide SSH with the command menu button focused");
         Call(host, "Select", tab);
         await Until(() => Visible(tab) && SearchFocused() && !ConsoleFocused(),
-            "Returning from a non-input palette control keeps keystrokes out of the shell");
+            "Returning from a non-input panel control keeps keystrokes out of the shell");
+        Call(console, "FocusConsole");
+        await Until(() => ConsoleFocused() && Visible(panel), "Console stays usable beside the command panel");
+        Call(host, "Select", serial);
+        await Until(() => !Visible(tab), "Switch away from the console");
+        Call(host, "Select", tab);
+        await Until(() => Visible(tab) && ConsoleFocused() && !SearchFocused(),
+            "A docked panel does not steal the console's focus after switching tabs");
+        FocusGroupControl(search);
         PostSetupKey(27, 1);
-        await Until(() => !Visible(panel) && ConsoleFocused(), "Escape dismisses the palette and restores the console");
+        await Until(() => !Visible(panel) && ConsoleFocused() && (double)Get(terminalView, "ActualWidth") == originalWidth,
+            "Escape hides the dock and restores the full console");
         Check(Input() == "", "Search and tab switches send nothing");
         var terminalWeb = Get(terminalView, "CoreWebView2");
         await (Windows.Foundation.IAsyncOperation<string>)Call(terminalWeb, "ExecuteScriptAsync",
+            "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Q',code:'KeyQ',shiftKey:true,ctrlKey:true,bubbles:true}))")!;
+        await Task.Delay(160);
+        Check(!Visible(panel), "Ctrl+Shift+Q does not open quick commands");
+        await (Windows.Foundation.IAsyncOperation<string>)Call(terminalWeb, "ExecuteScriptAsync",
             "document.dispatchEvent(new KeyboardEvent('keydown',{key:'P',code:'KeyP',shiftKey:true,ctrlKey:true,bubbles:true}))")!;
         await Until(() => Visible(panel) && SearchFocused() && Lines().Length == 5 &&
-            RowButton("FavoriteCommand", "uptime") is not null, "Terminal shortcut opens the full palette");
+            RowButton("FavoriteCommand", "uptime") is not null, "Ctrl+Shift+P opens the SSH command panel");
         var list = Control("Commands");
         int Selection() => (int)Get(list, "SelectedIndex");
         Check(Selection() == 0, "First result selected");
@@ -287,9 +304,21 @@ public static partial class StartupHook
         TypeText("CommandText", "uptime -p");
         await Until(() => Enabled("SaveCommand"), "Edit can be saved");
         await CaptureElementAsync(surface, "ssh-commands-edit.png");
+        var beforeDraft = Get(list, "SelectedItem");
+        // Reproduce the disabled editor during a pending write, without a timing race.
+        Set(Control("Editor"), "IsEnabled", false);
+        Call(console, "FocusConsole");
+        await Until(ConsoleFocused, "Console active while command fields are disabled");
+        await InvokeAsync(tab, "OpenCommandsAsync");
+        Check(Get(Control("HideCommands"), "FocusState").ToString() != "Unfocused" && !ConsoleFocused(),
+            "The command shortcut cannot leave input in the console while saving");
+        Set(Control("Editor"), "IsEnabled", true);
         FocusGroupControl(Control("CommandText"));
         PostSetupKey(27, 1);
         await Until(() => !Visible(panel) && ConsoleFocused(), "Escape hides an unfinished editor");
+        var changedElsewhere = Activator.CreateInstance(library.GetType("SerialMonitor.Ssh.SshCommand")!,
+            "Device status", "uptime -s")!;
+        await InvokeAsync(store, "SaveCommandAsync", profile, changedElsewhere, CancellationToken.None);
         Press(toggle);
         await Until(() => Visible(panel) && EditorReady() && (string)Get(Control("CommandText"), "Text") == "uptime -p",
             "Reopening restores the unfinished draft");
@@ -298,7 +327,12 @@ public static partial class StartupHook
         TypeText("CommandText", "journalctl -u myapp.service --since yesterday --no-pager --output short-iso --lines=100 --priority=warning");
         await Until(() => (double)Get(Control("CommandText"), "ActualHeight") > lineHeight, "Long commands wrap in the editor");
         Press(Control("CancelEdit"));
-        await Until(() => Visible(Control("Browse")) && Lines().Contains("uptime"), "Cancel leaves the command unchanged");
+        await Until(() => Visible(Control("Browse")) && !(bool)Field(panel, "_busy"), "Cancel returns to the list");
+        Check(Lines().SequenceEqual(["uptime -s"]) && Input() == "",
+            "Discarding a reopened draft reveals the other tab's change without sending stale text");
+        await InvokeAsync(store, "SaveCommandAsync", profile, beforeDraft, CancellationToken.None);
+        await InvokeAsync(panel, "RefreshAsync", null, null);
+        Check(Lines().SequenceEqual(["uptime"]), "Original command restored in the disposable fixture");
         Check(Searching() && SearchFocused(), "Cancelling an edit returns to search");
         PressQuickFind();
         await Until(() => Searching() && SearchFocused(), "Ctrl+F works again after editing");
@@ -309,6 +343,24 @@ public static partial class StartupHook
         Check(Visible(panel) && Input() == "", "Enter with no match is a no-op");
         TypeText("Search", " STATUS ");
         await Until(() => Lines().Length == 2, "Case-insensitive name search");
+        PostSetupKey(0x28, 0x50);
+        await Until(() => Selection() == 1, "Second matching command selected");
+        await EditSelectedAsync();
+        Press(Control("CancelEdit"));
+        await Until(() => Visible(Control("Browse")) && !(bool)Field(panel, "_busy"), "Cancel reloads matching commands");
+        Check(Selection() == 1 && (string)Get(Get(list, "SelectedItem"), "Name") == "Service status",
+            "Cancel does not silently redirect the next Enter to the first result");
+        var removed = Get(list, "SelectedItem");
+        await EditSelectedAsync();
+        Call(store, "RemoveCommand", profile, removed);
+        Press(Control("CancelEdit"));
+        await Until(() => Lines().Length == 1 && !(bool)Field(panel, "_busy"), "Another tab removed the selected command");
+        Check(Selection() == -1 && !Enabled("CommandActions"), "A missing selection has no automatic replacement");
+        PostSetupKey(13, 0x1c);
+        await Task.Delay(150);
+        Check(Input() == "" && Visible(panel), "Enter cannot send the remaining command by mistake");
+        await InvokeAsync(store, "SaveCommandAsync", profile, removed, CancellationToken.None);
+        await InvokeAsync(panel, "RefreshAsync", null, null);
         TypeText("Search", "UPTIME");
         await Until(() => Lines().SequenceEqual(["uptime"]) && RowButton("RunCommand", "uptime") is not null, "Command text search");
         Check(Input() == "", "Opening and searching sent nothing");
@@ -318,12 +370,23 @@ public static partial class StartupHook
         {
             expected += "uptime\r";
             Press(RowButton("RunCommand", "uptime")!);
-            await Until(() => Get(Control("Summary"), "Text") is string feedback &&
-                feedback.Contains("Device status") && feedback.Contains(i.ToString()), $"Click {i} accepted by the current row");
+            await Until(() => Visible(Control("Summary")) && (string)Get(Control("Summary"), "Text") == $"×{i}" &&
+                nameOf.Invoke(null, [Control("Summary")]) is string feedback && feedback.Contains("Device status"),
+                $"Click {i} accepted by the current row");
             await Until(() => Input() == expected, $"Exactly {i} lines delivered after {i} clicks");
         }
         Check((double)Get(Control("Commands"), "ActualHeight") == listHeight, "Repeat feedback does not move the list");
         Check(Visible(panel) && Lines().Length == 1, "List stays open and filtered");
+        TypeText("Search", "status");
+        await Until(() => Lines().Length == 2 && Selection() == 0 && SearchFocused(), "Two results ready for repeat");
+        PressSearchChord(0x0D, 0x1C, shift: true);
+        expected += "uptime\r";
+        await Until(() => Input() == expected && Visible(Control("Summary")), "Repeat count appears beside search");
+        PostSetupKey(0x28, 0x50);
+        await Until(() => Selection() == 1, "Different result selected");
+        Check(!Visible(Control("Summary")), "Repeat feedback cannot describe the wrong row");
+        PostSetupKey(0x26, 0x48);
+        await Until(() => Selection() == 0, "Select the original command for editing");
         await EditSelectedAsync();
         TypeText("CommandText", "uptime -p");
         await Until(() => Enabled("SaveCommand"), "Edit can be saved");
@@ -346,8 +409,13 @@ public static partial class StartupHook
         CheckConnectionRows(panel, panel, "CommandName", "CommandText");
         TypeText("CommandName", "Host name");
         await Until(() => Enabled("SaveCommand"), "New name accepted");
-        Press(Control("SaveCommand"));
+        // Start a save synchronously, then move focus before the store task
+        // resumes on the dispatcher. Completion must not steal shell input.
+        Call(panel, "SaveClick", Control("SaveCommand"), null);
+        Call(console, "FocusConsole");
         await Until(() => Lines().Length == 6, "Added a command");
+        Check(ConsoleFocused() && !SearchFocused(), "Returning a saved draft to the list preserves console focus");
+        FocusGroupControl(search);
         TypeText("Search", "Host name");
         await Until(() => Lines().SequenceEqual(["hostname"]), "New command searchable");
         await EditSelectedAsync();
@@ -438,15 +506,20 @@ public static partial class StartupHook
         Set(filePanel, "Height", double.NaN);
         Press(Field(browser, "_refresh"));
         await Until(() => (bool)Get(files, "IsEnabled") && Shows(1, "device.json"), "Refresh restores list actions");
+        Set(files, "SelectedIndex", 1);
+        var priorFile = Get(files, "SelectedItem");
         Press(toggle);
-        await Until(() => Visible(panel) && Visible(Get(browser, "Panel")) && SearchFocused(),
-            "Command palette preserves the file browser");
-        Check(SelectedTool("_files") && SelectedTool("_commands"), "Both active tools remain highlighted");
-        Check(!(bool)Get(tab, "CanFocusFiles"), "A late SFTP reveal cannot take focus behind the palette");
+        await Until(() => Visible(panel) && !Visible(Get(browser, "Panel")) && SearchFocused(),
+            "Quick commands borrow the file dock");
+        Check(!SelectedTool("_files") && SelectedTool("_commands"), "Only the visible dock is highlighted");
+        Check(!(bool)Get(tab, "CanFocusFiles"), "A late SFTP reveal cannot take focus from quick commands");
         Check(!(bool)Call(tab, "SendCommand", session, "uptime\rreboot")!, "Multiline command rejected");
         Press(Control("HideCommands"));
-        await Until(() => !Visible(panel) && Visible(Get(browser, "Panel")), "Dismissing the palette keeps the browser open");
-        Check((bool)Get(tab, "CanFocusFiles"), "SFTP can receive focus again after dismissing the palette");
+        await Until(() => !Visible(panel) && Visible(Get(browser, "Panel")), "Dismissing commands restores the file browser");
+        Check((bool)Get(tab, "CanFocusFiles") && SelectedTool("_files") && !SelectedTool("_commands"),
+            "SFTP regains its highlight and can receive focus again");
+        Check(priorFile is not null && ReferenceEquals(Get(files, "SelectedItem"), priorFile),
+            "Returning to files preserves selection");
         Press(Field(tab, "_files"));
         await Until(() => !Visible(Get(browser, "Panel")), "Close file browser");
         await CheckSshPasteAsync(tab, Input);

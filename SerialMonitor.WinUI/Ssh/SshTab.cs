@@ -56,7 +56,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _queue = host.DispatcherQueue;
         _dialogs = new(ex => ReportError(ex.Message));
         _terminal = CreateTerminal();
-        _find.Click += (_, _) => { HideCommands(false); try { _terminal.Find(); } catch (Exception ex) { ReportError(ex.Message); } };
+        _find.Click += (_, _) => { try { _terminal.Find(); } catch (Exception ex) { ReportError(ex.Message); } };
         _connect.Click += async (_, _) => await ShowConnectionAsync();
         _disconnect.Click += (_, _) => _connection?.Cancel();
         _log.Click += async (_, _) => await ToggleLogAsync();
@@ -65,7 +65,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _agent.Click += async (_, _) => await ShowAgentAsync();
         _commands.Click += async (_, _) =>
         {
-            if (PaletteOpen) HideCommands();
+            if (CommandsOpen) HideCommands();
             else await OpenCommandsAsync();
         };
         PreviewKeyDown += CommandKeyDown;
@@ -92,14 +92,14 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         Content = layout;
         // GotFocus can arrive after a rapid switch away and back. Record the
         // target synchronously without changing focus during the event.
-        GettingFocus += (_, args) => _commandPanel?.RememberFocus(args.NewFocusedElement as Control);
+        GettingFocus += (_, args) => _commandPanel?.RememberFocus(args.NewFocusedElement);
         ActualThemeChanged += (_, _) => ApplyAppearance();
         Update();
     }
 
     private SshTerminal CreateTerminal() => new(_host, action =>
     {
-        if (action == nameof(AppShortcutAction.SshCommandPalette)) _ = OpenCommandsAsync();
+        if (action == nameof(AppShortcutAction.SshQuickCommands)) _ = OpenCommandsAsync();
         else _host.TerminalTabCommand(this, action switch
         {
             "NextTab" => "next", "PreviousTab" => "previous", "NewSerialTab" => "new",
@@ -129,7 +129,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     // Cancellation precedes toolbar updates and teardown of the separate SFTP client.
     [MemberNotNullWhen(true, nameof(_session))]
     internal bool CanBrowseFiles => !_closed && _session is not null && _connection is { IsCancellationRequested: false };
-    internal bool CanFocusFiles => CanBrowseFiles && _terminal.Active && !HasDialog && !PaletteOpen &&
+    internal bool CanFocusFiles => CanBrowseFiles && _terminal.Active && !HasDialog && !CommandsOpen &&
         _browser?.Panel.Visibility == Visibility.Visible;
 
     private void SetFilesVisible(bool visible)
@@ -157,12 +157,12 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     private void ToggleFiles()
     {
         if (!CanBrowseFiles) return;
-        HideCommands(false);
         if (_browser?.Panel.Visibility == Visibility.Visible)
         {
             HideFiles();
             return;
         }
+        HideCommands(false);
         if (_browser is null)
         {
             _browser = new(_host, this, _session);
@@ -176,30 +176,11 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         _browser.Show();
     }
 
-    // Only the SFTP browser takes space away from the console.
     private void ArrangePanels()
     {
-        if (_browser is not { } browser || _body.ActualWidth <= 0 || _body.ActualHeight <= 0) return;
-        const double sideWidth = 368;
-        const double minimumConsoleWidth = 200;
-        const double gap = SshPanelResize.HandleSize;
-        var maxWidth = _body.ActualWidth - gap - minimumConsoleWidth;
-        var below = maxWidth < sideWidth;
-        var maxHeight = _body.ActualHeight * .75;
-        var size = below ? Math.Min(maxHeight, Math.Max(200, _body.ActualHeight * .5)) : sideWidth;
-        Position(browser.Panel);
-        Position(browser.ResizeHandle);
-        size = browser.Resizer.ArrangeResizeHandle(below, size, below ? maxHeight : maxWidth);
-        browser.Panel.Width = below ? double.NaN : size;
-        browser.Panel.Height = below ? size : double.NaN;
-        browser.Panel.Margin = below ? new Thickness(0, gap, 0, 0) : new Thickness(gap, 0, 0, 0);
-
-        void Position(FrameworkElement element)
-        {
-            Grid.SetRow(element, below ? 1 : 0);
-            Grid.SetColumn(element, below ? 0 : 1);
-            Grid.SetColumnSpan(element, below ? 2 : 1);
-        }
+        if (_body.ActualWidth <= 0 || _body.ActualHeight <= 0) return;
+        _browser?.Resizer.Arrange(_body.ActualWidth, _body.ActualHeight, 368);
+        _commandPanel?.Resizer.Arrange(_body.ActualWidth, _body.ActualHeight, 370);
     }
 
     public IReadOnlyList<string> ActiveJobs()
@@ -258,8 +239,8 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         if (visible && !wasVisible)
         {
-            if (active && PaletteOpen) _commandPanel!.RestoreFocus();
-            UpdateTerminal(focus: active && !PaletteOpen);
+            var restored = active && CommandsOpen && _commandPanel!.RestoreFocus();
+            UpdateTerminal(focus: active && !restored);
         }
     }
 
@@ -448,7 +429,8 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         await StopAgentAsync();
         if (_commandPanel is not null)
         {
-            _layout.Children.Remove(_commandPanel);
+            _body.Children.Remove(_commandPanel.ResizeHandle);
+            _body.Children.Remove(_commandPanel);
             _commandPanel = null;
         }
         try { _terminal.Stop(); }

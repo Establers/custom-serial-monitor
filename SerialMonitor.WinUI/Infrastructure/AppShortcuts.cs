@@ -13,7 +13,7 @@ internal enum AppShortcutAction
     Copy, AutoScroll, FocusNavigation, FocusNext, TextNavigation, TextEditing, BrowserControls, WindowControls,
     NextTab, PreviousTab, NewSerialTab, ReopenSerialTab, ConsoleEnter, ConsoleBackspace, Paste, SshFind, SftpCut, SftpDelete, SftpSave,
     DocumentUndo, DocumentRedo, DocumentSelectAll, DocumentStart, DocumentEnd, DocumentSelectStart, DocumentSelectEnd,
-    SftpRename, SftpRefresh, SftpParent, SftpBack, SftpWordWrap, SftpCommandPalette, SshCommandPalette
+    SftpRename, SftpRefresh, SftpParent, SftpBack, SftpWordWrap, SftpCommandPalette, SshQuickCommands
 }
 
 internal static class AppShortcuts

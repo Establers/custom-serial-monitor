@@ -2405,6 +2405,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshCommandEdit" xml:space="preserve"><value>Edit</value></data>
   <data name="SshCommandRun" xml:space="preserve"><value>Run</value></data>
   <data name="SshCommandHide" xml:space="preserve"><value>Close quick commands</value></data>
+  <data name="SshCommandResize" xml:space="preserve"><value>Resize quick commands. Double-click to reset.</value></data>
   <data name="SshCommandStar" xml:space="preserve"><value>Add to favorites</value></data>
   <data name="SshCommandUnstar" xml:space="preserve"><value>Remove from favorites</value></data>
   <data name="SshCommandActions" xml:space="preserve"><value>Manage selected command</value></data>
@@ -2458,7 +2459,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshKeyFile" xml:space="preserve"><value>Key file</value></data>
   <data name="SshKeySecretHint" xml:space="preserve"><value>Only for encrypted keys</value></data>
   <data name="HelpKeySshFind" xml:space="preserve"><value>Find text in the SSH terminal.</value></data>
-  <data name="HelpKeySshCommandPalette" xml:space="preserve"><value>Open SSH quick commands. Enter runs once. Shift+Enter runs and keeps the palette open.</value></data>
+  <data name="HelpKeySshQuickCommands" xml:space="preserve"><value>Open the SSH quick command panel. Enter runs and closes. Shift+Enter runs and keeps it open. Esc closes.</value></data>
   <data name="HelpKeySftpCut" xml:space="preserve"><value>Cut selected remote files or folders.</value></data>
   <data name="HelpKeySftpDelete" xml:space="preserve"><value>Delete selected remote files or folders.</value></data>
   <data name="HelpKeySftpRename" xml:space="preserve"><value>Rename the selected remote file or folder.</value></data>
