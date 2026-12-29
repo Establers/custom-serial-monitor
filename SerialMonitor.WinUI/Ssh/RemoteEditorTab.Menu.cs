@@ -51,6 +51,25 @@ public sealed partial class RemoteEditorTab
         if (writable) menu.Items.Add(TextContextFlyout.Item(AppShortcutAction.Paste, true));
         menu.Items.Add(TextContextFlyout.Item(AppShortcutAction.DocumentSelectAll, true));
         menu.Items.Add(new MenuFlyoutSeparator());
+        RemoteEditorTab? other = null;
+        if (writable)
+        {
+            if (data.GetProperty("format").GetBoolean())
+                menu.Items.Add(new MenuFlyoutItem { Name = "format", Text = UiText.Get("SftpEditorFormatDocument", "Format document"),
+                    KeyboardAcceleratorTextOverride = "Shift+Alt+F" });
+            menu.Items.Add(new MenuFlyoutItem { Name = "compare", Text = UiText.Get("SftpEditorCompare", "Compare with saved"),
+                KeyboardAcceleratorTextOverride = "Ctrl+K D" });
+            if (Owner is not null) menu.Items.Add(new MenuFlyoutItem { Name = "compareRemote", Text = CompareDeviceLabel });
+            var choices = new MenuFlyoutSubItem { Text = UiText.Get("SftpCompareTab", "Compare with another saved file") };
+            foreach (var candidate in _host.OtherEditors(this).Where(t => !t._file.IsReadOnly && !t._closed))
+            {
+                var choice = new MenuFlyoutItem { Text = candidate.TabLabel };
+                choice.Click += (_, _) => other = candidate;
+                choices.Items.Add(choice);
+            }
+            if (choices.Items.Count != 0) menu.Items.Add(choices);
+            menu.Items.Add(new MenuFlyoutSeparator());
+        }
         menu.Items.Add(new ToggleMenuFlyoutItem
         {
             Name = "wordWrap", Text = UiText.Get("SftpEditorWordWrap", "Word Wrap"),
@@ -72,11 +91,16 @@ public sealed partial class RemoteEditorTab
             menu.Closed -= Closed;
             try
             {
-                if (action is null || !Current()) return;
+                if (!Current() || (action is null && other is null)) return;
                 web.Focus(FocusState.Programmatic);
+                if (other is not null)
+                {
+                    if (!other._closed && !Busy) ShowComparison(other._file, other.TabLabel);
+                    return;
+                }
                 if (action != "paste")
                 {
-                    await Surface.InvokeMenuAsync(DocumentId, request, action);
+                    await Surface.InvokeMenuAsync(DocumentId, request, action!);
                     return;
                 }
                 // WebView2 denies clipboard reads. Only fetch text on an explicit WinUI click.

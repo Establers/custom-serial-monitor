@@ -5,6 +5,35 @@ namespace SerialMonitor.WinUI;
 
 internal sealed partial class RemoteFileBrowser
 {
+    private Task _metadataRead = Task.CompletedTask;
+    private CancellationTokenSource? _metadataCancel;
+
+    // Background checks only borrow an already connected, idle channel.
+    // A foreground operation can cancel the check and wait for it to drain.
+    internal async Task<bool?> CheckEditorAsync(RemoteTextFile file, CancellationToken token)
+    {
+        if (!CanReveal || _metadataCancel is not null || _files is not { Connected: true } files) return null;
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+        cancel.CancelAfter(TimeSpan.FromSeconds(5));
+        _metadataCancel = cancel;
+        bool? changed = null;
+        Exception? failure = null;
+        async Task CheckAsync()
+        {
+            try { changed = await Task.Run(() => files.HasTextMetadataChangedAsync(file, cancel.Token), cancel.Token); }
+            catch (FileNotFoundException) { changed = true; }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+            catch (Exception ex) { failure = ex; }
+        }
+        try
+        {
+            await (_metadataRead = CheckAsync());
+            if (failure is not null) throw failure;
+            return changed;
+        }
+        finally { _metadataCancel = null; }
+    }
+
     internal SshTab SourceTab => _tab;
     internal bool CanReveal => !_closed && !Busy && _drag is null && _tab.CanBrowseFiles;
 

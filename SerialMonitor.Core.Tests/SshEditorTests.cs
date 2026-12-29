@@ -521,15 +521,22 @@ public sealed partial class SshSessionTests
         var path = Path.Combine(folder.FullName, "config.json");
         await File.WriteAllTextAsync(path, "old", Token);
         var opened = await files.ReadTextAsync(Assert.Single((await files.ListAsync("/editor-conflict", Token)).Entries), Token);
+        Assert.False(await files.HasTextMetadataChangedAsync(opened, Token));
+        Assert.True(opened.SameVersion(await files.ReloadTextAsync(opened, Token)));
         var time = File.GetLastWriteTimeUtc(path);
         await File.WriteAllTextAsync(path, "new", Token);
         File.SetLastWriteTimeUtc(path, time);
+        Assert.False(await files.HasTextMetadataChangedAsync(opened, Token));
         await Assert.ThrowsAsync<RemoteEditConflictException>(() => files.SaveTextAsync(opened, "mine", Token));
         Assert.Equal("new", await File.ReadAllTextAsync(path, Token));
         Assert.Single(folder.GetFiles());
         var newer = await files.ReloadTextAsync(opened, Token);
         Assert.Equal("new", newer.Text);
+        Assert.False(opened.SameVersion(newer));
+        await File.AppendAllTextAsync(path, " content", Token);
+        Assert.True(await files.HasTextMetadataChangedAsync(newer, Token));
         File.Delete(path);
+        await Assert.ThrowsAsync<FileNotFoundException>(() => files.HasTextMetadataChangedAsync(newer, Token));
         await Assert.ThrowsAnyAsync<IOException>(() => files.SaveTextAsync(newer, "mine", Token));
         Assert.Empty(folder.GetFiles());
     }

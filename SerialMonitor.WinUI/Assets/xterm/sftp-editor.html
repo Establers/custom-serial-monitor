@@ -11,13 +11,31 @@
 </head>
 <body>
   <main id="editor"></main>
+  <section id="comparison" hidden>
+    <div id="diff-bar">
+      <strong id="diff-label"></strong>
+      <span id="diff-count" role="status"></span>
+      <button id="prev-change" type="button">↑</button>
+      <button id="next-change" type="button">↓</button>
+      <button id="restore-change" type="button"></button>
+      <button id="diff-layout" type="button"></button>
+      <button id="close-diff" type="button">×</button>
+    </div>
+    <div id="diff"></div>
+  </section>
   <footer>
     <button id="cursor" type="button"></button>
-    <span id="format"><span id="language"></span><button type="button" id="encoding" disabled></button></span>
+    <button id="problems" type="button" hidden></button>
+    <button id="compare" type="button" hidden><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" aria-hidden="true"><path d="M1.5 3.5h5v9h-5zM9.5 3.5h5v9h-5zM2.5 8h3M10.5 8h3M12 6.5v3"/></svg></button>
+    <span id="format">
+      <button type="button" id="indent"></button>
+      <button type="button" id="encoding" disabled></button>
+    </span>
     <select id="eol" disabled>
       <option>LF</option>
       <option>CRLF</option>
     </select>
+    <button type="button" id="language"></button>
     <div id="zoom">
       <button id="smaller" type="button">−</button>
       <button id="font-size" type="button"></button>
@@ -28,6 +46,9 @@
   <script src="shortcut-keys.js"></script>
   <script src="monaco.js"></script>
   <script src="sftp-document.js"></script>
+  <script src="sftp-json.js"></script>
+  <script src="sftp-compare.js"></script>
+  <script src="sftp-view.js"></script>
   <script src="sftp-editor.js"></script>
 </body>
 </html>

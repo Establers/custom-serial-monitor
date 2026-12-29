@@ -142,6 +142,9 @@ const { chromium } = require('playwright');
       assert.equal(readCommands.some(id=>id.endsWith('editor.action.'+action)),false,action);
     await press('Escape');
     await page.locator('.quick-input-widget').waitFor({state:'hidden'});
+    // Monaco clears the quick pick's navigation context in a deferred blur
+    // callback. Let it complete before transferring focus to another model.
+    await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,0)));
     await send({type:'dispose',id:active});
     await select(wrappedId);
     await invoke(menuBeforeSwitch,'wordWrap');
@@ -693,6 +696,7 @@ const { chromium } = require('playwright');
     assert.ok((await text()).endsWith('한글'+'한'.repeat(100000)),'Pasting past the old 1 MiB limit succeeds');
     assert.ok(await snapshot());
     await finish(true);
+    await require('./test_sftp_tools.cjs')({page,load,press,text,dirty,send,select,openMenu,invoke,eol});
     assert.deepEqual(errors,[]);
     console.log('PASS Monaco wrap, palette, suggestions, offline languages, view state, search, save, undo, read-only, UTF-8 limits and Korean IME');
   } finally { await browser.close(); }

@@ -1,4 +1,4 @@
-// Only the editor, editing commands and offline tokenizers. Do not import
+// Only the editor, editing commands, offline JSON tools and tokenizers. Do not import
 // editor.main, language servers, external schemas or extension loaders.
 const { buildSync } = require('esbuild');
 const fs = require('node:fs');
@@ -17,10 +17,11 @@ const commands = [
   'anchorSelect/browser/anchorSelect', 'caretOperations/browser/caretOperations', 'caretOperations/browser/transpose',
   'bracketMatching/browser/bracketMatching', 'clipboard/browser/clipboard', 'comment/browser/comment',
   'contextmenu/browser/contextmenu', 'cursorUndo/browser/cursorUndo', 'find/browser/findController', 'folding/browser/folding',
+  'format/browser/formatActions', 'gotoError/browser/gotoError', 'hover/browser/hoverContribution',
   'indentation/browser/indentation', 'insertFinalNewLine/browser/insertFinalNewLine',
   'lineSelection/browser/lineSelection', 'linesOperations/browser/linesOperations',
   'multicursor/browser/multicursor', 'readOnlyMessage/browser/contribution', 'smartSelect/browser/smartSelect',
-  'suggest/browser/suggestController', 'tokenization/browser/tokenization',
+  'stickyScroll/browser/stickyScrollContribution', 'suggest/browser/suggestController', 'tokenization/browser/tokenization',
   'wordHighlighter/browser/wordHighlighter', 'wordOperations/browser/wordOperations',
   'wordPartOperations/browser/wordPartOperations'
 ];
@@ -37,17 +38,24 @@ const main = buildSync({
     'const api = require("monaco-editor/editor/editor.api")',
     'require("monaco-editor/editor/browser/coreCommands")',
     'require("monaco-editor/editor/standalone/browser/quickAccess/standaloneCommandsQuickAccess")',
+    'require("monaco-editor/editor/standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess")',
+    'const {StandaloneServices} = require("monaco-editor/editor/standalone/browser/standaloneServices")',
+    'const {IQuickInputService} = require("./node_modules/monaco-editor/esm/vs/platform/quickinput/common/quickInput.js")',
+    'const pick = (items, options) => StandaloneServices.get(IQuickInputService).pick(items,options)',
     'require("./node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon.css")',
     'require("./node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon-modifiers.css")',
     ...commands.map(name => 'require("monaco-editor/editor/contrib/' + name + '")'),
     ...languages.map(name => 'require("monaco-editor/languages/definitions/' + name + '/register")'),
     'const {createTokenizationSupport} = require("monaco-editor/languages/features/json/tokenization")',
-    'api.languages.register({id:"json",extensions:[".json",".jsonc",".jsonl",".ndjson"],aliases:["JSON"]})',
-    'api.languages.setTokensProvider("json", createTokenizationSupport(true))',
-    'module.exports = api'
+    'for (const [id,extensions] of [["json",[".json"]],["jsonc",[".jsonc"]],["jsonl",[".jsonl",".ndjson"]]]) { api.languages.register({id,extensions,aliases:[id.toUpperCase()]}); api.languages.setTokensProvider(id, createTokenizationSupport(true)) }',
+    'const {DocumentFormattingEditProvider, DocumentRangeFormattingEditProvider, DocumentSymbolAdapter} = require("monaco-editor/languages/features/common/lspLanguageFeatures")',
+    'module.exports = {...api, pick, DocumentFormattingEditProvider, DocumentRangeFormattingEditProvider, DocumentSymbolAdapter}'
   ].join(';\n') }, outfile: path.join(assets, 'monaco.js')
 });
-const worker = buildSync({ ...common, outdir: assets, entryPoints: {'monaco-worker':'node_modules/monaco-editor/esm/vs/editor/editor.worker.js'} });
+const worker = buildSync({ ...common, outdir: assets, entryPoints: {
+  'monaco-worker':'node_modules/monaco-editor/esm/vs/editor/editor.worker.js',
+  'monaco-json-worker':'node_modules/monaco-editor/esm/vs/languages/features/json/json.worker.js'
+} });
 const packages = new Set([main, worker].flatMap(bundle => Object.keys(bundle.metafile.inputs)
   .map(file => file.match(/^node_modules\/((?:@[^/]+\/)?[^/]+)/)?.[1]).filter(Boolean)));
 const notices = [];

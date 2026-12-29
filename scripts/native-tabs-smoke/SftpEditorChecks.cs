@@ -103,6 +103,7 @@ public static partial class StartupHook
         var menu = await WebMenuAsync(view, 115, 40);
         CheckMenuRows(menu, "Monaco");
         Check(HasAction(menu, "changeAll") && HasAction(menu, "cut") && HasAction(menu, "paste") &&
+            HasAction(menu, "compare") && HasAction(menu, "compareRemote") && HasAction(menu, "format") &&
             (string)Get(ActionNamed(menu, "copy")!, "KeyboardAcceleratorTextOverride") == "Ctrl+C" &&
             await Script(doc + ".getSelection().toString()") == "\"[2,4 -> 2,10]\"",
             "Editor menu keeps the selected word, Monaco commands and shortcut hints");
@@ -231,6 +232,7 @@ public static partial class StartupHook
         var readMenu = await WebMenuAsync(view, 115, 40);
         Check(HasAction(readMenu, "copy") && HasAction(readMenu, "selectAll") &&
             HasAction(readMenu, "wordWrap") && HasAction(readMenu, "commands") &&
+            !HasAction(readMenu, "compare") && !HasAction(readMenu, "compareRemote") && !HasAction(readMenu, "format") &&
             !HasAction(readMenu, "cut") && !HasAction(readMenu, "paste") && !HasAction(readMenu, "changeAll"),
             "Read-only editor offers no modifying commands");
         Call(editor, "CloseEditMenu");
@@ -299,6 +301,22 @@ public static partial class StartupHook
         await Replace("local edits");
         await Until(Dirty, "Edit again");
         File.WriteAllText(path, "other writer");
+        Check((bool)Get(Field(editor, "_watch"), "IsRunning"), "Active editor watches the device file");
+        await InvokeAsync(editor, "CheckDeviceAsync");
+        await Until(() => Get(Control("CompareDevice"), "Visibility").ToString() == "Visible",
+            "External change offers a comparison before saving");
+        Check(Dirty() && await Script(doc + ".getValue()") == "\"local edits\"" && !(bool)Get(Field(editor, "_watch"), "IsRunning"),
+            "Metadata change stops polling and preserves the draft");
+        Press(Control("CompareDevice"));
+        await Until(() => !Busy(), "Read device version");
+        await Task.Delay(300);
+        Check(await Script("!document.querySelector('#comparison').hidden && document.querySelector('#restore-change').hidden") == "true" &&
+            await Script("Monaco.editor.getModels().some(m => m.getValue() === 'other writer')") == "true",
+            "Device comparison is read-only and uses the new bytes");
+        await CaptureEditor("sftp-compare-device");
+        await Script("document.querySelector('#close-diff').click()");
+        Check(await Script(doc + ".getValue()") == "\"local edits\"" && File.ReadAllText(path) == "other writer",
+            "Closing the comparison changes neither side");
         Press(Control("SaveButton"));
         await Until(() => !Busy() && Get(Control("Notice"), "Text").ToString() is { Length: > 0 },
             "Conflicting remote edit reported");
@@ -409,7 +427,7 @@ public static partial class StartupHook
         await Until(() => (bool)Field(highlighted, "_ready"), "Default C editor loaded");
         var core = Get(Named(highlighted, "Editor"), "CoreWebView2");
         async Task<string> Script(string js) => await (IAsyncOperation<string>)Call(core, "ExecuteScriptAsync", js)!;
-        Check(await Script("document.querySelector('#format').textContent.startsWith('C ')") == "true",
+        Check(await Script("document.querySelector('button#language').textContent === 'C' && Monaco.editor.getEditors()[0].getModel().getLanguageId() === 'c'") == "true",
             "A C extension selects the source language");
         await Task.Delay(250);
         var colors = await Script("new Set([...document.querySelectorAll('.view-line span[class*=mtk]')].map(el => getComputedStyle(el).color)).size");

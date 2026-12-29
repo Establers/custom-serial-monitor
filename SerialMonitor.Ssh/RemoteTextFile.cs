@@ -41,6 +41,10 @@ public sealed class RemoteTextFile
     internal int Group { get; }
     internal byte[] Digest { get; }
 
+    public bool SameVersion(RemoteTextFile other) =>
+        !IsReadOnly && !other.IsReadOnly && Entry == other.Entry && Owner == other.Owner &&
+        Group == other.Group && Digest.AsSpan().SequenceEqual(other.Digest);
+
     internal RemoteTextFile(RemoteEntry entry, int owner, int group, ReadOnlySpan<byte> bytes, long pageIndex = 0,
         string? serverVersion = null, RemoteTextEncoding encoding = RemoteTextEncoding.Auto)
     {
@@ -132,6 +136,14 @@ public sealed class RemoteTextFile
 
 public sealed partial class SftpService
 {
+    // An early warning only. SaveTextAsync always verifies the original bytes
+    // as well, including edits with the same length and SFTP timestamp.
+    public async Task<bool> HasTextMetadataChangedAsync(RemoteTextFile file, CancellationToken token)
+    {
+        var current = await ReadRegularFileAsync(file.Entry.Path, token).ConfigureAwait(false);
+        return Describe(current) != file.Entry || current.UserId != file.Owner || current.GroupId != file.Group;
+    }
+
     public Task<RemoteTextFile> ReadTextAsync(RemoteEntry entry, CancellationToken token,
         RemoteTextEncoding encoding = RemoteTextEncoding.Auto) =>
         ReadTextCoreAsync(entry.Path, entry, 0, token, encoding);

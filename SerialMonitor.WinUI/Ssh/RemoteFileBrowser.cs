@@ -301,6 +301,9 @@ internal sealed partial class RemoteFileBrowser
         DispatcherQueueTimer? showCancel = null;
         try
         {
+            _metadataCancel?.Cancel();
+            await _metadataRead;
+            token.ThrowIfCancellationRequested();
             if (!Transferring)
             {
                 // Fast directory changes should not flash a cancel button.
@@ -439,6 +442,8 @@ internal sealed partial class RemoteFileBrowser
         _host.DetachEditors(this);
         _drag?.Cancel();
         _operation?.Cancel();
+        _metadataCancel?.Cancel();
+        await _metadataRead;
         await _work;
         if (_files is not null) await Task.Run(_files.Dispose);
     }

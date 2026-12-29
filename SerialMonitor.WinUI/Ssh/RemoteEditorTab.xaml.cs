@@ -59,6 +59,8 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         _dialogs = new(ShowError);
         TabLabel = $"{address}  ·  {RemotePath}";
         InitializeComponent();
+        CompareDevice.Content = CompareDeviceLabel;
+        CompareDevice.Click += async (_, _) => await CompareDeviceAsync();
         RemoteFile.Text = TabLabel;
         AppToolTipService.SetToolTip(RemoteFile, TabLabel);
         SshUi.LabelIcon(SaveButton, UiText.Get("SftpEditorSave", "Save remote") + "  Ctrl+S");
@@ -112,6 +114,8 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     {
         if (_closed) return;
         var online = Owner is not null && _ready && !Busy;
+        UpdateWatch();
+        CompareDevice.Visibility = _remoteChanged && online && !_file.IsReadOnly ? Visibility.Visible : Visibility.Collapsed;
         ReloadButton.IsEnabled = online;
         FileIcon.Glyph = ModeGlyph;
         Pages.Visibility = _file.PageCount > 1 && !Busy ? Visibility.Visible : Visibility.Collapsed;
@@ -125,7 +129,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             !_ready ? UiText.Get("SftpEditorLoading", "Loading…") :
             Owner is null ? UiText.Get("SshDisconnected", "Disconnected") :
             Busy ? UiText.Get("SftpEditorWorking", "Working…") :
-            _unconfirmed ? UiText.Get("SftpEditorCheck", "Check device") :
+            _unconfirmed || _remoteChanged ? UiText.Get("SftpEditorCheck", "Check device") :
             _file.IsReadOnly ? UiText.Get("SftpEditorReadOnly", "Read-only") :
             Dirty ? UiText.Get("SftpEditorDirty", "Unsaved changes") : UiText.Get("SftpEditorSaved", "Saved");
         RefreshHeader();
@@ -140,6 +144,10 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     private void ShowNotice(string message)
     {
         if (_closed) return;
+        if (message.Length == 0 && _remoteChanged && Owner is not null)
+            message = UiText.Get("SftpEditorChanged", "Device file changed or was removed. Compare before saving.");
+        if (message.Length == 0 && _watchFailed && Owner is not null)
+            message = UiText.Get("SftpEditorWatchFailed", "Could not check the device file. Try Compare with device file.");
         if (_tooLarge)
         {
             var warning = TextError(RemoteTextError.TooLarge);
@@ -169,6 +177,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     internal void Detach()
     {
         Owner = null;
+        Post(new { type = "offline", id = DocumentId });
         ReportError(UiText.Get("SftpEditorOffline", "Session ended. Copy any edits and reopen the file in a new connection."));
         Update();
     }
@@ -252,7 +261,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             if (_closed) return;
             if (reload) LoadText();
             else FinishSave(true);
-            locked = Dirty = _unconfirmed = _tooLarge = false;
+            locked = Dirty = _unconfirmed = _tooLarge = _remoteChanged = _watchFailed = false;
             if (Owner is not null && !_failed) ReportError("");
         }
         catch (RemoteTextException ex) when (ex.Reason is RemoteTextError.Unrepresentable or RemoteTextError.TooLarge)
@@ -263,6 +272,11 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         {
             _unconfirmed = true;
             ShowError(ex);
+        }
+        catch (Exception ex) when (ex is RemoteEditConflictException or FileNotFoundException)
+        {
+            _remoteChanged = true;
+            if (Owner is not null) ShowError(ex);
         }
         catch (Exception ex) { if (Owner is not null) ShowError(ex); }
         finally
@@ -290,7 +304,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
         Post(new
         {
             type = "load", text = _file.Text, name = _file.Entry.Name, focus = _active,
-            id = DocumentId, plainText = _plainText, transfer, show = Surface.Current == this,
+            id = DocumentId, plainText = _plainText, transfer, show = Surface.Current == this, online = Owner is not null,
             format = _file.EncodingLabel,
             readOnly = _file.IsReadOnly, limit = RemoteTextFile.MaxBytes - 1,
             codePage = _file.CodePage, bom = _file.Bom, crlf = _file.NewLine == "\r\n",
@@ -344,6 +358,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
                 ShowInputWarning(UiText.Get("SftpEditorPasteTooLarge", "Paste skipped. Paste smaller sections at a time."));
                 break;
             case "save" when _active && _ready && Surface.Current == this && !_file.IsReadOnly: _ = ChangeAsync(false); break;
+            case "compareRemote" when Surface.Current == this: _ = CompareDeviceAsync(); break;
             case "encoding" when Surface.Current == this: _ = ChooseEncodingAsync(); break;
             case "goToLine" when _active && _ready && Surface.Current == this: _ = GoToLineAsync(); break;
             case "shortcut" when _active && _ready && Surface.Current == this:
@@ -369,6 +384,7 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
     public Task ShutdownTabAsync()
     {
         _closed = true;
+        UpdateWatch();
         CloseEditMenu();
         Owner = null;
         _loaded.TrySetResult();

@@ -2313,6 +2313,14 @@
   <data name="SftpEditorBinary" xml:space="preserve"><value>지원하지 않는 제어 문자가 있습니다. BOM이 없는 UTF-16은 인코딩을 직접 선택하세요.</value></data>
   <data name="SftpEditorSelectEol" xml:space="preserve"><value>저장할 때 파일 전체에 적용할 줄바꿈 선택</value></data>
   <data name="SftpEditorWordWrap" xml:space="preserve"><value>자동 줄 바꿈</value></data>
+  <data name="SftpEditorCompare" xml:space="preserve"><value>마지막 저장본과 비교</value></data>
+  <data name="SftpEditorWatchFailed" xml:space="preserve"><value>변경 확인 실패. 우클릭 메뉴에서 장비 파일과 비교해 보세요.</value></data>
+  <data name="SftpEditorCompareDevice" xml:space="preserve"><value>장비 파일과 비교</value></data>
+  <data name="SftpCompareTab" xml:space="preserve"><value>다른 탭의 저장본과 비교</value></data>
+  <data name="SftpCompareSnapshot" xml:space="preserve"><value>장비에서 읽은 내용</value></data>
+  <data name="SftpEditorChanged" xml:space="preserve"><value>장비 파일이 변경되었거나 삭제됐습니다. 저장하기 전에 비교하세요.</value></data>
+  <data name="SftpCompareLarge" xml:space="preserve"><value>장비 파일이 너무 커서 비교할 수 없습니다. 편집 내용은 유지됩니다.</value></data>
+  <data name="SftpEditorFormatDocument" xml:space="preserve"><value>문서 서식 지정</value></data>
   <data name="SftpEditorCommands" xml:space="preserve"><value>명령 팔레트…</value></data>
   <data name="SftpEditorMinimap" xml:space="preserve"><value>미니맵 표시 전환</value></data>
   <data name="SftpEditorWhitespace" xml:space="preserve"><value>공백 문자 표시 전환</value></data>

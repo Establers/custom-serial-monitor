@@ -10,6 +10,9 @@ internal sealed partial class SerialTabWindow
 {
     internal bool CanEdit(RemoteEditorTab tab) => !Blocked && ReferenceEquals(_active, tab);
 
+    internal IEnumerable<RemoteEditorTab> OtherEditors(RemoteEditorTab tab) =>
+        _items.Keys.OfType<RemoteEditorTab>().Where(other => other != tab);
+
     private MonacoSurface? _editorPreview;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _previewExpiry;
 

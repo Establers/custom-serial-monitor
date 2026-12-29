@@ -11,6 +11,7 @@ class SftpDocument {
     this.name = name;
     this.notify = (type, value) => notify(type, id, {value});
     this.readOnly = !!readOnly;
+    this.online = data.online !== false;
     this.labels = labels;
     this.lang = lang;
     this.viewState = transfer?.viewState;
@@ -27,13 +28,15 @@ class SftpDocument {
     // Keep Monaco's native EOL in sync with the file. Only the SFTP bridge
     // uses LF-normalized text so a single-line file can keep its preference.
     model.setEOL(this.savedCrlf ? Monaco.editor.EndOfLineSequence.CRLF : Monaco.editor.EndOfLineSequence.LF);
-    const language = model.getLanguageId();
-    const title = language === 'plaintext' ? 'TXT' :
-      (Monaco.languages.getLanguages().find(item => item.id === language)?.aliases?.[0] || language);
-    this.language = title;
+    this.defaultLanguage = model.getLanguageId();
+    if (this.display.language) this.setLanguage(this.display.language);
     // The host removed the actual BOM. A second leading U+FEFF is content.
     if (text.startsWith('\uFEFF')) model.applyEdits([{ range:new Monaco.Range(1,1,1,1), text:'\uFEFF' }]);
-    model.updateOptions({trimAutoWhitespace:false});
+    model.updateOptions({trimAutoWhitespace:false, ...this.display.indent});
+    model.onDidChangeOptions(() => {
+      const {tabSize,insertSpaces,indentSize} = model.getOptions();
+      this.display.indent = {tabSize,insertSpaces,indentSize};
+    });
     if (readOnly) return;
     // Compare in the model's native EOL. Converting a whole CRLF document
     // to LF on every same-length edit would allocate on the typing path.
@@ -61,9 +64,28 @@ class SftpDocument {
   }
 
   get blocked() { return this.readOnly || this.locked || !!this.moving; }
+  get language() {
+    const id = this.model.getLanguageId();
+    return id === 'plaintext' ? 'TXT' :
+      (Monaco.languages.getLanguages().find(item => item.id === id)?.aliases?.[0] || id);
+  }
+
+  setLanguage(id) {
+    this.display.language = id;
+    Monaco.editor.setModelLanguage(this.model, id || this.defaultLanguage);
+  }
+
+  get sticky() {
+    const id = this.model.getLanguageId();
+    return this.display.sticky ?? (!this.readOnly && id !== 'plaintext' && id !== 'jsonl' &&
+      this.model.getValueLength() <= 1024 * 1024);
+  }
+
   get displayOptions() {
     return {
       wordWrap:this.display.wordWrap ? 'on' : 'off',
+      stickyScroll:{enabled:this.sticky,maxLineCount:3},
+      guides:{bracketPairs:this.display.bracketGuides ?? true},
       minimap:{enabled:this.display.minimap},
       renderWhitespace:this.display.whitespace ? 'all' : 'selection'
     };

@@ -15,14 +15,18 @@ const remoteEditor = (() => {
   const post = (type, id, fields = {}) => host.postMessage({ type, id, ...fields });
   const matches = (action, event) => serialMonitorShortcuts.matches(action, event);
   window.MonacoEnvironment = { getWorker: () => new Worker('monaco-worker.js') };
-  let editor, active, theme = 'vs-dark';
+  let editor, active, view, theme = 'vs-dark';
   let menuRequest = 0;
 
   function position() {
     const p = editor.getPosition();
     if (!active || !p) return;
     const {line,column} = active.labels;
-    cursor.textContent = line + ' ' + p.lineNumber + '  ·  ' + column + ' ' + p.column;
+    const model = editor.getModel();
+    const selected = editor.getSelections().reduce((n,range) =>
+      n + (range.isEmpty() ? 0 : model.getCharacterCountInRange(range)),0);
+    cursor.textContent = line + ' ' + p.lineNumber + '  ·  ' + column + ' ' + p.column +
+      (selected ? ' (' + selected.toLocaleString() + sftpUi.selected + ')' : '');
   }
 
   function fontSize(value) {
@@ -50,7 +54,9 @@ const remoteEditor = (() => {
     const position = editor.getPosition();
     const before = editor.getScrolledVisiblePosition(position);
     const {width,height} = editor.getLayoutInfo();
-    active.display[option] = !active.display[option];
+    const enabled = option === 'sticky' ? active.sticky :
+      option === 'bracketGuides' ? active.display.bracketGuides ?? true : active.display[option];
+    active.display[option] = !enabled;
     editor.updateOptions(active.displayOptions);
     if (before && before.top >= 0 && before.top < height && before.left >= 0 && before.left < width)
       editor.revealPositionInCenterIfOutsideViewport(position);
@@ -61,6 +67,8 @@ const remoteEditor = (() => {
     for (const [id, label, option] of [
       ['editor.action.toggleWordWrap', labels.wordWrap || 'Toggle Word Wrap', 'wordWrap'],
       ['editor.action.toggleMinimap', labels.minimap || 'Toggle Minimap', 'minimap'],
+      ['sftp.stickyScroll', sftpUi.sticky, 'sticky'],
+      ['sftp.bracketGuides', sftpUi.brackets, 'bracketGuides'],
       ['editor.action.toggleRenderWhitespace', labels.whitespace || 'Toggle Render Whitespace', 'whitespace']
     ]) editor.addAction({id, label, run:() => toggleDisplay(option)});
     editor.addAction({id:'sftp.goToLine', label:labels.goToLine || 'Go to Line', run:jump});
@@ -96,6 +104,9 @@ const remoteEditor = (() => {
       unusualLineTerminators:'off', trimAutoWhitespace:false, formatOnPaste:false, formatOnType:false,
       unicodeHighlight:{nonBasicASCII:false}, find:{addExtraSpaceOnTop:false}
     });
+    view = new SftpView(editor,() => active,() => {
+      if (active?.online && !active.blocked && !active.composing) post('compareRemote',active.id);
+    });
     resize(size);
     window.addEventListener('storage', ({key,newValue}) => {
       if (key === sizeKey) resize(fontSize(newValue));
@@ -117,8 +128,7 @@ const remoteEditor = (() => {
     editor.onDidChangeModelContent(event => {
       if (event.isEolChange || event.isUndoing || event.isRedoing) updateEol();
     });
-    editor.onDidChangeCursorPosition(position);
-    editor.onDidChangeCursorSelection(() => menuRequest++);
+    editor.onDidChangeCursorSelection(() => { menuRequest++; position(); });
     // Let WebView2 supply its real edit commands for search and palette inputs.
     // Elsewhere Monaco handles right-click positioning before the event bubbles.
     document.addEventListener('contextmenu', event => {
@@ -159,6 +169,7 @@ const remoteEditor = (() => {
     post('contextMenuRequested',active.id,{
       request:++menuRequest, x:x * devicePixelRatio, y:y * devicePixelRatio,
       writable:!active.blocked, undo:active.model.canUndo(), redo:active.model.canRedo(), wordWrap:active.display.wordWrap,
+      format:editor.getAction('editor.action.formatDocument')?.isSupported() === true,
       changeAll:change?.isSupported() ? change.label : null
     });
   }
@@ -179,6 +190,9 @@ const remoteEditor = (() => {
       return toggleDisplay('wordWrap');
     }
     if (action === 'commands') return commands();
+    if (action === 'compare') return view.showComparison();
+    if (action === 'compareRemote') return editor.trigger('sftp','sftp.remoteCompare');
+    if (action === 'format') return editor.trigger('sftp','editor.action.formatDocument');
     if (active.blocked && action !== 'copy' && action !== 'selectAll') return;
     editor.focus();
     if (action === 'paste') {
@@ -214,6 +228,7 @@ const remoteEditor = (() => {
     menuRequest++;
     if (!editor.getAction('sftp.goToLine')) registerCommands(doc.labels);
     if (active && active !== doc) {
+      view.compare.close();
       dismissCommands();
       active.viewState = editor.saveViewState();
       active.composing = false;
@@ -232,9 +247,7 @@ const remoteEditor = (() => {
     smaller.title = doc.labels.smaller || 'Decrease font size';
     larger.title = doc.labels.larger || 'Increase font size';
     sizeButton.title = doc.labels.resetSize || 'Reset font size (13px)';
-    const language = document.querySelector('#language');
-    language.title = doc.language;
-    language.textContent = doc.language + '   · ';
+    view.update();
     updateEncoding();
     eol.title = doc.labels.eol || 'Select end of line sequence';
     eol.setAttribute('aria-label', eol.title);
@@ -250,6 +263,7 @@ const remoteEditor = (() => {
   function dispose(doc) {
     if (!doc) return;
     if (doc === active) {
+      view.compare.close();
       dismissCommands();
       active = null;
       editor.setModel(null);
@@ -301,6 +315,14 @@ const remoteEditor = (() => {
   });
   document.addEventListener('keydown', event => {
     if (!active) return;
+    if (view.compare.doc && matches('SearchCancel',event) && !event.target.closest?.('.find-widget')) {
+      event.preventDefault();
+      event.stopPropagation();
+      view.compare.close(true);
+      return;
+    }
+    if (view.compare.doc && !matches('NextTab',event) && !matches('PreviousTab',event) &&
+        !matches('NewSerialTab',event) && !matches('ReopenSerialTab',event)) return;
     const wrap = matches('SftpWordWrap',event);
     if (wrap || matches('SftpCommandPalette',event)) {
       event.preventDefault();
@@ -339,6 +361,10 @@ const remoteEditor = (() => {
       document.documentElement.classList.toggle('light',data.light);
       if (editor) api.setTheme(theme);
     } else if (type === 'dispose') dispose(doc);
+    else if (type === 'offline' && doc) {
+      doc.online = false;
+      if (doc === active) view.update();
+    }
     else if (type === 'load' || type === 'show') {
       try {
         if (type === 'load') {
@@ -355,11 +381,13 @@ const remoteEditor = (() => {
       doc.finish(data.saved, data.encoding);
       if (active === doc) setReadOnly(doc);
     } else if (active && (id == null || active.id === id)) {
-      if (type === 'focus') editor.focus();
+      if (type === 'focus') (view.compare.diff?.getModifiedEditor() || editor).focus();
+      else if (type === 'comparison' && doc === active) view.showComparison(data.other);
       else if (type === 'contextMenuResult' && data.action === 'paste') runMenu(data);
-      else if (type === 'find') find();
+      else if (type === 'find') (view.compare.diff?.getModifiedEditor() || editor).trigger('sftp','actions.find');
       else if (type === 'goToLine' && !active.locked && Number.isInteger(data.line) &&
                data.line >= 1 && data.line <= active.model.getLineCount()) {
+        view.compare.close();
         editor.setPosition({lineNumber:data.line,column:1});
         editor.revealLineInCenterIfOutsideViewport(data.line);
         editor.focus();
@@ -368,8 +396,10 @@ const remoteEditor = (() => {
   });
   function setReadOnly(doc) {
     menuRequest++;
+    if (doc.blocked) view.compare.close();
     if (doc.blocked) dismissCommands();
     editor.updateOptions({readOnly:doc.blocked});
+    view.update();
     updateEncoding();
     updateEol();
   }

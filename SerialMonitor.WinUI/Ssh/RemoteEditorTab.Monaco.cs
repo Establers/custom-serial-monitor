@@ -64,6 +64,7 @@ public sealed partial class RemoteEditorTab
         var focus = !_active && active;
         _active = active;
         Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        UpdateWatch();
         if (!visible || _closed || _failed) return;
         if (Surface.Current != this) PresentIfNeeded();
         else if (focus && _ready) FocusDocument();

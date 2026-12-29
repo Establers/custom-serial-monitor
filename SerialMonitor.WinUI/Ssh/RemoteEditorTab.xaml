@@ -31,8 +31,12 @@
             </Grid>
         </Border>
         <Grid x:Name="EditorSlot" Grid.Row="1" />
-        <TextBlock x:Name="Notice" Grid.Row="2" Visibility="Collapsed" FontSize="12" TextWrapping="Wrap"
-                   IsTextSelectionEnabled="True" MaxLines="3" TextTrimming="CharacterEllipsis"
-                   Margin="5,1" AutomationProperties.LiveSetting="Polite" />
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+            <TextBlock x:Name="Notice" Visibility="Collapsed" FontSize="12" TextWrapping="Wrap"
+                       IsTextSelectionEnabled="True" MaxLines="3" TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center" Margin="5,1" AutomationProperties.LiveSetting="Polite" />
+            <Button x:Name="CompareDevice" Grid.Column="1" Visibility="Collapsed"
+                    Style="{StaticResource CompactDialogButtonStyle}" />
+        </Grid>
     </Grid>
 </UserControl>
