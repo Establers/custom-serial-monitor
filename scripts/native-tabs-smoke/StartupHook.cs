@@ -254,9 +254,10 @@ public static partial class StartupHook
         Check((string)Get(Control("TxDestination"), "Text") == ">", "Single-pane TX uses a shell prompt");
         Check(Visible("DisconnectIcon") && !Visible("ConnectIcon") && !Visible("CancelReconnectIcon"),
             "Connected toolbar offers disconnect");
-        Check((string)Get(Control("ConnectionStateTextBlock"), "Text") ==
-            $"{Get(model, "SelectedPort")} · {Get(model, "SelectedBaudRate"):N0} bps",
-            "Connected summary contains just the port and baud rate");
+        var summary = (string)Get(Control("ConnectionStateTextBlock"), "Text");
+        Check(Visible("ConnectedIndicator") && summary == (string)Get(model, "ConnectionStateText") &&
+            summary.EndsWith($" · {Get(model, "SelectedPort")} · {Get(model, "SelectedBaudRate"):N0} bps"),
+            "Connected summary identifies the state, port and baud rate");
         var getName = Xaml("Automation.AutomationProperties").GetMethod("GetName")!;
         var getTip = host.GetType().Assembly.GetType("SerialMonitor.WinUI.Infrastructure.AppToolTipService")!
             .GetMethod("GetToolTip")!;
@@ -617,7 +618,8 @@ public static partial class StartupHook
             }
             Set(Get(a, "SerialTab"), "Alias", "메인보드");
             var portAction = Field(window, "ConnectionSettingsButton");
-            Check(Get(portAction, "Content") == Field(window, "ConnectionStateTextBlock") &&
+            Check(Tree(portAction).Contains(Field(window, "ConnectionStateTextBlock")) &&
+                !ShownInRow(Field(window, "ConnectedIndicator")) &&
                 string.IsNullOrWhiteSpace((string?)Get(a, "SelectedPort")), "Port prompt is a button on a blank tab");
             Press(portAction);
             await Task.Delay(450);

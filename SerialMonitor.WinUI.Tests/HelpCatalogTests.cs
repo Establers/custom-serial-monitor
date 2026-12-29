@@ -6,6 +6,24 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class HelpCatalogTests
 {
+    [Fact]
+    public void FormLinksSelectTheRelevantSectionIndependentlyOfLocalizedTitles()
+    {
+        var guide = new HelpCatalog(id => id);
+        var links = guide.Tasks.Topics.Concat(guide.Questions.Topics)
+            .Where(topic => topic.Tab is HelpTab.Settings or HelpTab.Log)
+            .ToDictionary(topic => topic.Title);
+        InspectorSection? Target(string key) => links["Help" + key + "Title"].Section;
+        foreach (var key in new[] { "Encoding", "Endings", "SplitHex", "Reconnect" })
+            Assert.Equal(InspectorSection.Connection, Target(key));
+        foreach (var key in new[] { "Restore", "Reset" })
+            Assert.Equal(InspectorSection.Profile, Target(key));
+        foreach (var key in new[] { "SaveLog", "Export", "Pause" })
+            Assert.Equal(InspectorSection.LogCapture, Target(key));
+        Assert.Equal(InspectorSection.LogDestination, Target("LogPath"));
+        Assert.All(guide.Features.Topics, topic => Assert.Null(topic.Section));
+    }
+
     [Theory]
     [InlineData("ko-KR")]
     [InlineData("en-US")]

@@ -9,7 +9,7 @@ public sealed partial class HelpView : UserControl
     private readonly List<(HelpSection Section, Expander Panel, ItemsControl Rows)> _sections = [];
     private HashSet<Expander>? _expandedBeforeSearch;
 
-    internal event Action<HelpTab>? Navigate;
+    internal event Action<HelpTab, InspectorSection?>? Navigate;
 
     public HelpView() => InitializeComponent();
 
@@ -66,6 +66,6 @@ public sealed partial class HelpView : UserControl
 
     private void OpenTab_Click(object sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: HelpTopic { Tab: { } tab } }) Navigate?.Invoke(tab);
+        if (sender is Button { DataContext: HelpTopic { Tab: { } tab } topic }) Navigate?.Invoke(tab, topic.Section);
     }
 }

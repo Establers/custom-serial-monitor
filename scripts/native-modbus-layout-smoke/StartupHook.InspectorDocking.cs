@@ -142,10 +142,10 @@ public static partial class StartupHook
                         var scroll = Field(form, "FormScrollViewer");
                         var wide = Field(form, "WideSections");
                         var compact = Field(form, "CompactSections");
-                        var narrow = N(form, "ActualWidth") < 680;
+                        var pages = ((IEnumerable)P(form, "Sections")!).Cast<object>().ToArray();
+                        var narrow = N(form, "ActualWidth") < 680 || N(form, "ActualHeight") < 32 + 28 * pages.Length;
                         if (Visible(wide) == narrow || Visible(compact) != narrow)
                             Issue("The form must show only the navigation that fits its dock.");
-                        var pages = ((IEnumerable)P(form, "Sections")!).Cast<object>().ToArray();
                         var logForm = ReferenceEquals(form, Field(window, "LogForm"));
                         if (pages.Length != (logForm ? 3 : 5))
                             Issue("Unexpected number of form sections.");

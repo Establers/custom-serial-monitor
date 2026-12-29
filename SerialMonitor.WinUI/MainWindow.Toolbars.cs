@@ -16,9 +16,10 @@ public sealed partial class MainWindow
     {
         if (_viewModel is null || MainToolbar.ActualWidth <= 0) return;
         var width = MainToolbar.ActualWidth;
-        // In HEX mode reserve space for the grouping timeout and RX bus statistics.
+        // Keep the log actions reachable next to the connection state, port and speed.
+        // HEX also needs room for the grouping timeout and RX bus statistics.
         var hex = _viewModel.IsHexRxViewSelected;
-        var stacked = width < (hex ? 890 : 510);
+        var stacked = width < (hex ? 940 : 560);
         var tight = _splitMode && width < 235;
         // Six 24-DIP actions and the narrow filter fit beside one another.
         var compactSplit = _splitMode && stacked &&
@@ -38,10 +39,11 @@ public sealed partial class MainWindow
         ConnectionSettingsButton.IsEnabled = !retrying && (_viewModel.CanEditConnectionSettings || _viewModel.IsConnected);
         ConnectIcon.Visibility = !retrying && !_viewModel.IsConnected ? Visibility.Visible : Visibility.Collapsed;
         DisconnectIcon.Visibility = !retrying && _viewModel.IsConnected ? Visibility.Visible : Visibility.Collapsed;
+        ConnectedIndicator.Visibility = DisconnectIcon.Visibility;
         CancelReconnectIcon.Visibility = retrying ? Visibility.Visible : Visibility.Collapsed;
         ModeStatus.Visibility = hex || width < 340 || (!stacked && width < 600) ? Visibility.Collapsed : Visibility.Visible;
         ConnectionStateTextBlock.Text = string.IsNullOrWhiteSpace(_viewModel.SelectedPort)
-            ? UiText.Get("TabChoosePort", "Choose a port") : _viewModel.ToolbarConnectionText;
+            ? UiText.Get("TabChoosePort", "Choose a port") : _viewModel.ConnectionStateText;
         UpdateToolbarScrollButtons(ConnectionToolbarScrollViewer);
     }
 

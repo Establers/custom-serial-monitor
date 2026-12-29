@@ -151,6 +151,7 @@ public sealed partial class MainWindow : UserControl
     {
         _host = host;
         InitializeComponent();
+        InitializeInspectorForms();
         Root.PreviewKeyDown += Root_PreviewSavedCommandKeyDown;
         UpdateAboutPanel.DataContext = _updates;
         UpdateStatusButton.DataContext = _updates;
@@ -2409,7 +2410,7 @@ public sealed partial class MainWindow : UserControl
         {
             ApplySelectedTheme();
         }
-        if (args.PropertyName == nameof(MainViewModel.FileLoggingEnabled))
+        if (args.PropertyName is nameof(MainViewModel.FileLoggingEnabled) or nameof(MainViewModel.LogFolderSummary))
         {
             UpdateFileLoggingActionColor();
         }
@@ -2636,6 +2637,12 @@ public sealed partial class MainWindow : UserControl
 
         // Color describes the button's action: start (accent), stop (red).
         FileLoggingIcon.Glyph = _viewModel.FileLoggingEnabled ? "\uE71A" : "\uE7C8";
+        if (!_viewModel.FileLoggingEnabled && !_viewModel.CanStartFileLogging)
+        {
+            FileLoggingIcon.ClearValue(FontIcon.ForegroundProperty);
+            FileLoggingSettingsToggleTextBlock.ClearValue(TextBlock.ForegroundProperty);
+            return;
+        }
         var brushKey = _viewModel.FileLoggingEnabled
             ? "ErrorTextBrush"
             : "LoggingStartActionBrush";

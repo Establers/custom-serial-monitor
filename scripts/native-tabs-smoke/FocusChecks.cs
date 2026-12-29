@@ -158,6 +158,7 @@ public static partial class StartupHook
             (int)Get(peer, "LastTxByteCount") == 0 && (int)Get(vm, "LastTxByteCount") == 0,
             "Focus never sends or clears a draft");
 
+        await CheckSplitInspectorAsync(host, first, second);
         await InvokeAsync(peer, "DisconnectAsync", CancellationToken.None);
         await InvokeAsync(vm, "DisconnectAsync", CancellationToken.None);
         Call(host, "Select", second);

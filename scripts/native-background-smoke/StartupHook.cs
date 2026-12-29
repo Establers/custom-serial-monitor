@@ -194,7 +194,7 @@ public static class StartupHook
             await Task.Delay(250);
             var settings = Field(window, "SettingsForm");
             var sections = Field(settings, "WideSections");
-            sections.GetType().GetProperty("SelectedIndex")!.SetValue(sections, 3);
+            sections.GetType().GetProperty("SelectedIndex")!.SetValue(sections, 2);
             vm.GetType().GetProperty("CuteBackgroundMode")!.SetValue(vm, true);
             vm.GetType().GetProperty("CuteBackgroundImagePath")!.SetValue(vm, "");
             void SetPosition(int value)

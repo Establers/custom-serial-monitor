@@ -845,7 +845,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         OpenCurrentSerialLogCommand = new AsyncRelayCommand(OpenCurrentSerialLogAsync, CanUseCurrentSerialLogPath);
         CopySerialLogPathCommand = new AsyncRelayCommand(CopySerialLogPathAsync, CanUseCurrentSerialLogPath);
         ToggleFileLoggingCommand = new AsyncRelayCommand(ToggleFileLoggingAsync,
-            () => !IsBusy && (FileLoggingEnabled || !_isLogSaveDirectoryValidating));
+            () => !IsBusy && (FileLoggingEnabled || CanStartFileLogging));
         SaveProfileCommand = new AsyncRelayCommand(() => SaveProfileAsync(explicitSave: true),
             () => !IsBusy && !IsAutomationBusy && !_serialControlLineBusy && !_isProfileSaveActive && !_isLogSaveDirectoryValidating);
         LoadProfileCommand = new AsyncRelayCommand(
@@ -1784,6 +1784,11 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
             _currentUiSettings.RxDisplayMode = normalized;
             _currentUiSettings.TxSendMode = txMode;
+            if (normalized != RxDisplayMode.Hex && !string.IsNullOrEmpty(HexTimeoutError))
+            {
+                HexGroupTimeoutDraftText = HexGroupTimeoutMs.ToString(CultureInfo.InvariantCulture);
+                HexTimeoutError = string.Empty;
+            }
             if (rxChanged)
             {
                 _bridgeLogProcessor.ResetStream();
@@ -2010,15 +2015,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public bool ApplyHexGroupTimeoutDraft()
     {
-        if (!TryParseIntSetting(
-                "HEX group timeout (ms)",
-                HexGroupTimeoutDraftText,
-                MinHexGroupTimeoutMs,
-                MaxHexGroupTimeoutMs,
-                out var normalized))
-        {
-            return false;
-        }
+        HexTimeoutError = ValidateFormNumber(HexGroupTimeoutDraftText, MinHexGroupTimeoutMs,
+            MaxHexGroupTimeoutMs, "ms", HexGroupTimeoutMs, out var normalized);
+        if (HexTimeoutError.Length != 0) return false;
 
         HexGroupTimeoutMs = normalized;
         _hexGroupTimeoutDraftText = normalized.ToString(CultureInfo.InvariantCulture);
@@ -2129,6 +2128,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         _appliedHexGroupTimeoutMs = defaultTimeoutMs;
         ConfigureBridgeDeviceGrouping(_appliedRxDisplayMode, defaultTimeoutMs);
         _hexGroupTimeoutDraftText = defaultTimeoutMs.ToString(CultureInfo.InvariantCulture);
+        HexTimeoutError = string.Empty;
         OnPropertyChanged(nameof(HexGroupTimeoutMs));
         OnPropertyChanged(nameof(HexGroupTimeoutMsText));
         OnPropertyChanged(nameof(HexGroupTimeoutDraftText));
@@ -2391,7 +2391,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public string FileLoggingMainStatusText => $"Log Save: {FileLoggingStatus}";
 
-    public string FileLoggingToolTip => !string.IsNullOrWhiteSpace(_fileLogWriter.LastFileError)
+    public string FileLoggingToolTip => !FileLoggingEnabled && !CanStartFileLogging
+        ? (_isLogSaveDirectoryValidating ? LogFolderSummary : LogDirectoryError)
+        : !string.IsNullOrWhiteSpace(_fileLogWriter.LastFileError)
         ? $"{_fileLogWriter.LastFileError} | Flushed: {_fileLogWriter.DurableLineCount:N0}; pending: {_fileLogWriter.PendingRequestCount:N0}; rejected: {_fileLogWriter.DroppedLineCount:N0}; unsaved: {_fileLogWriter.AbandonedLineCount:N0}; uncertain/replayed: {_fileLogWriter.UncertainLineCount:N0}. Stop logging, then start logging again to retry saving."
         : FileLoggingEnabled
         ? UiText.Format("StopLogSavingHelp", "File logging status: {0}. Click to stop saving; existing files are kept.", FileLoggingStatus)
@@ -2445,6 +2447,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             }
 
             _currentLogSettings.SizeRotationEnabled = value;
+            LogRotationError = string.Empty;
             EnsureDefaultSizeRotationBytes();
             ApplySizeRotationSettings();
             RecordSettingsChange("Size rotation", SettingsApplyBehavior.Immediate, value ? "enabled" : "disabled");
@@ -2460,27 +2463,17 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         set
         {
             if (string.IsNullOrWhiteSpace(value))
+                value = LogSettings.DefaultSizeRotationMegabytes.ToString(CultureInfo.InvariantCulture);
+            LogRotationError = ValidateFormNumber(value, MinSizeRotationMegabytes, MaxSizeRotationMegabytes,
+                "MB", _currentLogSettings.SizeRotationBytes.GetValueOrDefault() / LogSettings.BytesPerMegabyte,
+                out var parsed);
+            if (LogRotationError.Length == 0)
             {
-                _currentLogSettings.SizeRotationBytes = LogSettings.DefaultSizeRotationBytes;
-                ApplySizeRotationSettings();
-                RecordSettingsChange("Size rotation", SettingsApplyBehavior.Immediate, "10 MB default");
-                OnPropertyChanged();
-                return;
-            }
-
-            if (long.TryParse(value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) &&
-                parsed >= MinSizeRotationMegabytes &&
-                parsed <= MaxSizeRotationMegabytes)
-            {
-                _currentLogSettings.SizeRotationBytes = parsed * LogSettings.BytesPerMegabyte;
+                _currentLogSettings.SizeRotationBytes = (long)parsed * LogSettings.BytesPerMegabyte;
                 ApplySizeRotationSettings();
                 RecordSettingsChange("Size rotation", SettingsApplyBehavior.Immediate, $"{parsed:N0} MB");
-                OnPropertyChanged();
-                return;
             }
-
-            RecordSettingsValidationError($"Size rotation must be a whole number between {MinSizeRotationMegabytes:N0} MB and {MaxSizeRotationMegabytes:N0} MB.");
-            OnPropertyChanged();
+            RestoreNumberText(nameof(SizeRotationMegabytesText));
         }
     }
 
@@ -3174,11 +3167,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         : _isXtermAppendBackpressureActive
             ? "xterm append backlog"
             : "none";
-
-    internal string ToolbarConnectionText =>
-        !IsAutoReconnectRunning && _serialService.ConnectionState == SerialConnectionState.Connected
-            ? $"{SelectedPort} · {SelectedBaudRate:N0} bps"
-            : ConnectionStateText;
 
     public string ConnectionStateText
     {
@@ -11375,9 +11363,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
             if (enabled)
             {
-                if (_isLogSaveDirectoryValidating)
+                if (!CanStartFileLogging)
                 {
-                    RecordLogToggleAction("Wait for the log folder check to finish before starting logging.");
+                    RecordLogToggleAction(FileLoggingToolTip);
                     return;
                 }
 
@@ -12329,6 +12317,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             ReleaseLogReservation();
             _currentLogSettings = profile.LogSettings.Clone();
             _currentLogSettings.FileLoggingEnabled = false;
+            _rejectedLogDirectory = null;
+            LogDirectoryErrorDetail = string.Empty;
+            LogRotationError = LogMemoryError = HexTimeoutError = string.Empty;
             _currentUiSettings = profile.UiSettings.Clone();
             _hexGroupTimeoutDraftText = _currentUiSettings.HexGroupTimeoutMs.ToString(CultureInfo.InvariantCulture);
             _currentUiSettings.RxDisplayMode = NormalizeRxDisplayMode(_currentUiSettings.RxDisplayMode);
@@ -12530,6 +12521,12 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         OnPropertyChanged(nameof(FileLoggingToolTip));
         OnPropertyChanged(nameof(FileLoggingWhileViewPaused));
         OnPropertyChanged(nameof(LogSaveDirectory));
+        OnPropertyChanged(nameof(LogDirectoryInput));
+        OnPropertyChanged(nameof(LogDirectoryError));
+        OnPropertyChanged(nameof(LogDirectoryErrorDetail));
+        OnPropertyChanged(nameof(LogFolderSummary));
+        OnPropertyChanged(nameof(LogFolderPrefix));
+        OnPropertyChanged(nameof(LogFolderSuffix));
         OnPropertyChanged(nameof(SizeRotationEnabled));
         OnPropertyChanged(nameof(SizeRotationMegabytesText));
         OnPropertyChanged(nameof(SessionName));

@@ -714,8 +714,12 @@
                                 AutomationProperties.Name="Tab settings"
                                 AutomationProperties.HelpText="{Binding CompactConnectionStatusText}"
                                 infra:AppToolTipService.ToolTip="{Binding CompactConnectionStatusText}">
-                            <TextBlock x:Name="ConnectionStateTextBlock" MaxWidth="300" MaxLines="1"
-                                       Style="{StaticResource CompactLabelTextStyle}" Opacity="1" />
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Ellipse x:Name="ConnectedIndicator" Width="7" Height="7" Visibility="Collapsed"
+                                         Fill="{ThemeResource SystemFillColorSuccessBrush}" />
+                                <TextBlock x:Name="ConnectionStateTextBlock" MaxWidth="300" MaxLines="1"
+                                           Style="{StaticResource CompactLabelTextStyle}" Opacity="1" />
+                            </StackPanel>
                         </Button>
                         <TextBlock Grid.Column="1" x:Name="ModeStatus"
                                    Style="{StaticResource CompactLabelTextStyle}" Margin="2,0,6,0"
@@ -1492,8 +1496,14 @@
                          HorizontalAlignment="Stretch"
                          VerticalAlignment="Stretch"
                          Loaded="InspectorTabView_Loaded"
+                         SizeChanged="InspectorTabView_SizeChanged"
                          SelectionChanged="InspectorTabView_SelectionChanged">
                     <TabView.TabStripHeader>
+                      <Grid>
+                        <TextBlock x:Name="SplitToolOwner" Visibility="Collapsed" MaxWidth="130"
+                                   Margin="8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   FontSize="{StaticResource WorkbenchLabelSize}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                   infra:AppToolTipService.ToolTip="{Binding Text, ElementName=SplitToolOwner}" />
                         <infra:PanelMoveHandleControl x:Name="InspectorDockHandle" x:Uid="InspectorDockHandle"
                             Style="{StaticResource PanelMoveHandleStyle}"
                             AutomationProperties.Name="Move panel"
@@ -1536,6 +1546,7 @@
                                 </Flyout>
                             </FlyoutBase.AttachedFlyout>
                         </infra:PanelMoveHandleControl>
+                      </Grid>
                     </TabView.TabStripHeader>
                     <TabView.Resources>
                         <ResourceDictionary>
@@ -2397,14 +2408,32 @@
                                  infra:AppToolTipService.ToolTip="Configure file logging, log paths, file names, and rotation.">
                         <views:InspectorFormView x:Name="LogForm" x:Uid="LogForm" Title="Log settings">
                             <views:InspectorFormView.Sections>
-                                <Border Style="{StaticResource FormCardBorderStyle}" AutomationProperties.LabeledBy="{x:Bind LogCaptureHeading}">
+                                <Border x:Name="LogCapturePage" Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
                                         <TextBlock x:Name="LogCaptureHeading" Text="Capture"
                                                    Style="{StaticResource FormCardTitleTextStyle}"
                                                    x:Uid="FormLogCapture" />
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
+                                            <TextBlock x:Uid="LabelSaveDir" Text="Save dir" Style="{StaticResource FormLabelTextStyle}" />
+                                            <Button x:Name="LogFolderLink" x:Uid="LogFolderLink" Grid.Column="1"
+                                                    Style="{StaticResource FormActionButtonStyle}"
+                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                    Click="ShowLogDestination_Click" AutomationProperties.Name="Open save location settings"
+                                                    AutomationProperties.HelpText="{Binding LogFolderSummary}"
+                                                    infra:AppToolTipService.ToolTip="{Binding LogFolderSummary}">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Text="{Binding LogFolderPrefix}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding LogFolderSuffix}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                                                </Grid>
+                                            </Button>
+                                        </Grid>
+                                        <TextBlock x:Name="LogStartFolderError" x:Uid="LogStartFolderError"
+                                                   Text="Correct the save folder before starting." Style="{StaticResource CompactDialogErrorTextStyle}"
+                                                   Visibility="{Binding LogDirectoryError, Converter={StaticResource NonEmptyTextVisibility}}" />
+                                        <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
                                             <TextBlock x:Uid="LabelLogSave" Text="Log save" Style="{StaticResource FormLabelTextStyle}" />
-                                            <Button Grid.Column="1"
+                                            <Button x:Name="LogStartButton" Grid.Column="1"
                                                     Command="{Binding ToggleFileLoggingCommand}"
                                                     AutomationProperties.Name="{Binding FileLoggingToggleText}"
                                                     Style="{StaticResource FormActionButtonStyle}"
@@ -2465,7 +2494,7 @@
                                         </Grid>
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource FormCardBorderStyle}" AutomationProperties.LabeledBy="{x:Bind LogDestinationHeading}">
+                                <Border x:Name="LogDestinationPage" Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                             <TextBlock x:Name="LogDestinationHeading" x:Uid="FormLogDestination" Text="Save location" Style="{StaticResource FormCardTitleTextStyle}" />
@@ -2480,10 +2509,12 @@
                                             </Grid.ColumnDefinitions>
                                             <TextBlock x:Uid="LabelSaveDir" Text="Save dir" Style="{StaticResource FormLabelTextStyle}" />
                                             <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                                <TextBox Text="{Binding LogSaveDirectory, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                <TextBox x:Name="LogDirectoryBox"
+                                                         Text="{Binding LogDirectoryInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                                          Style="{StaticResource FormTextBoxStyle}"
                                                          IsEnabled="{Binding CanEditLogSaveDirectory}"
-                                                         infra:AppToolTipService.ToolTip="{Binding LogSaveDirectory}" />
+                                                         AutomationProperties.HelpText="{Binding LogDirectoryError}"
+                                                         infra:AppToolTipService.ToolTip="{Binding LogDirectoryInput}" />
                                                 <Button x:Name="BrowseLogFolderButton" x:Uid="StaticUi109"
                                                         Grid.Column="1"
                                                         Content="Browse"
@@ -2493,6 +2524,15 @@
                                                         infra:AppToolTipService.ToolTip="Browse log folder" />
                                             </Grid>
                                         </Grid>
+                                        <StackPanel Spacing="2" Visibility="{Binding LogDirectoryError, Converter={StaticResource NonEmptyTextVisibility}}">
+                                            <TextBlock x:Name="LogFolderErrorText" Text="{Binding LogDirectoryError}"
+                                                       infra:AppToolTipService.ToolTip="{Binding LogDirectoryErrorDetail}"
+                                                       Style="{StaticResource CompactDialogErrorTextStyle}" Visibility="Visible" />
+                                            <Button x:Name="RestoreLogDirectoryButton" x:Uid="RestoreLogDirectory" Content="Use previous folder"
+                                                    Style="{StaticResource FormActionButtonStyle}" Click="RestoreLogDirectory_Click"
+                                                    IsEnabled="{Binding CanEditLogSaveDirectory}"
+                                                    infra:AppToolTipService.ToolTip="{Binding LogSaveDirectory}" />
+                                        </StackPanel>
                                         <Grid ColumnSpacing="6">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="96" />
@@ -2509,7 +2549,7 @@
                                         </Grid>
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource FormCardBorderStyle}" AutomationProperties.LabeledBy="{x:Bind LogRotationHeading}">
+                                <Border x:Name="LogRotationPage" Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                             <TextBlock x:Name="LogRotationHeading" x:Uid="FormLogRotation" Text="File rotation" Style="{StaticResource FormCardTitleTextStyle}" />
@@ -2523,10 +2563,11 @@
                                                        VerticalAlignment="Top" />
                                             <Grid Grid.Column="1"
                                                   ColumnDefinitions="100,Auto,*"
-                                                  RowDefinitions="Auto,Auto"
+                                                  RowDefinitions="Auto,Auto,Auto"
                                                   ColumnSpacing="6"
                                                   RowSpacing="2">
-                                                <TextBox Text="{Binding SizeRotationMegabytesText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                <TextBox x:Name="LogRotationBox" Text="{Binding SizeRotationMegabytesText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                         AutomationProperties.HelpText="{Binding LogRotationError}"
                                                          PlaceholderText="10"
                                                          Style="{StaticResource FormTextBoxStyle}"
                                                          IsEnabled="{Binding CanEditSizeRotationMegabytes}"
@@ -2535,7 +2576,10 @@
                                                            Text="MB"
                                                            VerticalAlignment="Center"
                                                            Style="{StaticResource FormValueTextStyle}" />
-                                                <CheckBox x:Uid="LabelSizeRotation" Grid.Row="1"
+                                                <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding LogRotationError}"
+                                                           Style="{StaticResource CompactDialogErrorTextStyle}"
+                                                           Visibility="{Binding LogRotationError, Converter={StaticResource NonEmptyTextVisibility}}" />
+                                                <CheckBox x:Uid="LabelSizeRotation" Grid.Row="2"
                                                           Grid.ColumnSpan="3"
                                                           Content="Size rotation"
                                                           IsChecked="{Binding SizeRotationEnabled, Mode=TwoWay}"
@@ -2557,7 +2601,7 @@
                                  infra:AppToolTipService.ToolTip="Configure reception, control lines, display and profiles. Use Tab settings for the port, baud rate, UART format and mode.">
                         <views:InspectorFormView x:Name="SettingsForm" x:Uid="SettingsForm" Title="Settings">
                             <views:InspectorFormView.Sections>
-                                <Border Style="{StaticResource FormCardBorderStyle}" AutomationProperties.LabeledBy="{x:Bind SerialBehaviorHeading}">
+                                <Border x:Name="SerialBehaviorPage" Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
                                         <TextBlock x:Name="SerialBehaviorHeading" Text="RX, TX and connection"
                                                    Style="{StaticResource FormCardTitleTextStyle}"
@@ -2608,12 +2652,13 @@
                                                        VerticalAlignment="Top" Margin="0,4,0,0" />
                                             <Grid Grid.Column="1"
                                                   ColumnDefinitions="72,Auto,Auto,*"
-                                                  RowDefinitions="Auto,Auto"
+                                                  RowDefinitions="Auto,Auto,Auto"
                                                   ColumnSpacing="6"
                                                   HorizontalAlignment="Stretch"
                                                   VerticalAlignment="Center">
                                                 <TextBox x:Uid="StaticUi142"
                                                          x:Name="HexGroupTimeoutTextBox"
+                                                         AutomationProperties.HelpText="{Binding HexTimeoutError}"
                                                          Text="{Binding HexGroupTimeoutDraftText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                          Style="{StaticResource FormTextBoxStyle}"
                                                          IsEnabled="{Binding IsHexRxViewSelected}"
@@ -2639,8 +2684,11 @@
                                                            Text="{Binding HexGroupTimeoutAppliedText}"
                                                            Style="{StaticResource FormHintTextStyle}"
                                                            VerticalAlignment="Center" />
+                                                <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Text="{Binding HexTimeoutError}"
+                                                           Style="{StaticResource CompactDialogErrorTextStyle}"
+                                                           Visibility="{Binding HexTimeoutError, Converter={StaticResource NonEmptyTextVisibility}}" />
                                                 <TextBlock x:Uid="StaticUi145"
-                                                           Grid.Row="1" Visibility="{x:Bind _viewModel.IsHexRxViewSelected, Mode=OneWay}"
+                                                           Grid.Row="2" Visibility="{x:Bind _viewModel.IsHexRxViewSelected, Mode=OneWay}"
                                                            Grid.ColumnSpan="4"
                                                            Margin="0,2,0,0"
                                                            Text="{Binding HexGroupTimeoutRecommendationText}"
@@ -2680,7 +2728,7 @@
                                         </Grid>
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource FormCardBorderStyle}" AutomationProperties.LabeledBy="{x:Bind SerialLinesHeading}">
+                                <Border x:Name="SerialLinesPage" Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                             <TextBlock x:Name="SerialLinesHeading" x:Uid="SerialControlLines" Text="Serial control lines" Style="{StaticResource FormCardTitleTextStyle}" />
@@ -2758,7 +2806,7 @@
                                                    infra:AppToolTipService.ToolTip="{Binding SerialControlLineHint}" />
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource FormCardBorderStyle}" AutomationProperties.LabeledBy="{x:Bind AppearanceHeading}">
+                                <Border x:Name="AppearancePage" Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
                                         <TextBlock x:Name="AppearanceHeading" x:Uid="LabelAppearance" Text="Appearance" Style="{StaticResource FormCardTitleTextStyle}" />
                                         <Grid ColumnSpacing="6">
@@ -2798,74 +2846,6 @@
                                                       SelectedItem="{Binding XtermFontSize, Mode=TwoWay}"
                                                       Style="{StaticResource FormComboBoxStyle}"
                                                       infra:AppToolTipService.ToolTip="Serial terminal font size (10–15 px)." />
-                                        </Grid>
-                                    </StackPanel>
-                                </Border>
-                                <Border Style="{StaticResource FormCardBorderStyle}" AutomationProperties.LabeledBy="{x:Bind TerminalHeading}">
-                                    <StackPanel Spacing="4">
-                                        <TextBlock x:Name="TerminalHeading" x:Uid="LabelUiXterm" Text="UI / xterm" Style="{StaticResource FormCardTitleTextStyle}" />
-                                        <Grid ColumnSpacing="6">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="96" />
-                                                <ColumnDefinition Width="*" MaxWidth="220" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Uid="StaticUi161" Text="Line scrollback" Style="{StaticResource FormLabelTextStyle}"
-                                                       infra:AppToolTipService.ToolTip="Lowering the limit removes older screen logs. Removed lines are not reloaded." />
-                                            <ComboBox x:Uid="StaticUi160"
-                                                      Grid.Column="1"
-                                                      ItemsSource="{Binding VisibleLogLineCapOptions}"
-                                                      SelectedItem="{Binding MaxVisibleLogLines, Mode=TwoWay}"
-                                                      Style="{StaticResource FormComboBoxStyle}"
-                                                      infra:AppToolTipService.ToolTip="Maximum retained records and xterm scrollback. The log memory budget and 96 Mi character limit can trim history earlier. Search and Copy use retained history. Saved log files keep all lines." />
-                                        </Grid>
-                                        <Grid ColumnSpacing="6">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="96" />
-                                                <ColumnDefinition Width="*" MaxWidth="220" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Uid="LogMemoryBudgetLabel" Text="Log MiB" Style="{StaticResource FormLabelTextStyle}"
-                                                       infra:AppToolTipService.ToolTip="Lowering the budget removes the oldest screen logs. Increasing it keeps future history longer. Removed logs are not reloaded." />
-                                            <TextBox x:Uid="LogMemoryBudgetInput" Grid.Column="1"
-                                                     Text="{Binding LogMemoryBudgetMiBText, Mode=TwoWay}"
-                                                     InputScope="Number"
-                                                     Style="{StaticResource FormTextBoxStyle}"
-                                                     infra:AppToolTipService.ToolTip="Serial tabs share the screen log budget (64–2048 MiB, default 384 MiB). Changes apply immediately and are saved in the profile. Rendering uses additional memory. Each tab is limited to 96 Mi characters." />
-                                        </Grid>
-                                        <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
-                                            <TextBlock x:Uid="LogViewOptions" Text="Log view" Style="{StaticResource FormLabelTextStyle}" />
-                                            <CheckBox x:Uid="StaticUi166"
-                                                      Grid.Column="1"
-                                                      Content="Show timestamps"
-                                                      IsChecked="{Binding ShowTimestampInLogView, Mode=TwoWay}"
-                                                      infra:AppToolTipService.ToolTip="Show or hide timestamps in the main xterm display. Log files still keep timestamps."
-                                                      HorizontalAlignment="Stretch"
-                                                      HorizontalContentAlignment="Stretch"
-                                                      ContentTemplate="{StaticResource FormCheckBoxContentTemplate}"
-                                                      Style="{StaticResource FormCheckBoxStyle}" />
-                                        </Grid>
-                                        <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
-                                            <CheckBox x:Uid="StaticUi169"
-                                                      Grid.Column="1"
-                                                      Content="Show RX &lt; and TX &gt;"
-                                                      IsChecked="{Binding ShowRxTxDirectionPrefixInLogView, Mode=TwoWay}"
-                                                      infra:AppToolTipService.ToolTip="Show or hide RX &lt; and TX &gt; in the main xterm display. Search, event detection, filtering, and saved log files still use the original direction and payload."
-                                                      HorizontalAlignment="Stretch"
-                                                      HorizontalContentAlignment="Stretch"
-                                                      ContentTemplate="{StaticResource FormCheckBoxContentTemplate}"
-                                                      Style="{StaticResource FormCheckBoxStyle}" />
-                                        </Grid>
-                                        <Grid ColumnSpacing="6">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="96" />
-                                                <ColumnDefinition Width="*" MaxWidth="220" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Uid="LabelTimeFormat" Text="Time format" Style="{StaticResource FormLabelTextStyle}" />
-                                            <ComboBox x:Uid="StaticUi172"
-                                                      Grid.Column="1"
-                                                      ItemsSource="{Binding TimestampDisplayFormatOptions}"
-                                                      SelectedItem="{Binding SelectedTimestampDisplayFormatOption, Mode=TwoWay}"
-                                                      Style="{StaticResource FormComboBoxStyle}"
-                                                      infra:AppToolTipService.ToolTip="Timestamp format for the main xterm display. Saved log files keep the full yyyy-MM-dd HH:mm:ss.fff format." />
                                         </Grid>
                                         <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
                                             <TextBlock x:Uid="LabelFun" Text="Fun" Style="{StaticResource FormLabelTextStyle}" />
@@ -2987,7 +2967,79 @@
                                         </Grid>
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource FormCardBorderStyle}" AutomationProperties.LabeledBy="{x:Bind ProfileHeading}">
+                                <Border x:Name="TerminalPage" Style="{StaticResource FormCardBorderStyle}">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock x:Name="TerminalHeading" x:Uid="LabelUiXterm" Text="UI / xterm" Style="{StaticResource FormCardTitleTextStyle}" />
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Uid="StaticUi161" Text="Line scrollback" Style="{StaticResource FormLabelTextStyle}"
+                                                       infra:AppToolTipService.ToolTip="Lowering the limit removes older screen logs. Removed lines are not reloaded." />
+                                            <ComboBox x:Uid="StaticUi160"
+                                                      Grid.Column="1"
+                                                      ItemsSource="{Binding VisibleLogLineCapOptions}"
+                                                      SelectedItem="{Binding MaxVisibleLogLines, Mode=TwoWay}"
+                                                      Style="{StaticResource FormComboBoxStyle}"
+                                                      infra:AppToolTipService.ToolTip="Maximum retained records and xterm scrollback. The log memory budget and 96 Mi character limit can trim history earlier. Search and Copy use retained history. Saved log files keep all lines." />
+                                        </Grid>
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Uid="LogMemoryBudgetLabel" Text="Log MiB" Style="{StaticResource FormLabelTextStyle}"
+                                                       infra:AppToolTipService.ToolTip="Lowering the budget removes the oldest screen logs. Increasing it keeps future history longer. Removed logs are not reloaded." />
+                                            <TextBox x:Name="LogMemoryBox" x:Uid="LogMemoryBudgetInput" Grid.Column="1"
+                                                     Text="{Binding LogMemoryBudgetMiBText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                     AutomationProperties.HelpText="{Binding LogMemoryError}"
+                                                     InputScope="Number"
+                                                     Style="{StaticResource FormTextBoxStyle}"
+                                                     infra:AppToolTipService.ToolTip="Serial tabs share the screen log budget (64–2048 MiB, default 384 MiB). Changes apply immediately and are saved in the profile. Rendering uses additional memory. Each tab is limited to 96 Mi characters." />
+                                        </Grid>
+                                        <TextBlock x:Name="LogMemoryErrorText" Text="{Binding LogMemoryError}"
+                                                   Style="{StaticResource CompactDialogErrorTextStyle}"
+                                                   Visibility="{Binding LogMemoryError, Converter={StaticResource NonEmptyTextVisibility}}" />
+                                        <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
+                                            <TextBlock x:Uid="LogViewOptions" Text="Log view" Style="{StaticResource FormLabelTextStyle}" />
+                                            <CheckBox x:Uid="StaticUi166"
+                                                      Grid.Column="1"
+                                                      Content="Show timestamps"
+                                                      IsChecked="{Binding ShowTimestampInLogView, Mode=TwoWay}"
+                                                      infra:AppToolTipService.ToolTip="Show or hide timestamps in the main xterm display. Log files still keep timestamps."
+                                                      HorizontalAlignment="Stretch"
+                                                      HorizontalContentAlignment="Stretch"
+                                                      ContentTemplate="{StaticResource FormCheckBoxContentTemplate}"
+                                                      Style="{StaticResource FormCheckBoxStyle}" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
+                                            <CheckBox x:Uid="StaticUi169"
+                                                      Grid.Column="1"
+                                                      Content="Show RX &lt; and TX &gt;"
+                                                      IsChecked="{Binding ShowRxTxDirectionPrefixInLogView, Mode=TwoWay}"
+                                                      infra:AppToolTipService.ToolTip="Show or hide RX &lt; and TX &gt; in the main xterm display. Search, event detection, filtering, and saved log files still use the original direction and payload."
+                                                      HorizontalAlignment="Stretch"
+                                                      HorizontalContentAlignment="Stretch"
+                                                      ContentTemplate="{StaticResource FormCheckBoxContentTemplate}"
+                                                      Style="{StaticResource FormCheckBoxStyle}" />
+                                        </Grid>
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" MaxWidth="220" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Uid="LabelTimeFormat" Text="Time format" Style="{StaticResource FormLabelTextStyle}" />
+                                            <ComboBox x:Uid="StaticUi172"
+                                                      Grid.Column="1"
+                                                      ItemsSource="{Binding TimestampDisplayFormatOptions}"
+                                                      SelectedItem="{Binding SelectedTimestampDisplayFormatOption, Mode=TwoWay}"
+                                                      Style="{StaticResource FormComboBoxStyle}"
+                                                      infra:AppToolTipService.ToolTip="Timestamp format for the main xterm display. Saved log files keep the full yyyy-MM-dd HH:mm:ss.fff format." />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="ProfilePage" Style="{StaticResource FormCardBorderStyle}">
                                     <StackPanel Spacing="4">
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                             <TextBlock x:Name="ProfileHeading" x:Uid="LabelProfile" Text="Profile" Style="{StaticResource FormCardTitleTextStyle}" />

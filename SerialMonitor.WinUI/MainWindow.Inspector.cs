@@ -9,7 +9,21 @@ namespace SerialMonitor.WinUI;
 
 public sealed partial class MainWindow
 {
-    private void HelpView_Navigate(HelpTab target)
+    private void InitializeInspectorForms()
+    {
+        SettingsForm.DefineSections(
+            (InspectorSection.Connection, SerialBehaviorPage, SerialBehaviorHeading),
+            (InspectorSection.ControlLines, SerialLinesPage, SerialLinesHeading),
+            (InspectorSection.Appearance, AppearancePage, AppearanceHeading),
+            (InspectorSection.Terminal, TerminalPage, TerminalHeading),
+            (InspectorSection.Profile, ProfilePage, ProfileHeading));
+        LogForm.DefineSections(
+            (InspectorSection.LogCapture, LogCapturePage, LogCaptureHeading),
+            (InspectorSection.LogDestination, LogDestinationPage, LogDestinationHeading),
+            (InspectorSection.LogRotation, LogRotationPage, LogRotationHeading));
+    }
+
+    private void HelpView_Navigate(HelpTab target, InspectorSection? section)
     {
         InspectorTabView.SelectedItem = target switch
         {
@@ -24,6 +38,28 @@ public sealed partial class MainWindow
             HelpTab.Plugin => PluginTabViewItem,
             _ => throw new ArgumentOutOfRangeException(nameof(target))
         };
+        if (section.HasValue && InspectorTabView.SelectedItem is TabViewItem { Content: Views.InspectorFormView form })
+            form.ShowSection(section.Value);
+    }
+
+    private void ShowLogDestination_Click(object sender, RoutedEventArgs args) =>
+        LogForm.ShowSection(InspectorSection.LogDestination);
+
+    private async void RestoreLogDirectory_Click(object sender, RoutedEventArgs args) =>
+        await _viewModel.SetLogSaveDirectoryAsync(_viewModel.LogSaveDirectory);
+
+    private bool _inspectorRevealQueued;
+
+    private void InspectorTabView_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (_inspectorRevealQueued || args.NewSize.Width <= 0 || args.NewSize.Width >= args.PreviousSize.Width) return;
+        // The tab strip updates its scroll extent after the resize, including a move to a side dock.
+        _inspectorRevealQueued = DispatcherQueue.TryEnqueue(() =>
+        {
+            _inspectorRevealQueued = false;
+            if (!IsClosingOrClosed && InspectorTabView.SelectedItem is TabViewItem { IsLoaded: true } item)
+                item.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+        });
     }
 
     // The inspector can be narrow even when the window is maximized.

@@ -17,6 +17,7 @@ public sealed partial class MainViewModel
                 return;
             }
             if (_currentUiSettings.LogMemoryBudgetMiB == value) return;
+            LogMemoryError = string.Empty;
             _currentUiSettings.LogMemoryBudgetMiB = value;
             SetVisibleLogRebuildReason("visible log memory budget change");
             Log.SetMemoryBudgetMiB(value);
@@ -34,10 +35,10 @@ public sealed partial class MainViewModel
         get => LogMemoryBudgetMiB.ToString(CultureInfo.InvariantCulture);
         set
         {
-            if (TryParseIntSetting("Log memory budget (MiB)", value,
-                    UiSettings.MinLogMemoryBudgetMiB, UiSettings.MaxLogMemoryBudgetMiB, out var parsed))
-                LogMemoryBudgetMiB = parsed;
-            else OnPropertyChanged();
+            LogMemoryError = ValidateFormNumber(value, UiSettings.MinLogMemoryBudgetMiB,
+                UiSettings.MaxLogMemoryBudgetMiB, "MiB", LogMemoryBudgetMiB, out var parsed);
+            if (LogMemoryError.Length == 0) LogMemoryBudgetMiB = parsed;
+            RestoreNumberText(nameof(LogMemoryBudgetMiBText));
         }
     }
 }

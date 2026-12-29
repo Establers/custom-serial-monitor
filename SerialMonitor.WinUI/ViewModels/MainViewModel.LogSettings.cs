@@ -9,6 +9,7 @@ public sealed partial class MainViewModel
     private readonly CancellationTokenSource _settingsValidationCancellation = new();
     private readonly HashSet<string> _pendingLogStartSettings = new(StringComparer.Ordinal);
     private bool _isLogSaveDirectoryValidating;
+    private string? _rejectedLogDirectory;
     private long _logDestinationVersion;
     private LogPathReservation? _logReservation;
     private string? _exportingLogPath;
@@ -37,6 +38,29 @@ public sealed partial class MainViewModel
 
     public bool CanEditLogSaveDirectory => CanEditLogFileName && !_isLogSaveDirectoryValidating;
 
+    // Only a validated directory belongs in profiles, other tabs and file writer requests.
+    public string LogDirectoryInput
+    {
+        get => _rejectedLogDirectory ?? LogSaveDirectory;
+        set => _ = SetLogSaveDirectoryAsync(value);
+    }
+
+    public string LogDirectoryError => _rejectedLogDirectory is null ? string.Empty :
+        UiText.Get("InvalidLogDirectory", "Can't save here. Check the path and write permissions.");
+
+    public string LogDirectoryErrorDetail { get; private set; } = string.Empty;
+
+    public string LogFolderSummary => _isLogSaveDirectoryValidating
+        ? UiText.Get("CheckingLogDirectory", "Checking folder…") : LogSaveDirectory;
+
+    // Keep the last directory visible when two ports share a long path prefix.
+    private int FolderSplit => Math.Max(0, Path.TrimEndingDirectorySeparator(LogFolderSummary)
+        .LastIndexOfAny([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar]));
+    public string LogFolderPrefix => LogFolderSummary[..FolderSplit];
+    public string LogFolderSuffix => LogFolderSummary[FolderSplit..];
+
+    internal bool CanStartFileLogging => !_isLogSaveDirectoryValidating && _rejectedLogDirectory is null;
+
     public int PendingLogStartSettingsCount => _pendingLogStartSettings.Count;
 
     public async Task<bool> SetLogSaveDirectoryAsync(string? directory)
@@ -48,7 +72,7 @@ public sealed partial class MainViewModel
         }
 
         var normalized = directory?.Trim() ?? string.Empty;
-        if (string.Equals(_currentLogSettings.SaveDirectory, normalized, StringComparison.Ordinal))
+        if (_rejectedLogDirectory is null && string.Equals(LogSaveDirectory, normalized, StringComparison.Ordinal))
         {
             return true;
         }
@@ -67,10 +91,14 @@ public sealed partial class MainViewModel
 
             if (!result.IsValid)
             {
-                RecordSettingsValidationError(result.Error);
+                _rejectedLogDirectory = normalized;
+                LogDirectoryErrorDetail = result.Error;
+                RecordSettingsValidationError(LogDirectoryError);
                 return false;
             }
 
+            _rejectedLogDirectory = null;
+            LogDirectoryErrorDetail = string.Empty;
             _currentLogSettings.SaveDirectory = result.Directory;
             _currentSerialSettings.SaveDirectory = result.Directory;
             RecordSettingsChange("Log save directory", SettingsApplyBehavior.NextLogStart, result.Directory);
@@ -82,7 +110,11 @@ public sealed partial class MainViewModel
         }
         catch (Exception ex)
         {
-            RecordSettingsValidationError($"Log folder validation failed: {ex.Message}");
+            if (version != _logDestinationVersion || cancellationToken.IsCancellationRequested) return false;
+            _rejectedLogDirectory = normalized;
+            LogDirectoryErrorDetail = ex.Message;
+            RuntimeDiagnostics.RecordError("LogFolder.Validation", ex);
+            RecordSettingsValidationError(LogDirectoryError);
             return false;
         }
         finally
@@ -91,6 +123,9 @@ public sealed partial class MainViewModel
             if (!cancellationToken.IsCancellationRequested)
             {
                 OnPropertyChanged(nameof(LogSaveDirectory));
+                OnPropertyChanged(nameof(LogDirectoryInput));
+                OnPropertyChanged(nameof(LogDirectoryError));
+                OnPropertyChanged(nameof(LogDirectoryErrorDetail));
                 NotifyLogDirectoryValidationState();
             }
         }
@@ -98,6 +133,11 @@ public sealed partial class MainViewModel
 
     private void NotifyLogDirectoryValidationState()
     {
+        OnPropertyChanged(nameof(LogFolderSummary));
+        OnPropertyChanged(nameof(LogFolderPrefix));
+        OnPropertyChanged(nameof(LogFolderSuffix));
+        OnPropertyChanged(nameof(FileLoggingToolTip));
+        OnPropertyChanged(nameof(FileLoggingToolbarToolTip));
         OnPropertyChanged(nameof(CanEditLogSaveDirectory));
         OnPropertyChanged(nameof(CanConnect));
         OnPropertyChanged(nameof(CanToggleConnection));

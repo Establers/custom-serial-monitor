@@ -5,7 +5,7 @@ namespace SerialMonitor.WinUI.ViewModels;
 
 internal enum HelpTab { Events, Protocol, Search, Sequences, Rules, Bridge, Log, Settings, Plugin }
 
-internal sealed record HelpTopic(string Title, string Body, HelpTab? Tab = null)
+internal sealed record HelpTopic(string Title, string Body, HelpTab? Tab = null, InspectorSection? Section = null)
 {
     public string Link => Tab is null ? "" : $"{Tab} →";
     public string PlainText => Tab is null ? $"{Title}  {Body}" : $"{Title}  {Link} {Body}".TrimStart();
@@ -36,7 +36,8 @@ internal sealed class HelpCatalog
     public HelpCatalog(Func<string, string> resource)
     {
         string Text(string id) => resource("Help" + id);
-        HelpTopic Topic(string id, HelpTab? target = null) => new(Text(id + "Title"), Text(id + "Body"), target);
+        HelpTopic Topic(string id, HelpTab? target = null, InspectorSection? section = null) =>
+            new(Text(id + "Title"), Text(id + "Body"), target, section);
         HelpTopic Feature(HelpTab tab) => new("", Text("Feature" + tab), tab);
         HelpTopic Key(AppShortcutAction action, params AppShortcutAction[] others) =>
             new(string.Join(" / ", others.Prepend(action).SelectMany(AppShortcuts.Catalog.Gestures)),
@@ -59,7 +60,8 @@ internal sealed class HelpCatalog
             Topic("SendSteps", HelpTab.Sequences), Topic("Repeat", HelpTab.Sequences),
             Topic("Wait", HelpTab.Sequences), Topic("Read", HelpTab.Protocol),
             Topic("ReadGroups", HelpTab.Protocol), Topic("Compare", HelpTab.Protocol),
-            Topic("SaveLog", HelpTab.Log), Topic("Export", HelpTab.Log), Topic("Ai", HelpTab.Plugin)
+            Topic("SaveLog", HelpTab.Log, InspectorSection.LogCapture),
+            Topic("Export", HelpTab.Log, InspectorSection.LogCapture), Topic("Ai", HelpTab.Plugin)
         ]);
         Shortcuts = new(Text("ShortcutsTitle"),
         [
@@ -81,13 +83,16 @@ internal sealed class HelpCatalog
         ]);
         Questions = new(Text("QuestionsTitle"),
         [
-            Topic("MissingPort"), Topic("Connect"), Topic("NoRx"), Topic("Encoding", HelpTab.Settings),
-            Topic("NoReply"), Topic("Endings"), Topic("SplitHex", HelpTab.Settings),
-            Topic("Pause", HelpTab.Log), Topic("Clear"), Topic("SwitchMode"),
-            Topic("Statistics", HelpTab.Events), Topic("Reconnect", HelpTab.Settings),
+            Topic("MissingPort"), Topic("Connect"), Topic("NoRx"),
+            Topic("Encoding", HelpTab.Settings, InspectorSection.Connection),
+            Topic("NoReply"), Topic("Endings", HelpTab.Settings, InspectorSection.Connection),
+            Topic("SplitHex", HelpTab.Settings, InspectorSection.Connection),
+            Topic("Pause", HelpTab.Log, InspectorSection.LogCapture), Topic("Clear"), Topic("SwitchMode"),
+            Topic("Statistics", HelpTab.Events), Topic("Reconnect", HelpTab.Settings, InspectorSection.Connection),
             Topic("ResumeSequence", HelpTab.Sequences), Topic("OldLogs", HelpTab.Search),
-            Topic("LogPath", HelpTab.Log), Topic("CannotRun", HelpTab.Sequences),
-            Topic("Reset", HelpTab.Settings), Topic("Restore", HelpTab.Settings), Topic("Backup")
+            Topic("LogPath", HelpTab.Log, InspectorSection.LogDestination), Topic("CannotRun", HelpTab.Sequences),
+            Topic("Reset", HelpTab.Settings, InspectorSection.Profile),
+            Topic("Restore", HelpTab.Settings, InspectorSection.Profile), Topic("Backup")
         ]);
     }
 

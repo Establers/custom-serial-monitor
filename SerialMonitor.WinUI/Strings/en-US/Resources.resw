@@ -812,7 +812,7 @@
   <data name="HelpOldLogsTitle" xml:space="preserve"><value>Why can’t I find older logs?</value></data>
   <data name="HelpOldLogsBody" xml:space="preserve"><value>Search covers retained visible logs. Clear filters and click Refresh. Look for cleared or expired lines in a previously saved file.</value></data>
   <data name="HelpLogPathTitle" xml:space="preserve"><value>Where are my log files?</value></data>
-  <data name="HelpLogPathBody" xml:space="preserve"><value>Check Log → Save dir or choose Open folder. The default is %LOCALAPPDATA%\SerialMonitor\logs.</value></data>
+  <data name="HelpLogPathBody" xml:space="preserve"><value>Check this tab’s folder under Log → Save location. The default is %LOCALAPPDATA%\SerialMonitor\logs.</value></data>
   <data name="HelpCannotRunTitle" xml:space="preserve"><value>Why won’t a sequence run?</value></data>
   <data name="HelpCannotRunBody" xml:space="preserve"><value>Connect a port and enable at least one step. Finish any bridge, auto read or external control operation and leave the simulator view.</value></data>
   <data name="HelpResetTitle" xml:space="preserve"><value>Does resetting the profile remove quick commands?</value></data>
@@ -1229,6 +1229,12 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ProtocolNoMatchesHelp" xml:space="preserve"><value>Change or reset the filters. Analysis continues in the background.</value></data>
   <data name="ConnectionSettingsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Open tab settings</value></data>
   <data name="LogForm.Title" xml:space="preserve"><value>Log settings</value></data>
+  <data name="LogFolderLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Open save location settings</value></data>
+  <data name="InvalidLogDirectory" xml:space="preserve"><value>Can't save here. Check the path and write permissions.</value></data>
+  <data name="CheckingLogDirectory" xml:space="preserve"><value>Checking folder…</value></data>
+  <data name="LogStartFolderError.Text" xml:space="preserve"><value>Correct the save folder before starting.</value></data>
+  <data name="RestoreLogDirectory.Content" xml:space="preserve"><value>Use previous folder</value></data>
+  <data name="FormNumberRange" xml:space="preserve"><value>Enter a whole number from {0:N0} to {1:N0} {2}. The current value is {3:N0} {2}.</value></data>
   <data name="SettingsForm.Title" xml:space="preserve"><value>Settings</value></data>
   <data name="FormLogCapture.Text" xml:space="preserve">
     <value>Capture</value>
@@ -1967,7 +1973,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="LabelUiXterm.Text" xml:space="preserve"><value>UI / xterm</value></data>
   <data name="StaticUi161.Text" xml:space="preserve"><value>Line scrollback</value></data>
   <data name="LabelTimeFormat.Text" xml:space="preserve"><value>Time format</value></data>
-  <data name="LabelFun.Text" xml:space="preserve"><value>Fun</value></data>
+  <data name="LabelFun.Text" xml:space="preserve"><value>Background</value></data>
   <data name="StaticUi175.Content" xml:space="preserve"><value>Cute background mode</value></data>
   <data name="LabelCustomBg.Text" xml:space="preserve"><value>Custom bg</value></data>
   <data name="LabelProfile.Text" xml:space="preserve"><value>Profile</value></data>

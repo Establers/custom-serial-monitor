@@ -7,8 +7,14 @@ public sealed partial class MainWindow
 {
     private bool _splitMode;
 
-    internal void UpdateTxDestination() =>
+    internal void UpdateTxDestination()
+    {
         TxDestination.Text = _splitMode && Model.TabPort.Length > 0 ? $"{Model.TabPort} >" : ">";
+        if (!_splitMode) return;
+        var alias = Model.SerialTab?.Alias;
+        SplitToolOwner.Text = Model.TabPort.Length > 0 && !string.IsNullOrEmpty(alias)
+            ? $"{Model.TabPort} · {alias}" : Model.TabLabel;
+    }
 
     // Leave the terminal and TX editor in their original visual tree. Only the tool
     // panel and status strip use the window-wide rows while groups are visible.
@@ -22,6 +28,7 @@ public sealed partial class MainWindow
             var normal = split ? Visibility.Collapsed : Visibility.Visible;
             QuickBar.Visibility = InspectorResizeHandle.Visibility = InspectorResizeTrackGrip.Visibility = normal;
             InspectorDockHandle.Visibility = normal;
+            SplitToolOwner.Visibility = split ? Visibility.Visible : Visibility.Collapsed;
             if (tools is not null)
             {
                 // Shared tools have their own space even if the previous dock did not.
