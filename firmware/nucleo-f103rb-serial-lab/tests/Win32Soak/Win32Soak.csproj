@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    <RuntimeIdentifier>win10-x64</RuntimeIdentifier>
+    <UseRidGraph>true</UseRidGraph>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AppxGeneratePriEnabled>false</AppxGeneratePriEnabled>
+    <AppxGeneratePrisForPortableLibrariesEnabled>false</AppxGeneratePrisForPortableLibrariesEnabled>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" PrivateAssets="all" />
+    <Compile Include="../../scripts/WireCodec.cs" Link="WireCodec.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SerialMonitorAppDirectory)' == ''">
+    <ProjectReference Include="../../../../SerialMonitor.WinUI/SerialMonitor.WinUI.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SerialMonitorAppDirectory)' != ''">
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
+    <Reference Include="SerialMonitor.WinUI" HintPath="$(SerialMonitorAppDirectory)/SerialMonitor.WinUI.dll" />
+    <Reference Include="SerialMonitor.Core" HintPath="$(SerialMonitorAppDirectory)/SerialMonitor.Core.dll" />
+  </ItemGroup>
+</Project>

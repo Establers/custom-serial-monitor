@@ -4,6 +4,9 @@ NUCLEO-F103RB 한 장과 현재 연결한 USB 케이블로 Serial Monitor를 시
 기본 통신, 시퀀스 응답 검사, Terminal/HEX, UTF-8, 이벤트, 대량 수신, 지연·분할 응답,
 CRC와 순번 검증, 의도적인 누락·중복·CRC 오류를 재현합니다.
 
+[Win32 엔진 장시간 검사](tests/Win32Soak/README.md)에서 실물 포트의 연속 수신과 바이너리 왕복,
+HEX 로그 그룹, 메모리 사용량을 확인하고 저장한 원본을 다시 검증할 수 있습니다.
+
 **1.8.0은 PC 장치 시뮬레이터를 검사하는 명시적 마스터 시험을 추가합니다.** 부팅 동작과 기존 슬레이브는 유지하며,
 `LAB`에서만 `MASTER RETRY6|RETRY22|ADVANCED`로 시작합니다. [실기 결과·CLI 재실행 방법](SIMULATOR-VALIDATION.md)을 참고하세요.
 
