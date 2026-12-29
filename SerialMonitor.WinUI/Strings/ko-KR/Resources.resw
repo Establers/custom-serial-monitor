@@ -2306,6 +2306,10 @@
   <data name="SftpEditorPagedEncoding" xml:space="preserve"><value>{0} MiB 이상은 UTF-8 파일만 구간별로 볼 수 있습니다.</value></data>
   <data name="SftpEditorBinary" xml:space="preserve"><value>지원하지 않는 제어 문자가 있습니다. BOM이 없는 UTF-16은 인코딩을 직접 선택하세요.</value></data>
   <data name="SftpEditorSelectEol" xml:space="preserve"><value>저장할 때 파일 전체에 적용할 줄바꿈 선택</value></data>
+  <data name="SftpEditorWordWrap" xml:space="preserve"><value>자동 줄 바꿈</value></data>
+  <data name="SftpEditorCommands" xml:space="preserve"><value>명령 팔레트…</value></data>
+  <data name="SftpEditorMinimap" xml:space="preserve"><value>미니맵 표시 전환</value></data>
+  <data name="SftpEditorWhitespace" xml:space="preserve"><value>공백 문자 표시 전환</value></data>
   <data name="SftpEditorSpecialPermissions" xml:space="preserve"><value>특수 권한 파일은 편집할 수 없습니다(setuid, setgid, sticky).</value></data>
   <data name="SftpEditorUnrepresentable" xml:space="preserve"><value>저장 실패 · {0}으로 표현할 수 없는 문자를 바꾸거나 지우세요.</value></data>
   <data name="SftpEditorSmaller" xml:space="preserve"><value>편집기 글자 축소 (Ctrl+휠 아래)</value></data>
@@ -2447,6 +2451,8 @@
   <data name="HelpKeySftpParent" xml:space="preserve"><value>원격 상위 폴더 열기</value></data>
   <data name="HelpKeySftpBack" xml:space="preserve"><value>이전에 열었던 원격 폴더로 이동</value></data>
   <data name="HelpKeySftpSave" xml:space="preserve"><value>편집 중인 원격 파일 저장</value></data>
+  <data name="HelpKeySftpWordWrap" xml:space="preserve"><value>원격 편집기에서 자동 줄 바꿈 켜기·끄기</value></data>
+  <data name="HelpKeySftpCommandPalette" xml:space="preserve"><value>원격 편집기에서 명령 팔레트 열기</value></data>
   <data name="HelpKeyDocumentUndo" xml:space="preserve"><value>원격 파일 편집 취소·다시 실행. 저장 후에도 같은 탭에서 사용할 수 있습니다.</value></data>
   <data name="HelpKeyDocumentSelectAll" xml:space="preserve"><value>편집 중인 원격 파일 전체 선택</value></data>
   <data name="HelpKeyDocumentStart" xml:space="preserve"><value>문서 처음·끝으로 이동</value></data>

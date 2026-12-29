@@ -64,6 +64,7 @@ internal sealed class HelpCatalog
         Shortcuts = new(Text("ShortcutsTitle"),
         [
             Key(SearchFocus), Key(SshFind), Key(SftpCut), Key(SftpDelete), Key(SftpSave),
+            Key(SftpWordWrap), Key(SftpCommandPalette),
             Key(SftpRename), Key(SftpRefresh), Key(SftpParent), Key(SftpBack),
             Key(DocumentUndo, DocumentRedo), Key(DocumentSelectAll),
             Key(DocumentStart, DocumentEnd), Key(DocumentSelectStart, DocumentSelectEnd),

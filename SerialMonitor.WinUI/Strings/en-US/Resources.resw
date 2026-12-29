@@ -2303,6 +2303,10 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SftpEditorPagedEncoding" xml:space="preserve"><value>Only UTF-8 files can be viewed in sections at {0} MiB or larger.</value></data>
   <data name="SftpEditorBinary" xml:space="preserve"><value>Unsupported control characters. For UTF-16 without a BOM, choose the encoding manually.</value></data>
   <data name="SftpEditorSelectEol" xml:space="preserve"><value>Select line endings for the entire file on save</value></data>
+  <data name="SftpEditorWordWrap" xml:space="preserve"><value>Word Wrap</value></data>
+  <data name="SftpEditorCommands" xml:space="preserve"><value>Command Palette…</value></data>
+  <data name="SftpEditorMinimap" xml:space="preserve"><value>Toggle Minimap</value></data>
+  <data name="SftpEditorWhitespace" xml:space="preserve"><value>Toggle Render Whitespace</value></data>
   <data name="SftpEditorSpecialPermissions" xml:space="preserve"><value>Cannot edit files with setuid, setgid or sticky permissions.</value></data>
   <data name="SftpEditorUnrepresentable" xml:space="preserve"><value>Could not save. Replace or remove characters that {0} cannot encode.</value></data>
   <data name="SftpEditorSmaller" xml:space="preserve"><value>Decrease editor font size (Ctrl+wheel down)</value></data>
@@ -2444,6 +2448,8 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="HelpKeySftpParent" xml:space="preserve"><value>Open the remote parent folder.</value></data>
   <data name="HelpKeySftpBack" xml:space="preserve"><value>Return to the previous remote folder.</value></data>
   <data name="HelpKeySftpSave" xml:space="preserve"><value>Save the file in the remote editor.</value></data>
+  <data name="HelpKeySftpWordWrap" xml:space="preserve"><value>Toggle word wrap in the remote editor.</value></data>
+  <data name="HelpKeySftpCommandPalette" xml:space="preserve"><value>Open the command palette in the remote editor.</value></data>
   <data name="HelpKeyDocumentUndo" xml:space="preserve"><value>Undo or redo an edit, even after saving in the same remote editor tab.</value></data>
   <data name="HelpKeyDocumentSelectAll" xml:space="preserve"><value>Select the entire document in the remote editor.</value></data>
   <data name="HelpKeyDocumentStart" xml:space="preserve"><value>Go to the start or end of the document.</value></data>

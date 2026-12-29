@@ -26,15 +26,20 @@ public static partial class StartupHook
         Call(host, "Select", anchor);
         await Until(() => Ready(anchor), "Anchor ready");
         await Eval(anchor, view + ".setPosition({lineNumber:101,column:1})");
+        await Eval(anchor, "document.dispatchEvent(new KeyboardEvent('keydown',{key:'z',altKey:true}))");
         foreach (var tab in tabs.Skip(1))
         {
             Split(tab);
             await Until(() => Ready(tab) && Ready(anchor) && Count() == 2, "Two panes have independent views");
+            Check(await Eval(tab, view + ".getLayoutInfo().isViewportWrapping") == "false",
+                "Split neighbor keeps its own word wrap setting");
             Merge();
             await Until(() => Count() == 1, "Pristine tabs share one surface after merge");
             Call(host, "Select", anchor);
             await Until(() => Ready(anchor), "Anchor ready again");
             Check(await Eval(anchor, "remoteEditor.lines()[0]") == "101", "Merge preserves cursor position");
+            Check(await Eval(anchor, view + ".getLayoutInfo().isViewportWrapping") == "true",
+                "Merge preserves word wrap on the original tab");
         }
 
         // Have both models carry edits so the transfer cannot use an untouched

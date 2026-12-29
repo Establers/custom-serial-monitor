@@ -14,10 +14,13 @@ const definitions = path.join(__dirname, 'node_modules/monaco-editor/esm/vs/lang
 const languages = fs.readdirSync(definitions)
   .filter(name => fs.existsSync(path.join(definitions, name, 'register.js'))).sort();
 const commands = [
+  'anchorSelect/browser/anchorSelect', 'caretOperations/browser/caretOperations', 'caretOperations/browser/transpose',
   'bracketMatching/browser/bracketMatching', 'clipboard/browser/clipboard', 'comment/browser/comment',
-  'contextmenu/browser/contextmenu', 'find/browser/findController', 'folding/browser/folding',
-  'indentation/browser/indentation', 'lineSelection/browser/lineSelection', 'linesOperations/browser/linesOperations',
-  'multicursor/browser/multicursor', 'readOnlyMessage/browser/contribution', 'tokenization/browser/tokenization',
+  'contextmenu/browser/contextmenu', 'cursorUndo/browser/cursorUndo', 'find/browser/findController', 'folding/browser/folding',
+  'indentation/browser/indentation', 'insertFinalNewLine/browser/insertFinalNewLine',
+  'lineSelection/browser/lineSelection', 'linesOperations/browser/linesOperations',
+  'multicursor/browser/multicursor', 'readOnlyMessage/browser/contribution', 'smartSelect/browser/smartSelect',
+  'suggest/browser/suggestController', 'tokenization/browser/tokenization',
   'wordHighlighter/browser/wordHighlighter', 'wordOperations/browser/wordOperations',
   'wordPartOperations/browser/wordPartOperations'
 ];
@@ -33,6 +36,7 @@ const main = buildSync({
     'if (location.search === "?ko") require("monaco-editor/nls/lang/ko")',
     'const api = require("monaco-editor/editor/editor.api")',
     'require("monaco-editor/editor/browser/coreCommands")',
+    'require("monaco-editor/editor/standalone/browser/quickAccess/standaloneCommandsQuickAccess")',
     'require("./node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon.css")',
     'require("./node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon-modifiers.css")',
     ...commands.map(name => 'require("monaco-editor/editor/contrib/' + name + '")'),

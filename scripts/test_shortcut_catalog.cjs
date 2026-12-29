@@ -97,6 +97,11 @@ assert.equal(catalog.userShortcut(eventFor('F2')), 'F2', 'The SSH-only key stays
 assert.equal(catalog.matches('SftpBack', eventFor('Alt+Left')), true);
 assert.equal(catalog.matches('SftpParent', eventFor('Alt+Up')), true);
 assert.equal(catalog.matches('SftpRefresh', eventFor('F5')), true);
+assert.equal(catalog.matches('SftpWordWrap', eventFor('Alt+Z')), true);
+assert.equal(catalog.matches('SftpWordWrap', eventFor('Alt+Shift+Z')), false);
+assert.equal(catalog.matches('SftpCommandPalette', eventFor('Ctrl+Shift+P')), true);
+assert.equal(catalog.matches('SftpCommandPalette', eventFor('F1')), true);
+for (const gesture of ['Alt+Z','F1']) assert.equal(catalog.userShortcut(eventFor(gesture)), gesture);
 futureDefinitions.find(definition => definition.action === 'GoTo').gestures.push('F2');
 const future = catalog.createCatalog(futureDefinitions);
 assert.equal(catalog.matches('GoTo', eventFor('F2')), false);

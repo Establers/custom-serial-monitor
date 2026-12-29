@@ -5,7 +5,7 @@
 class SftpDocument {
   static utf8 = new TextEncoder();
 
-  constructor(data, notify) {
+  constructor(data, notify, previousDisplay) {
     const {id, name, text, readOnly, limit, crlf, labels, lang, transfer} = data;
     this.id = id;
     this.name = name;
@@ -14,6 +14,9 @@ class SftpDocument {
     this.labels = labels;
     this.lang = lang;
     this.viewState = transfer?.viewState;
+    // Monaco saves selection and scrolling, but its display options belong to
+    // the shared editor. Keep these choices for the lifetime of this tab only.
+    this.display = transfer?.display ?? previousDisplay ?? {wordWrap:false, minimap:false, whitespace:false};
     this.dirty = this.locked = this.limited = this.composing = false;
     this.savedCrlf = !!crlf;
     this.limit = limit;
@@ -58,6 +61,13 @@ class SftpDocument {
   }
 
   get blocked() { return this.readOnly || this.locked || !!this.moving; }
+  get displayOptions() {
+    return {
+      wordWrap:this.display.wordWrap ? 'on' : 'off',
+      minimap:{enabled:this.display.minimap},
+      renderWhitespace:this.display.whitespace ? 'all' : 'selection'
+    };
+  }
   get crlf() { return this.model.getEOL() === '\r\n'; }
   get text() { return this.model.getValue(Monaco.editor.EndOfLinePreference.LF); }
 

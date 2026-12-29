@@ -50,6 +50,18 @@ public sealed partial class RemoteEditorTab
         menu.Items.Add(TextContextFlyout.Item(AppShortcutAction.Copy, true));
         if (writable) menu.Items.Add(TextContextFlyout.Item(AppShortcutAction.Paste, true));
         menu.Items.Add(TextContextFlyout.Item(AppShortcutAction.DocumentSelectAll, true));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(new ToggleMenuFlyoutItem
+        {
+            Name = "wordWrap", Text = UiText.Get("SftpEditorWordWrap", "Word Wrap"),
+            IsChecked = data.GetProperty("wordWrap").GetBoolean(),
+            KeyboardAcceleratorTextOverride = AppShortcuts.Catalog.Gestures(AppShortcutAction.SftpWordWrap)[0]
+        });
+        menu.Items.Add(new MenuFlyoutItem
+        {
+            Name = "commands", Text = UiText.Get("SftpEditorCommands", "Command Palette…"),
+            KeyboardAcceleratorTextOverride = AppShortcuts.Catalog.Gestures(AppShortcutAction.SftpCommandPalette)[0]
+        });
 
         string? action = null;
         foreach (var item in menu.Items.OfType<MenuFlyoutItem>())

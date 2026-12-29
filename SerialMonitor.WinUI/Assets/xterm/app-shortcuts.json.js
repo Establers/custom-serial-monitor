@@ -20,6 +20,8 @@ globalThis.serialMonitorShortcutDefinitions = [
   { "action": "SftpCut", "gestures": ["Ctrl+X"], "resourceId": "ShortcutActionEditing", "description": "cut remote items" },
   { "action": "SftpDelete", "gestures": ["Delete"], "resourceId": "ShortcutActionEditing", "description": "delete remote items" },
   { "action": "SftpSave", "gestures": ["Ctrl+S"], "resourceId": "ShortcutActionEditing", "description": "save remote text file" },
+  { "action": "SftpWordWrap", "gestures": ["Alt+Z"], "sftpOnly": true, "resourceId": "ShortcutActionEditing", "description": "toggle word wrap in the remote editor" },
+  { "action": "SftpCommandPalette", "gestures": ["Ctrl+Shift+P", "F1"], "sftpOnly": true, "resourceId": "ShortcutActionEditing", "description": "show remote editor commands" },
   { "action": "SearchFocus", "gestures": ["Ctrl+F"], "acceptMetaAsControl": true, "resourceId": "ShortcutActionSearch", "description": "search" },
   { "action": "SearchNext", "gestures": ["F3"], "resourceId": "ShortcutActionSearch", "description": "next search result" },
   { "action": "SearchPrevious", "gestures": ["Shift+F3", "F4", "Shift+F4"], "resourceId": "ShortcutActionSearch", "description": "previous search result" },

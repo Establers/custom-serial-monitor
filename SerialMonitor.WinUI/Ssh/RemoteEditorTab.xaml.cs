@@ -298,6 +298,9 @@ public sealed partial class RemoteEditorTab : UserControl, IConnectionTab
             labels = new
             {
                 goToLine = JumpLabel,
+                wordWrap = UiText.Get("SftpEditorWordWrap", "Word Wrap"),
+                minimap = UiText.Get("SftpEditorMinimap", "Toggle Minimap"),
+                whitespace = UiText.Get("SftpEditorWhitespace", "Toggle Render Whitespace"),
                 encoding = UiText.Get("SftpFileEncoding", "File encoding"),
                 eol = UiText.Get("SftpEditorSelectEol", "Select line endings for the entire file on save"),
                 smaller = UiText.Get("SftpEditorSmaller", "Decrease editor font size (Ctrl+wheel down)"),

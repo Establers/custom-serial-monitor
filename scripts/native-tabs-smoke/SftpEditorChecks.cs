@@ -112,6 +112,28 @@ public static partial class StartupHook
         await Task.Delay(180);
         Check(await Script(doc + ".getSelection().equalsRange(" + doc + ".getModel().getFullModelRange())") == "true",
             "Select all acts on the Monaco model");
+        var wrapMenu = await WebMenuAsync(view, 115, 40);
+        var wrapItem = ActionNamed(wrapMenu, "wordWrap")!;
+        Check(!(bool)Get(wrapItem, "IsChecked") && (string)Get(wrapItem, "KeyboardAcceleratorTextOverride") == "Alt+Z",
+            "Word wrap starts unchecked with the VS Code shortcut");
+        InvokeMenuAction(wrapMenu, "wordWrap");
+        await Until(() => OpenMenu(view) is null, "Wrap menu closed");
+        await Task.Delay(180);
+        Check(await Script(doc + ".getLayoutInfo().isViewportWrapping") == "true" && !Dirty(),
+            "Word wrap changes only the view");
+        var commandsMenu = await WebMenuAsync(view, 115, 40);
+        Check((bool)Get(ActionNamed(commandsMenu, "wordWrap")!, "IsChecked") &&
+            (string)Get(ActionNamed(commandsMenu, "commands")!, "KeyboardAcceleratorTextOverride") == "Ctrl+Shift+P",
+            "The menu reflects the active tab and advertises the command palette");
+        await CaptureElementAsync(commandsMenu, "editor-wrap-menu.png");
+        InvokeMenuAction(commandsMenu, "commands");
+        await Until(() => OpenMenu(view) is null, "Commands menu closed");
+        await Task.Delay(350);
+        Check(await Script("!!document.activeElement.closest('.quick-input-widget')") == "true",
+            "Command palette takes focus in WebView2");
+        await Script(doc + ".trigger('test','quickInput.hide')");
+        await Script("document.dispatchEvent(new KeyboardEvent('keydown',{key:'z',altKey:true}))");
+        Check(await Script(doc + ".getLayoutInfo().isViewportWrapping") == "false" && !Dirty(), "Alt+Z turns off wrapping");
         // Observe the real command without changing the user's system clipboard.
         await Script("""
             window.clipboardCheck = null;
@@ -208,6 +230,7 @@ public static partial class StartupHook
             "Read-only mode leaves reload available");
         var readMenu = await WebMenuAsync(view, 115, 40);
         Check(HasAction(readMenu, "copy") && HasAction(readMenu, "selectAll") &&
+            HasAction(readMenu, "wordWrap") && HasAction(readMenu, "commands") &&
             !HasAction(readMenu, "cut") && !HasAction(readMenu, "paste") && !HasAction(readMenu, "changeAll"),
             "Read-only editor offers no modifying commands");
         Call(editor, "CloseEditMenu");

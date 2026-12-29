@@ -43,6 +43,45 @@ const remoteEditor = (() => {
     try { localStorage.setItem(sizeKey, editor.getRawOptions().fontSize); } catch { /* Storage is optional. */ }
   }
 
+  function toggleDisplay(option) {
+    if (!active || active.composing || active.moving) return;
+    // Reflow can push the caret many screens away on a long line. Don't
+    // scroll back to it if the reader had already scrolled elsewhere.
+    const position = editor.getPosition();
+    const before = editor.getScrolledVisiblePosition(position);
+    const {width,height} = editor.getLayoutInfo();
+    active.display[option] = !active.display[option];
+    editor.updateOptions(active.displayOptions);
+    if (before && before.top >= 0 && before.top < height && before.left >= 0 && before.left < width)
+      editor.revealPositionInCenterIfOutsideViewport(position);
+  }
+
+  function registerCommands(labels) {
+    // Register once per surface. Commands always act on the current model.
+    for (const [id, label, option] of [
+      ['editor.action.toggleWordWrap', labels.wordWrap || 'Toggle Word Wrap', 'wordWrap'],
+      ['editor.action.toggleMinimap', labels.minimap || 'Toggle Minimap', 'minimap'],
+      ['editor.action.toggleRenderWhitespace', labels.whitespace || 'Toggle Render Whitespace', 'whitespace']
+    ]) editor.addAction({id, label, run:() => toggleDisplay(option)});
+    editor.addAction({id:'sftp.goToLine', label:labels.goToLine || 'Go to Line', run:jump});
+    // Monaco exposes these two commands even when it would refuse the edit.
+    for (const id of ['editor.action.removeBrackets', 'editor.action.startFindReplaceAction']) {
+      const action = editor.getAction(id);
+      editor.addAction({id, label:action.label, precondition:'!editorReadonly', run:() => action.run()});
+    }
+  }
+
+  function commands() {
+    if (!active || active.composing || active.moving) return;
+    editor.focus();
+    editor.trigger('sftp','editor.action.quickCommand');
+  }
+
+  function dismissCommands() {
+    if (document.activeElement?.closest('.quick-input-widget'))
+      editor.trigger('sftp','quickInput.hide');
+  }
+
   function create() {
     let size = defaultSize;
     try { size = fontSize(localStorage.getItem(sizeKey)); } catch { /* Use the default. */ }
@@ -53,7 +92,7 @@ const remoteEditor = (() => {
       scrollBeyondLastLine:false, maxTokenizationLineLength:2000, folding:true,
       bracketPairColorization:{enabled:true}, renderLineHighlight:'all',
       links:false, dragAndDrop:false, dropIntoEditor:{enabled:false}, pasteAs:{enabled:false},
-      quickSuggestions:false, wordBasedSuggestions:'off', suggestOnTriggerCharacters:false,
+      quickSuggestions:false, wordBasedSuggestions:'currentDocument', suggestOnTriggerCharacters:false,
       unusualLineTerminators:'off', trimAutoWhitespace:false, formatOnPaste:false, formatOnType:false,
       unicodeHighlight:{nonBasicASCII:false}, find:{addExtraSpaceOnTop:false}
     });
@@ -80,20 +119,27 @@ const remoteEditor = (() => {
     });
     editor.onDidChangeCursorPosition(position);
     editor.onDidChangeCursorSelection(() => menuRequest++);
-    // Let WebView2 supply its real edit commands for search/replace fields.
+    // Let WebView2 supply its real edit commands for search and palette inputs.
     // Elsewhere Monaco handles right-click positioning before the event bubbles.
     document.addEventListener('contextmenu', event => {
-      if (event.target.matches('.find-widget input, .find-widget textarea')) event.stopPropagation();
+      if (event.target.matches('input, textarea') && event.target.closest('.find-widget, .quick-input-widget'))
+        event.stopPropagation();
       else event.preventDefault();
     },true);
     document.addEventListener('contextmenu', event => {
-      if (editor.getDomNode().contains(event.target) && !event.target.closest('.find-widget'))
+      if (editor.getDomNode().contains(event.target) && !event.target.closest('.find-widget, .quick-input-widget, .suggest-widget'))
         showMenu(event.clientX,event.clientY);
     });
-    editor.addCommand(Monaco.KeyMod.Shift | Monaco.KeyCode.F10, () => {
-      const p = editor.getScrolledVisiblePosition(editor.getPosition());
-      if (p) showMenu(p.left,p.top + p.height);
-    }, 'editorTextFocus');
+    // Both Shift+F10 and the palette should open the same native menu.
+    const menuId = 'editor.action.showContextMenu';
+    editor.addAction({
+      id:menuId, label:editor.getAction(menuId).label, keybindingContext:'editorTextFocus',
+      keybindings:[Monaco.KeyMod.Shift | Monaco.KeyCode.F10],
+      run:() => {
+        const p = editor.getScrolledVisiblePosition(editor.getPosition());
+        if (p) showMenu(p.left,p.top + p.height);
+      }
+    });
     editor.onDidCompositionStart(() => { if (active) active.composing = true; });
     editor.onDidCompositionEnd(() => {
       const doc = active;
@@ -112,7 +158,7 @@ const remoteEditor = (() => {
     const change = editor.getAction('editor.action.changeAll');
     post('contextMenuRequested',active.id,{
       request:++menuRequest, x:x * devicePixelRatio, y:y * devicePixelRatio,
-      writable:!active.blocked, undo:active.model.canUndo(), redo:active.model.canRedo(),
+      writable:!active.blocked, undo:active.model.canUndo(), redo:active.model.canRedo(), wordWrap:active.display.wordWrap,
       changeAll:change?.isSupported() ? change.label : null
     });
   }
@@ -128,6 +174,11 @@ const remoteEditor = (() => {
       return;
     }
     menuRequest++;
+    if (action === 'wordWrap') {
+      editor.focus();
+      return toggleDisplay('wordWrap');
+    }
+    if (action === 'commands') return commands();
     if (active.blocked && action !== 'copy' && action !== 'selectAll') return;
     editor.focus();
     if (action === 'paste') {
@@ -161,16 +212,19 @@ const remoteEditor = (() => {
 
   function show(doc, focus) {
     menuRequest++;
+    if (!editor.getAction('sftp.goToLine')) registerCommands(doc.labels);
     if (active && active !== doc) {
+      dismissCommands();
       active.viewState = editor.saveViewState();
       active.composing = false;
       active.pendingSave = false;
       editor.trigger('sftp','closeFindWidget');
     }
     active = doc;
-    const options = {readOnly:doc.blocked, ariaLabel:doc.name};
     if (editor.getModel() !== doc.model) {
-      editor.updateOptions(options);
+      // Avoid rewrapping the outgoing file with the next tab's options.
+      if (editor.getModel()) editor.setModel(null);
+      editor.updateOptions({readOnly:doc.blocked, ariaLabel:doc.name, ...doc.displayOptions});
       editor.setModel(doc.model);
     }
     document.documentElement.lang = doc.lang;
@@ -196,6 +250,7 @@ const remoteEditor = (() => {
   function dispose(doc) {
     if (!doc) return;
     if (doc === active) {
+      dismissCommands();
       active = null;
       editor.setModel(null);
     }
@@ -246,6 +301,15 @@ const remoteEditor = (() => {
   });
   document.addEventListener('keydown', event => {
     if (!active) return;
+    const wrap = matches('SftpWordWrap',event);
+    if (wrap || matches('SftpCommandPalette',event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat) return;
+      if (wrap) toggleDisplay('wordWrap');
+      else commands();
+      return;
+    }
     const tab = ['NextTab','PreviousTab','NewSerialTab','ReopenSerialTab'].find(name => matches(name,event));
     const save = matches('SftpSave',event) || (active.composing && serialMonitorShortcuts.composingSave(event));
     const go = matches('GoTo',event);
@@ -279,7 +343,7 @@ const remoteEditor = (() => {
       try {
         if (type === 'load') {
           dispose(doc);
-          documents.set(id,new SftpDocument(data,post));
+          documents.set(id,new SftpDocument(data,post,doc?.display));
         }
         if (data.show === false) post('loaded',id);
         else show(documents.get(id),data.focus);
@@ -304,6 +368,7 @@ const remoteEditor = (() => {
   });
   function setReadOnly(doc) {
     menuRequest++;
+    if (doc.blocked) dismissCommands();
     editor.updateOptions({readOnly:doc.blocked});
     updateEncoding();
     updateEol();
@@ -351,12 +416,12 @@ const remoteEditor = (() => {
           doc.model.canUndo() || doc.model.canRedo()) return null;
       doc.moving = true;
       if (active === doc) setReadOnly(doc);
-      return {viewState:active === doc ? editor.saveViewState() : doc.viewState};
+      return {viewState:active === doc ? editor.saveViewState() : doc.viewState, display:doc.display};
     },
     transfer(id) {
       const doc = documents.get(id);
       if (!doc || doc.composing || doc.locked) return null;
-      return {viewState:doc === active ? editor.saveViewState() : doc.viewState,
+      return {viewState:doc === active ? editor.saveViewState() : doc.viewState, display:doc.display,
         draft:doc.dirty ? doc.text : null, crlf:doc.crlf};
     }
   };
