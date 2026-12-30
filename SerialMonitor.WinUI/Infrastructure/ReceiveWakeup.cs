@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Threading.Channels;
 
 namespace SerialMonitor.WinUI.Infrastructure;
@@ -18,7 +19,9 @@ internal sealed class ReceiveWakeup<T>(ChannelReader<T> reader)
     private CancellationToken _token;
     private CancellationTokenRegistration _registration;
     private bool _ready;
-    private bool _delivering, _backupQueued;
+    private long _signaledAt;
+    private bool _delivering, _backupQueued, _backupRequested;
+    private static readonly TimeSpan BackupDelay = TimeSpan.FromMilliseconds(2);
 
     // The normal parser has one outstanding wait. The channel still owns
     // the bytes and handles overlapping waits, terminal states and errors.
@@ -60,8 +63,17 @@ internal sealed class ReceiveWakeup<T>(ChannelReader<T> reader)
     // cannot slip between the empty check and installing the wait.
     internal void SignalData()
     {
-        if (_pending is null || _ready) return;
+        if (_pending is null) return;
+        if (_ready)
+        {
+            // The reader was signaled but hasn't claimed this wait yet.
+            // Only another admission after the grace period can ask for help.
+            if (!_backupRequested && Stopwatch.GetElapsedTime(_signaledAt) >= BackupDelay)
+                RequestBackup();
+            return;
+        }
         _ready = true;
+        _signaledAt = Stopwatch.GetTimestamp();
         Wake();
     }
 
@@ -78,7 +90,15 @@ internal sealed class ReceiveWakeup<T>(ChannelReader<T> reader)
         // An inline consumer can request its next read and synchronously
         // wait for it before returning. Never make it wait for itself.
         // Coalesce overlaps. The delivery worker can still win the race.
-        if (!_delivering || _pending is null || _backupQueued) return;
+        if (_delivering && _pending is not null) RequestBackup();
+    }
+
+    private void RequestBackup()
+    {
+        // The request belongs to this wait. A queued callback may help a
+        // later wait only if that wait independently requests assistance.
+        _backupRequested = true;
+        if (_backupQueued) return;
         _backupQueued = true;
         ThreadPool.UnsafeQueueUserWorkItem(static signal => signal.DeliverNext(backup: true), this, preferLocal: false);
     }
@@ -96,7 +116,11 @@ internal sealed class ReceiveWakeup<T>(ChannelReader<T> reader)
         bool ready;
         lock (Gate)
         {
-            if (backup) _backupQueued = false;
+            if (backup)
+            {
+                _backupQueued = false;
+                if (!_backupRequested) return false;
+            }
             else _delivering = false;
             while (!_closed && !_ready && !_token.IsCancellationRequested)
             {
@@ -114,6 +138,7 @@ internal sealed class ReceiveWakeup<T>(ChannelReader<T> reader)
             _token = default;
             _registration = default;
             _ready = false;
+            _backupRequested = false;
         }
 
         // Inline continuations are intentional on the separate delivery thread.
