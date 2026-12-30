@@ -478,7 +478,7 @@ public sealed class ProfileService : IProfileService
         finally { _ioGate.Release(); }
     }
 
-    public async Task SaveRuleChangeAsync(string path, AppProfile profile, CancellationToken cancellationToken)
+    public async Task SaveLibraryChangeAsync(string path, AppProfile profile, CancellationToken cancellationToken)
     {
         await _ioGate.WaitAsync(cancellationToken);
         try { await SaveCoreAsync(path, profile, cancellationToken, requireUnchangedProfile: true); }
@@ -494,12 +494,11 @@ public sealed class ProfileService : IProfileService
         {
             path = Path.GetFullPath(path);
             await using var lease = fileLeaseHeld ? null : await ProfileFileLease.AcquireAsync(path, cancellationToken);
-            // A rule write can change both shared definitions and per-tab
-            // overrides. Never replace another window's newer profile with it.
+            // Never overwrite another window's newer profile on a library edit.
             if (requireUnchangedProfile && (!_loadedProfileHashes.TryGetValue(path, out var expected) ||
                 expected is null || _failedLoadDiskHashes.ContainsKey(path) ||
                 expected != await TryReadProfileHashAsync(path, cancellationToken)))
-                throw new ProfileConflictException("Profile changed or could not be verified. Reload the saved profile before editing rules.");
+                throw new ProfileConflictException("Profile changed or could not be verified. Reload the saved profile before editing shared items.");
             var normalized = NormalizeProfile(profile, out _);
             await PreserveBackgroundImagesAsync(path, normalized.UiSettings, cancellationToken);
             var localHistories = ProfileInputHistory.CapturePorts(normalized);
@@ -924,9 +923,9 @@ public sealed class ProfileService : IProfileService
         }
         else if (profile.SavedCommands is
                  [
-                     { Name: "status", CommandText: "status", LineEndingMode: null, OptionalShortcut: null },
-                     { Name: "version", CommandText: "version", LineEndingMode: null, OptionalShortcut: null },
-                     { Name: "help", CommandText: "help", LineEndingMode: null, OptionalShortcut: null }
+                     { Name: "status", CommandText: "status", LineEndingMode: null, OptionalShortcut: null, TxMode: null, Group: null },
+                     { Name: "version", CommandText: "version", LineEndingMode: null, OptionalShortcut: null, TxMode: null, Group: null },
+                     { Name: "help", CommandText: "help", LineEndingMode: null, OptionalShortcut: null, TxMode: null, Group: null }
                  ])
         {
             // Replace only the untouched example set; preserve user-edited commands.

@@ -23,7 +23,11 @@ public static class AutomationArguments
             "cancel_capture" => "instanceId requestId",
             "get_control_lines" => "instanceId port",
             "set_control_line" => "instanceId port line enabled sessionGeneration",
-            "list_commands" or "sequence_list" => "instanceId offset limit",
+            "sequence_list" => "instanceId offset limit",
+            "list_commands" => "instanceId id name group mode offset limit revision",
+            "command_apply" => "instanceId changes dryRun revision",
+            "command_run" => "instanceId id name revision port sessionGeneration requestId durationMs format previewBytes",
+            "event_stats" => "instanceId port name mode lastMinutes offset limit snapshotId",
             "rule_list" => "instanceId mode id name enabled offset limit revision sample direction",
             "rule_apply" => "instanceId changes dryRun revision",
             "list_captures" when allowReadScope => "instanceId offset limit requestId port sessionGeneration",
@@ -55,7 +59,7 @@ public static class AutomationArguments
                 "changes" => field.Value.ValueKind == JsonValueKind.Array,
                 "overwrite" or "enabled" or "summary" or "dryRun" => field.Value.ValueKind is JsonValueKind.True or JsonValueKind.False,
                 "sessionGeneration" => field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetInt64(out var generation) && generation > 0,
-                "baudRate" or "byteTimeoutMs" or "dataBits" or "offset" or "limit" or "previewBytes" or "durationMs" =>
+                "baudRate" or "byteTimeoutMs" or "dataBits" or "offset" or "limit" or "previewBytes" or "durationMs" or "lastMinutes" =>
                     field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetInt32(out _),
                 _ => field.Value.ValueKind == JsonValueKind.String
             };
@@ -67,7 +71,8 @@ public static class AutomationArguments
                 {
                     "command" => 16384,
                     "sample" => AutomationRuleInput.MaxKeyword,
-                    "name" when operation == "rule_list" => 512,
+                    "name" when operation is "rule_list" or "event_stats" => 512,
+                    "group" => 64,
                     _ => 128
                 };
                 if (value.Length == 0 || value.Length > max ||
@@ -86,7 +91,8 @@ public static class AutomationArguments
             "set_control_line" => ["line", "enabled"],
             "sequence_get" or "sequence_delete" or "sequence_start" => ["name"],
             "sequence_save" => ["sequence"], "sequence_cancel" => ["runId"],
-            "rule_apply" => ["changes"],
+            "rule_apply" or "command_apply" => ["changes"],
+            "command_run" => ["revision", "port", "sessionGeneration", "requestId"],
             "send" or "send_and_capture" => ["command"], "read_capture" or "read_live" => ["captureId"], _ => []
         };
         foreach (var field in required)
@@ -105,9 +111,16 @@ public static class AutomationArguments
         CheckRange(args, "durationMs", 0, 60000);
         CheckRange(args, "previewBytes", 4, 65536);
         CheckRange(args, "offset", 0, int.MaxValue);
-        var countLimit = operation is "sequence_list" or "list_commands" or "list_captures" or "rule_list";
+        var countLimit = operation is "sequence_list" or "list_commands" or "list_captures" or "rule_list" or "event_stats";
         CheckRange(args, "limit", countLimit ? 1 : 4, countLimit ? 100 : 65536);
         if (operation is "rule_apply" or "rule_list") AutomationRuleInput.Validate(args);
+        if (operation is "command_apply" or "command_run" or "list_commands") AutomationQuickInput.Validate(operation, args);
+        if (operation == "event_stats")
+        {
+            CheckRange(args, "lastMinutes", 1, 1440);
+            if (args.String("snapshotId") is { } snapshot && !Guid.TryParseExact(snapshot, "N", out _))
+                Invalid("Use the snapshotId returned by event stats.");
+        }
     }
 
     public static void CheckSession(JsonElement args, long generation)

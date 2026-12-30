@@ -31,7 +31,9 @@ public sealed partial class MainViewModel
         var dryRun = args.TryGetProperty("dryRun", out var flag) && flag.GetBoolean();
         if (dryRun || !plan.Changed) return plan.Reply(dryRun);
 
-        await PersistAutomationRulesAsync(plan.Rules, token);
+        var profile = CreateProfileFromCurrentState();
+        profile.LogRules = plan.Rules.Select(r => r.Clone()).ToList();
+        await PersistAutomationLibraryAsync(profile, operation, token);
         // Publication succeeded. Cancellation can no longer roll it back.
         if (!RulesUnchanged())
             throw new AutomationException("rule_conflict", "Rules were saved but another edit reached the GUI during commit. Review the profile and current rules before retrying.");
@@ -53,39 +55,39 @@ public sealed partial class MainViewModel
             pair.First.TabRuleId == pair.Second.TabRuleId && AutomationRuleLibrary.SameSettings(pair.First, pair.Second));
     }
 
-    private async Task PersistAutomationRulesAsync(List<LogRule> rules, CancellationToken token)
+    private async Task PersistAutomationLibraryAsync(AppProfile profile, string operation, CancellationToken token)
     {
-        var profile = CreateProfileFromCurrentState();
-        profile.LogRules = rules.Select(r => r.Clone()).ToList();
         using var write = CancellationTokenSource.CreateLinkedTokenSource(token);
         try
         {
             if (TabGroup is { } group)
             {
-                group.PendingRuleWrite = write;
-                group.SetSequenceWritePending(true);
+                group.PendingLibraryWrite = write;
+                group.SetLibraryWritePending(true);
                 profile = group.Compose(this, profile);
             }
-            await Task.Run(() => _profileService.SaveRuleChangeAsync(CurrentProfilePath, profile, write.Token), write.Token);
+            await Task.Run(() => _profileService.SaveLibraryChangeAsync(CurrentProfilePath, profile, write.Token), write.Token);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested && write.IsCancellationRequested)
         {
-            PluginControl.Access.Demand("rule_apply");
-            throw new AutomationException("rule_conflict", "Another rule edit interrupted the save. Review rule list again.");
+            PluginControl.Access.Demand(operation);
+            throw new AutomationException(operation == "rule_apply" ? "rule_conflict" : "command_conflict",
+                "Another library edit interrupted the save. Review the list again.");
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
-            RecordRuleEditError("AI/CLI: " + ex.Message);
+            if (operation == "rule_apply") RecordRuleEditError("AI/CLI: " + ex.Message);
+            else RecordCommandEditError("AI/CLI: " + ex.Message);
             throw new AutomationException(ex is ProfileConflictException ? "profile_conflict" : "persistence_failed",
-                "Rules were not saved. " + ex.Message);
+                "Changes were not saved. " + ex.Message);
         }
         finally
         {
             if (TabGroup is { } group)
             {
-                group.PendingRuleWrite = null;
-                group.SetSequenceWritePending(false);
+                group.PendingLibraryWrite = null;
+                group.SetLibraryWritePending(false);
             }
             RefreshProfileProperties();
         }

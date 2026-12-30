@@ -66,5 +66,6 @@ public static partial class StartupHook
         await Request("rule_apply", new { changes = new[] { new { op = "delete", id } } });
         Check(Get(a, "SelectedRxDisplayMode").Equals(mode) && !(bool)Get(a, "IsConnected") &&
             ((IList)Get(a, "LogRules")).Count == initial.GetProperty("totalCount").GetInt32(), "No connection or mode change required");
+        await CheckQuickAndEventAutomationAsync(a, b, Request);
     }
 }

@@ -138,7 +138,7 @@ public static partial class StartupHook
         Call(host, "Reopen");
         var reopened = Field(host, "_active");
         var c = Field(reopened, "_viewModel");
-        await Until(() => (bool)Field(reopened, "_isXtermReady"), "Reopened");
+        await Until(() => (bool)Field(reopened, "_isXtermReady") && !(bool)Get(c, "IsBusy") && !(bool)Get(host, "Blocked"), "Reopened");
         var restored = ((IList)Get(c, "LogRules")).Cast<object>().Single(r => (string)Get(r, "Name") == "Disabled trigger");
         Check(!(bool)Get(restored, "Enabled"), "Reopening does not enable a new trigger");
 
@@ -148,7 +148,7 @@ public static partial class StartupHook
         var deletion = InvokeAsync(c, "InvokeSequenceAutomationOnUiAsync", "sequence_delete",
             JsonSerializer.SerializeToElement(new { name = "UART test" }), CancellationToken.None);
         Call(gate, "ReleaseAutomation");
-        Check((bool)Get(group, "SequenceWritePending"), "Deletion underway when exit starts");
+        Check((bool)Get(group, "LibraryWritePending"), "Deletion underway when exit starts");
         Set(Get(c, "SerialTab"), "Alias", "shutdown-test");
         var prerequisite = c.GetType().GetField("_backgroundImageImportTask", Members)!;
         prerequisite.SetValue(c, deletion);

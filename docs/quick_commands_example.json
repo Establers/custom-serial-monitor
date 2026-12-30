@@ -1,0 +1,25 @@
+[
+  {
+    "op": "add",
+    "name": "장치 상태",
+    "group": "진단",
+    "txMode": "text",
+    "command": "status",
+    "lineEnding": "crlf"
+  },
+  {
+    "op": "add",
+    "name": "버전 조회",
+    "group": "진단",
+    "txMode": "text",
+    "command": "version",
+    "lineEnding": "lf"
+  },
+  {
+    "op": "add",
+    "name": "HEX 예시",
+    "group": "바이트 확인",
+    "txMode": "hex",
+    "command": "00 AA 55 FF"
+  }
+]

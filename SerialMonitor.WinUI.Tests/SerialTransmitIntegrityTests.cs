@@ -44,6 +44,24 @@ public sealed class SerialTransmitIntegrityTests
     }
 
     [Fact]
+    public async Task DirectQuickCommandUsesPinnedModeAndRejectsMalformedHexBeforeWriting()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var serial = new SerialService();
+        await serial.ConnectAsync(new() { PortName = "MOCK" }, new(), token);
+        var command = new TxCommand("Packet", "00 41 FF") { TxMode = TxSendMode.Hex, LineEndingMode = TxLineEndingMode.Crlf };
+        await serial.SendAsync(command, token);
+        Assert.Equal(3, serial.WrittenByteCount);
+        command.CommandText = "GG";
+        await Assert.ThrowsAsync<ArgumentException>(() => serial.SendAsync(command, token));
+        Assert.Equal(3, serial.WrittenByteCount);
+        command.TxMode = TxSendMode.Terminal;
+        command.CommandText = "  A  ";
+        await serial.SendAsync(command, token);
+        Assert.Equal(10, serial.WrittenByteCount);
+    }
+
+    [Fact]
     public async Task InvalidUtf16CannotSilentlyTransmitReplacementBytes()
     {
         await using var serial = new SerialService();

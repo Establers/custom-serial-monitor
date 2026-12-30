@@ -246,7 +246,7 @@ public sealed partial class MainWindow : IConnectionTab
             (draft is null || vm.IsModbusBusy || vm.IsAutomationBusy ||
              modbusRevision != vm.Modbus?.SettingsRevision || commandRevision != vm.Modbus?.CommandSettingsRevision ||
              !ReferenceEquals(shared, group.Library.SharedModbusTemplate));
-        if (group.Revision != revision || group.SequenceWritePending || connection != vm.ConnectionRevision ||
+        if (group.Revision != revision || group.LibraryWritePending || connection != vm.ConnectionRevision ||
             initialPort != vm.SelectedPort || initialMode != vm.SelectedRxDisplayMode || initialSerial != vm.SerialConfiguration ||
             (canConnect && !vm.CanEditConnectionSettings) || (selectedMode != initialMode && !vm.CanChangeTerminalMode) ||
             (selectedSerial != initialSerial && !vm.CanEditSerialParameters) ||
@@ -257,7 +257,7 @@ public sealed partial class MainWindow : IConnectionTab
         }
         if (!await vm.ApplyTabConfigurationAsync(selectedSerial)) return TabSetupAction.Cancel;
         if (IsClosingOrClosed || vm.IsShuttingDown || connection != vm.ConnectionRevision ||
-            group.Revision != revision || group.SequenceWritePending || TemplateChanged()) return TabSetupAction.Cancel;
+            group.Revision != revision || group.LibraryWritePending || TemplateChanged()) return TabSetupAction.Cancel;
         if (templates?.SelectedIndex == 1) group.Library.SharedModbusTemplate = draft;
         if (templates?.SelectedIndex == 2 && !vm.ImportModbusTemplate(draft!)) return TabSetupAction.Cancel;
         // An empty selector while waiting for the scan is not a user edit.

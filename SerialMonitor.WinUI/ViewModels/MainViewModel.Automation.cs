@@ -11,6 +11,7 @@ public sealed partial class MainViewModel
     private RxCaptureService? _captures;
     private AutomationPipeHost? _automationHost;
     private AutomationController? _automationController;
+    private readonly AutomationEventStatistics _automationEventStatistics = new();
     private Task? _automationStopTask;
     private readonly AutomationControlGate _automationControl = new();
     private int _activeGuiSends;
@@ -33,7 +34,7 @@ public sealed partial class MainViewModel
     {
         void CancelActive()
         {
-            if (policy.Permissions.Scope != AutomationScope.Full) TabGroup?.PendingRuleWrite?.Cancel();
+            if (policy.Permissions.Scope != AutomationScope.Full) TabGroup?.PendingLibraryWrite?.Cancel();
             _automationController?.CancelActiveSequence();
             _captures?.Cancel();
         }
@@ -187,6 +188,17 @@ public sealed partial class MainViewModel
         RefreshModbusAvailability();
     }
 
+    private async Task<object> ReadAutomationEventStatsAsync(JsonElement args, CancellationToken token)
+    {
+        var status = new AutomationEventStatistics.Status(JsonNamingPolicy.CamelCase.ConvertName(CurrentEventCollectionState.ToString()),
+            SelectedRxDisplayMode == RxDisplayMode.Hex ? "hex" : "terminal", _eventDetector.PendingInputLineCount,
+            _eventDetector.DroppedInputLineCount, _eventDetector.RuleEvaluationErrorCount);
+        var statistics = _eventDetector.Statistics;
+        var page = await Task.Run(() => _automationEventStatistics.Read(statistics, status, args, DateTimeOffset.UtcNow, token), token);
+        PluginControl.Access.Demand("event_stats");
+        return page;
+    }
+
     private async Task<object> InvokeAutomationOnUiAsync(string operation, JsonElement args, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -220,15 +232,13 @@ public sealed partial class MainViewModel
                 var ports = await _serialService.GetAvailablePortsAsync(cancellationToken);
                 return new { ports };
             case "list_commands":
-                return AutomationCommandPaging.Create(Commands.SavedCommands.Count, index =>
-                {
-                    var command = Commands.SavedCommands[index];
-                    var hex = SelectedTxSendMode == TxSendMode.Hex;
-                    return new(command.Name, command.CommandText, hex ? "hex" : "text",
-                        hex ? "none" : (command.LineEndingMode ?? SelectedTxLineEnding).ToString().ToLowerInvariant());
-                }, args);
+            case "command_apply":
+            case "command_run":
+                return await InvokeQuickAutomationOnUiAsync(operation, args, cancellationToken);
+            case "event_stats":
+                return await ReadAutomationEventStatsAsync(args, cancellationToken);
             case "reserve":
-                var keepDirectInput = args.String("operation") is "set_control_line" or "configure" or "rule_apply";
+                var keepDirectInput = args.String("operation") is "set_control_line" or "configure" or "rule_apply" or "command_apply";
                 var busy = keepDirectInput
                     ? IsBusy || IsModbusBusy || IsSequenceRunning || IsBridgeActive || IsBridgeStarting || IsAutoReconnectRunning ||
                         IsAutomationBusy || _activeGuiSends > 0 || _isProfileSaveActive || _serialConfigurationBusy || _serialControlLineBusy

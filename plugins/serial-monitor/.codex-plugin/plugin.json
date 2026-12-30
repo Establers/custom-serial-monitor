@@ -1,6 +1,6 @@
 {
   "name": "serial-monitor",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Windows Serial Monitor with local MCP and both local and Remote-SSH board skills.",
   "skills": "./skills/",
   "mcpServers": "./mcp.codex.json",

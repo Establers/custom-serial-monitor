@@ -8,6 +8,12 @@ namespace SerialMonitor.WinUI.Services;
 public sealed class EventStatistics
 {
     internal const int MaxGroups = 1024;
+    internal const int MaxRecentSamples = 65_536;
+    // Bounded numeric samples, never log messages or references to RX buffers.
+    // Group indexes are stable until Reset. -1 denotes overflow.
+    private readonly record struct Sample(DateTimeOffset Time, long Segment, int Group, int Count);
+    private readonly Queue<Sample> _recent = new();
+    private DateTimeOffset? _discardedThrough;
     private readonly object _gate = new();
     private readonly Dictionary<RuleKey, Accumulator> _groups = new();
     private long _revision;
@@ -29,7 +35,7 @@ public sealed class EventStatistics
         TimeSpan? Minimum, TimeSpan? Average, TimeSpan? Maximum);
 
     internal sealed record Snapshot(long Revision, long Total, long Ungrouped, Row[] Rows,
-        string Port, DateTimeOffset? StartedAt, long AutoReconnects);
+        string Port, DateTimeOffset? StartedAt, long AutoReconnects, long Generation = 0, bool HistoryTruncated = false);
 
     // Called before the log observer starts. A manual port switch drains the previous
     // detector first. Automatic reconnect keeps the same port and queues its boundary.
@@ -66,12 +72,14 @@ public sealed class EventStatistics
                 if (_groups.Count >= MaxGroups)
                 {
                     _ungrouped += count;
+                    Remember(timestamp, -1, count);
                     return;
                 }
-                _groups.Add(key, new Accumulator(timestamp, _segment, count, rule.Mode));
-                return;
+                group = new Accumulator(timestamp, _segment, count, rule.Mode, _groups.Count);
+                _groups.Add(key, group);
             }
-            group.Add(timestamp, _segment, count);
+            else group.Add(timestamp, _segment, count);
+            Remember(timestamp, group.Index, count);
         }
     }
 
@@ -83,8 +91,48 @@ public sealed class EventStatistics
             var rows = new Row[_groups.Count];
             var i = 0;
             foreach (var (key, group) in _groups) rows[i++] = group.ToRow(key);
-            return new Snapshot(_revision, _total, _ungrouped, rows, _port, _startedAt, _autoReconnects);
+            return new Snapshot(_revision, _total, _ungrouped, rows, _port, _startedAt, _autoReconnects, _resetGeneration);
         }
+    }
+
+    private void Remember(DateTimeOffset timestamp, int index, int count)
+    {
+        if (_recent.Count == MaxRecentSamples)
+        {
+            var removed = _recent.Dequeue().Time;
+            if (!_discardedThrough.HasValue || removed > _discardedThrough) _discardedThrough = removed;
+        }
+        _recent.Enqueue(new(timestamp, _segment, index, count));
+    }
+
+    // Copy under the detector lock, then reconstruct intervals off the hot path.
+    // A window cannot inherit an interval from a hit outside the requested time range.
+    internal Snapshot ReadWindow(DateTimeOffset from, DateTimeOffset through, CancellationToken token)
+    {
+        Sample[] samples;
+        RuleKey[] keys;
+        Snapshot snapshot;
+        lock (_gate)
+        {
+            samples = _recent.ToArray();
+            keys = new RuleKey[_groups.Count];
+            foreach (var (key, accumulator) in _groups) keys[accumulator.Index] = key;
+            snapshot = new(_revision, 0, 0, [], _port, _startedAt, _autoReconnects, _resetGeneration,
+                _discardedThrough >= from);
+        }
+        var groups = new Accumulator?[keys.Length];
+        long total = 0, ungrouped = 0;
+        foreach (var sample in samples)
+        {
+            token.ThrowIfCancellationRequested();
+            if (sample.Time < from || sample.Time > through) continue;
+            total += sample.Count;
+            if (sample.Group < 0) { ungrouped += sample.Count; continue; }
+            if (groups[sample.Group] is { } group) group.Add(sample.Time, sample.Segment, sample.Count);
+            else groups[sample.Group] = new(sample.Time, sample.Segment, sample.Count, keys[sample.Group].Mode, sample.Group);
+        }
+        var rows = groups.OfType<Accumulator>().Select(group => group.ToRow(keys[group.Index])).ToArray();
+        return snapshot with { Rows = rows, Total = total, Ungrouped = ungrouped };
     }
 
     internal void Reset()
@@ -92,6 +140,8 @@ public sealed class EventStatistics
         lock (_gate)
         {
             _groups.Clear();
+            _recent.Clear();
+            _discardedThrough = null;
             _total = _ungrouped = _autoReconnects = 0;
             _startedAt = DateTimeOffset.Now;
             Interlocked.Increment(ref _resetGeneration);
@@ -99,8 +149,9 @@ public sealed class EventStatistics
         }
     }
 
-    private sealed class Accumulator(DateTimeOffset first, long segment, int initialCount, LogRuleMatchMode mode)
+    private sealed class Accumulator(DateTimeOffset first, long segment, int initialCount, LogRuleMatchMode mode, int index)
     {
+        public int Index { get; } = index;
         private long _count = initialCount;
         private DateTimeOffset _first = first;
         private DateTimeOffset _latest = first;

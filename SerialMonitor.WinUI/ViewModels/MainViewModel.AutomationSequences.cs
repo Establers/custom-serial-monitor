@@ -110,8 +110,8 @@ public sealed partial class MainViewModel
 
     private void EnsureAutomationLibraryReservation()
     {
-        if (TabGroup?.SequenceWritePending == true)
-            throw new AutomationException("busy", "Another tab is saving rules or sequences.");
+        if (TabGroup?.LibraryWritePending == true)
+            throw new AutomationException("busy", "Another tab is saving quick commands, rules or sequences.");
         if (!IsAutomationBusy) throw new AutomationException("busy", "No control reservation.");
         if (_profileReset.Pending)
             throw new AutomationException("busy", "Profile reset pending. Use Save or Load in Settings first.");
@@ -131,7 +131,7 @@ public sealed partial class MainViewModel
         {
             if (TabGroup is not null)
             {
-                TabGroup.SetSequenceWritePending(true);
+                TabGroup.SetLibraryWritePending(true);
                 profile = TabGroup.Compose(this, profile);
             }
             await Task.Run(() => _profileService.SaveSequenceChangeAsync(CurrentProfilePath, profile, sequenceName, token), token);
@@ -150,7 +150,7 @@ public sealed partial class MainViewModel
             RecordSequenceError("AI/CLI sequence save failed: " + ex.Message);
             throw new AutomationException("persistence_failed", "Profile save failed; GUI sequences were not changed. " + ex.Message);
         }
-        finally { TabGroup?.SetSequenceWritePending(false); }
+        finally { TabGroup?.SetLibraryWritePending(false); }
     }
 
     private void ApplyAutomationSequenceProgress(JsonElement args)

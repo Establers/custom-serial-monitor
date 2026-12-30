@@ -1,11 +1,16 @@
 # Serial Monitor plugin
 
-Version 1.3.0 includes both `serial-monitor-control` and `serial-monitor-ssh` plus
+Version 1.4.0 includes both `serial-monitor-control` and `serial-monitor-ssh` plus
 the local Windows MCP launcher. Install this variant on Windows. If your agent
 runs on Linux, choose **serial-monitor-linux** on that host instead. Both
 variants include the same instructions. No separate skill install is needed.
 Install the Serial Monitor application separately (1.6.0 or later for local control).
 Keep the GUI running while using its serial tools.
+
+Check for `quick-commands` and `event-stats` on both endpoints. Preview and
+manage saved commands with [quick commands](skills/serial-monitor-control/references/cli.md#quick-commands).
+Use [event statistics](skills/serial-monitor-control/references/cli.md#event-statistics)
+to inspect counts and intervals without sending or resetting anything.
 
 With `log-rules` in both the CLI and GUI, use `serial_rule_list` and
 `serial_rule_apply` to preview and save Terminal and HEX rule batches.

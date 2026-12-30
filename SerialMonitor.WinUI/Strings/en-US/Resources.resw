@@ -548,6 +548,9 @@
   <data name="StaticUi254.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Add quick command</value></data>
   <data name="QuickCommandAddTitle" xml:space="preserve"><value>Add quick command</value></data>
   <data name="QuickCommandEditTitle" xml:space="preserve"><value>Edit quick command</value></data>
+  <data name="QuickGroupLabel" xml:space="preserve"><value>Group (optional)</value></data>
+  <data name="QuickGroupExample" xml:space="preserve"><value>e.g. Diagnostics</value></data>
+  <data name="QuickInvalidHex" xml:space="preserve"><value>Enter complete HEX bytes, e.g. AA 55.</value></data>
   <data name="QuickCommandDeleteTitle" xml:space="preserve"><value>Delete quick command</value></data>
   <data name="QuickCommandEditMenuText" xml:space="preserve"><value>Edit…</value></data>
   <data name="QuickCommandDeleteMenuText" xml:space="preserve"><value>Delete…</value></data>
@@ -708,7 +711,7 @@
   <data name="HelpSendHexTitle" xml:space="preserve"><value>Send HEX bytes</value></data>
   <data name="HelpSendHexBody" xml:space="preserve"><value>Select HEX in Tab settings and apply. Enter byte pairs in TX (e.g. 41 42 0D) and press Enter. No line ending is added.</value></data>
   <data name="HelpQuickCommandTitle" xml:space="preserve"><value>Save a quick command</value></data>
-  <data name="HelpQuickCommandBody" xml:space="preserve"><value>Select + in the TX area and enter a name and command. Assign a shortcut if needed, then select Save.</value></data>
+  <data name="HelpQuickCommandBody" xml:space="preserve"><value>Select + next to TX and enter a name and command. TXT and HEX keep a fixed mode. Global follows the tab. Group and shortcut are optional.</value></data>
   <data name="HelpConsoleTitle" xml:space="preserve"><value>Type directly into the terminal</value></data>
   <data name="HelpConsoleBody" xml:space="preserve"><value>Terminal → Console settings menu → Console input. Keystrokes go straight to the device. Return to Log view when done.</value></data>
   <data name="HelpHighlightTitle" xml:space="preserve"><value>Highlight lines containing a word</value></data>

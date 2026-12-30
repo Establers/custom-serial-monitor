@@ -1,6 +1,6 @@
 # Plugin and standalone skill installation
 
-Choose one plugin for the machine running the agent. Both 1.3.0 variants include
+Choose one plugin for the machine running the agent. Both 1.4.0 variants include
 `serial-monitor-control`, `serial-monitor-ssh` and their references. Installing on
 Windows does not register a plugin on a Linux server.
 

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SerialMonitor.WinUI.Models;
 
 public sealed class TxCommand
@@ -18,6 +20,22 @@ public sealed class TxCommand
 
     public string CommandText { get; set; } = string.Empty;
 
+    // Older profiles and Global commands use the sending tab's current mode.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TxSendMode? TxMode { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Group { get; set; }
+
+    [JsonIgnore]
+    public string ButtonLabel => TxMode switch
+    {
+        TxSendMode.Terminal => "TXT · " + Name,
+        TxSendMode.Hex => "HEX · " + Name,
+        null => Name,
+        _ => "? · " + Name
+    };
+
     public TxLineEndingMode? LineEndingMode { get; set; }
 
     public string? OptionalShortcut { get; set; }
@@ -31,9 +49,10 @@ public sealed class TxCommand
                 return "Send command";
             }
 
+            var label = string.IsNullOrWhiteSpace(Group) ? ButtonLabel : $"{Group} / {ButtonLabel}";
             return string.IsNullOrWhiteSpace(OptionalShortcut)
-                ? $"Send command: {Name}"
-                : $"Send command: {Name} ({OptionalShortcut.Trim()})";
+                ? $"Send command: {label}"
+                : $"Send command: {label} ({OptionalShortcut.Trim()})";
         }
     }
 }

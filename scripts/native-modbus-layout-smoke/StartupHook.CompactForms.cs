@@ -48,7 +48,15 @@ public static partial class StartupHook
     {
         Case = name;
         var root = Field(window, "Root");
-        var command = New("SerialMonitor.WinUI.Models.TxCommand", "장치 상태", "status");
+        var hex = name == "quick-command-800x600";
+        var payload = hex ? "AA 55 00 FF" : "status";
+        var command = New("SerialMonitor.WinUI.Models.TxCommand", "장치 상태", payload);
+        if (hex || name == "quick-command-1280x900")
+        {
+            S(command, "Group", "장치 진단");
+            S(command, "TxMode", Enum.Parse(FindType("SerialMonitor.WinUI.Models.TxSendMode"), hex ? "Hex" : "Terminal"));
+            S(command, "LineEndingMode", Enum.Parse(FindType("SerialMonitor.WinUI.Models.TxLineEndingMode"), hex ? "None" : "Crlf"));
+        }
         S(command, "OptionalShortcut", shortcut);
         var show = window.GetType().GetMethod("ShowSavedCommandDialogAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
         var task = (Task)show.Invoke(window, ["빠른 명령 편집", command])!;
@@ -59,7 +67,7 @@ public static partial class StartupHook
             await Task.Delay(30);
             var popups = (IEnumerable)getPopups.Invoke(null, [P(root, "XamlRoot")])!;
             surface = popups.Cast<object>().Select(p => P(p, "Child")).OfType<object>().SelectMany(Tree)
-                .FirstOrDefault(e => P(e, "Name")?.ToString() == "BackgroundElement" && Tree(e).Any(c => P(c, "Text")?.ToString() == "status"));
+                .FirstOrDefault(e => P(e, "Name")?.ToString() == "BackgroundElement" && Tree(e).Any(c => P(c, "Text")?.ToString() == payload));
         }
         if (surface is null) throw new InvalidOperationException("The sample quick command dialog did not open.");
         await Settle(surface);
@@ -72,10 +80,13 @@ public static partial class StartupHook
         if (dialog.Left < -1 || dialog.Right > available + 1 || Math.Abs(dialog.Width - Math.Min(448, available)) > 1)
             Issue($"quick command dialog [{dialog.Left}, {dialog.Right}] must fit {available} DIP up to 448 DIP");
         var bounds = inputs.Select(Bounds).ToArray();
-        if (bounds.Length != 4 || bounds.Any(b => Math.Abs(b.Height - 24) > 1 ||
+        if (bounds.Length != 6 || bounds.Any(b => Math.Abs(b.Height - 24) > 1 ||
             Math.Abs(b.Left - bounds[0].Left) > 1 || Math.Abs(b.Right - bounds[0].Right) > 1))
             Issue("quick command fields must be 24 DIP high and aligned at both edges");
         var recorder = inputs.Single(e => e.GetType().Name == "ShortcutRecorder");
+        var combos = inputs.Where(e => e.GetType().Name == "ComboBox").ToArray();
+        if (combos.Length != 2 || (bool)P(combos[1], "IsEnabled")! == hex)
+            Issue("line endings must be disabled only for a fixed HEX command");
         var record = Field(recorder, "_recordButton");
         var clear = Field(recorder, "_clearButton");
         bool Fits(object button) => Visible(button) && Bounds(button).Left >= -1 && Bounds(button).Right <= available + 1;

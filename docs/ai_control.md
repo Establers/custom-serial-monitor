@@ -35,9 +35,9 @@ CLI나 MCP가 목록을 조회하는 중에도 탭을 닫으면 `%LOCALAPPDATA%\
 | 허용 범위 | 이 GUI에서 처리하는 외부 요청 |
 | --- | --- |
 | 모두 차단 | 상태 조회를 포함한 모든 GUI 요청 차단 |
-| 읽기 전용 | 상태·포트·제어선·명령·시퀀스 조회, 룰 조회·샘플 검사, 기존 캡처와 진행 중 RX 조회, 보고서 |
+| 읽기 전용 | 상태·포트·제어선·빠른 명령·시퀀스·이벤트 통계 조회, 룰 조회·샘플 검사, 기존 캡처와 진행 중 RX 조회, 보고서 |
 | 조회 및 수신 캡처 | 읽기 전용 범위와 새 수신 캡처 및 캡처 취소 |
-| 전체 제어 | 위 기능과 룰 변경·미리보기, 연결·설정 변경, 송신, Modbus 읽기·쓰기, 시퀀스 변경·실행·취소 |
+| 전체 제어 | 위 기능과 룰·빠른 명령 변경 및 미리보기, 빠른 명령 실행, 연결·설정 변경, 송신, Modbus 읽기·쓰기, 시퀀스 변경·실행·취소 |
 
 CLI, MCP, 플러그인은 같은 GUI 권한 검사를 거친다. 제한된 요청은 `permission_denied`로 거절한다.
 Modbus 읽기도 장치로 요청을 보내므로 전체 제어가 필요하다. 모두 차단해도 기본 인스턴스 목록,
@@ -52,6 +52,96 @@ Modbus 읽기도 장치로 요청을 보내므로 전체 제어가 필요하다.
 다시 저장할 수 있다. 잘못된 설정을 읽어 차단된 경우에도 같은 버튼으로 차단 상태를 저장한다.
 최근 이력은 각 탭에서 처리한 요청과 시퀀스 종료 결과 중 30건만 메모리에 유지한다.
 시각, 정해진 작업 이름, 결과 분류만 표시한다. 기존 캡처·통신 로그의 저장 정책은 유지한다.
+
+<a id="quick-commands"></a>
+
+## 빠른 명령 등록·수정·삭제
+
+Windows GUI와 CLI 모두 `quick-commands`를 지원해야 합니다. 원하는 탭의 **Plugin**에서
+`instanceId`를 복사합니다. 등록·수정·삭제는 창 안의 모든 탭에 반영되며 장치에 전송하지 않습니다.
+
+```powershell
+$cli = '.\tools\serialctl.exe'
+$tab = '복사한 instanceId'
+& $cli quick list --instance $tab
+& $cli quick add --instance $tab --group '진단' --name '장치 상태' --text 'status' --ending crlf
+& $cli quick add --instance $tab --group '진단' --name '패킷' --hex '00 AA 55 FF'
+& $cli quick list --instance $tab --mode hex --group '진단'
+& $cli quick update --instance $tab --name '장치 상태' --rename '상태 조회' --shortcut 'Ctrl+1'
+& $cli quick delete --instance $tab --name '패킷' --dry-run
+```
+
+**TXT**는 터미널 문자열을 UTF-8로 전송하고 **HEX**는 입력한 바이트만 전송합니다.
+탭 모드를 바꿔도 고정한 명령의 전송 방식은 유지됩니다. 줄 끝은 `global`(탭 설정), `none`,
+`cr`, `lf`, `crlf` 중 선택합니다. 터미널 명령을 추가할 때 생략하면 `global`입니다.
+공백·줄바꿈이 들어간 명령은 `--text-file`로 읽을 수 있습니다. 파일에 줄 끝이 포함되면 `--ending none`을 지정하세요.
+기존의 모드 표시가 없는 명령은 탭의 TX 모드를 따릅니다. GUI에서 모드를 다시 Global로 바꿀 수 있습니다.
+
+기존 `commands`와 `quick list`는 같은 목록입니다. `storedTxMode`, `storedLineEnding`은 저장값,
+`txMode`, `lineEnding`은 이 탭에서 실제로 사용할 값입니다. 이름이 중복되면 `--id`로 지정하세요.
+그룹은 `--group`으로 조회하고, `--group=`과 `--shortcut=`으로 각각 지울 수 있습니다.
+
+### JSON으로 한꺼번에 관리하기
+
+[터미널·HEX 예제 파일](quick_commands_example.json)을 복사해 편집합니다. UTF-8 배열로 최대 200건,
+96 KiB까지 처리합니다. 자동화로 등록할 수 있는 명령은 최대 1,000개입니다.
+
+```powershell
+$file = '.\docs\quick_commands_example.json'
+$preview = & $cli quick apply --instance $tab --file $file --dry-run | ConvertFrom-Json
+if (!$preview.success) { throw $preview.error.message }
+$preview.data.results | Format-Table
+# 내용을 확인하고 같은 파일로 적용
+& $cli quick apply --instance $tab --file $file --revision $preview.data.revision
+```
+
+- `add`에는 이름과 `command`, `txMode`(`text` 또는 `hex`)가 필요합니다. 이름은 128자, 명령은 16,384자,
+  그룹은 64자까지입니다. 한 항목이라도 잘못되면 전체를 저장하지 않습니다. 완전히 같은 추가 요청은 건너뜁니다.
+- `update`, `delete`는 기존 명령의 `id` 또는 유일한 `name`을 사용합니다. 같은 항목은 한 번만 지정하세요.
+  수정 시 생략한 설정은 보존합니다. 이름 변경은 `rename`, 명령 변경은 `command`와 `txMode`를 함께 지정합니다.
+- 단축키는 앱 단축키와 겹칠 수 없습니다. 최종 배정이 유효하면 한 번에 두 단축키를 교환할 수 있습니다.
+  `command_conflict` 또는 `profile_conflict`가 발생하면 현재 목록과 저장한 프로필을 확인하세요.
+
+### 저장된 명령 한 번 실행하기
+
+`quick run`은 실제로 **장치에 한 번 송신하고 RX를 수집**합니다. 예제 바이트를 실제 장치에 사용하기 전에
+제품 사양과 전송 권한을 확인하세요. `quick list`에서 확인한 명령 ID와 목록의 `revision`,
+`status`에서 확인한 포트와 `sessionGeneration`, 전송마다 새로운 `requestId`를 사용합니다.
+
+```powershell
+$requestId = [guid]::NewGuid().ToString('N')
+& $cli quick run --instance $tab --id $commandId --revision $revision --port $port --generation $generation --request-id $requestId --duration-ms 2000
+```
+
+응답과 복구 방식은 `request`와 같습니다. 결과가 불확실하면 같은 요청을 반복하지 말고
+처음 사용한 ID로 `captures --request-id`를 조회하세요. GUI 표시 모드는 자동 전환되지 않습니다.
+
+<a id="event-stats"></a>
+
+## 이벤트 통계 조회
+
+GUI와 CLI의 `event-stats` 지원을 확인하세요. 이 명령은 지정한 탭의 **Events** 집계값을 읽습니다.
+조회 시 모드를 바꾸거나 카운터를 초기화하지 않습니다. 연결 해제 후에도 조회할 수 있습니다.
+
+```powershell
+& $cli events stats --instance $tab
+& $cli events stats --instance $tab --mode terminal --name '온도 경고' --last-minutes 10
+& $cli events stats --instance $tab --mode hex --port COM7 --limit 20
+```
+
+- 기본값은 통계 시작 또는 마지막 초기화 이후의 누적값입니다. `--mode`는 집계된 룰의 모드를,
+  `--port`는 기록 당시의 포트를 필터링합니다. 이벤트를 켠 룰만 집계되며 방향은 룰의 RX, TX, 양방향 설정입니다.
+- `matchedTotal`은 필터와 일치한 횟수, `total`은 해당 기간 전체 횟수, `totalCount`는 일치한 통계 행 수입니다.
+  `rows`에 룰 이름, 키워드, 횟수, 최초·최근 시각과 최소·평균·최대 간격(`minIntervalMs`, `avgIntervalMs`,
+  `maxIntervalMs`)이 담깁니다. `hasInterval:false`면 계산 가능한 간격이 없습니다.
+- 터미널은 앱의 문자열·정규식 판정을 사용합니다. HEX는 중복 사용하지 않은 바이트 패턴 일치를 모두 셉니다.
+  같은 시각에 기록된 HEX 일치는 간격을 늘리지 않습니다. 재연결과 수신 누락을 가로지른 간격은 제외합니다.
+- `--last-minutes`는 1~1,440분입니다. 최근 시각·횟수 기록은 탭당 최대 65,536개입니다.
+  `historyTruncated:true`면 일부 오래된 기록이 빠졌습니다. 누적값에는 이 한도가 적용되지 않습니다.
+  `partial`, `ungrouped`, `status.droppedInput`, `status.ruleErrors`도 확인하세요. 룰 조건과 포트별로
+  최대 1,024개 그룹을 구분하며 초과분은 전체 횟수에만 더합니다.
+- 한 페이지에 최대 100개 행을 반환합니다. `hasMore`가 참이면 같은 탭에서 `--snapshot`에 `snapshotId`,
+  `--offset`에 `nextOffset`을 지정합니다. 새 조회나 통계 초기화로 만료되면 처음부터 조회합니다.
 
 <a id="log-rules"></a>
 
@@ -691,7 +781,8 @@ CLI/MCP의 디스크 캡처 메타데이터는 ID·경로·기본값을 복원�
 | `serial_list_instances` | 창별 시리얼 탭과 읽을 수 있는 연결 상태 조회 |
 | `serial_get_status`, `serial_list_ports` | 연결·설정·오류와 포트 조회 |
 | `serial_set_mode` | GUI Terminal/HEX 모드 변경 (`mode`: `terminal` / `hex`) |
-| `serial_list_commands` | GUI의 저장 명령과 줄 끝 조회 |
+| `serial_list_commands`, `serial_command_apply`, `serial_command_run` | [빠른 명령 조회·일괄 편집·한 번 전송](#quick-commands) |
+| `serial_event_stats` | [탭별 이벤트 통계 조회](#event-stats) |
 | `serial_rule_list`, `serial_rule_apply` | [터미널·HEX 룰 조회, 예시 검사, 일괄 변경과 미리보기](#log-rules) |
 | `serial_connect`, `serial_disconnect` | GUI 연결·해제 |
 | `serial_configure` | 현재 연결 BPS·HEX byte timeout 변경 (`baudRate`, `byteTimeoutMs`) |

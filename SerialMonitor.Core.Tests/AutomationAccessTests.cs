@@ -23,15 +23,20 @@ public sealed class AutomationAccessTests
             Assert.True((await Call("status")).Success);
             foreach (var op in new[] { "connect", "disconnect", "set_mode", "configure", "set_control_line",
                 "sequence_start", "sequence_cancel", "sequence_save", "sequence_delete", "modbus_read",
-                "modbus_write", "capture_rx", "cancel_capture", "send", "send_and_capture", "rule_apply" })
+                "modbus_write", "capture_rx", "cancel_capture", "send", "send_and_capture", "rule_apply", "command_apply", "command_run" })
                 Assert.Equal("permission_denied", (await Call(op)).Error?.Code);
             Assert.Equal(1, device.Calls);
             Assert.True((await Call("rule_list")).Success);
+            Assert.True((await Call("event_stats")).Success);
+            Assert.True((await Call("list_commands")).Success);
             access.Scope = AutomationScope.Blocked;
             Assert.Equal("permission_denied", (await Call("rule_list")).Error?.Code);
+            Assert.Equal("permission_denied", (await Call("event_stats")).Error?.Code);
             Assert.Equal("permission_denied", (await Call("status")).Error?.Code);
             access.Scope = AutomationScope.Receive;
             Assert.Equal("permission_denied", (await Call("rule_apply")).Error?.Code);
+            Assert.Equal("permission_denied", (await Call("command_apply")).Error?.Code);
+            Assert.Equal("permission_denied", (await Call("command_run")).Error?.Code);
             Assert.True((await Call("cancel_capture")).Success);
             Assert.Equal("permission_denied", (await Call("send")).Error?.Code);
             for (int i = 0; i < 35; i++) await Call("status");

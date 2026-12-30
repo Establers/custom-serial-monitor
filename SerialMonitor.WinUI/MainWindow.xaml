@@ -1448,7 +1448,7 @@
                                                 <DataTemplate>
                                                     <Border Background="Transparent"
                                                             ContextRequested="SavedCommand_ContextRequested">
-                                                        <Button Content="{Binding Name}"
+                                                        <Button Content="{Binding ButtonLabel}"
                                                                 Style="{StaticResource SavedCommandChipButtonStyle}"
                                                                 Command="{Binding DataContext.SendSavedCommandCommand, ElementName=Root}"
                                                                 CommandParameter="{Binding}"

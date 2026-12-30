@@ -15,6 +15,20 @@ internal static class CliUsage
     serialctl export (--capture CAPTURE_ID|--run RUN_ID) [--out report.json] [--instance INSTANCE_ID]
     serialctl status|ports [--instance INSTANCE_ID]
     serialctl commands [--offset 0] [--limit 100] [--instance INSTANCE_ID]
+    serialctl quick list [--mode terminal|hex] [--group GROUP] [--id ID] [--name NAME] [--offset 0] [--limit 100]
+    serialctl quick add --name NAME (--text TEXT|--text-file FILE|--hex BYTES) [--ending global|none|cr|lf|crlf] [--shortcut KEY] [--group GROUP]
+    serialctl quick update (--id ID|--name NAME) [--rename NAME] [--text TEXT|--text-file FILE|--hex BYTES] [--ending MODE] [--shortcut KEY] [--group GROUP]
+    serialctl quick delete (--id ID|--name NAME)
+    serialctl quick apply --file changes.json [--dry-run]
+    serialctl quick run (--id ID|--name NAME) --revision REVISION --port PORT --generation N --request-id UNIQUE [--duration-ms 2000] [--format text|hex] [--preview-bytes 4096]
+    All quick commands support --instance INSTANCE_ID and --revision from quick list (required to run).
+    Shared edits support --dry-run. Only run transmits, once, with RX capture. Use --shortcut= or --group= to clear.
+    Text preserves whitespace and defaults to the tab's ending. HEX sends literal bytes with no ending. Global follows the tab mode.
+    quick apply takes a UTF-8 array, 1..200 changes up to 96 KiB. Pair command with txMode text|hex.
+    [{"op":"add","name":"Status","command":"status","txMode":"text","lineEnding":"lf"},{"op":"add","name":"Packet","command":"AA 55","txMode":"hex"}]
+    serialctl events stats [--instance INSTANCE_ID] [--mode terminal|hex] [--name RULE] [--port PORT] [--last-minutes 10] [--offset 0] [--limit 100] [--snapshot ID]
+    Read counts and intervals in ms since startup/reset, or the last 1..1440 minutes. Check partial and historyTruncated.
+    Use matchedTotal for filtered hits. Follow nextOffset with --snapshot from snapshotId. No TX or reset.
     serialctl rule list [--mode terminal|hex] [--name NAME] [--id ID] [--enabled true|false] [--offset 0] [--limit 100]
     serialctl rule test --mode terminal|hex --sample "ONE LINE OR HEX BYTES" [--direction rx|tx] [--id ID|--name NAME]
     Test lists enabled rules matching one sample (default rx). No TX, log entries, events, notifications or triggers.

@@ -5474,8 +5474,16 @@ public sealed partial class MainWindow : UserControl
     private async Task<TxCommand?> ShowSavedCommandDialogAsync(string title, TxCommand source)
     {
         var nameBox = CreateDialogTextBox(source.Name, UiText.Get("QuickNameExample", "e.g. reboot"));
+        var groupBox = CreateDialogTextBox(source.Group ?? "", UiText.Get("QuickGroupExample", "e.g. Diagnostics"));
+        groupBox.MaxLength = 64;
+        var modes = new[] { UiText.Get("QuickEndingGlobal", "Use TX setting (Global)"), "Terminal", "HEX" };
+        var modeBox = CreateStringComboBox(modes, modes[source.TxMode switch { TxSendMode.Terminal => 1, TxSendMode.Hex => 2, _ => 0 }]);
         var commandBox = CreateDialogTextBox(source.CommandText,
-            _viewModel.SelectedTxSendMode == TxSendMode.Hex ? "41 09 42" : "reboot");
+            (source.TxMode ?? _viewModel.SelectedTxSendMode) == TxSendMode.Hex ? "41 09 42" : "reboot");
+        // A single-line TextBox can normalize newlines from a CLI text file.
+        // Changing only the label or shortcut must not alter the stored payload.
+        var initialText = commandBox.Text;
+        string Payload() => commandBox.Text == initialText ? source.CommandText : commandBox.Text;
         commandBox.FontFamily = new FontFamily("Consolas");
 
         var endings = new (TxLineEndingMode? Mode, string Label)[]
@@ -5488,6 +5496,16 @@ public sealed partial class MainWindow : UserControl
         };
         var endingBox = CreateStringComboBox(endings.Select(e => e.Label),
             endings.FirstOrDefault(e => e.Mode == source.LineEndingMode).Label);
+        var textEnding = endingBox.SelectedIndex;
+        void RefreshMode()
+        {
+            if (endingBox.IsEnabled) textEnding = endingBox.SelectedIndex;
+            endingBox.IsEnabled = modeBox.SelectedIndex != 2;
+            endingBox.SelectedIndex = endingBox.IsEnabled ? textEnding : 1;
+            commandBox.PlaceholderText = modeBox.SelectedIndex == 2 ||
+                modeBox.SelectedIndex == 0 && _viewModel.SelectedTxSendMode == TxSendMode.Hex ? "41 09 42" : "reboot";
+        }
+        RefreshMode();
         AppToolTipService.SetToolTip(endingBox, UiText.Get("LineEndingHelpText",
             "Line endings apply only to Terminal mode. HEX sends exactly the bytes you enter."));
 
@@ -5513,11 +5531,14 @@ public sealed partial class MainWindow : UserControl
             AddDialogGridChild(fields, input, row, 1);
         }
         AddField(UiText.Get("DialogName", "Name"), nameBox);
+        AddField(UiText.Get("QuickGroupLabel", "Group (optional)"), groupBox);
+        AddField(UiText.Get("SequenceStepTxModeLabel", "TX mode"), modeBox);
         AddField(UiText.Get("DialogCommand", "Command"), commandBox);
         AddField(UiText.Get("DialogLineEnding", "Line ending"), endingBox);
         AddField(UiText.Get("QuickCommandShortcutLabel", "Shortcut (optional)"), shortcutRecorder);
 
         var errorText = new TextBlock { Style = (Style)Application.Current.Resources["CompactDialogErrorTextStyle"] };
+        modeBox.SelectionChanged += (_, _) => { RefreshMode(); errorText.Visibility = Visibility.Collapsed; };
         nameBox.TextChanged += (_, _) => errorText.Visibility = Visibility.Collapsed;
         commandBox.TextChanged += (_, _) => errorText.Visibility = Visibility.Collapsed;
         var panel = new StackPanel { Spacing = 8 };
@@ -5548,7 +5569,7 @@ public sealed partial class MainWindow : UserControl
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(commandBox.Text))
+            if (string.IsNullOrWhiteSpace(Payload()))
             {
                 errorText.Text = UiText.Get("ValidationCommandRequired", "Command text is required.");
                 errorText.Visibility = Visibility.Visible;
@@ -5557,6 +5578,14 @@ public sealed partial class MainWindow : UserControl
                 return;
             }
 
+            if (modeBox.SelectedIndex == 2 && !HexPayloadParser.TryParse(Payload(), out _, out _))
+            {
+                errorText.Text = UiText.Get("QuickInvalidHex", "Enter complete HEX bytes, e.g. AA 55.");
+                errorText.Visibility = Visibility.Visible;
+                commandBox.Focus(FocusState.Programmatic);
+                clickArgs.Cancel = true;
+                return;
+            }
             if (!MainViewModel.TryNormalizeSavedCommandShortcut(shortcutRecorder.Shortcut, out var ignoredShortcut, out var shortcutError))
             {
                 shortcutRecorder.ShowError(ShortcutReservations.Find(shortcutRecorder.Shortcut) is { } reservation
@@ -5578,8 +5607,10 @@ public sealed partial class MainWindow : UserControl
         }
 
         MainViewModel.TryNormalizeSavedCommandShortcut(shortcutRecorder.Shortcut, out var normalizedShortcut, out _);
-        return new TxCommand(nameBox.Text, commandBox.Text)
+        return new TxCommand(nameBox.Text, Payload())
         {
+            Group = groupBox.Text,
+            TxMode = modeBox.SelectedIndex switch { 1 => TxSendMode.Terminal, 2 => TxSendMode.Hex, _ => null },
             LineEndingMode = endingBox.SelectedIndex < 0 ? null : endings[endingBox.SelectedIndex].Mode,
             OptionalShortcut = normalizedShortcut
         };

@@ -53,6 +53,7 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
                 case "get_control_lines":
                 case "ports":
                 case "list_commands":
+                case "event_stats":
                 case "sequence_list":
                 case "sequence_get":
                 case "rule_list":
@@ -66,6 +67,7 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
                 case "sequence_save":
                 case "sequence_delete":
                 case "rule_apply":
+                case "command_apply":
                     if (request.Operation == "set_mode" && request.Arguments.String("mode") is not ("terminal" or "hex"))
                         throw new AutomationException("invalid_argument", "mode must be terminal or hex. Changing mode clears the visible log and changes GUI manual TX interpretation; per-call txMode is independent.");
                     if (request.Operation == "configure")
@@ -95,6 +97,14 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
                     var arguments = AutomationModbus.CreateCapture(request.Operation, request.Arguments);
                     var capture = await RunCaptureAsync(new("send_and_capture", arguments), cancellationToken, modbus: true).ConfigureAwait(false);
                     return AutomationModbus.Complete(request.Operation, request.Arguments, capture);
+                }
+                case "command_run":
+                {
+                    // The adapter resolves the reviewed ID and defaults together.
+                    // Freeze that payload before entering the ordinary session-fenced TX path.
+                    var command = (AutomationSavedCommand)await device.InvokeAsync("command_run", request.Arguments, cancellationToken).ConfigureAwait(false);
+                    var args = AutomationQuickInput.CaptureArguments(command, request.Arguments);
+                    return await RunCaptureAsync(new("send_and_capture", args), cancellationToken).ConfigureAwait(false);
                 }
                 case "send":
                 case "capture_rx":

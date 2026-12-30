@@ -49,7 +49,9 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
         ["serial_sequence_cancel"] = "sequence_cancel",
         ["serial_send"] = "send", ["serial_send_and_capture"] = "send_and_capture", ["serial_capture_rx"] = "capture_rx",
         ["serial_read_capture"] = "read_capture", ["serial_list_captures"] = "list_captures", ["serial_cancel_capture"] = "cancel_capture",
-        ["serial_rule_list"] = "rule_list", ["serial_rule_apply"] = "rule_apply"
+        ["serial_rule_list"] = "rule_list", ["serial_rule_apply"] = "rule_apply",
+        ["serial_command_apply"] = "command_apply", ["serial_command_run"] = "command_run",
+        ["serial_event_stats"] = "event_stats"
     };
 
     public async Task RunAsync(TextReader input, TextWriter output, CancellationToken cancellationToken)
@@ -335,7 +337,7 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
     private static bool IsReadOnly(string operation) => operation is "capabilities" or "doctor" or
         "list_instances" or "status" or "ports" or "list_commands" or "get_control_lines" or
         "sequence_list" or "sequence_get" or "sequence_status" or "read_capture" or "read_live" or
-        "list_captures" or "report" or "modbus_build" or "modbus_decode" or "rule_list";
+        "list_captures" or "report" or "modbus_build" or "modbus_decode" or "rule_list" or "event_stats";
 
     private static IEnumerable<KeyValuePair<string, string>> AvailableTools(bool readOnly, bool shared) =>
         Operations.Where(pair => (!readOnly || IsReadOnly(pair.Value)) && (!shared || SharedSerialSession.Allowed(pair.Value)));
@@ -366,8 +368,8 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
             Property("runId", "string", "Finished run ID.");
             Property("captureId", "string", "Saved capture ID.");
         }
-        if (pair.Value is "send" or "send_and_capture" or "capture_rx" or "sequence_start")
-            Property("sessionGeneration", "integer", "Expected session from status.", pinTarget, minimum: 1);
+        if (pair.Value is "send" or "send_and_capture" or "capture_rx" or "sequence_start" or "command_run")
+            Property("sessionGeneration", "integer", "Expected session from status.", pinTarget || pair.Value == "command_run", minimum: 1);
         if (pair.Value == "connect")
         { Property("port", "string", "Exact port, e.g. COM7.", true); Property("baudRate", "integer", "Default 115200.", minimum: 1, maximum: 10000000); }
         if (pair.Value == "configure")
@@ -399,6 +401,23 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
             Property("mode", "string", "GUI display and manual TX mode.", true);
             ((Dictionary<string, object>)properties["mode"])["enum"] = new[] { "terminal", "hex" };
         }
+        if (pair.Value is "list_commands" or "command_apply" or "command_run")
+            Property("revision", "string", "Reviewed quick list revision from this tab.", pair.Value == "command_run");
+        if (pair.Value is "list_commands" or "command_run")
+        {
+            Property("id", "string", "Saved command ID.");
+            Property("name", "string", "Exact name, ignoring case.");
+        }
+        if (pair.Value is "list_commands" or "event_stats")
+            properties["mode"] = new { type = "string", @enum = new[] { "terminal", "hex" } };
+        if (pair.Value == "list_commands") Property("group", "string", "Exact quick command group.");
+        if (pair.Value == "event_stats")
+        {
+            Property("name", "string", "Exact rule name.");
+            Property("port", "string", "Recorded port filter.");
+            Property("lastMinutes", "integer", "Recent window. Check partial. Default since start or reset.", minimum: 1, maximum: 1440);
+            Property("snapshotId", "string", "Use with nextOffset and the same filters for a consistent page.");
+        }
         if (pair.Value is "rule_list" or "rule_apply")
             Property("revision", "string", "Reject changes since this tab's rule list or dry run.");
         if (pair.Value == "rule_list")
@@ -411,13 +430,13 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
                 description = "With mode, test one line or HEX bytes against enabled rules. No TX, alerts or triggers." };
             properties["direction"] = new { type = "string", @enum = new[] { "rx", "tx" }, description = "Sample only. Default rx." };
         }
-        if (pair.Value == "rule_apply")
+        if (pair.Value is "rule_apply" or "command_apply")
         {
-            properties["changes"] = CliRuleInput.ChangesSchema();
+            properties["changes"] = pair.Value == "command_apply" ? CliQuickInput.ChangesSchema() : CliRuleInput.ChangesSchema();
             required.Add("changes");
             Property("dryRun", "boolean", "Validate and preview without saving.");
         }
-        if (pair.Value is "sequence_list" or "list_commands" or "list_captures" or "rule_list")
+        if (pair.Value is "sequence_list" or "list_commands" or "list_captures" or "rule_list" or "event_stats")
         {
             Property("offset", "integer", "Start at 0, then use nextOffset.", minimum: 0);
             Property("limit", "integer", pair.Value == "list_captures" ? "Default 10." : "Default 100.", minimum: 1, maximum: 100);
@@ -448,21 +467,21 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
             Property("lineEnding", "string", "Default crlf. Ignored for HEX.");
             ((Dictionary<string, object>)properties["lineEnding"])["enum"] = new[] { "none", "cr", "lf", "crlf" };
         }
-        if (pair.Value is "send" or "send_and_capture" or "capture_rx")
+        if (pair.Value is "send" or "send_and_capture" or "capture_rx" or "command_run")
         {
-            Property("port", "string", "Expected connected port.");
+            Property("port", "string", "Expected connected port.", pair.Value == "command_run");
             Property("previewBytes", "integer", "First page only, default 16384. All RX saved.", minimum: 4, maximum: 65536);
             Property("format", "string", "Default hex for HEX TX, otherwise text.");
             ((Dictionary<string, object>)properties["format"])["enum"] = new[] { "text", "hex" };
         }
-        if (pair.Value is "send" or "send_and_capture" or "capture_rx" or "list_captures" or "cancel_capture")
+        if (pair.Value is "send" or "send_and_capture" or "capture_rx" or "list_captures" or "cancel_capture" or "command_run")
         {
             Property("requestId", "string", pair.Value == "cancel_capture" ? "Original request ID." : "Unique correlation ID. Never replay uncertain TX.",
-                pinTarget);
+                pinTarget || pair.Value == "command_run");
             ((Dictionary<string, object>)properties["requestId"])["minLength"] = 1;
             ((Dictionary<string, object>)properties["requestId"])["maxLength"] = 128;
         }
-        if (pair.Value is "capture_rx" or "send_and_capture") Property("durationMs", "integer", "RX observation window in ms, default 2000.", minimum: 0, maximum: 60000);
+        if (pair.Value is "capture_rx" or "send_and_capture" or "command_run") Property("durationMs", "integer", "RX observation window in ms, default 2000.", minimum: 0, maximum: 60000);
         if (pair.Value is "read_capture" or "read_live")
         {
             Property("captureId", "string", "Saved ID or activeCaptureId.", true);
@@ -480,7 +499,10 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
             "list_instances" => "List serial tabs by instanceId. Readable tabs show tabName, tabNumber, isActiveTab, connected and port. Names may repeat. IDs change on reopen.",
             "status" => "Verify tab, port, settings, busyReason and sessionGeneration. Recheck after reconnect.",
             "ports" => "List ports visible to the GUI.",
-            "list_commands" => "List saved commands and line endings. Follow nextOffset while hasMore.",
+            "list_commands" => "List quick commands with stable IDs, stored and effective TX settings, group and revision. Follow nextOffset.",
+            "command_apply" => "Preview or save shared quick commands atomically across tabs. No TX. Preserve exact text and HEX bytes.",
+            "command_run" => "Send one reviewed quick command by id or unique name and capture RX. Check port and generation. Never retry uncertain TX.",
+            "event_stats" => "Read this tab's event counts and intervals in ms by rule and port. No TX or reset. Follow nextOffset with snapshotId.",
             "connect" => "Connect this tab with its UART settings. port_in_use identifies a conflicting tab in the same window.",
             "disconnect" => "Disconnect the GUI port when idle.",
             "configure" => "Apply at least one host setting to the open port without TX. Verify returned state.",
@@ -510,6 +532,8 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
         };
         if (pair.Value == "report")
             inputSchema["oneOf"] = new[] { new { required = new[] { "captureId" } }, new { required = new[] { "runId" } } };
+        if (pair.Value == "command_run")
+            inputSchema["oneOf"] = new[] { new { required = new[] { "id" } }, new { required = new[] { "name" } } };
         if (pair.Value == "configure")
             inputSchema["anyOf"] = new[] { "baudRate", "byteTimeoutMs", "dataBits", "parity", "stopBits", "handshake" }
                 .Select(name => new { required = new[] { name } }).ToArray();

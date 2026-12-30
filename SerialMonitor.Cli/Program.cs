@@ -12,7 +12,13 @@ try
     var command = args.FirstOrDefault() ?? "help";
     if (command == "rules" && (args.Length == 1 || args[1].StartsWith("--", StringComparison.Ordinal) && args[1] != "--help"))
         args = ["rules", "list", .. args.Skip(1)];
-    var grouped = command is "sequence" or "modbus" or "rule" or "rules";
+    if (command == "events" && args.ElementAtOrDefault(1) == "stats") args = ["events", .. args.Skip(2)];
+    if (command == "events" && args.Length == 2 && args[1] is "help" or "--help" or "-h")
+    {
+        await CliOutput.WriteLineAsync(CliUsage.Text, stop.Token);
+        return 0;
+    }
+    var grouped = command is "sequence" or "modbus" or "rule" or "rules" or "quick";
     var flags = grouped ? new Dictionary<string, string>() : CliOptions.Parse(command, args.Skip(1).ToArray());
     if (flags.ContainsKey("set") && command != "mode")
         throw new ArgumentException("--set is only supported by serialctl mode.");
@@ -69,7 +75,7 @@ try
     }
     var operation = command switch
     {
-        "instances" => "list_instances", "commands" => "list_commands", "request" or "send-and-capture" => "send_and_capture",
+        "instances" => "list_instances", "commands" => "list_commands", "events" => "event_stats", "request" or "send-and-capture" => "send_and_capture",
         "live" => "read_live", "export" => "report",
         "capture" => "capture_rx", "captures" => "list_captures", "read" => "read_capture", "cancel" => "cancel_capture",
         "mode" => flags.ContainsKey("set") ? "set_mode" : "status", _ => command
@@ -88,9 +94,12 @@ try
     Add("duration-ms", "durationMs", true); Add("ending", "lineEnding");
     Add("preview-bytes", "previewBytes", true);
     Add("set", "mode");
+    Add("id", "id"); Add("name", "name"); Add("group", "group"); Add("mode", "mode");
+    Add("revision", "revision"); Add("last-minutes", "lastMinutes", true); Add("snapshot", "snapshotId");
     Add("capture", "captureId"); Add("offset", "offset", true); Add("limit", "limit", true); Add("format", "format");
     CliCommandInput.AddArguments(flags, arguments);
     var request = command == "sequence" ? CliSequenceInput.Parse(args.Skip(1).ToArray()) :
+        command == "quick" ? CliQuickInput.Parse(args[1..]) :
         command is "rule" or "rules" ? CliRuleInput.Parse(args[1..]) :
         command == "modbus" ? CliModbusInput.Parse(args.Skip(1).ToArray()) :
         command == "lines" ? CliControlLineInput.Parse(flags) :

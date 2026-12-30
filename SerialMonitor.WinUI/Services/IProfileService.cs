@@ -51,6 +51,6 @@ public interface IProfileService
     Task SaveSequenceChangeAsync(string path, AppProfile profile, string sequenceName, CancellationToken cancellationToken) =>
         throw new NotSupportedException("Explicit sequence persistence is not supported by this profile provider.");
 
-    Task SaveRuleChangeAsync(string path, AppProfile profile, CancellationToken cancellationToken) =>
-        throw new NotSupportedException("Explicit rule persistence is not supported by this profile provider.");
+    Task SaveLibraryChangeAsync(string path, AppProfile profile, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("Explicit library persistence is not supported by this profile provider.");
 }

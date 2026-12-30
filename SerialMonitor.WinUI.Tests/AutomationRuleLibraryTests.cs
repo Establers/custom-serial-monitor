@@ -194,8 +194,8 @@ public sealed class AutomationRuleLibraryTests
                  {"op":"add","name":"packet","keyword":"AA 55","mode":"hex","event":true}]
                 """);
             profile.LogRules = plan.Rules;
-            await service.SaveRuleChangeAsync(path, profile, token);
-            await Assert.ThrowsAsync<ProfileConflictException>(() => peer.SaveRuleChangeAsync(path, stale, token));
+            await service.SaveLibraryChangeAsync(path, profile, token);
+            await Assert.ThrowsAsync<ProfileConflictException>(() => peer.SaveLibraryChangeAsync(path, stale, token));
             var saved = await service.LoadExistingAsync(path, token);
             Assert.Equal(plan.Rules.Select(r => r.TabRuleId), saved.LogRules.Select(r => r.TabRuleId));
             Assert.True(LogRuleMatcher.IsMatch(LogLine.Rx("Temp=42", "Temp=42"u8.ToArray()),
@@ -203,7 +203,7 @@ public sealed class AutomationRuleLibraryTests
             Assert.True(LogRuleMatcher.IsMatch(LogLine.Rx("", [0xaa, 0x55], contentMode: LogRuleMatchMode.Hex),
                 saved.EventRules.First(r => r.Name == "packet"), LogRuleMatchMode.Hex, out _));
             saved.LogRules.Clear();
-            await service.SaveRuleChangeAsync(path, saved, token);
+            await service.SaveLibraryChangeAsync(path, saved, token);
             Assert.Empty((await service.LoadExistingAsync(path, token)).LogRules);
         }
         finally { root.Delete(true); }

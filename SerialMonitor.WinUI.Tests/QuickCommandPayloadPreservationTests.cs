@@ -79,7 +79,9 @@ public sealed class QuickCommandPayloadPreservationTests
     [InlineData(TxSendMode.Hex, TxLineEndingMode.Cr, "")]
     [InlineData(TxSendMode.Hex, TxLineEndingMode.Lf, "")]
     [InlineData(TxSendMode.Hex, TxLineEndingMode.Crlf, "")]
-    public async Task SharedManualAndQuickSendPathPassesExactBytesToWriterOnce(TxSendMode mode, TxLineEndingMode ending, string suffix)
+    [InlineData(TxSendMode.Terminal, TxLineEndingMode.Crlf, "\r\n", true)]
+    [InlineData(TxSendMode.Hex, TxLineEndingMode.Crlf, "", true)]
+    public async Task SharedManualAndQuickSendPathPassesExactBytesToWriterOnce(TxSendMode mode, TxLineEndingMode ending, string suffix, bool pinned = false)
     {
         using var stop = new CancellationTokenSource();
         var serial = DispatchProxy.Create<ISerialService, RecordingWriter>();
@@ -91,9 +93,11 @@ public sealed class QuickCommandPayloadPreservationTests
         Set(model, "_bridgeService", bridge);
         Set(model, "_automationControl", new AutomationControlGate());
         Set(model, "_isConnected", true);
-        Set(model, "_currentUiSettings", new UiSettings { TxSendMode = mode });
+        var tabMode = !pinned ? mode : mode == TxSendMode.Hex ? TxSendMode.Terminal : TxSendMode.Hex;
+        Set(model, "_currentUiSettings", new UiSettings { TxSendMode = tabMode });
         Set(model, "_selectedTxLineEnding", ending);
-        var command = new TxCommand("Quick/manual", mode == TxSendMode.Hex ? HexPayload() : TerminalPayload);
+        var command = new TxCommand("Quick/manual", mode == TxSendMode.Hex ? HexPayload() : TerminalPayload)
+            { TxMode = pinned ? mode : null };
         var method = typeof(MainViewModel).GetMethod("SendCommandAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
         // Stop at the serial writer boundary so the test does not need a XAML
         // dispatcher, create a GUI, write a user profile, or start background UI work.

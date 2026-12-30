@@ -2,8 +2,11 @@ using System.Text.Json;
 
 namespace SerialMonitor.Core.Automation;
 
-public sealed record AutomationSavedCommand(string Name, string Command, string TxMode, string LineEnding, int RecommendedDurationMs = 2000);
-public sealed record AutomationCommandPage(IReadOnlyList<AutomationSavedCommand> Commands, int Offset, int NextOffset, bool HasMore, int TotalCount);
+public sealed record AutomationSavedCommand(string Name, string Command, string TxMode, string LineEnding,
+    int RecommendedDurationMs = 2000, Guid? Id = null, string? StoredTxMode = null, string? StoredLineEnding = null,
+    string? Shortcut = null, string? Group = null);
+public sealed record AutomationCommandPage(IReadOnlyList<AutomationSavedCommand> Commands, int Offset, int NextOffset,
+    bool HasMore, int TotalCount, string? Revision = null);
 
 public static class AutomationCommandPaging
 {

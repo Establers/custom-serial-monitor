@@ -10,7 +10,7 @@
     {
       "name": "serial-monitor",
       "description": "Windows Serial Monitor with local MCP and both local and Remote-SSH board skills.",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "source": "./plugins/serial-monitor",
       "policy": {
         "installation": "AVAILABLE",
@@ -21,7 +21,7 @@
     {
       "name": "serial-monitor-linux",
       "description": "Linux and VS Code Remote-SSH board access via Windows Serial Monitor. Both skills, no local MCP launcher.",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "source": "./plugins/serial-monitor-linux",
       "policy": {
         "installation": "AVAILABLE",

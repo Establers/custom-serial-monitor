@@ -413,7 +413,7 @@ public sealed partial class SerialService : ISerialService
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(command);
 
-        var payload = Infrastructure.TxPayloadEncoder.Encode(command.CommandText, TxSendMode.Terminal,
+        var payload = Infrastructure.TxPayloadEncoder.Encode(command.CommandText, command.TxMode ?? TxSendMode.Terminal,
             command.LineEndingMode ?? TxLineEndingMode.None);
         await SendPayloadAsync(payload, command.CommandText, cancellationToken);
     }

@@ -69,6 +69,11 @@ public sealed class AutomationMalformedInputTests
                 case "serial_sequence_get": case "serial_sequence_delete": case "serial_sequence_start": Set("name", "test"); break;
                 case "serial_sequence_cancel": Set("runId", new string('a', 32)); break;
                 case "serial_rule_apply": Set("changes", new[] { new { op = "add", mode = "terminal", keyword = "test" } }); break;
+                case "serial_command_apply": Set("changes", new[] { new { op = "add", name = "test", command = "abc", txMode = "text" } }); break;
+                case "serial_command_run":
+                    Set("name", "test"); Set("port", "COM7"); Set("sessionGeneration", 1);
+                    Set("revision", new string('a', 64)); Set("requestId", "test");
+                    break;
                 case "serial_sequence_save":
                     Set("sequence", new { name = "test", repeatCount = 1, steps = new[] { new { command = "status" } } });
                     break;

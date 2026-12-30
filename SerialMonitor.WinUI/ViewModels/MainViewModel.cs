@@ -1256,7 +1256,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public bool HasSelectedCommandSequence => SelectedCommandSequence is not null;
 
     public bool CanEditCommandSequences => !IsSequenceRunning && !IsBusy && !IsAutomationBusy &&
-        TabGroup?.SequenceWritePending != true;
+        TabGroup?.LibraryWritePending != true;
     internal void RefreshSharedSequenceEditing()
     {
         OnPropertyChanged(nameof(CanEditCommandSequences));
@@ -4942,7 +4942,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private async Task LoadProfileAsync()
     {
-        if (IsAutomationBusy || IsBusy || _isProfileSaveActive || TabGroup?.SequenceWritePending == true)
+        if (IsAutomationBusy || IsBusy || _isProfileSaveActive || TabGroup?.LibraryWritePending == true)
         {
             SetStatus("Wait for the current operation before loading a profile.");
             return;
@@ -8283,7 +8283,12 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
 
         var lineEndingMode = sourceCommand.LineEndingMode ?? SelectedTxLineEnding;
-        var sendMode = NormalizeTxSendMode(modeOverride ?? SelectedTxSendMode);
+        if (sourceCommand.TxMode is not (null or TxSendMode.Terminal or TxSendMode.Hex))
+        {
+            RecordTxError("Invalid quick command TX mode.");
+            return false;
+        }
+        var sendMode = NormalizeTxSendMode(modeOverride ?? sourceCommand.TxMode ?? SelectedTxSendMode);
         var historyPort = CaptureTransmitHistoryPort();
         var command = new TxCommand(sourceCommand.Name, commandText)
         {
@@ -10035,7 +10040,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         return true;
     }
 
-    private static bool TryNormalizeSavedCommand(TxCommand command, out TxCommand normalized, out string error)
+    internal static bool TryNormalizeSavedCommand(TxCommand command, out TxCommand normalized, out string error)
     {
         normalized = new TxCommand();
         error = string.Empty;
@@ -10052,7 +10057,15 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             return false;
         }
 
+        if (command.TxMode is not (null or TxSendMode.Terminal or TxSendMode.Hex))
+        {
+            error = "Invalid quick command TX mode.";
+            return false;
+        }
+        if (command.TxMode == TxSendMode.Hex && !HexPayloadParser.TryParse(command.CommandText, out _, out error)) return false;
         normalized = CloneTxCommand(command);
+        normalized.Group = string.IsNullOrWhiteSpace(command.Group) ? null : command.Group.Trim();
+        if (normalized.TxMode == TxSendMode.Hex) normalized.LineEndingMode = TxLineEndingMode.None;
         normalized.Name = normalized.Name.Trim();
         if (!TryNormalizeSavedCommandShortcut(normalized.OptionalShortcut, out var normalizedShortcut, out var shortcutError))
         {
@@ -12042,19 +12055,20 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     }
 
+    private EventCollectionState CurrentEventCollectionState => IsAutoReconnectRunning ? EventCollectionState.Reconnecting
+        : !IsConnected ? EventCollectionState.Disconnected
+        : !_eventDetector.IsRunning ? EventCollectionState.DetectorStopped
+        : !EventRules.Any(r => r.Enabled && r.ShowInEventList && r.Mode == _eventDetector.ActiveRuleMode)
+            ? EventCollectionState.NoRules
+        : IsLogRenderingPaused ? EventCollectionState.ViewPaused
+        : EventCollectionState.Collecting;
+
     internal void RefreshEventStatistics()
     {
         if (IsWindowMinimized || !EventStatistics.IsVisible) return;
         try
         {
-            var state = IsAutoReconnectRunning ? EventCollectionState.Reconnecting
-                : !IsConnected ? EventCollectionState.Disconnected
-                : !_eventDetector.IsRunning ? EventCollectionState.DetectorStopped
-                : !EventRules.Any(r => r.Enabled && r.ShowInEventList && r.Mode == _eventDetector.ActiveRuleMode)
-                    ? EventCollectionState.NoRules
-                : IsLogRenderingPaused ? EventCollectionState.ViewPaused
-                : EventCollectionState.Collecting;
-            EventStatistics.Refresh(state);
+            EventStatistics.Refresh(CurrentEventCollectionState);
         }
         catch (Exception ex) { RecordListUpdateError($"Event statistics update failed: {ex.Message}"); }
     }
@@ -12784,6 +12798,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         return new TxCommand(command.Name, command.CommandText)
         {
+            TxMode = command.TxMode,
+            Group = command.Group,
             LineEndingMode = command.LineEndingMode,
             LibraryId = command.LibraryId,
             OptionalShortcut = command.OptionalShortcut

@@ -439,9 +439,16 @@ public sealed partial class AutomationCliMcpTests
             }
             switch (operation)
             {
+                case "command_run":
+                    Assert.False(Reserved);
+                    return Task.FromResult<object>(arguments.String("name") == "Frame"
+                        ? new AutomationSavedCommand("Frame", "00 AA FF", "hex", "none")
+                        : new AutomationSavedCommand("Echo", "  한글  ", "text", "none"));
+                case "command_apply":
+                case "event_stats":
                 case "rule_list":
                 case "rule_apply":
-                    Assert.Equal(operation == "rule_apply", Reserved);
+                    Assert.Equal(operation is "rule_apply" or "command_apply", Reserved);
                     return Task.FromResult<object>(new { operation, arguments });
                 case "get_control_lines":
                     return Task.FromResult<object>(new { connected = true, sessionGeneration = 1,

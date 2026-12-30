@@ -88,8 +88,8 @@ public sealed partial class MainViewModel
 
     private AppProfile ApplicationSnapshot()
     {
-        if (TabGroup?.SequenceWritePending == true)
-            throw new InvalidOperationException("다른 탭에서 시퀀스를 저장하고 있습니다. 잠시 후 다시 저장하세요.");
+        if (TabGroup?.LibraryWritePending == true)
+            throw new InvalidOperationException("공유 항목을 저장하고 있습니다. 잠시 후 다시 저장하세요.");
         var local = CreateProfileFromCurrentState();
         return TabGroup?.Compose(this, local) ?? local;
     }
@@ -130,7 +130,7 @@ public sealed partial class MainViewModel
     internal void UpdateRuleOptionsInTab(LogRule rule)
     {
         if (SerialTab is not { } tab) return;
-        TabGroup?.PendingRuleWrite?.Cancel();
+        TabGroup?.PendingLibraryWrite?.Cancel();
         tab.RuleOptions[rule.TabRuleId] = TabRuleOptions.From(rule);
         if (rule.Enabled) tab.DisabledRules.Remove(rule.TabRuleId);
         else tab.DisabledRules.Add(rule.TabRuleId);
@@ -143,11 +143,11 @@ public sealed partial class MainViewModel
         if (SerialTab is not { } tab || IsShuttingDown) return;
         if (part.HasFlag(LibraryPart.Commands))
         {
-            var selected = SelectedSavedCommand?.Name;
+            var selected = SelectedSavedCommand?.LibraryId;
             Commands.SavedCommands.Clear();
             foreach (var c in library.SavedCommands)
                 Commands.SavedCommands.Add(CloneTxCommand(c));
-            SelectedSavedCommand = Commands.SavedCommands.FirstOrDefault(c => c.Name == selected)
+            SelectedSavedCommand = Commands.SavedCommands.FirstOrDefault(c => c.LibraryId == selected)
                 ?? Commands.SavedCommands.FirstOrDefault();
             NotifyCommandEditorStateChanged();
         }

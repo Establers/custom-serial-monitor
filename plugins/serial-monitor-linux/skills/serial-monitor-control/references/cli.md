@@ -14,6 +14,62 @@ Scope cancellation with `cancel --request-id ID`. Use `export --run RUN_ID` or
 Optional `--out FILE` creates a new file. The report does not embed raw RX.
 Use `mcp --read-only` for inspection and offline operations.
 
+## Quick commands
+
+Require `quick-commands` on both endpoints. Use the selected Windows tab's
+`--instance` throughout. `quick list` and `commands` are equivalent. Filter by
+`--group`, `--id`, `--name` or effective `--mode terminal|hex`. Use `--offset`
+and `--limit 1..100`, following `nextOffset` with the original `--revision`.
+
+```powershell
+& $cli quick list --instance $instance
+& $cli quick add --instance $instance --name Status --text 'status' --ending crlf --group Lab --dry-run
+& $cli quick update --instance $instance --id $id --rename Packet --hex 'AA 55' --shortcut Ctrl+1 --dry-run
+& $cli quick delete --instance $instance --id $id --dry-run
+& $cli quick apply --instance $instance --file commands.json --dry-run
+```
+
+The UTF-8 file is the MCP `changes` array, 1..200 entries up to 96 KiB.
+
+```json
+[
+  {"op":"add","name":"Status","command":"status","txMode":"text","lineEnding":"crlf","group":"Lab"},
+  {"op":"add","name":"Packet","command":"00 AA FF","txMode":"hex"}
+]
+```
+
+Use add, update and delete in one batch. Select an existing command once by
+stable ID or unique name. Update only supplied settings. Use `rename` to change
+a name, and empty group/shortcut to clear (`--group=`, `--shortcut=`). Exact
+duplicates are skipped. Review previews, then omit dry-run and supply the
+reviewed revision. Edits are shared across the window. They never send.
+
+Pair `command` with `txMode`. Text or `--text-file` preserves whitespace and
+uses `global` (tab ending) by default on creation. Select none/cr/lf/crlf
+explicitly when known. HEX never appends an ending. Check `storedTxMode`
+and `storedLineEnding` for inherited settings, `txMode` and `lineEnding` for
+effective values. Global commands can have different effective bytes on each tab.
+
+For authorized TX only, inspect the payload, ID and revision in a fresh list,
+then use `quick run --instance ID --id COMMAND_ID --revision REV --port PORT
+--generation N --request-id UNIQUE`. This sends once and captures RX using
+the same options and recovery rules as request. Recheck the list on conflict.
+
+## Event statistics
+
+Use `events stats --instance ID --mode terminal --name Alarm --last-minutes 10`
+or `events stats --instance ID --mode hex --port COM7`. All filters are optional.
+This read-only call never changes mode or resets the tab's Events counters.
+Follow `nextOffset` with `--snapshot` and the returned `snapshotId`. A new
+query or a GUI statistics reset invalidates the previous snapshot.
+
+Use `matchedTotal` for filtered hits and `total` for all hits in the period.
+Default counts are cumulative. Windows of 1..1440 minutes use the latest 65,536
+timestamped samples. Report partial results, dropped inputs and ungrouped hits.
+HEX counts non-overlapping matches. Equal HEX timestamps yield no extra interval.
+Intervals exclude reconnects and input gaps. Missing intervals are unknown.
+Direction is the rule's configured direction. Only event-enabled rules contribute.
+
 ## Terminal and HEX log rules
 
 Require `log-rules` in both `describe` and the selected tab's `status`. Use local

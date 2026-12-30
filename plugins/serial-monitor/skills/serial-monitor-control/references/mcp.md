@@ -44,7 +44,10 @@ values fails with `unsupported_sequence_feature`. Use the GUI or a new name.
 | `mode` | `serial_get_status` | `instanceId`; read status `mode` |
 | `mode --set terminal\|hex` | `serial_set_mode` | `instanceId`, `mode`: `terminal` or `hex` |
 | `ports` | `serial_list_ports` | `instanceId` |
-| `commands` | `serial_list_commands` | `instanceId`, `offset`, `limit` (1..100); follow `nextOffset` while `hasMore` |
+| `quick list` or `commands` | `serial_list_commands` | `instanceId`, optional `id`, `name`, `group`, `mode`, `revision`, `offset`, `limit` |
+| `quick apply` | `serial_command_apply` | `instanceId`, `changes` array, optional `dryRun` and `revision`. See [quick commands](cli.md#quick-commands). |
+| `quick run` | `serial_command_run` | `instanceId`, `id` or unique `name`, `revision`, `port`, `sessionGeneration`, `requestId`. Optional `durationMs`, `format`, `previewBytes`. Sends once. |
+| `events stats` | `serial_event_stats` | `instanceId`, optional `name`, `mode`, `port`, `lastMinutes`, `snapshotId`, `offset`, `limit`. See [event statistics](cli.md#event-statistics). |
 | `rule list` | `serial_rule_list` | `instanceId`, optional `id`, `name`, `mode`, `enabled`, `offset`, `limit`, `revision` |
 | `rule test` | `serial_rule_list` | `instanceId`, `mode`, `sample`, optional `direction` (rx/tx). Matches enabled rules without TX or actions. |
 | `rule apply` | `serial_rule_apply` | `instanceId`, `changes` array, optional `dryRun` and `revision`. See [rule examples](cli.md#terminal-and-hex-log-rules). |

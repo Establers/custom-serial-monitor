@@ -76,6 +76,18 @@ MCP 출력 연결이 끊기거나 stdout/stderr를 5초 동안 전달하지 못�
 종료하고 자식 CLI를 정리합니다. 전송은 재시도하지 않습니다. 연결 종료로 이미 보낸
 명령이 취소되지는 않으며, 시작이 수락된 백그라운드 시퀀스는 GUI에서 계속 실행됩니다.
 
+## 빠른 명령과 이벤트 통계
+
+Windows에서 GUI와 CLI가 `quick-commands`, `event-stats`를 지원하면 다음처럼 요청하세요.
+
+> ‘진단’ 그룹에 터미널 status 명령을 CRLF로 등록하고 HEX 00 AA 55 FF도 별도 명령으로 등록해 줘.
+> 저장만 하고 전송하지 마.
+
+> 이 탭에서 최근 10분 동안 발생한 터미널과 HEX 이벤트를 구분해서 횟수와 평균 간격을 알려줘.
+> 누락된 기록이 있는지도 확인해 줘.
+
+[빠른 명령 사용법](ai_control.md#quick-commands)과 [이벤트 통계 필드](ai_control.md#event-stats)를 참고하세요.
+
 ## 터미널·HEX 룰 일괄 편집
 
 Windows에서 GUI와 CLI가 모두 `log-rules`를 지원하면 플러그인에 아래처럼 요청할 수 있습니다.
@@ -137,7 +149,7 @@ VS Code Copilot은 `/plugin update serial-monitor@serial-monitor-tools` 또는
 | AI 작업 절차·skill 변경 | 플러그인 업데이트 후 재로드·새 세션 |
 | 버전 호환 오류 | 안내된 프로그램 또는 플러그인을 업데이트 |
 
-프로그램과 플러그인의 버전 번호는 같을 필요가 없습니다. 현재 플러그인은 **v1.3.0**입니다. Windows 로컬 제어는
+프로그램과 플러그인의 버전 번호는 같을 필요가 없습니다. 현재 플러그인은 **v1.4.0**입니다. Windows 로컬 제어는
 CLI v1.6.0 이상과 제어 API 1.x를 사용합니다. 탭 정보 조회와 상속 설정 보호는 CLI와 GUI에서
 `serial-tabs`, `sequence-inheritance-guard` 지원을 확인하세요. CLI·MCP 입력 검증, 취소·종료,
 포화 상태의 취소 경로, 원래 연결 세션에 묶인 TX, 캡처 페이지와 다중 바이트 문자
