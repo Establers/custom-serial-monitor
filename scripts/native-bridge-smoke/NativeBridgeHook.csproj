@@ -9,5 +9,6 @@
   <ItemGroup>
     <Compile Include="../../SerialMonitor.WinUI/Services/Win32SerialIo.cs" Link="Win32SerialIo.cs" />
     <Compile Include="../../scripts/serial-peer/Win32Peer.cs" Link="Win32Peer.cs" />
+    <Compile Include="../serial-peer/Com0ComTestLease.cs" Link="Com0ComTestLease.cs" />
   </ItemGroup>
 </Project>

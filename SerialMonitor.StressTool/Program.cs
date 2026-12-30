@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
+using Microsoft.Win32;
 using SerialMonitor.Tools;
 
 namespace SerialMonitor.StressTool;
@@ -38,6 +39,9 @@ internal static class Program
 
         try
         {
+            using var lease = IsCom0ComPort(options.Port)
+                ? Com0ComTestLease.AcquireAsync(cancellation.Token, Console.Error.WriteLine).GetAwaiter().GetResult()
+                : null;
             Run(options, cancellation.Token);
             return 0;
         }
@@ -50,6 +54,15 @@ internal static class Program
             Console.Error.WriteLine($"Stress run failed: {ex.Message}");
             return 1;
         }
+    }
+
+    private static bool IsCom0ComPort(string port)
+    {
+        if (port.StartsWith(@"\\.\", StringComparison.Ordinal)) port = port[4..];
+        using var ports = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DEVICEMAP\SERIALCOMM");
+        return ports is not null && ports.GetValueNames().Any(name =>
+            name.StartsWith(@"\Device\com0com", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(ports.GetValue(name) as string, port, StringComparison.OrdinalIgnoreCase));
     }
 
     private static void Run(StressOptions options, CancellationToken cancellationToken)

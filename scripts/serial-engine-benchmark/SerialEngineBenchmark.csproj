@@ -13,5 +13,6 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" PrivateAssets="all" />
     <ProjectReference Include="..\..\SerialMonitor.WinUI\SerialMonitor.WinUI.csproj" />
+    <Compile Include="../serial-peer/Com0ComTestLease.cs" Link="Com0ComTestLease.cs" />
   </ItemGroup>
 </Project>

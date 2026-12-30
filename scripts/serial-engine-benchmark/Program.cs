@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using SerialMonitor.Tools;
 
 internal sealed record Workload(string Name, int Baud, int Size, int Rate, int Count, int PauseMs = 0)
 {
@@ -36,11 +37,13 @@ internal static class Program
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancel.Cancel(); };
         if (args is ["--tx-pair0"])
         {
+            using var txLease = await Com0ComTestLease.AcquireAsync(cancel.Token, Console.Error.WriteLine);
             await TxProbe.RunAsync(cancel.Token);
             return 0;
         }
         if (args is ["--receive", var name])
         {
+            using var receiverLease = Com0ComTestLease.JoinReceiver();
             SourcePort.CheckPair();
             cancel.CancelAfter(TimeSpan.FromSeconds(45));
             await new Receiver(Cases.Single(w => w.Name == name)).RunAsync(cancel.Token);
@@ -54,6 +57,7 @@ internal static class Program
             return 2;
         }
         if (Directory.Exists(output)) throw new IOException("Choose a new output directory.");
+        using var lease = await Com0ComTestLease.AcquireAsync(cancel.Token, Console.Error.WriteLine);
         Directory.CreateDirectory(output);
         Console.WriteLine($"OS {Environment.OSVersion} / {RuntimeInformation.FrameworkDescription} / {Environment.ProcessorCount} logical CPUs / {Stopwatch.Frequency} Hz");
         var valid = true;
@@ -64,7 +68,7 @@ internal static class Program
             SourcePort.CheckPair();
             string id = $"{test.Name}-{i + 1}-Win32";
             Console.Write($"{DateTimeOffset.Now:T} {id} ");
-            try { valid &= await RunAsync(test, Path.Combine(output, id), cancel.Token); }
+            try { valid &= await RunAsync(test, Path.Combine(output, id), lease, cancel.Token); }
             catch (IOException ex)
             {
                 valid = false;
@@ -75,7 +79,7 @@ internal static class Program
         return valid ? 0 : 1;
     }
 
-    private static async Task<bool> RunAsync(Workload test, string path, CancellationToken cancel)
+    private static async Task<bool> RunAsync(Workload test, string path, Com0ComTestLease lease, CancellationToken cancel)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         timeout.CancelAfter(TimeSpan.FromSeconds(50));
@@ -86,6 +90,7 @@ internal static class Program
             UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true,
             ArgumentList = { "--receive", test.Name }
         };
+        lease.InviteReceiver(start);
         using var child = Process.Start(start) ?? throw new IOException("Could not start receiver.");
         try
         {

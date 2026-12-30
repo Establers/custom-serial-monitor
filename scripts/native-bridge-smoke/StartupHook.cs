@@ -113,10 +113,12 @@ public static partial class StartupHook
 
     private static async Task RunAsync(object window)
     {
+        Com0ComTestLease? lease = null;
         object? model = null;
         Exception? failure = null;
         try
         {
+            lease = await Com0ComTestLease.AcquireAsync(CancellationToken.None, Console.Error.WriteLine);
             model = Field(window, "_viewModel");
             Check(((string)Get(model, "CurrentProfilePath")).StartsWith(
                 Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests"), StringComparison.OrdinalIgnoreCase),
@@ -261,6 +263,7 @@ public static partial class StartupHook
                 try { await InvokeAsync(model, "DisconnectAsync"); }
                 catch (Exception error) { failure ??= error; }
             }
+            lease?.Dispose();
             Finish(failure);
         }
     }
