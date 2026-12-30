@@ -19,6 +19,8 @@ public sealed record ProtocolAnalysisSnapshot(long Version, bool Enabled, int Re
     // Frames remains the typed Modbus API used by existing integrations.
     public IReadOnlyList<IProtocolFrame>? Packets { get; init; }
     public IReadOnlyList<IProtocolFrame>? Results => Packets ?? Frames;
+    // Retained packets may all predate a restart or input gap.
+    public bool AwaitingNewSegment { get; init; }
 }
 
 public interface IProtocolAnalyzer : IAsyncDisposable

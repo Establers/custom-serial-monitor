@@ -33,6 +33,8 @@ public sealed class ModbusRtuAnalyzer : IProtocolAnalyzer, IObservedResponseTime
     private bool _disposed;
     private long _epoch, _sequence, _pendingBytes, _retainedBytes, _totalFrames, _evictedFrames;
     private long _droppedChunks, _droppedBytes, _version, _nextFrameId;
+    private long _lastRejectedSequence;
+    private bool _awaitingNewSegment;
     private string? _lastError;
     private int _stopDisposed;
     private long _rx, _tx, _crcValid, _crcErrors, _incomplete, _undecoded, _exceptions;
@@ -66,6 +68,7 @@ public sealed class ModbusRtuAnalyzer : IProtocolAnalyzer, IObservedResponseTime
             if (enabled && _lastError is not null) throw new InvalidOperationException(_lastError);
             if (_enabled == enabled) return;
             _enabled = enabled;
+            _awaitingNewSegment = true;
             _epoch++;
             _version++;
         }
@@ -88,6 +91,8 @@ public sealed class ModbusRtuAnalyzer : IProtocolAnalyzer, IObservedResponseTime
             }
             _droppedChunks++;
             _droppedBytes += bytes.Length;
+            _lastRejectedSequence = sequence;
+            _awaitingNewSegment = true;
             _version++;
             return false;
         }
@@ -98,7 +103,8 @@ public sealed class ModbusRtuAnalyzer : IProtocolAnalyzer, IObservedResponseTime
         lock (_gate) return new(_version, _enabled, _history.Count, _historyCapacity, _retainedBytes, _totalFrames,
             _evictedFrames, _droppedChunks, _droppedBytes, _pendingBytes, _lastError,
             !includeFrames || knownVersion == _version ? null : _history.ToArray(),
-            new(_rx, _tx, _crcValid, _crcErrors, _incomplete, _undecoded, _exceptions, _statisticsStartedAt, _lastCrcValidAt), _nextFrameId);
+            new(_rx, _tx, _crcValid, _crcErrors, _incomplete, _undecoded, _exceptions, _statisticsStartedAt, _lastCrcValidAt), _nextFrameId)
+            { AwaitingNewSegment = _awaitingNewSegment };
     }
 
     public void Clear()
@@ -107,6 +113,7 @@ public sealed class ModbusRtuAnalyzer : IProtocolAnalyzer, IObservedResponseTime
         {
             _history.Clear();
             _retainedBytes = 0;
+            _awaitingNewSegment = true;
             _epoch++; // Queued pre-clear data and partial frames cannot reappear.
             _version++;
         }
@@ -138,6 +145,9 @@ public sealed class ModbusRtuAnalyzer : IProtocolAnalyzer, IObservedResponseTime
             lock (_gate)
             {
                 if (!_enabled || epoch != _epoch || _disposed) return;
+                // Old input can still be draining after a rejected chunk. Only
+                // a frame from beyond the gap starts the new request window.
+                if (previousSequence > _lastRejectedSequence) _awaitingNewSegment = false;
                 var id = ++_nextFrameId;
                 var source = frame.Direction == ProtocolDirection.Rx ? rx : tx;
                 var (response, read, echo) = requests.Observe(frame, id, source.FirstByte, source.LastByte);

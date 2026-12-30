@@ -4,9 +4,13 @@ namespace SerialMonitor.Core.Protocols;
 
 // Addresses are zero based. FC17 (hex) has two independent ranges.
 public readonly record struct ModbusRequestKey(byte Unit, byte Function, int Address, int Quantity,
-    int WriteAddress = 0, int WriteQuantity = 0)
+    int WriteAddress = 0, int WriteQuantity = 0) : IComparable<ModbusRequestKey>
 {
     public bool HasDistinctReply => Function is not (5 or 6 or 22);
+
+    public int CompareTo(ModbusRequestKey other) =>
+        (Unit, Function, Address, Quantity, WriteAddress, WriteQuantity).CompareTo(
+            (other.Unit, other.Function, other.Address, other.Quantity, other.WriteAddress, other.WriteQuantity));
 
     internal static ModbusRequestKey? From(ModbusRtuFrame frame)
     {
@@ -87,9 +91,9 @@ public sealed class ModbusRequestActivity
             if (!groups.TryGetValue(key, out var group)) groups.Add(key, group = new(key));
             group.Add(frame);
         }
-        return groups.Values.OrderBy(g => g.Key.Unit).ThenBy(g => g.Key.Function)
-            .ThenBy(g => g.Key.Address).ThenBy(g => g.Key.Quantity).ThenBy(g => g.Key.WriteAddress)
-            .ThenBy(g => g.Key.WriteQuantity).ToArray();
+        var rows = groups.Values.ToArray();
+        Array.Sort(rows, static (a, b) => a.Key.CompareTo(b.Key));
+        return rows;
     }
 
     public static IEnumerable<ModbusRtuFrame> SelectPackets(IReadOnlyList<IProtocolFrame> frames,
@@ -108,7 +112,10 @@ public sealed class ModbusRequestActivity
                 frame.Timestamp <= start || frame.Timestamp > asOf) continue;
             if (frame.ResponseMatch is { } match)
             {
-                if (frame.Direction == ProtocolDirection.Rx && frame.Kind is ModbusFrameKind.Response or ModbusFrameKind.Exception &&
+                // A three-byte bit payload has the same frame length as a request.
+                // Only the analyzer's confirmed match resolves that ambiguity.
+                if (frame.Direction == ProtocolDirection.Rx &&
+                    frame.Kind is ModbusFrameKind.Response or ModbusFrameKind.RequestOrResponse or ModbusFrameKind.Exception &&
                     pending.Remove(match.RequestId, out var linked) && frame.UnitId == linked.Unit && frame.MatchesCode(linked.Function))
                     yield return (linked, frame);
             }

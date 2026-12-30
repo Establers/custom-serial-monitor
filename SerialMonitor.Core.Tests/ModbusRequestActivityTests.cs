@@ -112,6 +112,27 @@ public sealed class ModbusRequestActivityTests
     }
 
     [Fact]
+    public async Task MatchedThreeByteCoilPayloadIsIncludedEvenWhenTheFrameIsRequestLength()
+    {
+        await using var analyzer = new ModbusRtuAnalyzer();
+        analyzer.SetEnabled(true);
+        // FC01 returns three data bytes for 24 coils. An eight-byte response
+        // resembles a request, but its last two data bytes cannot be a quantity.
+        byte[] reply = [1, 1, 3, 0x55, 0xff, 0xff, 0, 0];
+        var crc = ModbusRtuCrc.Compute(reply.AsSpan(0, 6));
+        reply[6] = (byte)crc;
+        reply[7] = (byte)(crc >> 8);
+        Assert.True(analyzer.TryEnqueue(Read(1, 1, 0, 24), ProtocolDirection.Tx, 1, Now.AddMilliseconds(-15)));
+        Assert.True(analyzer.TryEnqueue(reply, ProtocolDirection.Rx, 1, Now));
+        var snapshot = await ModbusRtuAnalyzerTests.Wait(analyzer, s => s.TotalFrames == 2);
+        Assert.Equal(1L, snapshot.Frames![1].ResponseMatch?.RequestId);
+        var row = Assert.Single(ModbusRequestActivity.Summarize(snapshot.Results!, Now));
+        Assert.Equal(15d, row.AverageMs);
+        Assert.Equal(Now, row.LastReply);
+        Assert.Equal(new long[] { 1, 2 }, ModbusRequestActivity.SelectPackets(snapshot.Results!, Now, row.Key).Select(f => f.Id));
+    }
+
+    [Fact]
     public async Task EchoIsKeptInRawListButNotCountedAsASecondRead()
     {
         await using var analyzer = new ModbusRtuAnalyzer();

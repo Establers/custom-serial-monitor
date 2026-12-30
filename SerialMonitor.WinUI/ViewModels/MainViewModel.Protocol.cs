@@ -9,6 +9,7 @@ public sealed partial class MainViewModel
 
     private void InitializeProtocolAnalysis()
     {
+        Protocol.CurrentReceiveSession = () => _serialService.ReceiveSessionGeneration;
         Protocol.Analyzer.Error += OnBackgroundError;
         SynchronousRx += OnProtocolBytesReceived;
     }

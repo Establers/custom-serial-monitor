@@ -12,6 +12,8 @@ public sealed partial class ProtocolViewModel
     private DateTimeOffset _requestRefreshAt;
     private DateTimeOffset _pausedAt;
     private string _requestSummary = "";
+    private bool _requestHistoryInterrupted;
+    internal Func<long>? CurrentReceiveSession { private get; set; }
     internal TimeProvider RequestClock { get; init; } = TimeProvider.System;
     public BulkObservableCollection<ModbusRequestRow> RequestRows { get; } = new();
     public bool IsRequestSummary => SelectedViewIndex == 1 && _showRequests;
@@ -88,32 +90,63 @@ public sealed partial class ProtocolViewModel
         OnPropertyChanged(nameof(PacketFilterVisibility));
     }
 
+    private void CheckRequestHistory(ProtocolAnalysisSnapshot snapshot)
+    {
+        _requestHistoryInterrupted = snapshot.AwaitingNewSegment ||
+            (_displaySource.Count > 0 && CurrentReceiveSession is { } current && _displaySource[^1].Session != current());
+    }
+
+    private IReadOnlyList<IProtocolFrame> RequestSource => _requestHistoryInterrupted ? Array.Empty<IProtocolFrame>() : _displaySource;
+
     // Drill-down temporarily scopes the existing packet list. Its ordinary filter and
     // selection are left intact, even if they would have excluded the other half of a pair.
     private IEnumerable<IProtocolFrame> DisplayPackets() => _requestFilter is { } key
-        ? ModbusRequestActivity.SelectPackets(_displaySource, _requestRefreshAt, key)
+        ? ModbusRequestActivity.SelectPackets(RequestSource, _requestRefreshAt, key)
         : _displaySource.Where(frame => _filter.ActiveCount == 0 || _filter.Matches(frame));
 
     private void UpdateRequestRows(DateTimeOffset at)
     {
-        var groups = ModbusRequestActivity.Summarize(_displaySource, at);
-        var stable = groups.Length == RequestRows.Count;
-        for (int i = 0; stable && i < groups.Length; i++) stable = RequestRows[i].Key == groups[i].Key;
-        if (stable)
-        {
-            for (int i = 0; i < groups.Length; i++) RequestRows[i].Update(groups[i], at);
-        }
-        else
-        {
-            RequestRows.ReplaceAll(groups.Select(group =>
-            {
-                var product = _monitorProducts.TryGetValue(group.Key.Unit, out var id) && _deviceCatalog.TryGetValue(id, out var found)
-                    ? found.Definition : null;
-                return new ModbusRequestRow(group, at, product);
-            }));
-        }
+        var groups = ModbusRequestActivity.Summarize(RequestSource, at);
+        if (!TryPatchRequestRows(groups, at))
+            RequestRows.ReplaceAll(groups.Select(group => CreateRequestRow(group, at)));
         RequestSummary = UiText.Format("RequestSummary", "Last minute · {0:N0} devices · {1:N0} requests",
             groups.Select(g => g.Key.Unit).Distinct().Count(), groups.Sum(g => g.Count));
         OnPropertyChanged(nameof(RequestEmptyVisibility));
+    }
+
+    private ModbusRequestRow CreateRequestRow(ModbusRequestActivity group, DateTimeOffset at)
+    {
+        var product = _monitorProducts.TryGetValue(group.Key.Unit, out var id) && _deviceCatalog.TryGetValue(id, out var found)
+            ? found.Definition : null;
+        return new(group, at, product);
+    }
+
+    // Both sequences are sorted by request key. Plan small edits before touching
+    // the ListView. A large change uses a single reset instead of a stream of edits.
+    private bool TryPatchRequestRows(ModbusRequestActivity[] groups, DateTimeOffset at)
+    {
+        if (RequestRows.Count == 0) return groups.Length == 0;
+        if (groups.Length == 0) return false;
+        Span<(int Index, bool Insert)> edits = stackalloc (int, bool)[16];
+        int old = 0, next = 0, count = 0;
+        while (old < RequestRows.Count || next < groups.Length)
+        {
+            var order = old == RequestRows.Count ? 1 : next == groups.Length ? -1 :
+                RequestRows[old].Key.CompareTo(groups[next].Key);
+            if (order != 0)
+            {
+                if (count == edits.Length) return false;
+                edits[count++] = (next, order > 0);
+            }
+            if (order <= 0) old++;
+            if (order >= 0) next++;
+        }
+        foreach (var (index, insert) in edits[..count])
+        {
+            if (insert) RequestRows.Insert(index, CreateRequestRow(groups[index], at));
+            else RequestRows.RemoveAt(index);
+        }
+        for (int i = 0; i < groups.Length; i++) RequestRows[i].Update(groups[i], at);
+        return true;
     }
 }

@@ -184,17 +184,21 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
         set
         {
             if (_isDisplayPaused == value) return;
+            // A summary may be up to one refresh behind wall time. Freeze its
+            // actual cutoff with the displayed packets, including drill-downs.
+            var freezeWindow = _hasDisplaySnapshot && (IsRequestSummary || _requestFilter.HasValue);
             if (value && !_hasDisplaySnapshot)
             {
                 var snapshot = Analyzer.Snapshot(includeFrames: RegisterMonitorVisibility != Visibility.Visible);
                 _displaySource = snapshot.Results ?? Array.Empty<IProtocolFrame>();
+                CheckRequestHistory(snapshot);
                 _displayedThroughFrameId = snapshot.LastFrameId;
                 _hasDisplaySnapshot = true;
             }
             if (value)
             {
                 _pauseBaselineId = _displayedThroughFrameId;
-                _pausedAt = RequestClock.GetUtcNow();
+                _pausedAt = freezeWindow ? _requestRefreshAt : RequestClock.GetUtcNow();
             }
             SetProperty(ref _isDisplayPaused, value);
             OnPropertyChanged(nameof(PauseLabel));
@@ -299,7 +303,9 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
         var renderPackets = _isVisible && PacketAnalysisVisibility == Visibility.Visible;
         var at = IsDisplayPaused ? _pausedAt : RequestClock.GetUtcNow();
         var ageWindow = !IsDisplayPaused && (at < _requestRefreshAt || at - _requestRefreshAt >= TimeSpan.FromSeconds(1));
-        var refreshSummary = IsRequestSummary && (force || ageWindow);
+        // Poll for the first frame after a boundary at the normal display rate.
+        // Once populated, keep the more expensive rollup on its one-second cadence.
+        var refreshSummary = IsRequestSummary && (force || ageWindow || !IsDisplayPaused && _requestHistoryInterrupted);
         var snapshot = Analyzer.Snapshot(force ? -1 : _version,
             includeFrames: renderPackets && !IsDisplayPaused && (!IsRequestSummary || refreshSummary));
         PendingDisplayFrames = IsDisplayPaused ? Math.Max(0, snapshot.LastFrameId - _pauseBaselineId) : 0;
@@ -328,6 +334,9 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
                 _displayedThroughFrameId = snapshot.LastFrameId;
                 _hasDisplaySnapshot = true;
             }
+            // A metadata-only tick must not change the meaning of rows still on screen.
+            if (!IsDisplayPaused && SelectedViewIndex == 1 && (!IsRequestSummary || refreshSummary))
+                CheckRequestHistory(snapshot);
             if (refreshSummary)
             {
                 _requestRefreshAt = at;
@@ -353,7 +362,13 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
         var packets = DisplayPackets()
             .OrderBy(frame => frame.Timestamp).ThenBy(frame => frame.Id).ToArray();
         var firstId = _displaySource.Count == 0 ? long.MaxValue : _displaySource[0].Id;
-        var removed = Frames.TakeWhile(row => row.Id < firstId).Count();
+        // A scoped request can age out before the analyzer evicts it. Remove
+        // just the expired prefix instead of resetting a reader's entire list.
+        int removed;
+        if (_requestFilter.HasValue && !force)
+            removed = packets.Length == 0 ? Frames.Count : Frames.TakeWhile(row => row.Id != packets[0].Id).Count();
+        else
+            removed = Frames.TakeWhile(row => row.Id < firstId).Count();
         var lastId = Frames.Count == 0 ? -1 : Frames.Max(row => row.Id);
         var added = packets.Count(frame => frame.Id > lastId);
         var retained = Frames.Count - removed;

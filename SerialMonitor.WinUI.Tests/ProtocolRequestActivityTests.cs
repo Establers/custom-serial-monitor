@@ -1,4 +1,6 @@
 using Microsoft.UI.Xaml;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using SerialMonitor.Core.Protocols;
 using SerialMonitor.WinUI.Services;
 using SerialMonitor.WinUI.ViewModels;
@@ -156,6 +158,159 @@ public sealed class ProtocolRequestActivityTests
         Assert.Null(model.SelectedFrame);
         Assert.DoesNotContain("CRC", model.Details);
         Assert.True(model.IsFollowingLatest);
+    }
+
+    [Fact]
+    public async Task PauseKeepsTheVisibleCutoffWhenALiveRequestIsAboutToExpire()
+    {
+        await using var analyzer = new ModbusRtuAnalyzer();
+        var model = Model(analyzer);
+        await Observe(analyzer, ModbusRtuRequestBuilder.Read(1, 3, 0, 1), 59900);
+        model.ShowRequests(true);
+        var row = Assert.Single(model.RequestRows);
+        _clock.Now = _clock.Now.AddMilliseconds(250);
+        model.Refresh();
+        Assert.Same(row, Assert.Single(model.RequestRows));
+        model.IsDisplayPaused = true;
+        model.OpenRequest(Assert.Single(model.RequestRows));
+        Assert.Equal(1, Assert.Single(model.Frames).Id);
+        model.IsDisplayPaused = false;
+        Assert.Empty(model.Frames);
+    }
+
+    [Fact]
+    public async Task RestartDoesNotPresentLastRunsRequestsAsNewTrafficBeforeFirstNewFrame()
+    {
+        await using var analyzer = new ProtocolAnalyzer();
+        var model = Model(analyzer);
+        await Observe(analyzer, ModbusRtuRequestBuilder.Read(1, 3, 0, 1), 2000);
+        model.ShowRequests(true);
+        Assert.Single(model.RequestRows);
+        model.SelectedPresentationIndex = 0;
+        model.SelectedPresentationIndex = 1;
+        Assert.Single(model.Frames);
+        model.ShowRequests(true);
+        Assert.Empty(model.RequestRows);
+        await Observe(analyzer, ModbusRtuRequestBuilder.Read(2, 3, 0, 1), 1000);
+        model.Refresh(force: true);
+        Assert.Equal("2", Assert.Single(model.RequestRows).Unit);
+    }
+
+    [Fact]
+    public async Task ReconnectBeforeFirstReplyDoesNotShowLastDevicesActivity()
+    {
+        var serial = DispatchProxy.Create<ISerialService, ModbusMonitorBoundaryTests.BoundarySerial>();
+        var port = (ModbusMonitorBoundaryTests.BoundarySerial)(object)serial;
+        await using var analyzer = new ProtocolAnalyzer();
+        var model = Model(analyzer);
+        var main = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        typeof(MainViewModel).GetField("_serialService", flags)!.SetValue(main, serial);
+        typeof(MainViewModel).GetField("<Protocol>k__BackingField", flags)!.SetValue(main, model);
+        typeof(MainViewModel).GetMethod("InitializeProtocolAnalysis", flags)!.Invoke(main, null);
+        await Observe(analyzer, ModbusRtuRequestBuilder.Read(1, 3, 0, 1), 1000);
+        model.ShowRequests(true);
+        Assert.Single(model.RequestRows);
+        model.IsDisplayPaused = true;
+        port.ReplaceConnection();
+        model.Refresh(force: true);
+        Assert.Single(model.RequestRows);
+        model.IsDisplayPaused = false;
+        Assert.Empty(model.RequestRows);
+        model.ShowRequests(false);
+        Assert.Single(model.Frames);
+    }
+
+    [Fact]
+    public async Task DroppedInputInvalidatesTheRequestWindowEvenIfNoNewFrameArrives()
+    {
+        await using var analyzer = new ModbusRtuAnalyzer(queueByteLimit: 8);
+        var model = Model(analyzer);
+        var read = ModbusRtuRequestBuilder.Read(1, 3, 0, 1);
+        await Observe(analyzer, read, 1000);
+        model.ShowRequests(true);
+        Assert.Single(model.RequestRows);
+        Assert.False(analyzer.TryEnqueue(new byte[9], ProtocolDirection.Rx, 1, _clock.Now));
+        model.ResetStatistics();
+        model.Refresh(force: true);
+        Assert.Empty(model.RequestRows);
+        await Observe(analyzer, read, 200);
+        model.Refresh(force: true);
+        Assert.Equal(1, Assert.Single(model.RequestRows).Activity.Count);
+        model.ShowRequests(false);
+        Assert.Equal(2, model.Frames.Count);
+    }
+
+    [Fact]
+    public async Task PausingBetweenRefreshesKeepsTheSameWindowEvenWhenADropWasJustReported()
+    {
+        await using var analyzer = new ModbusRtuAnalyzer(queueByteLimit: 8);
+        var model = Model(analyzer);
+        await Observe(analyzer, ModbusRtuRequestBuilder.Read(1, 3, 0, 1), 1000);
+        model.ShowRequests(true);
+        Assert.False(analyzer.TryEnqueue(new byte[9], ProtocolDirection.Rx, 1, _clock.Now));
+        _clock.Now = _clock.Now.AddMilliseconds(200);
+        model.Refresh();
+        var visible = model.RequestRows.Select(row => row.Identifier).ToArray();
+        model.IsDisplayPaused = true;
+        Assert.Equal(visible, model.RequestRows.Select(row => row.Identifier));
+        model.IsDisplayPaused = false;
+        Assert.Empty(model.RequestRows);
+    }
+
+    [Fact]
+    public async Task FirstRequestAfterClearAppearsOnNextTickWithoutAnOldWindow()
+    {
+        await using var analyzer = new ProtocolAnalyzer();
+        var model = Model(analyzer);
+        await Observe(analyzer, ModbusRtuRequestBuilder.Read(1, 3, 0, 1), 1000);
+        model.ShowRequests(true);
+        model.Clear();
+        _clock.Now = _clock.Now.AddMilliseconds(200);
+        await Observe(analyzer, ModbusRtuRequestBuilder.Read(2, 3, 0, 1), 100);
+        model.Refresh();
+        Assert.Equal("2", Assert.Single(model.RequestRows).Unit);
+    }
+
+    [Fact]
+    public async Task ExpiringASingleRequestDoesNotResetTheFilteredListUnderTheReader()
+    {
+        await using var analyzer = new ModbusRtuAnalyzer();
+        var model = Model(analyzer);
+        var read = ModbusRtuRequestBuilder.Read(1, 3, 0, 1);
+        await Observe(analyzer, read, 59500);
+        await Observe(analyzer, read, 1500);
+        await Observe(analyzer, read, 500);
+        model.ShowRequests(true);
+        model.OpenRequest(Assert.Single(model.RequestRows));
+        model.SelectedFrame = model.Frames[1];
+        var selected = model.SelectedFrame;
+        var resets = 0;
+        model.Frames.CollectionChanged += (_, e) =>
+        {
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset) resets++;
+        };
+        _clock.Now = _clock.Now.AddSeconds(1);
+        model.Refresh();
+        Assert.Equal(2, model.Frames.Count);
+        Assert.Same(selected, model.SelectedFrame);
+        Assert.Equal(0, resets);
+    }
+
+    [Fact]
+    public async Task AddingOneRequestRangeKeepsExistingRowsAndTheirFocus()
+    {
+        await using var analyzer = new ModbusRtuAnalyzer();
+        var model = Model(analyzer);
+        await Observe(analyzer, ModbusRtuRequestBuilder.Read(1, 3, 8, 1), 3000);
+        await Observe(analyzer, ModbusRtuRequestBuilder.Read(1, 3, 10, 1), 2000);
+        model.ShowRequests(true);
+        var original = model.RequestRows[1];
+        await Observe(analyzer, ModbusRtuRequestBuilder.Read(1, 3, 9, 1), 1000);
+        _clock.Now = _clock.Now.AddSeconds(1);
+        model.Refresh();
+        Assert.Equal(3, model.RequestRows.Count);
+        Assert.Same(original, model.RequestRows[2]);
     }
 
     [Fact]

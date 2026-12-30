@@ -78,7 +78,9 @@ public sealed class ModbusRequestRow : ViewModelBase
     // Keep the same item while its metrics change so keyboard focus and scroll position survive.
     internal void Update(ModbusRequestActivity activity, DateTimeOffset asOf)
     {
+        if (ReferenceEquals(Activity, activity)) return;
         var previous = Activity;
+        var behind = ReplyBehind;
         Activity = activity;
         _asOf = asOf;
         if (previous.Count != activity.Count) OnPropertyChanged(nameof(Count));
@@ -91,9 +93,15 @@ public sealed class ModbusRequestRow : ViewModelBase
             OnPropertyChanged(nameof(NoErrorVisibility));
         }
         OnPropertyChanged(nameof(RecentRequest));
-        OnPropertyChanged(nameof(RecentReply));
-        OnPropertyChanged(nameof(WarningVisibility));
-        OnPropertyChanged(nameof(NormalVisibility));
-        OnPropertyChanged(nameof(Summary));
+        if (activity.LastReply.HasValue || previous.LastReply.HasValue) OnPropertyChanged(nameof(RecentReply));
+        if (behind != ReplyBehind)
+        {
+            OnPropertyChanged(nameof(WarningVisibility));
+            OnPropertyChanged(nameof(NormalVisibility));
+        }
+        if (previous.LastRequest != activity.LastRequest || previous.LastReply != activity.LastReply ||
+            previous.Count != activity.Count || previous.Exceptions != activity.Exceptions ||
+            previous.TimedReplies != activity.TimedReplies || previous.AverageMs != activity.AverageMs)
+            OnPropertyChanged(nameof(Summary));
     }
 }
