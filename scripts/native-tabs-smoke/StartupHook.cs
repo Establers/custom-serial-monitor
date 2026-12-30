@@ -103,12 +103,15 @@ public static partial class StartupHook
         }
     }
 
-    private static object Dialog(object window)
+    private static object Dialog(object window) =>
+        FindOpenDialog(window) ?? throw new InvalidOperationException("No open ContentDialog.");
+
+    private static object? FindOpenDialog(object window)
     {
         var root = Get(Field(window, "Root"), "XamlRoot");
         var popups = (IEnumerable)Xaml("Media.VisualTreeHelper").GetMethod("GetOpenPopupsForXamlRoot")!.Invoke(null, [root])!;
         return popups.Cast<object>().SelectMany(p => Tree(Get(p, "Child")))
-            .First(node => Xaml("Controls.ContentDialog").IsInstanceOfType(node));
+            .FirstOrDefault(node => Xaml("Controls.ContentDialog").IsInstanceOfType(node));
     }
 
     private static object Named(object dialog, string name) => Tree(dialog).First(node =>

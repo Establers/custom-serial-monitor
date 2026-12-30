@@ -21,6 +21,8 @@ Review logs for secrets before sharing them.
 
 In HEX mode, select 1–8 complete bytes in one RX or HEX TX entry. Release to compare LE and BE integers. A negative signed value appears in parentheses. Hold `Shift` for details, including Float32 for 4 bytes and Float64 for 8 bytes. Copy still returns the original text.
 
+Drag across multiple HEX log entries to see the byte count and the time difference (Δt) between the first and last entries. Equal timestamps show 0ms. A single wrapped entry shows no Δt.
+
 To reuse a command with different values, choose **+** next to TX and enable **Prompt for variables before sending**. Try `set fan {RPM}` in Terminal or `AA 55 {ID} 03 {DATA} FF` in HEX. Click the saved command or use its shortcut, enter the values and check the preview before sending. Repeated names share one value. The TX log contains the actual command sent. Interactive commands require the Windows app.
 
 <a id="ai-skill-install"></a>

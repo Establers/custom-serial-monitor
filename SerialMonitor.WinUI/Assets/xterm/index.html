@@ -301,6 +301,15 @@
     .hex-fields { padding-left: 6px; border-left: 1px solid var(--selection-hint-border); }
     .hex-label { color: var(--selection-hint-accent); }
     .hex-secondary { color: var(--selection-hint-muted); }
+    .hex-timing {
+      display: flex;
+      flex-wrap: wrap;
+      row-gap: 0;
+      max-width: calc(100vw - 26px);
+    }
+    .hex-timing .hex-fields { white-space: normal; }
+    .hex-timing .hex-count:empty { display: none; }
+    .hex-timing .hex-count:empty + .hex-fields { padding-left: 0; border: 0; }
     .hex-readout.tight { margin-inline: -2px; gap: 4px; }
     .tight .hex-fields { padding-left: 4px; }
     .hex-readout.stacked { display: block; }
@@ -1587,18 +1596,23 @@
     }
 
     function getSelectionDeltaMilliseconds(selectionPosition) {
-      if (!directInputSessionId && selectionPosition && navigationRows && !navigationRows.isBusy()) {
-        const start = navigationRows.timestampAtRow(selectionPosition.start.y);
-        const end = navigationRows.timestampAtRow(selectionPosition.end.y);
-        return start === null || end === null ? null : Math.abs(end - start);
+      if (!selectionPosition) return null;
+      const { start, end } = selectionPosition;
+      // The ordinary range ends before the cell under the end coordinate.
+      // A box selection, on the other hand, includes both physical rows.
+      const nextRow = hexSelectionHintEnabled && end.y > start.y && end.x === 0 &&
+        terminal._core?._selectionService?._activeSelectionMode !== 3;
+      const lastRow = nextRow ? end.y - 1 : end.y;
+      if (hexSelectionHintEnabled && start.y === lastRow) return null;
+      if (!directInputSessionId && navigationRows && !navigationRows.isBusy()) {
+        return navigationRows.deltaBetweenRows(start.y, lastRow, hexSelectionHintEnabled);
       }
       const lineStarts = getLogicalLineStartRows();
-      if (!selectionPosition || lineStarts.length === 0) {
-        return null;
-      }
+      if (lineStarts.length === 0) return null;
 
-      const startIndex = findLogicalLineIndexForBufferRow(lineStarts, selectionPosition.start.y);
-      const endIndex = findLogicalLineIndexForBufferRow(lineStarts, selectionPosition.end.y);
+      const startIndex = findLogicalLineIndexForBufferRow(lineStarts, start.y);
+      const endIndex = findLogicalLineIndexForBufferRow(lineStarts, lastRow);
+      if (hexSelectionHintEnabled && startIndex === endIndex) return null;
       const startTimestamp = getTimestampForLogicalLineIndex(startIndex, lineStarts.length);
       const endTimestamp = getTimestampForLogicalLineIndex(endIndex, lineStarts.length);
       if (startTimestamp === null || endTimestamp === null) {
@@ -1624,14 +1638,6 @@
       return hours > 0
         ? `${hours}h ${minutes}m ${seconds}s`
         : `${minutes}m ${seconds}s`;
-    }
-
-    function buildSelectionHintText(byteCountText, deltaMilliseconds) {
-      if (!hexSelectionHintEnabled)
-        return deltaMilliseconds === null ? '' : 'Δt: ' + formatSelectionDelta(deltaMilliseconds);
-      const size = byteCountText ? byteCountText + ' B' : '';
-      if (!deltaMilliseconds) return size;
-      return (size ? size + ' · ' : '') + 'Δt ' + formatSelectionDelta(deltaMilliseconds);
     }
 
     function countHexBytesInSelectedLine(selectedLine) {
@@ -1728,7 +1734,7 @@
       const offsetY = 16;
       const width = hexSelectionHint.offsetWidth;
       const height = hexSelectionHint.offsetHeight;
-      const nearby = hexInspection?.readout && nearbyHexSpace(width, height, margin);
+      const nearby = (hexInspection?.readout || hexInspection?.timing) && nearbyHexSpace(width, height, margin);
       if (nearby) {
         hexSelectionHint.style.left = Math.round(nearby.left) + 'px';
         hexSelectionHint.style.top = Math.round(nearby.top) + 'px';
@@ -1748,17 +1754,19 @@
       hexSelectionHint.style.top = `${Math.max(margin, Math.min(top, window.innerHeight - height - margin))}px`;
     }
 
-    function showHexSelectionHint(text) {
-      hexSelectionHint.textContent = text;
+    function displaySelectionHint(byteCount, deltaMilliseconds) {
+      const size = byteCount ? byteCount + ' B' : '';
+      if (hexSelectionHintEnabled && deltaMilliseconds !== null) {
+        SerialMonitorHexInspection.renderTiming(hexSelectionHint, size, formatSelectionDelta(deltaMilliseconds));
+      } else {
+        const text = deltaMilliseconds === null ? size : 'Δt: ' + formatSelectionDelta(deltaMilliseconds);
+        if (!text) return hideHexSelectionHint();
+        hexSelectionHint.classList.remove('inspected');
+        hexSelectionHint.textContent = text;
+      }
       hexSelectionHint.style.display = 'block';
       hexSelectionHint.setAttribute('aria-hidden', 'false');
       positionHexSelectionHint();
-    }
-
-    function displaySelectionHint(byteCount, deltaMilliseconds) {
-      const text = buildSelectionHintText(byteCount > 0 ? String(byteCount) : '', deltaMilliseconds);
-      if (text) showHexSelectionHint(text);
-      else hideHexSelectionHint();
     }
 
     function updateHexSelectionHint(forceUpdate) {
@@ -1778,8 +1786,10 @@
       if (released) releasedHexRange = '';
 
       const deltaMilliseconds = getSelectionDeltaMilliseconds(selectionPosition);
+      const timed = hexSelectionHintEnabled && deltaMilliseconds !== null;
+      if (released && timed) hexInspection = { timing: true };
       if (hexSelectionHintEnabled && !directInputSessionId && SerialMonitorHexSelection.large(terminal, selectionPosition)) {
-        showHexSelectionHint(buildSelectionHintText('…', deltaMilliseconds));
+        displaySelectionHint('…', deltaMilliseconds);
         if (!forceUpdate) return;
         const request = pendingHexCount = new AbortController();
         const selection = SerialMonitorHexSelection.capture(terminal, selectionPosition);
@@ -1799,7 +1809,7 @@
       }
       const selected = hexSelectionHintEnabled ? terminal.getSelection() : '';
       displaySelectionHint(selected ? countHexBytesInSelection(selected) : 0, deltaMilliseconds);
-      if (released && selected) requestHexInspection(selectionPosition, selected);
+      if (released && !timed && selected) requestHexInspection(selectionPosition, selected);
     }
 
     function queueHexSelectionHintUpdate(forceUpdate = false) {

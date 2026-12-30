@@ -21,8 +21,13 @@ public static partial class StartupHook
         var args = rx.GetParameters().Select(p => p.DefaultValue).ToArray();
         args[0] = "";
         args[1] = Convert.FromHexString("AA5503FF007E");
-        var lines = Array.CreateInstance(line, 1);
-        lines.SetValue(rx.Invoke(null, args), 0);
+        var lines = Array.CreateInstance(line, 3);
+        var time = DateTimeOffset.FromUnixTimeMilliseconds(1700000000000);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            args[^1] = i < 2 ? time : time.AddMilliseconds(60);
+            lines.SetValue(rx.Invoke(null, args), i);
+        }
         Call(model, "ApplyLogRenderBatch", lines);
         var core = Get(Field(window, "XtermLogWebView"), "CoreWebView2");
         async Task<string> Script(string js) => await (IAsyncOperation<string>)Call(core, "ExecuteScriptAsync", js)!;
@@ -61,12 +66,46 @@ public static partial class StartupHook
             })()
             """) == "true", "Shift reveals the bits without changing the selection");
 
+        foreach (var last in new[] { 1, 2 })
+        {
+            await Script("""
+                (y => {
+                    const x = terminal.buffer.active.getLine(0).translateToString(true).indexOf('AA 55');
+                    const end = terminal.buffer.active.getLine(y).translateToString(true).length;
+                    terminalElement.dispatchEvent(new PointerEvent('pointerdown', {button:0, bubbles:true}));
+                    terminal.select(x, 0, y * terminal.cols + end - x);
+                    document.dispatchEvent(new PointerEvent('pointerup', {button:0, clientX:395, clientY:40}));
+                })
+                """ + "(" + last + ")");
+            var expected = last == 1 ? "12 B Δt 0ms" : "18 B Δt 60ms";
+            for (var i = 0; i < 60; i++)
+            {
+                text = await Script(@"hexSelectionHint.innerText.replace(/\s+/g, ' ').trim()");
+                if (text == "\"" + expected + "\"") break;
+                await Task.Delay(50);
+            }
+            Check(text == "\"" + expected + "\"" && await Script("""
+                hexSelectionHint.classList.contains('inspected') && hexSelectionHint.offsetHeight <= 24 &&
+                hexSelectionHint.querySelector('.hex-label')?.textContent.trim() === 'Δt'
+                """) == "true", "Compact HEX selection timing " + expected);
+        }
+
         await ConnectMock(model);
         await Until(() => (bool)Get(model, "CanSendManualTx"), "MOCK ready to send");
         var commandType = assembly.GetType("SerialMonitor.WinUI.Models.TxCommand")!;
         var sent = Convert.ToInt64(Get(model, "SentCommandCount"));
         var commands = Get(model, "Commands");
         var history = ((IList)Get(commands, "CommandHistory")).Count;
+        async Task<object> ReadyDialog()
+        {
+            // The popup can be registered a frame before WinUI applies the template.
+            object? current = null;
+            await Until(() => (current = FindOpenDialog(window)) is not null && Tree(current).Any(node =>
+                node.GetType().GetProperty("Name")?.GetValue(node) as string == "BackgroundElement" &&
+                (double)Get(node, "ActualHeight") > 0), "Quick command dialog laid out");
+            return current!;
+        }
+
         foreach (var hex in new[] { false, true })
         {
             var name = hex ? "상태 확인" : "팬 속도 설정";
@@ -78,8 +117,7 @@ public static partial class StartupHook
             Set(cmd, "LineEndingMode", Mode("TxLineEndingMode", "Crlf"));
             Set(cmd, "OptionalShortcut", hex ? "Ctrl+2" : "Ctrl+1");
             var editor = InvokeAsync(window, "ShowSavedCommandDialogAsync", "빠른 명령 편집", cmd);
-            await Task.Delay(500);
-            var dialog = Dialog(window);
+            var dialog = await ReadyDialog();
             await CaptureElementAsync(Named(dialog, "BackgroundElement"), hex ? "edit-hex.png" : "edit-txt.png");
             Press(Named(dialog, "PrimaryButton"));
             await editor.WaitAsync(TimeSpan.FromSeconds(5));
@@ -91,8 +129,7 @@ public static partial class StartupHook
             var button = Tree(Field(window, "QuickCommandPanel")).First(c => c.GetType().Name == "Button" &&
                 ReferenceEquals(Get(c, "CommandParameter"), item));
             Press(button);
-            await Task.Delay(500);
-            var prompt = Dialog(window);
+            var prompt = await ReadyDialog();
             Check(!(bool)Get(prompt, "IsPrimaryButtonEnabled"), "Empty input cannot send");
             var inputs = Tree(prompt).Where(c => c.GetType().Name == "TextBox").ToArray();
             Check(inputs.Length == (hex ? 3 : 2), "One editor per variable and one preview");
@@ -119,8 +156,7 @@ public static partial class StartupHook
                 (int)Get(model, "LastTxByteCount") == (hex ? 7 : 14), "MOCK payload and ending");
             Check((string)Get(item, "CommandText") == source, "Stored command remains unchanged");
             var shortcut = InvokeAsync(model, "SendSavedCommandShortcutAsync", Get(item, "OptionalShortcut"));
-            await Task.Delay(500);
-            Call(Dialog(window), "Hide");
+            Call(await ReadyDialog(), "Hide");
             await shortcut.WaitAsync(TimeSpan.FromSeconds(5));
             Check(Convert.ToInt64(Get(model, "SentCommandCount")) == sent, "Shortcut cancel never sends");
         }

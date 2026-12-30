@@ -59,7 +59,7 @@ const { chromium } = require('playwright');
         baseline && hexSelectionHint.textContent.startsWith('Len: ' + n + '\n');
       const ready = () => counted(3200000);
       const selection = await measure(hint, ready);
-      const label = hexSelectionHint.textContent;
+      const label = hexSelectionHint.innerText;
       const copy = await measure(() => copySelectedText('probe'), () => !!bridge.copySelection);
       const correct = bridge.copySelection.text === reference;
       bridge.copySelection = null;
@@ -93,7 +93,7 @@ const { chromium } = require('playwright');
       const rewrapped = native() === beforeResize;
       hexSelectionHint.textContent = '';
       const wrapped = await measure(hint, () => counted(3200002));
-      const wrappedLabel = hexSelectionHint.textContent;
+      const wrappedLabel = hexSelectionHint.innerText;
       const painted = Array.from(document.querySelectorAll('.xterm-selection > div'))
         .some(node => node.offsetHeight > 0 && node.offsetWidth > 0);
       return { selection, label, copy, correct, open, hasSelection, action, preserved,
@@ -102,12 +102,17 @@ const { chromium } = require('playwright');
     console.log(JSON.stringify(result, null, 2));
     assert.deepEqual(errors, []);
     const oldHint = baseline && result.label.startsWith('Len:');
-    assert.equal(result.label, oldHint ? 'Len: 3200000\nΔt: 1m 39.999s' : '3200000 B · Δt 1m 39.999s');
+    const timing = (value, size, duration) => {
+      if (oldHint) return assert.equal(value, 'Len: ' + size + '\nΔt: ' + duration);
+      const separator = baseline && value.includes(' · ') ? ' · ' : ' ';
+      assert.equal(value.replace(/\s+/g, ' '), size + ' B' + separator + 'Δt ' + duration);
+    };
+    timing(result.label, 3200000, '1m 39.999s');
     assert.ok(result.correct && result.preserved && result.hasSelection);
     assert.equal(result.newest, oldHint ? 'Len: 2\nΔt: 0ms' : '2 B');
     assert.equal(result.target, 60);
     assert.ok(result.rewrapped);
-    assert.equal(result.wrappedLabel, oldHint ? 'Len: 3200002\nΔt: 1m 40.000s' : '3200002 B · Δt 1m 40.000s');
+    timing(result.wrappedLabel, 3200002, '1m 40.000s');
     if (!baseline) {
       assert.ok(result.painted, 'Selected rows must still be painted after narrowing');
       assert.equal(result.materializations, 1, 'Only the short selection needs synchronous getSelection');

@@ -269,6 +269,20 @@ const { chromium } = require('playwright');
         await tick(25);
         check(terminal.buffer.active.viewportY === 0, 'RX leaves the viewport at the top');
       };
+      const timed = () => hexSelectionHint.querySelector('.hex-readout .hex-label')?.textContent.trim() === 'Δt';
+      check(!await release(() => terminal.select(0, 0, terminal.cols + 5)) &&
+        hintText() === '4 B Δt 0ms', 'two different records with identical timestamps still show zero elapsed time');
+      check(timed() && hexSelectionHint.offsetHeight <= 24 &&
+        getComputedStyle(hexSelectionHint).fontWeight === '400', 'duration shares the compact HEX look');
+      await release(() => terminal.select(0, 0, terminal.cols * 2 + 5));
+      check(hexSelectionHint.classList.contains('inspected') && hintText() === '6 B Δt 0ms' &&
+        getComputedStyle(hexSelectionHint).fontFamily.includes('JetBrains'), 'repeat release keeps the compact font');
+      await append(1000);
+      check(timed() && hexSelectionHint.style.display === 'block', 'stationary duration survives live RX');
+      terminal.scrollLines(1);
+      check(hexSelectionHint.style.display === 'none', 'scroll dismisses duration');
+      terminal.scrollToTop();
+      await tick(50);
       const stationary = await release(() => terminal.select(0, 0, 5));
       await append(1001);
       approve(stationary);
@@ -308,7 +322,45 @@ const { chromium } = require('playwright');
       check(hintText().includes('F64 NaN'), '64 bit detail includes the IEEE special value');
       shift(false);
       check(!await release(() => terminal.select(0, 0, terminal.cols + 5)) &&
-        hintText() === '14 B · Δt 123ms', 'a multi-record drag keeps duration on the same line');
+        hintText() === '14 B Δt 123ms' && timed(), 'length and elapsed time share one compact row');
+      shift(true);
+      shift(false);
+      check(hintText() === '14 B Δt 123ms' && !inspect().length, 'Shift never requests a multi-record value');
+      await release(() => terminal.select(0, 0, terminal.cols));
+      check(hintText() === '12 B', 'end at column zero does not count the following log');
+      await release(() => terminal.select(0, 0, terminal.cols + 5));
+      check(timed() && hintText() === '14 B Δt 123ms', 'timing returns after a plain byte count');
+      window.serialMonitorClear();
+      terminal.resize(10, terminal.rows);
+      await wait(() => !navigationRows.isBusy());
+      await write('\x1b]777;411,1700000000000\x0700 01 02 03 04 05\r\n' +
+        '\x1b]777;412,1700000000030\x0706 07\r\n\x1b]777;413,1700000000080\x0708 09\r\n');
+      const within = await release(() => terminal.select(0, 0, 17));
+      check(within?.text === '00 01 02 03 04 05' && hintText() === '6 B',
+        'a soft wrap is still a single log');
+      document.dispatchEvent(new PointerEvent('pointercancel'));
+      terminalElement.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+      terminal.select(0, 0, 25);
+      document.dispatchEvent(new PointerEvent('pointermove', { buttons: 1 }));
+      await wait(() => !hexSelectionHintUpdateFrame);
+      check(timed() && hintText() === '8 B Δt 30ms', 'drag shows elapsed time across a soft wrap and a record break');
+      const liveHint = hexSelectionHint.firstElementChild;
+      terminal.select(0, 0, 35);
+      document.dispatchEvent(new PointerEvent('pointermove', { buttons: 1 }));
+      await wait(() => !hexSelectionHintUpdateFrame);
+      check(hintText() === '10 B Δt 80ms' && liveHint === hexSelectionHint.firstElementChild,
+        'changing the endpoint updates existing timing cells');
+      document.dispatchEvent(new PointerEvent('pointerup', { button: 0 }));
+      await wait(() => !pointerSelectionGesture && !hexSelectionHintUpdateFrame);
+      approve(within);
+      check(timed() && hintText() === '10 B Δt 80ms', 'late single-record approval cannot replace elapsed time');
+      terminal.resize(90, terminal.rows);
+      check(hexSelectionHint.style.display === 'none', 'reflow invalidates elapsed time');
+      await wait(() => !navigationRows.isBusy());
+      window.serialMonitorClear();
+      await write('\x1b]777;421\x0700 01\r\n\x1b]777;422,1700000000030\x0702 03\r\n');
+      await release(() => terminal.select(0, 0, terminal.cols + 5));
+      check(!timed() && hintText() === '4 B', 'missing time is never displayed as zero');
       const view = SerialMonitorHexInspection.readout('FF 00');
       SerialMonitorHexInspection.render(hexSelectionHint, view, 148, 40, false);
       check(hexSelectionHint.offsetWidth <= 148 && hexSelectionHint.offsetHeight <= 40 &&

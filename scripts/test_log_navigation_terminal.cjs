@@ -88,6 +88,22 @@ test('width and height resize rebuild anchors from retained logical starts', asy
   } finally { f.close(); }
 });
 
+test('selection timing distinguishes a wrapped record from two simultaneous records', async () => {
+  const f = fixture({ cols: 10, rows: 8 });
+  try {
+    await f.write('\x1b]777;1\x07AA BB CC DD EE FF 00\r\n' +
+      '\x1b]777;2\x0711 22\r\n\x1b]777;3\x0733 44\r\n');
+    f.metadata[0].timestamp = f.metadata[1].timestamp = 0;
+    assert.equal(f.adapter.deltaBetweenRows(0, 1, true), null);
+    assert.equal(f.adapter.deltaBetweenRows(0, 1, false), 0);
+    assert.equal(f.adapter.deltaBetweenRows(1, 2, true), 0);
+    assert.equal(f.adapter.deltaBetweenRows(0, 3, true), 3);
+    assert.equal(f.adapter.deltaBetweenRows(3, 0, true), 3);
+    f.metadata[2].timestamp = null;
+    assert.equal(f.adapter.deltaBetweenRows(0, 3, true), null);
+  } finally { f.close(); }
+});
+
 test('wrapped rows resolve to their first row only while the original anchor survives', async () => {
   const f = fixture({ cols: 10, rows: 3, scrollback: 1 });
   try {
@@ -96,6 +112,7 @@ test('wrapped rows resolve to their first row only while the original anchor sur
     await f.write('\x1b]777;9007199254740994\x07AA BB CC DD EE FF 00\r\n');
     assert.equal(f.terminal.buffer.active.getLine(0).isWrapped, true);
     assert.equal(f.adapter.anchorAtRow(0), null, 'the original first row has been evicted');
+    assert.equal(f.adapter.deltaBetweenRows(0, 2, true), null, 'trimmed prefix has no reliable timestamp');
     assert.deepEqual(f.adapter.anchorAtRow(2), { id: '9007199254740994', firstRow: 1 });
     assert.equal(f.adapter.anchorAtRow(-1), null);
     assert.equal(f.adapter.anchorAtRow(4), null);

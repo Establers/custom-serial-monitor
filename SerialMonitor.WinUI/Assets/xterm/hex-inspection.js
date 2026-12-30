@@ -69,15 +69,37 @@
     return node;
   }
 
-  // Only the current, approved selection gets a readout. The drag path stays text-only.
+  function layout(count) {
+    const content = document.createElement('div');
+    content.className = 'hex-readout';
+    const size = part('hex-count', count);
+    const fields = document.createElement('div');
+    fields.className = 'hex-fields';
+    content.append(size, fields);
+    return { content, size, fields };
+  }
+
+  // One elapsed-time row per terminal. Reuse the nodes throughout the drag
+  // and when the final, asynchronously counted byte total arrives.
+  let timing;
+  function renderTiming(hint, count, elapsed) {
+    if (!timing) {
+      timing = layout('');
+      timing.content.classList.add('hex-timing');
+      timing.value = document.createTextNode('');
+      timing.fields.append(part('hex-label', 'Δt '), timing.value);
+    }
+    if (timing.size.textContent !== count) timing.size.textContent = count;
+    if (timing.value.data !== elapsed) timing.value.data = elapsed;
+    // Hiding clears the class but may leave this same row attached.
+    if (!hint.classList.contains('inspected')) hint.classList.add('inspected');
+    if (hint.firstChild !== timing.content) hint.replaceChildren(timing.content);
+  }
+
   function render(hint, data, maxWidth, maxHeight, details) {
     const { length, ascii, binary, values } = data;
     const count = length + ' B';
-    const content = document.createElement('div');
-    content.className = 'hex-readout';
-    const fields = document.createElement('div');
-    fields.className = 'hex-fields';
-    content.append(part('hex-count', count), fields);
+    const { content, fields } = layout(count);
     const width = Math.max(...values.map(value => value.unsigned.length));
     for (const { order, unsigned, signed, float } of values) {
       if (fields.childNodes.length) fields.append('\n');
@@ -108,6 +130,6 @@
     hint.textContent = count;
   }
 
-  root.SerialMonitorHexInspection = { inspectHex, candidate, readout, render };
+  root.SerialMonitorHexInspection = { inspectHex, candidate, readout, render, renderTiming };
   if (typeof module === 'object') module.exports = root.SerialMonitorHexInspection;
 })(globalThis);

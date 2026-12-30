@@ -171,11 +171,16 @@
 
     // The first physical row may be the remainder of an evicted record.
     // It has no timestamp even though navigation clamps to the first live ID.
-    function timestampAtRow(row) {
-      const index = indexAtRow(row);
-      if (index < 0 || row < rowAt(0)) return null;
-      const time = rawSource.at(sourceStart() + index).timestamp;
-      return Number.isSafeInteger(time) ? time : null;
+    function deltaBetweenRows(firstRow, lastRow, distinctOnly) {
+      const first = indexAtRow(firstRow);
+      const last = indexAtRow(lastRow);
+      if (first < 0 || last < 0 || Math.min(firstRow, lastRow) < rowAt(0)) return null;
+      // A soft wrap has one record index. Separate records can share a millisecond.
+      if (distinctOnly && first === last) return null;
+      const start = sourceStart();
+      const a = rawSource.at(start + first).timestamp;
+      const b = rawSource.at(start + last).timestamp;
+      return Number.isSafeInteger(a) && Number.isSafeInteger(b) ? Math.abs(b - a) : null;
     }
 
     function anchorAtRow(row) {
@@ -294,7 +299,7 @@
       anchoredColumns = terminal.cols;
       rebuild();
     });
-    return { recordRow, reset, sourceStart, currentIndex, viewportRange, rowAt, timestampAtRow, anchorAtRow, indexById, rowsById, trimBefore,
+    return { recordRow, reset, sourceStart, currentIndex, viewportRange, rowAt, deltaBetweenRows, anchorAtRow, indexById, rowsById, trimBefore,
       get trimmedRows() { return trimmedRows; },
       isBusy: () => busy, dispose };
   }

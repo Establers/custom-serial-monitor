@@ -364,8 +364,11 @@ LAB 부하 생성은 RTU 시험을 끝낸 다음 별도 구간에서 실행한�
   auto-scrolls; confirm the delta tooltip remains visible until mouse release.
 - [ ] Hide visible timestamps and repeat the Terminal selection; confirm the
   delta tooltip still works and copied text contains no tooltip metadata.
-- [ ] In HEX mode, drag across known bytes on two log lines with different timestamps.
-  Check the byte count and elapsed time on one line, for example `14 B · Δt 123ms`.
+- [ ] In HEX mode, drag over multiple records in either direction. Check the compact
+  byte count and Δt during the drag and after release, for example `24 B │ Δt 60ms`.
+  Repeat with timestamps hidden. Distinct records at the same time show `Δt 0ms`.
+  A soft wrap within one record should show no Δt. Ending at column zero of
+  the following row should leave that row out of the measurement.
 - [ ] Select `FF 00` on one HEX row. Verify `LE 255` and `BE 65280 (-256)`, then hold
   Shift to see both bytes in binary. Release Shift and copy the original selection.
   Check that `00 00` shows one combined value and `00 00 80 3F` includes LE F32 1 on Shift.
