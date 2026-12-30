@@ -126,6 +126,54 @@ public sealed class AutomationSequenceStabilityTests : IDisposable
         finally { device.Unblock.TrySetResult(); }
     }
 
+    [Theory]
+    [InlineData("send", "capture_result")]
+    [InlineData("send", "release")]
+    [InlineData("configure", "release")]
+    [InlineData("sequence_start", "release")]
+    public async Task StalledGuiCleanupReturnsWithoutRepeatingOrLosingCommittedWork(string action, string stalled)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var captures = new RxCaptureService(_root);
+        var device = new Device(captures, Definition()) { BlockOperation = stalled };
+        await using var controller = new AutomationController(device, captures);
+        var args = action switch
+        {
+            "send" => Args(new { command = "AA55", txMode = "hex", requestId = "one" }),
+            "configure" => Args(new { baudRate = 115200 }),
+            _ => Args(new { name = "test", sessionGeneration = 2 }) // Fail preflight after reserve.
+        };
+        var pending = controller.HandleAsync(new(action, args), token);
+        try
+        {
+            await device.Blocked.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+            var reply = await pending.WaitAsync(TimeSpan.FromSeconds(5), token);
+            Assert.False(reply.Success);
+            Assert.Equal("gui_timeout", reply.Error?.Code);
+            Assert.Equal(stalled == "release", device.Reserved);
+            if (action == "send")
+            {
+                Assert.Equal(new byte[] { 0xAA, 0x55 }, Assert.Single(device.Transmitted));
+                var capture = reply.Data.GetProperty("capture");
+                Assert.Equal("sent", capture.String("sendStatus"));
+                Assert.Equal("one", capture.String("requestId"));
+                Assert.True(File.Exists(capture.String("rawFile")));
+            }
+            else
+            {
+                Assert.Empty(device.Transmitted);
+                if (action == "configure") Assert.Equal(115200, reply.Data.Integer("baudRate", 0));
+            }
+        }
+        finally
+        {
+            device.Unblock.TrySetResult();
+            await pending.WaitAsync(TimeSpan.FromSeconds(5), token);
+        }
+        await device.Released.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+        Assert.False(device.Reserved);
+    }
+
     [Fact]
     public async Task TheRxWriterMustBeReadyBeforeAnyCommandIsSent()
     {
@@ -179,6 +227,7 @@ public sealed class AutomationSequenceStabilityTests : IDisposable
         public string? BlockOperation;
         public TaskCompletionSource Blocked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Unblock { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Released { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _blockedOnce;
         public CaptureConnection Connection => new(true, 1, 0);
         public async Task<object> InvokeAsync(string operation, JsonElement args, CancellationToken token)
@@ -190,7 +239,7 @@ public sealed class AutomationSequenceStabilityTests : IDisposable
             switch (operation)
             {
                 case "reserve": Assert.False(Reserved); Reserved = true; break;
-                case "release": Reserved = false; break;
+                case "release": Reserved = false; Released.TrySetResult(); break;
                 case "sequence_get": return definition;
                 case "send":
                     Assert.True(Reserved);

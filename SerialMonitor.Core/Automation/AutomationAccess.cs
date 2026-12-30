@@ -64,7 +64,7 @@ public sealed class AutomationAccess(AutomationScopeState permissions)
         var failure = response.Success ? null : response.Error?.Code switch
         {
             "device_reserved" or "reservation_mismatch" or "permission_denied" or "busy" or "port_in_use" or "disconnected" or "invalid_argument" or "unknown_operation" or
-            "canceled" or "timeout" or "port_mismatch" or "port_not_found" or "session_changed" or
+            "canceled" or "timeout" or "gui_timeout" or "port_mismatch" or "port_not_found" or "session_changed" or
             "sequence_not_found" or "sequence_exists" or "profile_conflict" or "persistence_failed" or
             "rule_not_found" or "rule_ambiguous" or "rule_conflict" or "rule_limit" or
             "command_not_found" or "command_ambiguous" or "command_conflict" or "command_limit" or "snapshot_expired" or

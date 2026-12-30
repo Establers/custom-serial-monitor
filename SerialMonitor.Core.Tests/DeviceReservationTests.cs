@@ -52,6 +52,45 @@ public sealed partial class AutomationCliMcpTests
     }
 
     [Fact]
+    public async Task ReservationIgnoresUnlockedMarkersAfterRestartButHonorsLiveHandles()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var clock = new ReservationClock();
+            var service = new DeviceReservations(folder.FullName, "test-tab", clock);
+            var state = new AutomationDeviceState(true, "COM7", 115200, 1, "Utf8", 0, false, null);
+            var args = JsonSerializer.SerializeToElement(new { port = "COM7", ttlSeconds = 1 });
+            async Task<JsonElement> Call(string op) =>
+                JsonSerializer.SerializeToElement(await service.ManageAsync(op, args, state, token));
+            var firstId = (await Call("reserve_device")).String("reservationId");
+            var owner = JsonSerializer.SerializeToElement(new { reservationId = firstId });
+            string[] markers;
+            using (await service.EnterAsync("send", owner, state, token))
+            {
+                markers = Directory.GetFiles(folder.FullName, "*.active");
+                Assert.Equal(2, markers.Length);
+                clock.Now = clock.Now.AddSeconds(2);
+                Assert.True((await Call("reservation_status")).GetProperty("inUse").GetBoolean());
+                await Assert.ThrowsAsync<AutomationException>(() => Call("reserve_device"));
+            }
+
+            // Simulate empty files left behind when the OS did not finish delete-on-close.
+            foreach (var marker in markers) await File.WriteAllBytesAsync(marker, [], token);
+            var status = await Call("reservation_status");
+            Assert.False(status.GetProperty("reserved").GetBoolean());
+            Assert.False(status.GetProperty("inUse").GetBoolean());
+            var next = (await Call("reserve_device")).String("reservationId");
+            Assert.NotEqual(firstId, next);
+            using (await service.EnterAsync("send", JsonSerializer.SerializeToElement(new { reservationId = next }), state, token))
+                Assert.True((await Call("reservation_status")).GetProperty("inUse").GetBoolean());
+            Assert.Empty(Directory.GetFiles(folder.FullName, "*.active"));
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
     public async Task ReservationRaceYieldsOneOwnerAndNoImplicitRenewal()
     {
         var token = TestContext.Current.CancellationToken;

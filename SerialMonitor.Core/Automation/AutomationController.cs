@@ -240,7 +240,7 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
         catch (Exception ex) { failure = ex; }
         finally
         {
-            try { await device.InvokeAsync("release", default, CancellationToken.None).ConfigureAwait(false); }
+            try { await AutomationDispatch.NotifyAsync(device, "release", default).ConfigureAwait(false); }
             catch (Exception ex) { failure ??= ex; }
         }
         if (failure is null) return AutomationResponse.Ok(committed!);
@@ -320,12 +320,12 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
                 { result = result with { CaptureStatus = "write_error", Error = "Capture preview: " + ex.Message }; }
             }
             response = new CaptureResponse(result, page);
-            await device.InvokeAsync("capture_result", JsonSerializer.SerializeToElement(result, AutomationJson.Options), CancellationToken.None).ConfigureAwait(false);
+            await AutomationDispatch.NotifyAsync(device, "capture_result", JsonSerializer.SerializeToElement(result, AutomationJson.Options)).ConfigureAwait(false);
         }
         catch (Exception ex) { failure = ex; }
         finally
         {
-            try { await device.InvokeAsync("release", default, CancellationToken.None).ConfigureAwait(false); }
+            try { await AutomationDispatch.NotifyAsync(device, "release", default).ConfigureAwait(false); }
             catch (Exception ex) { failure ??= ex; }
         }
         if (response is not null)

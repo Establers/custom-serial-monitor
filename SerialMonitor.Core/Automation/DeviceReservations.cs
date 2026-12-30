@@ -74,8 +74,25 @@ public sealed class DeviceReservations(string directory, string instanceId, Time
     }
 
     private string Marker(string key) => Path.Combine(directory, Hash(key) + ".active");
-    private bool InUse(Lease lease) => File.Exists(Marker("tab:" + lease.Tab)) ||
-        lease.Ports.Any(port => File.Exists(Marker("port:" + port)));
+    private bool InUse(Lease lease) => MarkerInUse("tab:" + lease.Tab) ||
+        lease.Ports.Any(port => MarkerInUse("port:" + port));
+
+    // Called under the registry lock. After an interrupted shutdown an empty
+    // marker can outlive its handle. Reuse it only if we can open it exclusively.
+    private bool MarkerInUse(string key)
+    {
+        var path = Marker(key);
+        if (!File.Exists(path)) return false;
+        try
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return true;
+            using var probe = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            return probe.Length != 0;
+        }
+        catch (FileNotFoundException) { return false; } // Owner just completed.
+        catch (IOException) { return true; }
+        catch (UnauthorizedAccessException) { return true; }
+    }
 
     public async Task<object> ManageAsync(string operation, JsonElement args, AutomationDeviceState state,
         CancellationToken token)
@@ -97,7 +114,7 @@ public sealed class DeviceReservations(string directory, string instanceId, Time
                 tabReserved = leases.Any(l => l.Tab == instanceId),
                 portReserved = leases.Any(l => l.Ports.Contains(primary)),
                 inUse = current is not null ? InUse(current) :
-                    File.Exists(Marker("tab:" + instanceId)) || File.Exists(Marker("port:" + primary))
+                    MarkerInUse("tab:" + instanceId) || MarkerInUse("port:" + primary)
             };
 
         var expiresAt = now.AddSeconds(args.Integer("ttlSeconds", 120));
@@ -169,9 +186,9 @@ public sealed class DeviceReservations(string directory, string instanceId, Time
                  leases.Any(l => l != lease && (l.Tab == instanceId || l.Ports.Contains(port))))
             throw Stale();
         if (cancel) return null;
-        FileStream Open(string key) => new(Marker(key), FileMode.CreateNew, FileAccess.Write,
+        FileStream Open(string key) => new(Marker(key), FileMode.OpenOrCreate, FileAccess.Write,
             FileShare.None, 1, FileOptions.DeleteOnClose);
-        if (File.Exists(Marker("tab:" + instanceId)) || File.Exists(Marker("port:" + port))) throw Busy();
+        if (MarkerInUse("tab:" + instanceId) || MarkerInUse("port:" + port)) throw Busy();
         var tab = Open("tab:" + instanceId);
         try { return new Active(tab, Open("port:" + port)); }
         catch { tab.Dispose(); throw; }

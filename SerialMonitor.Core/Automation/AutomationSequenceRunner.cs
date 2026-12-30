@@ -10,7 +10,6 @@ namespace SerialMonitor.Core.Automation;
 public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCaptureService captures, AutomationAccess? access = null,
     DeviceReservations? reservations = null) : IAsyncDisposable
 {
-    private static readonly TimeSpan NotificationTimeout = TimeSpan.FromSeconds(2);
     private readonly object _gate = new();
     private readonly Dictionary<string, Job> _jobs = new(StringComparer.Ordinal);
     private readonly Queue<string> _order = new();
@@ -115,7 +114,7 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
         {
             try
             {
-                if (reserved && !transferred) await device.InvokeAsync("release", default, CancellationToken.None).ConfigureAwait(false);
+                if (reserved && !transferred) await AutomationDispatch.NotifyAsync(device, "release", default).ConfigureAwait(false);
             }
             finally
             {
@@ -230,7 +229,7 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
         {
             if (job.Capture is { } capture)
             {
-                try { await InvokeNotificationAsync("capture_result", JsonSerializer.SerializeToElement(capture, AutomationJson.Options), CancellationToken.None).ConfigureAwait(false); }
+                try { await AutomationDispatch.NotifyAsync(device, "capture_result", JsonSerializer.SerializeToElement(capture, AutomationJson.Options), CancellationToken.None).ConfigureAwait(false); }
                 catch (Exception ex) { error ??= ex.Message; }
             }
             lock (_gate)
@@ -247,7 +246,7 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
             {
                 // If a progress callback timed out, eventual UI release must
                 // also clear that run's sequence state before releasing TX.
-                await InvokeNotificationAsync("release", JsonSerializer.SerializeToElement(new
+                await AutomationDispatch.NotifyAsync(device, "release", JsonSerializer.SerializeToElement(new
                 { sequenceProgress = ProgressArguments(job, finalState) }, AutomationJson.Options), CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -396,28 +395,8 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
     }
 
     private async Task ProgressAsync(Job job, string? state = null) =>
-        _ = await InvokeNotificationAsync("sequence_progress", ProgressArguments(job, state),
+        _ = await AutomationDispatch.NotifyAsync(device, "sequence_progress", ProgressArguments(job, state),
             state is null ? job.Stop.Token : CancellationToken.None).ConfigureAwait(false);
-
-    private async Task<object> InvokeNotificationAsync(string operation, JsonElement args, CancellationToken token)
-    {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(NotificationTimeout);
-        // A late release still owns the real reservation. Let it execute, while
-        // bounding our wait; never pretend the GUI has already released TX.
-        var pending = device.InvokeAsync(operation, args, operation == "release" ? CancellationToken.None : deadline.Token);
-        try { return await pending.WaitAsync(deadline.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        {
-            throw new AutomationException("gui_timeout", "GUI " + operation + " notification timed out. Already started TX is not replayed.");
-        }
-        finally
-        {
-            if (!pending.IsCompletedSuccessfully)
-                _ = pending.ContinueWith(task => _ = task.Exception, CancellationToken.None,
-                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        }
-    }
 
     private static JsonElement StepArguments(AutomationSequenceStep step) => JsonSerializer.SerializeToElement(new
     { command = step.Command, txMode = step.TxMode, lineEnding = step.LineEnding }, AutomationJson.Options);
