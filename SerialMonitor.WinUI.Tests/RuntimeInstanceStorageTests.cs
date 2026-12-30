@@ -3,11 +3,36 @@ using Microsoft.Win32.SafeHandles;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using SerialMonitor.WinUI.Services;
+using SerialMonitor.Cli;
+using SerialMonitor.Core.Automation;
+using System.Text.Json;
 
 namespace SerialMonitor.WinUI.Tests;
 
 public sealed class RuntimeInstanceStorageTests
 {
+    [Fact]
+    public async Task TemporaryCliAndFullSshWorkerResolveTheSamePrivateGuiRegistration()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var id = "instance-" + Guid.NewGuid().ToString("N");
+        var temp = RuntimeInstanceStorage.Current.AutomationInstancesDirectory;
+        await using var host = new AutomationPipeHost(id, (request, _) =>
+            Task.FromResult(AutomationResponse.Ok(new { request.Operation, instanceId = id })), _ => { }, temp);
+        host.Start();
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
+        wait.CancelAfter(TimeSpan.FromSeconds(10));
+        while (!AutomationDiscovery.List(temp, id).Any()) await Task.Delay(10, wait.Token);
+        Assert.Empty(AutomationDiscovery.List(instanceId: id));
+        foreach (var share in new SharedSerialSession?[] { null, new(id, "", 0, true, true) })
+        {
+            var response = await AutomationToolRouter.CallAsync("status", JsonSerializer.SerializeToElement(new { instanceId = id }),
+                null, wait.Token, share: share);
+            Assert.True(response.Success);
+            Assert.Equal(id, response.Data.String("instanceId"));
+        }
+    }
+
     // Run before any view model can start archiving or reclaim an older session's cache.
     [ModuleInitializer]
     internal static void IsolateTestRuntimeStorage() =>

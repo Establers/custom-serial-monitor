@@ -72,3 +72,20 @@ Linux에서는 먼저 `status`로 탭·포트·연결 번호를 확인한 후 �
    Windows에서는 Release 빌드와 WSL Python 3, Windows Python의 asyncssh가 준비되어 있으면
    `python -B scripts/test_ssh_shared_library.py`로 로컬 SSH 서버와 모의 장치를 연결해 시험합니다.
    고객 계정이나 실물 COM 포트에 접속하지 않습니다.
+
+## 실제 OpenSSH와 WinUI를 함께 시험할 때
+
+시험용 GUI와 `serialctl`의 별도 복사본에만 각 `*.runtimeconfig.json`의
+`runtimeOptions.configProperties`에 `"SerialMonitor.UseTemporaryRuntimeStorage": true`를 설정합니다.
+두 프로그램과 SSH 공유 작업자는 같은 시험용 `TEMP`를 사용해야 합니다. 이 설정에서는 CLI가
+`%TEMP%\SerialMonitor.WinUI.Tests\automation\instances`만 조회합니다. 사용자 탭으로 자동 전환하지 않습니다.
+설치본 설정은 변경하지 마세요.
+
+1. 임시 계정으로 OpenSSH 서버를 열고 호스트 키를 대조합니다. 앱에서 SSH 스킬을 설치한 뒤
+   Linux에서 실제 설치된 스킬과 도우미가 배포 원본과 같은지 확인합니다.
+2. 격리한 탭 한 개와 가상 COM 쌍을 사용합니다. 별도 허용한 탭 전체 제어에서 상단 표의 도구를
+   Linux CLI·공유 MCP 각각 터미널과 HEX로 실행합니다. 두 클라이언트가 공유 연결을 동시에 점유하지 않게 합니다.
+3. 상대 포트에서 명령 원문과 줄 끝, HEX 바이트, DSR·CTS 변화를 기록합니다. Modbus 쓰기는 시험 전용
+   레지스터에만 수행하고 새 읽기로 확인합니다. 캡처의 모든 페이지를 합쳐 주입한 응답과 대조합니다.
+4. 재연결 후 이전 요청과 캡처·실행·통계 ID가 거절되는지 확인합니다. 시험용 명령·룰·시퀀스와 공유를 정리하고
+   임시 서버·키를 폐기합니다. 결과에 사용한 빌드와 시험 장치를 명시합니다.

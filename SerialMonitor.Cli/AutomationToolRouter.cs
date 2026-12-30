@@ -21,7 +21,12 @@ public static class AutomationToolRouter
         var selected = args.String("instanceId", defaultInstance);
         // Local discovery and doctor report all tabs even with a CLI default.
         var lookup = share?.InstanceId ?? (operation is "list_instances" or "doctor" ? null : selected);
-        var instances = AutomationDiscovery.List(instanceId: lookup);
+        // An isolated GUI deliberately has no registration in the user's live
+        // directory. Keep test workers on its own registry, with no fallback.
+        var directory = AppContext.TryGetSwitch("SerialMonitor.UseTemporaryRuntimeStorage", out var temporary) && temporary
+            ? Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests", "automation", "instances")
+            : null;
+        var instances = AutomationDiscovery.List(directory, lookup);
         if (operation == "list_instances")
             return await AutomationTabDiscovery.ListAsync(instances, cancellationToken, share).ConfigureAwait(false);
         if (operation == "doctor")
