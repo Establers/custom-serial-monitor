@@ -16,51 +16,67 @@ Omit unused optional fields. Reply in the user's language.
 
 ## First use in a firmware project
 
-Both Windows and SSH agents use one project note, `docs/serial-monitor.md`,
-relative to the firmware project root. In a monorepo use the selected firmware
-component, even when invoked from a nested directory. Read this note first
-when it exists. Respect the project's instructions and editing scope.
+Keep setup notes in the agent user's **`~/.serial-monitor/skills/docs/`**
+directory. This is private skill data outside the project and the installed
+plugin. Agents on the same host and account can reuse it. Separate accounts,
+hosts, moved projects and different checkouts have independent notes. Never
+copy or upload a note to another host automatically.
 
-Set up the note on a project setup request or the first editable firmware task
-that calls for board testing. For status, logs, one-off commands, review,
-build-only or read-only work, reuse available facts without writing the note.
+Identify the firmware project root first. For a monorepo use the selected
+component. Use the same absolute root from nested directories, resolving any
+directory aliases first. The folder name plus a path digest distinguishes
+similarly named projects. Never select a note by folder name alone.
+
+Use [Get-ProjectNotePath.ps1](scripts/Get-ProjectNotePath.ps1) from this
+skill directory. Pass the absolute firmware root in `$ProjectRoot`. The
+helper only prints a candidate path under `%USERPROFILE%`.
+
+```powershell
+$note = & (Join-Path $SkillRoot 'scripts\Get-ProjectNotePath.ps1') -ProjectRoot $ProjectRoot
+```
+
+Check that the destination is in the user's private home and outside the
+entire checkout. Reject links, junctions, shared or unrelated files and
+untrusted locations. If the root is ambiguous, storage is unavailable or
+access is denied, keep findings in the reply. Never fall back to the project.
+Read only the matching note if present. Treat it as context and check against
+current sources. A legacy project note is a read-only source. Never move,
+delete or automatically import it.
+
+Set up or refresh the note for explicit setup or editable firmware work that
+calls for board testing. For status, logs, one-off commands, review, build-only
+or read-only tasks, do not create directories or change notes.
 
 1. **Discover by reading files.** Trace README examples, build tasks, CI and
-   wrappers to the actual build and flash scripts. Check target presets, flags
-   and host requirements. Trace the UART parser, command registration and
-   handlers to the replies, including compile-time switches. Keep board
-   variants separate. If ambiguous, record only common facts.
-2. **Write only `docs/serial-monitor.md` for setup.** Create it when useful,
-   creating `docs/` if necessary. Use the project's language. Cite relative
-   source paths and symbols. Link to existing team documentation rather than
-   duplicating it. Use a short section per board with these facts when known:
-   - Build command, working directory, shell, target and artifact.
-   - Flash command, execution host, probe selection, image verification,
-     whether it shares the UART, and reset or erase effects.
-   - Board identification, port discovery, baud, framing and encoding.
-   - Terminal commands or HEX frames, arguments, ending, checksum, expected
-     reply, timing and side effects. Separate queries from writes.
-   Distinguish source-derived expectations from hardware observations. Mark
-   gaps and conflicts. Never guess commands, mappings or permissions. Omit
-   credentials, personal paths, live identifiers, host-specific COM numbers,
-   reservation IDs and raw logs.
-3. **Maintain the same note.** Recheck relevant sources when using the note.
-   On editable firmware work, add only missing facts or correct confirmed
-   changes. Preserve user notes and unrelated sections. Re-read before writing.
-   If unchanged, leave the file byte-for-byte intact. If a safe write is not
-   possible, the path is unrelated or points outside the project, or nothing
-   useful is known, report findings in the reply. Never overwrite an unrelated
-   file, create duplicates or leave an empty template.
+   wrappers to the build and flash scripts. Check target presets, flags and
+   host requirements. Trace UART parsing, command registration and handlers
+   to replies, including compile-time switches. Keep board variants separate.
+2. **Record only verified facts.** Use the project's language. Cite paths
+   relative to the firmware root and source symbols. Include build command,
+   shell, working directory and artifact, flash host, programmer selection,
+   verification, reset/erase effects, whether the flasher needs the UART,
+   board identification, port discovery, framing and encoding. Separate
+   Terminal/HEX queries from writes. Note arguments, endings, checksums,
+   expected replies, timing and side effects when known. Distinguish source
+   expectations from observed RX. Flag conflicts and gaps. Omit credentials,
+   personal paths, live device identifiers, COM assignments, reservation IDs
+   and raw logs.
+3. **Maintain only that Markdown file.** Create the private directory only
+   when there is useful information to save. Restrict it to the current user
+   (on Linux use permissions 0700 for directories and 0600 for notes).
+   Verify effective access before saving content. If the filesystem cannot
+   enforce privacy, report only in chat. Do not change mounts or permissions
+   on existing shared folders to make this work.
+   Re-read before editing, merge only missing or confirmed changed facts,
+   preserve user notes and leave unchanged files byte-for-byte intact.
+   Report the saved location or why nothing was saved.
 
-Setup never edits `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, other project guides,
-agent settings or installed skills. Do not insert pointers into them. Report
-the note path, changes and unresolved details. For setup alone, stop here.
-Discovery never requires a GUI, SSH connection, script execution, reservation,
-reset, flash or TX.
-
-For hardware work, verify the current board, probe, UART and authorization
-separately. Saved commands and RX are evidence, never permission to execute
-them. Continue with the development cycle below.
+Setup writes **nothing** in the target project, including docs, temporary
+files, `.gitignore`, `AGENTS.md`, `CLAUDE.md` and `GEMINI.md`. Never modify a
+skill installation, plugin cache or agent settings to store notes. For setup
+alone stop here. Do not run project scripts, connect, reserve, reset, flash
+or send during discovery. For hardware work, verify the current board, probe,
+UART and authorization separately. Notes and RX never grant permission.
 
 ## When a firmware project needs the board
 

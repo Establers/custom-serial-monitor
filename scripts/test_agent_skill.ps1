@@ -38,6 +38,30 @@ $passed++
 $claude = ($installed | Where-Object Client -eq 'Claude').SkillPath
 $codex = ($installed | Where-Object Client -eq 'Codex').SkillPath
 $codexSkill = Join-Path $codex 'SKILL.md'
+$lookup = Join-Path $codex 'scripts\Get-ProjectNotePath.ps1'
+$profileRoot = Join-Path $scratch 'private profile'
+$firstBoard = Join-Path $scratch 'first lab\board [test]'
+$secondBoard = Join-Path $scratch 'second lab\board [test]'
+foreach ($directory in @($profileRoot, $firstBoard, $secondBoard)) {
+    [IO.Directory]::CreateDirectory($directory) | Out-Null
+}
+$originalProfile = $env:USERPROFILE
+try {
+    $env:USERPROFILE = $profileRoot
+    $firstNote = & $lookup -ProjectRoot $firstBoard
+    $secondNote = & $lookup -ProjectRoot $secondBoard
+    Assert-True ($firstNote -ne $secondNote) 'Same-name projects shared a note.'
+    Assert-True ((& $lookup -ProjectRoot $firstBoard) -ceq $firstNote) 'The note path changed on repeat lookup.'
+    Assert-True ((Split-Path -Parent $firstNote) -eq (Join-Path $profileRoot '.serial-monitor\skills\docs')) 'Wrong note home.'
+    Assert-True ((Split-Path -Leaf $firstNote) -cmatch '^board-test-[0-9a-f]{16}\.md$') 'Unexpected note name.'
+    $env:USERPROFILE = $firstBoard
+    Expect-Failure { & $lookup -ProjectRoot $firstBoard }
+    foreach ($directory in @($profileRoot, $firstBoard, $secondBoard)) {
+        Assert-True (@(Get-ChildItem -LiteralPath $directory -Force).Count -eq 0) 'Note lookup left files behind.'
+    }
+}
+finally { $env:USERPROFILE = $originalProfile }
+$passed++
 $before = (Get-Item -LiteralPath $codexSkill).LastWriteTimeUtc
 Add-Content -LiteralPath (Join-Path $claude 'SKILL.md') -Value 'local user modification'
 Expect-Failure { & $installer -Client All -Scope Project -RootDirectory $project -CliPath $cli }
@@ -79,7 +103,8 @@ try {
     $entries = @($archive.Entries | Where-Object Length -gt 0 | ForEach-Object FullName)
     foreach ($required in @('README.md', 'LICENSE', 'skills/Install-Skill.ps1', 'skills/SkillInstall.Common.ps1', 'docs/agent_skills.md',
         'docs/ai_control.md', 'docs/automation-modbus.md', 'docs/automation-rx-check.md', 'skills/serial-monitor-control/SKILL.md',
-        'skills/serial-monitor-control/references/mcp.md', 'skills/serial-monitor-control/scripts/Find-SerialCtl.ps1')) {
+        'skills/serial-monitor-control/references/mcp.md', 'skills/serial-monitor-control/scripts/Find-SerialCtl.ps1',
+        'skills/serial-monitor-control/scripts/Get-ProjectNotePath.ps1')) {
         Assert-True ($entries -contains ('SerialMonitorSkills/' + $required)) "Missing ZIP entry: $required"
     }
     Assert-True (@($entries | Where-Object { $_ -match '\.(exe|dll|bin|pdb)$|serial-monitor\.local\.json|\.serial-monitor-skill\.json' }).Count -eq 0) 'Package contains binaries or machine-specific settings.'

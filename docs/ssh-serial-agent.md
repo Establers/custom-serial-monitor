@@ -82,9 +82,10 @@ VS Code 확장이 로컬에서 동작하는지, 리눅스에서 동작하는지�
 Codex CLI에서는 `$serial-monitor-linux:serial-monitor-ssh`, Claude Code에서는
 `/serial-monitor-linux:serial-monitor-ssh`입니다. 단독 설치한 Codex 스킬만 `$serial-monitor-ssh`로 표시됩니다.
 프로젝트 초기 설정을 요청하면 에이전트가 빌드·퓨징 스크립트와 명령 처리 코드를 읽어
-[프로젝트별 전용 노트](agent_plugins.md#프로젝트별-전용-노트)인 `docs/serial-monitor.md`에 정리합니다.
-Windows와 Linux에서 같은 프로젝트를 공유하면 같은 노트를 사용합니다. 별도 체크아웃에는
-프로젝트의 평소 문서 공유 절차를 사용하세요. 초기 설정에는 SSH 연결이나 장치 송신이 필요 없습니다.
+Linux 사용자 홈의 `~/.serial-monitor/skills/docs/` 아래에 [프로젝트별 전용 노트](agent_plugins.md#프로젝트별-전용-노트)를 작성합니다.
+초기 설정은 프로젝트 파일과 공용 지침을 수정하지 않으며, 보드 연결이나 송신이 필요 없습니다.
+같은 소스를 보더라도 Linux 서버와 Windows PC의 계정별 노트는 별도이며 자동으로 전송하지 않습니다.
+홈에 쓸 수 없다면 대화에만 결과를 남깁니다.
 **리눅스 플러그인 → 프로젝트 지침(선택)**의 내용은 사용자가 직접 적용할 때만 쓰는 예시입니다.
 설치 프로그램과 초기 설정 절차는 기존 에이전트 지침 파일을 변경하지 않습니다.
 

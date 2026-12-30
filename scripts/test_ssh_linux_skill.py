@@ -90,6 +90,7 @@ class LinuxSkillTests(unittest.TestCase):
         self.assertIn("a9c4e59c373ed8b5f361b1e7d7eceeab7f1ab0929f8d4fdbe5f358a53ee8a3fe",
                       installer["PREVIOUS_UI"])
         self.assertTrue({
+            "41bdc1298189546010cc951b59f2f5b5dd7d24cdeba57dce3032982cf19e055e",
             "247f296441eb899d74c309a2a908ea29eb347bf46205460f3a43e1773d105585",
             "eb53b6b7fa1ce2d0bf96dfff536570388583505020fac58c3d7fa2b3ce354061",
             "f6abe9aa46b1aee4804bcb4043b549c6691253a8b88111d5014791f9d684706c",
@@ -185,6 +186,36 @@ class LinuxSkillTests(unittest.TestCase):
             self.assertEqual(install(*args), "updated")
             self.assertEqual(skill.read_bytes(), args[0])
         self.install("current")
+
+    def test_installed_note_lookup_is_stable_private_and_has_no_side_effects(self):
+        self.install("installed")
+        body = (self.folder / "SKILL.md").read_text(encoding="utf-8")
+        lookup = body.split("```python\n", 1)[1].split("\n```", 1)[0]
+        root = self.home / "projects"
+        first, second = [root / name / "board [test]" for name in ("A", "B")]
+        first.mkdir(parents=True)
+        second.mkdir(parents=True)
+
+        def resolve(project, home=self.home):
+            return subprocess.run([sys.executable, "-IB", "-", str(project)], input=lookup,
+                                  env=dict(os.environ, HOME=str(home)), cwd=project,
+                                  capture_output=True, text=True, timeout=5)
+
+        before = set(self.home.rglob("*"))
+        a = resolve(first)
+        self.assertEqual(a.returncode, 0, a.stderr)
+        path = Path(a.stdout.strip())
+        self.assertEqual(path.parent, self.home / ".serial-monitor/skills/docs")
+        self.assertRegex(path.name, r"^board-test-[0-9a-f]{16}\.md$")
+        self.assertEqual(resolve(first).stdout, a.stdout)
+        b = resolve(second)
+        self.assertEqual(b.returncode, 0, b.stderr)
+        self.assertNotEqual(a.stdout, b.stdout)
+        self.assertNotEqual(resolve(first, home=first).returncode, 0)
+        self.assertEqual(before, set(self.home.rglob("*")))
+        (self.home / ".serial-monitor").symlink_to(first, target_is_directory=True)
+        self.assertNotEqual(resolve(first).returncode, 0)
+        self.assertEqual(list(first.iterdir()), [])
 
     def test_instructions_parse_and_preserve_shell_command_bytes(self):
         # Parse the actual examples with the actual CLI, without opening a socket.
