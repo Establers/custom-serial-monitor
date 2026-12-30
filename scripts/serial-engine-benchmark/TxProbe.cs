@@ -49,15 +49,24 @@ internal static class TxProbe
             if (result.Error is null)
                 while (peer.ReceivedByteCount < frame.Length) await Task.Delay(2, ct);
             await Task.Delay(150, ct);
-            var bytes = new List<byte>();
-            while (peer.ReceivedBytes.TryRead(out var chunk)) bytes.AddRange(chunk.Bytes);
-            if (bytes.Count > 0 && !frame.AsSpan().SequenceEqual(bytes.ToArray()))
-                throw new InvalidDataException("TX delivered unexpected bytes.");
+            int received = 0;
+            while (peer.ReceivedBytes.TryRead(out var chunk))
+            {
+                using (chunk)
+                {
+                    if (chunk.Length > frame.Length - received ||
+                        !chunk.Memory.Span.SequenceEqual(frame.AsSpan(received, chunk.Length)))
+                        throw new InvalidDataException($"Unexpected TX data at offset {received}.");
+                    received += chunk.Length;
+                }
+            }
+            if (received != sender.WrittenByteCount || (result.Error is null && received != frame.Length))
+                throw new InvalidDataException($"TX confirmed {sender.WrittenByteCount} bytes, peer received {received}.");
             Console.WriteLine(JsonSerializer.Serialize(new
             {
                 Engine = "Win32", holdMs, requested = frame.Length, completedBeforeRelease,
                 receivedBeforeRelease, result.Ms, result.Error, state = sender.ConnectionState.ToString(),
-                reportedWritten = sender.WrittenByteCount, received = bytes.Count
+                reportedWritten = sender.WrittenByteCount, received
             }));
         }
     }
