@@ -214,58 +214,64 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
 
     private void Drain()
     {
-        while (true)
+        while (DispatchNext()) { }
+    }
+
+    // End the request's stack frame before blocking for the next write.
+    // An idle port must not keep the last caller's payload alive.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private bool DispatchNext()
+    {
+        Request request;
+        lock (_pending)
         {
-            Request request;
-            lock (_pending)
-            {
-                while (!_closed && _pending.Count == 0) Monitor.Wait(_pending);
-                if (_closed) return;
-                request = _pending.First!.Value;
-                _pending.RemoveFirst();
-                request.Node = null;
-                _active = request;
-            }
-            // Never wait for a cancellation callback under the queue lock.
-            request.Registration.Dispose();
-            Exception? failure = null;
+            while (!_closed && _pending.Count == 0) Monitor.Wait(_pending);
+            if (_closed) return false;
+            request = _pending.First!.Value;
+            _pending.RemoveFirst();
+            request.Node = null;
+            _active = request;
+        }
+        // Never wait for a cancellation callback under the queue lock.
+        request.Registration.Dispose();
+        Exception? failure = null;
+        try
+        {
+            var token = request.Token;
+            request.CheckCancellation();
+            var remaining = request.Wait.Remaining;
+            if (remaining <= TimeSpan.Zero || driverGate?.Wait(remaining, token) == false)
+                throw new SerialQueueExpiredException();
             try
             {
-                var token = request.Token;
-                request.CheckCancellation();
-                var remaining = request.Wait.Remaining;
-                if (remaining <= TimeSpan.Zero || driverGate?.Wait(remaining, token) == false)
+                // Recheck before dispatch even if the timer was delayed.
+                if (request.Wait.Remaining <= TimeSpan.Zero)
                     throw new SerialQueueExpiredException();
-                try
-                {
-                    // Recheck before dispatch even if the timer was delayed.
-                    if (request.Wait.Remaining <= TimeSpan.Zero)
-                        throw new SerialQueueExpiredException();
-                    request.CheckCancellation();
-                    write(request.Payload, token);
-                }
-                finally { driverGate?.Release(); }
+                request.CheckCancellation();
+                write(request.Payload, token);
             }
-            catch (Exception ex) { failure = ex; }
-
-            lock (_pending)
-            {
-                _bytes -= request.Payload.Length;
-                _count--;
-                _active = null;
-                var result = new SerialWriteResult(request.Payload.Length, failure);
-                // Publish accounting in FIFO order, before asynchronous
-                // continuations can complete out of order or reconnect.
-                if (result.MustHold) _hold = failure!.Message;
-                ledger?.Record(generation, result);
-                if (result.MustHold || failure is not null and not OperationCanceledException
-                        and not SerialWriteTimeoutException and not SerialQueueExpiredException)
-                    StopLocked();
-            }
-            if (failure is OperationCanceledException) request.TrySetCanceled(request.Token);
-            else if (failure is not null) request.TrySetException(failure);
-            else request.TrySetResult();
+            finally { driverGate?.Release(); }
         }
+        catch (Exception ex) { failure = ex; }
+
+        lock (_pending)
+        {
+            _bytes -= request.Payload.Length;
+            _count--;
+            _active = null;
+            var result = new SerialWriteResult(request.Payload.Length, failure);
+            // Publish accounting in FIFO order, before asynchronous
+            // continuations can complete out of order or reconnect.
+            if (result.MustHold) _hold = failure!.Message;
+            ledger?.Record(generation, result);
+            if (result.MustHold || failure is not null and not OperationCanceledException
+                    and not SerialWriteTimeoutException and not SerialQueueExpiredException)
+                StopLocked();
+        }
+        if (failure is OperationCanceledException) request.TrySetCanceled(request.Token);
+        else if (failure is not null) request.TrySetException(failure);
+        else request.TrySetResult();
+        return true;
     }
 
     private void StopLocked()

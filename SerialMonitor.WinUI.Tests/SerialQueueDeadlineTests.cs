@@ -5,6 +5,32 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class SerialQueueDeadlineTests
 {
     [Fact]
+    public async Task IdleSenderReleasesItsLastBufferWithoutAnotherWrite()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var queue = new SerialWriteQueue(static (_, _) => { });
+        var (completed, payload) = SendOnce(queue, token);
+        await completed.WaitAsync(TimeSpan.FromSeconds(5), token);
+        Assert.Equal(0, queue.PendingBytes);
+
+        // Completion can race the sender returning to its blocking wait.
+        for (int i = 0; i < 10 && payload.IsAlive; i++)
+        {
+            await Task.Delay(20, token);
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
+        }
+        Assert.False(payload.IsAlive);
+        GC.KeepAlive(queue);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static (Task Completed, WeakReference Payload) SendOnce(SerialWriteQueue queue, CancellationToken token)
+    {
+        var bytes = new byte[1024 * 1024];
+        return (queue.Enqueue(bytes, token).AsTask(), new WeakReference(bytes));
+    }
+
+    [Fact]
     public async Task AnEarlierCanceledDeadlineCannotStrandLaterRequests()
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
