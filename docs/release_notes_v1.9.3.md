@@ -1,5 +1,12 @@
 # v1.9.3 변경 사항
 
+> **Codex 사용자 안내**
+>
+> 처음 배포한 플러그인과 스킬은 Codex에서 안내 본문 뒷부분이 잘릴 수 있습니다. 설치형과 포터블에 포함된 플러그인도 해당합니다. Codex에서는 아래 수정본을 사용하세요. 앱을 다시 설치할 필요는 없습니다.
+>
+> - Windows 및 Linux 플러그인 [SerialMonitorPlugin-Codex.zip](https://github.com/Establers/custom-serial-monitor/releases/download/v1.9.3/SerialMonitorPlugin-Codex.zip) · [SHA-256](https://github.com/Establers/custom-serial-monitor/releases/download/v1.9.3/SerialMonitorPlugin-Codex.zip.sha256)
+> - Windows 단독 스킬 [SerialMonitorSkills-Codex.zip](https://github.com/Establers/custom-serial-monitor/releases/download/v1.9.3/SerialMonitorSkills-Codex.zip) · [SHA-256](https://github.com/Establers/custom-serial-monitor/releases/download/v1.9.3/SerialMonitorSkills-Codex.zip.sha256)
+
 시리얼 통신 엔진을 Windows 네이티브 API로 교체했습니다. HEX 로그에서 값을 바로 확인하고, 자주 쓰는 명령은 바뀌는 값만 입력해 보낼 수 있습니다.
 
 ## 시리얼 통신과 브리지

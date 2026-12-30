@@ -33,6 +33,7 @@ Windows 10/11 **x64**에서 실행합니다. 터미널을 표시하려면 Micros
 앱에서는 **About → 업데이트 확인**을 사용하세요.
 
 > [v1.9.3 변경 사항](docs/release_notes_v1.9.3.md)에서 Win32 시리얼 엔진, HEX 값 확인, 변수 입력 명령과 SSH 파일 전송 개선 내용을 확인하세요.
+> Codex에서 v1.9.3을 사용한다면 [릴리즈 페이지](https://github.com/Establers/custom-serial-monitor/releases/tag/v1.9.3)의 `-Codex.zip` 수정본을 사용하세요. 원본 스킬의 긴 안내가 중간에 잘리는 문제를 해결했습니다.
 
 ## 회사 PC 보안 점검
 

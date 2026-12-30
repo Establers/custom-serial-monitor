@@ -90,6 +90,7 @@ class LinuxSkillTests(unittest.TestCase):
         self.assertIn("a9c4e59c373ed8b5f361b1e7d7eceeab7f1ab0929f8d4fdbe5f358a53ee8a3fe",
                       installer["PREVIOUS_UI"])
         self.assertTrue({
+            "2dd3d47415d4faead5b7855e2825fc590dc25f21d91d1733682834361614ab7d",
             "46ce1ebe8651bc6e9161c22a008a923510a537c4d9300a6067e1925c773d1416",
             "41bdc1298189546010cc951b59f2f5b5dd7d24cdeba57dce3032982cf19e055e",
             "247f296441eb899d74c309a2a908ea29eb347bf46205460f3a43e1773d105585",
