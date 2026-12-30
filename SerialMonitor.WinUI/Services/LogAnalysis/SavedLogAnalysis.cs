@@ -12,16 +12,18 @@ internal sealed class SavedLogAnalysis(SavedLog log) : IDisposable
     internal long Excluded { get; private set; }
     internal long FirstExcluded { get; private set; }
     internal long Checked { get; private set; }
-    internal long IndexSize => log.IndexBytes + Rules.Results.Sum(r => r.Rows.Size) + (Packets?.Size ?? 0);
-    private readonly MatchedRows _boundaries = new();
-    private readonly MatchedRows _transmits = new();
+    internal long IndexSize => log.IndexBytes + Rules.Results.Sum(r => r.Rows.Size) + (Packets?.Size ?? 0) +
+        (Complete ? _boundaries.Size + _transmits.Size : 0);
+    private readonly MatchedRows _boundaries = new(log.Storage);
+    private readonly MatchedRows _transmits = new(log.Storage);
 
     internal void Build(LogRule[] rules, ProtocolKind? protocol, Action<ScanProgress> progress, CancellationToken token)
     {
         if (Source.Rows != 0) throw new InvalidOperationException();
-        Rules = new(rules);
-        Packets = protocol is { } kind ? new(kind) : null;
+        Rules = new(rules, log.Storage, token);
+        Packets = protocol is { } kind ? new(kind, log.Storage) : null;
         long segment = 0;
+        long excluded = 0, examined = 0, firstExcluded = 0;
         try
         {
             Source.Build(record =>
@@ -34,31 +36,44 @@ internal sealed class SavedLogAnalysis(SavedLog log) : IDisposable
                 }
                 if (record.Issue != RecordIssue.None)
                 {
-                    if (Excluded++ == 0) FirstExcluded = record.Number;
+                    if (excluded++ == 0) firstExcluded = record.Number;
                     return;
                 }
-                if (record.IsData) Checked++;
+                if (record.IsData) examined++;
                 if (record.Line?.Direction == LogDirection.Tx) _transmits.Add(record.Number);
-                Rules.Process(record, segment);
+                Rules.Process(record, segment, token);
                 Packets?.Process(record, token);
-            }, done => progress(new(done, log.Length, log.Rows, Rules.Events, Packets?.Count ?? 0)), token);
+            }, done =>
+            {
+                // Only the already indexed prefix can be exposed on failure.
+                Checked = examined;
+                Excluded = excluded;
+                FirstExcluded = firstExcluded;
+                progress(new(done, log.Length, log.Rows, Rules.Events, Packets?.Count ?? 0));
+            }, token);
             token.ThrowIfCancellationRequested();
-            Rules.Finish();
+            Rules.Finish(token);
             Packets?.Finish();
+            _transmits.Finish();
+            _boundaries.Finish();
+            token.ThrowIfCancellationRequested();
             Complete = true;
         }
         finally
         {
-            _transmits.Finish();
-            _boundaries.Finish();
-            if (!Complete)
-            {
-                Rules.Dispose();
-                Rules = new([]);
-                Packets?.Dispose();
-                Packets = null;
-            }
+            if (!Complete) DiscardResults();
         }
+    }
+
+    internal void DiscardResults()
+    {
+        Complete = false;
+        _transmits.Dispose();
+        _boundaries.Dispose();
+        Rules.Dispose();
+        Rules = new([]);
+        Packets?.Dispose();
+        Packets = null;
     }
 
     private bool BreakBefore(SavedRecord record) => record.BreaksStream ||
@@ -67,41 +82,42 @@ internal sealed class SavedLogAnalysis(SavedLog log) : IDisposable
 
     internal long PreviousTx(long row)
     {
+        if (!Complete || row <= 1 || row > Source.Rows) return 0;
         long rank = _transmits.Rank(row);
         if (rank == 0) return 0;
         long tx = _transmits.Page(rank - 1, 1)[0];
         return _boundaries.Rank(tx + 1) == _boundaries.Rank(row + 1) ? tx : 0;
     }
 
-    internal void Recheck(LogRule[] rules, Action<long> progress, CancellationToken token)
+    internal RecordedRules PrepareRules(LogRule[] rules, Action<long> progress, CancellationToken token)
     {
-        var updated = new RecordedRules(rules);
+        var updated = new RecordedRules(rules, log.Storage, token);
         try
         {
             long segment = 0;
-            using var cursor = Source.OpenCursor();
+            using var cursor = Source.OpenCursor(token);
             cursor.Scan(record =>
             {
                 if (BreakBefore(record)) segment++;
-                updated.Process(record, segment);
+                updated.Process(record, segment, token);
             }, token, progress);
-            updated.Finish();
+            updated.Finish(token);
             token.ThrowIfCancellationRequested();
+            return updated;
         }
         catch { updated.Dispose(); throw; }
-        Rules.Dispose();
-        Rules = updated;
     }
 
-    internal void Decode(ProtocolKind? protocol, Action<long> progress, CancellationToken token)
+    internal RecordedPackets? PreparePackets(ProtocolKind? protocol, Action<long> progress, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         RecordedPackets? updated = null;
         if (protocol is { } kind)
         {
-            updated = new(kind);
+            updated = new(kind, log.Storage);
             try
             {
-                using var cursor = Source.OpenCursor();
+                using var cursor = Source.OpenCursor(token);
                 cursor.Scan(record =>
                 {
                     if (BreakBefore(record)) updated.Break();
@@ -112,43 +128,66 @@ internal sealed class SavedLogAnalysis(SavedLog log) : IDisposable
             }
             catch { updated.Dispose(); throw; }
         }
-        Packets?.Dispose();
+        return updated;
+    }
+
+    // Only the owner can publish a prepared index. Keep the old one valid
+    // until the new page is ready, then retire it away from the UI thread.
+    internal RecordedRules ReplaceRules(RecordedRules updated)
+    {
+        var old = Rules;
+        Rules = updated;
+        return old;
+    }
+
+    internal RecordedPackets? ReplacePackets(RecordedPackets? updated)
+    {
+        var old = Packets;
         Packets = updated;
+        return old;
     }
 
     internal MatchedRows Search(string term, bool matchCase, MatchedRows? within, Action<long> progress, CancellationToken token,
         bool markers = false)
     {
-        var hits = new MatchedRows();
+        var hits = new MatchedRows(log.Storage);
         try
         {
-            using var cursor = Source.OpenCursor();
+            using var cursor = Source.OpenCursor(token);
+            var filter = within == null ? null : new MatchedRows.Membership(within);
             var comparison = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
             cursor.Scan(record =>
             {
-                if ((markers ? record.Line?.Direction == LogDirection.Mark :
-                        record.Body.Contains(term, comparison) || record.Line?.DirectionText.Contains(term, comparison) == true) &&
-                    (within is null || within.Contains(record.Number))) hits.Add(record.Number);
+                if (filter != null && !filter.Contains(record.Number)) return;
+                if (markers ? record.Line?.Direction == LogDirection.Mark :
+                        record.Body.Contains(term, comparison) || record.Line?.DirectionText.Contains(term, comparison) == true)
+                    hits.Add(record.Number);
             }, token, progress);
+            token.ThrowIfCancellationRequested();
             hits.Finish();
+            token.ThrowIfCancellationRequested();
             return hits;
         }
         catch { hits.Dispose(); throw; }
     }
 
-    internal void Export(string destination, MatchedRows? selection, Action<long> progress, CancellationToken token)
+    internal async Task ExportAsync(string destination, MatchedRows? selection, Action<long> progress, CancellationToken token)
     {
         using var reservation = LogPathReservation.Acquire(destination);
         var path = reservation.FullPath;
         if (Source.Files.Any(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase)))
             throw new IOException("Source log cannot be replaced.");
         var temp = Path.Combine(Path.GetDirectoryName(path)!, $".analysis-{Guid.NewGuid():N}.tmp");
+        bool created = false;
         try
         {
-            using var cursor = Source.OpenCursor();
+            token.ThrowIfCancellationRequested();
+            using var cursor = Source.OpenCursor(token);
             long count = selection?.Count ?? Source.Rows;
-            using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 128 * 1024))
+            await using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                128 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
             {
+                created = true;
                 for (long offset = 0; offset < count; offset += 4096)
                 {
                     int take = (int)Math.Min(4096, count - offset);
@@ -156,15 +195,17 @@ internal sealed class SavedLogAnalysis(SavedLog log) : IDisposable
                     for (int i = 0; i < take; i++)
                     {
                         token.ThrowIfCancellationRequested();
-                        cursor.CopyRow(page?[i] ?? offset + i + 1, file);
+                        await file.WriteAsync(cursor.ExportRow(page?[i] ?? offset + i + 1), token).ConfigureAwait(false);
                     }
                     progress(offset + take);
                 }
+                await file.FlushAsync(token).ConfigureAwait(false);
             }
             token.ThrowIfCancellationRequested();
             File.Move(temp, path, overwrite: false);
+            created = false;
         }
-        finally { File.Delete(temp); }
+        finally { if (created) File.Delete(temp); }
     }
 
     public void Dispose()

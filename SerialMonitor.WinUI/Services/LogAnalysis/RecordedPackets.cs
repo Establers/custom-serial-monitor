@@ -10,11 +10,11 @@ internal readonly record struct PacketLocation(long First, long Last, int ByteOf
 internal sealed class RecordedPackets : IDisposable
 {
     private readonly record struct Link(long Last, long Id);
-    private readonly AnalysisIndex<Link> _rx = new(), _tx = new();
-    private readonly AnalysisIndex<PacketLocation> _packets = new();
+    private readonly AnalysisIndex<Link> _rx, _tx;
+    private readonly AnalysisIndex<PacketLocation> _packets;
     private readonly RecordedProtocolDecoder _decoder;
     internal ProtocolKind Kind { get; }
-    internal MatchedRows Errors { get; } = new();
+    internal MatchedRows Errors { get; }
     internal long Count => _packets.Count;
     internal long CrcErrors { get; private set; }
     internal long Incomplete { get; private set; }
@@ -22,9 +22,13 @@ internal sealed class RecordedPackets : IDisposable
     internal long Size => _packets.Size + _rx.Size + _tx.Size + Errors.Size;
     internal PacketLocation At(long id) => _packets[id - 1];
 
-    internal RecordedPackets(ProtocolKind kind)
+    internal RecordedPackets(ProtocolKind kind, AnalysisStorage storage)
     {
         Kind = kind;
+        _rx = new(storage);
+        _tx = new(storage);
+        _packets = new(storage);
+        Errors = new(storage);
         _decoder = new(kind, Append);
     }
 

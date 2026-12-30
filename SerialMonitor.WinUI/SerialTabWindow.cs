@@ -337,6 +337,14 @@ internal sealed partial class SerialTabWindow : Window
             EndGesture(true);
             return;
         }
+        // Opening a file or disabling a busy control can leave focus on
+        // the tab strip. Escape only cancels the active analysis tab.
+        if (_active is LogAnalysisTab analysis && AppShortcuts.Matches(AppShortcutAction.EditorCancel, e.Key) &&
+            analysis.TryCancelWork())
+        {
+            e.Handled = true;
+            return;
+        }
         var previous = AppShortcuts.Matches(AppShortcutAction.PreviousTab, e.Key);
         if (previous || AppShortcuts.Matches(AppShortcutAction.NextTab, e.Key))
         {

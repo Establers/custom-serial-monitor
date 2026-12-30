@@ -27,6 +27,12 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
     private MatchedRows? _search;
     private MatchedRows? _selection;
     private CancellationTokenSource? _work;
+    private Task _canceling = Task.CompletedTask;
+    private AnalysisWorkQueue.Lease? _lease;
+    private readonly List<IDisposable> _retired = new();
+    private bool _publishing;
+    private LogInterpretation _requestedMode = new(false, false);
+    private ProtocolKind? _requestedProtocol;
     private Task _operation = Task.CompletedTask;
     private SavedLogAnalysis? _preview;
     private Task _previewRead = Task.CompletedTask;
@@ -69,6 +75,7 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
         AppToolTipService.SetToolTip(Target, Get("GoHint"));
         AppToolTipService.SetToolTip(Case, UiText.Get("RuleCaseToolTip", "Case sensitive"));
         AppToolTipService.SetToolTip(PanelHint, Get("ChangeHint"));
+        AppToolTipService.SetToolTip(Stop, Get("CancelHint"));
         AppToolTipService.SetToolTip(First, Get("FirstPage"));
         AppToolTipService.SetToolTip(Prev, Get("PrevPage"));
         AppToolTipService.SetToolTip(Next, Get("NextPage"));
@@ -90,7 +97,8 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
         };
     }
 
-    public Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog) => _dialogs.ShowAsync(() =>
+    public Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog) => _closed || _work?.IsCancellationRequested == true
+        ? Task.FromResult(ContentDialogResult.None) : _dialogs.ShowAsync(() =>
     {
         dialog.XamlRoot = XamlRoot;
         dialog.RequestedTheme = ActualTheme;
@@ -100,11 +108,37 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
     public async Task ShutdownTabAsync()
     {
         _closed = true;
-        _work?.Cancel();
-        await _operation;
-        _search?.Dispose();
-        _run?.Dispose();
-        _run = null;
+        TryCancelWork();
+        await AnalysisWorkQueue.CloseAsync(_operation, () =>
+        {
+            _search?.Dispose();
+            _run?.Dispose();
+        }, () => Volatile.Read(ref _lease), ex => RuntimeDiagnostics.RecordError("Analysis.Close", ex),
+            TimeSpan.FromMilliseconds(750));
+    }
+
+    internal bool TryCancelWork()
+    {
+        if (_work is not { IsCancellationRequested: false } work || _publishing && !_closed) return false;
+        _canceling = work.CancelAsync();
+        if (!_closed)
+        {
+            Stop.IsEnabled = false;
+            Notice.Text = Get("Canceling");
+        }
+        return true;
+    }
+
+    private void Publish(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        _publishing = true;
+        Stop.Visibility = Visibility.Collapsed;
+    }
+
+    private void Retire(IDisposable? index)
+    {
+        if (index != null) _retired.Add(index);
     }
 
     public Task ShowTabSettingsAsync() => Execute(ConfigureAsync);
@@ -131,8 +165,18 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
         PacketPane.BorderThickness = side ? new Thickness(1, 0, 0, 0) : new Thickness(0, 1, 0, 0);
     }
 
-    internal void Start(LogInterpretation mode, ProtocolKind? protocol) =>
+    internal void Start(LogInterpretation mode, ProtocolKind? protocol)
+    {
+        // Stop is available even while waiting for another tab. Reload must
+        // retain the confirmed interpretation before the first worker starts.
+        if (_closed || _work != null) return;
+        if (_run?.Complete != true)
+        {
+            _requestedMode = mode;
+            _requestedProtocol = protocol;
+        }
         _ = Execute(token => BuildAsync(_files, mode, protocol, token), true);
+    }
 
     private Task Execute(Func<CancellationToken, Task> action, bool scan = false)
     {
@@ -143,39 +187,76 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
 
     private async Task RunAsync(Func<CancellationToken, Task> action, bool scan, CancellationTokenSource work)
     {
-        bool acquired = false;
         var timer = DispatcherQueue.CreateTimer();
         try
         {
             Notice.Text = "";
+            _publishing = false;
+            _canceling = Task.CompletedTask;
+            Stop.IsEnabled = true;
+            SetScanControls(false);
+            timer.Interval = TimeSpan.FromMilliseconds(scan ? 150 : 300);
+            timer.Tick += (_, _) =>
+            {
+                if (_closed || _work != work || _publishing || HasDialog || work.IsCancellationRequested) return;
+                if (scan)
+                {
+                    if (_lease != null) ShowProgress();
+                }
+                else
+                {
+                    Stop.Visibility = Progress.Visibility = Visibility.Visible;
+                    Progress.IsIndeterminate = true;
+                    Summary.Text = Get("Reading");
+                }
+            };
+            timer.Start();
             if (scan)
             {
-                SetScanControls(false);
                 SetProgress(default);
                 Stop.Visibility = Progress.Visibility = Visibility.Visible;
                 Progress.IsIndeterminate = true;
                 Summary.Text = Get("Waiting");
-                await _host.AnalysisSlot.WaitAsync(work.Token);
-                acquired = true;
-                timer.Interval = TimeSpan.FromMilliseconds(150);
-                timer.Tick += (_, _) => ShowProgress();
-                timer.Start();
+                _lease = await _host.AnalysisSlot.EnterAsync(work.Token);
+                work.Token.ThrowIfCancellationRequested();
                 ShowProgress();
             }
             await action(work.Token);
         }
         catch (OperationCanceledException) when (work.IsCancellationRequested) { if (!_closed) Notice.Text = Get("Canceled"); }
-        catch (Exception ex) { if (!_closed) ReportError(ex is InvalidDataException ? Get("Unsupported") + " " + ex.Message : ex.Message); }
+        catch (Exception ex)
+        {
+            if (!_closed) ReportError(ex is AnalysisSpaceException ? Get("Space") :
+                ex is InvalidDataException ? Get("Unsupported") + " " + ex.Message : ex.Message);
+        }
         finally
         {
             timer.Stop();
-            if (acquired) _host.AnalysisSlot.Release();
+            try { await _canceling; }
+            catch (Exception ex) { RuntimeDiagnostics.RecordError("Analysis.Cancel", ex); }
+            try
+            {
+                if (_retired.Count > 0)
+                {
+                    await Task.Run(() =>
+                    {
+                        foreach (var item in _retired)
+                        {
+                            try { item.Dispose(); }
+                            catch (Exception ex) { RuntimeDiagnostics.RecordError("Analysis.Retire", ex); }
+                        }
+                    });
+                    _retired.Clear();
+                }
+            }
+            catch (Exception ex) { RuntimeDiagnostics.RecordError("Analysis.Retire", ex); }
+            Interlocked.Exchange(ref _lease, null)?.Dispose();
             work.Dispose();
             _work = null;
             if (!_closed)
             {
                 Stop.Visibility = Progress.Visibility = Visibility.Collapsed;
-                if (scan) SetScanControls(true);
+                SetScanControls(true);
                 UpdateSummary();
             }
         }
@@ -183,14 +264,18 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
 
     private void SetScanControls(bool enabled)
     {
-        foreach (var control in new Control[] { Setup, Refresh, RunSearch, Filter, Marker, All, ReturnToResults,
-            PreviousTx, PacketAt, FirstIssue, Export, ToolTabs, Find, DetailButton, Results, AnalyzePackets,
+        // Conflicting selection changes must not be accepted and silently
+        // dropped while a slow page or packet read is running.
+        ToolTabs.IsEnabled = Results.IsEnabled = Filter.IsEnabled = enabled;
+        foreach (var control in new Control[] { Setup, Refresh, RunSearch, Marker, All, ReturnToResults,
+            PreviousTx, PacketAt, FirstIssue, Export, Find, DetailButton, AnalyzePackets,
             Protocol, OnlyErrors, Recheck, LoadRules, AddRule, EditRule, DeleteRule, Requests })
             control.IsEnabled = enabled;
         if (enabled)
         {
             All.IsEnabled = _selection != null;
-            Requests.IsEnabled = Result is ModbusRtuFrame;
+            PreviousTx.IsEnabled = _run?.Complete == true;
+            Requests.IsEnabled = Result is ModbusRtuFrame && PacketPane.Visibility == Visibility.Visible;
             UpdateSelectionActions();
         }
     }
@@ -219,7 +304,7 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
             (run.Packets == null ? "" : $"  |  Protocol {run.Packets.Count:N0}  |  CRC × {run.Packets.CrcErrors:N0}") +
             (run.Excluded == 0 ? "" : $"  |  {Get("Excluded")} {run.Excluded:N0}") +
             $"  |  {Get("Clock")}";
-        AppToolTipService.SetToolTip(Summary, $"{Summary.Text}\n{Get("IndexSize")} {run.IndexSize / 1024d:N1} KiB");
+        AppToolTipService.SetToolTip(Summary, $"{Summary.Text}\n{Get("IndexSize")} {(run.IndexSize + (_search?.Size ?? 0)) / 1024d:N1} KiB");
         FirstIssue.Visibility = run.FirstExcluded > 0 ? Visibility.Visible : Visibility.Collapsed;
         Export.IsEnabled = run.Source.Rows > 0;
         PacketAt.IsEnabled = run.Packets?.Count > 0;
@@ -229,13 +314,15 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
 
     private async Task ConfigureAsync(CancellationToken token)
     {
-        var setup = new LogAnalysisSetup(_files, ProtocolIndex, _rules.Count, _run?.Source.Mode);
+        var setup = new LogAnalysisSetup(_files, ProtocolIndex, _rules.Count, _run?.Source.Mode ?? _requestedMode);
         if (await ShowDialogAsync(setup.Dialog) != ContentDialogResult.Primary || _closed) return;
         // Defer until the dialog operation has released its slot.
         DispatcherQueue.TryEnqueue(() => Start(setup.Mode, setup.Protocol));
     }
 
-    private int ProtocolIndex => _run?.Packets?.Kind switch
+    private ProtocolKind? CurrentProtocol => _run?.Complete == true ? _run.Packets?.Kind : _requestedProtocol;
+
+    private int ProtocolIndex => CurrentProtocol switch
     {
         ProtocolKind.ModbusRtu => 1, ProtocolKind.BacnetMstp => 2, _ => 0
     };
@@ -243,7 +330,10 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
     private async Task BuildAsync(SavedLogSource[] sources, LogInterpretation mode, ProtocolKind? protocol, CancellationToken token)
     {
         var run = new SavedLogAnalysis(new(sources, mode));
-        var rules = _rules.ToArray();
+        var rules = _rules.Select(r => r.Clone()).ToArray();
+        DisplayRow[] page;
+        PacketSnapshot[]? packets = null;
+        long row, offset;
         bool preview = _run == null;
         if (preview) _preview = run;
         try
@@ -257,7 +347,7 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
                     preview = false;
                     DispatcherQueue.TryEnqueue(() =>
                     {
-                        if (!_closed && _preview == run && !token.IsCancellationRequested)
+                        if (!_closed && _preview == run && _previewRead.IsCompleted && !token.IsCancellationRequested)
                             _previewRead = PreviewPageAsync(run, First, token);
                     });
                 }, token), token);
@@ -267,30 +357,61 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
                 _preview = null;
                 await _previewRead;
             }
+            token.ThrowIfCancellationRequested();
+            row = Math.Clamp(Row, 1, Math.Max(1, run.Source.Rows));
+            offset = Math.Min(_offset, row - 1);
+            bool showPackets = ReferenceEquals(ToolTabs.SelectedItem, PacketMode);
+            page = await Task.Run(() => ReadPage(run, null, offset, token), token);
+            if (showPackets)
+                packets = await Task.Run(() => ReadPackets(run, run.Packets, 0, false, token), token);
+            Publish(token);
+        }
+        catch (Exception ex) when (!_closed && _run == null && run.Source.Rows > 0 &&
+            (ex is OperationCanceledException && token.IsCancellationRequested || ex is IOException && !run.Complete))
+        {
+            // A stopped first pass keeps its committed prefix only. Never
+            // read another page (possibly a slow remote file) after Stop.
+            if (run.Complete) await Task.Run(run.DiscardResults);
+            if (_closed) { Retire(run); throw; }
+            _run = run;
+            _files = sources;
+            Protocol.SelectedIndex = protocol switch { ProtocolKind.ModbusRtu => 1, ProtocolKind.BacnetMstp => 2, _ => 0 };
+            RefreshFilters();
+            if (RawRows.ItemsSource is DisplayRow[] shown) DisplayPage(shown, _offset, run.Source.Rows, Row);
+            else
+            {
+                RangeText.Text = $"0 / {run.Source.Rows:N0}";
+                First.IsEnabled = Last.IsEnabled = true;
+                Prev.IsEnabled = Next.IsEnabled = false;
+            }
+            Results.ItemsSource = null;
+            EmptyState.Text = Get("PartialHint");
+            throw;
         }
         catch
         {
-            if (_closed || _run != null || run.Source.Rows == 0) { run.Dispose(); throw; }
-            await AdoptAsync(run, sources, CancellationToken.None);
+            Retire(run);
+            if (_run == null && !_closed)
+            {
+                RawRows.ItemsSource = null;
+                Location.Text = RangeText.Text = "";
+            }
             throw;
         }
-        await AdoptAsync(run, sources, token);
-    }
 
-    private async Task AdoptAsync(SavedLogAnalysis run, SavedLogSource[] sources, CancellationToken token)
-    {
+        // No await or file access between retiring the old state and
+        // installing the prepared source, rows and inspector selection.
         ResetSelection();
-        _run?.Dispose();
+        Retire(_run);
         _run = run;
         _files = sources;
         _dirty = false;
-        if (_closed) return;
+        _packetOffset = 0;
         Protocol.SelectedIndex = ProtocolIndex;
         OnlyErrors.IsChecked = false;
         RefreshFilters();
-        long row = Math.Clamp(Row, 1, Math.Max(1, run.Source.Rows));
-        await ShowPageAsync(Math.Min(_offset, row - 1), row, token);
-        await ShowPanelAsync(token);
+        DisplayPage(page, offset, run.Source.Rows, row);
+        await ShowPanelAsync(token, packetPage: packets);
     }
 
     private void ResetSelection()
@@ -298,7 +419,7 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
         _returnTo = null;
         ReturnToResults.Visibility = Visibility.Collapsed;
         _selection = null;
-        _search?.Dispose();
+        Retire(_search);
         _search = null;
         _binding = true;
         Filter.SelectedIndex = 0;
@@ -317,7 +438,7 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
 
     private void Dispatch(Control sender)
     {
-        if (sender == Stop) { _work?.Cancel(); return; }
+        if (sender == Stop) { TryCancelWork(); return; }
         if (sender == Navigate || sender == CloseGo)
         {
             GoBar.Visibility = sender == Navigate && GoBar.Visibility == Visibility.Collapsed
@@ -346,7 +467,8 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
             {
                 var paths = _files.Select(f => f.Path).ToArray();
                 var files = await Task.Run(() => SavedLogSource.Inspect(paths, token), token);
-                await BuildAsync(files, _run?.Source.Mode ?? new(false, false), _run?.Packets?.Kind, token);
+                token.ThrowIfCancellationRequested();
+                await BuildAsync(files, _run?.Source.Mode ?? _requestedMode, CurrentProtocol, token);
             }, true);
             return;
         }

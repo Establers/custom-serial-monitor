@@ -6,7 +6,7 @@ namespace SerialMonitor.WinUI.Services.LogAnalysis;
 
 // One writer. The small pending tail is visible to readers as soon as Add returns.
 // Fixed-width rows have stable 64-bit positions, even for a multi-GB result.
-internal sealed class AnalysisIndex<T> : IDisposable where T : unmanaged
+internal sealed class AnalysisIndex<T>(AnalysisStorage? storage = null) : IDisposable where T : unmanaged
 {
     private readonly T[] _tail = new T[512];
     private readonly Lock _gate = new();
@@ -21,7 +21,8 @@ internal sealed class AnalysisIndex<T> : IDisposable where T : unmanaged
         {
             if (_count == _base + _tail.Length)
             {
-                _handle ??= File.OpenHandle(Path.Combine(Path.GetTempPath(), $"SerialMonitor-{Guid.NewGuid():N}.idx"),
+                storage?.Reserve(Unsafe.SizeOf<T>() * _tail.Length);
+                _handle ??= File.OpenHandle(Path.Combine(storage?.Directory ?? Path.GetTempPath(), $"SerialMonitor-{Guid.NewGuid():N}.idx"),
                     FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, FileOptions.DeleteOnClose | FileOptions.RandomAccess);
                 RandomAccess.Write(_handle, MemoryMarshal.AsBytes(_tail.AsSpan()), Offset(_base));
                 _base = _count;
@@ -92,10 +93,10 @@ internal sealed class AnalysisIndex<T> : IDisposable where T : unmanaged
 
 // Rank/select over groups of 64 source rows. Empty groups cost nothing.
 // A result matching every line never needs an object per match.
-internal sealed class MatchedRows : IDisposable
+internal sealed class MatchedRows(AnalysisStorage? storage = null) : IDisposable
 {
     private readonly record struct Group(long First, long Through, ulong Bits);
-    private readonly AnalysisIndex<Group> _index = new();
+    private readonly AnalysisIndex<Group> _index = new(storage);
     private long _first;
     private ulong _bits;
     internal long Count { get; private set; }
@@ -152,6 +153,40 @@ internal sealed class MatchedRows : IDisposable
         if (i == _index.Count) return false;
         var group = _index[i];
         return row > group.First && (group.Bits & (1UL << (int)(row - group.First - 1))) != 0;
+    }
+
+    // Ordered filtering must not binary-search a file once per record. Each
+    // reader owns its own small buffer, even if another reader changes pages.
+    internal sealed class Membership(MatchedRows matches)
+    {
+        private readonly Group[] _groups = new Group[128];
+        private long _next, _previous;
+        private int _current, _count;
+
+        internal bool Contains(long row)
+        {
+            if (_previous == 0 || row < _previous || row - _previous > 8192)
+            {
+                _next = matches._index.LowerBound(g => g.First + 64 < row);
+                _current = _count = 0;
+            }
+            _previous = row;
+            while (true)
+            {
+                if (_current == _count)
+                {
+                    _current = 0;
+                    _count = (int)Math.Min(_groups.Length, matches._index.Count - _next);
+                    if (_count == 0) return false;
+                    matches._index.Read(_next, _groups.AsSpan(0, _count));
+                    _next += _count;
+                }
+                var group = _groups[_current];
+                if (row <= group.First) return false;
+                if (row <= group.First + 64) return (group.Bits & (1UL << (int)(row - group.First - 1))) != 0;
+                _current++;
+            }
+        }
     }
 
     public void Dispose() => _index.Dispose();

@@ -940,6 +940,12 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ReviewOpen.Content" xml:space="preserve"><value>Analyze saved logs…</value></data>
   <data name="ReviewOpenHint.Text" xml:space="preserve"><value>Read-only · Rules, Events, Protocol</value></data>
   <data name="ReviewTitle" xml:space="preserve"><value>Analyze saved logs</value></data>
+  <data name="ReviewCancelInspection" xml:space="preserve"><value>Cancel file check</value></data>
+  <data name="ReviewReading" xml:space="preserve"><value>Reading records…</value></data>
+  <data name="ReviewCanceling" xml:space="preserve"><value>Canceling…</value></data>
+  <data name="ReviewSpace" xml:space="preserve"><value>Not enough temporary disk space. Free space and retry.</value></data>
+  <data name="ReviewPartialHint" xml:space="preserve"><value>Analysis stopped. Browse the indexed records or reload.</value></data>
+  <data name="ReviewCancelHint" xml:space="preserve"><value>Cancel the current operation (Esc)</value></data>
   <data name="ReviewRangeLabel" xml:space="preserve"><value>Row range</value></data>
   <data name="ReviewNewFileOnly" xml:space="preserve"><value>File exists. Choose a new file name.</value></data>
   <data name="ReviewLocalOnly" xml:space="preserve"><value>Only in this tab</value></data>

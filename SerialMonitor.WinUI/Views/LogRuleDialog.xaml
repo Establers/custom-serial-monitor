@@ -46,7 +46,7 @@
                 </Grid>
                 <TextBlock x:Name="RegexHint" Visibility="Collapsed" Style="{StaticResource RuleHint}" />
 
-                <Grid x:Name="NotificationOptions" ColumnDefinitions="Auto,*,*,*" Style="{StaticResource CompactFormGridStyle}"
+                <Grid ColumnDefinitions="Auto,*,*,*" Style="{StaticResource CompactFormGridStyle}"
                       BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="0,6,0,0">
                     <TextBlock x:Uid="RuleActionsLabel" Text="Actions" Style="{StaticResource CompactShortLabelStyle}" />
                     <CheckBox x:Uid="RuleEventInput" x:Name="EventBox" Grid.Column="1" Content="Event" />
@@ -72,7 +72,7 @@
                     <TextBlock x:Uid="RulePriorityHint" Grid.Column="2" Text="Higher values take precedence" Style="{StaticResource RuleHint}" />
                 </Grid>
 
-                <Grid ColumnDefinitions="Auto,*,*,*" Style="{StaticResource CompactFormGridStyle}"
+                <Grid x:Name="NotificationOptions" ColumnDefinitions="Auto,*,*,*" Style="{StaticResource CompactFormGridStyle}"
                       BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="0,6,0,0">
                     <TextBlock x:Uid="RuleNotificationsLabel" Text="Notifications" Style="{StaticResource CompactShortLabelStyle}" />
                     <CheckBox x:Uid="LabelTray" x:Name="TrayBox" Grid.Column="1" Content="Tray" />

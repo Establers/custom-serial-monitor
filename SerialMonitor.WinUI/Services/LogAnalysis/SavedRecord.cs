@@ -19,7 +19,11 @@ internal readonly record struct SavedRecord(long Number, int File, long LineNumb
     internal const int MaxRecordBytes = 8 * 1024 * 1024;
     internal bool IsData => Line?.Direction is LogDirection.Rx or LogDirection.Tx && Line.RawBytes is not { Length: 0 };
     internal bool BreaksStream => Issue != RecordIssue.None || (Line?.Direction == LogDirection.System &&
-        (Body.Contains("Unexpected disconnect", StringComparison.OrdinalIgnoreCase) ||
+        (Body.StartsWith("RX data gap:", StringComparison.OrdinalIgnoreCase) ||
+         Body.StartsWith("VIEW PAUSE FAILED -", StringComparison.OrdinalIgnoreCase) ||
+         Body.StartsWith("VIEW RESUMED - PS ", StringComparison.OrdinalIgnoreCase) &&
+             !Body.StartsWith("VIEW RESUMED - PS 0 ", StringComparison.OrdinalIgnoreCase) ||
+         Body.Contains("Unexpected disconnect", StringComparison.OrdinalIgnoreCase) ||
          Body.Contains("reconnected", StringComparison.OrdinalIgnoreCase) ||
          Body.Contains("records also omitted from file", StringComparison.OrdinalIgnoreCase) ||
          Body.Contains("Serial configuration:", StringComparison.OrdinalIgnoreCase) ||

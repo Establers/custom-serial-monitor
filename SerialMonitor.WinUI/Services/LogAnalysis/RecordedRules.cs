@@ -3,10 +3,10 @@ using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI.Services.LogAnalysis;
 
-internal sealed class RuleResult(LogRule rule)
+internal sealed class RuleResult(LogRule rule, AnalysisStorage? storage)
 {
     internal LogRule Rule { get; } = rule;
-    internal MatchedRows Rows { get; } = new();
+    internal MatchedRows Rows { get; } = new(storage);
     internal long Count { get; private set; }
     internal long Checked { get; set; }
     internal long Skipped { get; set; }
@@ -34,13 +34,15 @@ internal sealed class RecordedRules : IDisposable
     internal RuleResult[] Results { get; }
     internal long Events { get; private set; }
 
-    internal RecordedRules(IEnumerable<LogRule> rules)
+    internal RecordedRules(IEnumerable<LogRule> rules, AnalysisStorage? storage = null, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         Results = rules.Where(r => r.Enabled && (r.UseForEvent || r.UseForHighlight || r.UseAsViewFilter))
-            .Select(r => new RuleResult(r.Clone())).ToArray();
+            .Select(r => new RuleResult(r.Clone(), storage)).ToArray();
         _highlights = Results.Where(r => r.Rule.UseForHighlight).OrderByDescending(r => r.Rule.Priority).ToArray();
         _compiled = Results.Select(result =>
         {
+            token.ThrowIfCancellationRequested();
             var r = result.Rule;
             var compiled = LogRuleMatcher.Compile(new EventRule
             {
@@ -59,13 +61,22 @@ internal sealed class RecordedRules : IDisposable
         }).ToArray();
     }
 
-    internal LogRule? Highlight(long row)
+    internal Func<long, LogRule?> CreateHighlighter(CancellationToken token)
     {
-        foreach (var r in _highlights) if (r.Rows.Contains(row)) return r.Rule;
-        return null;
+        var readers = _highlights.Where(r => r.Rows.Count != 0)
+            .Select(r => (r.Rule, Matches: new MatchedRows.Membership(r.Rows))).ToArray();
+        return row =>
+        {
+            foreach (var r in readers)
+            {
+                token.ThrowIfCancellationRequested();
+                if (r.Matches.Contains(row)) return r.Rule;
+            }
+            return null;
+        };
     }
 
-    internal void Process(SavedRecord record, long segment)
+    internal void Process(SavedRecord record, long segment, CancellationToken token)
     {
         if (!record.IsData || record.Issue != RecordIssue.None || _compiled.Length == 0) return;
         var line = record.Line!;
@@ -74,6 +85,7 @@ internal sealed class RecordedRules : IDisposable
         _matcher.BeginLine(line, _compiled, line.ContentMode);
         for (int i = 0; i < _compiled.Length; i++)
         {
+            token.ThrowIfCancellationRequested();
             var rule = _compiled[i];
             var result = Results[i];
             if (rule.Rule.Mode != line.ContentMode || !LogRuleMatcher.IsDirectionMatch(line, rule.Rule.MatchDirection)) continue;
@@ -93,9 +105,14 @@ internal sealed class RecordedRules : IDisposable
         }
     }
 
-    internal void Finish()
+    internal void Finish(CancellationToken token)
     {
-        foreach (var result in Results) result.Rows.Finish();
+        _matcher.Reset();
+        foreach (var result in Results)
+        {
+            token.ThrowIfCancellationRequested();
+            result.Rows.Finish();
+        }
     }
 
     public void Dispose()

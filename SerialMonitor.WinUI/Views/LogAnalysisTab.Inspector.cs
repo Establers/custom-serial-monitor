@@ -41,13 +41,15 @@ public sealed partial class LogAnalysisTab
         else if (action == All) await RevealAsync(Math.Max(1, Row), token);
         else if (action == ReturnToResults && _returnTo is { } saved)
         {
+            var page = await Task.Run(() => ReadPage(run, saved.Rows, saved.Offset, token), token);
+            token.ThrowIfCancellationRequested();
             _binding = true;
             Filter.SelectedIndex = saved.FilterIndex;
             _binding = false;
             _selection = saved.Rows;
             _returnTo = null;
             ReturnToResults.Visibility = Visibility.Collapsed;
-            await ShowPageAsync(saved.Offset, saved.Selected, token);
+            DisplayPage(page, saved.Offset, saved.Rows.Count, saved.Selected);
         }
         else if (action == PreviousTx)
         {
@@ -65,19 +67,29 @@ public sealed partial class LogAnalysisTab
         else if (action == DetailButton && RawRows.SelectedItem is DisplayRow record) await LoadDetailAsync(record, token);
         else if (action == SearchNext || action == SearchPrev)
         {
-            _searchOffset = Math.Max(0, _searchOffset + (action == SearchNext ? PageSize : -PageSize));
-            await ShowSearchAsync(token);
+            long offset = Math.Max(0, _searchOffset + (action == SearchNext ? PageSize : -PageSize));
+            await ShowSearchAsync(token, offset: offset);
         }
         else if (action == Recheck)
         {
-            var snapshot = _rules.ToArray();
-            await Task.Run(() => run.Recheck(snapshot, UpdateRows, token), token);
+            var snapshot = _rules.Select(r => r.Clone()).ToArray();
+            var updated = await Task.Run(() => run.PrepareRules(snapshot, UpdateRows, token), token);
+            var row = Math.Max(1, Row);
+            long offset = Math.Max(0, row - PageSize / 3);
+            DisplayRow[] page;
+            try
+            {
+                page = await Task.Run(() => ReadPage(run, null, offset, token, rules: updated), token);
+                Publish(token);
+            }
+            catch { Retire(updated); throw; }
+            Retire(run.ReplaceRules(updated));
             _dirty = false;
             ResetSelection();
             RefreshFilters();
             ToolTabs.SelectedItem = EventMode;
+            DisplayPage(page, offset, run.Source.Rows, row);
             await ShowPanelAsync(token);
-            await ShowPageAsync(_offset, Row, token);
         }
         else if (action == AddRule || action == EditRule || action == DeleteRule || action == LoadRules)
             await EditRulesAsync(action, token);
@@ -87,9 +99,10 @@ public sealed partial class LogAnalysisTab
             if (row == 0 || run.Packets == null) return;
             var id = await Task.Run(() =>
             {
-                using var cursor = run.Source.OpenCursor();
+                using var cursor = run.Source.OpenCursor(token);
                 return run.Packets.Find(cursor.Read(row));
             }, token);
+            token.ThrowIfCancellationRequested();
             if (id == 0) { Notice.Text = Get("NotFound"); return; }
             ToolTabs.SelectedItem = PacketMode;
             OnlyErrors.IsChecked = false;
@@ -98,39 +111,68 @@ public sealed partial class LogAnalysisTab
         else if (action == AnalyzePackets)
         {
             var kind = ProtocolAt(Protocol.SelectedIndex);
-            if (run.Packets?.Kind != kind)
-                await Task.Run(() => run.Decode(kind, UpdateRows, token), token);
+            bool replace = run.Packets?.Kind != kind;
+            RecordedPackets? updated = null;
+            PacketSnapshot[] frames;
+            try
+            {
+                updated = replace ? await Task.Run(() => run.PreparePackets(kind, UpdateRows, token), token) : run.Packets;
+                frames = await Task.Run(() => ReadPackets(run, updated, 0, false, token), token);
+                Publish(token);
+            }
+            catch
+            {
+                if (replace) Retire(updated);
+                if (!_closed) Protocol.SelectedIndex = ProtocolIndex;
+                throw;
+            }
+            if (replace) Retire(run.ReplacePackets(updated));
             OnlyErrors.IsChecked = false;
             _packetOffset = 0;
-            await ShowPanelAsync(token);
+            await ShowPanelAsync(token, packetPage: frames);
         }
         else if (action == PacketPrev || action == PacketNext || action == OnlyErrors)
         {
             long offset = action == OnlyErrors ? 0 : action == PacketPrev ? _packetOffset - PageSize : _packetOffset + PageSize;
-            await PacketPageAsync(Math.Max(0, offset), 0, token);
+            try { await PacketPageAsync(Math.Max(0, offset), 0, token); }
+            catch
+            {
+                if (!_closed && action == OnlyErrors) OnlyErrors.IsChecked = OnlyErrors.IsChecked != true;
+                throw;
+            }
         }
         else if (action == Linked && Result is IProtocolFrame frame && run.Packets != null)
         {
             var related = await Task.Run(() => run.Packets.At(frame.Id).RelatedId, token);
+            token.ThrowIfCancellationRequested();
             if (related == 0) return;
+            var start = (related - 1) / PageSize * PageSize;
+            var frames = await Task.Run(() => ReadPackets(run, run.Packets, start, false, token), token);
+            token.ThrowIfCancellationRequested();
             OnlyErrors.IsChecked = false;
-            await PacketPageAsync((related - 1) / PageSize * PageSize, related, token);
+            await PacketPageAsync(start, related, token, frames);
         }
         else if (action == Requests && Result is ModbusRtuFrame anchor && run.Packets is { } packets)
         {
             var rows = await Task.Run(() =>
             {
-                using var cursor = run.Source.OpenCursor();
-                return packets.Recent(anchor.Id, cursor, token);
+                using var cursor = run.Source.OpenCursor(token);
+                var recent = packets.Recent(anchor.Id, cursor, token);
+                var labels = new string[recent.Length];
+                string count = Get("RequestCount"), period = Get("Period"), mean = Get("Mean"), exceptions = Get("Exceptions");
+                for (int i = 0; i < labels.Length; i++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var row = new ModbusRequestRow(recent[i], anchor.Timestamp, Product(recent[i].Key.Unit));
+                    labels[i] = $"{row.Identifier}   {row.Description}\n{count} {row.Count}  ·  {period} {row.Period}  ·  {mean} {row.Average}  ·  {exceptions} {row.Exceptions}";
+                }
+                return labels;
             }, token);
+            token.ThrowIfCancellationRequested();
             if (rows.Length == 0) { Notice.Text = Get("NotFound"); return; }
             var table = new ListView { ItemContainerStyle = (Style)Application.Current.Resources["ModbusPreviewListItemStyle"],
                 MaxHeight = 340, SelectionMode = ListViewSelectionMode.None };
-            table.ItemsSource = rows.Select(item =>
-            {
-                var row = new ModbusRequestRow(item, anchor.Timestamp, Product(item.Key.Unit));
-                return $"{row.Identifier}   {row.Description}\n{Get("RequestCount")} {row.Count}  ·  {Get("Period")} {row.Period}  ·  {Get("Mean")} {row.Average}  ·  {Get("Exceptions")} {row.Exceptions}";
-            }).ToArray();
+            table.ItemsSource = rows;
             await ShowDialogAsync(new ContentDialog { Title = Get("RequestTitle") + $"  {anchor.Timestamp:HH:mm:ss.fff}",
                 Content = table, CloseButtonText = Get("Close"), Style = (Style)Application.Current.Resources["CompactContentDialogStyle"] });
         }
@@ -143,7 +185,8 @@ public sealed partial class LogAnalysisTab
             _ = Execute(token => ShowPanelAsync(token));
     }
 
-    private async Task ShowPanelAsync(CancellationToken token, long packet = 0)
+    private async Task ShowPanelAsync(CancellationToken token, long packet = 0,
+        DisplayRow[]? searchPage = null, PacketSnapshot[]? packetPage = null)
     {
         var run = _run!;
         Results.ItemsSource = null;
@@ -173,11 +216,11 @@ public sealed partial class LogAnalysisTab
             })).ToArray();
             if (_rules.Count == 0) EmptyState.Text = Get("NoRules");
         }
-        else if (search) await ShowSearchAsync(token);
+        else if (search) await ShowSearchAsync(token, searchPage);
         else if (packets)
         {
             Protocol.SelectedIndex = ProtocolIndex;
-            await PacketPageAsync(packet == 0 ? _packetOffset : (packet - 1) / PageSize * PageSize, packet, token);
+            await PacketPageAsync(packet == 0 ? _packetOffset : (packet - 1) / PageSize * PageSize, packet, token, packetPage);
         }
         else
         {
@@ -211,19 +254,23 @@ public sealed partial class LogAnalysisTab
             Result is RuleResult { Count: > 0 };
     }
 
-    private async Task ShowSearchAsync(CancellationToken token)
+    private async Task ShowSearchAsync(CancellationToken token, DisplayRow[]? page = null, long? offset = null)
     {
         long count = _search?.Count ?? 0;
-        _searchOffset = count > _searchOffset ? _searchOffset : 0;
+        long start = offset ?? _searchOffset;
+        if (start >= count) start = 0;
+        var run = _run!;
+        var results = _search;
+        page ??= results == null ? Array.Empty<DisplayRow>() :
+            await Task.Run(() => ReadPage(run, results, start, token, true), token);
+        token.ThrowIfCancellationRequested();
+        _searchOffset = start;
         SearchPrev.IsEnabled = _searchOffset > 0;
         SearchNext.IsEnabled = _searchOffset + PageSize < count;
         PanelHint.Text = $"{Get("MatchLabel")} {count:N0}";
         SearchRange.Text = count > 0 ? $"{_searchOffset + 1:N0}–{Math.Min(count, _searchOffset + PageSize):N0}" : "0";
         EmptyState.Text = _search == null ? Get("SearchGuide") : count == 0 ? Get("NotFound") : "";
-        var run = _run!;
-        var results = _search;
-        Results.ItemsSource = results == null ? Array.Empty<DisplayRow>() :
-            await Task.Run(() => ReadPage(run, results, _searchOffset, token, true), token);
+        Results.ItemsSource = page;
     }
 
     private async Task EditRulesAsync(Control action, CancellationToken token)
@@ -275,9 +322,12 @@ public sealed partial class LogAnalysisTab
         if (rule.Rows.Count == 0) { Notice.Text = rule.Error ?? Get(rule.Checked == 0 ? "Unchecked" : "NotFound"); return; }
         if (action == HitList)
         {
+            var run = _run!;
+            var page = await Task.Run(() => ReadPage(run, rule.Rows, 0, token), token);
+            token.ThrowIfCancellationRequested();
             ResetSelection();
             _selection = rule.Rows;
-            await ShowPageAsync(0, 0, token);
+            DisplayPage(page, 0, _selection.Count, 0);
             Notice.Text = RuleName(rule.Rule);
             return;
         }
@@ -292,13 +342,34 @@ public sealed partial class LogAnalysisTab
         if (at > 0) Notice.Text = rule.Error ?? "";
     }
 
-    private async Task PacketPageAsync(long offset, long target, CancellationToken token)
+    private sealed record PacketSnapshot(IProtocolFrame Frame, PacketLocation Location);
+
+    private static PacketSnapshot[] ReadPackets(SavedLogAnalysis run, RecordedPackets? packets, long offset,
+        bool errors, CancellationToken token)
+    {
+        if (packets == null) return [];
+        using var cursor = run.Source.OpenCursor(token);
+        var ids = errors ? packets.Errors.Page(offset, PageSize) : null;
+        var list = new PacketSnapshot[ids?.Length ?? (int)Math.Clamp(packets.Count - offset, 0, PageSize)];
+        for (int i = 0; i < list.Length; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            long id = ids?[i] ?? offset + i + 1;
+            list[i] = new(packets.Read(id, cursor, token), packets.At(id));
+        }
+        return list;
+    }
+
+    private async Task PacketPageAsync(long offset, long target, CancellationToken token, PacketSnapshot[]? frames = null)
     {
         var run = _run!;
         var packets = run.Packets;
         bool errors = OnlyErrors.IsChecked == true;
         long count = packets == null ? 0 : errors ? packets.Errors.Count : packets.Count;
-        _packetOffset = offset = offset >= count ? 0 : offset;
+        if (offset >= count) offset = 0;
+        frames ??= await Task.Run(() => ReadPackets(run, packets, offset, errors, token), token);
+        token.ThrowIfCancellationRequested();
+        _packetOffset = offset;
         Linked.IsEnabled = false;
         Requests.IsEnabled = false;
         PacketDetail.Text = "";
@@ -315,19 +386,6 @@ public sealed partial class LogAnalysisTab
             Results.ItemsSource = null;
             return;
         }
-        var frames = await Task.Run(() =>
-        {
-            using var cursor = run.Source.OpenCursor();
-            var ids = errors ? packets.Errors.Page(offset, PageSize) : null;
-            var list = new List<(IProtocolFrame Frame, PacketLocation Location)>();
-            for (int i = 0; i < PageSize && offset + i < count; i++)
-            {
-                long id = ids?[i] ?? offset + i + 1;
-                list.Add((packets.Read(id, cursor, token), packets.At(id)));
-            }
-            return list;
-        }, token);
-        if (_closed) return;
         var items = frames.Select(f =>
         {
             var frame = f.Frame;
@@ -351,10 +409,12 @@ public sealed partial class LogAnalysisTab
 
     private async Task ShowPacketAsync(IProtocolFrame frame, CancellationToken token)
     {
+        PacketPane.Visibility = Visibility.Collapsed;
+        PacketDetail.Text = "";
+        Requests.IsEnabled = Linked.IsEnabled = false;
         var packets = _run!.Packets!;
         var entry = await Task.Run(() => packets.At(frame.Id), token);
-        Linked.IsEnabled = entry.RelatedId > 0;
-        Requests.IsEnabled = frame is ModbusRtuFrame;
+        token.ThrowIfCancellationRequested();
         var span = entry.First == entry.Last ? $"#{entry.First:N0}" : $"#{entry.First:N0}–{entry.Last:N0}";
         string heading = $"{Get("Rows")} {span}   ·   {frame.Length} B    {HexFormatter.Format(frame.Bytes.ToArray())}";
         // Describe() formats a local timestamp. Use the saved wall time here
@@ -383,16 +443,20 @@ public sealed partial class LogAnalysisTab
             if (_definitions == null)
             {
                 var catalog = await ModbusDeviceLibrary.CreateDefault().LoadAsync(token);
+                token.ThrowIfCancellationRequested();
                 _definitions = catalog.Items.ToDictionary(p => p.Id);
             }
             if (Product(unit) is { } definition)
                 heading += "\n" + definition.Name + "\n" + string.Join("\n",
                     ModbusObservedValues.Decode(reply, read, definition).Select(r => r.Details));
         }
+        await RevealAsync(entry.First, token);
+        token.ThrowIfCancellationRequested();
+        Linked.IsEnabled = entry.RelatedId > 0;
+        Requests.IsEnabled = frame is ModbusRtuFrame;
         PacketDetail.Text = details + "\n" + heading;
         PacketPane.Visibility = Visibility.Visible;
         ArrangePacketPane();
-        await RevealAsync(entry.First, token);
     }
 
     private ModbusSensorDefinition? Product(int unit) => _devices != null &&

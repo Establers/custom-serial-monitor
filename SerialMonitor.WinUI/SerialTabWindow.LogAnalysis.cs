@@ -7,7 +7,7 @@ namespace SerialMonitor.WinUI;
 
 internal sealed partial class SerialTabWindow
 {
-    internal SemaphoreSlim AnalysisSlot { get; } = new(1, 1);
+    internal AnalysisWorkQueue AnalysisSlot { get; } = new();
 
     internal void OpenLogAnalysis(MainWindow source, SavedLogSource[] files, LogInterpretation mode, ProtocolKind? protocol)
     {
