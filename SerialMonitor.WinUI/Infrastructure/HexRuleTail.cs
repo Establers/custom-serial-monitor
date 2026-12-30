@@ -69,8 +69,8 @@ internal static class HexRuleTail
         if (prefix is not { Length: > 0 }) return line;
         var bytes = Join(prefix, line.RawBytes);
         var text = HexFormatter.Format(bytes);
-        return new(line.Timestamp, line.Direction, text, bytes, line.SequenceNumber,
+        return new LogLine(line.Timestamp, line.Direction, text, bytes, line.SequenceNumber,
             line.IsPartialRxSegment, line.IsPartialRxTerminator, contentMode: line.ContentMode,
-            isRxStreamBoundary: line.IsRxStreamBoundary);
+            isRxStreamBoundary: line.IsRxStreamBoundary).OnStream(line.RxStreamId);
     }
 }

@@ -23,7 +23,9 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
     private readonly CancellationTokenSource _cancellation = new();
     private readonly TimeSpan _logIdleTimeout;
     private readonly Task _worker;
-    private long _streamVersion;
+    private long _streamVersion = LogLine.NewStreamId();
+    private long _sequence;
+    internal RuleReceiptSource? RuleSource { get; set; }
     private int _pendingInputChunkCount;
     private long _droppedInputChunkCount;
     private long _droppedInputByteCount;
@@ -84,7 +86,7 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
 
     public void ResetStream()
     {
-        Interlocked.Increment(ref _streamVersion);
+        Interlocked.Exchange(ref _streamVersion, LogLine.NewStreamId());
     }
 
     public async Task<long> FlushAsync(CancellationToken cancellationToken)
@@ -118,7 +120,8 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         var snapshot = bytes.ToArray();
         var version = Interlocked.Read(ref _streamVersion);
         Interlocked.Increment(ref _pendingInputChunkCount);
-        if (_input.Writer.TryWrite(new BridgeLogChunk(snapshot, mode, terminalEncoding, version)))
+        if (_input.Writer.TryWrite(new BridgeLogChunk(snapshot, mode, terminalEncoding, version,
+            Receipt: RuleSource?.Capture())))
         {
             return true;
         }
@@ -279,6 +282,13 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
             pendingHex = null;
         }
 
+        // Finish admitted bytes under their old rules. A palette change
+        // alone must not split a keyword or discard a queued bridge record.
+        if (pendingTerminal?.Receipt is { } terminalReceipt && !terminalReceipt.Continues(chunk.Receipt))
+            FlushTerminalGroup(ref pendingTerminal, endStream: true);
+        if (pendingHex?.Receipt is { } hexReceipt && !hexReceipt.Continues(chunk.Receipt))
+            FlushHexGroup(ref pendingHex);
+
         var mode = chunk.Mode == RxDisplayMode.Hex
             ? RxDisplayMode.Hex
             : RxDisplayMode.Terminal;
@@ -295,7 +305,7 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
             pendingTerminal.Encoding != encoding)
         {
             FlushTerminalGroup(ref pendingTerminal, endStream: true);
-            pendingTerminal = new TerminalGroup(encoding, chunk.StreamVersion);
+            pendingTerminal = new TerminalGroup(encoding, chunk.StreamVersion, chunk.Receipt);
         }
 
         var terminal = pendingTerminal;
@@ -305,7 +315,7 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
             var available = MaxTerminalGroupBytes - terminal.RawBytes.Count;
             if (available == 0)
             {
-                FlushTerminalGroup(ref pendingTerminal);
+                FlushTerminalGroup(ref pendingTerminal, continues: true);
                 if (chunk.StreamVersion != Interlocked.Read(ref _streamVersion))
                 {
                     return;
@@ -320,8 +330,9 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
             if (terminal.RawBytes.Count == 0)
             {
                 terminal.StartedTimestamp = Stopwatch.GetTimestamp();
+                terminal.Receipt = chunk.Receipt;
             }
-            terminal.RawBytes.AddRange(segment.ToArray());
+            terminal.RawBytes.AddRange(segment);
             var decoded = terminal.Decoder.Decode(segment, flush: false);
             terminal.Text.Append(decoded.Text);
             if (decoded.HadError)
@@ -335,30 +346,30 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
 
     private void AppendHexBytes(BridgeLogChunk chunk, ref HexGroup? pendingHex)
     {
-        pendingHex ??= new HexGroup(chunk.StreamVersion);
+        pendingHex ??= new HexGroup(chunk.StreamVersion, chunk.Receipt);
         var offset = 0;
         while (offset < chunk.Bytes.Length)
         {
             var available = MaxHexLogBytes - pendingHex.RawBytes.Count;
             if (available == 0)
             {
-                FlushHexGroup(ref pendingHex);
+                FlushHexGroup(ref pendingHex, continues: true);
                 if (chunk.StreamVersion != Interlocked.Read(ref _streamVersion))
                 {
                     return;
                 }
 
-                pendingHex = new HexGroup(chunk.StreamVersion);
+                pendingHex = new HexGroup(chunk.StreamVersion, chunk.Receipt);
                 available = MaxHexLogBytes;
             }
 
             var count = Math.Min(available, chunk.Bytes.Length - offset);
-            pendingHex.RawBytes.AddRange(chunk.Bytes.AsSpan(offset, count).ToArray());
+            pendingHex.RawBytes.AddRange(chunk.Bytes.AsSpan(offset, count));
             offset += count;
         }
     }
 
-    private void FlushTerminalGroup(ref TerminalGroup? pendingTerminal, bool endStream = false)
+    private void FlushTerminalGroup(ref TerminalGroup? pendingTerminal, bool endStream = false, bool continues = false)
     {
         if (pendingTerminal is null)
         {
@@ -389,14 +400,16 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
             LogDirection.Rx,
             decodedText,
             group.RawBytes.ToArray(),
+            sequenceNumber: ++_sequence,
+            isPartialRxSegment: continues,
             displayText: displayText,
-            contentMode: LogRuleMatchMode.Terminal));
+            contentMode: LogRuleMatchMode.Terminal).OnStream(group.StreamVersion, group.Receipt));
         // Idle/size/latency limits delimit display records, not the encoded byte stream.
         group.RawBytes.Clear();
         group.Text.Clear();
     }
 
-    private void EmitHexLine(byte[] bytes)
+    private void EmitHexLine(byte[] bytes, HexGroup group, bool continues)
     {
         var visibleLength = Math.Min(bytes.Length, HexPreviewBytes);
         var builder = new StringBuilder(visibleLength * 3 + 32);
@@ -418,11 +431,13 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         Emit(LogLine.Rx(
             builder.ToString(),
             bytes,
+            sequenceNumber: ++_sequence,
+            isPartialRxSegment: continues,
             contentMode: LogRuleMatchMode.Hex,
-            fileText: HexFormatter.Format(bytes)));
+            fileText: HexFormatter.Format(bytes)).OnStream(group.StreamVersion, group.Receipt));
     }
 
-    private void FlushHexGroup(ref HexGroup? pendingHex)
+    private void FlushHexGroup(ref HexGroup? pendingHex, bool continues = false)
     {
         if (pendingHex is null)
         {
@@ -434,7 +449,7 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         pendingHex = null;
         if (bytes.Length > 0)
         {
-            EmitHexLine(bytes);
+            EmitHexLine(bytes, group, continues);
         }
     }
 
@@ -504,18 +519,21 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         RxDisplayMode Mode,
         RxEncodingMode TerminalEncoding,
         long StreamVersion,
-        TaskCompletionSource<long>? FlushCompletion = null);
+        TaskCompletionSource<long>? FlushCompletion = null,
+        RuleReceipt? Receipt = null);
 
     private sealed class TerminalGroup
     {
-        public TerminalGroup(RxEncodingMode encoding, long streamVersion)
+        public TerminalGroup(RxEncodingMode encoding, long streamVersion, RuleReceipt? receipt)
         {
+            Receipt = receipt;
             Encoding = encoding;
             StreamVersion = streamVersion;
             Decoder = new StreamingEncodingDecoder(encoding);
         }
 
         public RxEncodingMode Encoding { get; }
+        public RuleReceipt? Receipt { get; set; }
 
         public long StreamVersion { get; }
 
@@ -537,8 +555,9 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
 
     private sealed class HexGroup
     {
-        public HexGroup(long streamVersion)
+        public HexGroup(long streamVersion, RuleReceipt? receipt)
         {
+            Receipt = receipt;
             StreamVersion = streamVersion;
             StartedTimestamp = Stopwatch.GetTimestamp();
         }
@@ -546,6 +565,7 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         public long StreamVersion { get; }
 
         public long StartedTimestamp { get; }
+        public RuleReceipt? Receipt { get; }
 
         public List<byte> RawBytes { get; } = new();
 

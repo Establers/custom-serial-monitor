@@ -104,7 +104,9 @@ public sealed partial class MainViewModel
     private void OnTerminalBytesReceived(long generation, ReceivedByteChunk chunk) =>
         Volatile.Read(ref _terminalOutput)?.Offer(generation, chunk);
 
-    public string DrainTerminalOutput(long sessionId)
+    internal int PendingTerminalOutputBytes => _terminalOutput?.PendingBytes ?? 0;
+
+    internal async ValueTask<string> DrainTerminalOutputAsync(long sessionId, int limit = TerminalOutputBuffer.MaxBatchBytes)
     {
         if (sessionId != _terminalInputSessionId || !IsTerminalDirectInputEnabled) return string.Empty;
         if (!_serialService.IsConnected || _serialService.ReceiveSessionGeneration != _terminalInputSerialGeneration)
@@ -112,7 +114,16 @@ public sealed partial class MainViewModel
             IsTerminalDirectInputEnabled = false;
             return string.Empty;
         }
-        var text = _terminalOutput!.Drain(out var error);
+        var buffer = _terminalOutput!;
+        string? error = null;
+        var text = buffer.PendingBytes == 0 ? buffer.Drain(out error, 0) :
+            await Task.Run(() => buffer.Drain(out error, limit));
+        if (sessionId != _terminalInputSessionId || !ReferenceEquals(buffer, _terminalOutput)) return "";
+        if (!_serialService.IsConnected || _serialService.ReceiveSessionGeneration != _terminalInputSerialGeneration)
+        {
+            IsTerminalDirectInputEnabled = false;
+            return "";
+        }
         if (error is not null)
         {
             IsTerminalDirectInputEnabled = false;

@@ -98,18 +98,58 @@ public sealed class TerminalOutputBufferTests
     }
 
     [Fact]
-    public void ByteAndChunkLimitsFailClosedRatherThanDropAnsiFragments()
+    public void SmallReadsShareTheByteBudgetAndOverflowStillStopsDirectInput()
     {
-        foreach (var chunkSize in new[] { 1, TerminalOutputBuffer.MaxPendingBytes })
+        var output = new TerminalOutputBuffer(1, RxEncodingMode.Utf8);
+        var tiny = ReceivedByteChunk.Capture([(byte)'A']);
+        for (var i = 0; i < 4096; i++) output.Offer(1, tiny);
+        Assert.Equal(new string('A', 4096), output.Drain(out var initial));
+        Assert.Null(initial);
+        output.Offer(1, ReceivedByteChunk.Capture(new byte[TerminalOutputBuffer.MaxPendingBytes]));
+        output.Offer(1, tiny);
+        Assert.Empty(output.Drain(out var error));
+        Assert.Contains("queue is full", error);
+        Assert.Equal(0, output.PendingBytes);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADriverOverrunBreaksAnIncompleteCharacter(bool drainBeforeGap)
+    {
+        var output = new TerminalOutputBuffer(1, RxEncodingMode.Utf8);
+        output.Offer(1, ReceivedByteChunk.Capture([0xE2, 0x82]));
+        if (drainBeforeGap) Assert.Empty(output.Drain(out _));
+        using var after = ReceivedByteChunk.Rent([0xAC, 65], 10, false, 2, followsOverrun: true);
+        output.Offer(1, after);
+        var result = output.Drain(out var error);
+        Assert.Null(error);
+        Assert.DoesNotContain("€", result);
+        Assert.EndsWith("A", result);
+    }
+
+    [Fact]
+    public void RingWrapKeepsUnicodeAndDrainStopsAtTheCapturedSearchPosition()
+    {
+        var output = new TerminalOutputBuffer(1, RxEncodingMode.Utf8);
+        output.Offer(1, ReceivedByteChunk.Capture(new byte[TerminalOutputBuffer.MaxPendingBytes - 1]));
+        while (output.PendingBytes != 0) output.Drain(out _);
+        var expected = "가" + new string('A', 40000) + "LAST";
+        var bytes = Encoding.UTF8.GetBytes(expected);
+        using (var chunk = ReceivedByteChunk.Rent(bytes, 100, false, 0))
+            output.Offer(1, chunk);
+        var remaining = output.PendingBytes;
+        output.Offer(1, ReceivedByteChunk.Capture("LATER"u8.ToArray()));
+        var drained = new StringBuilder();
+        while (remaining > 0)
         {
-            var output = new TerminalOutputBuffer(1, RxEncodingMode.Utf8);
-            var attempts = chunkSize == 1 ? 1025 : 2;
-            for (var index = 0; index < attempts; index++)
-                output.Offer(1, ReceivedByteChunk.Capture(new byte[chunkSize]));
-            Assert.Empty(output.Drain(out var error));
-            Assert.Contains("queue is full", error);
-            Assert.Equal(0, output.PendingBytes);
+            var count = Math.Min(remaining, TerminalOutputBuffer.MaxBatchBytes);
+            drained.Append(output.Drain(out var error, count));
+            Assert.Null(error);
+            remaining -= count;
         }
+        Assert.Equal(expected, drained.ToString());
+        Assert.Equal("LATER", output.Drain(out _));
     }
 
     [Fact]

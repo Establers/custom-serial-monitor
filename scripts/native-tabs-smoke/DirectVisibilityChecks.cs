@@ -93,6 +93,20 @@ public static partial class StartupHook
         Call(host, "Select", page);
         await CheckMarkers("1234");
         Check(Active(), "Console input remained active after both tab switches");
+
+        // Queue more than one 32 KiB display batch and start search on this
+        // UI turn, before the next timer tick can consume the trailing marker.
+        await Until(() => !PumpRunning() && gate.CurrentCount == 1, "Console idle before multi-batch search");
+        var payload = System.Text.Encoding.ASCII.GetBytes(
+            string.Concat(Enumerable.Repeat(new string('A', 70) + "\r\n", 560)) + "RX_SEARCH_END\r\n");
+        var burst = vm.GetType().Assembly.GetType("SerialMonitor.WinUI.Models.ReceivedByteChunk")!
+            .GetMethod("Capture")!.Invoke(null, [payload]);
+        Call(vm, "OnTerminalBytesReceived", Field(vm, "_terminalInputSerialGeneration"), burst);
+        var search = InvokeAsync(page, "CaptureXtermDirectSearchAsync", session, CancellationToken.None);
+        await search;
+        var lines = (System.Collections.IEnumerable)Get(Get(search, "Result"), "Lines");
+        Check(lines.Cast<object>().Any(row => (string)Get(row, "PayloadText") == "RX_SEARCH_END"),
+            "Console search includes the final marker beyond the first 32 KiB");
         await InvokeAsync(vm, "DisconnectAsync", CancellationToken.None);
     }
 }

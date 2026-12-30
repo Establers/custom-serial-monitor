@@ -16,7 +16,7 @@ public sealed partial class LogViewModel
             long PreviousRxPosition, long TerminalLineStart);
 
         // Ordinary complete lines need no suffixes or saved filter matches.
-        private readonly record struct Context(string? Highlight, string? Filter, string? Regex, byte[]? Hex,
+        private readonly record struct Context(string? Highlight, string? Filter, RegexPrefix Regex, byte[]? Hex,
             bool ContinuesRxLine, bool FilterLineMatched, LogRuleMatcher.CompiledHighlightRule[]? FilterLineRules,
             LogRuleMatchMode FilterLineMode);
 
@@ -86,7 +86,7 @@ public sealed partial class LogViewModel
                 var extra = _contexts is null ? default : _contexts[index];
                 return new(header.LineId, _lines[index], header.HighlightRules, extra.Highlight ?? "",
                     extra.Filter ?? "", header.PreviousRxPosition, _highlights?[index],
-                    header.TerminalLineStart, extra.Regex ?? "", extra.ContinuesRxLine, extra.Hex,
+                    header.TerminalLineStart, extra.Regex, extra.ContinuesRxLine, extra.Hex,
                     extra.FilterLineMatched, extra.FilterLineRules, extra.FilterLineMode);
             }
 

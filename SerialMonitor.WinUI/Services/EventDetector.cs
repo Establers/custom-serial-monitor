@@ -18,14 +18,15 @@ public sealed class EventDetector : IEventDetector
     // Reused by the single detector worker. One sample per matching read,
     // independent of how often a pattern repeats inside that read.
     private readonly List<(DateTimeOffset Timestamp, int Count)> _hexSamples = new();
-    internal readonly record struct DetectorInput(LogLine Line, long StatisticsGeneration);
+    internal RulePlan CurrentPlan => Volatile.Read(ref _plan);
+    internal readonly record struct DetectorInput(LogLine Line, long StatisticsGeneration, RulePlan Plan);
     private Channel<DetectorInput> _input = CreateInputQueue();
     private Channel<DetectedEvent> _events = CreateEventQueue();
     private Channel<DetectedEvent> _sequenceTriggerEvents = CreateSequenceTriggerQueue();
     private Channel<DetectedEventContext> _completedContexts = CreateEventContextQueue();
     private CancellationTokenSource? _cancellation;
     private Task? _detectorTask;
-    private LogRuleMatcher.CompiledEventRule[] _rules = Array.Empty<LogRuleMatcher.CompiledEventRule>();
+    private RulePlan _plan = new([], LogRuleMatchMode.Terminal, new());
     private EventContextSettings _contextSettings = new();
     private readonly Queue<IArchivedLogLine> _beforeContextBuffer = new();
     private ContextLineArchive? _contextArchive;
@@ -36,11 +37,14 @@ public sealed class EventDetector : IEventDetector
     private readonly object _inputAdmissionGate = new();
     private bool _inputGapPending;
     private readonly List<EventContextCapture> _pendingContextCaptures = new();
-    private DetectedEvent? _lastDetectedEvent;
+    private readonly record struct LastHit(DateTimeOffset At, string RuleName, LogDirection Direction, string Message);
+    private LastHit? _lastHit;
     private string? _lastError;
     private string? _lastRuleEvaluationError;
     private string? _lastHexRuleMatchName;
     private string? _lastHexRuleMatchBytesPreview;
+    private readonly byte[] _previewBytes = new byte[16];
+    private int _previewLength = -1;
     private long _detectedEventCount;
     private long _errorCount;
     private long _droppedInputLineCount;
@@ -60,7 +64,6 @@ public sealed class EventDetector : IEventDetector
     private long _ruleEvaluationErrorCount;
     private int _compiledTerminalRuleCount;
     private int _compiledHexRuleCount;
-    private int _activeRuleMode = (int)LogRuleMatchMode.Terminal;
     private int _invalidCompiledRuleCount;
     private int _activePendingContextCount;
     private int _isContextCaptureOverloadActive;
@@ -92,16 +95,22 @@ public sealed class EventDetector : IEventDetector
         }
     }
 
-    public int EventRuleCount => Volatile.Read(ref _rules).Length;
+    public int EventRuleCount => Volatile.Read(ref _plan).Rules.Length;
 
     public int CompiledTerminalRuleCount => Volatile.Read(ref _compiledTerminalRuleCount);
 
     public int CompiledHexRuleCount => Volatile.Read(ref _compiledHexRuleCount);
 
-    public LogRuleMatchMode ActiveRuleMode =>
-        Volatile.Read(ref _activeRuleMode) == (int)LogRuleMatchMode.Hex
-            ? LogRuleMatchMode.Hex
-            : LogRuleMatchMode.Terminal;
+    public LogRuleMatchMode ActiveRuleMode => Volatile.Read(ref _plan).Mode;
+
+    internal bool IsCurrent(DetectedEvent item) =>
+        item.ActionScope is null || ReferenceEquals(item.ActionScope, Volatile.Read(ref _plan).Scope);
+
+    internal void ChangeSession()
+    {
+        lock (_inputAdmissionGate)
+            Volatile.Write(ref _plan, _plan with { Scope = new object() });
+    }
 
     public int InvalidCompiledRuleCount => Volatile.Read(ref _invalidCompiledRuleCount);
 
@@ -188,7 +197,10 @@ public sealed class EventDetector : IEventDetector
         {
             lock (_stateGate)
             {
-                return _lastHexRuleMatchBytesPreview;
+                if (_previewLength < 0) return null;
+                return _lastHexRuleMatchBytesPreview ??= _previewLength == 0 ? "(none)" :
+                    HexFormatter.Format(_previewBytes.AsSpan(0, Math.Min(_previewLength, _previewBytes.Length))) +
+                    (_previewLength > _previewBytes.Length ? " ..." : "");
             }
         }
     }
@@ -197,10 +209,12 @@ public sealed class EventDetector : IEventDetector
     {
         get
         {
-            lock (_stateGate)
-            {
-                return _lastDetectedEvent?.Formatted;
-            }
+            LastHit? latest;
+            lock (_stateGate) latest = _lastHit;
+            if (latest is not { } hit) return null;
+            var direction = hit.Direction == LogDirection.Rx ? "RX <" : "TX >";
+            return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"[{hit.At.LocalDateTime:yyyy-MM-dd HH:mm:ss.fff}] {hit.RuleName} {direction} {hit.Message}");
         }
     }
 
@@ -231,6 +245,7 @@ public sealed class EventDetector : IEventDetector
             await StopCurrentAsync(CancellationToken.None);
 
             Statistics.BreakIntervals();
+            ChangeSession();
             UpdateRules(rules);
             Volatile.Write(ref _contextSettings, NormalizeContextSettings(contextSettings));
             _beforeContextBuffer.Clear();
@@ -293,7 +308,7 @@ public sealed class EventDetector : IEventDetector
         var reserved = _inputMemory.TryReserve(line);
         if (!reserved) return false;
         Interlocked.Increment(ref _pendingInputLineCount);
-        if (_input.Writer.TryWrite(new DetectorInput(line, Statistics.ResetGeneration))) return true;
+        if (_input.Writer.TryWrite(new DetectorInput(line, Statistics.ResetGeneration, line.Receipt?.Events ?? _plan))) return true;
         Interlocked.Decrement(ref _pendingInputLineCount);
         _inputMemory.Release(line);
         return false;
@@ -307,7 +322,11 @@ public sealed class EventDetector : IEventDetector
             .Where(rule => rule is not null)
             .Select(LogRuleMatcher.Compile)
             .ToArray();
-        Volatile.Write(ref _rules, snapshot);
+        lock (_inputAdmissionGate)
+        {
+            var scope = RuleContinuity.SameEvents(_plan.Rules, snapshot) ? _plan.Scope : new object();
+            Volatile.Write(ref _plan, new RulePlan(snapshot, _plan.Mode, scope));
+        }
         Volatile.Write(ref _compiledTerminalRuleCount, snapshot.Count(rule => rule.IsTerminalRule));
         Volatile.Write(ref _compiledHexRuleCount, snapshot.Count(rule => rule.IsHexRule));
         Volatile.Write(ref _invalidCompiledRuleCount, snapshot.Count(rule => rule.IsInvalid));
@@ -325,10 +344,12 @@ public sealed class EventDetector : IEventDetector
         var normalized = mode == LogRuleMatchMode.Hex
             ? LogRuleMatchMode.Hex
             : LogRuleMatchMode.Terminal;
-        if (Interlocked.Exchange(ref _activeRuleMode, (int)normalized) != (int)normalized)
+        lock (_inputAdmissionGate)
         {
-            RaiseStatusChanged();
+            if (_plan.Mode == normalized) return;
+            Volatile.Write(ref _plan, new RulePlan(_plan.Rules, normalized, new object()));
         }
+        RaiseStatusChanged();
     }
 
     public void UpdateContextSettings(EventContextSettings contextSettings)
@@ -423,7 +444,7 @@ public sealed class EventDetector : IEventDetector
                 {
                     // Process reconnect and input loss in queue order, after all earlier matches.
                     Statistics.BreakIntervals();
-                    _streamingMatcher.BeginLine(line, Volatile.Read(ref _rules), ActiveRuleMode);
+                    _streamingMatcher.BeginLine(line, input.Plan.Rules, input.Plan.Mode, input.Plan.Scope);
                     continue;
                 }
                 IArchivedLogLine? contextLine = null;
@@ -437,24 +458,25 @@ public sealed class EventDetector : IEventDetector
                 var captureContextForNewEvents = !IsContextCaptureOverloadActive;
                 // One rule snapshot per input, even across asynchronous context
                 // writes. The common no-match case needs no iterator or list.
-                var rules = Volatile.Read(ref _rules);
-                var activeMode = ActiveRuleMode;
-                _streamingMatcher.BeginLine(line, rules, activeMode);
+                var (rules, activeMode, scope) = input.Plan;
+                _streamingMatcher.BeginLine(line, rules, activeMode, scope);
                 IReadOnlyList<LogLine>? beforeContext = null;
                 foreach (var rule in rules)
                 {
                     var detectedEvent = DetectMatch(input, rule, activeMode, captureContextForNewEvents, ref beforeContext);
                     if (detectedEvent is null) continue;
 
-                    var reserved = !DetectedEventRoutingPolicy.RequiresGeneralEventDelivery(detectedEvent) || _eventMemory.TryReserve(detectedEvent);
-                    if (DetectedEventRoutingPolicy.RequiresGeneralEventDelivery(detectedEvent) &&
-                        (!reserved || !_events.Writer.TryWrite(detectedEvent)))
+                    if (DetectedEventRoutingPolicy.RequiresGeneralEventDelivery(detectedEvent))
                     {
-                        if (reserved) _eventMemory.Release(detectedEvent);
-                        Interlocked.Increment(ref _droppedOutputEventCount);
+                        var reserved = _eventMemory.TryReserve(detectedEvent);
+                        if (!reserved || !_events.Writer.TryWrite(detectedEvent))
+                        {
+                            if (reserved) _eventMemory.Release(detectedEvent);
+                            Interlocked.Increment(ref _droppedOutputEventCount);
+                        }
                     }
 
-                    if (detectedEvent.Direction == LogDirection.Rx &&
+                    if (IsCurrent(detectedEvent) && detectedEvent.Direction == LogDirection.Rx &&
                         !string.IsNullOrWhiteSpace(detectedEvent.TriggerSequenceName) &&
                         !_sequenceTriggerEvents.Writer.TryWrite(detectedEvent))
                     {
@@ -586,14 +608,25 @@ public sealed class EventDetector : IEventDetector
             RecordHexRuleMatch(sourceRule, matchedLine);
         }
 
+        var at = DateTimeOffset.Now;
+        var name = string.IsNullOrWhiteSpace(sourceRule.Name) ? sourceRule.Keyword : sourceRule.Name;
+        Interlocked.Add(ref _detectedEventCount, matchCount);
+        lock (_stateGate) _lastHit = new LastHit(at, name, line.Direction, matchedLine.DisplayText);
+        // Counts and the diagnostic summary need no GUID, evidence, raw payload
+        // or channel entry. Preserve independent RX triggers and notifications.
+        if (!includeDetails && !sourceRule.TrayNotificationEnabled && !sourceRule.SoundNotificationEnabled &&
+            !sourceRule.PopupNotificationEnabled &&
+            (line.Direction != LogDirection.Rx || string.IsNullOrWhiteSpace(sourceRule.TriggerSequenceName)))
+            return null;
+
         var buildMessageSegments = includeDetails;
         var matchRanges = buildMessageSegments
             ? EventMatchRangeResolver.Resolve(matchedLine, sourceRule)
             : Array.Empty<TextMatchRange>();
 
         var detectedEvent = new DetectedEvent(
-            DateTimeOffset.Now,
-            string.IsNullOrWhiteSpace(sourceRule.Name) ? sourceRule.Keyword : sourceRule.Name,
+            at,
+            name,
             sourceRule.Keyword,
             line.Direction,
             matchedLine.DisplayText,
@@ -608,8 +641,8 @@ public sealed class EventDetector : IEventDetector
             matchRanges: matchRanges,
             matchForegroundColor: sourceRule.HighlightColor,
             matchBackgroundColor: sourceRule.BackgroundColor,
-            buildMessageSegments: buildMessageSegments, contextError: _contextArchiveFailure);
-        RecordDetectedEvent(detectedEvent, matchCount);
+            buildMessageSegments: buildMessageSegments, contextError: _contextArchiveFailure)
+        { ActionScope = input.Plan.Scope };
         return detectedEvent;
     }
 
@@ -653,15 +686,19 @@ public sealed class EventDetector : IEventDetector
     private void RecordHexRuleMatch(EventRule rule, LogLine line)
     {
         var ruleName = FormatRuleName(rule);
-        var bytesPreview = LogRuleMatcher.FormatBytesPreview(line.RawBytes);
+        var bytes = line.RawBytes.AsSpan();
+        var prefix = bytes[..Math.Min(bytes.Length, _previewBytes.Length)];
+        var length = Math.Min(bytes.Length, _previewBytes.Length + 1);
         var changed = false;
         lock (_stateGate)
         {
             if (!string.Equals(_lastHexRuleMatchName, ruleName, StringComparison.Ordinal) ||
-                !string.Equals(_lastHexRuleMatchBytesPreview, bytesPreview, StringComparison.Ordinal))
+                _previewLength != length || !prefix.SequenceEqual(_previewBytes.AsSpan(0, prefix.Length)))
             {
                 _lastHexRuleMatchName = ruleName;
-                _lastHexRuleMatchBytesPreview = bytesPreview;
+                prefix.CopyTo(_previewBytes);
+                _previewLength = length;
+                _lastHexRuleMatchBytesPreview = null;
                 changed = true;
             }
         }
@@ -811,15 +848,6 @@ public sealed class EventDetector : IEventDetector
         if (reserved) _contextMemory.Release(context);
         Interlocked.Increment(ref _contextCaptureFailedCount);
         ReportError("Event context UI queue is full. Dropped event context UI update.");
-    }
-
-    private void RecordDetectedEvent(DetectedEvent detectedEvent, int matchCount)
-    {
-        Interlocked.Add(ref _detectedEventCount, matchCount);
-        lock (_stateGate)
-        {
-            _lastDetectedEvent = detectedEvent;
-        }
     }
 
     private void ReportError(string message)

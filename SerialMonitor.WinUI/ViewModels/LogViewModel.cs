@@ -51,14 +51,14 @@ public sealed partial class LogViewModel : ViewModelBase
         LogRuleMatcher.CompiledHighlightRule[] HighlightRules,
         string HighlightPrefix = "", string FilterPrefix = "", long PreviousRxPosition = 0,
         LogRuleMatcher.CompiledHighlightRule? TerminalLineHighlight = null, long TerminalLineStart = 0,
-        string RegexPrefix = "", bool ContinuesRxLine = false, byte[]? HexPrefix = null,
+        RegexPrefix RegexPrefix = default, bool ContinuesRxLine = false, byte[]? HexPrefix = null,
         bool FilterLineMatched = false, LogRuleMatcher.CompiledHighlightRule[]? FilterLineRules = null,
         LogRuleMatchMode FilterLineMode = LogRuleMatchMode.Terminal)
     {
         // Immutable receipt-time suffixes survive screen eviction/reformatting.
         // Their size is bounded by keyword lengths and the retained byte budget.
         public long EstimatedBytes => LogViewMemoryPolicy.EstimateRetainedBytes(Line) +
-            (HexPrefix?.Length ?? 0) + 2L * RegexPrefix.Length + 2L * HighlightPrefix.Length +
+            (HexPrefix?.Length ?? 0) + RegexPrefix.StorageBytes + 2L * HighlightPrefix.Length +
             (ReferenceEquals(HighlightPrefix, FilterPrefix) ? 0 : 2L * FilterPrefix.Length);
     }
 
@@ -100,6 +100,7 @@ public sealed partial class LogViewModel : ViewModelBase
     private Queue<sbyte> _retainedVisibleLineContributions = new();
     private VisibleHistory _visibleLines = new();
     private LogRuleMatcher.CompiledHighlightRule[] _highlightRules = Array.Empty<LogRuleMatcher.CompiledHighlightRule>();
+    internal LogRuleMatcher.CompiledHighlightRule[] CurrentHighlights => Volatile.Read(ref _highlightRules);
     private LogRuleMatcher.CompiledHighlightRule[] _viewFilters = Array.Empty<LogRuleMatcher.CompiledHighlightRule>();
     private StreamingHighlightRuleMatcher _highlightMatcher = new();
     private StreamingHighlightRuleMatcher _filterMatcher = new();
@@ -255,7 +256,7 @@ public sealed partial class LogViewModel : ViewModelBase
 
     public void SetHighlightRules(IEnumerable<HighlightRule> highlightRules)
     {
-        _highlightRules = highlightRules.Select(LogRuleMatcher.Compile).ToArray();
+        Volatile.Write(ref _highlightRules, highlightRules.Select(LogRuleMatcher.Compile).ToArray());
         _compiledTerminalRuleCount = _highlightRules.Count(rule => rule.IsTerminalRule);
         _compiledHexRuleCount = _highlightRules.Count(rule => rule.IsHexRule);
         _invalidCompiledRuleCount = _highlightRules.Count(rule => rule.IsInvalid);
@@ -360,7 +361,7 @@ public sealed partial class LogViewModel : ViewModelBase
         foreach (var line in lines)
         {
             count++;
-            var retainedLine = new RetainedLogLine(++_nextLineId, line, _highlightRules,
+            var retainedLine = new RetainedLogLine(++_nextLineId, line, line.Receipt?.Highlights ?? _highlightRules,
                 PreviousRxPosition: _highlightMatcher.LastRxPosition, ContinuesRxLine: _highlightMatcher.PreviousRxPartial);
             var prepared = PrepareRuleLine(retainedLine, captureContext: true, appendedText: builder);
             var terminalHighlight = CaptureTerminalHighlightContext();
@@ -635,6 +636,7 @@ public sealed partial class LogViewModel : ViewModelBase
             // tail prepended. Its sequence and exact metadata still identify
             // the source fragment without guessing from message text.
             var hasSameIdentity = source.SequenceNumber is { } sequence &&
+                retained.Line.RxStreamId == source.RxStreamId &&
                 retained.Line.SequenceNumber == sequence &&
                 retained.Line.Direction == source.Direction &&
                 retained.Line.ContentMode == source.ContentMode &&
@@ -1205,7 +1207,15 @@ public sealed partial class LogViewModel : ViewModelBase
             retained.HighlightPrefix, retained.LineId, retained.PreviousRxPosition, retained.RegexPrefix, retained.ContinuesRxLine, retained.HexPrefix);
         if (retained.Line.Direction == LogDirection.Rx &&
             _terminalLineRules is not null && !ReferenceEquals(_terminalLineRules, retained.HighlightRules))
-            highlight = highlight with { BreakBefore = true };
+        {
+            if (RuleContinuity.ColorsOnly(_terminalLineRules, retained.HighlightRules))
+            {
+                var winner = Array.IndexOf(_terminalLineRules, _terminalLineHighlight);
+                _terminalLineHighlight = winner < 0 ? null : retained.HighlightRules[winner];
+                _terminalLineRules = retained.HighlightRules;
+            }
+            else highlight = highlight with { BreakBefore = true };
+        }
         var filter = _filterMatcher.Evaluate(retained.Line, _viewFilters, ActiveRuleMode,
             retained.FilterPrefix, retained.LineId, retained.PreviousRxPosition, retained.RegexPrefix, retained.ContinuesRxLine, retained.HexPrefix);
         var ruleError = highlight.Error ?? filter.Error;

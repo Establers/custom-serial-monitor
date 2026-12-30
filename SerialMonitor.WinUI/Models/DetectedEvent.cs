@@ -59,6 +59,9 @@ public sealed class DetectedEvent
     }
 
     public Guid Id { get; }
+    // A queued action is valid only for the rule configuration and session
+    // that accepted its input. The token does not retain rules or a port.
+    internal object? ActionScope { get; init; }
     public EventEvidenceReference? Evidence { get; }
     public string? ContextError { get; }
 

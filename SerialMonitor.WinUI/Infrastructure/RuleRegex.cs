@@ -89,6 +89,21 @@ internal sealed class RuleRegex
         }
     }
 
+    internal bool MatchesLine(Models.LogLine line, out string? error)
+    {
+        var slot = line.Receipt?.Slot(this) ?? -1;
+        if (slot < 0 || line.IsPartialRxSegment || line.IsPartialRxTerminator)
+            return IsMatch(line.Text, out error);
+
+        error = Volatile.Read(ref _runtimeError);
+        if (error is not null) return false;
+        var verdict = (Volatile.Read(ref line.RegexVerdicts) >> slot) & 3;
+        if (verdict != 0) return verdict == 2;
+        var matched = IsMatch(line.Text, out error);
+        if (error is null) Interlocked.Or(ref line.RegexVerdicts, (matched ? 2L : 1L) << slot);
+        return matched;
+    }
+
     internal IReadOnlyList<Models.TextMatchRange> Ranges(string text)
     {
         var ranges = new List<Models.TextMatchRange>();

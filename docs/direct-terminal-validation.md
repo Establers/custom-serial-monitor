@@ -36,9 +36,14 @@ plain `53 54 4F 50 0D` returns `OK STOP`. Updated lab firmware handles BS/DEL,
 Ctrl+C and command Tab completion in LAB text mode. Use the TX editor for a
 line-only device without terminal editing. A real shell must support terminal editing controls.
 
-The raw RX observer only copies bytes into a queue capped at 1 MiB / 1,024
-chunks. A UI timer drains at most 32 KiB per batch and awaits xterm's parse
-acknowledgement before sending another batch. Overflow turns direct input off
+The raw RX observer copies the borrowed bytes once into a 1 MiB ring.
+Small reads share the byte budget. A UI timer schedules decoding on a worker
+in batches of up to 32 KiB and waits for xterm to acknowledge each write.
+A reported overrun ends the current decoder stream and cancels an unfinished
+ANSI escape on the display. A buffer pressure warning preserves that stream.
+The ring can hold up to 1,024 pending loss markers. Search drains the bytes
+already queued when it acquires the display gate, including multiple batches.
+New arrivals wait for the next display tick. Overflow turns direct input off
 with an error while normal RX logging continues. Old connection generations,
 stopped sessions and stale browser session IDs cannot append to a new screen.
 

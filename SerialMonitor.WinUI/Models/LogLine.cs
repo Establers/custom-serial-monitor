@@ -17,6 +17,23 @@ internal readonly record struct HexRead(int EndOffset, DateTimeOffset ReceivedAt
 
 public sealed class LogLine
 {
+    private static long _streamCounter;
+    internal static long NewStreamId() => Interlocked.Increment(ref _streamCounter);
+    internal long RxStreamId { get; private set; }
+    internal RuleReceipt? Receipt { get; private set; }
+    // Two bits per indexed engine (unknown / miss / hit). No matcher,
+    // prefix or mutable rule state is shared between workers.
+    internal long RegexVerdicts;
+
+    // Assigned by the producer before publication. Device and bridge both
+    // display as RX, but never share a parser or a partial rule match.
+    internal LogLine OnStream(long streamId, RuleReceipt? receipt = null)
+    {
+        RxStreamId = streamId;
+        Receipt = receipt;
+        return this;
+    }
+
     public LogLine(
         DateTimeOffset timestamp,
         LogDirection direction,

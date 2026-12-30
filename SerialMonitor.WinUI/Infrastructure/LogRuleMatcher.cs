@@ -319,7 +319,7 @@ public static class LogRuleMatcher
         }
 
         if (compileError is not null) { error = compileError; return false; }
-        if (regex is not null) return regex.IsMatch(line.Text, out error);
+        if (regex is not null) return regex.MatchesLine(line, out error);
 
         return ruleMode == LogRuleMatchMode.Hex
             ? hexPattern is not null && ContainsBytes(line.RawBytes, hexPattern)

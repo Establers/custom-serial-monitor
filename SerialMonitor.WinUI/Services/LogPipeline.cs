@@ -36,6 +36,9 @@ public sealed class LogPipeline : ILogPipeline
     private long _hexEmittedByteCount;
     private long _sequenceNumber;
     private long _nextRxStreamOffset;
+    private long _streamId;
+    internal RuleReceiptSource? RuleSource { get; set; }
+    private RuleReceipt? _receipt;
     private NativeReadProgress? _nativeProgress;
     private int _partialLineBufferLength;
     private int _lastRxChunkBytes;
@@ -165,6 +168,8 @@ public sealed class LogPipeline : ILogPipeline
             _terminalReceivedAt = null;
             _lineParser.Clear();
             _nextRxStreamOffset = 0;
+            _streamId = LogLine.NewStreamId();
+            _receipt = null;
             _hexPendingBytes.Clear();
             _hexPendingReads.Clear();
             _hexGroupReceivedAt = null;
@@ -580,6 +585,13 @@ public sealed class LogPipeline : ILogPipeline
         while (GetConfiguredRxDisplayMode() == RxDisplayMode.Hex && source.TryRead(out var chunk))
         {
             using var lease = chunk;
+            var receipt = RuleSource?.Capture();
+            if (_receipt is not null && !_receipt.Continues(receipt))
+            {
+                await FlushHexGroupAsync(settings, cancellationToken);
+                lastReceivedTimestamp = null;
+            }
+            _receipt = receipt;
             if (await EndDiscontinuousInputAsync(chunk, settings, RxDisplayMode.Hex, cancellationToken))
                 lastReceivedTimestamp = null;
             var bytes = chunk.Memory;
@@ -664,7 +676,7 @@ public sealed class LogPipeline : ILogPipeline
         var sequenceNumber = Interlocked.Increment(ref _sequenceNumber);
         var text = DecodeHexTextSafely(bytes, settings.Encoding);
         await _logs.Writer.WriteAsync(
-            LogLine.HexSegment(text, bytes, sequenceNumber, _hexGroupReceivedAt, reads),
+            LogLine.HexSegment(text, bytes, sequenceNumber, _hexGroupReceivedAt, reads).OnStream(_streamId, _receipt),
             cancellationToken);
         Interlocked.Add(ref _hexEmittedByteCount, bytes.Length);
         AddParsedLine();
@@ -683,7 +695,7 @@ public sealed class LogPipeline : ILogPipeline
         // Ordinary idle ends matching for this packet but preserves event
         // intervals. Input loss gets its own boundary in EndDiscontinuousInputAsync.
         var end = modeChanged ? LogLine.RxStreamBoundary(sequenceNumber) : LogLine.RxPartialTerminator(sequenceNumber);
-        await _logs.Writer.WriteAsync(end, cancellationToken);
+        await _logs.Writer.WriteAsync(end.OnStream(_streamId, _receipt), cancellationToken);
         Volatile.Write(ref _lastHexGroupByteCount, Volatile.Read(ref _hexCurrentGroupByteCount));
         Volatile.Write(ref _hexCurrentGroupByteCount, 0);
         Volatile.Write(ref _hexGroupOpen, 0);
@@ -722,6 +734,10 @@ public sealed class LogPipeline : ILogPipeline
         while (GetConfiguredRxDisplayMode() == RxDisplayMode.Terminal && source.TryRead(out var chunk))
         {
             using var lease = chunk;
+            var receipt = RuleSource?.Capture();
+            if (_receipt is not null && !_receipt.Continues(receipt))
+                await FlushPartialRxAsync(settings, cancellationToken);
+            _receipt = receipt;
             await EndDiscontinuousInputAsync(chunk, settings, RxDisplayMode.Terminal, cancellationToken);
             await ProcessRxChunkAsync(chunk, settings, cancellationToken);
             if (_lineParser.PartialBufferLength >= PartialFlushThresholdBytes)
@@ -812,7 +828,7 @@ public sealed class LogPipeline : ILogPipeline
         {
             await FlushTerminalDecoderTailAsync(settings, cancellationToken);
             var terminatorSequence = Interlocked.Increment(ref _sequenceNumber);
-            await _logs.Writer.WriteAsync(LogLine.RxPartialTerminator(terminatorSequence, _terminalReceivedAt), cancellationToken);
+            await _logs.Writer.WriteAsync(LogLine.RxPartialTerminator(terminatorSequence, _terminalReceivedAt).OnStream(_streamId, _receipt), cancellationToken);
             Volatile.Write(ref _lastPartialFinalizedByNewline, 1);
             Interlocked.Increment(ref _partialDuplicateSuppressionCount);
             RaiseStatusChanged();
@@ -871,6 +887,7 @@ public sealed class LogPipeline : ILogPipeline
 
     private async Task WriteTerminalSegmentAsync(LogLine line, CancellationToken token)
     {
+        line.OnStream(_streamId, _receipt);
         try { await _logs.Writer.WriteAsync(line, token); }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -891,7 +908,7 @@ public sealed class LogPipeline : ILogPipeline
             {
                 var decoded = DecodeTerminalSafely(raw.Bytes, settings.Encoding, flush: false);
                 var sequence = Interlocked.Increment(ref _sequenceNumber);
-                if (_logs.Writer.TryWrite(LogLine.Rx(decoded.Text, raw.Bytes, sequence, isPartialRxSegment: true, timestamp: _terminalReceivedAt)))
+                if (_logs.Writer.TryWrite(LogLine.Rx(decoded.Text, raw.Bytes, sequence, isPartialRxSegment: true, timestamp: _terminalReceivedAt).OnStream(_streamId, _receipt)))
                     AddParsedLine();
             }
             if (_terminalDecoder is not null)
@@ -900,7 +917,7 @@ public sealed class LogPipeline : ILogPipeline
                 if (decoded.Text.Length > 0)
                 {
                     var sequence = Interlocked.Increment(ref _sequenceNumber);
-                    if (_logs.Writer.TryWrite(LogLine.Rx(decoded.Text, Array.Empty<byte>(), sequence, isPartialRxSegment: true, timestamp: _terminalReceivedAt)))
+                    if (_logs.Writer.TryWrite(LogLine.Rx(decoded.Text, Array.Empty<byte>(), sequence, isPartialRxSegment: true, timestamp: _terminalReceivedAt).OnStream(_streamId, _receipt)))
                         AddParsedLine();
                 }
             }

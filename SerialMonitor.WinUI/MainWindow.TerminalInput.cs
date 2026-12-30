@@ -206,9 +206,9 @@ public sealed partial class MainWindow
                 // Leave RX in the session buffer until the next visible tick.
                 if (IsClosingOrClosed || IsXtermVisualAppendSuspended() || !_viewModel.IsTerminalDirectInputEnabled ||
                     sessionId != _viewModel.TerminalDirectInputSessionId || sessionId != _displayedDirectInputSessionId) return;
-                var text = _viewModel.DrainTerminalOutput(sessionId);
+                var text = await _viewModel.DrainTerminalOutputAsync(sessionId);
                 if (text.Length == 0) return;
-                if (!await ExecuteXtermAppendChunksAsync([new XtermAppendChunk(text, 0)],
+                if (!await ExecuteXtermAppendChunksAsync(new[] { new XtermAppendChunk(text, 0) },
                     _viewModel.IsEffectiveXtermAutoScrollEnabled, directInputSessionId: sessionId))
                     throw new InvalidOperationException("The terminal did not acknowledge received text.");
             }
@@ -236,10 +236,22 @@ public sealed partial class MainWindow
         {
             if (IsClosingOrClosed || !_viewModel.IsTerminalDirectInputEnabled || sessionId != _displayedDirectInputSessionId)
                 throw new InvalidOperationException("The terminal input session changed before search.");
-            var pending = _viewModel.DrainTerminalOutput(sessionId);
-            if (pending.Length > 0 && !await ExecuteXtermAppendChunksAsync([new XtermAppendChunk(pending, 0)],
-                _viewModel.IsEffectiveXtermAutoScrollEnabled, directInputSessionId: sessionId))
-                throw new InvalidOperationException("The terminal did not finish its received text before search.");
+            // Drain only the bytes already accepted when search acquired the
+            // gate. Later arrivals cannot keep this snapshot waiting forever.
+            var remaining = _viewModel.PendingTerminalOutputBytes;
+            do
+            {
+                timeout.Token.ThrowIfCancellationRequested();
+                var count = Math.Min(remaining, TerminalOutputBuffer.MaxBatchBytes);
+                var pending = await _viewModel.DrainTerminalOutputAsync(sessionId, count);
+                if (!_viewModel.IsTerminalDirectInputEnabled || sessionId != _viewModel.TerminalDirectInputSessionId ||
+                    sessionId != _displayedDirectInputSessionId || IsClosingOrClosed)
+                    throw new InvalidOperationException("The terminal input session changed during search.");
+                if (pending.Length > 0 && !await ExecuteXtermAppendChunksAsync(new[] { new XtermAppendChunk(pending, 0) },
+                    _viewModel.IsEffectiveXtermAutoScrollEnabled, directInputSessionId: sessionId))
+                    throw new InvalidOperationException("The terminal did not finish its received text before search.");
+                remaining -= count;
+            } while (remaining > 0);
             if (!await WaitForXtermAppendQueueIdleAsync(TimeSpan.FromSeconds(5)).WaitAsync(timeout.Token))
                 throw new InvalidOperationException("The terminal is still rendering. Retry search.");
             var json = await XtermLogWebView.ExecuteScriptAsync(

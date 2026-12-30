@@ -780,6 +780,12 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         _eventEvidenceStore.Error += OnBackgroundError;
         _bridgeService = bridgeService;
         _bridgeLogProcessor = bridgeLogProcessor;
+        if (eventDetector is EventDetector detector)
+        {
+            var receipts = new RuleReceiptSource(() => detector.CurrentPlan, () => Log.CurrentHighlights);
+            if (logPipeline is LogPipeline pipeline) pipeline.RuleSource = receipts;
+            if (bridgeLogProcessor is BridgeLogProcessor processor) processor.RuleSource = receipts;
+        }
         _profileService = profileService;
         _dispatcherQueue = new UiThreadDispatcher(dispatcherQueue);
         _logHistoryExporter = logHistoryExporter ?? new LogHistoryExporter();
@@ -7232,6 +7238,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         _observeLogsTask = null;
         // The detector survives automatic reconnect. End the old RX text before
         // accepting bytes from the next transport session.
+        if (_eventDetector is EventDetector detector) detector.ChangeSession();
         _eventDetector.TryEnqueue(LogLine.RxStreamBoundary());
         IsConnected = false;
         RestartSerialBusUtilizationMeasurement("serial reconnect cleanup");
@@ -7304,7 +7311,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private void QueueTriggeredSequence(DetectedEvent detectedEvent)
     {
-        if ((SerialTab is not null && !AutoTriggersArmed) ||
+        if ((_eventDetector is EventDetector detector && !detector.IsCurrent(detectedEvent)) ||
+            (SerialTab is not null && !AutoTriggersArmed) ||
             !DetectedEventRoutingPolicy.ShouldQueueTriggeredSequence(
                 detectedEvent,
                 Volatile.Read(ref _isSequenceRunning)) ||
@@ -7313,17 +7321,14 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             return;
         }
 
-        var sequenceName = detectedEvent.TriggerSequenceName!;
-        var ruleName = detectedEvent.RuleName;
-
         if (_dispatcherQueue.HasThreadAccess)
         {
-            _ = RunTriggeredSequenceAsync(sequenceName, ruleName);
+            _ = RunTriggeredSequenceAsync(detectedEvent);
             return;
         }
 
         if (_dispatcherQueue.TryEnqueue(() =>
-                _ = RunTriggeredSequenceAsync(sequenceName, ruleName)))
+                _ = RunTriggeredSequenceAsync(detectedEvent)))
         {
             return;
         }
@@ -7332,11 +7337,14 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         RecordStatusChangedThreadMarshalErrorWithoutUi("DispatcherQueue rejected sequence trigger update.");
     }
 
-    private async Task RunTriggeredSequenceAsync(string sequenceName, string ruleName)
+    private async Task RunTriggeredSequenceAsync(DetectedEvent detectedEvent)
     {
+        var sequenceName = detectedEvent.TriggerSequenceName!;
+        var ruleName = detectedEvent.RuleName;
         try
         {
-            if (IsSequenceRunning || (SerialTab is not null && !AutoTriggersArmed))
+            if ((_eventDetector is EventDetector detector && !detector.IsCurrent(detectedEvent)) ||
+                IsSequenceRunning || (SerialTab is not null && !AutoTriggersArmed))
             {
                 return;
             }
@@ -7377,6 +7385,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private void QueueEventNotification(DetectedEvent detectedEvent)
     {
+        if (_eventDetector is EventDetector detector && !detector.IsCurrent(detectedEvent)) return;
         if (!detectedEvent.TrayNotificationEnabled &&
             !detectedEvent.SoundNotificationEnabled &&
             !detectedEvent.PopupNotificationEnabled)
@@ -7441,6 +7450,11 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 }
 
                 var latestEvent = pending.LatestEvent;
+                if (_eventDetector is EventDetector detector && !detector.IsCurrent(latestEvent))
+                {
+                    _pendingEventNotifications.Remove(key);
+                    return;
+                }
                 var count = pending.EventCount;
                 var title = count == 1
                     ? $"Serial event: {latestEvent.RuleName}"
@@ -9340,7 +9354,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private void ApplyEventRuleChanges(string status)
     {
         ClearPendingEventNotifications();
-        _bridgeLogProcessor.ResetStream();
         _eventDetector.UpdateRules(EventRules.Select(CloneEventRule).ToArray());
         RecordRuleEditStatus(status);
         NotifyRuleEditorStateChanged();
@@ -9348,7 +9361,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private void ApplyHighlightRuleChanges(string status)
     {
-        _bridgeLogProcessor.ResetStream();
         Log.SetHighlightRules(HighlightRules.Select(CloneHighlightRule).ToArray());
         RefreshVisibleLogFilterOptions(preserveSelection: true, applyFilter: true);
         RecordAutomaticRuleRerenderSuppressed();
@@ -9360,7 +9372,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         if (publish) TabGroup?.Publish(this, LibraryPart.Rules);
         ClearPendingEventNotifications();
-        _bridgeLogProcessor.ResetStream();
         RebuildProjectedRulesFromLogRules();
         _eventDetector.UpdateRules(EventRules.Select(CloneEventRule).ToArray());
         Log.SetHighlightRules(HighlightRules.Select(CloneHighlightRule).ToArray());

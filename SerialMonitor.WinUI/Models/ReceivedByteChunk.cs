@@ -83,7 +83,8 @@ public sealed class ReceivedByteChunk : IDisposable
     internal ReceivedByteChunk Snapshot() => _rental is null ? this :
         new(Bytes, ReceivedTimestamp, EndsAtNativeIdleBoundary, receivedAt: ReceivedAt)
         {
-            FirstObserved = FirstObserved
+            FirstObserved = FirstObserved,
+            FollowsOverrun = FollowsOverrun
         };
 
     public void Dispose()
