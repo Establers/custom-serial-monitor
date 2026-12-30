@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -9,21 +8,18 @@ namespace SerialMonitor.PortDiagnosticWorker;
 
 internal static class WindowsPortOwnerProbe
 {
-    private const int MaximumProcesses = 1024;
-    private const int MaximumExaminedHandles = 100_000;
-    private const int MaximumStalledQueries = 8;
-
     public static PortOwnerProbeReport Find(string port, int requester)
     {
         if (!OperatingSystem.IsWindows() || IntPtr.Size != 8)
-            return PortOwnerProbeReport.Empty(port, PortOwnerProbeStatus.Unavailable, "Windows x64 is required.");
-        var timer = Stopwatch.StartNew();
+            return PortOwnerProbeReport.Empty(port, PortOwnerProbeStatus.Unavailable, "reason=unsupported-platform");
+        var progress = new ProbeProgress();
         var targets = new char[32768];
         if (QueryDosDevice(port, targets, targets.Length) == 0)
-            return PortOwnerProbeReport.Empty(port, Marshal.GetLastWin32Error() is 2 or 3
-                ? PortOwnerProbeStatus.PortNotPresent : PortOwnerProbeStatus.Unavailable);
+            return Marshal.GetLastWin32Error() is 2 or 3
+                ? progress.Report(port, PortOwnerProbeStatus.PortNotPresent, "port-not-present")
+                : progress.Report(port, PortOwnerProbeStatus.Unavailable, "mapping-unavailable");
         var terminator = Array.IndexOf(targets, '\0');
-        if (terminator <= 0) return PortOwnerProbeReport.Empty(port, PortOwnerProbeStatus.Unavailable);
+        if (terminator <= 0) return progress.Report(port, PortOwnerProbeStatus.Unavailable, "invalid-mapping");
         var target = new string(targets, 0, terminator);
         using var nul = CreateFile("NUL", 0, 3, 0, 3, 0, 0);
         if (nul.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -36,50 +32,53 @@ internal static class WindowsPortOwnerProbe
             var entry = snapshot.Entry(i);
             if (entry.Handle == nul.DangerousGetHandle()) { fileType = entry.Type; break; }
         }
-        if (fileType == 0) return PortOwnerProbeReport.Empty(port, PortOwnerProbeStatus.Unavailable, "Handle snapshot layout is unsupported.");
-        var skipped = 0;
-        var examined = 0;
-        var stalled = 0;
-        var limited = false;
+        if (fileType == 0) return progress.Report(port, PortOwnerProbeStatus.Unavailable, "unsupported-layout");
         // Check the requesting app before enumerating other processes. Querying
         // one process at a time avoids allocating the system-wide handle table.
-        if (Inspect(requester) is { } own) return Found(own);
-        var pids = new int[MaximumProcesses];
+        progress.Visited++;
+        if (Inspect(requester) is { } own) return progress.Finish(port, own);
+        var pids = new int[ProbeProgress.MaximumProcesses];
         if (!K32EnumProcesses(pids, pids.Length * sizeof(int), out var bytes))
-            return new(1, port, PortOwnerProbeStatus.Limited, [], skipped, "Process enumeration was unavailable.");
+            return progress.Report(port, PortOwnerProbeStatus.Limited, "enumeration-unavailable");
         if (bytes < 0 || bytes > pids.Length * sizeof(int) || bytes % sizeof(int) != 0)
-            return PortOwnerProbeReport.Empty(port, PortOwnerProbeStatus.Unavailable);
-        if (bytes == pids.Length * sizeof(int)) limited = true;
-        var visited = 1;
+            return progress.Report(port, PortOwnerProbeStatus.Unavailable, "invalid-enumeration");
+        progress.Truncated = bytes == pids.Length * sizeof(int);
         for (var i = 0; i < bytes / sizeof(int); i++)
         {
             var pid = pids[i];
             if (pid <= 0 || pid == requester || pid == Environment.ProcessId) continue;
-            if (timer.ElapsedMilliseconds >= 1400 || examined >= MaximumExaminedHandles ||
-                visited >= MaximumProcesses || stalled >= MaximumStalledQueries) { limited = true; break; }
-            visited++;
-            if (Inspect(pid) is { } owner) return Found(owner);
+            if (progress.Stop(nextProcess: true)) break;
+            progress.Visited++;
+            if (Inspect(pid) is { } owner) return progress.Finish(port, owner);
         }
-        return new(1, port, limited || skipped > 0 ? PortOwnerProbeStatus.Limited : PortOwnerProbeStatus.NotIdentified, [], skipped);
-
-        PortOwnerProbeReport Found(PortOwnerProcess owner) => new(1, port, PortOwnerProbeStatus.Found, [owner], skipped);
+        return progress.Finish(port);
 
         PortOwnerProcess? Inspect(int pid)
         {
             // ProcessHandleInformation requires QUERY_INFORMATION; no debug
             // privilege, termination, VM read/write or settings access is requested.
             using var process = OpenProcess(0x40 | 0x400, false, pid);
-            if (process.IsInvalid) { skipped++; return null; }
+            if (process.IsInvalid)
+            {
+                if (Marshal.GetLastWin32Error() == 5) progress.AccessDenied++;
+                else progress.ProcessUnavailable++;
+                return null;
+            }
             try
             {
                 using var handles = ProcessHandleSnapshot.TryRead(process, out var oversized);
-                if (handles is null) { limited |= oversized; skipped++; return null; }
+                if (handles is null)
+                {
+                    if (oversized) progress.Oversized++;
+                    else progress.SnapshotUnavailable++;
+                    return null;
+                }
                 for (var i = 0; i < handles.Count; i++)
                 {
-                    if (timer.ElapsedMilliseconds >= 1400 || examined >= MaximumExaminedHandles) { limited = true; return null; }
+                    if (progress.Stop(nextProcess: false)) return null;
                     var entry = handles.Entry(i);
                     if (entry.Type != fileType) continue;
-                    examined++;
+                    progress.Examined++;
                     // SAME_ACCESS only; never CLOSE_SOURCE. Only copied handles
                     // are closed, without reading/writing or changing COM settings.
                     var duplicated = DuplicateHandle(process, entry.Handle, GetCurrentProcess(), out var copy, 0, false, 2);
@@ -91,14 +90,14 @@ internal static class WindowsPortOwnerProbe
                     // A console with a pending read can block NtQueryObject. The
                     // query owns its duplicate until the native call returns or
                     // this isolated worker exits. Never close the original.
+                    progress.Queries++;
                     var query = Task.Run(() =>
                     {
                         using (copy) return ReadObjectName(copy);
                     });
-                    if (!query.Wait(25))
+                    if (!query.Wait(ProbeProgress.QueryMilliseconds))
                     {
-                        limited = true;
-                        if (++stalled >= MaximumStalledQueries) return null;
+                        if (progress.QueryStalled()) return null;
                         continue;
                     }
                     if (!string.Equals(query.Result, target, StringComparison.OrdinalIgnoreCase)) continue;
@@ -110,7 +109,7 @@ internal static class WindowsPortOwnerProbe
                 }
             }
             catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException)
-            { limited = true; skipped++; }
+            { progress.SnapshotUnavailable++; }
             return null;
         }
     }

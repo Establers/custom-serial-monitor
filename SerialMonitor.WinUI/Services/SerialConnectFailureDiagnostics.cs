@@ -28,15 +28,28 @@ public sealed class SerialConnectFailureDiagnostics(IPortOwnerProbe? ownerProbe 
         var probe = PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.NotNeeded);
         if (failure.NeedsOwnerLookup)
         {
+            var started = Stopwatch.GetTimestamp();
             try { probe = await _ownerProbe.FindAsync(portName, cancellationToken).ConfigureAwait(false); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
                 RuntimeDiagnostics.RecordError("ConnectFailure.OwnerProbe", ex);
-                probe = PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.Unavailable);
+                probe = PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.Unavailable, "reason=probe-error");
             }
+            RuntimeDiagnostics.RecordPortOwnerProbe(FormatProbe(probe, Stopwatch.GetElapsedTime(started)));
         }
         return new(portName, failure, probe);
+    }
+
+    internal static string FormatProbe(PortOwnerProbeReport report, TimeSpan elapsed)
+    {
+        // Persist counters only. Earlier v1 workers may return free text.
+        var detail = report.Detail is { Length: <= 1024 } text &&
+            text.StartsWith("reason=", StringComparison.Ordinal) &&
+            text.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '=' or ' ')
+            ? text : "reason=unspecified";
+        var port = PortOwnerProbeProtocol.NormalizePort(report.PortName) ?? "unknown";
+        return FormattableString.Invariant($"port={port} status={report.Status} clientMs={(long)elapsed.TotalMilliseconds} skipped={report.SkippedProcesses} {detail}");
     }
 }
 
@@ -59,7 +72,7 @@ public sealed class WindowsPortOwnerProbeClient : IPortOwnerProbe
         var work = Task.Run(() => FindCoreAsync(portName, deadline.Token), CancellationToken.None);
         try { return await work.WaitAsync(deadline.Token).ConfigureAwait(false); }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        { return PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.TimedOut); }
+        { return PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.TimedOut, "reason=client-deadline"); }
         finally { deadline.Cancel(); _ = ObserveReadersAsync(work); }
     }
 
@@ -68,9 +81,10 @@ public sealed class WindowsPortOwnerProbeClient : IPortOwnerProbe
         cancellationToken.ThrowIfCancellationRequested();
         var port = PortOwnerProbeProtocol.NormalizePort(portName);
         if (port is null || !OperatingSystem.IsWindows() || !File.Exists(_workerPath))
-            return PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.Unavailable);
+            return PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.Unavailable,
+                port is null ? "reason=invalid-port" : !OperatingSystem.IsWindows() ? "reason=unsupported-platform" : "reason=worker-missing");
         if (!await ProbeGate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
-            return PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.Unavailable, "Another owner lookup is still running.");
+            return PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.Unavailable, "reason=worker-busy");
         Process? process = null;
         var release = true;
         var started = false;
@@ -81,7 +95,7 @@ public sealed class WindowsPortOwnerProbeClient : IPortOwnerProbe
             deadline.CancelAfter(_timeout);
             cancellationToken.ThrowIfCancellationRequested();
             started = process.Start();
-            if (!started) return PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.Unavailable);
+            if (!started) return PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.Unavailable, "reason=start-failed");
             var output = ReadBoundedAsync(process.StandardOutput, 32768, deadline.Token);
             var errors = ReadBoundedAsync(process.StandardError, 2048, deadline.Token);
             // Observe both readers even if a timeout/limit aborts the worker.
@@ -91,12 +105,12 @@ public sealed class WindowsPortOwnerProbeClient : IPortOwnerProbe
                 var completion = Task.WhenAll(process.WaitForExitAsync(deadline.Token), reads);
                 try { await completion.WaitAsync(deadline.Token).ConfigureAwait(false); }
                 finally { _ = ObserveReadersAsync(completion); }
-                if (process.ExitCode == 3) return PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.TimedOut);
-                if (process.ExitCode != 0) return PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.Unavailable);
+                if (process.ExitCode == 3) return PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.TimedOut, "reason=worker-watchdog");
+                if (process.ExitCode != 0) return PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.Unavailable, "reason=worker-exit");
                 return ParseReply(await output.ConfigureAwait(false), portName, port);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            { return PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.TimedOut); }
+            { return PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.TimedOut, "reason=client-deadline"); }
             finally
             {
                 deadline.Cancel();
@@ -109,7 +123,8 @@ public sealed class WindowsPortOwnerProbeClient : IPortOwnerProbe
         catch (Exception ex)
         {
             RuntimeDiagnostics.RecordError("PortOwnerProbe", ex);
-            return PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.Unavailable);
+            return PortOwnerProbeReport.Empty(portName, PortOwnerProbeStatus.Unavailable,
+                !started ? "reason=start-failed" : ex is JsonException or InvalidDataException ? "reason=invalid-reply" : "reason=worker-error");
         }
         finally
         {

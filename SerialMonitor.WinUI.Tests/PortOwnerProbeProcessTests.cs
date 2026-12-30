@@ -10,7 +10,7 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class PortOwnerProbeProcessCollection { }
 
 [Collection("PortOwnerProbeProcesses")]
-public sealed class PortOwnerProbeProcessTests
+public sealed class PortOwnerProbeProcessTests(ITestOutputHelper output)
 {
     [Fact]
     public async Task DeployedWorker_RunsWithoutOpeningAnAbsentPort()
@@ -21,6 +21,7 @@ public sealed class PortOwnerProbeProcessTests
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var report = await new WindowsPortOwnerProbeClient().FindAsync("COM99999", stop.Token);
         Assert.Equal(PortOwnerProbeStatus.PortNotPresent, report.Status);
+        Assert.StartsWith("reason=port-not-present workerMs=", report.Detail);
         Assert.Empty(report.Owners);
     }
 
@@ -28,7 +29,9 @@ public sealed class PortOwnerProbeProcessTests
     public async Task MissingWorker_IsAnExplicitUnavailableResult()
     {
         var client = new WindowsPortOwnerProbeClient(Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".exe"), TimeSpan.FromSeconds(1));
-        Assert.Equal(PortOwnerProbeStatus.Unavailable, (await client.FindAsync("COM7", default)).Status);
+        var result = await client.FindAsync("COM7", default);
+        Assert.Equal(PortOwnerProbeStatus.Unavailable, result.Status);
+        Assert.Equal("reason=worker-missing", result.Detail);
     }
 
     [Fact]
@@ -56,8 +59,12 @@ public sealed class PortOwnerProbeProcessTests
         {
             var first = client.FindAsync("COM7", default);
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
-            Assert.Equal(PortOwnerProbeStatus.TimedOut, (await first.WaitAsync(TimeSpan.FromSeconds(2))).Status);
-            Assert.Equal(PortOwnerProbeStatus.Unavailable, (await new WindowsPortOwnerProbeClient().FindAsync("COM99999", default)).Status);
+            var expired = await first.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(PortOwnerProbeStatus.TimedOut, expired.Status);
+            Assert.Equal("reason=client-deadline", expired.Detail);
+            var stillRunning = await new WindowsPortOwnerProbeClient().FindAsync("COM99999", default);
+            Assert.Equal(PortOwnerProbeStatus.Unavailable, stillRunning.Status);
+            Assert.Equal("reason=worker-busy", stillRunning.Detail);
         }
         finally { release.Set(); await WaitForProbeGateAsync(); }
     }
@@ -106,7 +113,7 @@ public sealed class PortOwnerProbeProcessTests
         await owner.ConnectAsync(new() { PortName = "CNCA0" }, new(), timeout.Token);
         var generation = owner.ReceiveSessionGeneration;
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => denied.ConnectAsync(new() { PortName = "CNCA0" }, new(), timeout.Token));
-        var report = await new SerialConnectFailureDiagnostics().DiagnoseAsync("CNCA0", error, timeout.Token);
+        var report = await DiagnoseOwnerAsync(error, timeout.Token);
         Assert.True(report.OwnerProbe.Status == PortOwnerProbeStatus.Found,
             $"Owner lookup returned {report.OwnerProbe.Status}: {report.OwnerProbe.Detail}");
         var process = Assert.Single(report.OwnerProbe.Owners); Assert.Equal(Environment.ProcessId, process.ProcessId); Assert.NotEmpty(process.ProcessName);
@@ -145,11 +152,13 @@ public sealed class PortOwnerProbeProcessTests
         Assert.True(process.Start());
         try
         {
-            Assert.Equal("READY", await process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(8)));
+            var ready = await process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(8));
+            if (ready != "READY") output.WriteLine("Owner fixture failed to acquire CNCA0. The owner lookup has not started.");
+            Assert.Equal("READY", ready);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
             await using var denied = new SerialService();
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => denied.ConnectAsync(new() { PortName = "CNCA0" }, new(), timeout.Token));
-            var report = await new SerialConnectFailureDiagnostics().DiagnoseAsync("CNCA0", error, timeout.Token);
+            var report = await DiagnoseOwnerAsync(error, timeout.Token);
             Assert.True(report.OwnerProbe.Status == PortOwnerProbeStatus.Found,
                 $"Owner lookup returned {report.OwnerProbe.Status}: {report.OwnerProbe.Detail}");
             var owner = Assert.Single(report.OwnerProbe.Owners);
@@ -165,6 +174,14 @@ public sealed class PortOwnerProbeProcessTests
                 catch (TimeoutException) { process.Kill(); await process.WaitForExitAsync(); }
             }
         }
+    }
+
+    private async Task<SerialConnectFailureReport> DiagnoseOwnerAsync(Exception error, CancellationToken token)
+    {
+        var started = Stopwatch.GetTimestamp();
+        var report = await new SerialConnectFailureDiagnostics().DiagnoseAsync("CNCA0", error, token);
+        output.WriteLine(SerialConnectFailureDiagnostics.FormatProbe(report.OwnerProbe, Stopwatch.GetElapsedTime(started)));
+        return report;
     }
 
     private static void VerifyVirtualPort()

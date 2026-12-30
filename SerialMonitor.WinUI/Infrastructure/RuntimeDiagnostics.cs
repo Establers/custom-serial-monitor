@@ -22,6 +22,9 @@ public static class RuntimeDiagnostics
 
     internal static void RecordUiWork(string text) => Writer.Enqueue(DiagnosticFile.UiWork, text);
 
+    internal static void RecordPortOwnerProbe(string text) =>
+        Writer.Enqueue(DiagnosticFile.PortOwnerProbe, $"{DateTimeOffset.UtcNow:O} {text}{Environment.NewLine}");
+
     internal static void RecordStackRequest(UiStackRequest request) =>
         Writer.Enqueue(DiagnosticFile.UiStackRequest, request.ToString());
 
@@ -104,6 +107,7 @@ public static class RuntimeDiagnostics
             DiagnosticFile.UiDelay => LastUiDelayPath,
             DiagnosticFile.UiWork => Path.Combine(DirectoryPath, "last_ui_work.txt"),
             DiagnosticFile.UiStackRequest => Path.Combine(DirectoryPath, "ui_stack_request.txt"),
+            DiagnosticFile.PortOwnerProbe => Path.Combine(DirectoryPath, "last_port_owner_probe.txt"),
             _ => throw new ArgumentOutOfRangeException(nameof(file))
         };
         if (text is null) { File.Delete(path); return; }

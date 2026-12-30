@@ -1,6 +1,6 @@
 namespace SerialMonitor.WinUI.Infrastructure;
 
-internal enum DiagnosticFile { Error, Startup, Shutdown, UiDelay, UiWork, UiStackRequest }
+internal enum DiagnosticFile { Error, Startup, Shutdown, UiDelay, UiWork, UiStackRequest, PortOwnerProbe }
 
 // Only the latest pending value for each diagnostic file is kept.
 // A stalled disk cannot grow the queue or hold a caller/UI lock.

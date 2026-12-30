@@ -52,6 +52,33 @@ publish하여 해당 폴더에 .NET 런타임을 함께 넣는다. 일반 개발
 - Windows x64 프로세스 핸들 스냅샷 API/레이아웃을 지원하지 않는 환경에서는 조회 불가로 안내한다.
   네이티브 호출은 이 보조 프로그램에 격리되어 있다.
 
+## 마지막 점유 조회 기록
+
+연결 실패로 점유 조회를 수행하면 인스턴스 진단 폴더의 `last_port_owner_probe.txt`에
+가장 최근 결과를 비동기로 기록한다. 가상 포트 점유 회귀 검사에서도 같은 요약을 출력한다.
+프로세스 이름·PID·개별 핸들·원본 오류 문구는 이 파일에 남기지 않는다.
+기존 v1 응답의 `Detail` 필드에 집계를 담으며 검사 대상이나 조회 권한은 늘리지 않는다.
+
+| 관측값 | 확인할 내용 |
+|---|---|
+| `status`, `reason` | 최종 상태와 주된 종료 사유. `matched`는 확인된 소유자, `no-match`는 확인한 범위에서 일치 없음 |
+| `clientMs`, `workerMs` | 호출 전체와 작업자 내부 경과 시간. 작업자 시작·응답·정리까지 포함하는 호출 시간만으로 내부 시간 초과를 단정하지 않는다. |
+| `visited`, `examined`, `queries`, `stalled` | 방문한 프로세스 수, 확인한 파일형 핸들 수, 이름 조회 수, 개별 25ms 제한을 넘긴 횟수 |
+| `skipped`, `accessDenied`, `processUnavailable`, `snapshotUnavailable`, `oversized`, `truncated` | 건너뛴 프로세스 총합, 접근 거부와 기타 상세 집계 및 프로세스 목록 용량 도달 여부 |
+
+`Limited`이면 다음 조건을 구별한다.
+
+- `scan-deadline`은 내부 1.4초 제한이고 `stall-limit`은 지연된 이름 조회 8회 누적이다.
+- `process-limit`, `handle-limit`, `process-list-full`은 대상 수 상한에 해당한다.
+- `access-denied`, `process-unavailable`, `snapshot-unavailable`, `snapshot-limit`, `query-timeout`은
+  대상 일부를 확인하지 못한 상태다. 여러 제한이 겹칠 수 있으므로 집계도 함께 확인한다.
+
+`TimedOut`의 `worker-watchdog`과 `client-deadline`은 각각 작업자 종료 타이머와 앱 응답 제한을 뜻한다.
+도구 누락은 `worker-missing`, 이전 조회 정리 중은 `worker-busy`로 표시한다.
+이전 버전처럼 세부 집계가 없는 경우 `unspecified`로 남긴다.
+시험용 점유 프로세스가 `READY`를 출력하지 못했다면 점유 진단이 시작되기 전이므로
+다른 가상 포트 시험과의 충돌부터 확인한다.
+
 참조: [GetFileType](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfiletype),
 [DuplicateHandle](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-duplicatehandle),
 [NtQueryInformationProcess](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntqueryinformationprocess),
