@@ -116,12 +116,14 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
         ? UiText.Format("ProtocolResumeHelp", "Resume the retained results. {0:N0} new analysis results since this view was frozen.", PendingDisplayFrames)
         : UiText.Get("ProtocolPauseHelp", "Freeze only this packet list. RX, analysis, statistics and bounded recent history continue.");
     public string StatisticsToolTip => $"{Statistics}\n{UiText.Get("ProtocolStatisticsHelp", "Cumulative statistics include all analyzed traffic, regardless of filters or list pause.")}";
-    public string EmptyTitle => HasActiveFilters && _displaySource.Count > 0
+    public string EmptyTitle => _requestFilter.HasValue ? UiText.Get("RequestNoPackets", "No matching requests in the last minute")
+        : HasActiveFilters && _displaySource.Count > 0
         ? UiText.Get("ProtocolNoMatches", "No matching packets")
         : IsDisplayPaused ? UiText.Get("ProtocolDisplayPaused", "Packet list paused")
         : SelectedProtocolIndex > 0 ? UiText.Get("ProtocolWaitingTitle", "Waiting for packets")
         : UiText.Get("ProtocolEmptyTitle", "Choose a protocol to start");
-    public string EmptyLabel => HasActiveFilters && _displaySource.Count > 0
+    public string EmptyLabel => _requestFilter.HasValue ? UiText.Get("RequestRemoveFilter", "Remove the request filter to return to the packet list.")
+        : HasActiveFilters && _displaySource.Count > 0
         ? UiText.Get("ProtocolNoMatchesHelp", "Change or reset the filters. Analysis continues in the background.")
         : IsDisplayPaused ? UiText.Get("ProtocolPausedEmptyHelp", "New results remain in recent history. Resume the list to see them.")
         : SelectedProtocolIndex > 0 ? UiText.Get("ProtocolWaitingHint", "Analysis continues across tabs.")
@@ -189,7 +191,11 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
                 _displayedThroughFrameId = snapshot.LastFrameId;
                 _hasDisplaySnapshot = true;
             }
-            if (value) _pauseBaselineId = _displayedThroughFrameId;
+            if (value)
+            {
+                _pauseBaselineId = _displayedThroughFrameId;
+                _pausedAt = RequestClock.GetUtcNow();
+            }
             SetProperty(ref _isDisplayPaused, value);
             OnPropertyChanged(nameof(PauseLabel));
             OnPropertyChanged(nameof(PauseToolTip));
@@ -218,6 +224,9 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
                 }
                 Analyzer.SetEnabled(normalized > 0); SetProperty(ref _selectedProtocolIndex, normalized);
                 if (!_changingViewSelection) { _sensorSelected = false; _isRegisterMonitorSelected = false; }
+                // Disabling analysis retains the packets. Remove the temporary scope
+                // before rebuilding that list, even when the decoder stays the same.
+                ResetRequestFilter();
                 if (changed)
                 {
                     ClearReference();
@@ -249,6 +258,7 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
             else
             {
                 _selectedFrame = null;
+                RequestRows.Clear();
                 Frames.Clear();
                 if (!IsDisplayPaused)
                 {
@@ -270,20 +280,28 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
             // ListView may clear selection during a batched reset. Programmatic
             // restoration of the same row must not disable automatic following.
             if (value is null || ReferenceEquals(value, _selectedFrame)) return;
-            _selectedId = value.Id;
-            if (SetProperty(ref _selectedFrame, value))
-            {
-                IsFollowingLatest = false;
-                UpdatePacketDetails(value);
-                NotifyPresentationState();
-            }
+            IsFollowingLatest = false;
+            SelectFrame(value);
         }
+    }
+
+    private void SelectFrame(ProtocolFrameRow row)
+    {
+        _selectedId = row.Id;
+        _selectedFrame = row;
+        OnPropertyChanged(nameof(SelectedFrame));
+        UpdatePacketDetails(row);
+        NotifyPresentationState();
     }
 
     public void Refresh(bool force = false)
     {
         var renderPackets = _isVisible && PacketAnalysisVisibility == Visibility.Visible;
-        var snapshot = Analyzer.Snapshot(force ? -1 : _version, includeFrames: renderPackets && !IsDisplayPaused);
+        var at = IsDisplayPaused ? _pausedAt : RequestClock.GetUtcNow();
+        var ageWindow = !IsDisplayPaused && (at < _requestRefreshAt || at - _requestRefreshAt >= TimeSpan.FromSeconds(1));
+        var refreshSummary = IsRequestSummary && (force || ageWindow);
+        var snapshot = Analyzer.Snapshot(force ? -1 : _version,
+            includeFrames: renderPackets && !IsDisplayPaused && (!IsRequestSummary || refreshSummary));
         PendingDisplayFrames = IsDisplayPaused ? Math.Max(0, snapshot.LastFrameId - _pauseBaselineId) : 0;
         var state = snapshot.LastError is not null ? UiText.Get("ProtocolError", "Analysis error")
             : snapshot.Enabled ? UiText.Get("ProtocolRunning", "Analyzing") : DisabledLabel;
@@ -309,9 +327,17 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
                 _displaySource = packets;
                 _displayedThroughFrameId = snapshot.LastFrameId;
                 _hasDisplaySnapshot = true;
+            }
+            if (refreshSummary)
+            {
+                _requestRefreshAt = at;
+                UpdateRequestRows(at);
+            }
+            else if (!IsRequestSummary && (snapshot.Results is not null || force || _requestFilter.HasValue && ageWindow))
+            {
+                _requestRefreshAt = at;
                 UpdateRows(force);
             }
-            else if (IsDisplayPaused && force) UpdateRows(force: true);
         }
         RetainedSummary = UiText.Format("ProtocolShownFormat", "Shown {0:N0} / retained {1:N0}", Frames.Count, snapshot.RetainedCount);
         Status = snapshot.LastError ?? UiText.Format("ProtocolStatusFormat", "{0} · retained {1:N0}/{2:N0} · expired {3:N0} · analysis drops {4:N0} chunks ({5:N0} B)",
@@ -324,7 +350,7 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
     {
         // RX/TX assemblers can finish out of order. Frame IDs track completion
         // and retention, while the list follows each frame's observation time.
-        var packets = _displaySource.Where(frame => _filter.ActiveCount == 0 || _filter.Matches(frame))
+        var packets = DisplayPackets()
             .OrderBy(frame => frame.Timestamp).ThenBy(frame => frame.Id).ToArray();
         var firstId = _displaySource.Count == 0 ? long.MaxValue : _displaySource[0].Id;
         var removed = Frames.TakeWhile(row => row.Id < firstId).Count();
@@ -386,6 +412,9 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
 
     public void Clear()
     {
+        ResetRequestFilter();
+        RequestRows.Clear();
+        NotifyRequestView();
         ClearReference();
         Analyzer.Clear();
         var snapshot = Analyzer.Snapshot(includeFrames: false);

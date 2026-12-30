@@ -140,8 +140,9 @@ public sealed class ModbusRtuAnalyzer : IProtocolAnalyzer, IObservedResponseTime
                 if (!_enabled || epoch != _epoch || _disposed) return;
                 var id = ++_nextFrameId;
                 var source = frame.Direction == ProtocolDirection.Rx ? rx : tx;
-                var (response, read) = requests.Observe(frame, id, source.FirstByte, source.LastByte);
-                var item = frame with { Id = id, Session = session, CaptureSegment = segment, ReadMatch = read, ResponseMatch = response };
+                var (response, read, echo) = requests.Observe(frame, id, source.FirstByte, source.LastByte);
+                var item = frame with { Id = id, Session = session, CaptureSegment = segment, ReadMatch = read,
+                    ResponseMatch = response, PossibleReadEcho = echo };
                 if (item.Status == ModbusFrameStatus.Decoded &&
                     response is { SharedReceive: false, ObservedDelay: { Ticks: > 0 } delay })
                 {

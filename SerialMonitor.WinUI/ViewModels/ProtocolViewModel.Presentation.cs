@@ -99,7 +99,7 @@ public sealed partial class ProtocolViewModel
 
     private bool ShowModbusHeader => RegisterMonitorVisibility == Microsoft.UI.Xaml.Visibility.Visible || Modbus?.IsBusy == true;
     public string WorkspaceHeader => IsSensorSelected && Sensor is { } simulator ? simulator.HeaderText : ShowModbusHeader && Modbus is { } model
-        ? $"{model.Status} · {model.RequestSummary}" : $"{Activity} · {RetainedSummary}";
+        ? $"{model.Status} · {model.RequestSummary}" : IsRequestSummary ? Activity : $"{Activity} · {RetainedSummary}";
     public string WorkspaceHeaderHelp => IsSensorSelected || ShowModbusHeader ? WorkspaceHeader : Status;
 
     // RefreshAvailability also runs on every settings edit. Busy state only
@@ -121,6 +121,7 @@ public sealed partial class ProtocolViewModel
     private void NotifyViewSelection()
     {
         if (_changingViewSelection) return;
+        NotifyRequestView();
         OnPropertyChanged(nameof(SelectedViewIndex));
         OnPropertyChanged(nameof(SelectedPresentationIndex));
         OnPropertyChanged(nameof(SensorVisibility));

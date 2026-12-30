@@ -58,6 +58,11 @@ public sealed partial class ProtocolView : UserControl
         DeviceDefinitionsSlot.Visibility = overflow ? Visibility.Collapsed : Visibility.Visible;
         PacketUtilityActions.Visibility = overflow ? Visibility.Collapsed : Visibility.Visible;
         PacketOverflowButton.Visibility = overflow ? Visibility.Visible : Visibility.Collapsed;
+        var compactRequests = args.NewSize.Width < 780;
+        RequestFilterButton.MaxWidth = Math.Max(50, args.NewSize.Width - 205);
+        RequestCompactHeader.Visibility = compactRequests ? Visibility.Visible : Visibility.Collapsed;
+        RequestWideHeader.Visibility = compactRequests ? Visibility.Collapsed : Visibility.Visible;
+        RequestList.ItemTemplate = (DataTemplate)Resources[compactRequests ? "RequestCompactRow" : "RequestWideRow"];
         // Stacking needs enough vertical space for two headers and scrollable
         // content. Keep the split layout in short Inspectors, even when narrow.
         var narrow = args.NewSize.Width < 780 && args.NewSize.Height >= 280;
@@ -74,6 +79,63 @@ public sealed partial class ProtocolView : UserControl
         Grid.SetRow(DetailsPanel, narrow ? 1 : 0);
     }
 
+    private void Statistics_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        var width = args.NewSize.Width;
+        TrafficCount.Visibility = width >= 148 ? Visibility.Visible : Visibility.Collapsed;
+        TrafficDivider.Visibility = CrcErrors.Visibility = width >= 240 ? Visibility.Visible : Visibility.Collapsed;
+        CrcCount.Visibility = width >= 340 ? Visibility.Visible : Visibility.Collapsed;
+        OtherStatistics.Visibility = width >= 530 ? Visibility.Visible : Visibility.Collapsed;
+        StatisticsMetadata.Visibility = width >= 715 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void PacketMode_Checked(object sender, RoutedEventArgs args)
+    {
+        var requests = ReferenceEquals(sender, RequestsButton);
+        if (Model is not { } model || requests == model.IsRequestSummary) return;
+        model.ShowRequests(requests);
+        if (model.IsPacketList) ScrollToSelection();
+    }
+
+    // RadioButton changes the sibling's local IsChecked value on selection. Keep
+    // both buttons in sync when a drill-down or role switch changes the view.
+    private void Model_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(ProtocolViewModel.IsRequestSummary)) SyncPacketMode();
+    }
+
+    private void SyncPacketMode()
+    {
+        if (Model is not { } model) return;
+        PacketsButton.IsChecked = model.IsPacketList;
+        RequestsButton.IsChecked = model.IsRequestSummary;
+    }
+
+    private void RequestList_ItemClick(object sender, ItemClickEventArgs args)
+    {
+        if (args.ClickedItem is not ModbusRequestRow row || Model is not { } model) return;
+        model.OpenRequest(row);
+        ScrollToSelection();
+    }
+
+    private void RequestFilter_Click(object sender, RoutedEventArgs args)
+    {
+        Model?.ClearRequestFilter();
+        ScrollToSelection();
+    }
+
+    private void ScrollToSelection()
+    {
+        var generation = _viewGeneration;
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            if (generation == _viewGeneration && IsLoaded &&
+                Model is { IsVisible: true, IsPacketList: true, SelectedFrame: { } selected } model &&
+                (!model.IsFollowingLatest || model.IsDisplayPaused))
+                PacketList.ScrollIntoView(selected);
+        });
+    }
+
     private async void Setup_Click(object sender, RoutedEventArgs args)
     {
         SetupMenu.Hide();
@@ -84,9 +146,14 @@ public sealed partial class ProtocolView : UserControl
     {
         _viewGeneration++;
         _latestScrollQueued = false;
-        if (_attachedModel is not null) _attachedModel.LatestRequested -= Model_LatestRequested;
+        DetachModel();
         _attachedModel = Model;
-        if (_attachedModel is not null) _attachedModel.LatestRequested += Model_LatestRequested;
+        if (_attachedModel is not null)
+        {
+            _attachedModel.LatestRequested += Model_LatestRequested;
+            _attachedModel.PropertyChanged += Model_PropertyChanged;
+            SyncPacketMode();
+        }
         DependencyObject? parent = this;
         while ((parent = VisualTreeHelper.GetParent(parent)) is not null)
         {
@@ -130,15 +197,7 @@ public sealed partial class ProtocolView : UserControl
             var restoreSelection = visible && !model.IsVisible;
             model.IsVisible = visible;
             if (restoreSelection) RefreshRole(model);
-            if (restoreSelection && model.SelectedFrame is not null && (!model.IsFollowingLatest || model.IsDisplayPaused))
-            {
-                var generation = _viewGeneration;
-                DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
-                {
-                    if (generation == _viewGeneration && IsLoaded && Model is { IsVisible: true, SelectedFrame: { } selected })
-                        PacketList.ScrollIntoView(selected);
-                });
-            }
+            if (restoreSelection && model.SelectedFrame is not null) ScrollToSelection();
         }
         if (!visible) _timer?.Stop();
         else if (_timer is { IsRunning: false }) _timer.Start();
@@ -298,12 +357,19 @@ public sealed partial class ProtocolView : UserControl
         ApplyFilters();
     }
 
+    private void DetachModel()
+    {
+        if (_attachedModel is null) return;
+        _attachedModel.LatestRequested -= Model_LatestRequested;
+        _attachedModel.PropertyChanged -= Model_PropertyChanged;
+        _attachedModel = null;
+    }
+
     private void View_Unloaded(object sender, RoutedEventArgs args)
     {
         _viewGeneration++;
         _latestScrollQueued = false;
-        if (_attachedModel is not null) _attachedModel.LatestRequested -= Model_LatestRequested;
-        _attachedModel = null;
+        DetachModel();
         if (_tabs is not null) _tabs.SelectionChanged -= Tabs_SelectionChanged;
         if (_tabVisibilityToken is long token) _tabs?.UnregisterPropertyChangedCallback(VisibilityProperty, token);
         _tabVisibilityToken = null;

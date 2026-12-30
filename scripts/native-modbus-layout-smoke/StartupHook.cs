@@ -85,7 +85,7 @@ public static partial class StartupHook
     }
     public static void Initialize()
     {
-        if (Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER") is "rule-colors" or "protocol-insights" or "monitor-setup")
+        if (Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER") is "rule-colors" or "protocol-insights" or "protocol-requests" or "monitor-setup")
             AppContext.SetSwitch("SerialMonitor.UseTemporaryRuntimeStorage", true);
         _ = Task.Run(AttachAsync);
     }
@@ -1274,6 +1274,11 @@ public static partial class StartupHook
                 var suffix = $"-{size.Width}x{size.Height}";
                 var defaultViewName = "default-view" + suffix;
                 var filter = Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER");
+                if (filter == "protocol-requests")
+                {
+                    await CheckProtocolRequests(startupModel, suffix);
+                    continue;
+                }
                 if (filter == "monitor-setup")
                 {
                     await CheckMonitorSetup(startupModel, suffix);

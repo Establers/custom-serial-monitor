@@ -123,6 +123,8 @@ public sealed partial class ProtocolViewModel
     private void MonitorProductsChanged()
     {
         OnPropertyChanged(nameof(DeviceDefinitionsSummary));
+        RequestRows.Clear();
+        if (IsVisible && IsRequestSummary) Refresh(force: true);
         UpdateMonitorValues(force: true);
     }
 

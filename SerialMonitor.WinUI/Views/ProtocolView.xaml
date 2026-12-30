@@ -26,6 +26,50 @@
             <Setter Property="BorderBrush" Value="{ThemeResource WorkbenchLineBrush}" />
             <Setter Property="MinHeight" Value="0" />
         </Style>
+        <Style x:Key="RequestNumber" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="TextAlignment" Value="Right" />
+        </Style>
+        <Style x:Key="RequestHeading" TargetType="TextBlock" BasedOn="{StaticResource ColumnHeader}">
+            <Setter Property="TextAlignment" Value="Right" />
+        </Style>
+        <DataTemplate x:Key="RequestWideRow">
+            <Grid ColumnDefinitions="26,22,83,*,61,52,66,44,73,79,12" ColumnSpacing="8"
+                  AutomationProperties.Name="{Binding Summary}" ToolTipService.ToolTip="{Binding Summary}">
+                <TextBlock Text="{Binding Unit}" Style="{StaticResource CellText}" FontWeight="SemiBold" />
+                <TextBlock Grid.Column="1" Text="{Binding Function}" FontFamily="Consolas" Style="{StaticResource CellText}" />
+                <TextBlock Grid.Column="2" Text="{Binding Address}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3" Text="{Binding Description}" Style="{StaticResource CellText}" />
+                <TextBlock Grid.Column="4" Text="{Binding Period}" Style="{StaticResource RequestNumber}" />
+                <TextBlock Grid.Column="5" Text="{Binding Count}" Style="{StaticResource RequestNumber}" />
+                <TextBlock Grid.Column="6" Text="{Binding Average}" Style="{StaticResource RequestNumber}" />
+                <TextBlock Grid.Column="7" Text="{Binding Exceptions}" Visibility="{Binding NoErrorVisibility}" Style="{StaticResource RequestHeading}" />
+                <TextBlock Grid.Column="7" Text="{Binding Exceptions}" Visibility="{Binding ErrorVisibility}" Style="{StaticResource RequestNumber}"
+                           Foreground="{ThemeResource ErrorTextBrush}" FontWeight="SemiBold" />
+                <TextBlock Grid.Column="8" Text="{Binding RecentRequest}" Style="{StaticResource RequestNumber}" />
+                <TextBlock Grid.Column="9" Text="{Binding RecentReply}" Visibility="{Binding NormalVisibility}" Style="{StaticResource RequestNumber}" />
+                <TextBlock Grid.Column="9" Text="{Binding RecentReply}" Visibility="{Binding WarningVisibility}" Style="{StaticResource RequestNumber}"
+                           Foreground="{ThemeResource WarningTextBrush}" FontWeight="SemiBold" />
+                <FontIcon Grid.Column="10" Glyph="&#xE76C;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="RequestCompactRow">
+            <Grid ColumnDefinitions="*,66,70,78,10" ColumnSpacing="8" RowDefinitions="Auto,Auto" RowSpacing="2"
+                  AutomationProperties.Name="{Binding Summary}" ToolTipService.ToolTip="{Binding Summary}">
+                <TextBlock Text="{Binding Description}" Style="{StaticResource CellText}" />
+                <TextBlock Grid.Row="1" Text="{Binding Identifier}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                <TextBlock Grid.Column="1" Text="{Binding Period}" Style="{StaticResource RequestNumber}" />
+                <TextBlock Grid.Column="1" Grid.Row="1" Text="{Binding Count}" Style="{StaticResource RequestHeading}" />
+                <TextBlock Grid.Column="2" Text="{Binding Average}" Style="{StaticResource RequestNumber}" />
+                <TextBlock Grid.Column="2" Grid.Row="1" Text="{Binding Exceptions}" Visibility="{Binding NoErrorVisibility}" Style="{StaticResource RequestHeading}" />
+                <TextBlock Grid.Column="2" Grid.Row="1" Text="{Binding Exceptions}" Visibility="{Binding ErrorVisibility}" Style="{StaticResource RequestNumber}"
+                           Foreground="{ThemeResource ErrorTextBrush}" FontWeight="SemiBold" />
+                <TextBlock Grid.Column="3" Text="{Binding RecentRequest}" Style="{StaticResource RequestNumber}" />
+                <TextBlock Grid.Column="3" Grid.Row="1" Text="{Binding RecentReply}" Visibility="{Binding NormalVisibility}" Style="{StaticResource RequestHeading}" />
+                <TextBlock Grid.Column="3" Grid.Row="1" Text="{Binding RecentReply}" Visibility="{Binding WarningVisibility}" Style="{StaticResource RequestNumber}"
+                           Foreground="{ThemeResource WarningTextBrush}" FontWeight="SemiBold" />
+                <FontIcon Grid.Column="4" Grid.RowSpan="2" Glyph="&#xE76C;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Grid>
+        </DataTemplate>
         <Style x:Key="ToolbarButton" TargetType="Button" BasedOn="{StaticResource ModbusActionButtonStyle}">
             <Setter Property="Padding" Value="8,0" />
         </Style>
@@ -87,11 +131,11 @@
                             <Button x:Name="DeviceDefinitionsButton" Content="{Binding DeviceDefinitionsLabel}" Visibility="{Binding DeviceDefinitionsVisibility}"
                                     ToolTipService.ToolTip="{Binding DeviceDefinitionsSummary}" Click="DeviceDefinitions_Click" Style="{StaticResource ToolbarButton}" />
                         </Grid>
-                        <ToggleButton Content="{Binding FollowLabel}" IsChecked="{Binding IsFollowingLatest, Mode=TwoWay}"
+                        <ToggleButton Content="{Binding FollowLabel}" Visibility="{Binding PacketListVisibility}" IsChecked="{Binding IsFollowingLatest, Mode=TwoWay}"
                                       Style="{StaticResource ToolbarToggle}" ToolTipService.ToolTip="{Binding FollowToolTip}" />
                         <ToggleButton Content="{Binding PauseLabel}" IsChecked="{Binding IsDisplayPaused, Mode=TwoWay}"
                                       Style="{StaticResource ToolbarToggle}" ToolTipService.ToolTip="{Binding PauseToolTip}" />
-                        <Button Content="{Binding FilterLabel}" Style="{StaticResource ToolbarButton}" ToolTipService.ToolTip="{Binding FilterSummary}">
+                        <Button Content="{Binding FilterLabel}" Visibility="{Binding PacketFilterVisibility}" Style="{StaticResource ToolbarButton}" ToolTipService.ToolTip="{Binding FilterSummary}">
                             <Button.Flyout>
                                 <Flyout x:Name="FilterFlyout" Opening="FilterFlyout_Opening" Placement="BottomEdgeAlignedRight"
                                         FlyoutPresenterStyle="{StaticResource CompactFlyoutPresenterStyle}">
@@ -161,16 +205,34 @@
                                 Command="{Binding StopCommand}" Visibility="{Binding BusyVisibility}" Style="{StaticResource ToolbarButton}" />
                     </StackPanel>
                 </Grid>
-                <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,Auto,*,2.6*" ColumnSpacing="10" Margin="0,5,0,0"
-                      Visibility="{Binding PacketAnalysisVisibility}"
-                      ToolTipService.ToolTip="{Binding StatisticsToolTip}">
-                    <TextBlock Text="{Binding TrafficSummary}" Style="{StaticResource CellText}" />
-                    <Border Grid.Column="1" Width="1" Margin="0,1" Background="{ThemeResource AppSurfaceBorderBrush}" />
-                    <TextBlock Grid.Column="2" Text="{Binding CrcSummary}" Style="{StaticResource CellText}" />
-                    <TextBlock Grid.Column="3" Text="{Binding ErrorSummary}" Style="{StaticResource CellText}" />
-                    <TextBlock Grid.Column="4" Text="{Binding OtherSummary}" Style="{StaticResource ColumnHeader}" />
-                    <TextBlock Grid.Column="5" Text="{Binding HeaderMetadata}" Style="{StaticResource ColumnHeader}" TextAlignment="Right"
-                               ToolTipService.ToolTip="{Binding HeaderMetadata}" />
+                <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="0,5,0,0" Visibility="{Binding PacketAnalysisVisibility}">
+                    <StackPanel Orientation="Horizontal" Spacing="3" Margin="0,0,10,0" Visibility="{Binding RequestSwitchVisibility}">
+                        <RadioButton x:Name="PacketsButton" Content="{Binding PacketsLabel}" Style="{StaticResource CompactModeRadioButtonStyle}"
+                                     Checked="PacketMode_Checked" />
+                        <RadioButton x:Name="RequestsButton" x:Uid="RequestView" Style="{StaticResource CompactModeRadioButtonStyle}"
+                                     Checked="PacketMode_Checked" ToolTipService.ToolTip="{Binding RequestHelp}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding RequestSummary}" Visibility="{Binding RequestSummaryVisibility}"
+                               Style="{StaticResource CellText}" TextAlignment="Right" ToolTipService.ToolTip="{Binding RequestHelp}" />
+                    <Grid Grid.Column="1" ColumnDefinitions="Auto,*" Visibility="{Binding PacketListVisibility}">
+                        <Button x:Name="RequestFilterButton" x:Uid="RequestRelease" Visibility="{Binding RequestFilterVisibility}"
+                                Click="RequestFilter_Click" Margin="0,0,8,0" Style="{StaticResource ToolbarButton}">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBlock Text="{Binding RequestFilterLabel}" Style="{StaticResource CellText}" />
+                                <FontIcon Grid.Column="1" Glyph="&#xE711;" FontSize="10" />
+                            </Grid>
+                        </Button>
+                        <Grid Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="8" SizeChanged="Statistics_SizeChanged"
+                              ToolTipService.ToolTip="{Binding StatisticsToolTip}">
+                            <TextBlock x:Name="TrafficCount" Text="{Binding TrafficSummary}" Style="{StaticResource CellText}" />
+                            <Border x:Name="TrafficDivider" Grid.Column="1" Width="1" Margin="0,1" Background="{ThemeResource AppSurfaceBorderBrush}" />
+                            <TextBlock x:Name="CrcCount" Grid.Column="2" Text="{Binding CrcSummary}" Style="{StaticResource CellText}" />
+                            <TextBlock x:Name="CrcErrors" Grid.Column="3" Text="{Binding ErrorSummary}" Style="{StaticResource CellText}" />
+                            <TextBlock x:Name="OtherStatistics" Grid.Column="4" Text="{Binding OtherSummary}" Style="{StaticResource ColumnHeader}" />
+                            <TextBlock x:Name="StatisticsMetadata" Grid.Column="5" Text="{Binding HeaderMetadata}" Style="{StaticResource ColumnHeader}" TextAlignment="Right"
+                                       ToolTipService.ToolTip="{Binding HeaderMetadata}" />
+                        </Grid>
+                    </Grid>
                 </Grid>
             </Grid>
         </Border>
@@ -179,7 +241,40 @@
             <views:ModbusRtuView x:Name="MonitorView" DataContext="{Binding Modbus}" />
         </Grid>
 
-        <Grid x:Name="PacketWorkspace" Grid.Row="1" MinHeight="0" MinWidth="0" Visibility="{Binding PacketAnalysisVisibility}">
+        <Grid Grid.Row="1" RowDefinitions="Auto,*" Visibility="{Binding RequestSummaryVisibility}">
+            <Grid x:Name="RequestWideHeader" ColumnDefinitions="26,22,83,*,61,52,66,44,73,79,12" Style="{StaticResource ModbusPreviewHeaderStyle}">
+                <TextBlock Text="ID" Style="{StaticResource ColumnHeader}" />
+                <TextBlock Grid.Column="1" Text="FC" Style="{StaticResource ColumnHeader}" />
+                <TextBlock Grid.Column="2" x:Uid="RequestAddress" Style="{StaticResource ColumnHeader}" />
+                <TextBlock Grid.Column="3" x:Uid="RequestAction" Style="{StaticResource ColumnHeader}" />
+                <TextBlock Grid.Column="4" x:Uid="RequestPeriod" Style="{StaticResource RequestHeading}" />
+                <TextBlock Grid.Column="5" x:Uid="RequestCount" Style="{StaticResource RequestHeading}" />
+                <TextBlock Grid.Column="6" x:Uid="RequestMean" Style="{StaticResource RequestHeading}" />
+                <TextBlock Grid.Column="7" x:Uid="RequestExceptions" Style="{StaticResource RequestHeading}" />
+                <TextBlock Grid.Column="8" x:Uid="RequestLatest" Style="{StaticResource RequestHeading}" />
+                <TextBlock Grid.Column="9" x:Uid="RequestLastReply" Style="{StaticResource RequestHeading}" />
+            </Grid>
+            <Grid x:Name="RequestCompactHeader" ColumnDefinitions="*,66,70,78,10" RowDefinitions="Auto,Auto"
+                  Style="{StaticResource ModbusPreviewHeaderStyle}" Visibility="Collapsed">
+                <TextBlock x:Uid="RequestAction" Style="{StaticResource ColumnHeader}" />
+                <TextBlock Grid.Row="1" x:Uid="RequestIdentity" Style="{StaticResource ColumnHeader}" />
+                <TextBlock Grid.Column="1" x:Uid="RequestPeriod" Style="{StaticResource RequestHeading}" />
+                <TextBlock Grid.Column="1" Grid.Row="1" x:Uid="RequestCount" Style="{StaticResource RequestHeading}" />
+                <TextBlock Grid.Column="2" x:Uid="RequestMean" Style="{StaticResource RequestHeading}" />
+                <TextBlock Grid.Column="2" Grid.Row="1" x:Uid="RequestExceptions" Style="{StaticResource RequestHeading}" />
+                <TextBlock Grid.Column="3" x:Uid="RequestLatest" Style="{StaticResource RequestHeading}" />
+                <TextBlock Grid.Column="3" Grid.Row="1" x:Uid="RequestLastReply" Style="{StaticResource RequestHeading}" />
+            </Grid>
+            <ListView x:Name="RequestList" Grid.Row="1" ItemsSource="{Binding RequestRows}" SelectionMode="None"
+                      IsItemClickEnabled="True" ItemClick="RequestList_ItemClick" ItemTemplate="{StaticResource RequestWideRow}"
+                      ItemContainerStyle="{StaticResource ModbusPreviewListItemStyle}" Padding="0" Margin="0"
+                      AutomationProperties.Name="{Binding RequestSummary}" ScrollViewer.HorizontalScrollMode="Disabled"
+                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+            <TextBlock Grid.Row="1" x:Uid="RequestEmpty" Visibility="{Binding RequestEmptyVisibility}" Style="{StaticResource ModbusHintStyle}"
+                       VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center" Margin="12,4" />
+        </Grid>
+
+        <Grid x:Name="PacketWorkspace" Grid.Row="1" MinHeight="0" MinWidth="0" Visibility="{Binding PacketListVisibility}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="3*" />
                 <ColumnDefinition Width="2*" />

@@ -483,7 +483,11 @@ public sealed class ModbusRtuViewModelTests
             Assert.NotNull(input.Attribute("AutomationProperties.Name"));
         });
         var protocol = Markup("Views/ProtocolView.xaml");
-        Assert.Empty(protocol.Descendants(p + "RadioButton"));
+        // Protocol roles still have a single selector. Only the passive Modbus
+        // workspace may switch between its packet and request presentations.
+        var localViews = protocol.Descendants(p + "RadioButton").ToArray();
+        Assert.Equal(new[] { "PacketsButton", "RequestsButton" }, localViews.Select(e => (string?)e.Attribute(x + "Name")));
+        Assert.All(localViews, item => Assert.Equal("{Binding RequestSwitchVisibility}", (string?)item.Parent!.Attribute("Visibility")));
         var selector = Assert.Single(protocol.Descendants().Where(e => (string?)e.Attribute(x + "Name") == "PresentationSelector"));
         Assert.Equal("{Binding SelectedPresentationIndex, Mode=TwoWay}", (string?)selector.Attribute("SelectedIndex"));
         Assert.Equal("{Binding PresentationOptions}", (string?)selector.Attribute("ItemsSource"));

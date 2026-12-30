@@ -16,7 +16,7 @@ internal sealed class ModbusRequestCorrelation
 
     public void Reset() => _pending.Clear();
 
-    public (ModbusResponseMatch? Response, ModbusReadMatch? Read) Observe(ModbusRtuFrame frame, long frameId,
+    public (ModbusResponseMatch? Response, ModbusReadMatch? Read, bool PossibleEcho) Observe(ModbusRtuFrame frame, long frameId,
         ModbusRtuFramer.Observation first, ModbusRtuFramer.Observation last)
     {
         if (frame.Status is not (ModbusFrameStatus.Decoded or ModbusFrameStatus.Exception))
@@ -47,7 +47,7 @@ internal sealed class ModbusRequestCorrelation
             if (hasPending && previous.RepliesToDiscard == 0 && frame.Kind == ModbusFrameKind.Request && previous.Direction == ProtocolDirection.Tx &&
                 frame.Direction == ProtocolDirection.Rx && function <= 4 &&
                 previous.Address == address && previous.Quantity == quantity)
-                return default;
+                return (null, null, true);
             var repliesToDiscard = hasPending ? Math.Max(1, previous.RepliesToDiscard) + 1
                 : frame.Kind == ModbusFrameKind.RequestOrResponse ? 1 : 0;
             _pending[key] = new(frameId, address, quantity, frame.Timestamp, last, frame.Direction, repliesToDiscard);
@@ -69,11 +69,11 @@ internal sealed class ModbusRequestCorrelation
         var shared = previous.Direction == ProtocolDirection.Rx && previous.End.InputId == first.InputId;
         var elapsed = first.Timestamp - previous.End.Timestamp;
         var response = new ModbusResponseMatch(previous.Id, !shared && elapsed > TimeSpan.Zero ? elapsed : null, shared);
-        if (exception || function is 15 or 16) return (response, null);
-        return (response, new ModbusReadMatch(previous.Id, function == 23 ? (byte)3 : function, previous.Address, previous.Quantity));
+        if (exception || function is 15 or 16) return (response, null, false);
+        return (response, new ModbusReadMatch(previous.Id, function == 23 ? (byte)3 : function, previous.Address, previous.Quantity), false);
     }
 
-    private static bool TryRange(ReadOnlySpan<byte> bytes, byte function, out int address, out int quantity)
+    internal static bool TryRange(ReadOnlySpan<byte> bytes, byte function, out int address, out int quantity)
     {
         address = quantity = 0;
         if (bytes.Length < 8) return false;

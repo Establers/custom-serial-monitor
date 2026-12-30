@@ -1143,6 +1143,41 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ProtocolTime" xml:space="preserve"><value>Time</value></data>
   <data name="ProtocolFunction" xml:space="preserve"><value>Function</value></data>
   <data name="ProtocolPackets" xml:space="preserve"><value>Packets</value></data>
+  <data name="RequestView.Content" xml:space="preserve"><value>By request</value></data>
+  <data name="RequestRelease.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Clear the request filter and restore the previous packet list.</value></data>
+  <data name="RequestRelease.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Clear request filter</value></data>
+  <data name="RequestAddress.Text" xml:space="preserve"><value>Address</value></data>
+  <data name="RequestAction.Text" xml:space="preserve"><value>Request</value></data>
+  <data name="RequestIdentity.Text" xml:space="preserve"><value>ID · FC · Address</value></data>
+  <data name="RequestPeriod.Text" xml:space="preserve"><value>Interval</value></data>
+  <data name="RequestCount.Text" xml:space="preserve"><value>Requests</value></data>
+  <data name="RequestMean.Text" xml:space="preserve"><value>Mean reply</value></data>
+  <data name="RequestExceptions.Text" xml:space="preserve"><value>Except.</value></data>
+  <data name="RequestLatest.Text" xml:space="preserve"><value>Last request</value></data>
+  <data name="RequestLastReply.Text" xml:space="preserve"><value>Last reply</value></data>
+  <data name="RequestEmpty.Text" xml:space="preserve"><value>No confirmed requests in the last minute.</value></data>
+  <data name="RequestSummary" xml:space="preserve"><value>Last minute · {0:N0} devices · {1:N0} requests</value></data>
+  <data name="RequestHelp" xml:space="preserve"><value>Retained requests in the last minute of this capture segment, grouped by ID, FC and address. Only timed normal replies contribute to the mean. Select a row to see requests and matched replies.</value></data>
+  <data name="RequestRowSummary" xml:space="preserve"><value>Requests {0} · exceptions {1} · mean {2} ({3} samples)&#10;Last request {4} · last reply {5}</value></data>
+  <data name="RequestNoPackets" xml:space="preserve"><value>No matching requests in the last minute.</value></data>
+  <data name="RequestRemoveFilter" xml:space="preserve"><value>Clear the request filter to restore the previous list.</value></data>
+  <data name="RequestSecondsAgo" xml:space="preserve"><value>{0:0.#} s ago</value></data>
+  <data name="RequestSeconds" xml:space="preserve"><value>{0:0.##} s</value></data>
+  <data name="RequestIrregular" xml:space="preserve"><value>Irregular</value></data>
+  <data name="RequestUnconfirmed" xml:space="preserve"><value>Unconfirmed</value></data>
+  <data name="RequestPointCount" xml:space="preserve"><value>{0} + {1} more</value></data>
+  <data name="RequestReadPoint" xml:space="preserve"><value>Read {0}</value></data>
+  <data name="RequestWritePoint" xml:space="preserve"><value>Write {0}</value></data>
+  <data name="RequestFunction01" xml:space="preserve"><value>Read coils</value></data>
+  <data name="RequestFunction02" xml:space="preserve"><value>Read discrete inputs</value></data>
+  <data name="RequestFunction03" xml:space="preserve"><value>Read holding registers</value></data>
+  <data name="RequestFunction04" xml:space="preserve"><value>Read input registers</value></data>
+  <data name="RequestFunction05" xml:space="preserve"><value>Write coil</value></data>
+  <data name="RequestFunction06" xml:space="preserve"><value>Write register</value></data>
+  <data name="RequestFunction0F" xml:space="preserve"><value>Write multiple coils</value></data>
+  <data name="RequestFunction10" xml:space="preserve"><value>Write multiple registers</value></data>
+  <data name="RequestFunction16" xml:space="preserve"><value>Mask write register</value></data>
+  <data name="RequestFunction17" xml:space="preserve"><value>Read/write registers</value></data>
   <data name="ProtocolEmptyTitle" xml:space="preserve"><value>Choose a protocol to start</value></data>
   <data name="ProtocolWaitingTitle" xml:space="preserve"><value>Waiting for packets</value></data>
   <data name="ProtocolEmpty" xml:space="preserve"><value>Select Modbus RTU above to start analyzing new RX/TX.</value></data>
