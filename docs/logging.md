@@ -98,6 +98,18 @@ other tabs continue recording. Event detection is independent from file logging.
 See [the GUI and wording validation](log-export-ux-validation.md) for actual MOCK
 reception, concurrent file logging, progress/cancellation, and screenshot evidence.
 
+## Analyze saved serial logs
+
+In **Log → Analyze saved logs…**, select one or more saved serial files. Confirm
+the order and the directions recorded as HEX. Select Modbus RTU or BACnet MS/TP
+when byte data is available. The read-only tab does not open a port, transmit,
+run sequences, send notifications, or modify the source tab's rules.
+
+The file stays on disk. A temporary index supports whole-file search, events
+and packet navigation beyond live scrollback. Select an event or packet to see
+its original row. Use **Rules → Reanalyze** after editing the local copy.
+See [the analysis guide and format limits](log-reanalysis.md).
+
 ## Live display during bursts
 
 While data is arriving, the serial log spreads short bursts across screen

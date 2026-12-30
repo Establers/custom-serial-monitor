@@ -1,0 +1,38 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+            <StaticResource x:Key="TabViewBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+            <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="WorkbenchSelectedBrush" />
+            <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver" ResourceKey="WorkbenchHoverBrush" />
+            <StaticResource x:Key="TabViewItemHeaderBackgroundPressed" ResourceKey="WorkbenchSelectedBrush" />
+            <StaticResource x:Key="TabViewSelectedItemBorderBrush" ResourceKey="TextFillColorSecondaryBrush" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <StaticResource x:Key="TabViewBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+            <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="WorkbenchSelectedBrush" />
+            <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver" ResourceKey="WorkbenchHoverBrush" />
+            <StaticResource x:Key="TabViewItemHeaderBackgroundPressed" ResourceKey="WorkbenchSelectedBrush" />
+            <StaticResource x:Key="TabViewSelectedItemBorderBrush" ResourceKey="TextFillColorSecondaryBrush" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <StaticResource x:Key="TabViewBackground"
+                            ResourceKey="SystemColorButtonFaceColorBrush" />
+            <StaticResource x:Key="TabViewItemHeaderBackgroundSelected"
+                            ResourceKey="SystemColorWindowColorBrush" />
+            <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver"
+                            ResourceKey="SystemColorHighlightColorBrush" />
+            <StaticResource x:Key="TabViewItemHeaderBackgroundPressed"
+                            ResourceKey="SystemColorHighlightColorBrush" />
+            <StaticResource x:Key="TabViewItemSeparator"
+                            ResourceKey="SystemColorWindowTextColorBrush" />
+            <StaticResource x:Key="TabViewSelectedItemBorderBrush"
+                            ResourceKey="SystemColorHighlightColorBrush" />
+            <Thickness x:Key="TabViewSelectedItemBorderThickness">1,1,1,0</Thickness>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+    <Thickness x:Key="TabViewHeaderPadding">0</Thickness>
+    <Thickness x:Key="TabViewItemLeftScrollButtonContainerPadding">8,0,3,0</Thickness>
+    <Thickness x:Key="TabViewItemRightScrollButtonContainerPadding">3,0,8,0</Thickness>
+    <SolidColorBrush x:Key="TabViewBorderBrush" Color="Transparent" />
+</ResourceDictionary>

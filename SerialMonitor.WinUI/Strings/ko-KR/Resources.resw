@@ -936,6 +936,112 @@
   <data name="TerminalModeDescription" xml:space="preserve"><value>Terminal: 문자 로그·텍스트 명령, 줄 끝 적용</value></data>
   <data name="HexModeDescription" xml:space="preserve"><value>HEX: 원본 바이트를 16진수로 표시·전송, 줄 끝 미적용</value></data>
   <data name="SaveLogHistoryButton.Content" xml:space="preserve"><value>로그 내보내기...</value></data>
+  <data name="ReviewOpen.Content" xml:space="preserve"><value>저장 로그 분석…</value></data>
+  <data name="ReviewOpenHint.Text" xml:space="preserve"><value>읽기 전용 · 룰, 이벤트, 프로토콜</value></data>
+  <data name="ReviewTitle" xml:space="preserve"><value>저장 로그 분석</value></data>
+  <data name="ReviewRangeLabel" xml:space="preserve"><value>적용 구간</value></data>
+  <data name="ReviewNewFileOnly" xml:space="preserve"><value>이미 있는 파일입니다. 새 파일 이름을 지정하세요.</value></data>
+  <data name="ReviewLocalOnly" xml:space="preserve"><value>이 탭에서만 적용</value></data>
+  <data name="ReviewChooseProtocol" xml:space="preserve"><value>프로토콜을 선택하고 적용을 누르세요.</value></data>
+  <data name="ReviewReload" xml:space="preserve"><value>다시 읽기</value></data>
+  <data name="ReviewIndexSize" xml:space="preserve"><value>색인 크기</value></data>
+  <data name="ReviewOpenRecord" xml:space="preserve"><value>기록 상세</value></data>
+  <data name="ReviewRuleCount" xml:space="preserve"><value>룰</value></data>
+  <data name="ReviewTime.Text" xml:space="preserve"><value>시각</value></data>
+  <data name="ReviewState.Text" xml:space="preserve"><value>상태</value></data>
+  <data name="ReviewRelated.Text" xml:space="preserve"><value>연결 패킷</value></data>
+  <data name="ReviewFunction.Text" xml:space="preserve"><value>기능</value></data>
+  <data name="ReviewOrdinal.Text" xml:space="preserve"><value>순번</value></data>
+  <data name="ReviewText.Text" xml:space="preserve"><value>내용</value></data>
+  <data name="ReviewFilterColumn.Text" xml:space="preserve"><value>필터</value></data>
+  <data name="ReviewFind" xml:space="preserve"><value>로그 검색 (Ctrl+F)</value></data>
+  <data name="ReviewNavigate" xml:space="preserve"><value>순번·시각 이동 (Ctrl+G)</value></data>
+  <data name="ReviewGoHint" xml:space="preserve"><value>순번, 파일명#줄 번호 또는 yyyy-MM-dd HH:mm:ss.fff</value></data>
+  <data name="ReviewMatchLabel" xml:space="preserve"><value>일치</value></data>
+  <data name="ReviewFileActions" xml:space="preserve"><value>분석 설정</value></data>
+  <data name="ReviewNoPackets" xml:space="preserve"><value>선택한 조건에 맞는 패킷이 없습니다.</value></data>
+  <data name="ReviewNoRules" xml:space="preserve"><value>룰 추가로 이 탭에서 검사할 조건을 만드세요.</value></data>
+  <data name="ReviewSearchGuide" xml:space="preserve"><value>검색할 내용 입력 후 Enter를 누르세요.</value></data>
+  <data name="ReviewSelection" xml:space="preserve"><value>선택</value></data>
+  <data name="ReviewShowDetail" xml:space="preserve"><value>선택한 기록 보기</value></data>
+  <data name="ReviewBoth" xml:space="preserve"><value>양방향</value></data>
+  <data name="ReviewFilterAll" xml:space="preserve"><value>전체</value></data>
+  <data name="ReviewChecked" xml:space="preserve"><value>검사</value></data>
+  <data name="ReviewAnalyzeAgain" xml:space="preserve"><value>룰을 수정했습니다. 다시 분석하면 반영됩니다.</value></data>
+  <data name="ReviewPreviewLimit" xml:space="preserve"><value>분석 중에는 처리가 끝난 순번으로 이동하세요.</value></data>
+  <data name="ReviewReturn.Content" xml:space="preserve"><value>결과로 돌아가기</value></data>
+  <data name="ReviewInvalid" xml:space="preserve"><value>형식 또는 UTF-8 오류</value></data>
+  <data name="ReviewInvalidHex" xml:space="preserve"><value>HEX 형식 오류</value></data>
+  <data name="ReviewIncomplete" xml:space="preserve"><value>마지막 기록 미완성</value></data>
+  <data name="ReviewTooLong" xml:space="preserve"><value>8 MiB 초과 · 미리보기만 표시</value></data>
+  <data name="ReviewRequests.Content" xml:space="preserve"><value>요청별 현황</value></data>
+  <data name="ReviewRequestTitle" xml:space="preserve"><value>최근 1분 · 최대 1만 패킷</value></data>
+  <data name="ReviewRequestCount" xml:space="preserve"><value>요청</value></data>
+  <data name="ReviewPeriod" xml:space="preserve"><value>주기</value></data>
+  <data name="ReviewMean" xml:space="preserve"><value>평균 응답</value></data>
+  <data name="ReviewExceptions" xml:space="preserve"><value>예외</value></data>
+  <data name="ReviewClose" xml:space="preserve"><value>닫기</value></data>
+  <data name="ReviewSave" xml:space="preserve"><value>새 파일로 저장</value></data>
+  <data name="ReviewFirstPage" xml:space="preserve"><value>처음</value></data>
+  <data name="ReviewPrevPage" xml:space="preserve"><value>이전 페이지</value></data>
+  <data name="ReviewNextPage" xml:space="preserve"><value>다음 페이지</value></data>
+  <data name="ReviewLastPage" xml:space="preserve"><value>마지막</value></data>
+  <data name="ReviewFiles" xml:space="preserve"><value>파일</value></data>
+  <data name="ReviewBoundary" xml:space="preserve"><value>연속성 확인 불가 · 새 구간</value></data>
+  <data name="ReviewHexHint" xml:space="preserve"><value>16진수로 저장한 방향만 선택하세요. 선택하지 않은 방향은 문자로 분석합니다.</value></data>
+  <data name="ReviewRange" xml:space="preserve"><value>HEX 적용 범위 (예: 1-5000, 비우면 전체)</value></data>
+  <data name="ReviewReadOnly" xml:space="preserve"><value>장치 송신과 알림 없이 분석합니다. 시간은 파일에 기록된 시각 기준입니다.</value></data>
+  <data name="ReviewStart" xml:space="preserve"><value>분석 시작</value></data>
+  <data name="ReviewOff" xml:space="preserve"><value>사용 안 함</value></data>
+  <data name="ReviewUnsupported" xml:space="preserve"><value>시리얼 로그 형식을 확인할 수 없습니다.</value></data>
+  <data name="ReviewCancel" xml:space="preserve"><value>취소</value></data>
+  <data name="ReviewTab" xml:space="preserve"><value>분석</value></data>
+  <data name="ReviewRows" xml:space="preserve"><value>기록</value></data>
+  <data name="ReviewExcluded" xml:space="preserve"><value>검사 제외</value></data>
+  <data name="ReviewProgress" xml:space="preserve"><value>분석 중</value></data>
+  <data name="ReviewPartial" xml:space="preserve"><value>일부 분석</value></data>
+  <data name="ReviewDone" xml:space="preserve"><value>분석 완료</value></data>
+  <data name="ReviewWaiting" xml:space="preserve"><value>다른 분석이 끝나기를 기다리는 중</value></data>
+  <data name="ReviewCanceled" xml:space="preserve"><value>취소됨</value></data>
+  <data name="ReviewNotFound" xml:space="preserve"><value>일치하는 기록이 없습니다.</value></data>
+  <data name="ReviewStop.Content" xml:space="preserve"><value>취소</value></data>
+  <data name="ReviewQuery.PlaceholderText" xml:space="preserve"><value>전체 로그 검색</value></data>
+  <data name="ReviewRunSearch.Content" xml:space="preserve"><value>검색</value></data>
+  <data name="ReviewCase.Content" xml:space="preserve"><value>Aa</value></data>
+  <data name="ReviewWithin.Content" xml:space="preserve"><value>결과 내</value></data>
+  <data name="ReviewAll.Content" xml:space="preserve"><value>전체 보기</value></data>
+  <data name="ReviewFilter" xml:space="preserve"><value>표시 필터</value></data>
+  <data name="ReviewTarget.PlaceholderText" xml:space="preserve"><value>순번 또는 날짜와 시각</value></data>
+  <data name="ReviewGo.Content" xml:space="preserve"><value>이동</value></data>
+  <data name="ReviewPreviousTx.Content" xml:space="preserve"><value>이전 TX</value></data>
+  <data name="ReviewPacketAt.Content" xml:space="preserve"><value>패킷 찾기</value></data>
+  <data name="ReviewFirstIssue.Content" xml:space="preserve"><value>첫 제외 기록</value></data>
+  <data name="ReviewLoadRules.Content" xml:space="preserve"><value>현재 룰 가져오기</value></data>
+  <data name="ReviewAddRule.Content" xml:space="preserve"><value>룰 추가</value></data>
+  <data name="ReviewEditRule.Content" xml:space="preserve"><value>편집</value></data>
+  <data name="ReviewDeleteRule.Content" xml:space="preserve"><value>삭제</value></data>
+  <data name="ReviewRecheck.Content" xml:space="preserve"><value>다시 분석</value></data>
+  <data name="ReviewHitFirst.Content" xml:space="preserve"><value>첫 발생</value></data>
+  <data name="ReviewHitPrev.Content" xml:space="preserve"><value>이전</value></data>
+  <data name="ReviewHitNext.Content" xml:space="preserve"><value>다음</value></data>
+  <data name="ReviewHitLast.Content" xml:space="preserve"><value>마지막</value></data>
+  <data name="ReviewHitList.Content" xml:space="preserve"><value>일치 기록만</value></data>
+  <data name="ReviewAnalyzePackets.Content" xml:space="preserve"><value>적용</value></data>
+  <data name="ReviewOnlyErrors.Content" xml:space="preserve"><value>오류·예외·미완성</value></data>
+  <data name="ReviewLinked.Content" xml:space="preserve"><value>요청 ↔ 응답</value></data>
+  <data name="ReviewSelectEvent" xml:space="preserve"><value>이벤트 룰을 선택하면 처음 일치한 원문으로 이동합니다.</value></data>
+  <data name="ReviewNoEvents" xml:space="preserve"><value>이벤트 룰이 없습니다. Rules에서 룰을 추가하고 다시 분석하세요.</value></data>
+  <data name="ReviewUnchecked" xml:space="preserve"><value>검사 불가</value></data>
+  <data name="ReviewNoSource" xml:space="preserve"><value>원래 탭이 닫혔습니다.</value></data>
+  <data name="ReviewHexOnly" xml:space="preserve"><value>분석 설정에서 HEX 방향을 선택하세요.</value></data>
+  <data name="ReviewClock" xml:space="preserve"><value>기록 시각 기준</value></data>
+  <data name="ReviewEcho" xml:space="preserve"><value>읽기 에코 후보</value></data>
+  <data name="ReviewCorrelation" xml:space="preserve"><value>요청·응답</value></data>
+  <data name="ReviewSaved" xml:space="preserve"><value>저장 완료</value></data>
+  <data name="ReviewPacketInfo" xml:space="preserve"><value>패킷을 선택하면 원문으로 이동합니다.</value></data>
+  <data name="ReviewReadMode" xml:space="preserve"><value>읽기 전용</value></data>
+  <data name="ReviewMarker.Content" xml:space="preserve"><value>MARK</value></data>
+  <data name="ReviewChangeHint" xml:space="preserve"><value>시각 간격은 기록 기준이며 한 레코드 안의 간격은 알 수 없습니다.</value></data>
   <data name="SaveLogHistoryButton.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>클릭 시점에 메모리에 남은 로그를 저장합니다. 필터로 숨긴 줄은 포함하고 이후 수신분은 제외합니다. 보관 한도 초과·화면 지우기·일시정지로 남지 않은 로그는 복구할 수 없습니다.</value></data>
   <data name="SaveLogHistoryMenuItem.Text" xml:space="preserve"><value>로그 내보내기...</value></data>
   <data name="LogHistoryContextHint" xml:space="preserve"><value>우클릭으로 로그 내보내기 또는 폴더 열기</value></data>

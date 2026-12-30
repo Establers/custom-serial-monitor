@@ -70,6 +70,14 @@ public sealed partial class LogRuleDialog : ContentDialog
 
     public LogRule? Rule { get; private set; }
 
+    internal void UseForAnalysis()
+    {
+        NotificationOptions.Visibility = CooldownOptions.Visibility = SequenceOptions.Visibility = Visibility.Collapsed;
+        TriggerSequenceHint.Visibility = Visibility.Collapsed;
+        TrayBox.IsChecked = SoundBox.IsChecked = PopupBox.IsChecked = false;
+        TriggerSequenceBox.SelectedIndex = 0;
+    }
+
     private void UpdatePreview()
     {
         var (foreground, background) = RuleColors.Preview(_foreground.Selected, _background.Selected, ActualTheme == ElementTheme.Light);

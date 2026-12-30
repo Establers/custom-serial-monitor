@@ -11,7 +11,9 @@ public sealed class BacnetMstpFramer(ProtocolDirection direction)
     private int _count;
     private bool _allowPad;
     public int PendingBytes => _count;
-    public void Reset() { _count = 0; _allowPad = false; }
+    // Includes optional pad bytes that have no frame of their own.
+    internal long ConsumedBytes { get; private set; }
+    public void Reset() { _count = 0; _allowPad = false; ConsumedBytes = 0; }
     public void Feed(ReadOnlySpan<byte> bytes, DateTimeOffset time, Action<BacnetMstpFrame> emit,
         CancellationToken cancellationToken = default, bool qualifiedBoundaryAtEnd = false)
     {
@@ -104,6 +106,7 @@ public sealed class BacnetMstpFramer(ProtocolDirection direction)
     }
     private void Consume(int length)
     {
+        ConsumedBytes += length;
         _count -= length; _buffer.AsSpan(length,_count).CopyTo(_buffer); _times.AsSpan(length,_count).CopyTo(_times);
     }
 }

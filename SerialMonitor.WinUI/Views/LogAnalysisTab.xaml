@@ -1,0 +1,276 @@
+<UserControl
+    x:Class="SerialMonitor.WinUI.LogAnalysisTab"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:infra="using:SerialMonitor.WinUI.Infrastructure"
+    Background="{ThemeResource WorkbenchBaseBrush}" KeyDown="Tab_KeyDown">
+    <UserControl.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource CompactActionButtonStyle}" />
+        <Style TargetType="ComboBox" BasedOn="{StaticResource CompactComboBoxStyle}" />
+        <Style TargetType="TextBox" BasedOn="{StaticResource CompactFormTextBoxStyle}" />
+        <Style TargetType="CheckBox" BasedOn="{StaticResource CompactCheckBoxStyle}" />
+        <Style x:Key="SmallText" TargetType="TextBlock" BasedOn="{StaticResource CompactCellTextStyle}">
+            <Setter Property="FontWeight" Value="Normal" />
+        </Style>
+        <DataTemplate x:Key="EventsRows">
+            <Grid ColumnDefinitions="*,74,88,88,88,124,124" ColumnSpacing="6" Padding="6,0">
+                <TextBlock Grid.Column="0" Text="{Binding Name}" infra:AppToolTipService.ToolTip="{Binding Name}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="1" Text="{Binding Count}" infra:AppToolTipService.ToolTip="{Binding Count}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="2" Text="{Binding Minimum}" infra:AppToolTipService.ToolTip="{Binding Minimum}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="3" Text="{Binding Average}" infra:AppToolTipService.ToolTip="{Binding Average}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="4" Text="{Binding Maximum}" infra:AppToolTipService.ToolTip="{Binding Maximum}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="5" Text="{Binding FirstAt}" infra:AppToolTipService.ToolTip="{Binding FirstAt}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="6" Text="{Binding Latest}" infra:AppToolTipService.ToolTip="{Binding Latest}" Style="{StaticResource CompactCellTextStyle}" />
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="PacketsRows">
+            <Grid ColumnDefinitions="78,34,32,32,82,90,*" ColumnSpacing="6" Padding="6,0">
+                <TextBlock Grid.Column="0" Text="{Binding Time}" infra:AppToolTipService.ToolTip="{Binding Time}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="1" Text="{Binding Direction}" infra:AppToolTipService.ToolTip="{Binding Direction}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="2" Text="{Binding Address}" infra:AppToolTipService.ToolTip="{Binding Address}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="3" Text="{Binding Code}" infra:AppToolTipService.ToolTip="{Binding Code}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="4" Text="{Binding Status}" infra:AppToolTipService.ToolTip="{Binding Status}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="5" Text="{Binding Link}" infra:AppToolTipService.ToolTip="{Binding Link}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="6" Text="{Binding Function}" infra:AppToolTipService.ToolTip="{Binding Function}" Style="{StaticResource CompactCellTextStyle}" />
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="SearchRows">
+            <Grid ColumnDefinitions="72,130,58,*" ColumnSpacing="6" Padding="6,0">
+                <TextBlock Grid.Column="0" Text="{Binding Number}" infra:AppToolTipService.ToolTip="{Binding Number}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="1" Text="{Binding Time}" infra:AppToolTipService.ToolTip="{Binding Prefix}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="2" Text="{Binding Direction}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="3" Text="{Binding Body}" infra:AppToolTipService.ToolTip="{Binding Body}" Style="{StaticResource CompactCellTextStyle}" />
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="RulesRows">
+            <Grid ColumnDefinitions="38,43,44,42,*,1.35*,62,84" ColumnSpacing="6" Padding="6,0">
+                <CheckBox Grid.Column="0" Style="{StaticResource CompactCheckBoxStyle}" IsChecked="{Binding Value.Enabled, Mode=TwoWay}" AutomationProperties.Name="Enabled" Click="RuleCheck_Click" />
+                <CheckBox Grid.Column="1" Style="{StaticResource CompactCheckBoxStyle}" IsChecked="{Binding Value.UseForEvent, Mode=TwoWay}" AutomationProperties.Name="UseForEvent" Click="RuleCheck_Click" />
+                <CheckBox Grid.Column="2" Style="{StaticResource CompactCheckBoxStyle}" IsChecked="{Binding Value.UseForHighlight, Mode=TwoWay}" AutomationProperties.Name="UseForHighlight" Click="RuleCheck_Click" />
+                <CheckBox Grid.Column="3" Style="{StaticResource CompactCheckBoxStyle}" IsChecked="{Binding Value.UseAsViewFilter, Mode=TwoWay}" AutomationProperties.Name="UseAsViewFilter" Click="RuleCheck_Click" />
+                <TextBlock Grid.Column="4" Text="{Binding Name}" infra:AppToolTipService.ToolTip="{Binding Name}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="5" Text="{Binding Value.Keyword}" infra:AppToolTipService.ToolTip="{Binding Value.Keyword}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="6" Text="{Binding Value.MatchLabel}" infra:AppToolTipService.ToolTip="{Binding Value.MatchLabel}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="7" Text="{Binding Direction}" infra:AppToolTipService.ToolTip="{Binding Direction}" Style="{StaticResource CompactCellTextStyle}" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto,0.52*,Auto" x:Name="Workspace" SizeChanged="Workspace_SizeChanged">
+        <Border Style="{StaticResource WorkbenchRowStyle}">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <Button x:Name="Refresh" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Reload" >
+                        <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource WorkbenchIconSize}" />
+                    </Button>
+                    <TextBlock x:Name="ReadOnlyLabel" Style="{StaticResource SmallText}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+                    <TextBlock x:Name="Heading" FontSize="12" FontWeight="Normal" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="FormatLabel" Style="{StaticResource SmallText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
+                    <Button x:Name="Stop" x:Uid="ReviewStop" Visibility="Collapsed" Click="Action_Click" />
+                    <Button x:Name="Export" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Save results" >
+                        <FontIcon Glyph="&#xE898;" FontSize="{StaticResource WorkbenchIconSize}" />
+                    </Button>
+                    <Border Style="{StaticResource CompactToolbarDividerStyle}" />
+                    <Button x:Name="Navigate" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Go to time" >
+                        <FontIcon Glyph="&#xE917;" FontSize="{StaticResource WorkbenchIconSize}" />
+                    </Button>
+                    <Button x:Name="Find" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Find" >
+                        <FontIcon Glyph="&#xE721;" FontSize="{StaticResource WorkbenchIconSize}" />
+                    </Button>
+                    <ComboBox x:Name="Filter" Width="108" SelectionChanged="Filter_Changed" />
+                    <Button x:Name="Setup" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Analysis settings" >
+                        <FontIcon Glyph="&#xE713;" FontSize="{StaticResource WorkbenchIconSize}" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid Grid.Row="1" RowDefinitions="Auto,Auto">
+            <Border x:Name="GoBar" Style="{StaticResource WorkbenchRowStyle}" Visibility="Collapsed">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                    <TextBox x:Name="Target" x:Uid="ReviewTarget" KeyDown="Input_KeyDown" />
+                    <Button x:Name="Go" Grid.Column="1" x:Uid="ReviewGo" Click="Action_Click" />
+                    <Button x:Name="CloseGo" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Close" Grid.Column="2">
+                        <FontIcon Glyph="&#xE711;" FontSize="{StaticResource WorkbenchIconSize}" />
+                    </Button>
+                </Grid>
+            </Border>
+            <ProgressBar x:Name="Progress" Grid.Row="1" Visibility="Collapsed" />
+        </Grid>
+        <ListView x:Name="RawRows" Grid.Row="2" Background="{ThemeResource XtermSurfaceBrush}"
+                  SelectionMode="Single" ItemContainerStyle="{StaticResource LogRecordItemStyle}" SelectionChanged="Raw_Changed"
+                  DoubleTapped="Raw_DoubleTapped" Padding="0,2" AutomationProperties.Name="Log">
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <Grid Background="{Binding Fill}">
+                        <TextBlock FontFamily="{Binding Face}" FontSize="{Binding Size}" Foreground="{Binding Ink}"
+                                   Text="{Binding Display}" FontWeight="Normal" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <Border Grid.Row="3" Style="{StaticResource WorkbenchCommandsStyle}">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="1">
+                    <Button x:Name="First" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="First page" >
+                        <FontIcon Glyph="&#xE892;" FontSize="{StaticResource WorkbenchIconSize}" />
+                    </Button>
+                    <Button x:Name="Prev" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Previous page" >
+                        <FontIcon Glyph="&#xE76B;" FontSize="{StaticResource WorkbenchIconSize}" />
+                    </Button>
+                    <TextBlock x:Name="RangeText" Style="{StaticResource SmallText}" />
+                    <Button x:Name="Next" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Next page" >
+                        <FontIcon Glyph="&#xE76C;" FontSize="{StaticResource WorkbenchIconSize}" />
+                    </Button>
+                    <Button x:Name="Last" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Last page" >
+                        <FontIcon Glyph="&#xE893;" FontSize="{StaticResource WorkbenchIconSize}" />
+                    </Button>
+                </StackPanel>
+                <TextBlock Grid.Column="1" x:Name="Location" Style="{StaticResource SmallText}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <ScrollViewer Grid.Column="2" x:Name="NavigationTools" Style="{StaticResource CompactHorizontalToolbarScrollViewerStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="3">
+                        <Button x:Name="All" x:Uid="ReviewAll" Click="Action_Click" Visibility="Collapsed" />
+                        <Button x:Name="ReturnToResults" x:Uid="ReviewReturn" Visibility="Collapsed" Click="Action_Click" />
+                        <Button x:Name="FirstIssue" x:Uid="ReviewFirstIssue" Visibility="Collapsed" Click="Action_Click" />
+                        <Button x:Name="PreviousTx" x:Uid="ReviewPreviousTx" Click="Action_Click" />
+                        <Button x:Name="PacketAt" x:Uid="ReviewPacketAt" Click="Action_Click" />
+                        <Button x:Name="DetailButton" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="View record" >
+                        <FontIcon Glyph="&#xE8A5;" FontSize="{StaticResource WorkbenchIconSize}" />
+                    </Button>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+        <Grid Grid.Row="4" RowDefinitions="Auto,Auto,*" Background="{ThemeResource WorkbenchPanelBrush}"
+              BorderBrush="{ThemeResource WorkbenchLineBrush}" BorderThickness="0,1,0,0">
+            <Grid.Resources>
+                <Style TargetType="TabViewItem" BasedOn="{StaticResource WorkbenchToolTabStyle}">
+                    <Setter Property="Template" Value="{StaticResource CompactTabViewItemTemplate}" />
+                </Style>
+            </Grid.Resources>
+            <TabView x:Name="ToolTabs" TabWidthMode="SizeToContent" IsAddTabButtonVisible="False"
+                     CanDragTabs="False" CanReorderTabs="False" AllowDropTabs="False" SelectionChanged="Tool_Changed">
+                <TabView.Resources>
+                    <ResourceDictionary Source="ms-appx:///Resources/InspectorTabResources.xaml" />
+                </TabView.Resources>
+                <TabViewItem x:Name="EventMode" Header="Events" IsClosable="False" />
+                <TabViewItem x:Name="PacketMode" Header="Protocol" IsClosable="False" />
+                <TabViewItem x:Name="SearchMode" Header="Search" IsClosable="False" />
+                <TabViewItem x:Name="RuleMode" Header="Rules" IsClosable="False" />
+            </TabView>
+            <Border Grid.Row="1" Style="{StaticResource InspectorTabHeaderBorderStyle}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock x:Name="PanelHint" Style="{StaticResource SmallText}" />
+                    <ScrollViewer Grid.Column="1" x:Name="ActionScroll" Style="{StaticResource CompactHorizontalToolbarScrollViewerStyle}">
+                        <StackPanel>
+                            <StackPanel x:Name="RuleActions" Orientation="Horizontal" Spacing="4" Visibility="Collapsed">
+                                <Button x:Name="AddRule" x:Uid="ReviewAddRule" Click="Action_Click" />
+                                <Button x:Name="EditRule" x:Uid="ReviewEditRule" Click="Action_Click" />
+                                <Button x:Name="DeleteRule" x:Uid="ReviewDeleteRule" Click="Action_Click" />
+                                <Button x:Name="LoadRules" x:Uid="ReviewLoadRules" Click="Action_Click" />
+                                <Button x:Name="Recheck" x:Uid="ReviewRecheck" Click="Action_Click" />
+                            </StackPanel>
+                            <StackPanel x:Name="EventActions" Orientation="Horizontal" Spacing="4">
+                                <Button x:Name="HitFirst" x:Uid="ReviewHitFirst" Click="Action_Click" />
+                                <Button x:Name="HitPrev" x:Uid="ReviewHitPrev" Click="Action_Click" />
+                                <Button x:Name="HitNext" x:Uid="ReviewHitNext" Click="Action_Click" />
+                                <Button x:Name="HitLast" x:Uid="ReviewHitLast" Click="Action_Click" />
+                                <Button x:Name="HitList" x:Uid="ReviewHitList" Click="Action_Click" />
+                            </StackPanel>
+                            <StackPanel x:Name="SearchActions" Orientation="Horizontal" Spacing="5" Visibility="Collapsed">
+                                <TextBox x:Name="Query" x:Uid="ReviewQuery" Width="220" KeyDown="Input_KeyDown" />
+                                <Button x:Name="RunSearch" x:Uid="ReviewRunSearch" Click="Action_Click" />
+                                <CheckBox x:Name="Case" x:Uid="ReviewCase" />
+                                <CheckBox x:Name="Within" x:Uid="ReviewWithin" />
+                                <Button x:Name="Marker" x:Uid="ReviewMarker" Click="Action_Click" />
+                                <Button x:Name="SearchPrev" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Previous results" >
+                        <FontIcon Glyph="&#xE76B;" FontSize="{StaticResource WorkbenchIconSize}" />
+                    </Button>
+                                <TextBlock x:Name="SearchRange" Style="{StaticResource SmallText}" />
+                                <Button x:Name="SearchNext" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Next results" >
+                        <FontIcon Glyph="&#xE76C;" FontSize="{StaticResource WorkbenchIconSize}" />
+                    </Button>
+                            </StackPanel>
+                            <StackPanel x:Name="PacketActions" Orientation="Horizontal" Spacing="4" Visibility="Collapsed">
+                                <ComboBox x:Name="Protocol" Width="142" />
+                                <Button x:Name="AnalyzePackets" x:Uid="ReviewAnalyzePackets" Click="Action_Click" />
+                                <CheckBox x:Name="OnlyErrors" x:Uid="ReviewOnlyErrors" Click="Action_Click" />
+                                <Button x:Name="PacketPrev" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Previous packets" >
+                        <FontIcon Glyph="&#xE76B;" FontSize="{StaticResource WorkbenchIconSize}" />
+                    </Button>
+                                <TextBlock x:Name="PacketRange" Style="{StaticResource SmallText}" />
+                                <Button x:Name="PacketNext" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Next packets" >
+                        <FontIcon Glyph="&#xE76C;" FontSize="{StaticResource WorkbenchIconSize}" />
+                    </Button>
+                                <Button x:Name="Linked" x:Uid="ReviewLinked" Click="Action_Click" />
+                                <Button x:Name="Requests" x:Uid="ReviewRequests" Click="Action_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+            <Grid Grid.Row="2" x:Name="Inspector" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
+                <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled"
+                              HorizontalContentAlignment="Stretch" infra:HorizontalScrollInset.Enabled="True">
+                    <Grid x:Name="Table" MinWidth="720" RowDefinitions="Auto,*">
+                        <Grid ColumnDefinitions="*,74,88,88,88,124,124" ColumnSpacing="6" Padding="8,3" x:Name="EventsHeader" Background="{ThemeResource WorkbenchRowBrush}" Visibility="Collapsed">
+                            <TextBlock Grid.Column="0" x:Uid="EventStatsRule" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="1" x:Uid="EventStatsCount" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="2" x:Uid="EventStatsMin" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="3" x:Uid="EventStatsMean" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="4" x:Uid="EventStatsMax" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="5" x:Uid="EventStatsFirst" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="6" x:Uid="EventStatsLatest" Style="{StaticResource LogColumnHeaderStyle}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="78,34,32,32,82,90,*" ColumnSpacing="6" Padding="8,3" x:Name="PacketsHeader" Background="{ThemeResource WorkbenchRowBrush}" Visibility="Collapsed">
+                            <TextBlock Grid.Column="0" x:Uid="ReviewTime" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="1" Text="RX/TX" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="2" Text="ID" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="3" Text="FC" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="4" x:Uid="ReviewState" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="5" x:Uid="ReviewRelated" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="6" x:Uid="ReviewFunction" Style="{StaticResource LogColumnHeaderStyle}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="72,130,58,*" ColumnSpacing="6" Padding="8,3" x:Name="SearchHeader" Background="{ThemeResource WorkbenchRowBrush}" Visibility="Collapsed">
+                            <TextBlock Grid.Column="0" x:Uid="ReviewOrdinal" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="1" x:Uid="ReviewTime" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="2" x:Uid="LabelDirection" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="3" x:Uid="ReviewText" Style="{StaticResource LogColumnHeaderStyle}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="38,43,44,42,*,1.35*,62,84" ColumnSpacing="6" Padding="8,3" x:Name="RulesHeader" Background="{ThemeResource WorkbenchRowBrush}" Visibility="Collapsed">
+                            <TextBlock Grid.Column="0" x:Uid="LabelEn" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="1" x:Uid="LabelEvent" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="2" x:Uid="LabelHighlight" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="3" x:Uid="ReviewFilterColumn" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="4" x:Uid="LabelName" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="5" x:Uid="LabelKeyword" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="6" x:Uid="LabelMode" Style="{StaticResource LogColumnHeaderStyle}" />
+                            <TextBlock Grid.Column="7" x:Uid="LabelDirection" Style="{StaticResource LogColumnHeaderStyle}" />
+                        </Grid>
+                        <ListView Grid.Row="1" x:Name="Results" SelectionChanged="Result_Changed" DoubleTapped="Result_DoubleTapped"
+                                  ItemContainerStyle="{StaticResource CompactListViewItemStyle}" />
+                        <TextBlock Grid.Row="1" x:Name="EmptyState" Style="{StaticResource SmallText}" HorizontalAlignment="Center" />
+                    </Grid>
+                </ScrollViewer>
+                <Border x:Name="PacketPane" Grid.Column="1" Visibility="Collapsed"
+                        BorderThickness="1,0,0,0" BorderBrush="{ThemeResource WorkbenchLineBrush}" Padding="8,4">
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                        <TextBlock x:Name="PacketDetail" IsTextSelectionEnabled="True" TextWrapping="Wrap" FontSize="12" />
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+        </Grid>
+        <Border Grid.Row="5" Style="{StaticResource WorkbenchFooterStyle}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock x:Name="Summary" Style="{StaticResource SmallText}" />
+                <TextBlock x:Name="Notice" Grid.Column="1" Style="{StaticResource SmallText}"
+                           Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

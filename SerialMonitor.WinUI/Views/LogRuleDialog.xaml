@@ -46,7 +46,7 @@
                 </Grid>
                 <TextBlock x:Name="RegexHint" Visibility="Collapsed" Style="{StaticResource RuleHint}" />
 
-                <Grid ColumnDefinitions="Auto,*,*,*" Style="{StaticResource CompactFormGridStyle}"
+                <Grid x:Name="NotificationOptions" ColumnDefinitions="Auto,*,*,*" Style="{StaticResource CompactFormGridStyle}"
                       BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="0,6,0,0">
                     <TextBlock x:Uid="RuleActionsLabel" Text="Actions" Style="{StaticResource CompactShortLabelStyle}" />
                     <CheckBox x:Uid="RuleEventInput" x:Name="EventBox" Grid.Column="1" Content="Event" />
@@ -79,12 +79,12 @@
                     <CheckBox x:Uid="LabelSound" x:Name="SoundBox" Grid.Column="2" Content="Sound" />
                     <CheckBox x:Uid="LabelPopup" x:Name="PopupBox" Grid.Column="3" Content="Popup" />
                 </Grid>
-                <Grid ColumnDefinitions="Auto,*,1.5*" Style="{StaticResource CompactFormGridStyle}">
+                <Grid x:Name="CooldownOptions" ColumnDefinitions="Auto,*,1.5*" Style="{StaticResource CompactFormGridStyle}">
                     <TextBlock x:Uid="LabelNotifyCooldownSec" Text="Alert gap (sec)" Style="{StaticResource CompactShortLabelStyle}" />
                     <TextBox x:Uid="RuleNotifyCooldownSecInput" x:Name="CooldownBox" Grid.Column="1" InputScope="Number" AutomationProperties.Name="Alert gap (sec)" />
                     <TextBlock x:Uid="RuleCooldownHint" Grid.Column="2" Text="5–86,400 sec · up to 24 h" Style="{StaticResource RuleHint}" />
                 </Grid>
-                <Grid ColumnDefinitions="Auto,*" Style="{StaticResource CompactFormGridStyle}">
+                <Grid x:Name="SequenceOptions" ColumnDefinitions="Auto,*" Style="{StaticResource CompactFormGridStyle}">
                     <TextBlock x:Uid="LabelRxTriggerSequence" Text="RX sequence" Style="{StaticResource CompactShortLabelStyle}" />
                     <ComboBox x:Uid="RuleRxTriggerSequenceInput" x:Name="TriggerSequenceBox" Grid.Column="1" AutomationProperties.Name="RX sequence" />
                 </Grid>

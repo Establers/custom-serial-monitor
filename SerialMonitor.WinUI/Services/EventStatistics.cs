@@ -185,7 +185,7 @@ public sealed class EventStatistics
         }
     }
 
-    private sealed class Accumulator(DateTimeOffset first, long segment, int initialCount, LogRuleMatchMode mode, int index)
+    internal sealed class Accumulator(DateTimeOffset first, long segment, int initialCount, LogRuleMatchMode mode, int index)
     {
         public int Index { get; } = index;
         public Accumulator? Session { get; set; }

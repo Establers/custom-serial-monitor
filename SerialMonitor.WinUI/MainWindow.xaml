@@ -159,137 +159,7 @@
                 <Setter Property="VerticalContentAlignment"
                         Value="Center" />
             </Style>
-            <ControlTemplate x:Key="CompactTabViewItemTemplate"
-                             TargetType="TabViewItem">
-                <Grid x:Name="LayoutRoot"
-                      UseLayoutRounding="True">
-                    <VisualStateManager.VisualStateGroups>
-                        <VisualStateGroup x:Name="CommonStates">
-                            <VisualState x:Name="Normal" />
-                            <VisualState x:Name="PointerOver">
-                                <VisualState.Setters>
-                                    <Setter Target="TabContainer.Background"
-                                            Value="{ThemeResource TabViewItemHeaderBackgroundPointerOver}" />
-                                    <Setter Target="TabContainer.BorderBrush"
-                                            Value="{ThemeResource TabViewSelectedItemBorderBrush}" />
-                                    <Setter Target="HeaderPresenter.Foreground"
-                                            Value="{ThemeResource TabViewItemHeaderForegroundPointerOver}" />
-                                </VisualState.Setters>
-                            </VisualState>
-                            <VisualState x:Name="Pressed">
-                                <VisualState.Setters>
-                                    <Setter Target="TabContainer.Background"
-                                            Value="{ThemeResource TabViewItemHeaderBackgroundPressed}" />
-                                    <Setter Target="TabContainer.BorderBrush"
-                                            Value="{ThemeResource TabViewSelectedItemBorderBrush}" />
-                                    <Setter Target="HeaderPresenter.Foreground"
-                                            Value="{ThemeResource TabViewItemHeaderForegroundPressed}" />
-                                </VisualState.Setters>
-                            </VisualState>
-                            <VisualState x:Name="Selected">
-                                <VisualState.Setters>
-                                    <Setter Target="TabContainer.Background"
-                                            Value="{ThemeResource TabViewItemHeaderBackgroundSelected}" />
-                                    <Setter Target="TabContainer.BorderBrush"
-                                            Value="{ThemeResource TabViewSelectedItemBorderBrush}" />
-                                    <Setter Target="HeaderPresenter.Foreground"
-                                            Value="{ThemeResource TabViewItemHeaderForegroundSelected}" />
-                                </VisualState.Setters>
-                            </VisualState>
-                            <VisualState x:Name="PointerOverSelected">
-                                <VisualState.Setters>
-                                    <Setter Target="TabContainer.Background"
-                                            Value="{ThemeResource TabViewItemHeaderBackgroundSelected}" />
-                                    <Setter Target="TabContainer.BorderBrush"
-                                            Value="{ThemeResource TabViewSelectedItemBorderBrush}" />
-                                    <Setter Target="HeaderPresenter.Foreground"
-                                            Value="{ThemeResource TabViewItemHeaderForegroundSelected}" />
-                                </VisualState.Setters>
-                            </VisualState>
-                            <VisualState x:Name="PressedSelected">
-                                <VisualState.Setters>
-                                    <Setter Target="TabContainer.Background"
-                                            Value="{ThemeResource TabViewItemHeaderBackgroundPressed}" />
-                                    <Setter Target="TabContainer.BorderBrush"
-                                            Value="{ThemeResource TabViewSelectedItemBorderBrush}" />
-                                    <Setter Target="HeaderPresenter.Foreground"
-                                            Value="{ThemeResource TabViewItemHeaderForegroundSelected}" />
-                                </VisualState.Setters>
-                            </VisualState>
-                        </VisualStateGroup>
-                        <VisualStateGroup x:Name="DisabledStates">
-                            <VisualState x:Name="Enabled" />
-                            <VisualState x:Name="Disabled">
-                                <VisualState.Setters>
-                                    <Setter Target="TabContainer.Background"
-                                            Value="{ThemeResource TabViewItemHeaderBackgroundDisabled}" />
-                                    <Setter Target="HeaderPresenter.Foreground"
-                                            Value="{ThemeResource TabViewItemHeaderForegroundDisabled}" />
-                                </VisualState.Setters>
-                            </VisualState>
-                        </VisualStateGroup>
-                    </VisualStateManager.VisualStateGroups>
 
-                    <Border x:Name="TabContainer"
-                            Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            BackgroundSizing="InnerBorderEdge"
-                            CornerRadius="{TemplateBinding CornerRadius}"
-                            Padding="{TemplateBinding Padding}"
-                            Control.IsTemplateFocusTarget="True">
-                        <ContentPresenter x:Name="HeaderPresenter"
-                                          Content="{TemplateBinding Header}"
-                                          ContentTemplate="{TemplateBinding HeaderTemplate}"
-                                          FontSize="{TemplateBinding FontSize}"
-                                          FontWeight="{TemplateBinding FontWeight}"
-                                          Foreground="{TemplateBinding Foreground}"
-                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                          OpticalMarginAlignment="TrimSideBearings" />
-                    </Border>
-                </Grid>
-            </ControlTemplate>
-
-            <Style x:Key="ToolbarIconButtonStyle"
-                   TargetType="Button">
-                <Setter Property="Height"
-                        Value="24" />
-                <Setter Property="MinWidth"
-                        Value="24" />
-                <Setter Property="MinHeight"
-                        Value="24" />
-                <Setter Property="Padding"
-                        Value="4,0" />
-                <Setter Property="FontSize"
-                        Value="12" />
-                <Setter Property="CornerRadius"
-                        Value="4" />
-                <Setter Property="Background"
-                        Value="{ThemeResource CompactButtonBackgroundBrush}" />
-                <Setter Property="BorderBrush"
-                        Value="{ThemeResource CompactButtonBorderBrush}" />
-                <Setter Property="BorderThickness"
-                        Value="1" />
-                <Setter Property="BackgroundSizing"
-                        Value="InnerBorderEdge" />
-                <Setter Property="Template"
-                        Value="{StaticResource CompactSubtleButtonTemplate}" />
-                <Setter Property="UseSystemFocusVisuals"
-                        Value="True" />
-                <Setter Property="VerticalAlignment"
-                        Value="Center" />
-                <Setter Property="HorizontalContentAlignment"
-                        Value="Center" />
-                <Setter Property="VerticalContentAlignment"
-                        Value="Center" />
-            </Style>
-            <Style x:Key="NavigationIconButtonStyle"
-                   TargetType="Button"
-                   BasedOn="{StaticResource ToolbarIconButtonStyle}">
-                <Setter Property="Width" Value="24" />
-                <Setter Property="Padding" Value="0" />
-            </Style>
             <!-- All form selectors share a width that fits the longest built-in
                  font and timestamp choices, including the dropdown arrow. -->
             <Style x:Key="SettingComboBoxStyle"
@@ -378,17 +248,6 @@
                 <Setter Property="TextTrimming"
                         Value="CharacterEllipsis" />
             </Style>
-            <Style x:Key="CompactCellTextStyle"
-                   TargetType="TextBlock">
-                <Setter Property="FontSize"
-                        Value="11" />
-                <Setter Property="VerticalAlignment"
-                        Value="Center" />
-                <Setter Property="TextTrimming"
-                        Value="CharacterEllipsis" />
-                <Setter Property="MaxLines"
-                        Value="1" />
-            </Style>
             <Style x:Key="InspectorSectionBorderStyle"
                    TargetType="Border">
                 <Setter Property="Background"
@@ -416,14 +275,6 @@
                 <Setter Property="FontSize"
                         Value="11" />
             </Style>
-            <Style x:Key="InspectorTableHeaderTextStyle"
-                   TargetType="TextBlock"
-                   BasedOn="{StaticResource CompactCellTextStyle}">
-                <Setter Property="FontSize"
-                        Value="10" />
-                <Setter Property="Opacity"
-                        Value="0.75" />
-            </Style>
             <!-- Live lists must update immediately, including bulk resets and evictions. -->
             <Style TargetType="ListView">
                 <Setter Property="ItemContainerTransitions">
@@ -431,24 +282,6 @@
                         <TransitionCollection />
                     </Setter.Value>
                 </Setter>
-            </Style>
-            <Style x:Key="CompactListViewItemStyle"
-                   TargetType="ListViewItem">
-                <Setter Property="ContentTransitions">
-                    <Setter.Value>
-                        <TransitionCollection />
-                    </Setter.Value>
-                </Setter>
-                <Setter Property="HorizontalAlignment"
-                        Value="Stretch" />
-                <Setter Property="HorizontalContentAlignment"
-                        Value="Stretch" />
-                <Setter Property="MinHeight"
-                        Value="24" />
-                <Setter Property="Padding"
-                        Value="2,0" />
-                <Setter Property="CornerRadius"
-                        Value="3" />
             </Style>
             <Style x:Key="RuleActionButtonStyle"
                    TargetType="Button">
@@ -1558,43 +1391,7 @@
                       </Grid>
                     </TabView.TabStripHeader>
                     <TabView.Resources>
-                        <ResourceDictionary>
-                            <ResourceDictionary.ThemeDictionaries>
-                                <ResourceDictionary x:Key="Default">
-                                    <StaticResource x:Key="TabViewBackground" ResourceKey="SubtleFillColorTransparentBrush" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="WorkbenchSelectedBrush" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver" ResourceKey="WorkbenchHoverBrush" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPressed" ResourceKey="WorkbenchSelectedBrush" />
-                                    <StaticResource x:Key="TabViewSelectedItemBorderBrush" ResourceKey="TextFillColorSecondaryBrush" />
-                                </ResourceDictionary>
-                                <ResourceDictionary x:Key="Light">
-                                    <StaticResource x:Key="TabViewBackground" ResourceKey="SubtleFillColorTransparentBrush" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="WorkbenchSelectedBrush" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver" ResourceKey="WorkbenchHoverBrush" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPressed" ResourceKey="WorkbenchSelectedBrush" />
-                                    <StaticResource x:Key="TabViewSelectedItemBorderBrush" ResourceKey="TextFillColorSecondaryBrush" />
-                                </ResourceDictionary>
-                                <ResourceDictionary x:Key="HighContrast">
-                                    <StaticResource x:Key="TabViewBackground"
-                                                    ResourceKey="SystemColorButtonFaceColorBrush" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundSelected"
-                                                    ResourceKey="SystemColorWindowColorBrush" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver"
-                                                    ResourceKey="SystemColorHighlightColorBrush" />
-                                    <StaticResource x:Key="TabViewItemHeaderBackgroundPressed"
-                                                    ResourceKey="SystemColorHighlightColorBrush" />
-                                    <StaticResource x:Key="TabViewItemSeparator"
-                                                    ResourceKey="SystemColorWindowTextColorBrush" />
-                                    <StaticResource x:Key="TabViewSelectedItemBorderBrush"
-                                                    ResourceKey="SystemColorHighlightColorBrush" />
-                                    <Thickness x:Key="TabViewSelectedItemBorderThickness">1,1,1,0</Thickness>
-                                </ResourceDictionary>
-                            </ResourceDictionary.ThemeDictionaries>
-                            <Thickness x:Key="TabViewHeaderPadding">0</Thickness>
-                            <Thickness x:Key="TabViewItemLeftScrollButtonContainerPadding">8,0,3,0</Thickness>
-                            <Thickness x:Key="TabViewItemRightScrollButtonContainerPadding">3,0,8,0</Thickness>
-                            <SolidColorBrush x:Key="TabViewBorderBrush" Color="Transparent" />
-                        </ResourceDictionary>
+                        <ResourceDictionary Source="ms-appx:///Resources/InspectorTabResources.xaml" />
                     </TabView.Resources>
                     <TabViewItem x:Name="EventsTabViewItem" x:Uid="StaticUi020" Header="Events" IsClosable="False"
                                  infra:AppToolTipService.ToolTip="Review event counts and intervals by port and rule. Use Search for retained logs.">
@@ -2588,6 +2385,12 @@
                                                        Text="{Binding LastLogFileActionStatus}"
                                                        Style="{StaticResource FormValueTextStyle}"
                                                        infra:AppToolTipService.ToolTip="{Binding LastLogFileActionStatus}" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                            <Button x:Uid="ReviewOpen" x:Name="ReviewOpen" Content="Analyze saved logs…"
+                                                    Click="ReviewOpen_Click" Style="{StaticResource FormActionButtonStyle}" />
+                                            <TextBlock Grid.Column="1" x:Uid="ReviewOpenHint" Text="Read-only · Rules, Events, Protocol"
+                                                       Style="{StaticResource FormHintTextStyle}" VerticalAlignment="Center" TextWrapping="Wrap" />
                                         </Grid>
                                     </StackPanel>
                                 </Border>

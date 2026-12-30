@@ -448,6 +448,7 @@ internal sealed partial class SerialTabWindow : Window
             item.Tag = null;
             item.Header = null;
             item.ContextFlyout = null;
+            if (view is LogAnalysisTab) return; // A closed analysis owns no restorable connection profile.
             if (view is SshTab) RefreshSshHeaders();
             if (view is not RemoteEditorTab)
                 _closed.AddLast(new ClosedTab(settings, (view as SshTab)?.Profile, (view as LocalTerminalTab)?.Profile));

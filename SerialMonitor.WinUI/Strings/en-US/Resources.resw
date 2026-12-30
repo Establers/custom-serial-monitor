@@ -937,6 +937,112 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="TerminalModeDescription" xml:space="preserve"><value>Terminal: Text logs and text commands with the selected line ending.</value></data>
   <data name="HexModeDescription" xml:space="preserve"><value>HEX: Display and send raw bytes in hexadecimal, without a line ending.</value></data>
   <data name="SaveLogHistoryButton.Content" xml:space="preserve"><value>Export logs...</value></data>
+  <data name="ReviewOpen.Content" xml:space="preserve"><value>Analyze saved logs…</value></data>
+  <data name="ReviewOpenHint.Text" xml:space="preserve"><value>Read-only · Rules, Events, Protocol</value></data>
+  <data name="ReviewTitle" xml:space="preserve"><value>Analyze saved logs</value></data>
+  <data name="ReviewRangeLabel" xml:space="preserve"><value>Row range</value></data>
+  <data name="ReviewNewFileOnly" xml:space="preserve"><value>File exists. Choose a new file name.</value></data>
+  <data name="ReviewLocalOnly" xml:space="preserve"><value>Only in this tab</value></data>
+  <data name="ReviewChooseProtocol" xml:space="preserve"><value>Select a protocol and click Apply.</value></data>
+  <data name="ReviewReload" xml:space="preserve"><value>Reload</value></data>
+  <data name="ReviewIndexSize" xml:space="preserve"><value>Index size</value></data>
+  <data name="ReviewOpenRecord" xml:space="preserve"><value>Log record</value></data>
+  <data name="ReviewRuleCount" xml:space="preserve"><value>Rules</value></data>
+  <data name="ReviewTime.Text" xml:space="preserve"><value>Time</value></data>
+  <data name="ReviewState.Text" xml:space="preserve"><value>Status</value></data>
+  <data name="ReviewRelated.Text" xml:space="preserve"><value>Linked</value></data>
+  <data name="ReviewFunction.Text" xml:space="preserve"><value>Function</value></data>
+  <data name="ReviewOrdinal.Text" xml:space="preserve"><value>Row</value></data>
+  <data name="ReviewText.Text" xml:space="preserve"><value>Text</value></data>
+  <data name="ReviewFilterColumn.Text" xml:space="preserve"><value>Filter</value></data>
+  <data name="ReviewFind" xml:space="preserve"><value>Find in logs (Ctrl+F)</value></data>
+  <data name="ReviewNavigate" xml:space="preserve"><value>Go to row or time (Ctrl+G)</value></data>
+  <data name="ReviewGoHint" xml:space="preserve"><value>Row, filename#line or yyyy-MM-dd HH:mm:ss.fff</value></data>
+  <data name="ReviewMatchLabel" xml:space="preserve"><value>Matches</value></data>
+  <data name="ReviewFileActions" xml:space="preserve"><value>Analysis settings</value></data>
+  <data name="ReviewNoPackets" xml:space="preserve"><value>No packets match this view.</value></data>
+  <data name="ReviewNoRules" xml:space="preserve"><value>Add a rule for this tab.</value></data>
+  <data name="ReviewSearchGuide" xml:space="preserve"><value>Enter a search term and press Enter.</value></data>
+  <data name="ReviewSelection" xml:space="preserve"><value>Selected</value></data>
+  <data name="ReviewShowDetail" xml:space="preserve"><value>Show selected record</value></data>
+  <data name="ReviewBoth" xml:space="preserve"><value>Both</value></data>
+  <data name="ReviewFilterAll" xml:space="preserve"><value>All</value></data>
+  <data name="ReviewChecked" xml:space="preserve"><value>Checked</value></data>
+  <data name="ReviewAnalyzeAgain" xml:space="preserve"><value>Rules changed. Reanalyze to apply.</value></data>
+  <data name="ReviewPreviewLimit" xml:space="preserve"><value>During analysis enter a row number already processed.</value></data>
+  <data name="ReviewReturn.Content" xml:space="preserve"><value>Back to results</value></data>
+  <data name="ReviewInvalid" xml:space="preserve"><value>Invalid format or UTF-8</value></data>
+  <data name="ReviewInvalidHex" xml:space="preserve"><value>Invalid HEX</value></data>
+  <data name="ReviewIncomplete" xml:space="preserve"><value>Incomplete final record</value></data>
+  <data name="ReviewTooLong" xml:space="preserve"><value>Over 8 MiB · preview only</value></data>
+  <data name="ReviewRequests.Content" xml:space="preserve"><value>Requests</value></data>
+  <data name="ReviewRequestTitle" xml:space="preserve"><value>Last minute · up to 10,000 packets</value></data>
+  <data name="ReviewRequestCount" xml:space="preserve"><value>Requests</value></data>
+  <data name="ReviewPeriod" xml:space="preserve"><value>Period</value></data>
+  <data name="ReviewMean" xml:space="preserve"><value>Mean reply</value></data>
+  <data name="ReviewExceptions" xml:space="preserve"><value>Exceptions</value></data>
+  <data name="ReviewClose" xml:space="preserve"><value>Close</value></data>
+  <data name="ReviewSave" xml:space="preserve"><value>Save as new file</value></data>
+  <data name="ReviewFirstPage" xml:space="preserve"><value>First page</value></data>
+  <data name="ReviewPrevPage" xml:space="preserve"><value>Previous page</value></data>
+  <data name="ReviewNextPage" xml:space="preserve"><value>Next page</value></data>
+  <data name="ReviewLastPage" xml:space="preserve"><value>Last page</value></data>
+  <data name="ReviewFiles" xml:space="preserve"><value>Files</value></data>
+  <data name="ReviewBoundary" xml:space="preserve"><value>Gap or unrelated file · new segment</value></data>
+  <data name="ReviewHexHint" xml:space="preserve"><value>Select only directions recorded as HEX. Other directions use text rules.</value></data>
+  <data name="ReviewRange" xml:space="preserve"><value>HEX row range (e.g. 1-5000, blank for all)</value></data>
+  <data name="ReviewReadOnly" xml:space="preserve"><value>No device transmission or alerts. Timing uses recorded timestamps.</value></data>
+  <data name="ReviewStart" xml:space="preserve"><value>Start analysis</value></data>
+  <data name="ReviewOff" xml:space="preserve"><value>Off</value></data>
+  <data name="ReviewUnsupported" xml:space="preserve"><value>Unrecognized serial log.</value></data>
+  <data name="ReviewCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="ReviewTab" xml:space="preserve"><value>Analysis</value></data>
+  <data name="ReviewRows" xml:space="preserve"><value>Rows</value></data>
+  <data name="ReviewExcluded" xml:space="preserve"><value>Skipped</value></data>
+  <data name="ReviewProgress" xml:space="preserve"><value>Analyzing</value></data>
+  <data name="ReviewPartial" xml:space="preserve"><value>Partial</value></data>
+  <data name="ReviewDone" xml:space="preserve"><value>Complete</value></data>
+  <data name="ReviewWaiting" xml:space="preserve"><value>Waiting for another analysis</value></data>
+  <data name="ReviewCanceled" xml:space="preserve"><value>Canceled</value></data>
+  <data name="ReviewNotFound" xml:space="preserve"><value>No matching records.</value></data>
+  <data name="ReviewStop.Content" xml:space="preserve"><value>Cancel</value></data>
+  <data name="ReviewQuery.PlaceholderText" xml:space="preserve"><value>Search all logs</value></data>
+  <data name="ReviewRunSearch.Content" xml:space="preserve"><value>Search</value></data>
+  <data name="ReviewCase.Content" xml:space="preserve"><value>Aa</value></data>
+  <data name="ReviewWithin.Content" xml:space="preserve"><value>Within results</value></data>
+  <data name="ReviewAll.Content" xml:space="preserve"><value>Show all</value></data>
+  <data name="ReviewFilter" xml:space="preserve"><value>Filter</value></data>
+  <data name="ReviewTarget.PlaceholderText" xml:space="preserve"><value>Row or date and time</value></data>
+  <data name="ReviewGo.Content" xml:space="preserve"><value>Go</value></data>
+  <data name="ReviewPreviousTx.Content" xml:space="preserve"><value>Previous TX</value></data>
+  <data name="ReviewPacketAt.Content" xml:space="preserve"><value>Find packet</value></data>
+  <data name="ReviewFirstIssue.Content" xml:space="preserve"><value>First skipped</value></data>
+  <data name="ReviewLoadRules.Content" xml:space="preserve"><value>Import current rules</value></data>
+  <data name="ReviewAddRule.Content" xml:space="preserve"><value>Add rule</value></data>
+  <data name="ReviewEditRule.Content" xml:space="preserve"><value>Edit</value></data>
+  <data name="ReviewDeleteRule.Content" xml:space="preserve"><value>Delete</value></data>
+  <data name="ReviewRecheck.Content" xml:space="preserve"><value>Reanalyze</value></data>
+  <data name="ReviewHitFirst.Content" xml:space="preserve"><value>First hit</value></data>
+  <data name="ReviewHitPrev.Content" xml:space="preserve"><value>Previous</value></data>
+  <data name="ReviewHitNext.Content" xml:space="preserve"><value>Next</value></data>
+  <data name="ReviewHitLast.Content" xml:space="preserve"><value>Last hit</value></data>
+  <data name="ReviewHitList.Content" xml:space="preserve"><value>Show matches</value></data>
+  <data name="ReviewAnalyzePackets.Content" xml:space="preserve"><value>Apply</value></data>
+  <data name="ReviewOnlyErrors.Content" xml:space="preserve"><value>Errors and incomplete</value></data>
+  <data name="ReviewLinked.Content" xml:space="preserve"><value>Request ↔ response</value></data>
+  <data name="ReviewSelectEvent" xml:space="preserve"><value>Select an event rule to reveal the first match.</value></data>
+  <data name="ReviewNoEvents" xml:space="preserve"><value>Add an event rule in Rules and reanalyze.</value></data>
+  <data name="ReviewUnchecked" xml:space="preserve"><value>Not evaluated</value></data>
+  <data name="ReviewNoSource" xml:space="preserve"><value>Source tab closed.</value></data>
+  <data name="ReviewHexOnly" xml:space="preserve"><value>Select a HEX direction in Settings.</value></data>
+  <data name="ReviewClock" xml:space="preserve"><value>Recorded time</value></data>
+  <data name="ReviewEcho" xml:space="preserve"><value>Possible read echo</value></data>
+  <data name="ReviewCorrelation" xml:space="preserve"><value>Matched pairs</value></data>
+  <data name="ReviewSaved" xml:space="preserve"><value>Saved</value></data>
+  <data name="ReviewPacketInfo" xml:space="preserve"><value>Select a packet to reveal the original log.</value></data>
+  <data name="ReviewReadMode" xml:space="preserve"><value>Read-only</value></data>
+  <data name="ReviewMarker.Content" xml:space="preserve"><value>MARK</value></data>
+  <data name="ReviewChangeHint" xml:space="preserve"><value>Timing uses saved timestamps. Intra-record intervals are unavailable.</value></data>
   <data name="SaveLogHistoryButton.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Save all records retained at the button click, including filtered records. Records arriving while the save dialog is open are excluded. Logs removed by the retention limit, Clear, or view pause cannot be recovered.</value></data>
   <data name="SaveLogHistoryMenuItem.Text" xml:space="preserve"><value>Export logs...</value></data>
   <data name="LogHistoryContextHint" xml:space="preserve"><value>Right-click to export logs or open the log file&apos;s folder.</value></data>
