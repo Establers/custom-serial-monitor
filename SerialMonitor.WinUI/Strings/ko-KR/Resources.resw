@@ -2328,6 +2328,25 @@
   <data name="SshPasteBusy" xml:space="preserve"><value>붙여넣기 실패 · 이전 입력 완료 후 다시 시도하세요.</value></data>
   <data name="SshPasteLimit" xml:space="preserve"><value>붙여넣기 한도 · 한 번에 {0:N0}자</value></data>
   <data name="TabSerial" xml:space="preserve"><value>시리얼</value></data>
+  <data name="TabLocal" xml:space="preserve"><value>로컬 터미널</value></data>
+  <data name="LocalOpen" xml:space="preserve"><value>열기</value></data>
+  <data name="LocalStart" xml:space="preserve"><value>셸 시작</value></data>
+  <data name="LocalStop" xml:space="preserve"><value>셸 종료</value></data>
+  <data name="LocalStopTitle" xml:space="preserve"><value>셸을 종료할까요?</value></data>
+  <data name="LocalStopWarning" xml:space="preserve"><value>이 셸에서 실행 중인 콘솔 프로그램도 함께 종료됩니다.</value></data>
+  <data name="LocalRestart" xml:space="preserve"><value>셸 다시 시작</value></data>
+  <data name="LocalShell" xml:space="preserve"><value>셸</value></data>
+  <data name="LocalDirectory" xml:space="preserve"><value>시작 폴더</value></data>
+  <data name="LocalBrowse" xml:space="preserve"><value>시작 폴더 선택</value></data>
+  <data name="LocalFullPath" xml:space="preserve"><value>폴더의 전체 경로를 입력하세요.</value></data>
+  <data name="LocalMissing" xml:space="preserve"><value>탭 설정에서 시작 폴더를 확인하세요.</value></data>
+  <data name="LocalSelectShell" xml:space="preserve"><value>설치된 셸을 선택하세요.</value></data>
+  <data name="LocalReady" xml:space="preserve"><value>시작 전</value></data>
+  <data name="LocalStarting" xml:space="preserve"><value>시작 중…</value></data>
+  <data name="LocalRunning" xml:space="preserve"><value>실행 중</value></data>
+  <data name="LocalStopping" xml:space="preserve"><value>종료 중…</value></data>
+  <data name="LocalStopped" xml:space="preserve"><value>종료됨</value></data>
+  <data name="LocalExit" xml:space="preserve"><value>종료 코드 {0}</value></data>
   <data name="TabRename" xml:space="preserve"><value>탭 이름 변경</value></data>
   <data name="SshReady" xml:space="preserve"><value>연결 시 SSH 콘솔 열림</value></data>
   <data name="SftpFiles" xml:space="preserve"><value>파일</value></data>

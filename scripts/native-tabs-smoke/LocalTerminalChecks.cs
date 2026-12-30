@@ -1,0 +1,104 @@
+using System.Collections;
+using Windows.Foundation;
+using Windows.Storage.Streams;
+
+public static partial class StartupHook
+{
+    private static async Task CheckLocalTerminalAsync(object host, object serial, object model)
+    {
+        var group = Get(model, "TabGroup");
+        var tabs = (IList)Get(group, "Tabs");
+        var count = tabs.Count;
+        Call(host, "AddNew");
+        await Task.Delay(550);
+        var dialog = Dialog(serial);
+        Set(dialog, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
+        var surface = Named(dialog, "BackgroundElement");
+        Set(Named(dialog, "NewSshTab"), "IsChecked", true);
+        await Task.Delay(250);
+        Set(Named(dialog, "SshSecret"), "Password", "draft");
+        Set(Named(dialog, "NewLocalTab"), "IsChecked", true);
+        await Task.Delay(300);
+        Check((string)Get(Named(dialog, "SshSecret"), "Password") == "", "Switching to local clears the SSH draft password");
+        Check(Get(dialog, "DefaultButton").ToString() == "Primary", "Local Enter opens a terminal");
+        var selector = Named(dialog, "LocalShell");
+        var shells = ((IEnumerable)Get(selector, "ItemsSource")).Cast<object>().ToList();
+        Set(selector, "SelectedItem", shells.Single(s => Get(s, "Name").ToString() == "CMD"));
+        var folder = Named(dialog, "LocalDirectory");
+        Set(folder, "Text", "relative");
+        await Until(() => !(bool)Get(dialog, "IsPrimaryButtonEnabled"), "Reject a relative working directory");
+        Set(folder, "Text", @"D:\Projects\Firmware");
+        Set(Named(dialog, "LocalName"), "Text", "Firmware");
+        await CaptureElementAsync(surface, "local-setup.png");
+        Check((double)Get(surface, "ActualWidth") <= 361, "Local setup fits the existing dialog");
+        Set(folder, "Text", Path.GetTempPath());
+        await Until(() => (bool)Get(dialog, "IsPrimaryButtonEnabled"), "Working folder accepted");
+        Confirm(dialog);
+        await Until(() => Field(host, "_active") != serial, "Local page added");
+        var tab = Field(host, "_active");
+        Check(tab.GetType().Name == "LocalTerminalTab" && tabs.Count == count && Get(group, "Active") is null,
+            "A local shell is not a serial or automation target");
+        var terminal = Field(tab, "_terminal");
+        var view = Get(terminal, "View");
+        Set(view, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
+        await Until(() => (bool)Field(tab, "_hasOutput") || Field(tab, "_lifetime") is null, "Local start finished");
+        Check((bool)Field(tab, "_hasOutput"), "Local session started: " + Get(tab, "Status"));
+        var web = Get(view, "CoreWebView2");
+        async Task<string> Js(string js) => await (IAsyncOperation<string>)Call(web, "ExecuteScriptAsync", js)!;
+        async Task ExpectAsync(string expression, string reason)
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                if (await Js(expression) == "true") { Checks.Add(reason); return; }
+                await Task.Delay(60);
+            }
+            throw new TimeoutException(reason + " / " + Get(tab, "Status"));
+        }
+        const string screen = "Array.from({length:terminal.buffer.active.length},(_,i)=>terminal.buffer.active.getLine(i).translateToString(true)).join('\\n')";
+        await ExpectAsync($"session > 0 && {screen}.includes('>')", "CMD prompt displayed inside xterm");
+        await ExpectAsync("terminal.options.windowsPty.backend === 'conpty'", "Local grid uses the ConPTY layout");
+        var firstColumns = (int)Get(terminal, "Columns");
+        await Js("terminal.input('prompt $G$S\\rcls\\rset BOARD=STM32\\recho %BOARD% ready\\r',true)");
+        await ExpectAsync($"{screen}.includes('STM32 ready')", "User input reaches the shell and returns expanded output");
+        Set(view, "Width", 720d);
+        Set(view, "Height", 190d);
+        await Until(() => (int)Get(terminal, "Columns") != firstColumns, "Terminal publishes resized grid");
+        await Task.Delay(250);
+        await Js("terminal.input('cls\\rver\\recho %BOARD% ready\\recho 한글 입력 확인\\r',true)");
+        await ExpectAsync($"{screen}.includes('STM32 ready') && {screen}.includes('한글 입력 확인')", "UTF-8 output after resize");
+        await Task.Delay(300);
+        var capture = web.GetType().GetMethod("CapturePreviewAsync")!;
+        using var stream = new InMemoryRandomAccessStream();
+        await (IAsyncAction)capture.Invoke(web, [Enum.Parse(capture.GetParameters()[0].ParameterType, "Png"), stream])!;
+        await WritePngAsync(stream, "local-cmd.png");
+        var search = Field(tab, "_find");
+        Press(search);
+        await ExpectAsync("!document.getElementById('find').hidden", "Local search opens");
+        await Js("tools.close()");
+        Call(host, "Select", serial);
+        Check(!(bool)Get(terminal, "Active"), "Background shell has no keyboard ownership");
+        await Js("post('input', {data:'exit 9\\r'})");
+        await Task.Delay(200);
+        Call(host, "Select", tab);
+        await ExpectAsync("session > 0", "Inactive input did not exit the shell");
+        await Js("terminal.input('echo interrupted',true); terminal.input('\\x03',true)");
+        await Task.Delay(150);
+        await Js("terminal.input('echo %BOARD% done\\rexit 23\\r',true)");
+        await Until(() => Field(tab, "_lifetime") is null, "Local exit completes");
+        Check(Get(tab, "Status").ToString()!.Contains("23"), "Local exit code visible");
+        await ExpectAsync($"!session && {screen}.includes('STM32 done')", "Final output stays available");
+        await InvokeAsync(host, "CloseTabAsync", tab);
+        Call(host, "Reopen");
+        var reopened = Field(host, "_active");
+        Check(Get(reopened, "Profile").Equals(Get(tab, "Profile")) && Field(reopened, "_lifetime") is null,
+            "Reopen restores only local settings");
+        Press(Field(reopened, "_action"));
+        await Until(() => (bool)Field(reopened, "_hasOutput"), "Start after reopen");
+        var closing = InvokeAsync(host, "CloseTabAsync", reopened);
+        await Task.Delay(450);
+        Confirm(Dialog(serial));
+        await closing;
+        Check(Field(reopened, "_lifetime") is null && Field(host, "_active") == serial && tabs.Count == count,
+            "Confirmed close stops the shell and returns to the serial tab");
+    }
+}

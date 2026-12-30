@@ -10,9 +10,20 @@ using SerialMonitor.WinUI.ViewModels;
 
 namespace SerialMonitor.WinUI;
 
-internal sealed class SshTerminal(SerialTabWindow host,
-    Action<string> shortcut, Action<SshSession, string> paste, Action<string> report, Action<Exception> fail,
-    SshDiagnosticLog.Tab trace)
+internal interface ITerminalSession
+{
+    bool AcceptingInput { get; }
+    bool TrySend(string data);
+    bool TryPaste(string data);
+    bool Resize(int columns, int rows);
+    // SSH can finish independently of a final WebView acknowledgement.
+    Task? ShellEnded => null;
+}
+
+internal enum TerminalKind { Ssh, Local }
+
+internal sealed class TerminalSurface(SerialTabWindow host, TerminalKind kind, Action<string> shortcut,
+    Action<string> report, Action<Exception> fail, SshDiagnosticLog.Tab? trace = null)
 {
     private const string Url = "https://ssh.serialmonitor.local/ssh.html";
     internal static readonly IReadOnlyList<XtermFontOption> Fonts = MainViewModel.CreateXtermFontOptions();
@@ -22,10 +33,10 @@ internal sealed class SshTerminal(SerialTabWindow host,
     private readonly WebViewEditMenu _menu = new();
     private TaskCompletionSource? _ack;
     private CoreWebView2? _core;
-    private SshSession? _session;
+    private ITerminalSession? _session;
     private int _generation, _sequence;
     private bool _closed;
-    internal WebView2 View { get; } = new() { Name = "SshTerminal" };
+    internal WebView2 View { get; } = new() { Name = kind == TerminalKind.Local ? "LocalTerminal" : "SshTerminal" };
     internal int Columns { get; private set; } = 100;
     internal int Rows { get; private set; } = 32;
     internal bool Active
@@ -78,14 +89,14 @@ internal sealed class SshTerminal(SerialTabWindow host,
     private void ProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args) =>
         HandleProcessFailure(args.ProcessFailedKind);
 
-    private void HandleProcessFailure(CoreWebView2ProcessFailedKind kind)
+    private void HandleProcessFailure(CoreWebView2ProcessFailedKind failure)
     {
-        if (CanReuse && kind == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
-            trace.Record(SshStage.RendererUnresponsive);
-        if (!CanReuse || !SshUi.LostWebViewDocument(kind)) return;
+        if (CanReuse && failure == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
+            trace?.Record(SshStage.RendererUnresponsive);
+        if (!CanReuse || !SshUi.LostWebViewDocument(failure)) return;
         _menu.Cancel();
         _startup.Retire();
-        fail(new IOException("WebView2: " + kind));
+        fail(new IOException("WebView2: " + failure));
     }
 
     private void Message(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
@@ -112,7 +123,7 @@ internal sealed class SshTerminal(SerialTabWindow host,
                     _session?.Resize(Columns, Rows);
                     break;
                 case "rendered" when data.GetProperty("sequence").GetInt32() == _sequence:
-                    if (_ack?.TrySetResult() == true) trace.Rendered();
+                    if (_ack?.TrySetResult() == true) trace?.Rendered();
                     break;
                 case "copy" when Active:
                     _ = CopyAsync(data.GetProperty("data").GetString()!);
@@ -121,12 +132,14 @@ internal sealed class SshTerminal(SerialTabWindow host,
                     report(UiText.Format("SshPasteLimit", "Paste up to {0:N0} characters at a time.", SshSession.MaxPasteLength));
                     break;
                 case "paste" when Active && _session is not null:
-                    paste(_session, data.GetProperty("data").GetString()!);
+                    var text = data.GetProperty("data").GetString()!;
+                    if (text.Length != 0 && !_session.TryPaste(text) && _session.AcceptingInput)
+                        report(UiText.Get("SshPasteBusy", "Paste skipped. Wait for the previous input to finish."));
                     break;
                 case "reply" when _session is not null:
                 case "input" when Active && _session is not null:
                     var queued = _session.TrySend(data.GetProperty("data").GetString()!);
-                    if (type == "input") trace.Input(queued);
+                    if (type == "input") trace?.Input(queued);
                     if (!queued && _session.AcceptingInput)
                         fail(new IOException(UiText.Get("SshQueueFull", "Input limit reached. Connection stopped.")));
                     break;
@@ -168,6 +181,7 @@ internal sealed class SshTerminal(SerialTabWindow host,
         return new
         {
             type = "settings", light,
+            conptyBuild = kind == TerminalKind.Local ? Environment.OSVersion.Version.Build : 0,
             findAccent = Application.Current.Resources.TryGetValue(accentKey, out var accent) && accent is Windows.UI.Color color
                 ? $"#{color.R:X2}{color.G:X2}{color.B:X2}" : null,
             fontSize = ui.Size, fontFamily = font.CssFontFamily, maxPasteLength = SshSession.MaxPasteLength,
@@ -217,20 +231,20 @@ internal sealed class SshTerminal(SerialTabWindow host,
         return keepEmpty;
     }
 
-    internal void Start(SshSession session)
+    internal void Start(ITerminalSession session)
     {
         _menu.Cancel();
         _copy.Cancel();
         _session = session;
         Post(new { type = "start", session = ++_generation });
-        _ = ReleaseLastFrameAsync(session);
+        if (session.ShellEnded is { } ended) _ = ReleaseLastFrameAsync(session, ended);
     }
 
     // Resume on the owning UI thread. Only release the matching shell's
     // already posted frame; a late close cannot acknowledge a new session.
-    private async Task ReleaseLastFrameAsync(SshSession session)
+    private async Task ReleaseLastFrameAsync(ITerminalSession session, Task ended)
     {
-        await session.ShellEnded;
+        await ended;
         if (_session == session) _ack?.TrySetResult();
     }
 
@@ -240,7 +254,7 @@ internal sealed class SshTerminal(SerialTabWindow host,
     {
         var ack = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var encoded = Convert.ToBase64String(bytes.Span);
-        trace.Queued();
+        trace?.Queued();
         if (!_queue.TryEnqueue(DispatcherQueuePriority.Low, () =>
         {
             if (!CanReuse || token.IsCancellationRequested) { ack.TrySetCanceled(); return; }
@@ -248,8 +262,8 @@ internal sealed class SshTerminal(SerialTabWindow host,
             {
                 _ack = ack;
                 Post(new { type = "output", session = _generation, sequence = ++_sequence, bytes = encoded });
-                trace.Posted();
-                if (_session?.ShellEnded.IsCompleted == true) ack.TrySetResult();
+                trace?.Posted();
+                if (_session?.ShellEnded?.IsCompleted == true) ack.TrySetResult();
             }
             catch (Exception ex) { ack.TrySetException(ex); }
         })) ack.TrySetCanceled();
@@ -285,8 +299,8 @@ internal sealed class SshTerminal(SerialTabWindow host,
         }
         // A failed browser process can invalidate the COM objects even
         // before the tab is closed. Still release the control in that case.
-        catch (Exception ex) { RuntimeDiagnostics.RecordError("SSH.WebViewUnsubscribe", ex); }
+        catch (Exception ex) { RuntimeDiagnostics.RecordError("Terminal.WebViewUnsubscribe", ex); }
         try { View.Close(); }
-        catch (Exception ex) { RuntimeDiagnostics.RecordError("SSH.WebViewCleanup", ex); }
+        catch (Exception ex) { RuntimeDiagnostics.RecordError("Terminal.WebViewCleanup", ex); }
     }
 }

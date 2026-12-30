@@ -26,7 +26,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     private readonly SshToolbar _toolbar;
     private readonly Button _connect = SshUi.Button("", "SshConnect");
     private readonly Button _disconnect = SshUi.Button("", "SshDisconnect");
-    private SshTerminal _terminal;
+    private TerminalSurface _terminal;
     private readonly Button _files = SshUi.Button("", "SftpFiles");
     private RemoteFileBrowser? _browser;
     private readonly Grid _layout = new() { Padding = new Thickness(4), RowSpacing = 4 };
@@ -98,7 +98,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
         Update();
     }
 
-    private SshTerminal CreateTerminal() => new(_host, action =>
+    private TerminalSurface CreateTerminal() => new(_host, TerminalKind.Ssh, action =>
     {
         if (action == nameof(AppShortcutAction.SshQuickCommands)) _ = OpenCommandsAsync();
         else _host.TerminalTabCommand(this, action switch
@@ -106,7 +106,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             "NextTab" => "next", "PreviousTab" => "previous", "NewSerialTab" => "new",
             "ReopenSerialTab" => "reopen", _ => null
         });
-    }, Paste, ReportError, Fail, _trace);
+    }, ReportError, Fail, _trace);
 
     private async Task InitializeTerminalAsync()
     {
@@ -364,7 +364,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
                 {
                     token.ThrowIfCancellationRequested();
                     failureStage = SshStage.SessionFailed;
-                    _terminal.Start(_session);
+                    _terminal.Start(new TerminalSession(this, _session));
                     _trace.Record(SshStage.Connected);
                     Update();
                     _ = RememberConnectionAsync(_session, savePassword ? secret : null);

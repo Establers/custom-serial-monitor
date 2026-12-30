@@ -2325,6 +2325,25 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshPasteBusy" xml:space="preserve"><value>Paste skipped. Wait for the previous input to finish.</value></data>
   <data name="SshPasteLimit" xml:space="preserve"><value>Paste up to {0:N0} characters at a time.</value></data>
   <data name="TabSerial" xml:space="preserve"><value>Serial</value></data>
+  <data name="TabLocal" xml:space="preserve"><value>Local terminal</value></data>
+  <data name="LocalOpen" xml:space="preserve"><value>Open</value></data>
+  <data name="LocalStart" xml:space="preserve"><value>Start shell</value></data>
+  <data name="LocalStop" xml:space="preserve"><value>Stop shell</value></data>
+  <data name="LocalStopTitle" xml:space="preserve"><value>Stop the shell?</value></data>
+  <data name="LocalStopWarning" xml:space="preserve"><value>This will also stop programs attached to this shell.</value></data>
+  <data name="LocalRestart" xml:space="preserve"><value>Restart shell</value></data>
+  <data name="LocalShell" xml:space="preserve"><value>Shell</value></data>
+  <data name="LocalDirectory" xml:space="preserve"><value>Start in</value></data>
+  <data name="LocalBrowse" xml:space="preserve"><value>Choose working folder</value></data>
+  <data name="LocalFullPath" xml:space="preserve"><value>Enter a full folder path.</value></data>
+  <data name="LocalMissing" xml:space="preserve"><value>Check the starting folder in tab settings.</value></data>
+  <data name="LocalSelectShell" xml:space="preserve"><value>Select an installed shell.</value></data>
+  <data name="LocalReady" xml:space="preserve"><value>Ready</value></data>
+  <data name="LocalStarting" xml:space="preserve"><value>Starting…</value></data>
+  <data name="LocalRunning" xml:space="preserve"><value>Running</value></data>
+  <data name="LocalStopping" xml:space="preserve"><value>Stopping…</value></data>
+  <data name="LocalStopped" xml:space="preserve"><value>Stopped</value></data>
+  <data name="LocalExit" xml:space="preserve"><value>Exited with code {0}</value></data>
   <data name="TabRename" xml:space="preserve"><value>Rename tab</value></data>
   <data name="SshReady" xml:space="preserve"><value>Select Connect to open the SSH console.</value></data>
   <data name="SftpFiles" xml:space="preserve"><value>Files</value></data>

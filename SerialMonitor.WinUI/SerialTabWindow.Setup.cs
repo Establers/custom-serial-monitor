@@ -14,7 +14,7 @@ internal sealed partial class SerialTabWindow
 {
     private SshProfileStore _sshProfiles = null!;
     internal SshProfileStore SshProfiles => _sshProfiles;
-    private readonly record struct ClosedTab(SerialTabSettings? Serial, SshProfile? Ssh);
+    private readonly record struct ClosedTab(SerialTabSettings? Serial, SshProfile? Ssh, LocalProfile? Local);
 
     private async Task ConfigureNewAsync(IConnectionTab current, SerialTabSettings draft)
     {
@@ -27,10 +27,18 @@ internal sealed partial class SerialTabWindow
             Style = SshUi.Style("CompactModeRadioButtonStyle"), IsChecked = true
         };
         var sshButton = new RadioButton { Name = "NewSshTab", Content = "SSH", Style = SshUi.Style("CompactModeRadioButtonStyle") };
-        serialButton.HorizontalAlignment = sshButton.HorizontalAlignment = HorizontalAlignment.Stretch;
+        var localButton = new RadioButton
+        {
+            Name = "NewLocalTab", Content = UiText.Get("TabLocal", "Local terminal"),
+            Style = SshUi.Style("CompactModeRadioButtonStyle")
+        };
+        serialButton.HorizontalAlignment = sshButton.HorizontalAlignment = localButton.HorizontalAlignment = HorizontalAlignment.Stretch;
         var modes = MainWindow.TabFieldPair(serialButton, sshButton);
+        modes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.7, GridUnitType.Star) });
+        Grid.SetColumn(localButton, 2);
+        modes.Children.Add(localButton);
         modes.ColumnSpacing = 4;
-        modes.Width = 120;
+        modes.Width = 218;
         modes.HorizontalAlignment = HorizontalAlignment.Left;
         var shortcuts = new ContentPresenter { VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(WithActions(modes, shortcuts));
@@ -61,10 +69,13 @@ internal sealed partial class SerialTabWindow
         dialog.Resources["ContentDialogMinWidth"] = dialog.Resources["ContentDialogMaxWidth"] = 360d;
         dialog.SecondaryButtonText = UiText.Get("TabCreateOnly", "Create tab");
         SshConnectionForm? ssh = null;
+        LocalTerminalForm? local = null;
         void Update()
         {
-            // Serial requires a deliberate Connect click. SSH supports Enter after typing credentials.
-            dialog.DefaultButton = sshButton.IsChecked == true ? ContentDialogButton.Primary : ContentDialogButton.Secondary;
+            var isLocal = localButton.IsChecked == true;
+            dialog.DefaultButton = sshButton.IsChecked == true || isLocal ? ContentDialogButton.Primary : ContentDialogButton.Secondary;
+            dialog.PrimaryButtonText = isLocal ? UiText.Get("LocalOpen", "Open") : UiText.Get("ActionConnect", "Connect");
+            if (local is not null) local.Panel.Visibility = isLocal ? Visibility.Visible : Visibility.Collapsed;
             if (sshButton.IsChecked == true)
             {
                 if (ssh is null)
@@ -84,6 +95,18 @@ internal sealed partial class SerialTabWindow
             {
                 ssh.ClearSecret();
                 shortcuts.Visibility = ssh.Panel.Visibility = Visibility.Collapsed;
+            }
+            if (isLocal)
+            {
+                if (local is null)
+                {
+                    local = new LocalTerminalForm(this);
+                    local.Changed += Update;
+                    panel.Children.Add(local.Panel);
+                }
+                fields.Visibility = Visibility.Collapsed;
+                dialog.IsPrimaryButtonEnabled = dialog.IsSecondaryButtonEnabled = local.Profile is not null;
+                return;
             }
             fields.Visibility = Visibility.Visible;
             var selected = MainWindow.SelectedTabPort(port);
@@ -118,7 +141,8 @@ internal sealed partial class SerialTabWindow
         baud.SelectionChanged += (_, _) => Update();
         mode.SelectionChanged += (_, _) => Update();
         sshButton.Checked += (_, _) => Update();
-        sshButton.Unchecked += (_, _) => Update();
+        serialButton.Checked += (_, _) => Update();
+        localButton.Checked += (_, _) => Update();
         void PortStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
         {
             if (args.PropertyName is nameof(MainViewModel.SelectedPortAvailable) or nameof(MainViewModel.CanConnect))
@@ -140,6 +164,11 @@ internal sealed partial class SerialTabWindow
         var login = ssh?.TakeLogin();
         if (result == ContentDialogResult.None || Blocked || current != _active) return;
         var connect = result == ContentDialogResult.Primary;
+        if (localButton.IsChecked == true)
+        {
+            if (local?.Profile is { } profile) OpenLocal(profile, connect);
+            return;
+        }
         if (sshButton.IsChecked == true && ssh is not null)
         {
             if (ssh.Profile.IsValid()) OpenSsh(ssh.Profile, connect ? login : null);
@@ -185,11 +214,34 @@ internal sealed partial class SerialTabWindow
         await Task.Run(() => _sshProfiles.SavePreferencesAsync(value, CancellationToken.None));
         SshSettings = value;
         foreach (var tab in _items.Keys.OfType<SshTab>()) tab.SettingsChanged();
+        foreach (var tab in _items.Keys.OfType<LocalTerminalTab>()) tab.ApplyAppearance();
+    }
+
+    private void OpenLocal(LocalProfile profile, bool start)
+    {
+        var view = new LocalTerminalTab(this, profile);
+        AttachTerminal(view, () => (view.Indicator, view.Profile.Caption, $"{view.TabLabel} · {view.Status}"),
+            () => view.Profile.Name, view.Rename, () => OpenLocal(view.Profile, false));
+        Select(view);
+        if (start) view.Start();
     }
 
     private void OpenSsh(SshProfile profile, SshLogin? login)
     {
         var view = new SshTab(this, _sshProfiles, profile);
+        AttachTerminal(view, () =>
+        {
+            var address = view.Profile.Name.Length == 0 ? "" : $" · {view.Profile.DisplayAddress()}";
+            return (view.Indicator, SshTabText.Caption(view.Profile), $"{view.TabLabel}{address} · {view.Status}");
+        }, () => view.Profile.Name, view.Rename, () => OpenSsh(view.Profile, null));
+        RefreshSshHeaders();
+        Select(view);
+        if (login is { } credentials) view.Connect(credentials);
+    }
+
+    private void AttachTerminal(IConnectionTab view, Func<(string Indicator, string Caption, string Title)> describe,
+        Func<string> currentName, Action<string> rename, Action duplicate)
+    {
         var item = ConnectionTabItem(view);
         var dot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 6, 0) };
         var caption = TabCaption();
@@ -200,10 +252,9 @@ internal sealed partial class SerialTabWindow
         item.Header = header;
         view.RefreshHeader = () =>
         {
-            dot.Style = SshUi.Style(view.Indicator);
-            caption.Text = SshTabText.Caption(view.Profile);
-            var address = view.Profile.Name.Length == 0 ? "" : $" · {view.Profile.DisplayAddress()}";
-            var title = $"{view.TabLabel}{address} · {view.Status}";
+            var (indicator, label, title) = describe();
+            dot.Style = SshUi.Style(indicator);
+            caption.Text = label;
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, title);
             AppToolTipService.SetToolTip(item, title);
             if (ReferenceEquals(_active, view)) Title = $"{view.TabLabel} - Serial Monitor";
@@ -212,13 +263,10 @@ internal sealed partial class SerialTabWindow
         {
             if (Blocked) return;
             Select(view);
-            var name = Input("SshRename", view.Profile.Name, 64);
+            var name = Input(view is SshTab ? "SshRename" : "LocalRename", currentName(), 64);
             var field = CompactForm.Row(UiText.Get("DialogName", "Name"), name, shortLabel: true);
             if (await ConfirmAsync(UiText.Get("TabRename", "Rename tab"), field, UiText.Get("SerialTabApply", "Apply")))
-                view.Rename(name.Text.Trim());
-        }, () => { if (!Blocked) OpenSsh(view.Profile, null); });
-        RefreshSshHeaders();
-        Select(view);
-        if (login is { } credentials) view.Connect(credentials);
+                rename(name.Text.Trim());
+        }, () => { if (!Blocked) duplicate(); });
     }
 }

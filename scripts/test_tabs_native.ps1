@@ -4,6 +4,7 @@ param(
     [switch]$LifecycleChecks,
     [switch]$StabilityChecks,
     [switch]$ConsoleChecks,
+    [switch]$LocalTerminal,
     [switch]$ReconnectChecks,
     [switch]$LiveChecks,
     [switch]$CommandChecks,
@@ -22,6 +23,9 @@ param(
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts/tabs-native')
 )
 $ErrorActionPreference = 'Stop'
+if ($LocalTerminal -and ($PSBoundParameters.Keys | Where-Object { $_ -notin 'LocalTerminal','AppPath','OutputDirectory' })) {
+    throw 'Run the local terminal checks separately.'
+}
 if ($ConsoleChecks -and ($PSBoundParameters.Keys | Where-Object { $_ -notin 'ConsoleChecks','AppPath','OutputDirectory' })) {
     throw 'Run the isolated console transition checks separately.'
 }
@@ -76,6 +80,7 @@ $start.Environment['DOTNET_STARTUP_HOOKS'] = Join-Path $hook 'bin/Release/net11.
 $start.Environment['SERIAL_TABS_TEST_RESULT'] = $result
 $start.Environment['SERIAL_TABS_STABILITY'] = [int]$StabilityChecks.IsPresent
 $start.Environment['SERIAL_TABS_CONSOLE'] = [int]$ConsoleChecks.IsPresent
+$start.Environment['SERIAL_TABS_LOCAL'] = [int]$LocalTerminal.IsPresent
 $start.Environment['SERIAL_TABS_LIVE'] = [int]$LiveChecks.IsPresent
 $start.Environment['SERIAL_TABS_COMMANDS'] = [int]$CommandChecks.IsPresent
 $start.Environment['SERIAL_TABS_GROUPS'] = [int]$GroupChecks.IsPresent
@@ -150,6 +155,7 @@ try {
     $minimum = if ($SshSetup -or $SftpProgress -or $SshCommands) { 5 } elseif ($SoakSeconds) { 23 } elseif ($GroupChecks) { 30 } elseif ($ProfileChecks) { 20 } else { 141 }
     if ($StabilityChecks -or $LiveChecks -or $ConsoleChecks) { $minimum = 20 }
     if ($CommandChecks) { $minimum = 20 }
+    if ($LocalTerminal) { $minimum = 20 }
     if ($LiveChecks -and !(Test-Path -LiteralPath (Join-Path $directory 'single.json'))) {
         throw "Missing live RX report: $directory"
     }

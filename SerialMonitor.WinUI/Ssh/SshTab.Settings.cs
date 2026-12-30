@@ -49,7 +49,7 @@ internal sealed partial class SshTab
                 return box;
             }
 
-            var fonts = SshTerminal.Fonts.ToList();
+            var fonts = TerminalSurface.Fonts.ToList();
             var family = Choice("SshFont", "Font", fonts.Select(f => f.DisplayName).ToArray(),
                 fonts.FindIndex(f => f.Family.ToString() == current.Font));
             var size = Choice("SshSize", "Size", Enumerable.Range(10, 23).Select(i => $"{i} px").ToArray(), current.Size - 10);

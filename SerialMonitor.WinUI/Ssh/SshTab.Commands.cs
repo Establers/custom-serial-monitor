@@ -79,10 +79,12 @@ internal sealed partial class SshTab
     internal bool SendCommand(SshSession session, string text) =>
         CanUseCommands(session) && SshCommand.IsValidText(text) && session.TrySend(text + "\r");
 
-    private void Paste(SshSession session, string data)
+    private sealed class TerminalSession(SshTab tab, SshSession session) : ITerminalSession
     {
-        if (!CanSendInput(session) || data.Length == 0) return;
-        if (!session.TryPaste(data) && session.AcceptingInput)
-            ReportError(UiText.Get("SshPasteBusy", "Paste skipped. Wait for the previous input to finish."));
+        public bool AcceptingInput => session.AcceptingInput;
+        public Task ShellEnded => session.ShellEnded;
+        public bool TrySend(string data) => session.TrySend(data);
+        public bool TryPaste(string data) => !tab.CanSendInput(session) || session.TryPaste(data);
+        public bool Resize(int columns, int rows) => session.Resize(columns, rows);
     }
 }

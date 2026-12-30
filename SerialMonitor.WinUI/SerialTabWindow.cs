@@ -277,6 +277,7 @@ internal sealed partial class SerialTabWindow : Window
         _closed.RemoveLast();
         if (saved.Value.Serial is { } serial) OpenTab(serial);
         else if (saved.Value.Ssh is { } ssh) OpenSsh(ssh, null);
+        else if (saved.Value.Local is { } local) OpenLocal(local, false);
     }
 
     private MainWindow OpenTab(SerialTabSettings settings)
@@ -447,7 +448,8 @@ internal sealed partial class SerialTabWindow : Window
             item.Header = null;
             item.ContextFlyout = null;
             if (view is SshTab) RefreshSshHeaders();
-            if (view is not RemoteEditorTab) _closed.AddLast(new ClosedTab(settings, (view as SshTab)?.Profile));
+            if (view is not RemoteEditorTab)
+                _closed.AddLast(new ClosedTab(settings, (view as SshTab)?.Profile, (view as LocalTerminalTab)?.Profile));
             if (_closed.Count > 10) _closed.RemoveFirst();
             if (serial is null) return;
             var failure = new[] { serial.Model.ShutdownFileFlushError, serial.Model.ShutdownDisconnectError,

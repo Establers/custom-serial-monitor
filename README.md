@@ -17,6 +17,8 @@ The binaries are unsigned. Compare your download’s SHA-256 hash with the match
 2. To capture the first byte, choose a folder in **Log** and start logging before connecting.
 3. Connect and watch **RX** (received) and **TX** (sent). Use `Ctrl+F` to search or `Ctrl+T` to open another tab.
 
+To build firmware alongside the UART output, choose **+ → Local terminal**, select a shell and working folder, then click **Open**. Windows PowerShell and CMD are available on Windows. The menu also lists detected PowerShell 7, Git Bash and WSL installations. Each tab runs its own shell. Closing a running tab stops its attached console programs.
+
 Review logs for secrets before sharing them.
 
 In HEX mode, select 1–8 complete bytes in one RX or HEX TX entry. Release to compare LE and BE integers. A negative signed value appears in parentheses. Hold `Shift` for details, including Float32 for 4 bytes and Float64 for 8 bytes. Copy still returns the original text.

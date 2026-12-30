@@ -14,7 +14,7 @@ const post = (type, fields) => host.postMessage({ type, session, ...fields });
 // This WebView owns the console and its find box. Monaco handles the same
 // gesture in its own WebView. Plain Ctrl+P still belongs to the shell.
 document.addEventListener('keydown', event => {
-  if (!serialMonitorShortcuts.matches('SshQuickCommands', event)) return;
+  if (settings?.conptyBuild || !serialMonitorShortcuts.matches('SshQuickCommands', event)) return;
   event.preventDefault();
   event.stopImmediatePropagation();
   if (session && !event.repeat) post('shortcut', { action: 'SshQuickCommands' });
@@ -74,6 +74,7 @@ function create(id) {
   terminal?.dispose();
   session = id;
   terminal = new Terminal({
+    ...(settings.conptyBuild ? { windowsPty: { backend: 'conpty', buildNumber: settings.conptyBuild } } : {}),
     fontFamily: settings.fontFamily, fontSize: settings.fontSize,
     allowProposedApi: true, disableStdin: !id, scrollback: 5000, convertEol: false, cursorBlink: true,
     minimumContrastRatio: 4.5, linkHandler: { activate() {} }
