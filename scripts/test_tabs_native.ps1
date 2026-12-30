@@ -14,7 +14,7 @@ param(
     [switch]$SftpProgress,
     [switch]$SftpExplorer,
     [ValidateSet("Before", "After")][string]$SshSetup,
-    [ValidateSet("Before", "After", "Split")][string]$SshCommands,
+    [ValidateSet("Before", "After", "Split", "Retry")][string]$SshCommands,
     [ValidateRange(0, 86400)][int]$SoakSeconds = 0,
     [ValidateRange(1, 10)][int]$RateMultiplier = 1,
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts/tabs-native')
@@ -93,6 +93,7 @@ try {
         $explorer = Open-ExplorerFixture $env:SM_TEST_SSH_ROOT
         $start.Environment['SERIAL_TABS_EXPLORER'] = Get-ExplorerTargets $explorer
     }
+    $started = [DateTime]::UtcNow
     $process = [Diagnostics.Process]::Start($start)
     if ($TraceUiStalls) {
         $watch = [Diagnostics.ProcessStartInfo]::new('dotnet')
@@ -105,7 +106,7 @@ try {
     }
     # The full SSH run also opens the editor, input, and file menus and renders their screenshots.
     $timeout = if ($SoakSeconds) { ($SoakSeconds + 240) * 1000 }
-        elseif ($GroupChecks -or $WorkbenchChecks -or $FocusChecks -or $SshCommands -eq 'After') { 150000 }
+        elseif ($GroupChecks -or $WorkbenchChecks -or $FocusChecks -or $SshCommands -in 'After','Retry') { 150000 }
         else { 90000 }
     if (!$process.WaitForExit($timeout)) { throw "Native tab test timed out: $result" }
     if (!(Test-Path -LiteralPath $result)) { throw "Missing report (exit $($process.ExitCode)): $result" }
@@ -129,7 +130,9 @@ try {
     if ($SshSetup -and !(Test-Path -LiteralPath (Join-Path $directory 'ssh-setup.png'))) {
         throw "Missing SSH setup screenshot: $directory"
     }
-    if ($SshCommands -and !$SftpExplorer) {
+    if ($SshCommands -eq 'Retry') {
+        if (!(Test-Path -LiteralPath (Join-Path $directory 'ssh-retry.txt'))) { throw "Missing retry trace in $directory" }
+    } elseif ($SshCommands -and !$SftpExplorer) {
         $expected = if ($env:SM_TEST_EDITOR_SAMPLE) { 'editor-benchmark.json' } else { 'ssh-commands.png' }
         if (!(Test-Path -LiteralPath (Join-Path $directory $expected))) { throw "Missing $expected in $directory" }
     }
@@ -144,6 +147,17 @@ try {
 } finally {
     if ($process) {
         if (!$process.HasExited) { Stop-Process -InputObject $process -Force }
+        if ($SshCommands -eq 'Retry') {
+            # The test can stop dispatching before the hook can write result.json.
+            $diagnostics = Get-ChildItem "$env:TEMP/SerialMonitor.WinUI.Tests/diagnostics/instance-$($process.Id)-*" -Directory -ErrorAction SilentlyContinue |
+                Where-Object CreationTimeUtc -ge $started.AddSeconds(-1) |
+                Sort-Object CreationTimeUtc -Descending | Select-Object -First 1
+            if ($diagnostics) {
+                Get-ChildItem -LiteralPath $diagnostics.FullName -File |
+                    Where-Object Name -in 'last_ui_delay.txt','ui_stack_request.txt','last_ui_stack.txt','last_ssh.txt','last_ui_dispatch.txt' |
+                    Copy-Item -Destination $directory
+            }
+        }
         $process.Dispose()
     }
     if ($observer) {

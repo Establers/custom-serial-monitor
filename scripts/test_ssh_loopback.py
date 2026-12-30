@@ -284,7 +284,8 @@ async def main(project, serial_rounds, native_commands, app, explorer, editor_sa
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--project', default='SerialMonitor.Core.Tests')
-    parser.add_argument('--native-commands', choices=('Before', 'After', 'Split'), help='Check the WinUI SSH toolbar and command panel.')
+    parser.add_argument('--native-commands', choices=('Before', 'After', 'Split', 'Retry'),
+                        help='Check the WinUI SSH toolbar, split panes, or same-tab connection retries.')
     parser.add_argument('--app', type=Path, help='Built SerialMonitor.WinUI.exe for --native-commands.')
     parser.add_argument('--editor-sample', choices=('c', 'c-comments', 'c-color', 'log', 'ascii', 'workspace', 'layout'),
                         help='With --native-commands After, check a file, an eight-file workspace, or split/merge recovery.')

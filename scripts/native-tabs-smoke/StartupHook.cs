@@ -607,6 +607,12 @@ public static partial class StartupHook
                 return;
             }
             var sshCommands = Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_COMMANDS");
+            if (sshCommands == "Retry")
+            {
+                await CheckSshRetriesAsync(host, window, a);
+                Finish();
+                return;
+            }
             if (sshCommands is "Before" or "After" or "Split")
             {
                 await CheckSshCommandsAsync(host, window, sshCommands != "Before");
