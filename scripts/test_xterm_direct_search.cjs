@@ -4,12 +4,19 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
+async function waitForInitialFit(page) {
+  await page.waitForSelector('.xterm-screen');
+  // Startup queues a fit on the first frame. A late resize invalidates
+  // the snapshot IDs shared by the export and replay browser sessions.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await page.waitForFunction(() => bundledTerminalFontReady && !pendingFit && !pendingRowFit);
+}
+
 async function checkRollingSearch(browser) {
   const page = await browser.newPage();
   try {
     await page.goto(pathToFileURL(path.resolve(__dirname, '../SerialMonitor.WinUI/Assets/xterm/index.html')).href);
-    await page.waitForSelector('.xterm-screen');
-    await page.waitForTimeout(100);
+    await waitForInitialFit(page);
     const result = await page.evaluate(async () => {
       window.chrome.webview = { postMessage() {} };
       window.serialMonitorSetScrollback(50000);
@@ -68,8 +75,7 @@ async function checkRollingSearch(browser) {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(pathToFileURL(path.resolve(__dirname, '../SerialMonitor.WinUI/Assets/xterm/index.html')).href);
-      await page.waitForSelector('.xterm-screen');
-      await page.waitForTimeout(80);
+      await waitForInitialFit(page);
       await page.evaluate(() => {
         window.messages = [];
         window.chrome.webview = { postMessage: message => window.messages.push(message) };

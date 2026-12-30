@@ -54,6 +54,49 @@ public sealed class TerminalInputSessionTests
     }
 
     [Fact]
+    public async Task StopSignalsTheWriterWithoutRunningItsCancellationCallbacksOnTheReceiver()
+    {
+        var testToken = TestContext.Current.CancellationToken;
+        var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var errors = new ConcurrentQueue<string>();
+        var attempted = new ConcurrentQueue<string>();
+        var session = new TerminalInputSession(async (text, _, token) =>
+        {
+            attempted.Enqueue(text);
+            started.TrySetResult(token);
+            await release.Task;
+        }, errors.Enqueue);
+        Assert.True(session.TryEnqueue("active"));
+        var active = await started.Task.WaitAsync(TimeSpan.FromSeconds(3), testToken);
+        Assert.True(session.TryEnqueue("queued"));
+        var callback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var unblock = new ManualResetEventSlim();
+        using var registration = active.Register(() =>
+        {
+            callback.TrySetResult();
+            unblock.Wait(TimeSpan.FromSeconds(10), testToken);
+        });
+        var stop = Task.Run(session.Stop, testToken);
+        try
+        {
+            await callback.Task.WaitAsync(TimeSpan.FromSeconds(3), testToken);
+            await stop.WaitAsync(TimeSpan.FromSeconds(1), testToken);
+            Assert.True(active.IsCancellationRequested);
+            Assert.False(session.TryEnqueue("late"));
+        }
+        finally
+        {
+            unblock.Set();
+            release.TrySetResult();
+            await stop;
+            await session.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3), testToken);
+        }
+        Assert.Equal(new[] { "active" }, attempted.ToArray());
+        Assert.Empty(errors);
+    }
+
+    [Fact]
     public async Task FullQueueStopsInsteadOfSilentlyDroppingPartOfACommand()
     {
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

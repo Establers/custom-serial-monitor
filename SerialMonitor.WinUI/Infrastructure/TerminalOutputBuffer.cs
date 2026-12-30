@@ -5,7 +5,8 @@ namespace SerialMonitor.WinUI.Infrastructure;
 
 // One copy out of the parser lease. The xterm append gate serializes consumers.
 // A batch stays charged until decoding finishes, so RX cannot overwrite it.
-internal sealed class TerminalOutputBuffer(long serialGeneration, RxEncodingMode encoding)
+internal sealed class TerminalOutputBuffer(long serialGeneration, RxEncodingMode encoding,
+    TerminalInputSession? input = null)
 {
     internal const int MaxPendingBytes = 1024 * 1024;
     internal const int MaxBatchBytes = 32 * 1024;
@@ -20,6 +21,7 @@ internal sealed class TerminalOutputBuffer(long serialGeneration, RxEncodingMode
     private string? _error;
 
     internal int PendingBytes { get { lock (_gate) return _pendingBytes; } }
+    internal string? Error { get { lock (_gate) return _error; } }
 
     internal void Offer(long generation, ReceivedByteChunk chunk)
     {
@@ -29,6 +31,9 @@ internal sealed class TerminalOutputBuffer(long serialGeneration, RxEncodingMode
             if (_stopped) return;
             if (chunk.Length > MaxPendingBytes - _pendingBytes || chunk.FollowsOverrun && _gaps.Count >= MaxPendingGaps)
             {
+                // Stop only the input paired with this ring. The UI may be
+                // hidden, waiting for a render acknowledgement or on a new tab.
+                input?.Stop();
                 _error = "Direct input stopped: receive display queue is full. RX logging continues.";
                 StopCore();
                 return;

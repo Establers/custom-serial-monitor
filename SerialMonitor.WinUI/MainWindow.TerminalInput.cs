@@ -193,18 +193,18 @@ public sealed partial class MainWindow
 
     private async void OnTerminalOutputTick(DispatcherQueueTimer sender, object args)
     {
-        if (_terminalOutputPumpRunning || IsClosingOrClosed || IsXtermVisualAppendSuspended() ||
-            !_viewModel.IsTerminalDirectInputEnabled || _displayedDirectInputSessionId == 0) return;
-        _terminalOutputPumpRunning = true;
+        if (IsClosingOrClosed || _displayedDirectInputSessionId == 0) return;
         var sessionId = _displayedDirectInputSessionId;
+        var ownsPump = false;
         try
         {
+            if (!_viewModel.CheckTerminalOutput(sessionId) || _terminalOutputPumpRunning || !HasTerminalBatch()) return;
+            _terminalOutputPumpRunning = ownsPump = true;
             await _xtermAppendGate.WaitAsync();
             try
             {
-                // The tab can be hidden while another write holds the gate.
-                // Leave RX in the session buffer until the next visible tick.
-                if (IsClosingOrClosed || IsXtermVisualAppendSuspended() || !_viewModel.IsTerminalDirectInputEnabled ||
+                // Visibility and the queued byte count can change while search owns the gate.
+                if (IsClosingOrClosed || !HasTerminalBatch() || !_viewModel.IsTerminalDirectInputEnabled ||
                     sessionId != _viewModel.TerminalDirectInputSessionId || sessionId != _displayedDirectInputSessionId) return;
                 var text = await _viewModel.DrainTerminalOutputAsync(sessionId);
                 if (text.Length == 0) return;
@@ -222,8 +222,13 @@ public sealed partial class MainWindow
                 _viewModel.RecordXtermAppendError($"Direct RX display stopped: {ex.Message}");
             }
         }
-        finally { _terminalOutputPumpRunning = false; }
+        finally { if (ownsPump) _terminalOutputPumpRunning = false; }
     }
+
+    // Hidden WebViews acknowledge parser writes without an animation frame.
+    // Coalesce small bursts until the tab returns or one full batch is ready.
+    private bool HasTerminalBatch() => _viewModel.PendingTerminalOutputBytes >=
+        (IsXtermVisualAppendSuspended() ? TerminalOutputBuffer.MaxBatchBytes : 1);
 
     private async Task<TerminalSearchContent> CaptureXtermDirectSearchAsync(long sessionId, CancellationToken token)
     {

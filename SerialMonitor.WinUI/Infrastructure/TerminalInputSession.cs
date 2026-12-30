@@ -18,7 +18,8 @@ internal sealed class TerminalInputSession : IAsyncDisposable
     private readonly Func<string, byte[], CancellationToken, Task> _send;
     private readonly Action<string> _reportError;
     private readonly Task _worker;
-    private int _stopped;
+    private readonly object _stopGate = new();
+    private Task? _stopCallbacks;
     private int _inputLocked;
 
     internal TerminalInputSession(
@@ -39,7 +40,7 @@ internal sealed class TerminalInputSession : IAsyncDisposable
 
     internal bool TryEnqueue(string text)
     {
-        if (Volatile.Read(ref _stopped) != 0 || Volatile.Read(ref _inputLocked) != 0 || text.Length == 0) return false;
+        if (_sessionToken.IsCancellationRequested || Volatile.Read(ref _inputLocked) != 0 || text.Length == 0) return false;
         try
         {
             if (text.Length > MaxInputCharacters)
@@ -49,8 +50,7 @@ internal sealed class TerminalInputSession : IAsyncDisposable
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            Stop();
-            _reportError(ex.Message);
+            if (TryStop()) _reportError(ex.Message);
             return false;
         }
     }
@@ -81,7 +81,7 @@ internal sealed class TerminalInputSession : IAsyncDisposable
             catch (OperationCanceledException ex) { completion.TrySetCanceled(ex.CancellationToken); }
             catch (Exception ex) { completion.TrySetException(ex); }
         }
-        if (Volatile.Read(ref _stopped) != 0 || !_input.Writer.TryWrite(new(null, null, ExecuteAsync, Cancel)))
+        if (_sessionToken.IsCancellationRequested || !_input.Writer.TryWrite(new(null, null, ExecuteAsync, Cancel)))
             completion.TrySetException(new InvalidOperationException("Driver change was not queued: direct input is stopped or its queue is full."));
         return ObserveAsync();
 
@@ -92,23 +92,31 @@ internal sealed class TerminalInputSession : IAsyncDisposable
         }
     }
 
-    internal void Stop()
+    internal void Stop() => TryStop();
+
+    private bool TryStop()
     {
-        if (Interlocked.Exchange(ref _stopped, 1) != 0) return;
-        _input.Writer.TryComplete();
-        _cancellation.Cancel();
+        lock (_stopGate)
+        {
+            if (_stopCallbacks is not null) return false;
+            // Publish cancellation synchronously, including to the Win32 FIFO.
+            // The RX thread must never run a blocked driver's callbacks.
+            _stopCallbacks = _cancellation.CancelAsync();
+            _input.Writer.TryComplete();
+            return true;
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
         Stop();
-        await _worker.ConfigureAwait(false);
-        _cancellation.Dispose();
+        try { await Task.WhenAll(_worker, _stopCallbacks!).ConfigureAwait(false); }
+        finally { _cancellation.Dispose(); }
     }
 
     private async Task ProcessAsync()
     {
-        var token = _cancellation.Token;
+        var token = _sessionToken;
         try
         {
             await foreach (var item in _input.Reader.ReadAllAsync(token).ConfigureAwait(false))
@@ -124,8 +132,7 @@ internal sealed class TerminalInputSession : IAsyncDisposable
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            Stop();
-            _reportError($"Direct input stopped: {ex.Message}");
+            if (TryStop()) _reportError($"Direct input stopped: {ex.Message}");
         }
         finally
         {

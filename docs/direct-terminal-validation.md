@@ -39,12 +39,16 @@ line-only device without terminal editing. A real shell must support terminal ed
 The raw RX observer copies the borrowed bytes once into a 1 MiB ring.
 Small reads share the byte budget. A UI timer schedules decoding on a worker
 in batches of up to 32 KiB and waits for xterm to acknowledge each write.
+Hidden or minimized consoles process full 32 KiB batches. A shorter tail
+waits for the next full batch or for the tab to become visible.
 A reported overrun ends the current decoder stream and cancels an unfinished
 ANSI escape on the display. A buffer pressure warning preserves that stream.
 The ring can hold up to 1,024 pending loss markers. Search drains the bytes
 already queued when it acquires the display gate, including multiple batches.
-New arrivals wait for the next display tick. Overflow turns direct input off
-with an error while normal RX logging continues. Old connection generations,
+New arrivals wait for the next display tick. Overflow immediately cancels the
+paired input session, including unsent keys, even if the display gate is busy.
+The UI reports one display error and returns to Log view. The TX error counter
+is unchanged and normal RX logging continues. Old connection generations,
 stopped sessions and stale browser session IDs cannot append to a new screen.
 
 ## Automated reproduction
@@ -81,9 +85,9 @@ ZWJ and flag graphemes split across the right edge are checked against independe
 xterm writes for cursor movement, insertion and deletion, keeping grapheme editing
 separate from code-point wrapping.
 
-Native GUI checks are performed by the user. These automated checks do not
-claim validation of a particular physical device's shell or long-running UART
-stability.
+The native tab smoke test (`scripts/test_tabs_native.ps1 -AppPath <exe> -StabilityChecks`)
+checks hidden console delivery and input blocking during a display stall using MOCK.
+Physical device editing and long-running UART stability require separate checks.
 
 ## Retained TX, rendered-screen search and sequences
 

@@ -228,9 +228,11 @@ This file tracks current intentional limits and validation gaps.
 - Pending input is bounded to 32 chunks, each at most 16,384 UTF-16 code units.
   Oversize paste, queue overflow or a write failure stops direct input and
   reports a TX error; unsent input is canceled instead of replayed on reconnect.
-- Direct RX display queues at most 1 MiB / 1,024 chunks and decodes at most
-  32 KiB per UI batch, with one acknowledged xterm write in flight. Overflow
-  stops direct input and restores normal logs without dropping parser/file RX.
+- Direct RX display buffers up to 1 MiB and 1,024 loss markers. Hidden consoles
+  parse full 32 KiB batches and show the remaining bytes on return. Overflow
+  cancels unsent input immediately and reports a display error. Log view returns
+  and normal RX logging continues. Check the device for any partially received
+  command before turning console input on again.
 - Direct TX records still reach asynchronous file logging and event detection.
   Successful keys are coalesced into bounded retained TX records on Enter/size limit/OFF,
   including unsubmitted text. Controls are escaped to preserve actual transmitted evidence.

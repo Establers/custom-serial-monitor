@@ -55,7 +55,6 @@ public sealed partial class MainViewModel
                 _terminalInputSerialGeneration = _serialService.ReceiveSessionGeneration;
                 var serialGeneration = _terminalInputSerialGeneration;
                 var sessionId = ++_terminalInputSessionId;
-                Volatile.Write(ref _terminalOutput, new TerminalOutputBuffer(serialGeneration, SelectedRxEncoding));
                 var visibleGeneration = Interlocked.Read(ref _visibleLogGeneration);
                 var history = new TerminalTransmitHistory(line => RetainTerminalTransmit(line, visibleGeneration));
                 _terminalTransmitHistory = history;
@@ -78,6 +77,7 @@ public sealed partial class MainViewModel
                         RecordTxError(message);
                     }));
                 _terminalInputSession.SetInputLocked(SequenceLocksInput);
+                Volatile.Write(ref _terminalOutput, new TerminalOutputBuffer(serialGeneration, SelectedRxEncoding, _terminalInputSession));
             }
             else
             {
@@ -106,30 +106,29 @@ public sealed partial class MainViewModel
 
     internal int PendingTerminalOutputBytes => _terminalOutput?.PendingBytes ?? 0;
 
+    // Run on the UI thread, even when an earlier tick is waiting for xterm.
+    internal bool CheckTerminalOutput(long sessionId)
+    {
+        if (sessionId != _terminalInputSessionId || _terminalOutput is not { } buffer) return false;
+        if (buffer.Error is { } error)
+        {
+            IsTerminalDirectInputEnabled = false;
+            RecordXtermAppendError(error);
+            return false;
+        }
+        if (_serialService.IsConnected && _serialService.ReceiveSessionGeneration == _terminalInputSerialGeneration)
+            return true;
+        IsTerminalDirectInputEnabled = false;
+        return false;
+    }
+
     internal async ValueTask<string> DrainTerminalOutputAsync(long sessionId, int limit = TerminalOutputBuffer.MaxBatchBytes)
     {
-        if (sessionId != _terminalInputSessionId || !IsTerminalDirectInputEnabled) return string.Empty;
-        if (!_serialService.IsConnected || _serialService.ReceiveSessionGeneration != _terminalInputSerialGeneration)
-        {
-            IsTerminalDirectInputEnabled = false;
-            return string.Empty;
-        }
+        if (!CheckTerminalOutput(sessionId)) return string.Empty;
         var buffer = _terminalOutput!;
-        string? error = null;
-        var text = buffer.PendingBytes == 0 ? buffer.Drain(out error, 0) :
-            await Task.Run(() => buffer.Drain(out error, limit));
-        if (sessionId != _terminalInputSessionId || !ReferenceEquals(buffer, _terminalOutput)) return "";
-        if (!_serialService.IsConnected || _serialService.ReceiveSessionGeneration != _terminalInputSerialGeneration)
-        {
-            IsTerminalDirectInputEnabled = false;
-            return "";
-        }
-        if (error is not null)
-        {
-            IsTerminalDirectInputEnabled = false;
-            RecordTxError(error);
-        }
-        return text;
+        if (limit <= 0 || buffer.PendingBytes == 0) return string.Empty;
+        var text = await Task.Run(() => buffer.Drain(out _, limit));
+        return ReferenceEquals(buffer, _terminalOutput) && CheckTerminalOutput(sessionId) ? text : string.Empty;
     }
 
     public void QueueTerminalDirectInput(long sessionId, string text)

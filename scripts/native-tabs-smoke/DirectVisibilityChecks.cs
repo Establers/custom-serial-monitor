@@ -28,13 +28,13 @@ public static partial class StartupHook
         }
 
         // Inject identifiable bytes into this MOCK session's real RX buffer. No TX.
-        void Receive(int marker)
+        void Inject(byte[] bytes)
         {
-            var bytes = System.Text.Encoding.ASCII.GetBytes($"\r\nRXMARK{marker}\r\n");
             var chunk = vm.GetType().Assembly.GetType("SerialMonitor.WinUI.Models.ReceivedByteChunk")!
                 .GetMethod("Capture")!.Invoke(null, [bytes]);
             Call(vm, "OnTerminalBytesReceived", Field(vm, "_terminalInputSerialGeneration"), chunk);
         }
+        void Receive(int marker) => Inject(System.Text.Encoding.ASCII.GetBytes($"\r\nRXMARK{marker}\r\n"));
         Task CheckMarkers(string expected) => WaitForScript($$"""
             (() => {
                 const b = terminal.buffer.active, markers = [];
@@ -58,7 +58,7 @@ public static partial class StartupHook
         }
         finally { gate.Release(); }
         await Until(() => !PumpRunning(), "Hidden tick released the gate");
-        Check(Active() && RequestId() == before, "No console write started while hidden");
+        Check(Active() && RequestId() == before, "Small hidden updates wait for visibility");
         Receive(2);
         Call(host, "Select", page);
         await CheckMarkers("12");
@@ -94,19 +94,48 @@ public static partial class StartupHook
         await CheckMarkers("1234");
         Check(Active(), "Console input remained active after both tab switches");
 
+        // Long-running hidden consoles must still advance the xterm parser.
+        Call(host, "Select", first);
+        await WaitForScript("document.hidden", "Console hidden for sustained RX");
+        Receive(5);
+        var block = System.Text.Encoding.ASCII.GetBytes(
+            string.Concat(Enumerable.Repeat(new string('B', 62) + "\r\n", 512)));
+        for (var i = 0; i < 4; i++) Inject(block);
+        await Until(() => (int)Get(vm, "PendingTerminalOutputBytes") < block.Length && !PumpRunning(),
+            "Full batches drained while hidden");
+        Check(Active(), "Hidden RX kept the input session");
+        Receive(6);
+        Call(host, "Select", page);
+        await CheckMarkers("123456");
+
         // Queue more than one 32 KiB display batch and start search on this
         // UI turn, before the next timer tick can consume the trailing marker.
         await Until(() => !PumpRunning() && gate.CurrentCount == 1, "Console idle before multi-batch search");
         var payload = System.Text.Encoding.ASCII.GetBytes(
             string.Concat(Enumerable.Repeat(new string('A', 70) + "\r\n", 560)) + "RX_SEARCH_END\r\n");
-        var burst = vm.GetType().Assembly.GetType("SerialMonitor.WinUI.Models.ReceivedByteChunk")!
-            .GetMethod("Capture")!.Invoke(null, [payload]);
-        Call(vm, "OnTerminalBytesReceived", Field(vm, "_terminalInputSerialGeneration"), burst);
+        Inject(payload);
         var search = InvokeAsync(page, "CaptureXtermDirectSearchAsync", session, CancellationToken.None);
         await search;
         var lines = (System.Collections.IEnumerable)Get(Get(search, "Result"), "Lines");
         Check(lines.Cast<object>().Any(row => (string)Get(row, "PayloadText") == "RX_SEARCH_END"),
             "Console search includes the final marker beyond the first 32 KiB");
+
+        var serial = Field(vm, "_serialService");
+        var tx = (long)Get(serial, "WrittenByteCount");
+        var txErrors = (long)Get(vm, "TxErrorCount");
+        var displayErrors = (long)Get(vm, "XtermAppendErrorCount");
+        Check(await gate.WaitAsync(TimeSpan.FromSeconds(5)), "Hold rendering through console overflow");
+        try
+        {
+            Inject(new byte[1024 * 1024 + 1]);
+            Call(vm, "QueueTerminalDirectInput", session, "K");
+            await Until(() => !(bool)Get(vm, "IsTerminalDirectInputEnabled"), "Input stopped before render gate release");
+            Check((long)Get(serial, "WrittenByteCount") == tx && (long)Get(vm, "TxErrorCount") == txErrors &&
+                (long)Get(vm, "XtermAppendErrorCount") == displayErrors + 1,
+                "RX overflow blocked late input and recorded only a display error");
+        }
+        finally { gate.Release(); }
+        await Until(() => (long)Field(page, "_displayedDirectInputSessionId") == 0, "Log view restored");
         await InvokeAsync(vm, "DisconnectAsync", CancellationToken.None);
     }
 }

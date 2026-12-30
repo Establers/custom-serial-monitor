@@ -115,6 +115,47 @@ public sealed class TerminalOutputBufferTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task OverflowCancelsQueuedKeysBeforeAnyUiDrain(bool gapLimit)
+    {
+        var testToken = TestContext.Current.CancellationToken;
+        var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var attempts = new List<string>();
+        var errors = new List<string>();
+        var session = new TerminalInputSession(async (text, _, token) =>
+        {
+            attempts.Add(text);
+            started.TrySetResult(token);
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+        }, errors.Add);
+        var output = new TerminalOutputBuffer(2, RxEncodingMode.Utf8, session);
+        try
+        {
+            Assert.True(session.TryEnqueue("first"));
+            var active = await started.Task.WaitAsync(TimeSpan.FromSeconds(3), testToken);
+            using var gap = ReceivedByteChunk.Rent([65], 100, false, 0, followsOverrun: true);
+            if (gapLimit)
+            {
+                for (var i = 0; i < 1024; i++) output.Offer(2, gap);
+            }
+            else output.Offer(2, ReceivedByteChunk.Capture(new byte[1024 * 1024]));
+
+            output.Offer(1, gap);
+            Assert.False(active.IsCancellationRequested);
+            Assert.True(session.TryEnqueue("queued"));
+            output.Offer(2, gap);
+            Assert.True(active.IsCancellationRequested);
+            Assert.False(session.TryEnqueue("late"));
+            Assert.NotNull(output.Error);
+            Assert.Equal(0, output.PendingBytes);
+        }
+        finally { await session.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3), testToken); }
+        Assert.Equal(new[] { "first" }, attempts);
+        Assert.Empty(errors);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void ADriverOverrunBreaksAnIncompleteCharacter(bool drainBeforeGap)
     {
         var output = new TerminalOutputBuffer(1, RxEncodingMode.Utf8);
