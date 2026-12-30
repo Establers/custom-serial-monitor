@@ -54,6 +54,7 @@ internal sealed class TerminalSurface(SerialTabWindow host, TerminalKind kind, A
     }
 
     internal bool CanReuse => _startup.CanReuse;
+    internal void Retire() => _startup.Retire();
     internal Task InitializeAsync() => _startup.InitializeAsync(LoadAsync, TimeSpan.FromSeconds(20));
 
     private async Task LoadAsync()
@@ -252,12 +253,17 @@ internal sealed class TerminalSurface(SerialTabWindow host, TerminalKind kind, A
     // buffered bytes must still be posted in order before the stop message.
     internal Task RenderAsync(ReadOnlyMemory<byte> bytes, CancellationToken token)
     {
+        var generation = Volatile.Read(ref _generation);
         var ack = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var encoded = Convert.ToBase64String(bytes.Span);
         trace?.Queued();
         if (!_queue.TryEnqueue(DispatcherQueuePriority.Low, () =>
         {
-            if (!CanReuse || token.IsCancellationRequested) { ack.TrySetCanceled(); return; }
+            if (!CanReuse || token.IsCancellationRequested || generation != _generation || _session is null)
+            {
+                ack.TrySetCanceled();
+                return;
+            }
             try
             {
                 _ack = ack;

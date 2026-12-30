@@ -13,7 +13,7 @@ internal sealed class WindowsPseudoConsole : IDisposable
     private const int PseudoConsoleAttribute = 0x00020016;
     private const int StartfUseStdHandles = 0x100;
     private readonly ConsoleHandle _console;
-    private readonly EventWaitHandle _process;
+    private readonly ProcessWaitHandle _process;
     internal FileStream Input { get; }
     internal FileStream Output { get; }
     internal int ProcessId { get; }
@@ -22,10 +22,7 @@ internal sealed class WindowsPseudoConsole : IDisposable
         SafeFileHandle input, SafeFileHandle output)
     {
         _console = console;
-        _process = new EventWaitHandle(false, EventResetMode.ManualReset)
-        {
-            SafeWaitHandle = new SafeWaitHandle(child.Process, ownsHandle: true)
-        };
+        _process = new ProcessWaitHandle(child.Process);
         ProcessId = child.ProcessId;
         Input = new FileStream(input, FileAccess.Write, 1);
         Output = new FileStream(output, FileAccess.Read, 1);
@@ -37,6 +34,7 @@ internal sealed class WindowsPseudoConsole : IDisposable
         var directory = profile.WorkingDirectory;
         if (!Path.IsPathFullyQualified(directory) || !Directory.Exists(directory))
             throw new DirectoryNotFoundException(directory);
+        token.ThrowIfCancellationRequested();
         var (inputRead, inputWrite) = Pipe();
         using var childInput = inputRead;
         try
@@ -129,6 +127,11 @@ internal sealed class WindowsPseudoConsole : IDisposable
         Input.Dispose();
         Output.Dispose();
         _process.Dispose();
+    }
+
+    private sealed class ProcessWaitHandle : WaitHandle
+    {
+        internal ProcessWaitHandle(nint handle) => SafeWaitHandle = new SafeWaitHandle(handle, ownsHandle: true);
     }
 
     private sealed class ConsoleHandle : SafeHandleZeroOrMinusOneIsInvalid

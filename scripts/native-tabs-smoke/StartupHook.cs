@@ -439,14 +439,31 @@ public static partial class StartupHook
         var log = Get(model, "Log");
         var system = dispatcher.GetType().GetGenericArguments()[0].GetMethod("System")!;
         await Until(() => Number(model, "PendingVisualLineCount") == 0, "Idle log queue before burst");
-        // Run one tick synchronously on the UI thread so timer jitter cannot
-        // turn several small batches into an apparent fast catch-up.
+        // Drive each tick synchronously. Foreground bursts are split across two ticks,
+        // pressure may combine them, and slow formatting can exhaust the time budget.
         var before = Number(log, "DisplayedLineCount");
         for (var i = 0; i < 200; i++)
             Call(dispatcher, "Post", system.Invoke(null, [$"Short {i}"]));
-        Call(dispatcher, "OnTick", null, null);
-        Check(Number(log, "DisplayedLineCount") == before + 200 &&
-            Number(model, "PendingVisualLineCount") == 0, "A short burst catches up in one UI tick");
+        var pending = 200L;
+        while (pending > 0)
+        {
+            var pressure = Number(dispatcher, "PressureBatchCount");
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            Call(dispatcher, "OnTick", null, null);
+            var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+            var reduced = Number(dispatcher, "PressureBatchCount") > pressure;
+            var limit = pending == 200 && !reduced && !(bool)Get(dispatcher, "IsBackground") ? 100 : pending;
+            var left = Number(model, "PendingVisualLineCount");
+            var drained = pending - left;
+            Check(drained > 0 && drained <= limit && Number(log, "DisplayedLineCount") == before + 200 - left,
+                $"Burst tick displayed {drained} with {left} still queued (limit {limit})");
+            Check(drained == limit || elapsed.TotalMilliseconds >= (reduced ? 1.5 : 3),
+                "Only the formatting time budget can defer a short row");
+            pending = left;
+        }
+        var tail = ((IEnumerable)Call(log, "GetRetainedLinesSnapshot")!).Cast<object>().TakeLast(200);
+        Check(tail.Select(row => (string)Get(row, "Text")).SequenceEqual(Enumerable.Range(0, 200).Select(i => $"Short {i}")),
+            "All 200 short rows retained in order without duplicates");
         Call(dispatcher, "Post", system.Invoke(null, [new string('X', 33_000)]));
         for (var i = 0; i < 199; i++)
             Call(dispatcher, "Post", system.Invoke(null, [$"After long line {i}"]));

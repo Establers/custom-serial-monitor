@@ -17,7 +17,7 @@ The binaries are unsigned. Compare your download’s SHA-256 hash with the match
 2. To capture the first byte, choose a folder in **Log** and start logging before connecting.
 3. Connect and watch **RX** (received) and **TX** (sent). Use `Ctrl+F` to search or `Ctrl+T` to open another tab.
 
-To build firmware alongside the UART output, choose **+ → Local terminal**, select a shell and working folder, then click **Open**. Windows PowerShell and CMD are available on Windows. The menu also lists detected PowerShell 7, Git Bash and WSL installations. Each tab runs its own shell. Closing a running tab stops its attached console programs.
+To build firmware alongside the UART output, choose **+ → Terminal**, select a shell and project folder, then click **Open**. An empty folder starts the shell in the Serial Monitor application directory. An empty tab name uses the shell name. The app detects PowerShell 7, Windows PowerShell, Command Prompt, Git Bash and WSL. On the terminal toolbar, **+** opens the default shell. The arrow beside it lets you open another shell or change the default. Closing a running tab stops its attached console programs.
 
 Review logs for secrets before sharing them.
 

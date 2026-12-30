@@ -13,6 +13,7 @@ namespace SerialMonitor.WinUI;
 internal sealed partial class SerialTabWindow
 {
     private SshProfileStore _sshProfiles = null!;
+    internal TerminalShells Shells { get; private set; } = null!;
     internal SshProfileStore SshProfiles => _sshProfiles;
     private readonly record struct ClosedTab(SerialTabSettings? Serial, SshProfile? Ssh, LocalProfile? Local);
 
@@ -29,16 +30,16 @@ internal sealed partial class SerialTabWindow
         var sshButton = new RadioButton { Name = "NewSshTab", Content = "SSH", Style = SshUi.Style("CompactModeRadioButtonStyle") };
         var localButton = new RadioButton
         {
-            Name = "NewLocalTab", Content = UiText.Get("TabLocal", "Local terminal"),
+            Name = "NewLocalTab", Content = UiText.Get("TabLocal", "Terminal"),
             Style = SshUi.Style("CompactModeRadioButtonStyle")
         };
         serialButton.HorizontalAlignment = sshButton.HorizontalAlignment = localButton.HorizontalAlignment = HorizontalAlignment.Stretch;
         var modes = MainWindow.TabFieldPair(serialButton, sshButton);
-        modes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.7, GridUnitType.Star) });
+        modes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.3, GridUnitType.Star) });
         Grid.SetColumn(localButton, 2);
         modes.Children.Add(localButton);
         modes.ColumnSpacing = 4;
-        modes.Width = 218;
+        modes.Width = 194;
         modes.HorizontalAlignment = HorizontalAlignment.Left;
         var shortcuts = new ContentPresenter { VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(WithActions(modes, shortcuts));
@@ -101,6 +102,7 @@ internal sealed partial class SerialTabWindow
                 if (local is null)
                 {
                     local = new LocalTerminalForm(this);
+                    local.Attach(dialog, () => localButton.IsChecked == true);
                     local.Changed += Update;
                     panel.Children.Add(local.Panel);
                 }
@@ -224,6 +226,13 @@ internal sealed partial class SerialTabWindow
             () => view.Profile.Name, view.Rename, () => OpenLocal(view.Profile, false));
         Select(view);
         if (start) view.Start();
+    }
+
+    internal void OpenTerminal(LocalTerminalTab source, LocalShell shell)
+    {
+        if (Blocked || !ReferenceEquals(source, _active) || !Shells.Items.Contains(shell)) return;
+        try { OpenLocal(new(shell, ""), true); }
+        catch (Exception ex) { Report(ex); }
     }
 
     private void OpenSsh(SshProfile profile, SshLogin? login)

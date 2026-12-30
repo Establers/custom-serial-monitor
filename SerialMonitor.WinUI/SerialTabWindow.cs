@@ -68,6 +68,7 @@ internal sealed partial class SerialTabWindow : Window
         var profile = await service.LoadAsync(service.DefaultProfilePath, CancellationToken.None);
         _group = new SerialTabGroup(service, profile) { CaptureLayout = () => _workspace.Save(ProfileId) };
         _sshProfiles = new(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(service.DefaultProfilePath)!, "ssh"));
+        Shells = new(System.IO.Path.GetDirectoryName(service.DefaultProfilePath)!);
         if (profile.SerialTabs is not { Count: > 0 } tabs)
         {
             var first = SerialTabSettings.Capture(profile);

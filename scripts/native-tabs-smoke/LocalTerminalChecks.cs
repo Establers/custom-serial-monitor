@@ -22,20 +22,25 @@ public static partial class StartupHook
         Check((string)Get(Named(dialog, "SshSecret"), "Password") == "", "Switching to local clears the SSH draft password");
         Check(Get(dialog, "DefaultButton").ToString() == "Primary", "Local Enter opens a terminal");
         var selector = Named(dialog, "LocalShell");
+        await Until(() => Get(selector, "SelectedItem") is not null, "Automatic shell discovery finished");
         var shells = ((IEnumerable)Get(selector, "ItemsSource")).Cast<object>().ToList();
-        Set(selector, "SelectedItem", shells.Single(s => Get(s, "Name").ToString() == "CMD"));
+        var cmd = shells.Single(s => Get(s, "Kind").ToString() == "CommandPrompt");
+        Set(selector, "SelectedItem", cmd);
+        Set(Named(dialog, "TerminalUseDefault"), "IsChecked", true);
         var folder = Named(dialog, "LocalDirectory");
         Set(folder, "Text", "relative");
         await Until(() => !(bool)Get(dialog, "IsPrimaryButtonEnabled"), "Reject a relative working directory");
-        Set(folder, "Text", @"D:\Projects\Firmware");
-        Set(Named(dialog, "LocalName"), "Text", "Firmware");
+        Set(folder, "Text", "");
         await CaptureElementAsync(surface, "local-setup.png");
         Check((double)Get(surface, "ActualWidth") <= 361, "Local setup fits the existing dialog");
+        Check(Get(Named(dialog, "LocalName"), "PlaceholderText").Equals(Get(cmd, "Name")), "Empty name previews the shell name");
         Set(folder, "Text", Path.GetTempPath());
         await Until(() => (bool)Get(dialog, "IsPrimaryButtonEnabled"), "Working folder accepted");
         Confirm(dialog);
         await Until(() => Field(host, "_active") != serial, "Local page added");
         var tab = Field(host, "_active");
+        Check(Get(tab, "TabLabel").Equals(Get(cmd, "Name")) && Get(Get(host, "Shells"), "Default").Equals(cmd),
+            "Chosen default and shell label match");
         Check(tab.GetType().Name == "LocalTerminalTab" && tabs.Count == count && Get(group, "Active") is null,
             "A local shell is not a serial or automation target");
         var terminal = Field(tab, "_terminal");
@@ -71,6 +76,65 @@ public static partial class StartupHook
         using var stream = new InMemoryRandomAccessStream();
         await (IAsyncAction)capture.Invoke(web, [Enum.Parse(capture.GetParameters()[0].ParameterType, "Png"), stream])!;
         await WritePngAsync(stream, "local-cmd.png");
+        var toolbar = Get(Get(Field(tab, "_status"), "Parent"), "Parent");
+        Set(toolbar, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
+        Set(toolbar, "Width", 540d);
+        await CaptureElementAsync(toolbar, "terminal-toolbar.png");
+        var choose = Named(toolbar, "TerminalChoose");
+        Press(choose);
+        var menu = await WaitForMenuAsync(choose, "Shell menu opened");
+        await CaptureElementAsync(menu, "terminal-choices.png");
+        Check(Named(menu, "TerminalDefaults") is not null, "Menu has a separate default shell choice");
+        var active = Field(tab, "_lifetime");
+        var selected = Named(menu, "TerminalNewCommandPrompt");
+        Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), selected)!, "Invoke");
+        await Until(() => Field(host, "_active") != tab, "Selected shell opened in its own tab");
+        var fromMenu = Field(host, "_active");
+        await Until(() => (bool)Field(fromMenu, "_hasOutput"), "Shell from menu started");
+        Check(Get(Get(fromMenu, "Profile"), "Shell").Equals(cmd), "Menu honors explicit shell choice");
+        var oldSurface = Field(fromMenu, "_terminal");
+        var lost = oldSurface.GetType().GetMethod("HandleProcessFailure", Members)!;
+        void Simulate(string reason) => lost.Invoke(oldSurface, [Enum.Parse(lost.GetParameters()[0].ParameterType, reason)]);
+        Simulate("RenderProcessUnresponsive");
+        Check((bool)Get(oldSurface, "CanReuse"), "Temporary unresponsiveness keeps the session");
+        Simulate("RenderProcessExited");
+        await Until(() => Field(fromMenu, "_lifetime") is null && !(bool)Get(oldSurface, "CanReuse"),
+            "Renderer failure stops the affected shell");
+        Press(Field(fromMenu, "_action"));
+        await Until(() => (bool)Field(fromMenu, "_hasOutput") && Field(fromMenu, "_terminal") != oldSurface,
+            "Restart replaces failed WebView");
+        Check((bool)Field(oldSurface, "_closed") && Tree(fromMenu).Count(x => x.GetType().Name == "WebView2") == 1,
+            "One live WebView after restart");
+        var stop = Field(fromMenu, "_action");
+        Press(stop);
+        await Task.Delay(450);
+        Confirm(Dialog(serial));
+        await Until(() => Field(fromMenu, "_lifetime") is null && !(bool)Get(fromMenu, "HasDialog"),
+            "User stop after recovery completed");
+        await InvokeAsync(host, "CloseTabAsync", fromMenu);
+        Check(Field(host, "_active") == tab && Field(tab, "_lifetime") == active, "Menu left original shell intact");
+        var settings = InvokeAsync(tab, "ShowTabSettingsAsync");
+        await Task.Delay(450);
+        var change = Dialog(serial);
+        Set(Named(change, "LocalDirectory"), "Text", Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()));
+        Confirm(change);
+        await Task.Delay(500);
+        Check(FindOpenDialog(serial) == change && Field(tab, "_lifetime") == active,
+            "A missing replacement folder cannot terminate the current session");
+        Call(change, "Hide");
+        await settings;
+        Press(Named(toolbar, "TerminalNew"));
+        await Until(() => Field(host, "_active") != tab, "Toolbar + adds a new shell");
+        var extra = Field(host, "_active");
+        await Until(() => (bool)Field(extra, "_hasOutput"), "Extra shell started");
+        Check(Get(Get(extra, "Profile"), "Shell").Equals(cmd) &&
+            (string)Get(Get(extra, "Profile"), "WorkingDirectory") == AppContext.BaseDirectory,
+            "Toolbar uses saved default and application directory");
+        var extraWeb = Get(Get(Field(extra, "_terminal"), "View"), "CoreWebView2");
+        await (IAsyncOperation<string>)Call(extraWeb, "ExecuteScriptAsync", "terminal.input('exit 18\\r',true)")!;
+        await Until(() => Field(extra, "_lifetime") is null, "Second shell exited");
+        await InvokeAsync(host, "CloseTabAsync", extra);
+        Check(Field(host, "_active") == tab && Field(tab, "_lifetime") == active, "Original session kept running");
         var search = Field(tab, "_find");
         Press(search);
         await ExpectAsync("!document.getElementById('find').hidden", "Local search opens");

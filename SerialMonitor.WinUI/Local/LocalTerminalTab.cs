@@ -25,7 +25,8 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
     private TerminalSurface _terminal;
     private CancellationTokenSource? _lifetime;
     private Task _running = Task.CompletedTask;
-    private bool _closed, _hasOutput;
+    private Task<int>? _worker;
+    private bool _closed, _hasOutput, _applying;
     private string? _failure;
 
     internal LocalProfile Profile { get; private set; }
@@ -34,7 +35,7 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
     public FrameworkElement Page => this;
     public Action RefreshHeader { get; set; } = static () => { };
     public Action ReleaseHeader { get; set; } = static () => { };
-    public string TabLabel => $"{UiText.Get("TabLocal", "Local terminal")} · {Profile.Caption}";
+    public string TabLabel => Profile.Caption;
     public bool HasDialog => _dialogs.IsActive;
 
     internal LocalTerminalTab(SerialTabWindow host, LocalProfile profile)
@@ -47,20 +48,13 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
             try { _terminal.Find(); }
             catch (Exception ex) { ReportError(ex.Message); }
         };
-        _action.Click += async (_, _) =>
-        {
-            if (_lifetime is null) { Start(); return; }
-            var current = _lifetime;
-            var confirm = Dialog(this, UiText.Get("LocalStopTitle", "Stop the shell?"), StopWarning, StopLabel);
-            if (await ShowDialogAsync(confirm) == ContentDialogResult.Primary && _lifetime == current)
-                Stop();
-        };
+        _action.Click += async (_, _) => await ToggleShellAsync();
         var layout = new Grid { Padding = new Thickness(4), RowSpacing = 4 };
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition());
         layout.Children.Add(new Border
         {
-            Style = SshUi.Style("CompactToolbarBorderStyle"), Child = WithActions(_status, _find, _action)
+            Style = SshUi.Style("CompactToolbarBorderStyle"), Child = WithActions(_status, NewTerminalTools(), _find, _action)
         });
         Grid.SetRow(_body, 1);
         _body.Children.Add(_terminal.View);
@@ -109,21 +103,28 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
 
     public async Task ShowTabSettingsAsync()
     {
-        if (_closed || HasDialog) return;
+        if (_closed || HasDialog || _applying) return;
         try
         {
             var form = new LocalTerminalForm(_host, Profile);
             var active = _lifetime is not null;
             if (active) form.Panel.Children.Add(new TextBlock { Text = StopWarning, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
-            var dialog = Dialog(this, UiText.Get("TabLocal", "Local terminal"), Scroll(this, form.Panel),
+            var dialog = Dialog(this, UiText.Get("TabLocal", "Terminal"), Scroll(this, form.Panel),
                 active ? UiText.Get("LocalRestart", "Restart shell") : UiText.Get("LocalOpen", "Open"));
+            form.Attach(dialog, () => !_closed);
             void Validate() => dialog.IsPrimaryButtonEnabled = form.Profile is not null;
             form.Changed += Validate;
             Validate();
             if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary || form.Profile is not { } profile) return;
-            Stop();
-            await _running;
+            _applying = true;
+            try
+            {
+                Stop();
+                await _running;
+            }
+            finally { _applying = false; }
             if (_closed) return;
+            if (_worker is { IsCompleted: false }) { ReportError(StillStopping); return; }
             Profile = profile;
             Start();
         }
@@ -163,9 +164,26 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
         Update(UiText.Get("LocalStopping", "Stopping…"), "SerialTabWaitingStyle");
     }
 
+    private static string StillStopping => UiText.Get("TerminalStillStopping", "The previous shell is still stopping. Try again shortly.");
+
+    private async Task ToggleShellAsync()
+    {
+        if (_closed || _applying || HasDialog) return;
+        try
+        {
+            if (_lifetime is null) { Start(); return; }
+            var current = _lifetime;
+            var confirm = Dialog(this, UiText.Get("LocalStopTitle", "Stop the shell?"), StopWarning, StopLabel);
+            if (await ShowDialogAsync(confirm) == ContentDialogResult.Primary && _lifetime == current)
+                Stop();
+        }
+        catch (Exception ex) { ReportError(ex.Message); }
+    }
+
     internal void Start()
     {
-        if (_closed || _lifetime is not null || HasDialog) return;
+        if (_closed || _applying || _lifetime is not null || HasDialog) return;
+        if (_worker is { IsCompleted: false }) { ReportError(StillStopping); return; }
         _lifetime = new();
         _failure = null;
         _running = RunAsync(_lifetime.Token);
@@ -187,29 +205,22 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
             }
             _hasOutput = false;
             Update(UiText.Get("LocalStarting", "Starting…"), "SerialTabWaitingStyle");
-            await _host.EnsureSshSettingsAsync().WaitAsync(token);
+            await _host.EnsureSshSettingsAsync().WaitAsync(TimeSpan.FromSeconds(5), token);
             await _terminal.InitializeAsync().WaitAsync(token);
             token.ThrowIfCancellationRequested();
-            var session = new LocalTerminalSession();
-            _terminal.Start(session);
-            var run = session.RunAsync(Profile, _terminal.Columns, _terminal.Rows, _terminal.RenderAsync, token);
-            try
-            {
-                await Task.WhenAny(session.Started, run);
-                if (session.AcceptingInput && !token.IsCancellationRequested)
-                {
-                    session.Resize(_terminal.Columns, _terminal.Rows);
-                    _hasOutput = true;
-                    Update(UiText.Get("LocalRunning", "Running"), "SerialTabConnectedStyle");
-                    _terminal.Apply(focus: true);
-                }
-            }
-            catch (Exception ex) { Fail(ex); }
-            var code = await run;
+            var code = await AttachShellAsync(token);
             _hasOutput = true;
             final = UiText.Format("LocalExit", "Exited with code {0}", code);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (TimeoutException)
+        {
+            // A renderer which timed out can still have queued output from the old shell.
+            // Leave its last frame visible but force a fresh document on the next start.
+            if (_hasOutput) _terminal.Retire();
+            _failure ??= _hasOutput ? UiText.Get("TerminalRenderTimeout", "Display timed out. Final output may be incomplete.") :
+                UiText.Get("TerminalTimeout", "The operation timed out. Try again.");
+        }
         catch (DirectoryNotFoundException) { _failure = UiText.Get("LocalMissing", "Check the starting folder in tab settings."); }
         catch (Exception ex) { _failure ??= ex.Message; }
         finally
@@ -221,6 +232,60 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
             if (_failure is null) Update(final);
             else ReportError(_failure);
         }
+    }
+
+    private async Task<int> AttachShellAsync(CancellationToken token)
+    {
+        var session = new LocalTerminalSession();
+        var surface = _terminal;
+        var attached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task RenderAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancel)
+        {
+            await attached.Task.WaitAsync(cancel).ConfigureAwait(false);
+            await surface.RenderAsync(bytes, cancel).ConfigureAwait(false);
+        }
+
+        var run = _worker = session.RunAsync(Profile, surface.Columns, surface.Rows, RenderAsync, token);
+        try
+        {
+            await Task.WhenAny(session.Started, run).WaitAsync(TimeSpan.FromSeconds(10), token);
+            token.ThrowIfCancellationRequested();
+            if (session.Started.IsCompletedSuccessfully)
+            {
+                // Do not enable xterm input before the native pipes accept it.
+                surface.Start(session);
+                attached.SetResult();
+                session.Resize(surface.Columns, surface.Rows);
+                _hasOutput = true;
+                Update(UiText.Get("LocalRunning", "Running"), "SerialTabConnectedStyle");
+                surface.Apply(focus: true);
+            }
+            return await run.WaitAsync(token);
+        }
+        finally
+        {
+            if (!run.IsCompleted)
+            {
+                _lifetime?.Cancel();
+                attached.TrySetCanceled();
+                // A blocked driver or network folder must not hold up the UI or allow a
+                // competing replacement. The original worker owns its handles until it exits.
+                try { await run.WaitAsync(TimeSpan.FromSeconds(4)); }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+                catch (TimeoutException) when (!run.IsCompleted)
+                {
+                    _failure ??= StillStopping;
+                    _ = ObserveCleanupAsync(run);
+                }
+            }
+        }
+    }
+
+    private static async Task ObserveCleanupAsync(Task worker)
+    {
+        try { await worker.ConfigureAwait(false); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { RuntimeDiagnostics.RecordError("Terminal.DelayedCleanup", ex); }
     }
 
     public async Task ShutdownTabAsync()

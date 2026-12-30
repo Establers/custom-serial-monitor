@@ -8,12 +8,15 @@ internal sealed class LocalTerminalSession : ITerminalSession
 {
     private const int MaxQueuedChars = 1024 * 1024 + 12; // One large paste plus bracketed-paste markers.
     private const int ChunkSize = 16 * 1024;
+    private static readonly TimeSpan FinalFrameLimit = TimeSpan.FromSeconds(5);
     private readonly Channel<Input> _input = Channel.CreateBounded<Input>(256);
     private readonly object _gate = new();
     private readonly TaskCompletionSource<int> _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Input? _lastResize;
     private int _queuedChars;
+    private int _running;
     private volatile bool _stopped;
+    private CancellationToken _lifetime;
 
     private sealed class Input(string? text)
     {
@@ -22,7 +25,7 @@ internal sealed class LocalTerminalSession : ITerminalSession
     }
 
     internal Task<int> Started => _started.Task;
-    public bool AcceptingInput => !_stopped && Started.IsCompletedSuccessfully;
+    public bool AcceptingInput => Started.IsCompletedSuccessfully && !_stopped && !_lifetime.IsCancellationRequested;
     public bool TrySend(string data) => data.Length <= 65536 && TryPaste(data);
     public bool TryPaste(string data)
     {
@@ -53,8 +56,12 @@ internal sealed class LocalTerminalSession : ITerminalSession
     }
 
     internal Task<int> RunAsync(LocalProfile profile, int columns, int rows,
-        Func<ReadOnlyMemory<byte>, CancellationToken, Task> render, CancellationToken token) =>
-        Task.Run(async () =>
+        Func<ReadOnlyMemory<byte>, CancellationToken, Task> render, CancellationToken token)
+    {
+        if (Interlocked.Exchange(ref _running, 1) != 0)
+            throw new InvalidOperationException("This terminal session has already been started.");
+        _lifetime = token;
+        return Task.Run(async () =>
         {
             try
             {
@@ -68,6 +75,7 @@ internal sealed class LocalTerminalSession : ITerminalSession
                 _started.TrySetCanceled();
             }
         });
+    }
 
     private async Task<int> PumpAsync(WindowsPseudoConsole pty,
         Func<ReadOnlyMemory<byte>, CancellationToken, Task> render, CancellationToken token)
@@ -78,7 +86,10 @@ internal sealed class LocalTerminalSession : ITerminalSession
         var reader = Task.Factory.StartNew(() => Read(pty.Output, output.Writer, outputLifetime.Token),
             CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         var renderer = RenderAndReleaseAsync();
-        var writer = Task.Run(() => WriteAsync(pty, inputLifetime.Token));
+        // Synchronous pipe writes can stall behind a busy shell. Keep them off the shared
+        // pool that must still run session cancellation and drain other tabs.
+        var writer = Task.Factory.StartNew(() => Write(pty, inputLifetime.Token),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         var exit = pty.WaitForExitAsync();
         try
         {
@@ -90,8 +101,17 @@ internal sealed class LocalTerminalSession : ITerminalSession
             _stopped = true;
             inputLifetime.Cancel();
             _input.Writer.TryComplete();
-            pty.Close();
-            await Task.WhenAll(reader, writer, renderer, exit).ConfigureAwait(false);
+            // Start the deadline before Close: older Windows builds wait for the last frame.
+            // The reader keeps draining native bytes even after delivery to WebView2 stops.
+            outputLifetime.CancelAfter(FinalFrameLimit);
+            // A cancellation can originate on the XAML thread. Never run the blocking
+            // native close inline on that thread, including during application shutdown.
+            await Task.Run(pty.Close).ConfigureAwait(false);
+            try { await Task.WhenAll(reader, writer, renderer, exit).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested && renderer.IsCanceled)
+            {
+                throw new TimeoutException("Terminal renderer did not finish the last frame.");
+            }
         }
         token.ThrowIfCancellationRequested();
         return await exit.ConfigureAwait(false);
@@ -142,16 +162,22 @@ internal sealed class LocalTerminalSession : ITerminalSession
         }
     }
 
-    private async Task WriteAsync(WindowsPseudoConsole pty, CancellationToken token)
+    private void Write(WindowsPseudoConsole pty, CancellationToken token)
     {
         try
         {
-            await foreach (var request in _input.Reader.ReadAllAsync(token).ConfigureAwait(false))
+            while (_input.Reader.WaitToReadAsync(token).AsTask().GetAwaiter().GetResult())
             {
                 token.ThrowIfCancellationRequested();
+                if (!_input.Reader.TryRead(out var request)) continue;
                 if (request.Text is { } text)
                 {
-                    pty.Input.Write(Encoding.UTF8.GetBytes(text));
+                    var bytes = Encoding.UTF8.GetBytes(text);
+                    for (var offset = 0; offset < bytes.Length; offset += ChunkSize)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        pty.Input.Write(bytes, offset, Math.Min(ChunkSize, bytes.Length - offset));
+                    }
                     lock (_gate) _queuedChars -= text.Length;
                 }
                 else

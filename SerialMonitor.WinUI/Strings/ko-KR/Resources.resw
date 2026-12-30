@@ -2328,7 +2328,19 @@
   <data name="SshPasteBusy" xml:space="preserve"><value>붙여넣기 실패 · 이전 입력 완료 후 다시 시도하세요.</value></data>
   <data name="SshPasteLimit" xml:space="preserve"><value>붙여넣기 한도 · 한 번에 {0:N0}자</value></data>
   <data name="TabSerial" xml:space="preserve"><value>시리얼</value></data>
-  <data name="TabLocal" xml:space="preserve"><value>로컬 터미널</value></data>
+  <data name="TabLocal" xml:space="preserve"><value>터미널</value></data>
+  <data name="TerminalCommandPrompt" xml:space="preserve"><value>명령 프롬프트</value></data>
+  <data name="TerminalUseDefault" xml:space="preserve"><value>기본 셸로 사용</value></data>
+  <data name="TerminalDetecting" xml:space="preserve"><value>셸 확인 중…</value></data>
+  <data name="TerminalAppFolder" xml:space="preserve"><value>프로그램 폴더</value></data>
+  <data name="TerminalFolderNotFound" xml:space="preserve"><value>시작 폴더의 경로를 확인하세요.</value></data>
+  <data name="TerminalTimeout" xml:space="preserve"><value>응답 시간 초과. 다시 시도하세요.</value></data>
+  <data name="TerminalRenderTimeout" xml:space="preserve"><value>화면 응답 시간 초과. 마지막 출력이 누락됐을 수 있습니다.</value></data>
+  <data name="TerminalStillStopping" xml:space="preserve"><value>이전 셸을 종료하고 있습니다. 잠시 후 다시 시도하세요.</value></data>
+  <data name="TerminalNew" xml:space="preserve"><value>새 터미널</value></data>
+  <data name="TerminalChoose" xml:space="preserve"><value>새 터미널의 셸 선택</value></data>
+  <data name="TerminalDefaults" xml:space="preserve"><value>기본 셸 선택</value></data>
+  <data name="TerminalDefault" xml:space="preserve"><value>기본값</value></data>
   <data name="LocalOpen" xml:space="preserve"><value>열기</value></data>
   <data name="LocalStart" xml:space="preserve"><value>셸 시작</value></data>
   <data name="LocalStop" xml:space="preserve"><value>셸 종료</value></data>
