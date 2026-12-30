@@ -34,6 +34,7 @@ public sealed class ModbusRtuAnalyzer : IProtocolAnalyzer, IObservedResponseTime
     private long _epoch, _sequence, _pendingBytes, _retainedBytes, _totalFrames, _evictedFrames;
     private long _droppedChunks, _droppedBytes, _version, _nextFrameId;
     private long _lastRejectedSequence;
+    private long _latestCaptureSegment;
     private bool _awaitingNewSegment;
     private string? _lastError;
     private int _stopDisposed;
@@ -104,7 +105,7 @@ public sealed class ModbusRtuAnalyzer : IProtocolAnalyzer, IObservedResponseTime
             _evictedFrames, _droppedChunks, _droppedBytes, _pendingBytes, _lastError,
             !includeFrames || knownVersion == _version ? null : _history.ToArray(),
             new(_rx, _tx, _crcValid, _crcErrors, _incomplete, _undecoded, _exceptions, _statisticsStartedAt, _lastCrcValidAt), _nextFrameId)
-            { AwaitingNewSegment = _awaitingNewSegment };
+            { AwaitingNewSegment = _awaitingNewSegment, LatestCaptureSegment = _history.Count == 0 ? null : _latestCaptureSegment };
     }
 
     public void Clear()
@@ -148,6 +149,7 @@ public sealed class ModbusRtuAnalyzer : IProtocolAnalyzer, IObservedResponseTime
                 // Old input can still be draining after a rejected chunk. Only
                 // a frame from beyond the gap starts the new request window.
                 if (previousSequence > _lastRejectedSequence) _awaitingNewSegment = false;
+                _latestCaptureSegment = segment;
                 var id = ++_nextFrameId;
                 var source = frame.Direction == ProtocolDirection.Rx ? rx : tx;
                 var (response, read, echo) = requests.Observe(frame, id, source.FirstByte, source.LastByte);

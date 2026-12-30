@@ -309,6 +309,14 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
         var refreshSummary = IsRequestSummary && (force || ageWindow || !IsDisplayPaused && _requestHistoryInterrupted);
         var snapshot = Analyzer.Snapshot(force ? -1 : _version,
             includeFrames: renderPackets && !IsDisplayPaused && (!IsRequestSummary || refreshSummary));
+        var boundary = renderPackets && !IsDisplayPaused && (IsRequestSummary || _requestFilter.HasValue) &&
+            RequestBoundaryChanged(snapshot);
+        if (boundary && IsRequestSummary && !refreshSummary)
+        {
+            refreshSummary = true;
+            if (!snapshot.AwaitingNewSegment && snapshot.Version != _version)
+                snapshot = Analyzer.Snapshot(_version, includeFrames: true);
+        }
         PendingDisplayFrames = IsDisplayPaused ? Math.Max(0, snapshot.LastFrameId - _pauseBaselineId) : 0;
         var state = snapshot.LastError is not null ? UiText.Get("ProtocolError", "Analysis error")
             : snapshot.Enabled ? UiText.Get("ProtocolRunning", "Analyzing") : DisabledLabel;
@@ -340,10 +348,11 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
                 CheckRequestHistory(snapshot);
             if (refreshSummary)
             {
+                if (boundary && RequestRows.Count > 0) RequestRows.Clear();
                 _requestRefreshAt = at;
                 UpdateRequestRows(at);
             }
-            else if (!IsRequestSummary && (snapshot.Results is not null || force || _requestFilter.HasValue && ageWindow))
+            else if (!IsRequestSummary && (snapshot.Results is not null || force || boundary || _requestFilter.HasValue && ageWindow))
             {
                 _requestRefreshAt = at;
                 UpdateRows(force);

@@ -43,8 +43,9 @@ internal sealed class ModbusRequestCorrelation
             TryRange(bytes, function, out var address, out var quantity))
         {
             // A read request echoed to RX after the same PC TX carries the
-            // identical read range. Keep the earlier observation and deadline.
-            if (hasPending && previous.RepliesToDiscard == 0 && frame.Kind == ModbusFrameKind.Request && previous.Direction == ProtocolDirection.Tx &&
+            // identical read range. A retry can echo too. Keep the original
+            // deadline and any outstanding ambiguity between real requests.
+            if (hasPending && frame.Kind == ModbusFrameKind.Request && previous.Direction == ProtocolDirection.Tx &&
                 frame.Direction == ProtocolDirection.Rx && function <= 4 &&
                 previous.Address == address && previous.Quantity == quantity)
                 return (null, null, true);

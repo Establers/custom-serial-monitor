@@ -155,6 +155,26 @@ public sealed class ModbusRequestActivityTests
     }
 
     [Fact]
+    public async Task EchoAfterARetryDoesNotAddAnotherRequestOrResolveOverlappingReplies()
+    {
+        await using var analyzer = new ModbusRtuAnalyzer();
+        analyzer.SetEnabled(true);
+        var read = Read(1, 3, 0, 2);
+        foreach (var age in new[] { 1000, 500 })
+        {
+            Assert.True(analyzer.TryEnqueue(read, ProtocolDirection.Tx, 1, Now.AddMilliseconds(-age)));
+            Assert.True(analyzer.TryEnqueue(read, ProtocolDirection.Rx, 1, Now.AddMilliseconds(1 - age)));
+        }
+        Assert.True(analyzer.TryEnqueue(Convert.FromHexString("018302C0F1"), ProtocolDirection.Rx, 1, Now));
+        var snapshot = await ModbusRtuAnalyzerTests.Wait(analyzer, s => s.TotalFrames == 5);
+        var row = Assert.Single(ModbusRequestActivity.Summarize(snapshot.Results!, Now));
+        Assert.Equal(2, row.Count);
+        Assert.Null(row.LastReply);
+        Assert.Null(snapshot.Frames![4].ResponseMatch);
+        Assert.Equal(new long[] { 1, 3 }, ModbusRequestActivity.SelectPackets(snapshot.Results!, Now, row.Key).Select(f => f.Id));
+    }
+
+    [Fact]
     public async Task EchoIsKeptInRawListButNotCountedAsASecondRead()
     {
         await using var analyzer = new ModbusRtuAnalyzer();

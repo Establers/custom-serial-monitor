@@ -21,6 +21,8 @@ public sealed record ProtocolAnalysisSnapshot(long Version, bool Enabled, int Re
     public IReadOnlyList<IProtocolFrame>? Results => Packets ?? Frames;
     // Retained packets may all predate a restart or input gap.
     public bool AwaitingNewSegment { get; init; }
+    // A gap can occur and recover between metadata polls.
+    public long? LatestCaptureSegment { get; init; }
 }
 
 public interface IProtocolAnalyzer : IAsyncDisposable

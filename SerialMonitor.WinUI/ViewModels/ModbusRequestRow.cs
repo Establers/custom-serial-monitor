@@ -59,20 +59,34 @@ public sealed class ModbusRequestRow : ViewModelBase
     private string Describe()
     {
         var key = Key;
-        var area = key.Function switch { 5 or 15 => 1, 6 or 16 or 22 => 3, _ => key.Function };
-        if (_product is not null && key.WriteQuantity == 0)
+        var area = key.Function switch { 5 or 15 => 1, 6 or 16 or 22 or 23 => 3, _ => key.Function };
+        var names = PointNames(area, key.Address, key.Quantity);
+        if (key.WriteQuantity > 0)
         {
-            var points = _product.Points.Where(p => p.Area == area && p.Address >= key.Address && p.Address < key.Address + key.Quantity &&
-                p.Address + p.Item().RegisterCount <= key.Address + key.Quantity).OrderBy(p => p.Address).ToArray();
-            if (points.Length > 0)
-            {
-                var names = points.Length == 1 ? points[0].Name :
-                    UiText.Format("RequestPointCount", "{0} + {1} more", points[0].Name, points.Length - 1);
-                return key.Function <= 4 ? UiText.Format("RequestReadPoint", "Read {0}", names)
-                    : UiText.Format("RequestWritePoint", "Write {0}", names);
-            }
+            var write = PointNames(3, key.WriteAddress, key.WriteQuantity);
+            if (names is not null || write is not null)
+                return $"R {names ?? ModbusObservedValues.RangeText(key.Address, key.Quantity)} / W {write ?? ModbusObservedValues.RangeText(key.WriteAddress, key.WriteQuantity)}";
         }
+        else if (names is not null)
+            return key.Function <= 4 ? UiText.Format("RequestReadPoint", "Read {0}", names)
+                : UiText.Format("RequestWritePoint", "Write {0}", names);
         return UiText.Get($"RequestFunction{Function}", ModbusRtuFrame.FunctionName(key.Function));
+    }
+
+    private string? PointNames(int area, int address, int quantity)
+    {
+        if (_product is null) return null;
+        ModbusSensorPoint? first = null;
+        int count = 0, end = address + quantity;
+        foreach (var point in _product.Points)
+        {
+            if (point.Area != area || point.Address < address || point.Address >= end ||
+                point.Address + point.Item().RegisterCount > end) continue;
+            if (first is null || point.Address < first.Address) first = point;
+            count++;
+        }
+        if (first is null) return null;
+        return count == 1 ? first.Name : UiText.Format("RequestPointCount", "{0} + {1} more", first.Name, count - 1);
     }
 
     // Keep the same item while its metrics change so keyboard focus and scroll position survive.

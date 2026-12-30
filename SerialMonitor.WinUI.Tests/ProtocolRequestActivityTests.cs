@@ -314,6 +314,63 @@ public sealed class ProtocolRequestActivityTests
     }
 
     [Fact]
+    public void CombinedReadWriteUsesBothHoldingRegisterNames()
+    {
+        var frame = new ModbusRtuFrame(1, 1, _clock.Now, ProtocolDirection.Tx,
+            ModbusRtuRequestBuilder.ReadWriteMultiple(1, 10, 1, 20, new ushort[] { 1 }), ModbusFrameKind.Request, ModbusCrcStatus.Valid);
+        var activity = Assert.Single(ModbusRequestActivity.Summarize(new[] { frame }, _clock.Now));
+        var row = new ModbusRequestRow(activity, _clock.Now, new()
+        {
+            Points = [new() { Area = 3, Address = 10, Name = "Status" },
+                new() { Area = 3, Address = 20, Name = "Target" },
+                new() { Area = 4, Address = 10, Name = "Unrelated" }]
+        });
+        Assert.Contains("Status", row.Description);
+        Assert.Contains("Target", row.Description);
+        Assert.DoesNotContain("Unrelated", row.Description);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LiveViewsDropOldSessionAtNextTickEvenWithoutAnotherFrame(bool scoped)
+    {
+        await using var analyzer = new ProtocolAnalyzer();
+        var model = Model(analyzer);
+        long session = 1;
+        model.CurrentReceiveSession = () => session;
+        await Observe(analyzer, ModbusRtuRequestBuilder.Read(1, 3, 0, 1), 1000);
+        model.ShowRequests(true);
+        var row = Assert.Single(model.RequestRows);
+        if (scoped) model.OpenRequest(row);
+        session++;
+        _clock.Now = _clock.Now.AddMilliseconds(200);
+        model.Refresh();
+        Assert.Empty(model.RequestRows);
+        Assert.Empty(model.Frames);
+        Assert.Null(model.SelectedFrame);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RecoveredGapDoesNotLeaveLastCaptureClickable(bool clickBeforeTick)
+    {
+        await using var analyzer = new ModbusRtuAnalyzer(queueByteLimit: 64);
+        var model = Model(analyzer);
+        await Observe(analyzer, ModbusRtuRequestBuilder.Read(1, 3, 0, 1), 1000);
+        model.ShowRequests(true);
+        var oldRow = Assert.Single(model.RequestRows);
+        Assert.False(analyzer.TryEnqueue(new byte[65], ProtocolDirection.Rx, 1, _clock.Now));
+        _clock.Now = _clock.Now.AddMilliseconds(200);
+        await Observe(analyzer, ModbusRtuRequestBuilder.Read(2, 3, 0, 1), 100);
+        if (clickBeforeTick) model.OpenRequest(oldRow);
+        else model.Refresh();
+        Assert.True(model.IsRequestSummary);
+        Assert.Equal("2", Assert.Single(model.RequestRows).Unit);
+    }
+
+    [Fact]
     public async Task AssignmentChangesRefreshLabelsWithoutTraffic()
     {
         var library = new ModbusDeviceLibrary(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")),

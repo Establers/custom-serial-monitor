@@ -46,6 +46,13 @@ public sealed partial class ProtocolViewModel
     public void OpenRequest(ModbusRequestRow row)
     {
         if (!IsRequestSummary || !RequestRows.Contains(row)) return;
+        // Do not apply a click on the previous device to a replacement device
+        // with the same ID and address, even between two display ticks.
+        if (!IsDisplayPaused && RequestBoundaryChanged(Analyzer.Snapshot(includeFrames: false)))
+        {
+            Refresh(force: true);
+            return;
+        }
         if (!_requestFilter.HasValue) _previousSelection = _selectedId;
         _requestFilter = row.Key;
         _selectedId = null;
@@ -92,10 +99,18 @@ public sealed partial class ProtocolViewModel
         OnPropertyChanged(nameof(PacketFilterVisibility));
     }
 
+    private bool RequestSourceInterrupted(ProtocolAnalysisSnapshot snapshot) =>
+        snapshot.AwaitingNewSegment ||
+        (_displaySource.Count > 0 && CurrentReceiveSession is { } current && _displaySource[^1].Session != current());
+
+    private bool RequestBoundaryChanged(ProtocolAnalysisSnapshot snapshot) =>
+        RequestSourceInterrupted(snapshot) != _requestHistoryInterrupted ||
+        (snapshot.LatestCaptureSegment is long segment && _displaySource.Count > 0 &&
+            _displaySource[^1] is ModbusRtuFrame last && last.CaptureSegment != segment);
+
     private void CheckRequestHistory(ProtocolAnalysisSnapshot snapshot)
     {
-        _requestHistoryInterrupted = snapshot.AwaitingNewSegment ||
-            (_displaySource.Count > 0 && CurrentReceiveSession is { } current && _displaySource[^1].Session != current());
+        _requestHistoryInterrupted = RequestSourceInterrupted(snapshot);
     }
 
     private IReadOnlyList<IProtocolFrame> RequestSource => _requestHistoryInterrupted ? Array.Empty<IProtocolFrame>() : _displaySource;
