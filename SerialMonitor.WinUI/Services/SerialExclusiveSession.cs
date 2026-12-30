@@ -9,6 +9,10 @@ public interface ISerialExclusiveSession : IAsyncDisposable
     // In-memory implementations can reply inline without a driver clock.
     long? LastWriteCompletedTimestamp => null;
 
+    // Earliest eligible RX is strictly after this boundary. A native transport
+    // can distinguish an inline completion from a pending driver operation.
+    long? LastResponseFenceTimestamp => LastWriteCompletedTimestamp;
+
     Task SendAsync(byte[] payload, CancellationToken cancellationToken);
 
     // Fail closed after an unverified exchange without retiring a replacement

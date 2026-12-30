@@ -20,6 +20,7 @@ internal sealed class WindowsSerialControlLines(SafeFileHandle handle) : ISerial
     private SafeFileHandle Handle { get; } = handle;
     private volatile int _appliedBaudRate;
     internal int AppliedBaudRate { get => _appliedBaudRate; private set => _appliedBaudRate = value; }
+    internal SerialHandshakeMode AppliedHandshake { get; private set; }
 
     internal int ReadBaudRate() => checked((int)ReadState(Handle).BaudRate);
 
@@ -134,6 +135,7 @@ internal sealed class WindowsSerialControlLines(SafeFileHandle handle) : ISerial
                 throw new IOException($"The serial driver did not confirm the requested configuration. " +
                     $"Requested {Describe(requested)}; reported {Describe(actual)}.");
             AppliedBaudRate = configuration.BaudRate;
+            AppliedHandshake = configuration.Handshake;
             return configuration;
         }
         catch (Exception error)

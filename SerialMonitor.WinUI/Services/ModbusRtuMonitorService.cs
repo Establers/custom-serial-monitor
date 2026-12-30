@@ -365,7 +365,7 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
             await lease.SendAsync(packet, deadline.Token).ConfigureAwait(false);
             // Queue wait and flow-control stalls count toward the deadline,
             // but data observed during them cannot be this request's reply.
-            var responseStart = Math.Max(started, lease.LastWriteCompletedTimestamp ?? 0);
+            var responseStart = Math.Max(started, lease.LastResponseFenceTimestamp ?? 0);
             _transmitted?.Invoke(packet, lease.Generation);
             sent = true;
             var expectedLength = read is null ? 8 : 5 + (read.Function <= 2 ? (read.Quantity + 7) / 8 : read.Quantity * 2);

@@ -22,6 +22,7 @@ internal interface ISerialTransport : ISerialPortIo
     int BaudRate { get; }
     int BytesToWrite { get; }
     long LastWriteCompletedTimestamp { get; }
+    long LastResponseFenceTimestamp => LastWriteCompletedTimestamp;
     NativeReadCompletion ReadNativeCompletion(CancellationToken cancellationToken);
     int ReadOpenPortBaudRate();
     void WriteOpenPortBaudRate(int baudRate);

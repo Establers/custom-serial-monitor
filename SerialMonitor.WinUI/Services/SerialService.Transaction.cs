@@ -130,6 +130,7 @@ public sealed partial class SerialService
         public string Owner { get; } = owner;
         public long Generation { get; } = generation;
         public long? LastWriteCompletedTimestamp => port?.LastWriteCompletedTimestamp;
+        public long? LastResponseFenceTimestamp => port?.LastResponseFenceTimestamp;
         public bool Closing { get; set; }
         public int ActiveOperations { get; set; }
         public TaskCompletionSource Closed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

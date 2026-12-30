@@ -226,13 +226,16 @@ public sealed partial class SerialService : ISerialService
             await EnsureNoPendingReceiveTeardownAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (ConnectionState is SerialConnectionState.Connected or SerialConnectionState.Connecting)
+            if ((ConnectionState is SerialConnectionState.Connected or SerialConnectionState.Connecting) &&
+                Volatile.Read(ref _currentReceiveSession)?.CancellationToken.IsCancellationRequested != true)
             {
                 return;
             }
 
             await StopCurrentConnectionAsync(cancellationToken, publishDisconnected: false);
             cancellationToken.ThrowIfCancellationRequested();
+            if (Volatile.Read(ref _pendingReceiveTeardown) is not null)
+                throw new InvalidOperationException("Previous serial session is still shutting down.");
             // A pending write may only have become uncertain during cleanup.
             if (automatic && _tx.Held) throw new SerialTxBlockedException(_tx.Issue?.Message ?? "Incomplete TX.");
 
@@ -823,6 +826,11 @@ public sealed partial class SerialService : ISerialService
 
     private async Task EnsureConnectedAfterStartupAsync(ReceiveSession session, CancellationToken cancellationToken)
     {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            await StopCurrentConnectionAsync(CancellationToken.None, publishDisconnected: true);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
         if (IsCurrentReceiveSession(session) &&
             ConnectionState == SerialConnectionState.Connected)
         {
@@ -885,6 +893,7 @@ public sealed partial class SerialService : ISerialService
         lock (_stateGate)
         {
             if (ReferenceEquals(Volatile.Read(ref _currentReceiveSession), session) &&
+                !session.CancellationToken.IsCancellationRequested &&
                 _connectionState == SerialConnectionState.Connecting)
             {
                 _tx.Connected(session.Generation);
@@ -896,8 +905,39 @@ public sealed partial class SerialService : ISerialService
 
         if (changed)
         {
+            // The linked source owns this callback until session disposal.
+            // Registration also covers cancellation racing with publication.
+            _ = session.CancellationToken.UnsafeRegister(_ => OnSessionCanceled(session), null);
             RaiseStatusChanged();
         }
+    }
+
+    private void OnSessionCanceled(ReceiveSession session)
+    {
+        lock (_stateGate)
+        {
+            // Explicit disconnect detaches first. A fault keeps its diagnostic
+            // state so automatic reconnect and TX hold can make their decision.
+            if (!IsCurrentReceiveSession(session) || _connectionState != SerialConnectionState.Connected) return;
+            _connectionState = SerialConnectionState.Disconnecting;
+        }
+
+        // Do not wait for an RX/TX worker inside its cancellation callback.
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await _lifecycleGate.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    if (!_disposed && IsCurrentReceiveSession(session) && ConnectionState == SerialConnectionState.Disconnecting)
+                        await StopCurrentConnectionAsync(CancellationToken.None, publishDisconnected: true).ConfigureAwait(false);
+                }
+                finally { _lifecycleGate.Release(); }
+            }
+            catch (ObjectDisposedException) when (_disposed) { }
+            catch (Exception ex) { RuntimeDiagnostics.RecordError("SerialService.SessionCancellation", ex); }
+        });
     }
 
     private void DisposeWriteGate()
@@ -925,7 +965,7 @@ public sealed partial class SerialService : ISerialService
                 PublishNative(session, completion, cancellationToken);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
         catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested)
@@ -1026,7 +1066,7 @@ public sealed partial class SerialService : ISerialService
                 await Task.Delay(TimeSpan.FromMilliseconds(delayMilliseconds), cancellationToken);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
         catch (Exception ex)
@@ -1040,7 +1080,6 @@ public sealed partial class SerialService : ISerialService
         {
             session.RequestStop();
             session.Channel.Writer.TryComplete();
-            session.Dispose();
         }
     }
 

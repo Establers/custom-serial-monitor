@@ -7,6 +7,64 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class SerialDriverTeardownTests
 {
     [Fact]
+    public async Task LifetimeCancellationRetiresTheSessionWithoutRequiringAnExplicitDisconnect()
+    {
+        await using var serial = new SerialService();
+        using var lifetime = new CancellationTokenSource();
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await serial.ConnectAsync(new() { PortName = "MOCK" }, new(), lifetime.Token);
+        var previous = Get(serial, "_currentReceiveSession")!;
+        serial.StatusChanged += (_, _) =>
+        {
+            if (serial.ConnectionState == SerialConnectionState.Disconnected) stopped.TrySetResult();
+        };
+        lifetime.Cancel();
+        Assert.False(serial.IsConnected);
+        await stopped.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        Assert.Null(Get(serial, "_currentReceiveSession"));
+        Assert.Equal(1, Get(previous, "_disposed"));
+        Assert.Equal(0, serial.AppliedBaudRate);
+        Assert.Equal(0, serial.ConnectionErrorCount);
+    }
+
+    [Fact]
+    public async Task CancellationFromTheConnectedNotificationCannotLeaveAnInactiveSessionConnected()
+    {
+        await using var serial = new SerialService();
+        using var lifetime = new CancellationTokenSource();
+        serial.StatusChanged += (_, _) => { if (serial.IsConnected) lifetime.Cancel(); };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            serial.ConnectAsync(new() { PortName = "MOCK" }, new(), lifetime.Token));
+        Assert.Equal(SerialConnectionState.Disconnected, serial.ConnectionState);
+        Assert.Null(Get(serial, "_currentReceiveSession"));
+    }
+
+    [Fact]
+    public async Task DelayedCancellationCleanupCannotRetireAReplacementThatWonTheLifecycleGate()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var serial = new SerialService();
+        using var lifetime = new CancellationTokenSource();
+        await serial.ConnectAsync(new() { PortName = "MOCK" }, new(), lifetime.Token);
+        var previous = serial.ReceiveSessionGeneration;
+        var gate = (SemaphoreSlim)Get(serial, "_lifecycleGate")!;
+        await gate.WaitAsync(token);
+        Task reopen;
+        try
+        {
+            reopen = serial.ConnectAsync(new() { PortName = "MOCK" }, new(), token);
+            lifetime.Cancel();
+            Assert.False(serial.IsConnected);
+        }
+        finally { gate.Release(); }
+        await reopen.WaitAsync(TimeSpan.FromSeconds(3), token);
+        Assert.True(serial.ReceiveSessionGeneration > previous);
+        await serial.SendBytesAsync([1], "OK", token);
+        Assert.Equal(1, serial.WrittenByteCount);
+        Assert.True(serial.IsConnected);
+    }
+
+    [Fact]
     public async Task RetiredSessionCannotDisconnectAReopenWhilePublishingItsLastState()
     {
         await using var serial = new SerialService();

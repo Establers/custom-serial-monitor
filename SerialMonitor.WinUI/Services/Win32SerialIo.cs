@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
@@ -96,13 +97,65 @@ internal static unsafe class Win32SerialIo
     internal sealed class UnconfirmedWriteException(Exception cause)
         : IOException("Windows did not confirm the pending serial write.", cause);
 
+    // One FIFO writer and one RX worker per handle. The event can be signaled
+    // before the writer gets CPU time to collect the overlapped result.
+    internal sealed class WriteClock
+    {
+        private long _nextPart;
+        private long _state; // negative part ID, positive observation time, or zero when idle
+        private long _submitted;
+        private bool _inline;
+
+        // Called after Reset, before submitting *each* part. A delayed RX
+        // observation cannot be carried over to another part or write.
+        internal void BeginPart()
+        {
+            _inline = false;
+            Volatile.Write(ref _state, --_nextPart);
+            _submitted = Stopwatch.GetTimestamp();
+        }
+
+        internal void CompletedInline() => _inline = true;
+
+        internal long BeginRead(ManualResetEvent done)
+        {
+            var part = Volatile.Read(ref _state);
+            if (part >= 0 || !done.WaitOne(0)) return Stopwatch.GetTimestamp();
+
+            var completed = Stopwatch.GetTimestamp();
+            Interlocked.CompareExchange(ref _state, completed, part);
+            // The response fence uses strict ordering, even on a clock tick
+            // shared by the two observations.
+            long read;
+            do { read = Stopwatch.GetTimestamp(); } while (read == completed);
+            return read;
+        }
+
+        // Only publish a time after the entire request succeeded. An event
+        // by itself says nothing about the result or the transferred length.
+        internal long Confirm(bool noFlowControl)
+        {
+            var now = Stopwatch.GetTimestamp();
+            var observed = Interlocked.Exchange(ref _state, 0);
+            // A local peer can finish its reply inside a synchronous WriteFile.
+            // Only an inline, fully successful final part without flow control
+            // may use the call boundary. Never backdate a pending/CTS write.
+            if (_inline && noFlowControl) return _submitted;
+            return observed > 0 ? Math.Min(observed, now) : now;
+        }
+
+        internal void Abort() => Volatile.Write(ref _state, 0);
+    }
+
     internal static int Write(SafeFileHandle handle, ReadOnlySpan<byte> bytes, ManualResetEvent done, WaitHandle stop,
-        CancellationToken token, bool trackSubmission = false)
+        CancellationToken token, bool trackSubmission = false, WriteClock? clock = null)
     {
         var request = Prepare(done, token);
         fixed (byte* data = bytes)
         {
+            clock?.BeginPart();
             var completed = WriteFile(handle, data, bytes.Length, null, &request);
+            if (completed) clock?.CompletedInline();
             bool submitted = completed || Marshal.GetLastPInvokeError() == ErrorIoPending;
             try { return Finish(handle, &request, completed, done, stop, token, "WriteFile"); }
             catch (Exception ex) when (trackSubmission && submitted)

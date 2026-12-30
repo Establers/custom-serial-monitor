@@ -18,6 +18,7 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
     private byte[]? _buffer;
     private readonly NativeReadProgress? _progress = options.UseNativeIdleTimeout ? new() : null;
     private readonly ManualResetEvent _writeDone = new(false);
+    private readonly Win32SerialIo.WriteClock _writeClock = new();
     private SerialWriteQueue? _tx;
     private Func<ReadOnlyMemory<byte>, CancellationToken, int>? _writePart;
     private WaitHandle[]? _readWaits;
@@ -26,6 +27,7 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
     private uint _receiveCapacity;
     private long _lastWarning;
     private long _lastWriteCompleted;
+    private long _lastResponseFence;
     internal bool UsesPolling => _poll;
     private SafeFileHandle? _handle;
     private WindowsSerialControlLines? _control;
@@ -38,6 +40,7 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
     // intentionally queued behind it and cannot count as driver backlog.
     public int BytesToWrite => checked((int)ReadStatus().OutQueue);
     public long LastWriteCompletedTimestamp => Volatile.Read(ref _lastWriteCompleted);
+    public long LastResponseFenceTimestamp => Volatile.Read(ref _lastResponseFence);
     internal int PendingBytes => _tx?.PendingBytes ?? 0;
     internal SerialQueueSnapshot QueueSnapshot => _tx?.Snapshot() ?? default;
     internal SerialPortConfiguration ReadConfiguration() => Control.ReadConfiguration();
@@ -131,7 +134,7 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
                 if (_progress is not null && ReadStatus().InQueue == 0) continue;
             }
             // A live baud change can happen while WaitCommEvent is pending.
-            var firstObserved = Stopwatch.GetTimestamp();
+            var firstObserved = _writeClock.BeginRead(_writeDone);
             _progress?.Begin(firstObserved);
             int requested = ReadLimit(_options.UseNativeIdleTimeout ? _options.IdleTimeoutMs : 0, BaudRate, buffer.Length);
             int count = Win32SerialIo.Read(Handle, buffer.Span[..requested], _readDone, _stop, token, _readWaits);
@@ -201,7 +204,8 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
     private int WritePart(ReadOnlyMemory<byte> bytes, CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _closed) != 0, this);
-        return Win32SerialIo.Write(Handle, bytes.Span, _writeDone, _stop, token, trackSubmission: true);
+        return Win32SerialIo.Write(Handle, bytes.Span, _writeDone, _stop, token,
+            trackSubmission: true, clock: _writeClock);
     }
 
     private void Write(ReadOnlyMemory<byte> payload, CancellationToken token)
@@ -213,12 +217,13 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
         try
         {
             WriteInParts(payload, Math.Clamp(BaudRate / 12, 1, 64 * 1024), _writePart!, token);
-            // Stamp the last part on the FIFO worker, before the caller's
-            // continuation or a slow status observer can run.
+            var boundary = _writeClock.Confirm(Control.AppliedHandshake == SerialHandshakeMode.None);
+            Volatile.Write(ref _lastResponseFence, boundary);
             Volatile.Write(ref _lastWriteCompleted, Stopwatch.GetTimestamp());
         }
         catch
         {
+            _writeClock.Abort();
             timing?.MarkTxStart(0);
             throw;
         }
