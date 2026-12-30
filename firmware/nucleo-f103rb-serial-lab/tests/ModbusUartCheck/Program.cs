@@ -19,11 +19,26 @@ if (args.Length > 0 && args[0].StartsWith("server-",StringComparison.Ordinal))
     return;
 }
 
-// Owns one real port only when no GUI owns it. No UI automation, no flash/reset,
-// no retry after TX, and no files are written from the receive observer.
-if (args.Length == 0) throw new ArgumentException("offline BUILD_DIR | probe PORT | live PORT MANIFEST NEW_EVIDENCE_DIR");
+if (args.Length == 0) throw new ArgumentException("offline BUILD_DIR | probe PORT | live PORT MANIFEST NEW_EVIDENCE_DIR | boot-guide PORT BUILD_DIR NEW_EVIDENCE_DIR");
 using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
+// Only this explicit mode performs real MCU resets.
+if (args is ["boot-guide", var bootPort, var bootBuild, var bootEvidence])
+{
+    try
+    {
+        await BootGuideCheck.RunAsync(bootPort, bootBuild, bootEvidence, stop.Token);
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine(ex.Message);
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
+// Modbus owns one real port only when no GUI owns it. No UI automation, flash,
+// reset, TX retry or file writes from the receive observer.
 if (args is ["offline", var directory])
 {
     foreach (var item in Fixtures.All)

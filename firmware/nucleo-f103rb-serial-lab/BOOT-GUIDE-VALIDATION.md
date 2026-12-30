@@ -44,8 +44,15 @@ STM32CubeProgrammer의 `Download verified successfully`와 reset 성공을 확�
 
 ## 재현
 
-펌웨어 폴더에서 실행한다. Live 명령은 해당 COM의 GUI 연결이 닫혀 있어야 하며 실제 MCU를 두 번 리셋한다.
-일치하는 보드 BUILD를 확인한 뒤 진행하고, 실패한 TX는 자동 재전송하지 않는다.
+현재 검증 도구는 Windows x64와 .NET 11 SDK가 필요하다. 펌웨어 폴더에서 실행한다.
+`verify-boot-guide.ps1`은 모드버스 검증 도구와 같은 앱의 `SerialService`와 `Win32SerialTransport`로
+포트를 단독으로 연다. 115200 8N1로 통신하며 흐름 제어와 DTR/RTS를 끈다.
+
+실행 전에 대상 COM 번호를 확인하고 해당 포트의 GUI 연결을 닫는다.
+이미지 SHA256과 안내문을 검사하고 장치의 BUILD와 보드 ID가 일치하면 **실제 MCU를 두 번 리셋한다**.
+검사 중 포트를 한 번 닫고 열어 재연결 시 무출력을 확인한다. 오류 시 자동 재연결이나 재전송은 하지 않는다.
+새 증거 폴더에 첫 관찰과 21개 검사의 TX/RX 원본 및 `report.json`을 기록한다.
+실패하면 중단한 구간까지 기록한다. com0com 가상 포트에서는 검사에 통과해도 `hardwareVerified`가 `false`다.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check-build.ps1 -BuildDirectory build-boot-guide
