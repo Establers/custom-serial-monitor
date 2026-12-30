@@ -412,6 +412,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
 
     private async Task RunVirtualReaderAsync(IBridgePort virtualPort, CancellationToken cancellationToken)
     {
+        using var binding = SerialQueueWait.BindBridge(cancellationToken, _lifetimeToken);
         var buffer = new byte[8192];
         var submit = SubmitDeviceWrite;
         Task inFlight = Task.CompletedTask;
@@ -497,8 +498,65 @@ public sealed class SerialBridgeService : ISerialBridgeService
         Task.Factory.StartNew(() => ForwardDeviceInputAsync(port, token), CancellationToken.None,
             TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
 
+    // A live writer can park for the lifetime of the bridge. Finish the
+    // entire dispatch frame, including the write's ReadOnlyMemory, first.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private bool ForwardLiveFrame(IBridgePort port, CancellationToken token, out BridgeRxChunk? timed)
+    {
+        timed = null;
+        BridgeRxChunk? chunk;
+        lock (_stateGate)
+        {
+            while (_isRunning && !token.IsCancellationRequested && _deviceToVirtualQueue.Count == 0)
+                Monitor.Wait(_stateGate);
+            if (!_isRunning || token.IsCancellationRequested) return false;
+            if (!_deviceToVirtualQueue.TryDequeue(out chunk) || chunk is null) return true;
+            _deviceToVirtualWriteActive = true;
+        }
+        if (chunk.DeviceToVirtualGroupTimeoutMs > 0)
+        {
+            // Pass the occupied slot to the asynchronous grouping path.
+            timed = chunk;
+            return true;
+        }
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            _lifetimeToken.ThrowIfCancellationRequested();
+            port.WriteAsync(chunk.Bytes, token).AsTask().GetAwaiter().GetResult();
+            RecordVirtualWrite(chunk, _clock.GetTimestamp());
+            return true;
+        }
+        catch (Exception ex)
+        {
+            RecordVirtualFailure(chunk.Bytes.Length, 1, ex);
+            throw;
+        }
+        finally { ReleaseVirtualWrite(); }
+    }
+
+    private void RecordVirtualFailure(int bytes, int chunks, Exception error)
+    {
+        int confirmed = new SerialWriteResult(bytes, error).Confirmed;
+        Interlocked.Add(ref _deviceToVirtualByteCount, confirmed);
+        Interlocked.Add(ref _droppedDeviceToVirtualChunkCount, chunks);
+        Interlocked.Add(ref _droppedDeviceToVirtualByteCount, bytes - confirmed);
+    }
+
+    private void ReleaseVirtualWrite()
+    {
+        lock (_stateGate)
+        {
+            _deviceToVirtualWriteActive = false;
+            if (_manualTxState == ManualTxState.WaitingForBridgeIdle &&
+                _pendingManual is { Ready: true } && _deviceToVirtualQueue.Count == 0)
+                SignalArbiter();
+        }
+    }
+
     private async Task ForwardDeviceInputAsync(IBridgePort virtualPort, CancellationToken cancellationToken)
     {
+        using var binding = SerialQueueWait.BindBridge(cancellationToken, _lifetimeToken);
         // In live mode, both queue wake-up and write completion stay on
         // this dedicated worker. A stalled pool otherwise releases many
         // frames together, causing the decoder to send a burst of commands.
@@ -506,22 +564,43 @@ public sealed class SerialBridgeService : ISerialBridgeService
         {
             lock (gate!) Monitor.PulseAll(gate);
         }, _stateGate);
-        bool dedicated = true;
+        BridgeRxChunk? deferredChunk;
+        try
+        {
+            do
+            {
+                if (!ForwardLiveFrame(virtualPort, cancellationToken, out deferredChunk)) return;
+            }
+            while (deferredChunk is null);
+            await ForwardTimedInputAsync(virtualPort, deferredChunk, cancellationToken);
+        }
+        catch (Exception) when (cancellationToken.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (_lifetimeToken.IsCancellationRequested)
+        {
+            OnLifetimeEnded(_cancellation!);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            FaultBridge($"Bridge device-to-virtual write failed: {ex.Message}");
+        }
+    }
+
+    // Once timed replay yields, the continuation can run on a pool thread.
+    // Keep subsequent waits asynchronous even if grouping changes back.
+    private async Task ForwardTimedInputAsync(IBridgePort virtualPort, BridgeRxChunk? deferredChunk,
+        CancellationToken cancellationToken)
+    {
         var replayer = new BridgeGapReplayer(_clock);
         var grouper = new BridgeDeviceChunkGrouper();
-        BridgeRxChunk? deferredChunk = null;
         int? replayGroupTimeoutMs = null;
         try
         {
-            while (dedicated || deferredChunk is not null || await _deviceToVirtualQueue.WaitToReadAsync(cancellationToken))
+            while (deferredChunk is not null || await _deviceToVirtualQueue.WaitToReadAsync(cancellationToken))
             {
                 BridgeRxChunk? chunk;
                 lock (_stateGate)
                 {
-                    while (dedicated && _isRunning && !cancellationToken.IsCancellationRequested &&
-                        _deviceToVirtualQueue.Count == 0)
-                        Monitor.Wait(_stateGate);
-                    if (!_isRunning || cancellationToken.IsCancellationRequested) return;
+                    if (deferredChunk is null && (!_isRunning || cancellationToken.IsCancellationRequested)) return;
                     chunk = deferredChunk;
                     deferredChunk = null;
                     if (chunk is null &&
@@ -538,19 +617,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
                 try
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (dedicated && chunk.DeviceToVirtualGroupTimeoutMs == 0)
-                    {
-                        // Only the dedicated loop can wait synchronously.
-                        // The receive callback stays non-blocking. The native
-                        // queue still owns cancellation, partial TX and I/O.
-                        virtualPort.WriteAsync(chunk.Bytes, cancellationToken).AsTask().GetAwaiter().GetResult();
-                        RecordVirtualWrite(chunk, _clock.GetTimestamp());
-                        continue;
-                    }
-
-                    // Explicit timed replay can resume on a pool thread.
-                    // Keep all subsequent waits async, even if grouping changes.
-                    dedicated = false;
+                    _lifetimeToken.ThrowIfCancellationRequested();
                     if (chunk.DeviceToVirtualGroupTimeoutMs > 0)
                     {
                         grouper.Append(chunk);
@@ -620,28 +687,11 @@ public sealed class SerialBridgeService : ISerialBridgeService
                 }
                 catch (Exception ex)
                 {
-                    int confirmed = new SerialWriteResult(acceptedBytes, ex).Confirmed;
-                    Interlocked.Add(ref _deviceToVirtualByteCount, confirmed);
-                    Interlocked.Add(ref _droppedDeviceToVirtualChunkCount, acceptedChunks);
-                    Interlocked.Add(ref _droppedDeviceToVirtualByteCount, acceptedBytes - confirmed);
+                    RecordVirtualFailure(acceptedBytes, acceptedChunks, ex);
                     throw;
                 }
-                finally
-                {
-                    lock (_stateGate)
-                    {
-                        _deviceToVirtualWriteActive = false;
-                        if (_manualTxState == ManualTxState.WaitingForBridgeIdle &&
-                            _pendingManual is { Ready: true } && _deviceToVirtualQueue.Count == 0)
-                            SignalArbiter();
-                    }
-                }
+                finally { ReleaseVirtualWrite(); }
             }
-        }
-        catch (Exception) when (cancellationToken.IsCancellationRequested) { }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            FaultBridge($"Bridge device-to-virtual write failed: {ex.Message}");
         }
         finally
         {
@@ -689,6 +739,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
             }
         }
 
+        _lifetimeToken.ThrowIfCancellationRequested();
         await virtualPort.WriteAsync(chunk.Bytes, cancellationToken);
         var completedAt = _clock.GetTimestamp();
         if (chunk.DeviceToVirtualGroupTimeoutMs > 0) replayer.RecordWriteCompleted(chunk, completedAt);
@@ -710,9 +761,14 @@ public sealed class SerialBridgeService : ISerialBridgeService
         RaiseStatusChangedPeriodically(count);
     }
 
-    private static Task SubmitExternal(byte[] bytes, Func<byte[], CancellationToken, Task> writer, CancellationToken token)
+    private Task SubmitExternal(byte[] bytes, Func<byte[], CancellationToken, Task> writer, CancellationToken token)
     {
-        try { return writer(bytes, token); }
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            _lifetimeToken.ThrowIfCancellationRequested();
+            return writer(bytes, token);
+        }
         catch (Exception ex) { return Task.FromException(ex); }
     }
 
@@ -744,7 +800,9 @@ public sealed class SerialBridgeService : ISerialBridgeService
                 Interlocked.Add(ref _virtualToDeviceByteCount, confirmed);
                 Interlocked.Increment(ref _droppedVirtualToDeviceChunkCount);
                 Interlocked.Add(ref _droppedVirtualToDeviceByteCount, bytes.Length - confirmed);
-                if (!cancellationToken.IsCancellationRequested)
+                if (ex is OperationCanceledException && _lifetimeToken.IsCancellationRequested)
+                    OnLifetimeEnded(_cancellation!);
+                else if (!cancellationToken.IsCancellationRequested)
                     FaultBridge($"Bridge physical write scheduler failed: {ex.Message}");
             }
 
@@ -770,6 +828,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
         Func<byte[], CancellationToken, Task> writeToDeviceAsync,
         CancellationToken cancellationToken)
     {
+        using var binding = SerialQueueWait.BindBridge(cancellationToken, _lifetimeToken);
         try
         {
             while (!cancellationToken.IsCancellationRequested)
@@ -1011,7 +1070,6 @@ public sealed class SerialBridgeService : ISerialBridgeService
         var cancellation = _cancellation;
         var lifetime = _lifetimeRegistration;
         _lifetimeRegistration = default;
-        _lifetimeToken = default;
         var virtualPort = _virtualPort;
         var workers = new[] { _readerTask, _writerTask, _deviceWriterTask }
             .OfType<Task>().ToArray();
@@ -1058,6 +1116,9 @@ public sealed class SerialBridgeService : ISerialBridgeService
                     Interlocked.Add(ref _droppedVirtualToDeviceByteCount, pending.Length);
                 }
                 await lifetime.DisposeAsync().ConfigureAwait(false);
+                // Keep the original token stable until all writers have
+                // finished checking it, including delayed cancellation.
+                lock (_stateGate) _lifetimeToken = default;
                 sending?.Dispose();
                 cancellation?.Dispose();
             }

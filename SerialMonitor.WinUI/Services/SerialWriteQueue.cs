@@ -15,27 +15,38 @@ internal readonly record struct SerialWriteSources(
     }
 }
 
-// A manual TX may wait in the bridge before its callback reaches the
-// physical FIFO. Carry the original deadline and cancellation signals
-// through its async callback. Never retain the payload in the context.
+// Carry the original cancellation signals through async bridge callbacks.
+// Only manual TX starts its deadline before reaching the physical FIFO.
 internal readonly record struct SerialQueueWait(long Started, TimeSpan Limit)
 {
-    private sealed record Dispatch(SerialQueueWait Budget, SerialWriteSources Sources);
-    private sealed class Scope
+    private sealed record Dispatch(SerialQueueWait? Budget, SerialWriteSources Sources);
+    private sealed class Scope : IDisposable
     {
         public volatile Dispatch? Current;
+        public void Dispose() => Current = null;
     }
-    private static readonly AsyncLocal<Scope?> Manual = new();
+    private static readonly AsyncLocal<Scope?> Active = new();
     private Dispatch? Source { get; init; }
     internal static readonly TimeSpan DefaultLimit = TimeSpan.FromSeconds(30);
     internal static SerialQueueWait Begin(TimeSpan limit) => new(Stopwatch.GetTimestamp(), limit);
     internal long DueAt => Started + (long)Math.Ceiling(Limit.TotalSeconds * Stopwatch.Frequency);
     internal TimeSpan Remaining => Limit - Stopwatch.GetElapsedTime(Started);
 
-    internal static SerialQueueWait ForWrite(TimeSpan limit)
+    // Bind once at entry to each async bridge worker. Match the worker
+    // token so unrelated writes by observers cannot inherit this lifetime.
+    internal static IDisposable? BindBridge(CancellationToken run, CancellationToken lifetime)
     {
-        if (Manual.Value?.Current is not { } source) return Begin(limit);
-        var wait = source.Budget.Remaining < limit ? source.Budget : Begin(limit);
+        if (!run.CanBeCanceled || !lifetime.CanBeCanceled || run == lifetime) return null;
+        return Active.Value = new Scope { Current = new Dispatch(null, new(run, default, lifetime)) };
+    }
+
+    internal static SerialQueueWait ForWrite(TimeSpan limit, CancellationToken token = default,
+        CancellationToken caller = default)
+    {
+        if (Active.Value?.Current is not { } source) return Begin(limit);
+        if (source.Budget is null && source.Sources.Caller != token && source.Sources.Caller != caller)
+            return Begin(limit);
+        var wait = source.Budget is { } budget && budget.Remaining < limit ? budget : Begin(limit);
         return wait with { Source = source };
     }
 
@@ -50,9 +61,9 @@ internal readonly record struct SerialQueueWait(long Started, TimeSpan Limit)
     internal async Task DispatchAsync(Func<CancellationToken, Task> transmit, CancellationToken token,
         CancellationToken caller = default, CancellationToken bridge = default)
     {
-        var previous = Manual.Value;
+        var previous = Active.Value;
         var scope = new Scope { Current = new Dispatch(this, new(caller, token, bridge)) };
-        Manual.Value = scope;
+        Active.Value = scope;
         try
         {
             token.ThrowIfCancellationRequested();
@@ -64,8 +75,8 @@ internal readonly record struct SerialQueueWait(long Started, TimeSpan Limit)
         finally
         {
             // A worker's captured ExecutionContext can outlive this request.
-            scope.Current = null;
-            Manual.Value = previous;
+            scope.Dispose();
+            Active.Value = previous;
         }
     }
 }
@@ -345,7 +356,7 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
         internal readonly SerialWriteQueue Owner = owner;
         internal readonly ReadOnlyMemory<byte> Payload = payload;
         internal readonly CancellationToken Token = token;
-        internal readonly SerialQueueWait Wait = SerialQueueWait.ForWrite(owner._maxWait);
+        internal readonly SerialQueueWait Wait = SerialQueueWait.ForWrite(owner._maxWait, token, sources.Caller);
         internal long QueuedAt => Wait.Started;
         internal Request? Previous, Next;
         internal bool Queued = true;
