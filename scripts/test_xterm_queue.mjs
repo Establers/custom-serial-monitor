@@ -127,6 +127,61 @@ test('direct RX arriving after hide waits for parsing but never a suspended fram
   assert.deepEqual(messages.map(m => [m.requestId, m.success]), [[1,true],[2,false],[3,true]]);
 });
 
+test('a late direct message cannot start a write between the idle check and OFF', () => {
+  const { window, terminal, context, messages, hide, flush, renderedText } = directBridge();
+  window.serialMonitorStartLogMessages(0);
+  hide();
+  const write = terminal.write;
+  terminal.write = (text, done) => { if (text !== 'old') write(text, done); };
+  window.serialMonitorRetireDirectWrite(7, 12);
+  assert.equal(window.serialMonitorGetAppendQueueState().writing, false);
+  window.receive({type: 'terminalWrite', sessionId: 7, requestId: 12, text: 'old'});
+  assert.equal(window.serialMonitorAppendDirectOutput('old', 7, true, 13), false);
+  assert.equal(window.serialMonitorGetAppendQueueState().writing, false);
+  hide(false);
+  window.serialMonitorSetDirectInputLocked(7, false);
+  context.sendDirectInput('late');
+  assert.equal(messages.some(message => message.type === 'terminalInput'), false);
+  assert.equal(window.serialMonitorSetDirectInput(false, 7), true);
+  window.receive({type: 'terminalWrite', sessionId: 0, requestId: 14, text: 'new', catchUp: true});
+  flush();
+  assert.equal(renderedText(), 'new');
+  assert.deepEqual(messages.map(m => [m.requestId, m.success]), [[12,false],[13,false],[14,true]]);
+});
+
+test('retiring cancels queued direct RX and echo without affecting the replacement session', () => {
+  const { window, context, messages, frames, hide, flush, renderedText } = directBridge();
+  window.serialMonitorStartLogMessages(0);
+  context.sendDirectInput('old key');
+  window.receive({type: 'terminalWrite', sessionId: 7, requestId: 1, text: 'unparsed'});
+  window.serialMonitorRetireDirectWrite(7, 1);
+  assert.equal(frames.size, 0);
+  assert.equal(context.pendingLocalEchoChunks, 0);
+  assert.equal(window.serialMonitorGetAppendQueueState().queueLength, 0);
+  window.serialMonitorSetDirectInput(true, 8, false);
+  window.serialMonitorRetireDirectWrite(7, 100);
+  hide();
+  window.receive({type: 'terminalWrite', sessionId: 8, requestId: 2, text: 'next'});
+  flush();
+  assert.deepEqual(messages.filter(m => m.requestId).map(m => [m.requestId, m.success]), [[1,false],[2,true]]);
+  assert.equal(renderedText(), '\x18\x1b[0mnext');
+});
+
+test('direct completion evidence is exact, parser-confirmed and session-specific', () => {
+  const { window, hide, flush } = directBridge();
+  hide();
+  window.serialMonitorAppendDirectOutput('RX', 7, false, 40);
+  assert.equal(window.serialMonitorDirectWriteCompleted(7, 40), false);
+  flush();
+  assert.equal(window.serialMonitorDirectWriteCompleted(7, 40), true);
+  assert.equal(window.serialMonitorDirectWriteCompleted(7, 41), false);
+  assert.equal(window.serialMonitorDirectWriteCompleted(8, 40), false);
+  window.serialMonitorRetireDirectWrite(7, 40);
+  assert.equal(window.serialMonitorDirectWriteCompleted(7, 40), false);
+  window.serialMonitorSetDirectInput(true, 8, false);
+  assert.equal(window.serialMonitorDirectWriteCompleted(8, 40), false);
+});
+
 for (const originalFirst of [true, false]) {
   test('retiring a direct write settles only its own request, original first: ' + originalFirst, () => {
     const { window, terminal, hide, messages, pending, flush } = directBridge();

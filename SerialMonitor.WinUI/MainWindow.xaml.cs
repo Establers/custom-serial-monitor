@@ -2328,6 +2328,7 @@ public sealed partial class MainWindow : UserControl
         _fontSetting.Reset();
         if (!args.IsSuccess)
         {
+            _viewModel.IsTerminalDirectInputEnabled = false;
             _viewModel.RecordXtermAppendError($"xterm navigation failed: {args.WebErrorStatus}");
             return;
         }
@@ -2341,7 +2342,11 @@ public sealed partial class MainWindow : UserControl
         }
         catch (Exception ex)
         {
-            if (!IsClosingOrClosed) _viewModel.RecordXtermAppendError(ex.Message);
+            if (!IsClosingOrClosed)
+            {
+                _viewModel.IsTerminalDirectInputEnabled = false;
+                _viewModel.RecordXtermAppendError(ex.Message);
+            }
             return;
         }
         if (IsClosingOrClosed) return;
@@ -3607,21 +3612,21 @@ public sealed partial class MainWindow : UserControl
         var message = text.Length <= 32 * 1024
             ? XtermScript.AppendMessage(text, autoScroll, requestId, sessionId, catchUp)
             : await Task.Run(() => XtermScript.AppendMessage(text, autoScroll, requestId, sessionId, catchUp));
-        return !Canceled() && await PostXtermWriteAsync(message, parsed,
-            sessionId.HasValue ? ConsoleWriteTimeout : XtermLiveAppendAckTimeout);
+        if (Canceled()) return false;
+        if (sessionId is not long directSession) return await PostXtermWriteAsync(message, parsed);
+        try { return await PostXtermWriteAsync(message, parsed, ConsoleWriteTimeout); }
+        catch (TimeoutException)
+        {
+            // A UI stall may delay the WebMessageReceived event even though
+            // the renderer has already committed this exact request.
+            return await ConfirmConsoleWriteAsync(directSession, requestId, parsed);
+        }
     }
 
-    private async Task<string> ExecuteXtermScriptAsync(string script, CancellationToken deadline = default)
+    private async Task<string> ExecuteXtermScriptAsync(string script)
     {
         var lifetime = _xtermSearchCancellation.Token;
         lifetime.ThrowIfCancellationRequested();
-        if (deadline.CanBeCanceled)
-        {
-            // The caller linked this deadline to the WebView lifetime. An
-            // unresponsive renderer may never complete the WinRT operation.
-            deadline.ThrowIfCancellationRequested();
-            return await XtermLogWebView.ExecuteScriptAsync(script).AsTask(deadline).WaitAsync(deadline);
-        }
         using var timeout = new CancellationTokenSource(XtermScriptExecutionTimeout);
         return await XtermLogWebView.ExecuteScriptAsync(script).AsTask(timeout.Token).WaitAsync(lifetime);
     }
@@ -3970,8 +3975,7 @@ public sealed partial class MainWindow : UserControl
         }
     }
 
-    private async Task<bool> WaitForXtermAppendQueueIdleAsync(TimeSpan timeout, bool allowHidden = false,
-        CancellationToken deadline = default)
+    private async Task<bool> WaitForXtermAppendQueueIdleAsync(TimeSpan timeout, bool allowHidden = false)
     {
         var started = Stopwatch.GetTimestamp();
         while (Stopwatch.GetElapsedTime(started) < timeout)
@@ -3984,8 +3988,7 @@ public sealed partial class MainWindow : UserControl
             try
             {
                 var result = await ExecuteXtermScriptAsync(
-                    "window.serialMonitorGetAppendQueueState ? window.serialMonitorGetAppendQueueState() : { queueLength: 0, writing: false };",
-                    deadline);
+                    "window.serialMonitorGetAppendQueueState ? window.serialMonitorGetAppendQueueState() : { queueLength: 0, writing: false };");
                 using var document = JsonDocument.Parse(result);
                 var root = document.RootElement;
                 var queueLength = TryGetInt(root, "queueLength") ?? 0;
@@ -3995,14 +3998,13 @@ public sealed partial class MainWindow : UserControl
                     return true;
                 }
             }
-            catch (OperationCanceledException) when (deadline.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
                 ReportXtermLayoutError($"xterm append queue wait failed: {ex.Message}");
                 return false;
             }
 
-            await Task.Delay(25, deadline);
+            await Task.Delay(25);
         }
 
         ReportXtermLayoutError(

@@ -180,8 +180,9 @@ public static partial class StartupHook
             if (!hide) Set(vm, "IsTerminalDirectInputEnabled", false); // Same UI turn.
             await Until(() => !PumpRunning(), "Retired console stopped waiting for its write");
             Check(elapsed.Elapsed < TimeSpan.FromSeconds(2), "Retired console released the gate promptly");
-            await Until(() => (long)Field(page, "_displayedDirectInputSessionId") == 0 && (bool)Field(page, "_isXtermReady"),
-                "Stalled console released the display");
+            await Until(() => (long)Field(page, "_displayedDirectInputSessionId") == 0, "Stalled console released the display");
+            Check(elapsed.Elapsed < TimeSpan.FromSeconds(3), "Recovery started before the old five-second timeout");
+            await Until(() => (bool)Field(page, "_isXtermReady"), "Terminal ready after recovery");
             if (hide) Call(host, "Select", page);
             await WaitForScript(hide ? "!window.resumeConsoleWrite" : "!!window.resumeConsoleWrite",
                 hide ? "Reloaded the stalled parser" : "Lost callback recovered in the same document");
@@ -226,8 +227,10 @@ public static partial class StartupHook
         session = (long)Get(vm, "TerminalDirectInputSessionId");
         await Until(Active, "Console ready for missing acknowledgement without overflow");
         await HoldConsoleWriteAsync();
+        var quietWait = System.Diagnostics.Stopwatch.StartNew();
         await Until(() => !(bool)Get(vm, "IsTerminalDirectInputEnabled") &&
             (long)Field(page, "_displayedDirectInputSessionId") == 0, "Quiet console recovered without more RX");
+        Check(quietWait.Elapsed < TimeSpan.FromSeconds(6), "Quiet console recovery stayed bounded");
         Check((long)Get(vm, "XtermAppendErrorCount") == displayErrors + 1 &&
             (long)Get(serial, "WrittenByteCount") == tx, "Missing acknowledgement reported once without TX");
 

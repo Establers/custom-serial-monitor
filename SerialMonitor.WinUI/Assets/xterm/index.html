@@ -632,8 +632,12 @@
     }
     window.serialMonitorSetDirectInput = (enabled, sessionId, localEcho = directInputLocalEcho, locked = false, settings) => {
       if (enabled && (!Number.isSafeInteger(sessionId) || sessionId <= 0 || !window.chrome?.webview)) return false;
+      if (enabled && retiringDirectSessionId === sessionId) return false;
+      if (!enabled && sessionId && directInputSessionId && sessionId !== directInputSessionId) return false;
       if (settings !== undefined && !consoleInput.configure(settings)) return false;
       if (directInputSessionId !== (enabled ? sessionId : 0)) {
+        retiringDirectSessionId = 0;
+        completedDirectRequestId = 0;
         hideHexSelectionHint();
         if (hexReflow.cancel()) queueFit();
         consoleInput.resetReceive();
@@ -655,7 +659,7 @@
       return true;
     };
     window.serialMonitorSetDirectInputLocked = (sessionId, locked) => {
-      if (!directInputSessionId || sessionId !== directInputSessionId) return false;
+      if (!directInputSessionId || sessionId !== directInputSessionId || retiringDirectSessionId === sessionId) return false;
       directInputLocked = !!locked;
       terminal.options.disableStdin = directInputLocked;
       terminal.options.cursorBlink = !directInputLocked;
@@ -801,6 +805,8 @@
     let appendFrameId;
     let appendWriting = false;
     let pendingDirectWrite = null;
+    let retiringDirectSessionId = 0;
+    let completedDirectRequestId = 0;
     let replaceWriting = false;
     let replaceWriterId = 0;
     let firstReplaceWrite = false;
@@ -1135,7 +1141,7 @@
         let index = 0;
         const next = () => {
           try {
-            if (item.directInputSessionId === directInputSessionId && directInputLocalEcho) {
+            if (item.directInputSessionId === directInputSessionId && !retiringDirectSessionId && directInputLocalEcho) {
               while (index < tokens.length) {
                 if (directInputEcho.needsWrap()) { terminal.write('\r\n', next); return; }
                 const text = directInputEcho.render(tokens[index++]);
@@ -1169,6 +1175,8 @@
             if (item.autoScroll && autoScrollEnabled && appendQueueLength() === 0) {
               terminal.scrollToBottom();
             }
+            if (item.directInputSessionId === directInputSessionId && !retiringDirectSessionId)
+              completedDirectRequestId = item.requestId;
             postAppendResult(item, true, '');
           } catch (error) {
             postAppendResult(item, false, error);
@@ -1889,7 +1897,7 @@
     };
 
     window.serialMonitorAppendDirectOutput = function (text, sessionId, autoScroll, requestId) {
-      if (!directInputSessionId || sessionId !== directInputSessionId) {
+      if (!directInputSessionId || sessionId !== directInputSessionId || retiringDirectSessionId === sessionId) {
         postAppendResult({ requestId }, false, 'stale direct input session');
         return false;
       }
@@ -2054,9 +2062,34 @@
       };
     };
 
-    window.serialMonitorRetireDirectWrite = function (sessionId) {
+    // Only one host write can be in flight. Retain just its last confirmed
+    // request so a delayed WinUI message can be distinguished from a lost ACK.
+    window.serialMonitorDirectWriteCompleted = (sessionId, requestId) =>
+      sessionId > 0 && sessionId === directInputSessionId && !retiringDirectSessionId &&
+      requestId > 0 && completedDirectRequestId === requestId;
+
+    window.serialMonitorRetireDirectWrite = function (sessionId, throughId = 0) {
+      if (!sessionId || sessionId !== directInputSessionId) return;
+      // Fence messages still in transit *before* sampling the queue. A frame
+      // scheduled before OFF must not start another direct write afterwards.
+      if (Number.isSafeInteger(throughId)) lastHostWriteId = Math.max(lastHostWriteId, throughId);
+      if (retiringDirectSessionId !== sessionId) {
+        retiringDirectSessionId = sessionId;
+        directInputLocked = true;
+        terminal.options.disableStdin = true;
+        cancelAppendFrame();
+        let keep = appendQueueHead;
+        for (let i = appendQueueHead; i < appendQueue.length; i++) {
+          const queued = appendQueue[i];
+          if (queued.directInputSessionId !== sessionId) appendQueue[keep++] = queued;
+          else if (queued.localEchoData !== undefined) pendingLocalEchoChunks--;
+          else postAppendResult(queued, false, 'console input ended');
+        }
+        appendQueue.length = keep;
+        queueAppendDrain();
+      }
       const item = pendingDirectWrite;
-      if (!item || item.retiring || item.directInputSessionId !== sessionId || directInputSessionId !== sessionId) return;
+      if (!item || item.retiring || item.directInputSessionId !== sessionId) return;
       item.retiring = true;
       // xterm parses writes in order. An empty write proves the parser moved
       // past this item even if its callback was lost. Never replay the bytes or

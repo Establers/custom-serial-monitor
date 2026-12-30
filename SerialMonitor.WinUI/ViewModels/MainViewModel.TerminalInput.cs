@@ -11,13 +11,24 @@ public sealed partial class MainViewModel
     private Task _terminalInputCleanup = Task.CompletedTask;
     private long _terminalInputSessionId;
     private long _terminalInputSerialGeneration;
+    private long _reloadingTerminalSessionId;
     private TerminalOutputBuffer? _terminalOutput;
 
     // Keystrokes and driver changes share the service's write gate. A pending
     // control-line/configuration operation must not tear down the input session.
-    public bool CanEnableTerminalDirectInput => !IsTxHeld && Protocol?.SelectedViewIndex is not 4 && !IsShuttingDown && IsConnected && !IsBusy && !IsModbusBusy && !IsManualTxBusy &&
+    private bool CanUseTerminalInput => !IsTxHeld && Protocol?.SelectedViewIndex is not 4 && !IsShuttingDown && IsConnected && !IsBusy && !IsModbusBusy && !IsManualTxBusy &&
         (!IsAutomationBusy || _automationSerialControl) && !IsHexRxViewSelected &&
-        IsXtermReady && !IsBridgeActive && !IsBridgeStarting && !IsLogRenderingPaused;
+        !IsBridgeActive && !IsBridgeStarting && !IsLogRenderingPaused;
+
+    public bool CanEnableTerminalDirectInput => IsXtermReady && CanUseTerminalInput;
+
+    internal void BeginTerminalDisplayReload()
+    {
+        // Only an already requested replacement can survive its predecessor's
+        // reload. Keep its bounded RX ring, but accept no input until ready.
+        _reloadingTerminalSessionId = IsTerminalDirectInputEnabled ? _terminalInputSessionId : 0;
+        SetXtermReady(false);
+    }
 
     public bool IsTerminalDirectInputLocked => IsTerminalDirectInputEnabled && SequenceLocksInput;
 
@@ -85,6 +96,7 @@ public sealed partial class MainViewModel
                 var history = _terminalTransmitHistory!;
                 _terminalTransmitHistory = null;
                 _terminalInputSession = null;
+                _reloadingTerminalSessionId = 0;
                 // The timer, a manual OFF and a disconnect can all retire this
                 // session. Only the owner of the detached ring reports its loss.
                 var displayError = Interlocked.Exchange(ref _terminalOutput, null)?.Stop();
@@ -131,7 +143,7 @@ public sealed partial class MainViewModel
 
     public void QueueTerminalDirectInput(long sessionId, string text)
     {
-        if (!IsTerminalDirectInputEnabled || sessionId != _terminalInputSessionId || IsTerminalDirectInputLocked) return;
+        if (!IsXtermReady || !IsTerminalDirectInputEnabled || sessionId != _terminalInputSessionId || IsTerminalDirectInputLocked) return;
         if (!CanEnableTerminalDirectInput || !_serialService.IsConnected ||
             _serialService.ReceiveSessionGeneration != _terminalInputSerialGeneration)
         {
@@ -151,7 +163,9 @@ public sealed partial class MainViewModel
         _terminalInputSession?.SetInputLocked(SequenceLocksInput);
         OnPropertyChanged(nameof(IsTerminalDirectInputLocked));
         OnPropertyChanged(nameof(TerminalDirectInputMenuToolTip));
-        if (!CanEnableTerminalDirectInput || args.PropertyName == nameof(SelectedRxEncoding))
+        if (IsXtermReady) _reloadingTerminalSessionId = 0;
+        if (!CanUseTerminalInput || (!IsXtermReady && _reloadingTerminalSessionId != _terminalInputSessionId) ||
+            args.PropertyName == nameof(SelectedRxEncoding))
             IsTerminalDirectInputEnabled = false;
         OnPropertyChanged(nameof(CanEnableTerminalDirectInput));
         OnPropertyChanged(nameof(TerminalDirectInputVisibility));

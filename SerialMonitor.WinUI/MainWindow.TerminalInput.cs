@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -13,6 +14,7 @@ public sealed partial class MainWindow
 {
     private static readonly TimeSpan ConsoleWriteTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan ConsoleExitTimeout = TimeSpan.FromMilliseconds(350);
+    private static readonly TimeSpan ConsoleDispatchGrace = TimeSpan.FromMilliseconds(100);
     private (long Session, TaskCompletionSource<bool> Reply)? _pendingConsoleWrite;
     private DispatcherQueueTimer? _terminalOutputTimer;
     private bool _terminalOutputPumpRunning;
@@ -36,38 +38,35 @@ public sealed partial class MainWindow
         }
         bool Current() => !IsClosingOrClosed && _isXtermReady &&
             enabled == _viewModel.IsTerminalDirectInputEnabled && sessionId == _viewModel.TerminalDirectInputSessionId;
-        var restoreLog = false;
+        long retiring = 0;
         await _xtermAppendGate.WaitAsync();
         try
         {
             if (!Current()) return;
-            restoreLog = !enabled && _displayedDirectInputSessionId != 0;
-            // Give the last parser callback a short chance to finish. Both
-            // the idle check and OFF script share the same deadline.
-            using var exit = restoreLog
-                ? CancellationTokenSource.CreateLinkedTokenSource(_xtermSearchCancellation.Token) : null;
-            exit?.CancelAfter(ConsoleExitTimeout);
-            var deadline = exit?.Token ?? default;
-            if (restoreLog)
+            var remaining = ConsoleExitTimeout;
+            // A newer ON may supersede OFF while an old write owns the gate.
+            // Always retire the session actually on screen before replacing it.
+            if (!enabled || sessionId != _displayedDirectInputSessionId)
+                retiring = _displayedDirectInputSessionId;
+            if (retiring != 0)
             {
-                await ExecuteXtermScriptAsync(
-                    $"window.serialMonitorRetireDirectWrite?.({_displayedDirectInputSessionId});", deadline);
-                if (!Current()) return;
+                remaining = await RetireConsoleAsync(retiring);
             }
-            if ((restoreLog || !IsXtermVisualAppendSuspended()) &&
-                !await WaitForXtermAppendQueueIdleAsync(TimeSpan.FromSeconds(5), allowHidden: true, deadline: deadline))
+            else if (!IsXtermVisualAppendSuspended() &&
+                !await WaitForXtermAppendQueueIdleAsync(TimeSpan.FromSeconds(5), allowHidden: true))
             {
-                // The wait already reported the error. Never tear down a
-                // replacement session that started while the parser was busy.
-                if (Current()) RecoverDirectInputTransition(enabled, restoreLog);
+                if (Current() && enabled) _viewModel.IsTerminalDirectInputEnabled = false;
                 return;
             }
             if (!Current()) return;
-            var result = await ExecuteXtermScriptAsync(
-                $"window.serialMonitorSetDirectInput && window.serialMonitorSetDirectInput({(enabled ? "true" : "false")}, {sessionId}, {(_viewModel.TerminalDirectInputLocalEcho ? "true" : "false")}, {(_viewModel.IsTerminalDirectInputLocked ? "true" : "false")}, {GetTerminalConsoleSettingsJson()});",
-                deadline);
+            if (enabled && !_viewModel.CheckTerminalOutput(sessionId)) return;
+            var target = !enabled && retiring != 0 ? retiring : sessionId;
+            var script = $"window.serialMonitorSetDirectInput && window.serialMonitorSetDirectInput({(enabled ? "true" : "false")}, {target}, {(_viewModel.TerminalDirectInputLocalEcho ? "true" : "false")}, {(_viewModel.IsTerminalDirectInputLocked ? "true" : "false")}, {GetTerminalConsoleSettingsJson()});";
+            var accepted = retiring != 0
+                ? await ExecuteConsoleProbeAsync(script, remaining)
+                : TryParseScriptBoolean(await ExecuteXtermScriptAsync(script)) == true;
             if (IsClosingOrClosed) return;
-            if (TryParseScriptBoolean(result) != true)
+            if (!accepted)
                 throw new InvalidOperationException("xterm rejected the direct input state.");
             _displayedDirectInputSessionId = enabled ? sessionId : 0;
             if (enabled)
@@ -87,26 +86,93 @@ public sealed partial class MainWindow
         }
         catch (Exception ex)
         {
-            if (!Current()) return;
-            RecoverDirectInputTransition(enabled, restoreLog);
-            _viewModel.RecordXtermLayoutError(restoreLog && ex is OperationCanceledException
-                ? "Console exit timed out. Restoring Log view."
+            if (IsClosingOrClosed || !_isXtermReady) return;
+            if (retiring != 0 && _displayedDirectInputSessionId == retiring) ReloadStalledConsole();
+            else if (!Current()) return;
+            else if (enabled) _viewModel.IsTerminalDirectInputEnabled = false;
+            _viewModel.RecordXtermLayoutError(retiring != 0 && ex is TimeoutException
+                ? "Console exit timed out. Restoring the terminal."
                 : $"xterm direct input update failed: {ex.Message}");
             return;
         }
         finally { _xtermAppendGate.Release(); }
-        if (restoreLog) QueueFullXtermRerender("Direct input ended", debounce: false);
+        if (retiring != 0 && !enabled) QueueFullXtermRerender("Direct input ended", debounce: false);
     }
 
-    private void RecoverDirectInputTransition(bool enabling, bool restoreLog)
+    private async Task<TimeSpan> RetireConsoleAsync(long sessionId)
     {
-        if (enabling)
+        var through = Interlocked.Read(ref _nextXtermAppendRequestId);
+        var script = $$"""
+            (() => {
+                window.serialMonitorRetireDirectWrite({{sessionId}}, {{through}});
+                const queue = window.serialMonitorGetAppendQueueState();
+                return !queue.writing && !queue.queueLength;
+            })()
+            """;
+        var started = Stopwatch.GetTimestamp();
+        while (true)
         {
-            _viewModel.IsTerminalDirectInputEnabled = false;
-            return;
+            var remaining = ConsoleExitTimeout - Stopwatch.GetElapsedTime(started);
+            // If WinUI resumed late, sample the browser again before acting
+            // on a busy result captured before the dispatcher pause.
+            var lastCheck = remaining <= TimeSpan.Zero;
+            if (await ExecuteConsoleProbeAsync(script, lastCheck ? ConsoleDispatchGrace : remaining))
+            {
+                var left = ConsoleExitTimeout - Stopwatch.GetElapsedTime(started);
+                return left > TimeSpan.Zero ? left : ConsoleDispatchGrace;
+            }
+            if (lastCheck) throw new TimeoutException();
+            if (Stopwatch.GetElapsedTime(started) < ConsoleExitTimeout)
+                await Task.Delay(25, _xtermSearchCancellation.Token);
         }
-        if (!restoreLog) return;
+    }
 
+    private async Task<bool> ExecuteConsoleProbeAsync(string script, TimeSpan timeout, Task<bool>? reply = null)
+    {
+        var lifetime = _xtermSearchCancellation.Token;
+        lifetime.ThrowIfCancellationRequested();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+        var operation = XtermLogWebView.ExecuteScriptAsync(script).AsTask(stop.Token);
+        Task completed = reply is null ? operation : Task.WhenAny(reply, operation);
+        try
+        {
+            try { await completed.WaitAsync(timeout, lifetime); }
+            catch (TimeoutException)
+            {
+                // WebView completion is delivered on the UI thread. Give the
+                // original operation one dispatch turn, never issue it twice.
+                await completed.WaitAsync(ConsoleDispatchGrace, lifetime);
+            }
+            // An actual acknowledgement (or OFF) takes priority over a probe.
+            if (reply is { IsCompleted: true }) return await reply;
+            return TryParseScriptBoolean(await operation) == true;
+        }
+        finally
+        {
+            if (!operation.IsCompleted) stop.Cancel();
+            if (!operation.IsCompletedSuccessfully)
+                _ = operation.ContinueWith(static t => { _ = t.Exception; }, CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously | TaskContinuationOptions.OnlyOnFaulted,
+                    TaskScheduler.Default);
+        }
+    }
+
+    private async Task<bool> ConfirmConsoleWriteAsync(long sessionId, long requestId, Task<bool> parsed)
+    {
+        if (parsed.IsCompleted) return await parsed;
+        if (IsClosingOrClosed || !_isXtermReady || sessionId != _displayedDirectInputSessionId ||
+            !_viewModel.CheckTerminalOutput(sessionId)) return false;
+        try
+        {
+            return await ExecuteConsoleProbeAsync(
+                $"window.serialMonitorDirectWriteCompleted({sessionId}, {requestId});", ConsoleExitTimeout, parsed)
+                && sessionId == _displayedDirectInputSessionId && _viewModel.CheckTerminalOutput(sessionId);
+        }
+        catch (Exception) when (parsed.IsCompleted) { return await parsed; }
+    }
+
+    private void ReloadStalledConsole()
+    {
         // A failed OFF blocks both live and full log rendering. Retire the
         // old parser once. Navigation restores retained logs without replaying
         // an unacknowledged console write.
@@ -117,10 +183,11 @@ public sealed partial class MainWindow
         {
             XtermLogWebView.CoreWebView2.Reload();
             _isXtermReady = false;
-            _viewModel.SetXtermReady(false);
+            _viewModel.BeginTerminalDisplayReload();
         }
         catch (Exception ex)
         {
+            _viewModel.IsTerminalDirectInputEnabled = false;
             _viewModel.RecordXtermLayoutError($"Terminal reload failed: {ex.Message}");
             QueueFullXtermRerender("Direct input recovery", debounce: false);
         }
@@ -343,7 +410,8 @@ public sealed partial class MainWindow
         if (_backgroundTab || IsXtermVisualAppendSuspended()) return;
         if (!root.TryGetProperty("sessionId", out var session) || !session.TryGetInt64(out var sessionId) ||
             !root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.String) return;
-        _viewModel.QueueTerminalDirectInput(sessionId, data.GetString()!);
+        if (_isXtermReady && sessionId == _displayedDirectInputSessionId)
+            _viewModel.QueueTerminalDirectInput(sessionId, data.GetString()!);
     }
 
     private void HandleXtermDirectEchoError(JsonElement root)
