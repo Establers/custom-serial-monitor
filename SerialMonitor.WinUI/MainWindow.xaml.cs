@@ -256,6 +256,8 @@ public sealed partial class MainWindow : UserControl
         }
 
         _closeCleanupStarted = true;
+        if (SearchJumpFlyout is { IsOpen: true } picker) picker.Hide();
+        if (PluginTabViewItem.Content is Views.PluginGuideView guide) guide.StopDisplayTimers();
         if (ProtocolTabViewItem.Content is Views.ProtocolView protocol) protocol.SetPageActive(false);
         _logCopy.Cancel();
         _logMenu?.Hide();

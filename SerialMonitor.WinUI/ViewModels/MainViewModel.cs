@@ -749,7 +749,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         int Movement,
         string Source,
         string Action,
-        long SearchGeneration);
+        long SearchGeneration,
+        long NavigationRevision);
 
     public MainViewModel(
         ISerialService serialService,
@@ -5120,14 +5121,16 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             move == SearchMove.Previous ? -1 : 1,
             source,
             action,
-            Interlocked.Read(ref _searchGeneration)));
+            Interlocked.Read(ref _searchGeneration),
+            Interlocked.Read(ref _searchNavigationRevision)));
     }
 
     private static SearchShortcutRequest CombinePendingSearchShortcutRequests(
         SearchShortcutRequest pending,
         SearchShortcutRequest incoming)
     {
-        if (pending.SearchGeneration != incoming.SearchGeneration)
+        if (pending.SearchGeneration != incoming.SearchGeneration ||
+            pending.NavigationRevision != incoming.NavigationRevision)
         {
             return incoming;
         }
@@ -5145,7 +5148,10 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         try
         {
-            if (request.SearchGeneration != Interlocked.Read(ref _searchGeneration))
+            // A page or absolute jump can finish while an earlier F3 still
+            // owns the worker. Its queued repeats belong to the old cursor.
+            if (request.SearchGeneration != Interlocked.Read(ref _searchGeneration) ||
+                request.NavigationRevision != Interlocked.Read(ref _searchNavigationRevision))
             {
                 return;
             }
@@ -5274,24 +5280,16 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private bool CanNavigateSearchSnapshot()
     {
-        return !string.IsNullOrWhiteSpace(SearchText) &&
+        return Volatile.Read(ref _shutdownStarted) == 0 &&
+            !string.IsNullOrWhiteSpace(SearchText) &&
             !_areSearchCriteriaStale &&
             !_isSearchRunning &&
             _activeSearchSnapshot is { TotalMatchCount: > 0 };
     }
 
-    private bool CanShowPreviousSearchResultsPage() =>
-        !string.IsNullOrWhiteSpace(SearchText) &&
-        !_areSearchCriteriaStale &&
-        !_isSearchRunning &&
-        _activeSearchSnapshot is { MatchedLines.Length: > 0 } &&
-        _searchResultPageIndex > 0;
+    private bool CanShowPreviousSearchResultsPage() => CanNavigateSearchSnapshot() && _searchResultPageIndex > 0;
 
-    private bool CanShowNextSearchResultsPage() =>
-        !string.IsNullOrWhiteSpace(SearchText) &&
-        !_areSearchCriteriaStale &&
-        !_isSearchRunning &&
-        _activeSearchSnapshot is { MatchedLines.Length: > 0 };
+    private bool CanShowNextSearchResultsPage() => CanNavigateSearchSnapshot();
 
     private async Task NavigateSearchSnapshotAsync(
         int movement,
@@ -5309,6 +5307,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
 
         var navigationRevision = Interlocked.Increment(ref _searchNavigationRevision);
+        CancelActiveSearchResultBuild();
         var currentPosition = _currentSearchPosition;
         var position = await Task.Run(
             () => targetIndex is { } index ? snapshot.FindByGlobalIndex(index, cancellationToken)
@@ -5430,6 +5429,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         bool showLatestResultsPage = false,
         bool restartFromBoundary = false)
     {
+        if (Volatile.Read(ref _shutdownStarted) != 0) return VisibleSearchApplyResult.Canceled;
         Interlocked.Increment(ref _xtermSearchRequestId);
         Interlocked.Increment(ref _searchNavigationRevision);
         if (string.IsNullOrWhiteSpace(SearchText))
@@ -5612,12 +5612,18 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         CancellationToken cancellationToken = default,
         long? expectedNavigationRevision = null)
     {
+        if (Volatile.Read(ref _shutdownStarted) != 0) return false;
         var navigationRevision = expectedNavigationRevision ?? Interlocked.Increment(ref _searchNavigationRevision);
         var buildGeneration = Interlocked.Increment(ref _searchResultBuildGeneration);
         CancelActiveSearchResultBuild();
         var buildCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _searchResultBuildCancellation = buildCancellation;
         var buildToken = buildCancellation.Token;
+        bool Superseded() => buildToken.IsCancellationRequested ||
+            expectedSearchGeneration != Interlocked.Read(ref _searchGeneration) ||
+            navigationRevision != Interlocked.Read(ref _searchNavigationRevision) ||
+            buildGeneration != Interlocked.Read(ref _searchResultBuildGeneration) ||
+            !ReferenceEquals(snapshot, _activeSearchSnapshot);
         try
         {
             var previousSelection = SelectedSearchResult;
@@ -5626,14 +5632,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 () => BuildVisibleSearchResults(snapshot, page, buildToken),
                 buildToken);
 
-            if (buildToken.IsCancellationRequested ||
-                expectedSearchGeneration != Interlocked.Read(ref _searchGeneration) ||
-                navigationRevision != Interlocked.Read(ref _searchNavigationRevision) ||
-                buildGeneration != Interlocked.Read(ref _searchResultBuildGeneration) ||
-                !ReferenceEquals(snapshot, _activeSearchSnapshot))
-            {
-                return false;
-            }
+            if (Superseded()) return false;
 
             _searchResultPageIndex = page.PageIndex;
             SearchResults.ReplaceAll(results);
@@ -5644,7 +5643,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             NotifySearchCommandStates();
             return true;
         }
-        catch (OperationCanceledException) when (buildToken.IsCancellationRequested)
+        catch (Exception) when (Superseded())
         {
             return false;
         }
@@ -5785,14 +5784,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private void SelectSearchResultForCurrentLine()
     {
-        if (!_currentSearchLineId.HasValue)
-        {
-            SelectedSearchResult = null;
-            return;
-        }
-
-        SelectedSearchResult = SearchResults.FirstOrDefault(result =>
-            result.LineId == _currentSearchLineId);
+        var index = (_currentSearchPosition?.MatchedLineIndex ?? -1) - _searchResultPageIndex * SearchResultPageSize;
+        SelectedSearchResult = (uint)index < (uint)SearchResults.Count && SearchResults[index].LineId == _currentSearchLineId
+            ? SearchResults[index] : null;
     }
 
     private void NotifySearchResultPageProperties()
@@ -5909,7 +5903,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public async Task JumpToSearchResultAsync(VisibleSearchResult? result)
     {
-        if (result is null)
+        if (result is null || _isSearchRunning || Volatile.Read(ref _shutdownStarted) != 0)
         {
             return;
         }

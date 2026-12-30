@@ -19,40 +19,15 @@ internal static class VisibleSearchNavigation
             return currentPosition;
         }
 
-        var movePrevious = movement < 0;
-        var remaining = Math.Abs((long)movement);
-        VisibleLogSearchPosition position;
-        if (currentPosition.HasValue)
-        {
-            position = currentPosition.Value;
-        }
-        else
-        {
-            var found = movePrevious
-                ? snapshot.TryGetLast(out position)
-                : snapshot.TryGetFirst(out position);
-            if (!found)
-            {
-                return null;
-            }
+        // One forward step can resume the previous match. For key repeats
+        // resolve the destination once instead of replaying intermediate hits.
+        if (movement == 1 && currentPosition is { } current)
+            return snapshot.TryGetNext(current, out var next) ? next : null;
 
-            remaining--;
-        }
-
-        remaining %= snapshot.TotalMatchCount;
-        while (remaining-- > 0)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var found = movePrevious
-                ? snapshot.TryGetPrevious(position, out position)
-                : snapshot.TryGetNext(position, out position);
-            if (!found)
-            {
-                return null;
-            }
-        }
-
-        return position;
+        var origin = currentPosition?.GlobalMatchIndex ?? (movement > 0 ? -1L : 0L);
+        var index = (origin + movement) % snapshot.TotalMatchCount;
+        if (index < 0) index += snapshot.TotalMatchCount;
+        return snapshot.FindByGlobalIndex(index, cancellationToken);
     }
 
     public static VisibleLogSearchPosition? ResolveSearchPosition(

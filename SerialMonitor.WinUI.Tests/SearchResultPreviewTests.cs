@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Models;
@@ -7,6 +8,27 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class SearchResultPreviewTests
 {
+    [Fact]
+    public void ARecycledLongTooltip_DoesNotKeepThePayloadCopyAlive()
+    {
+        var full = "RX < " + new string('x', 65536) + " ERROR";
+        var row = VisibleSearchResultParser.Create(1, 0, 1, 65537, 1, full,
+            LogDirection.Rx, "ERROR", cancellationToken: TestContext.Current.CancellationToken, payloadStart: 5);
+        var copy = ReadLongBody(row);
+        GC.Collect();
+        Assert.False(copy.IsAlive);
+        Assert.Equal(full[5..], row.MessageText);
+        GC.KeepAlive(row);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference ReadLongBody(VisibleSearchResult row)
+    {
+        var text = row.MessageText;
+        Assert.Same(text, row.MessageText);
+        return new WeakReference(text);
+    }
+
     [Fact]
     public void RepeatedBytes_FoldEachRunSeparatelyWithoutMovingSourceMatches()
     {

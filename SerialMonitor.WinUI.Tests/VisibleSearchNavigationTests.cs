@@ -8,6 +8,29 @@ public sealed class VisibleSearchNavigationTests
     private const int PageSize = 1_000;
 
     [Fact]
+    public void CombinedKeyRepeats_ReachTheRankAcrossLongRowsInEitherDirection()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var lines = new[]
+        {
+            new VisibleLogSearchLine(9, "A5", 0),
+            new VisibleLogSearchLine(11, string.Concat(Enumerable.Repeat("\tA5", 32768)), 0),
+            new VisibleLogSearchLine(20, "A5 A5", 0)
+        };
+        var snapshot = VisibleLogSearchEngine.Build(lines, "A5", StringComparison.Ordinal, token);
+        Assert.True(snapshot.TryGetLast(out var last));
+        var target = VisibleSearchNavigation.ResolveNavigationPosition(snapshot, last, -30000, token);
+        Assert.True(target.HasValue);
+        Assert.Equal(2770, target.Value.GlobalMatchIndex);
+        Assert.Equal(2770, target.Value.TabsBeforeMatch);
+        Assert.Equal(last, VisibleSearchNavigation.ResolveNavigationPosition(snapshot, target, 30000, token));
+        using var stopped = new CancellationTokenSource();
+        stopped.Cancel();
+        Assert.Throws<OperationCanceledException>(() =>
+            VisibleSearchNavigation.ResolveNavigationPosition(snapshot, target, int.MinValue, stopped.Token));
+    }
+
+    [Fact]
     public void RankedMatch_UsesOriginalOffsetsAcrossCheckpointsAndArchivedPages()
     {
         var lines = Enumerable.Range(1, 2100).Select(i => new VisibleLogSearchLine(i,

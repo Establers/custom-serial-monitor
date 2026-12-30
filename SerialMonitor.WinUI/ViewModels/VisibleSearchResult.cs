@@ -8,6 +8,7 @@ public sealed class VisibleSearchResult
 {
     private readonly int _payloadStart;
     private string? _messageText;
+    private WeakReference<string>? _longMessage;
 
     public VisibleSearchResult(
         long matchIndex,
@@ -58,8 +59,22 @@ public sealed class VisibleSearchResult
 
     public string MessagePreview { get; }
 
-    // Only realized rows need a payload for the tooltip and accessibility name.
-    public string MessageText => _messageText ??= FullText[_payloadStart..];
+    // Share a payload between tooltip and accessibility bindings. A recycled
+    // list container need not keep a large substring alive for the whole page.
+    public string MessageText
+    {
+        get
+        {
+            if (_messageText is not null) return _messageText;
+            if (_payloadStart == 0) return FullText;
+            if (FullText.Length - _payloadStart <= 512) return _messageText = FullText[_payloadStart..];
+            if (_longMessage is not null && _longMessage.TryGetTarget(out var cached)) return cached;
+            var text = FullText[_payloadStart..];
+            if (_longMessage is null) _longMessage = new(text);
+            else _longMessage.SetTarget(text);
+            return text;
+        }
+    }
 
     public IReadOnlyList<EventTextSegment> MessageSegments { get; }
 

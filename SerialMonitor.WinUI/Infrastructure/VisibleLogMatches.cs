@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Text;
+using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI.Infrastructure;
 
@@ -13,13 +14,24 @@ internal sealed class VisibleLogMatches : IReadOnlyList<VisibleLogMatchedLine>
     private readonly List<Page> _pages = new();
     private int _nextPage;
 
-    private sealed record Contents(VisibleLogMatchedLine[] Rows, byte[]? Text = null, int[]? Offsets = null);
+    // Single matches without tabs need only the first position. Splitting
+    // off optional columns also keeps both arrays below the large object
+    // threshold, even on pages containing many repeated matches.
+    private readonly record struct Row(long LineId, int VisibleLineIndex, string FullText,
+        int PayloadStart, int MatchCount, int FirstOffset, int FirstLength,
+        long FirstGlobalMatchIndex, LogDirection Direction, long Timestamp);
+
+    private readonly record struct Details(int LastOffset, int LastLength,
+        int FirstTabs, int FirstEndTabs, int LastTabs, int LastEndTabs,
+        VisibleLogSearchCheckpoint[]? Checkpoints);
+
+    private sealed record Contents(Row[] Rows, Details[]? Extra = null, byte[]? Text = null, int[]? Offsets = null);
 
     private sealed class Page(int size)
     {
         // Page navigation can run concurrently on a worker. A reader always
         // holds one consistent set of rows, offsets and text.
-        public volatile Contents Data = new(new VisibleLogMatchedLine[size]);
+        public volatile Contents Data = new(new Row[size]);
     }
 
     public int Count { get; private set; }
@@ -37,9 +49,19 @@ internal sealed class VisibleLogMatches : IReadOnlyList<VisibleLogMatchedLine>
             var data = _pages[index / PageSize].Data;
             var offset = index % PageSize;
             var row = data.Rows[offset];
-            if (data.Text is null) return row;
-            var offsets = data.Offsets!;
-            return row with { FullText = StrictUtf8.GetString(data.Text, offsets[offset], offsets[offset + 1] - offsets[offset]) };
+            var extra = data.Extra is null ? default : data.Extra[offset];
+            var text = row.FullText;
+            if (data.Text is not null)
+            {
+                var offsets = data.Offsets!;
+                text = StrictUtf8.GetString(data.Text, offsets[offset], offsets[offset + 1] - offsets[offset]);
+            }
+            return new(row.LineId, row.VisibleLineIndex, text, row.PayloadStart, row.MatchCount,
+                row.FirstOffset, row.FirstLength,
+                row.MatchCount == 1 ? row.FirstOffset : extra.LastOffset,
+                row.MatchCount == 1 ? row.FirstLength : extra.LastLength,
+                extra.FirstTabs, extra.FirstEndTabs, extra.LastTabs, extra.LastEndTabs,
+                row.FirstGlobalMatchIndex, row.Direction, extra.Checkpoints, row.Timestamp);
         }
     }
 
@@ -48,13 +70,25 @@ internal sealed class VisibleLogMatches : IReadOnlyList<VisibleLogMatchedLine>
         var offset = Count % PageSize;
         if (offset == 0) _pages.Add(new Page(Count == 0 ? 16 : PageSize));
         var page = _pages[^1];
-        var rows = page.Data.Rows;
+        var data = page.Data;
+        var rows = data.Rows;
+        var extra = data.Extra;
         if (offset == rows.Length)
         {
             Array.Resize(ref rows, rows.Length * 2);
-            page.Data = new Contents(rows);
+            if (extra is not null) Array.Resize(ref extra, rows.Length);
         }
-        rows[offset] = row;
+        if (row.MatchCount > 1 || row.FirstTabsBeforeMatchEnd != 0)
+        {
+            extra ??= new Details[rows.Length];
+            extra[offset] = new(row.LastPayloadOffset, row.LastMatchLength,
+                row.FirstTabsBeforeMatch, row.FirstTabsBeforeMatchEnd, row.LastTabsBeforeMatch,
+                row.LastTabsBeforeMatchEnd, row.OccurrenceCheckpoints);
+        }
+        rows[offset] = new(row.LineId, row.VisibleLineIndex, row.FullText, row.PayloadStart, row.MatchCount,
+            row.FirstPayloadOffset, row.FirstMatchLength, row.FirstGlobalMatchIndex, row.Direction,
+            row.TimestampUnixMillisecondsOrUnset);
+        if (rows != data.Rows || extra != data.Extra) page.Data = new(rows, extra);
         Count++;
     }
 
@@ -64,7 +98,8 @@ internal sealed class VisibleLogMatches : IReadOnlyList<VisibleLogMatchedLine>
     {
         if (_nextPage >= _pages.Count) return;
         var page = _pages[_nextPage];
-        var rows = page.Data.Rows;
+        var data = page.Data;
+        var rows = data.Rows;
         var length = Math.Min(PageSize, Count - _nextPage * PageSize);
         if (rows[length - 1].LineId >= firstRetainedId) return;
         _nextPage++;
@@ -90,13 +125,13 @@ internal sealed class VisibleLogMatches : IReadOnlyList<VisibleLogMatchedLine>
 
         if (offsets[length] + offsets.Length * sizeof(int) >= characters * sizeof(char)) return;
         var text = new byte[offsets[length]];
-        var metadata = new VisibleLogMatchedLine[length];
+        var metadata = new Row[length];
         for (var i = 0; i < length; i++)
         {
             StrictUtf8.GetBytes(rows[i].FullText, text.AsSpan(offsets[i]));
             metadata[i] = rows[i] with { FullText = string.Empty };
         }
-        page.Data = new Contents(metadata, text, offsets);
+        page.Data = new Contents(metadata, data.Extra, text, offsets);
     }
 
     public IEnumerator<VisibleLogMatchedLine> GetEnumerator()

@@ -10,6 +10,7 @@ public sealed partial class MainWindow
 {
     private void SearchHeader_SizeChanged(object sender, SizeChangedEventArgs args)
     {
+        if (IsClosingOrClosed) return;
         // The inspector can move between a shallow bottom dock and a narrow
         // side dock without resizing the host window.
         var stacked = args.NewSize.Width < 660;
@@ -23,10 +24,20 @@ public sealed partial class MainWindow
     private bool JumpingToMatch => ReferenceEquals(SearchJumpFlyout.Target, SearchHitButton);
     private long JumpLimit => JumpingToMatch ? _viewModel.SearchMatchCount : _viewModel.SearchResultPageCount;
 
-    private void SearchHitButton_Click(object sender, RoutedEventArgs args) => SearchJumpFlyout.ShowAt(SearchHitButton);
+    private void SearchHitButton_Click(object sender, RoutedEventArgs args)
+    {
+        if (!IsClosingOrClosed && _viewModel.CanBrowseSearchPages)
+            SearchJumpFlyout.ShowAt(SearchHitButton);
+    }
 
     private void SearchJumpFlyout_Opened(object sender, object args)
     {
+        if (IsClosingOrClosed) return;
+        if (!_viewModel.CanBrowseSearchPages)
+        {
+            SearchJumpFlyout.Hide();
+            return;
+        }
         var hit = JumpingToMatch;
         SearchJumpPrompt.Text = hit
             ? UiText.Format("SearchHitPrompt", "Go to match (1–{0:N0})", JumpLimit)
@@ -47,18 +58,19 @@ public sealed partial class MainWindow
 
     private void SearchJumpInput_TextChanged(object sender, TextChangedEventArgs args)
     {
-        if (SearchJumpGo is not null) SearchJumpGo.IsEnabled = TryReadTarget(out _);
+        if (!IsClosingOrClosed && SearchJumpGo is not null) SearchJumpGo.IsEnabled = TryReadTarget(out _);
     }
 
     private async void SearchJumpInput_KeyDown(object sender, KeyRoutedEventArgs args)
     {
-        if (!AppShortcuts.Matches(AppShortcutAction.ListActivate, args.Key)) return;
+        if (IsClosingOrClosed || !AppShortcuts.Matches(AppShortcutAction.ListActivate, args.Key)) return;
         args.Handled = true;
         if (TryReadTarget(out var number)) await JumpToSearchTargetAsync(number);
     }
 
     private async void SearchJumpGo_Click(object sender, RoutedEventArgs args)
     {
+        if (IsClosingOrClosed) return;
         if (sender is Button { Tag: "First" }) await JumpToSearchTargetAsync(1);
         else if (sender is Button { Tag: "Last" }) await JumpToSearchTargetAsync(JumpLimit);
         else if (TryReadTarget(out var number)) await JumpToSearchTargetAsync(number);
@@ -66,6 +78,7 @@ public sealed partial class MainWindow
 
     private async Task JumpToSearchTargetAsync(long number)
     {
+        if (IsClosingOrClosed) return;
         try
         {
             var hit = JumpingToMatch;
@@ -79,7 +92,7 @@ public sealed partial class MainWindow
         catch (OperationCanceledException) when (IsClosingOrClosed) { }
         catch (Exception error)
         {
-            _viewModel.RecordSearchTabLayoutError($"Search navigation failed: {error.Message}");
+            if (!IsClosingOrClosed) _viewModel.RecordSearchTabLayoutError($"Search navigation failed: {error.Message}");
         }
     }
 }

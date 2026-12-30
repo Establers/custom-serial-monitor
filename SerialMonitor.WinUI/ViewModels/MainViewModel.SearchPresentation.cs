@@ -58,7 +58,13 @@ public sealed partial class MainViewModel
     {
         if (!CanBrowseSearchPages || _activeSearchSnapshot is not { } snapshot ||
             pageNumber < 1 || pageNumber > SearchResultPageCount) return false;
-        if (SearchResultPageNumber == pageNumber) return true;
+        if (SearchResultPageNumber == pageNumber)
+        {
+            // Staying here is an explicit request too. Retire a pending F3 or page change.
+            Interlocked.Increment(ref _searchNavigationRevision);
+            CancelActiveSearchResultBuild();
+            return true;
+        }
         return await UpdateSearchResultsPageAsync(snapshot, pageNumber - 1, Interlocked.Read(ref _searchGeneration));
     }
 

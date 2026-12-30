@@ -192,6 +192,48 @@ public sealed class LogThroughputTests
     }
 
     [Fact]
+    public void SingleHitPages_DoNotAllocateMultiHitColumns()
+    {
+        var token = TestContext.Current.CancellationToken;
+        const int count = 32768;
+        var lines = Enumerable.Range(1, count)
+            .Select(id => new VisibleLogSearchLine(id, "RX < 00 A5 FF", 5, LogDirection.Rx, id)).ToArray();
+        _ = VisibleLogSearchEngine.Build(lines[..2], "A5", StringComparison.Ordinal, token);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var results = VisibleLogSearchEngine.Build(lines, "A5", StringComparison.Ordinal, token);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.InRange(allocated, 0, count * 64L);
+        Assert.Equal(count, results.MatchedLines.Count);
+        Assert.True(results.TryGetLast(out var last));
+        Assert.Equal(3, last.PayloadOffset);
+        Assert.Equal(2, last.MatchLength);
+        Assert.Equal(count, results.GetLine(last).TimestampUnixMilliseconds);
+    }
+
+    [Fact]
+    public void OptionalMatchColumns_SurviveLateAllocationAndRetirement()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var lines = Enumerable.Range(1, 2300)
+            .Select(id => new VisibleLogSearchLine(id, id switch
+            {
+                17 or 1024 or 2049 => "RX < \tA5\tA5",
+                513 or 2048 => "RX < \tA5",
+                1050 => "RX < " + string.Concat(Enumerable.Repeat("A5\t", 261)),
+                _ => "RX < 01 A5"
+            }, 5, LogDirection.Rx, id)).ToArray();
+        var snapshot = VisibleLogSearchEngine.Build(lines, "A5", StringComparison.Ordinal, token);
+        var expected = snapshot.MatchedLines.ToArray();
+        for (var i = 0; i < 3; i++) snapshot.MatchedLines.CompactBefore(3000);
+        Assert.Equal(expected, snapshot.MatchedLines.ToArray());
+        Assert.Equal(2, snapshot.MatchedLines[16].LastTabsBeforeMatch);
+        Assert.Equal(1, snapshot.MatchedLines[2047].LastTabsBeforeMatchEnd);
+        Assert.Equal(260, snapshot.MatchedLines[1049].LastTabsBeforeMatch);
+        Assert.True(snapshot.TryFind(1050, 3 * 259, out var result));
+        Assert.Equal(result, snapshot.FindByGlobalIndex(result.GlobalMatchIndex, token));
+    }
+
+    [Fact]
     public void MixedRegexMatchesKeepPayloadAnchorsAndStalePageTextAcrossEviction()
     {
         var log = new LogViewModel(2050);

@@ -335,7 +335,7 @@ internal sealed class VisibleLogSearchSnapshot
         while (currentOccurrence < occurrenceInLine)
         {
             token.ThrowIfCancellationRequested();
-            if (!TryAdvance(line, checkpoint, out checkpoint))
+            if (!TryAdvance(line, checkpoint, out checkpoint, token))
             {
                 position = default;
                 return false;
@@ -355,7 +355,8 @@ internal sealed class VisibleLogSearchSnapshot
     private bool TryAdvance(
         VisibleLogMatchedLine line,
         VisibleLogSearchCheckpoint current,
-        out VisibleLogSearchCheckpoint next)
+        out VisibleLogSearchCheckpoint next,
+        CancellationToken token = default)
     {
         var searchStart = VisibleLogSearchMatcher.GetNextSearchStart(
             current.PayloadOffset,
@@ -364,7 +365,7 @@ internal sealed class VisibleLogSearchSnapshot
                 line.FullText,
                 line.PayloadStart,
                 searchStart,
-                CancellationToken.None,
+                token,
                 out var match))
         {
             next = default;
@@ -374,11 +375,11 @@ internal sealed class VisibleLogSearchSnapshot
         var tabsBeforeMatch = current.TabsBeforeMatchEnd + VisibleLogSearchEngine.CountTabsInRange(
             line.FullText,
             line.PayloadStart + current.PayloadOffset + current.MatchLength,
-            line.PayloadStart + match.PayloadOffset);
+            line.PayloadStart + match.PayloadOffset, token);
         var tabsBeforeMatchEnd = tabsBeforeMatch + VisibleLogSearchEngine.CountTabsInRange(
             line.FullText,
             line.PayloadStart + match.PayloadOffset,
-            line.PayloadStart + match.PayloadOffset + match.Length);
+            line.PayloadStart + match.PayloadOffset + match.Length, token);
         next = new VisibleLogSearchCheckpoint(
             match.PayloadOffset,
             match.Length,
@@ -540,6 +541,7 @@ internal sealed class VisibleLogSearchMatcher
 
             // A rejected word boundary is not a match. An overlapping candidate
             // can still have valid boundaries (for example, "a-a" in "xa-a-a").
+            cancellationToken.ThrowIfCancellationRequested();
             absoluteStart = absoluteOffset + 1;
         }
 

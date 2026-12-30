@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Dispatching;
 using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Services;
 using SerialMonitor.WinUI.ViewModels;
@@ -11,33 +12,65 @@ namespace SerialMonitor.WinUI.Views;
 public sealed partial class PluginGuideView : UserControl
 {
     private readonly PluginGuideViewModel _model = new();
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _feedbackTimer;
-
-    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _activityTimer;
+    private DispatcherQueueTimer? _feedbackTimer;
+    private DispatcherQueueTimer? _activityTimer;
 
     public PluginGuideView()
     {
         InitializeComponent();
         GuideRoot.DataContext = _model;
-        _activityTimer = DispatcherQueue.CreateTimer();
-        _activityTimer.Interval = TimeSpan.FromMilliseconds(500);
-        _activityTimer.Tick += (_, _) => RefreshControl();
         Loaded += (_, _) =>
         {
+            if (_shuttingDown) return;
             if (DataContext is MainViewModel main)
             {
                 ControlPanel.DataContext = main.PluginControl;
                 RefreshControl();
+                if (_activityTimer is null)
+                {
+                    _activityTimer = DispatcherQueue.CreateTimer();
+                    _activityTimer.Interval = TimeSpan.FromMilliseconds(500);
+                    _activityTimer.Tick += ActivityTick;
+                }
                 _activityTimer.Start();
             }
             _model.RefreshInspection();
         };
         Unloaded += (_, _) =>
         {
-            _feedbackTimer?.Stop();
-            _activityTimer.Stop();
+            StopDisplayTimers();
+            ControlPanel.DataContext = null;
             _model.StopInspection();
         };
+    }
+
+    // The dispatcher retains a subscribed Tick handler even for a stopped
+    // timer. A guide that was never opened will never receive Unloaded.
+    internal void StopDisplayTimers()
+    {
+        if (_activityTimer is { } activity)
+        {
+            _activityTimer = null;
+            activity.Stop();
+            activity.Tick -= ActivityTick;
+        }
+        if (_feedbackTimer is { } feedback)
+        {
+            _feedbackTimer = null;
+            feedback.Stop();
+            feedback.Tick -= FeedbackTick;
+            CopyFeedback.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void ActivityTick(DispatcherQueueTimer sender, object args)
+    {
+        if (ReferenceEquals(sender, _activityTimer)) RefreshControl();
+    }
+
+    private void FeedbackTick(DispatcherQueueTimer sender, object args)
+    {
+        if (ReferenceEquals(sender, _feedbackTimer)) CopyFeedback.Visibility = Visibility.Collapsed;
     }
 
     private void RefreshControl()
@@ -94,13 +127,14 @@ public sealed partial class PluginGuideView : UserControl
 
     private void ShowFeedback()
     {
+        if (_shuttingDown || !IsLoaded) return;
         CopyFeedback.Visibility = Visibility.Visible;
         if (_feedbackTimer is null)
         {
             _feedbackTimer = DispatcherQueue.CreateTimer();
             _feedbackTimer.Interval = TimeSpan.FromSeconds(4);
             _feedbackTimer.IsRepeating = false;
-            _feedbackTimer.Tick += (_, _) => CopyFeedback.Visibility = Visibility.Collapsed;
+            _feedbackTimer.Tick += FeedbackTick;
         }
         _feedbackTimer.Stop();
         _feedbackTimer.Start();

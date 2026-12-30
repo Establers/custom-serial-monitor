@@ -804,6 +804,15 @@ Automated native check (separate process, no serial connection or profile save):
 `./scripts/test_search_native.ps1 -AppPath <built SerialMonitor.WinUI.exe>`.
 The report includes list/source selection checks, buffer eviction, and narrow/wide screenshots.
 
+Run `./scripts/test_search_native.ps1 -AppPath <built SerialMonitor.WinUI.exe> -Stress`
+to exercise 512,000 matches, generated RX during navigation, rapid F3 input,
+query cancellation, clearing a pending page and closing four tabs. The report
+records UI callback intervals (including the requested 20 ms delay), not FPS.
+Check that a page or hit selected after queued F3 input wins, that the latest
+query includes all 10,400 lines, and that closed controls and results are
+collectible. Two of the tabs also open and hide the plugin guide before closing.
+This is a short local UI check and uses no serial device.
+
 - [ ] Open Search tab.
 - [ ] Search 300 matching lines, activate result 150, then append 50 more matches.
   Confirm the count stays 300 until manually searching. Search/Enter must select

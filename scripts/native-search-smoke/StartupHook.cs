@@ -6,7 +6,7 @@ using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 
 // Runs in a separate app process; never connects a device or saves the test profile.
-public static class StartupHook
+public static partial class StartupHook
 {
     private static string Output => Environment.GetEnvironmentVariable("SERIAL_SEARCH_TEST_RESULT")!;
     private static readonly List<string> Checks = new();
@@ -295,6 +295,12 @@ public static class StartupHook
             Call(Get(model, "Log"), "SetViewFilter", new object?[] { null });
             await InvokeAsync(model, "ClearScreenAsync");
             await Task.Delay(250);
+            if (Environment.GetEnvironmentVariable("SERIAL_SEARCH_STRESS") == "1")
+            {
+                await SearchPressureAsync(window, model);
+                Finish();
+                return;
+            }
             Append(model, 1, 300);
             Set(model, "SearchText", "HIT");
             await InvokeAsync(model, "SearchFromInputAsync", false, "native regression");
