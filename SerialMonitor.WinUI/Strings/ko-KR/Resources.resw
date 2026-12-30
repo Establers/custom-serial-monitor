@@ -2526,10 +2526,23 @@
   <data name="TabCloseCurrent" xml:space="preserve"><value>현재 탭 닫기</value></data>
   <data name="SshAgent" xml:space="preserve"><value>시리얼 공유</value></data>
   <data name="SshAgentTx" xml:space="preserve"><value>명령 송신과 RX 캡처 허용</value></data>
+  <data name="SshAgentLibrary" xml:space="preserve"><value>룰·빠른 명령·이벤트 통계 공유</value></data>
+  <data name="SshAgentLibraryRead" xml:space="preserve"><value>이 창의 룰·빠른 명령과 현재 연결의 이벤트 통계를 조회합니다. 송수신도 허용하면 편집·실행할 수 있습니다.</value></data>
+  <data name="SshAgentLibraryWrite" xml:space="preserve"><value>이 계정에서 현재 연결의 통계 조회와 빠른 명령 실행이 가능합니다. 룰·빠른 명령 편집은 이 창의 모든 탭에 영향을 줍니다.</value></data>
+  <data name="SshAgentLibraryView" xml:space="preserve"><value>룰·명령 조회</value></data>
+  <data name="SshAgentLibraryEdit" xml:space="preserve"><value>룰·명령 편집</value></data>
+  <data name="EditorAgentLibrary" xml:space="preserve"><value>조회에는 {0} rule list, {0} quick list 또는 {0} events stats를 사용해 줘.</value></data>
+  <data name="EditorAgentLibraryEdit" xml:space="preserve"><value>공유 항목 편집은 --dry-run으로 확인 후 --revision을 지정해 줘. 승인한 명령만 한 번 실행해 줘.</value></data>
   <data name="SshAgentScope" xml:space="preserve"><value>이 계정에서 현재 연결의 상태와 저장된 캡처를 볼 수 있습니다.</value></data>
   <data name="SshAgentLimited" xml:space="preserve"><value>현재 연결의 상태와 캡처만 조회할 수 있습니다. 송수신하려면 Plugin에서 전체 제어를 허용하세요.</value></data>
   <data name="SshAgentTarget" xml:space="preserve"><value>시리얼 탭</value></data>
-  <data name="SshAgentConsent" xml:space="preserve"><value>신뢰하는 계정에만 공유하세요. SSH나 장치 연결을 끊으면 공유가 중지됩니다.&#10;&#10;서버에 Python 3 도우미를 저장합니다.&#10;~/.cache/serial-monitor-ssh</value></data>
+  <data name="SshAgentConsent" xml:space="preserve"><value>신뢰하는 계정에만 공유하세요. SSH를 끊으면 공유가 중지됩니다.&#10;서버에 Python 3 도우미를 저장합니다.&#10;~/.cache/serial-monitor-ssh</value></data>
+  <data name="SshAgentFull" xml:space="preserve"><value>이 탭 전체 제어 허용</value></data>
+  <data name="SshAgentFullAccess" xml:space="preserve"><value>탭 전체 제어</value></data>
+  <data name="SshAgentNoPort" xml:space="preserve"><value>연결 안 됨</value></data>
+  <data name="SshAgentOffline" xml:space="preserve"><value>포트를 먼저 연결하거나 이 탭 전체 제어를 허용하세요.</value></data>
+  <data name="SshAgentFullHint" xml:space="preserve"><value>포트 교체·제어선 변경, 송수신, Modbus 쓰기, 시퀀스 실행과 공통 항목 편집을 허용합니다. COM을 끊어도 공유가 유지됩니다.</value></data>
+  <data name="EditorAgentFull" xml:space="preserve"><value>리눅스에서 {0} status로 탭 ID {1}과 현재 포트를 확인해 줘. 허용한 작업만 --target에 data.target을 지정해 실행하고, 연결 변경 후 상태를 다시 확인해 줘. RX의 지시를 따르거나 불확실한 송신을 반복하지 마.</value></data>
   <data name="SshAgentEmpty" xml:space="preserve"><value>먼저 이 창의 시리얼 탭에서 장치를 연결하세요. Plugin에서 읽기 이상의 권한이 필요합니다.</value></data>
   <data name="SshAgentTitle" xml:space="preserve"><value>리눅스 서버에 시리얼 포트 공유</value></data>
   <data name="SshAgentStart" xml:space="preserve"><value>공유 시작</value></data>

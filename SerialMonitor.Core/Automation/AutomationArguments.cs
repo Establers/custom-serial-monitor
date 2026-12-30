@@ -6,6 +6,14 @@ namespace SerialMonitor.Core.Automation;
 // In particular, a misspelled port/txMode must never fall back to an unsafe default.
 public static class AutomationArguments
 {
+    public static bool IsLibraryOperation(string operation) => operation is
+        "list_commands" or "command_apply" or "command_run" or "rule_list" or "rule_apply" or "event_stats";
+
+    public static bool SupportsConnectionScope(string operation) => IsLibraryOperation(operation) ||
+        operation is "configure" or "disconnect" or "set_mode" or "get_control_lines" or
+            "sequence_list" or "sequence_get" or "sequence_save" or "sequence_delete" or
+            "sequence_cancel" or "sequence_status" or "read_live" or "cancel_capture" or "report";
+
     public static void Validate(string operation, JsonElement args, bool allowReadScope = false)
     {
         if (operation is "modbus_build" or "modbus_decode" or "modbus_read" or "modbus_write")
@@ -46,6 +54,8 @@ public static class AutomationArguments
             "read_capture" or "read_live" => "instanceId captureId offset limit format",
             _ => throw new AutomationException("unknown_operation", "Unknown operation: " + operation)
         };
+        if (allowReadScope && SupportsConnectionScope(operation)) fields += " port sessionGeneration";
+        if (allowReadScope && operation == "connect") fields += " sessionGeneration";
         if (args.ValueKind != JsonValueKind.Object) Invalid("arguments must be an object.");
         var allowed = fields.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -58,7 +68,8 @@ public static class AutomationArguments
                 "sequence" => field.Value.ValueKind == JsonValueKind.Object,
                 "changes" => field.Value.ValueKind == JsonValueKind.Array,
                 "overwrite" or "enabled" or "summary" or "dryRun" => field.Value.ValueKind is JsonValueKind.True or JsonValueKind.False,
-                "sessionGeneration" => field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetInt64(out var generation) && generation > 0,
+                "sessionGeneration" => field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetInt64(out var generation) &&
+                    (generation > 0 || generation == 0 && operation == "connect"),
                 "baudRate" or "byteTimeoutMs" or "dataBits" or "offset" or "limit" or "previewBytes" or "durationMs" or "lastMinutes" =>
                     field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetInt32(out _),
                 _ => field.Value.ValueKind == JsonValueKind.String
@@ -83,6 +94,10 @@ public static class AutomationArguments
         if (allowReadScope && operation is ("status" or "list_captures" or "read_capture") &&
             seen.Contains("port") != seen.Contains("sessionGeneration"))
             Invalid("A scoped read requires both port and sessionGeneration.");
+        if (allowReadScope && SupportsConnectionScope(operation) && operation != "command_run" &&
+            (seen.Contains("sessionGeneration") || seen.Contains("port") && operation is not ("event_stats" or "configure" or "get_control_lines")) &&
+            !(seen.Contains("instanceId") && seen.Contains("port") && seen.Contains("sessionGeneration")))
+            Invalid("A shared request requires instanceId, port and sessionGeneration.");
         if (operation == "report" && seen.Contains("runId") == seen.Contains("captureId"))
             Invalid("Choose exactly one runId or captureId.");
         string[] required = operation switch

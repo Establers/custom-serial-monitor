@@ -45,7 +45,7 @@ public sealed partial class MainViewModel
             try
             {
                 requested.Validate();
-                var generation = _serialService.ReceiveSessionGeneration;
+                var generation = args.TryGetProperty("sessionGeneration", out var pin) ? pin.GetInt64() : _serialService.ReceiveSessionGeneration;
                 var appliedConfiguration = await RunOrderedSerialChangeAsync(ct => _serialService.ConfigureAsync(requested,
                     generation, ct), cancellationToken);
                 ApplyConfirmedSerialConfiguration(appliedConfiguration);
@@ -62,6 +62,7 @@ public sealed partial class MainViewModel
 
         }
 
+        AutomationArguments.CheckSession(args, _serialService.ReceiveSessionGeneration);
         if (configuration.ByteTimeoutMs is { } byteTimeoutMs)
             HexGroupTimeoutMs = byteTimeoutMs;
 

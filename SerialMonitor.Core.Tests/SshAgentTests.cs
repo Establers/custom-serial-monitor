@@ -7,6 +7,44 @@ namespace SerialMonitor.Core.Tests;
 
 public sealed partial class AutomationCliMcpTests
 {
+    public static bool HasLinuxPeer => Environment.GetEnvironmentVariable("SM_TEST_LIBRARY_PORT") is not null;
+
+    [Fact(Skip = "Run scripts/test_ssh_shared_library.py with WSL.", SkipUnless = nameof(HasLinuxPeer))]
+    public async Task SshSharedLibraryLinuxClientThroughRealWorker()
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(80));
+        var token = deadline.Token;
+        await using var gui = await SimulatedGui.StartAsync();
+        gui.Device.SharedInstanceId = gui.InstanceId;
+        string Setting(string key) => Environment.GetEnvironmentVariable("SM_TEST_LIBRARY_" + key)!;
+        using var connection = await SerialAgentConnection.ConnectAsync(
+            new("loopback", "127.0.0.1", int.Parse(Setting("PORT")), "test", null), Setting("PASSWORD"), new(Setting("ROOT")),
+            (prompt, _) => Task.FromResult(prompt.Fingerprint == "ssh-ed25519 " + Setting("PIN")), token);
+        var active = connection.RunAsync(Path.Combine(AppContext.BaseDirectory, "serialctl.exe"),
+            new(gui.InstanceId, "COM7", 1, false, true, true), _ => { }, token);
+        try
+        {
+            while (!File.Exists(Path.Combine(Setting("ROOT"), "complete")))
+            {
+                if (active.IsCompleted) await active;
+                await Task.Delay(20, token);
+            }
+            Assert.Equal(7, gui.Device.SendCount);
+            Assert.Equal(new byte[] { 0, 170, 255 }, gui.Device.LastTx);
+            Assert.Equal(1, gui.Device.DisconnectCount);
+            Assert.Equal(2, gui.Device.Generation);
+            Assert.Equal(57600, gui.Device.SharedBaudRate);
+            Assert.False(gui.Device.Reserved);
+        }
+        finally
+        {
+            await deadline.CancelAsync();
+            try { await active.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None); }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException) { }
+        }
+    }
+
     [Fact]
     public async Task SshFramesRoundTripBinaryAndSeparateClients()
     {
@@ -159,6 +197,163 @@ public sealed partial class AutomationCliMcpTests
     }
 
     [Fact]
+    public async Task SshLibraryDispatchRequiresConsentMatchingTabAndLiveSessionForEveryOperation()
+    {
+        await using var gui = await SimulatedGui.StartAsync();
+        var target = new SharedSerialSession(gui.InstanceId, "COM7", 1, true);
+        await using var share = await McpSession.StartAsync(gui.InstanceId, share: target);
+        await using var legacy = await McpSession.StartAsync(gui.InstanceId, share: target with { IncludeLibrary = false });
+        await using var read = await McpSession.StartAsync(gui.InstanceId, readOnly: true, share: target);
+        var operations = new Dictionary<string, object>
+        {
+            ["serial_list_commands"] = new { },
+            ["serial_event_stats"] = new { lastMinutes = 10 },
+            ["serial_rule_list"] = new { mode = "terminal", sample = "ERR" },
+            ["serial_command_apply"] = new { changes = new[] { new { op = "add", name = "f", txMode = "hex", command = "AA FF" } } },
+            ["serial_rule_apply"] = new { changes = new[] { new { op = "add", mode = "hex", keyword = "AA FF" } } },
+            ["serial_command_run"] = new { name = "Frame", revision = new string('a', 64), requestId = "frame-1", durationMs = 0 }
+        };
+        var inspect = operations.Keys.Take(3).ToArray();
+        foreach (var (worker, canRead, canEdit) in new[] { (legacy, false, false), (read, true, false), (share, true, true) })
+        {
+            var caps = (await worker.CallAsync("serial_get_capabilities", new { })).GetProperty("structuredContent").GetProperty("data");
+            Assert.Equal(canRead, caps.GetProperty("shareLibrary").GetBoolean());
+            var tools = caps.GetProperty("tools").EnumerateArray().ToDictionary(t => t.String("name")!);
+            var status = (await worker.CallAsync("serial_get_status", new { })).GetProperty("structuredContent").GetProperty("data");
+            Assert.Equal(canRead, status.GetProperty("shareLibrary").GetBoolean());
+            Assert.Equal(worker == read, status.GetProperty("readOnly").GetBoolean());
+            Assert.DoesNotContain("serial_disconnect", tools.Keys);
+            foreach (var (name, fields) in operations)
+            {
+                var allowed = inspect.Contains(name) ? canRead : canEdit;
+                Assert.Equal(allowed, tools.ContainsKey(name));
+                if (allowed)
+                {
+                    var required = tools[name].GetProperty("inputSchema").GetProperty("required").EnumerateArray().Select(x => x.GetString()).ToArray();
+                    foreach (var key in new[] { "instanceId", "port", "sessionGeneration" }) Assert.Contains(key, required);
+                }
+                var args = JsonSerializer.Deserialize<Dictionary<string, object>>(JsonSerializer.Serialize(fields))!;
+                foreach (var (instance, port, generation) in new[] { ("other", "COM7", 1), (gui.InstanceId, "COM8", 1), (gui.InstanceId, "COM7", 2) })
+                {
+                    args["instanceId"] = instance;
+                    args["port"] = port;
+                    args["sessionGeneration"] = generation;
+                    Assert.True((await worker.CallAsync(name, args)).GetProperty("isError").GetBoolean());
+                }
+                args["sessionGeneration"] = 1;
+                Assert.Equal(!allowed, (await worker.CallAsync(name, args)).GetProperty("isError").GetBoolean());
+                args.Remove("instanceId");
+                Assert.True((await worker.CallAsync(name, args)).GetProperty("isError").GetBoolean());
+            }
+        }
+        Assert.Equal(1, gui.Device.SendCount);
+        Assert.Equal(new byte[] { 0, 170, 255 }, gui.Device.LastTx);
+        gui.Device.Generation = 2;
+        foreach (var (name, fields) in operations)
+        {
+            var args = JsonSerializer.Deserialize<Dictionary<string, object>>(JsonSerializer.Serialize(fields))!;
+            args["instanceId"] = gui.InstanceId;
+            args["port"] = "COM7";
+            args["sessionGeneration"] = 1;
+            var result = (await share.CallAsync(name, args)).GetProperty("structuredContent");
+            Assert.Equal("session_mismatch", result.GetProperty("error").String("code"));
+        }
+        Assert.Equal(1, gui.Device.SendCount);
+        Assert.False(gui.Device.Reserved);
+    }
+
+    [Fact]
+    public async Task FullSshRequiresSeparateConsentAndPinsEveryControlAndHistoryRequest()
+    {
+        await using var gui = await SimulatedGui.StartAsync();
+        var start = SerialAgent.Worker(Path.Combine(Path.GetTempPath(), "serialctl.exe"),
+            new(gui.InstanceId, "COM7", 1, false, true, true));
+        var options = CliOptions.Parse("mcp", start.ArgumentList.Skip(1).ToArray());
+        var full = SharedSerialSession.Parse(options)!;
+        Assert.True(full.FullControl);
+        Assert.True(full.IncludeLibrary);
+        Assert.Throws<ArgumentException>(() => SharedSerialSession.Parse(CliOptions.Parse("mcp", ["--share-full"])));
+        Assert.Throws<ArgumentException>(() => SharedSerialSession.Parse(CliOptions.Parse("mcp",
+            ["--share-full", "--instance", gui.InstanceId, "--read-only"])));
+        await using var worker = await McpSession.StartAsync(gui.InstanceId, share: full);
+        async Task<JsonElement> Call(string name, object args) => (await worker.CallAsync("serial_" + name, args)).GetProperty("structuredContent");
+        var instanceId = gui.InstanceId;
+        var old = new { instanceId, port = "COM7", sessionGeneration = 1 };
+        var status = (await Call("get_status", new { })).GetProperty("data");
+        Assert.True(status.GetProperty("fullControl").GetBoolean());
+        var captured = await Call("capture_rx", new { instanceId, port = "COM7", sessionGeneration = 1, requestId = "one", durationMs = 0 });
+        var captureId = captured.GetProperty("data").GetProperty("capture").String("captureId");
+        var report = await Call("export_report", new { instanceId, port = "COM7", sessionGeneration = 1, captureId });
+        Assert.True(report.GetProperty("success").GetBoolean());
+        Assert.DoesNotContain("rawFile", report.GetRawText());
+        Assert.False((await Call("cancel_capture", old)).GetProperty("success").GetBoolean());
+        Assert.False((await Call("configure", new { instanceId, port = "COM7", baudRate = 9600 })).GetProperty("success").GetBoolean());
+        Assert.False((await Call("set_control_line", new { instanceId = "other", port = "COM7", sessionGeneration = 1, line = "dtr", enabled = true })).GetProperty("success").GetBoolean());
+        gui.Device.Generation = 2;
+        foreach (var op in new[] { "read_capture", "read_live", "export_report" })
+            Assert.Equal("capture_not_found", (await Call(op, new { instanceId, port = "COM7", sessionGeneration = 2, captureId })).GetProperty("error").String("code"));
+        Assert.Equal("session_mismatch", (await Call("disconnect", old)).GetProperty("error").String("code"));
+        Assert.Equal("session_mismatch", (await Call("connect", new { instanceId, port = "COM9", sessionGeneration = 1, baudRate = 57600 })).GetProperty("error").String("code"));
+        Assert.Equal("session_mismatch", (await Call("set_mode", new { instanceId, port = "COM7", sessionGeneration = 1, mode = "hex" })).GetProperty("error").String("code"));
+        Assert.Equal("session_mismatch", (await Call("configure", new { instanceId, port = "COM7", sessionGeneration = 1, baudRate = 9600 })).GetProperty("error").String("code"));
+        Assert.Equal(0, gui.Device.DisconnectCount);
+        Assert.Equal(115200, gui.Device.SharedBaudRate);
+        var current = (await Call("get_status", new { })).GetProperty("data");
+        Assert.Equal(2, current.Integer("sessionGeneration", 0));
+        Assert.True((await Call("set_control_line", new { instanceId, port = "COM7", sessionGeneration = 2, line = "dtr", enabled = true })).GetProperty("success").GetBoolean());
+        Assert.True((await Call("disconnect", new { instanceId, port = "COM7", sessionGeneration = 2 })).GetProperty("success").GetBoolean());
+        Assert.Equal(1, gui.Device.DisconnectCount);
+        Assert.Equal(0, gui.Device.SendCount);
+    }
+
+    [Fact]
+    public async Task SshPermissionMatrixMatchesCliAndEveryAdvertisedTool()
+    {
+        var rows = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "automation-compatibility.md"))
+            .Where(line => line.StartsWith("| `serial_", StringComparison.Ordinal))
+            .Select(line => line.Split('|').Select(field => field.Trim().Trim('`')).ToArray()).ToArray();
+        Assert.NotEmpty(rows);
+        var (exit, result) = await RunCliAsync("describe");
+        Assert.Equal(0, exit);
+        var cli = result.GetProperty("data");
+        var local = cli.GetProperty("tools").EnumerateArray().Select(t => t.String("name")).Order().ToArray();
+        Assert.Equal(local, rows.Select(row => row[1]).Order());
+        foreach (var row in rows)
+        {
+            Assert.Contains(row[4], new[] { "O", "X" });
+            Assert.Contains(row[5], new[] { "기본", "송수신", "항목", "항목+송수신", "전체" });
+            Assert.Contains(row[2].Split(" --")[0], cli.String("cliHelp"));
+        }
+        var basic = new SharedSerialSession("instance-test", "COM7", 3);
+        var library = basic with { IncludeLibrary = true };
+        var full = library with { FullControl = true };
+        foreach (var (share, readOnly) in new (SharedSerialSession?, bool)[]
+        {
+            (null, true), (basic, true), (basic, false), (library, true), (library, false), (full, false)
+        })
+        {
+            await using var worker = await McpSession.StartAsync(basic.InstanceId, readOnly: readOnly, share: share);
+            var response = await worker.CallAsync("serial_get_capabilities", new { });
+            var tools = response.GetProperty("structuredContent").GetProperty("data").GetProperty("tools").EnumerateArray().ToArray();
+            var expected = rows.Where(row => (!readOnly || row[4] == "O") &&
+                (share is null || share.FullControl || row[5] is "기본" or "송수신" ||
+                    share.IncludeLibrary && row[5] is "항목" or "항목+송수신")).Select(row => row[1]).Order();
+            Assert.Equal(expected, tools.Select(t => t.String("name")).Order());
+            if (share != full) continue;
+            foreach (var tool in tools)
+            {
+                var name = tool.String("name");
+                if (name is "serial_get_capabilities" or "serial_doctor" or "serial_list_instances" or "serial_get_status"
+                    or "serial_list_ports" or "serial_modbus_build" or "serial_modbus_decode") continue;
+                var required = tool.GetProperty("inputSchema").GetProperty("required").EnumerateArray().Select(v => v.GetString()).ToArray();
+                foreach (var pin in new[] { "instanceId", "port", "sessionGeneration" }) Assert.Contains(pin, required);
+                if (name is "serial_capture_rx" or "serial_send" or "serial_send_and_capture" or "serial_command_run"
+                    or "serial_modbus_read" or "serial_modbus_write" or "serial_cancel_capture") Assert.Contains("requestId", required);
+            }
+        }
+    }
+
+    [Fact]
     public void SshWorkerHasNoShellOrUnscopedFallback()
     {
         var start = SerialAgent.Worker(Path.Combine(Path.GetTempPath(), "test folder", "serialctl.exe"),
@@ -176,5 +371,10 @@ public sealed partial class AutomationCliMcpTests
         }
         Assert.StartsWith("python3 -I -u -c '", SerialAgent.Bootstrap());
         Assert.Null(SharedSerialSession.Parse(new Dictionary<string, string> { ["instance"] = "optional" }));
+        var extended = SerialAgent.Worker(start.FileName, new("instance-1", "COM7", 42, false, true));
+        var flags = CliOptions.Parse("mcp", extended.ArgumentList.Skip(1).ToArray());
+        Assert.Equal(new SharedSerialSession("instance-1", "COM7", 42, true), SharedSerialSession.Parse(flags));
+        Assert.DoesNotContain("read-only", flags.Keys);
+        Assert.Throws<ArgumentException>(() => SharedSerialSession.Parse(CliOptions.Parse("mcp", ["--share-library"])));
     }
 }

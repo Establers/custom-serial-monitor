@@ -416,15 +416,19 @@ public sealed partial class AutomationCliMcpTests
         public string RxEncoding { get; set; } = "Utf8";
         public long Generation { get; set; } = 1;
         public string? LastError { get; set; }
-        public CaptureConnection Connection => new(true, Generation, 0);
+        public string? SharedInstanceId { get; set; }
+        private bool _connected = true;
+        private string _port = "COM7";
+        public CaptureConnection Connection => new(_connected, Generation, 0);
         public bool Reserved { get; private set; }
         public int SendCount { get; private set; }
         public int DisconnectCount { get; private set; }
         public string? FailOperation { get; set; }
         public int SavedCommandCount { get; set; }
         public byte[] LastTx { get; private set; } = [];
-        public string Mode => "terminal";
+        public string Mode { get; private set; } = "terminal";
         private int _baudRate = 115200;
+        public int SharedBaudRate => _baudRate;
         private int _byteTimeoutMs = 40;
         private bool _dtr, _rts, _rtsToggle;
         private readonly Dictionary<string, AutomationSequenceDefinition> _sequences = new(StringComparer.Ordinal);
@@ -460,7 +464,23 @@ public sealed partial class AutomationCliMcpTests
                     if (line.Line == "rts") _rts = line.Enabled;
                     if (line.Line == "rts_toggle") _rtsToggle = line.Enabled;
                     return InvokeAsync("get_control_lines", arguments, cancellationToken);
-                case "disconnect": DisconnectCount++; break;
+                case "ports" when SharedInstanceId is not null:
+                    return Task.FromResult<object>(new { ports = new[] { "COM7", "COM8" } });
+                case "connect" when SharedInstanceId is not null:
+                    Assert.True(Reserved && !_connected);
+                    _connected = true;
+                    _port = arguments.String("port")!;
+                    _baudRate = arguments.Integer("baudRate", 115200);
+                    Generation++;
+                    break;
+                case "set_mode" when SharedInstanceId is not null:
+                    Assert.True(Reserved);
+                    Mode = arguments.String("mode")!;
+                    break;
+                case "disconnect":
+                    DisconnectCount++;
+                    if (SharedInstanceId is not null) _connected = false;
+                    break;
                 case "list_commands":
                     return Task.FromResult<object>(AutomationCommandPaging.Create(SavedCommandCount,
                         index => new("Command " + index, new string('\u0001', 16384), "text", "none"), arguments));
@@ -482,6 +502,11 @@ public sealed partial class AutomationCliMcpTests
                     break;
                 case "sequence_get":
                     return Task.FromResult<object>(_sequences[arguments.GetProperty("name").GetString()!]);
+                case "sequence_list" when SharedInstanceId is not null:
+                    return Task.FromResult<object>(new { sequences = _sequences.Keys.ToArray() });
+                case "sequence_delete" when SharedInstanceId is not null:
+                    Assert.True(Reserved);
+                    return Task.FromResult<object>(new { deleted = _sequences.Remove(arguments.String("name")!) });
                 case "send":
                     Assert.True(Reserved);
                     SendCount++;
@@ -490,7 +515,10 @@ public sealed partial class AutomationCliMcpTests
                         ? Convert.FromHexString(string.Concat(command.Where(character => !char.IsWhiteSpace(character))))
                         : Encoding.UTF8.GetBytes(command);
                     // Deliberately fragment a binary response across arbitrary host reads.
-                    if (ResponseOverride is { } response)
+                    if (SharedInstanceId is not null && LastTx.Length == 8 && LastTx[1] is 3 or 6)
+                        captures.Offer(Generation, LastTx[1] == 3 ? Convert.FromHexString("010302002A399B") : LastTx,
+                            Stopwatch.GetTimestamp());
+                    else if (ResponseOverride is { } response)
                         foreach (var value in response) captures.Offer(1, [value], Stopwatch.GetTimestamp());
                     else
                     {
@@ -500,8 +528,9 @@ public sealed partial class AutomationCliMcpTests
                     }
                     break;
             }
-            return Task.FromResult<object>(new AutomationDeviceState(true, "COM7", _baudRate, Generation, RxEncoding, 0, Reserved, LastError,
-                Mode: Mode, ByteTimeoutMs: _byteTimeoutMs));
+            return Task.FromResult<object>(new AutomationDeviceState(_connected, _port, _baudRate, Generation, RxEncoding, 0, Reserved, LastError,
+                Mode: Mode, ByteTimeoutMs: _byteTimeoutMs, InstanceId: SharedInstanceId,
+                SupportedFeatures: SharedInstanceId is null ? null : AutomationContract.Features));
         }
     }
 

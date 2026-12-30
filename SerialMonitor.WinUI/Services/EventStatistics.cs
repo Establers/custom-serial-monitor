@@ -11,7 +11,7 @@ public sealed class EventStatistics
     internal const int MaxRecentSamples = 65_536;
     // Bounded numeric samples, never log messages or references to RX buffers.
     // Group indexes are stable until Reset. -1 denotes overflow.
-    private readonly record struct Sample(DateTimeOffset Time, long Segment, int Group, int Count);
+    private readonly record struct Sample(DateTimeOffset Time, long Segment, int Group, int Count, long Epoch);
     private readonly Queue<Sample> _recent = new();
     private DateTimeOffset? _discardedThrough;
     private readonly object _gate = new();
@@ -20,6 +20,10 @@ public sealed class EventStatistics
     private long _total;
     private long _ungrouped;
     private long _resetGeneration;
+    private long _resetFloor;
+    private DateTimeOffset? _sessionStart;
+    private DateTimeOffset? _sessionDiscarded;
+    private long _sessionTotal, _sessionUngrouped;
     private long _segment;
     private string _port = string.Empty;
     private DateTimeOffset? _startedAt;
@@ -44,7 +48,14 @@ public sealed class EventStatistics
         lock (_gate)
         {
             _port = portName.Trim().ToUpperInvariant();
-            _startedAt ??= DateTimeOffset.Now;
+            _sessionStart = DateTimeOffset.Now;
+            _startedAt ??= _sessionStart;
+            // Detector inputs already carry the admission epoch. Late arrivals
+            // from before reconnect still count locally but never in the share.
+            Interlocked.Increment(ref _resetGeneration);
+            _sessionTotal = _sessionUngrouped = 0;
+            _sessionDiscarded = null;
+            foreach (var group in _groups.Values) group.Session = null;
             if (autoReconnect) _autoReconnects++;
             _revision++;
         }
@@ -61,7 +72,9 @@ public sealed class EventStatistics
         lock (_gate)
         {
             // Do not repopulate a cleared table with lines waiting in the detector.
-            if (generation != _resetGeneration) return;
+            if (generation < _resetFloor || generation > _resetGeneration) return;
+            var current = generation == _resetGeneration;
+            if (current) _sessionTotal += count;
             var key = new RuleKey(_port, string.IsNullOrWhiteSpace(rule.Name) ? rule.Keyword : rule.Name,
                 rule.Keyword, rule.Mode, rule.MatchDirection, rule.CaseSensitive, rule.UseRegex);
             _revision++;
@@ -72,14 +85,20 @@ public sealed class EventStatistics
                 if (_groups.Count >= MaxGroups)
                 {
                     _ungrouped += count;
-                    Remember(timestamp, -1, count);
+                    if (current) _sessionUngrouped += count;
+                    Remember(timestamp, -1, count, generation);
                     return;
                 }
                 group = new Accumulator(timestamp, _segment, count, rule.Mode, _groups.Count);
                 _groups.Add(key, group);
             }
             else group.Add(timestamp, _segment, count);
-            Remember(timestamp, group.Index, count);
+            if (current)
+            {
+                if (group.Session is { } session) session.Add(timestamp, _segment, count);
+                else group.Session = new(timestamp, _segment, count, rule.Mode, group.Index);
+            }
+            Remember(timestamp, group.Index, count, generation);
         }
     }
 
@@ -95,19 +114,32 @@ public sealed class EventStatistics
         }
     }
 
-    private void Remember(DateTimeOffset timestamp, int index, int count)
+    internal Snapshot ReadSession()
+    {
+        lock (_gate)
+        {
+            var rows = new List<Row>(_groups.Count);
+            foreach (var (key, group) in _groups)
+                if (group.Session is { } session) rows.Add(session.ToRow(key));
+            return new Snapshot(_revision, _sessionTotal, _sessionUngrouped, rows.ToArray(), _port, _sessionStart, 0, _resetGeneration);
+        }
+    }
+
+    private void Remember(DateTimeOffset timestamp, int index, int count, long epoch)
     {
         if (_recent.Count == MaxRecentSamples)
         {
-            var removed = _recent.Dequeue().Time;
-            if (!_discardedThrough.HasValue || removed > _discardedThrough) _discardedThrough = removed;
+            var removed = _recent.Dequeue();
+            if (!_discardedThrough.HasValue || removed.Time > _discardedThrough) _discardedThrough = removed.Time;
+            if (removed.Epoch == _resetGeneration && (!_sessionDiscarded.HasValue || removed.Time > _sessionDiscarded))
+                _sessionDiscarded = removed.Time;
         }
-        _recent.Enqueue(new(timestamp, _segment, index, count));
+        _recent.Enqueue(new(timestamp, _segment, index, count, epoch));
     }
 
     // Copy under the detector lock, then reconstruct intervals off the hot path.
     // A window cannot inherit an interval from a hit outside the requested time range.
-    internal Snapshot ReadWindow(DateTimeOffset from, DateTimeOffset through, CancellationToken token)
+    internal Snapshot ReadWindow(DateTimeOffset from, DateTimeOffset through, CancellationToken token, bool sessionOnly = false)
     {
         Sample[] samples;
         RuleKey[] keys;
@@ -117,14 +149,16 @@ public sealed class EventStatistics
             samples = _recent.ToArray();
             keys = new RuleKey[_groups.Count];
             foreach (var (key, accumulator) in _groups) keys[accumulator.Index] = key;
-            snapshot = new(_revision, 0, 0, [], _port, _startedAt, _autoReconnects, _resetGeneration,
-                _discardedThrough >= from);
+            snapshot = new(_revision, 0, 0, [], _port, sessionOnly ? _sessionStart : _startedAt,
+                sessionOnly ? 0 : _autoReconnects, _resetGeneration,
+                (sessionOnly ? _sessionDiscarded : _discardedThrough) >= from);
         }
         var groups = new Accumulator?[keys.Length];
         long total = 0, ungrouped = 0;
         foreach (var sample in samples)
         {
             token.ThrowIfCancellationRequested();
+            if (sessionOnly && sample.Epoch != snapshot.Generation) continue;
             if (sample.Time < from || sample.Time > through) continue;
             total += sample.Count;
             if (sample.Group < 0) { ungrouped += sample.Count; continue; }
@@ -143,8 +177,10 @@ public sealed class EventStatistics
             _recent.Clear();
             _discardedThrough = null;
             _total = _ungrouped = _autoReconnects = 0;
-            _startedAt = DateTimeOffset.Now;
-            Interlocked.Increment(ref _resetGeneration);
+            _sessionTotal = _sessionUngrouped = 0;
+            _sessionDiscarded = null;
+            _sessionStart = _startedAt = DateTimeOffset.Now;
+            _resetFloor = Interlocked.Increment(ref _resetGeneration);
             _revision++;
         }
     }
@@ -152,6 +188,7 @@ public sealed class EventStatistics
     private sealed class Accumulator(DateTimeOffset first, long segment, int initialCount, LogRuleMatchMode mode, int index)
     {
         public int Index { get; } = index;
+        public Accumulator? Session { get; set; }
         private long _count = initialCount;
         private DateTimeOffset _first = first;
         private DateTimeOffset _latest = first;

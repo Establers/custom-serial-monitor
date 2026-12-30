@@ -33,7 +33,7 @@ public sealed partial class MainViewModel
 
         var profile = CreateProfileFromCurrentState();
         profile.SavedCommands = plan.Commands.Select(CloneTxCommand).ToList();
-        await PersistAutomationLibraryAsync(profile, operation, token);
+        await PersistAutomationLibraryAsync(profile, operation, args, token);
         if (!CommandsUnchanged())
             throw new AutomationException("command_conflict", "Commands were saved but another GUI edit arrived during commit. Review the profile and quick list.");
         var selected = SelectedSavedCommand?.LibraryId;

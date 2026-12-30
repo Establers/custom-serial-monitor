@@ -12,6 +12,30 @@ Windows에서 리눅스 서버로 공유 전용 SSH 연결을 엽니다. 서버�
 
 COM 포트는 Windows 앱이 계속 소유합니다. 앱이 수신한 보드 응답은 같은 경로를 거꾸로 돌아갑니다. 편집기의 기존 SSH 세션은 공유를 시작하거나 중지해도 유지됩니다. 공유하면 같은 리눅스 계정의 다른 프로그램도 허용 범위 안에서 이 포트를 사용할 수 있습니다.
 
+## 공유 권한 선택
+
+**Plugin → SSH로 시리얼 공유**와 SSH 탭의 **Serial**에서 같은 권한을 선택합니다.
+추가 권한은 매번 꺼진 상태에서 시작합니다. 송수신과 탭 전체 제어는 Windows에서 **외부 제어 → 전체 제어**가 필요합니다.
+
+| 선택 | 사용할 수 있는 기능 |
+| --- | --- |
+| 기본 | 선택한 연결의 상태와 캡처 조회 |
+| 명령 송신과 RX 캡처 허용 | 추가 RX 수집, 한 번 전송 후 수집 |
+| 룰·빠른 명령·이벤트 통계 공유 | 이 창의 룰·빠른 명령 조회, 샘플 검사, 현재 연결 통계 |
+| 두 항목 모두 | 위 기능과 룰·빠른 명령 일괄 편집, 빠른 명령 실행 |
+| **이 탭 전체 제어 허용** | 위 기능과 포트 목록·교체, 통신 설정, 제어선, 모드, 시퀀스, Modbus, 실시간 캡처·취소와 보고서 등 모든 도구 |
+
+룰과 빠른 명령, 시퀀스 정의는 창 전체에서 공유합니다. 저장된 명령에 민감한 값이 있는지 먼저 확인하세요.
+일반 공유는 현재 연결에서만 유효합니다. **전체 제어는 다른 COM 포트에 연결할 수 있고 COM 해제 후에도 유지됩니다.**
+전체 제어는 연결 전에도 시작할 수 있습니다. 작업 종료 시 **공유 중지**를 누르세요.
+수락된 백그라운드 시퀀스는 공유를 중지해도 계속될 수 있습니다. 실행 ID로 먼저 중지하고 결과를 확인하세요.
+
+같은 플러그인 버전이어도 앱·CLI 빌드와 설치한 스킬이 다를 수 있습니다. Windows GUI와 CLI를 함께 갱신하고
+공유를 다시 시작한 뒤 Linux에서 `status`의 `readOnly`, `shareLibrary`, `fullControl`을 확인하세요.
+`describe --summary`의 `toolNames`가 현재 권한에 맞는 실제 도구 목록입니다.
+`ssh-library`는 항목 공유, `ssh-tab-control`은 탭 전체 제어 지원을 나타냅니다.
+[Windows·Linux 명령과 권한 대응표](automation-compatibility.md)를 확인하세요.
+
 ## 리눅스 플러그인 설치
 
 Windows 앱의 **Plugin → 리눅스 플러그인**에서 사용하는 AI를 선택하세요. 리눅스 에이전트를 실행하는
@@ -65,8 +89,8 @@ Codex CLI에서는 `$serial-monitor-linux:serial-monitor-ssh`, Claude Code에서
 
 스킬에는 포트 상태, 캡처 조회, 텍스트·HEX 송신 등 **도구 사용법**이 있습니다. 보드마다 다른 셸 명령은
 해당 펌웨어의 명령 등록 코드나 제품 문서에서 확인합니다. 버전 조회 명령을 추측해서 보내지 않습니다.
-빌드 버전과 실제 RX를 구분합니다. Windows 제품 메모나 저장 명령은 서버로 복사되지 않으며
-포트 설정, 시퀀스, Modbus 전용 도구도 공유되지 않습니다. 설치만으로 공유나 송신이 허용되지는 않습니다.
+빌드 버전과 실제 RX를 구분합니다. Windows 제품 메모는 공유하지 않습니다.
+설치만으로 저장 명령 조회나 송신이 허용되지는 않습니다.
 
 ### 플러그인 업데이트
 
@@ -109,9 +133,9 @@ COM 연결, Git, 관리자 권한이나 파일 이동은 필요 없습니다. MC
 
 Windows 앱에서 SSH 탭을 열지 않아도 됩니다. 기존 VS Code 창과 에이전트를 계속 사용하세요. 에이전트가 해당 리눅스 계정에서 터미널 명령을 실행할 수 있어야 합니다.
 
-1. Windows에서 보드의 COM 포트를 연결합니다. 해당 시리얼 탭에서 **Plugin → SSH로 시리얼 공유**를 누릅니다.
+1. Windows에서 공유할 시리얼 탭의 **Plugin → SSH로 시리얼 공유**를 누릅니다. 탭 전체 제어 외에는 COM 포트를 먼저 연결합니다.
 2. VS Code에서 작업하는 **같은 리눅스 서버와 계정**을 입력합니다. 모르면 원격 터미널에서 `hostname`과 `whoami`로 확인하세요. 호스트에는 Windows에서 접속 가능한 주소를 입력합니다. VS Code의 SSH 설정과 비밀번호를 자동으로 가져오지 않습니다. 앱에서 저장한 최근 연결이나 즐겨찾기도 선택할 수 있습니다.
-3. 현재 연결의 상태와 캡처만 조회하려면 기본 설정으로 둡니다. 보드에 직접 명령을 보낼 경우 포트와 통신 속도를 확인하고 **명령 송신과 RX 캡처 허용**을 선택합니다. 선택할 수 없으면 **Plugin → 연결 상태와 외부 제어**에서 전체 제어가 허용됐는지 확인하세요.
+3. 작업에 맞는 [공유 권한](#공유-권한-선택)을 선택합니다. 대상 탭, 포트, 통신 속도를 확인하세요.
 4. **공유 시작**을 누르고 처음 접속하는 서버라면 호스트 키 지문을 확인합니다. 이미 진행 중인 대화에서 스킬을 사용할 수 없다면 **요청문 복사**를 눌러 붙여넣습니다. 요청문에는 연결 확인 방법, 선택한 포트와 연결 식별자, 허용한 기능의 사용법이 들어 있습니다. 실제로 실행할 명령은 사용자나 펌웨어 명세가 정합니다.
 5. 예를 들어 보드 셸의 버전 조회 명령이 `version`이라면 “코드 수정을 마치면 보드 셸에 version을 한 번 보내고 응답 버전을 이번 빌드와 비교해 줘”라고 덧붙입니다. 빌드·전송·퓨징은 기존 도구를 사용합니다.
 
@@ -125,7 +149,9 @@ Windows 앱에서 SSH 탭을 열지 않아도 됩니다. 기존 VS Code 창과 �
 4. **Codex**, **Claude Code**, **CLI**, **MCP · stdio** 중 하나를 고르고 **명령 복사**를 누릅니다. 같은 리눅스 계정의 터미널에서 실행합니다. Codex와 Claude Code는 처음 한 번 등록한 뒤 에이전트를 다시 시작합니다. 이미 등록했다면 공유를 먼저 시작한 다음 에이전트를 연결하세요.
 5. 처음에는 **CLI**의 상태 조회로 연결을 확인하거나 에이전트에 “공유한 시리얼 탭의 포트와 속도를 확인해 줘. 아직 송신하지 마.”라고 요청합니다.
 
-안내 창을 닫아도 공유가 유지됩니다. 도구 모음의 포트 이름 옆에 **Wait**가 보이면 클라이언트가 접속하기를 기다리는 중이고, **Live**가 보이면 연결된 상태입니다. 이 버튼을 눌러 명령을 다시 복사하거나 **공유 중지**를 선택할 수 있습니다. SSH나 장치가 끊기면 공유가 끝납니다. 보드 퓨징 중 USB가 다시 열렸다면 연결 정보를 확인하고 새로 공유하세요.
+안내 창을 닫아도 공유가 유지됩니다. **Wait**는 클라이언트 접속 대기, **Live**는 접속 중입니다.
+이 버튼을 눌러 명령을 다시 복사하거나 **공유 중지**를 선택하세요. SSH를 끊거나 탭을 닫으면 공유가 종료됩니다.
+장치가 다시 연결되면 일반 공유는 재시작하고 전체 제어는 새 상태를 확인하세요.
 
 ## 리눅스 터미널 예시
 
@@ -151,13 +177,55 @@ python3 -I "$agent" --target "$TARGET" read --capture-id "$CAPTURE_ID" --offset 
 
 송신 결과를 받지 못했다면 같은 연결에서 `captures`로 요청 ID를 조회한 후 해당 `captureId`를 `CAPTURE_ID`에 넣고 `read`로 RX를 확인합니다. 기록이 없어도 자동 재전송하지 마세요. `data.page.hasMore`가 참이면 `--offset`에 `nextOffset`을 넣어 이어 읽습니다. `--format hex` 또는 `--format text`로 바꾸면 오프셋 0부터 다시 읽습니다. 장치가 이미 끊어져 공유가 종료된 경우 이전 결과는 Windows에서 확인하세요.
 
-이전 버전의 `client-v1.py`는 덮어쓰지 않습니다. 이전 요청문에서 송신 대상이 누락된 경우 새 앱이 요청을 차단합니다. 다시 공유한 후 대상을 확인하세요.
+### 룰·빠른 명령과 이벤트 통계
+
+```bash
+python3 -I "$agent" --target "$TARGET" rule list --mode terminal
+python3 -I "$agent" --target "$TARGET" rule test --mode hex --sample '00 AA 55 FF'
+python3 -I "$agent" --target "$TARGET" quick list --mode hex
+python3 -I "$agent" --target "$TARGET" rule apply --file rules.json --dry-run
+python3 -I "$agent" --target "$TARGET" quick apply --file commands.json --dry-run
+python3 -I "$agent" --target "$TARGET" events stats --mode hex --last-minutes 10
+```
+
+파일은 Linux에서 읽습니다. [룰](rule_batch_example.json)과 [빠른 명령](quick_commands_example.json) 예시를 편집하세요.
+최대 200건, UTF-8 96 KiB입니다. 확인 후 `--dry-run` 대신 `--revision "$REVISION"`으로 적용합니다.
+`quick run --id "$ID" --revision "$REVISION"`은 실제로 송신합니다. 대상과 바이트를 먼저 확인하세요.
+통계는 현재 연결의 일치 횟수 `matchedTotal`과 `partial`, `historyTruncated`를 확인합니다.
+다른 연결을 포함한 누적 이력은 Windows에서 조회하세요.
+
+### 탭 전체 제어
+
+```bash
+python3 -I "$agent" --target "$TARGET" ports
+python3 -I "$agent" --target "$TARGET" lines
+python3 -I "$agent" --target "$TARGET" sequence list
+python3 -I "$agent" modbus build --unit 1 --function 3 --address 0 --quantity 1
+```
+
+- 포트 교체는 기존 연결을 확인하고 `disconnect`를 실행한 뒤 `status`의 새 값(`:offline`으로 끝남)을 사용하세요.
+  `--target "$TARGET" connect --port COM8 --baud 115200` 후 다시 `status`를 실행합니다.
+  연결 전에는 상태와 포트 목록 확인, 새 연결, 오프라인 연산을 사용할 수 있습니다.
+- 같은 포트의 설정은 `configure --baud 57600`, 제어선은 `lines --dtr on`처럼 변경합니다.
+  DTR/RTS 변경으로 장치가 리셋될 수 있습니다. `mode --set terminal` 또는 `mode --set hex`는 화면 로그를 지웁니다.
+- `sequence save --file sequence.json`은 소문자 자동화 스키마를 사용합니다. `sequence run --name NAME` 후
+  `sequence status --run ID`로 확인하고 `sequence cancel --run ID`로 중지합니다. 저장과 실행은 별개입니다.
+- Modbus 쓰기는 장치 ID와 0부터 시작하는 주소, 값, 에코 설정을 확인하고 승인한 쓰기에만
+  `--confirm true`를 사용합니다. FC5/6은 `--local-echo true|false`가 필요합니다.
+- `live --capture-id ID`, `cancel --request-id ID`, `export --capture ID --out report.json`으로
+  현재 연결의 기록을 다룹니다. 보고서는 Linux에 새 파일로만 저장합니다. Windows 경로는 전달하지 않습니다.
+
+이전 `client-v1.py`는 그대로 둡니다. 기존 `client-v2.py`는 알려진 순정 파일만 자동 갱신합니다.
+사용자가 수정한 파일이나 권한이 안전하지 않은 파일은 덮어쓰지 않습니다.
 
 ## 공유되는 범위
 
-- 공유 범위는 선택한 탭의 **현재 연결**입니다. 이 연결에서 공유 시작 전 저장한 캡처도 포함합니다. 같은 탭의 이전 연결에서 저장한 캡처는 제외합니다. MCP는 `serial_get_capabilities`, `serial_doctor`, `serial_list_instances`, `serial_get_status`, `serial_list_captures`, `serial_read_capture`를 제공합니다.
-- 송수신을 허용하면 `serial_capture_rx`와 `serial_send_and_capture`도 제공합니다. 상태에서 확인한 `instanceId`와 `sessionGeneration`, 매번 고유한 `requestId`를 넣습니다. 포트와 연결 세대는 Windows에서 고정하고 확인합니다. 다른 탭 선택, 연결 교체, 설정이나 제어선 변경, 시퀀스 편집, Windows 셸 실행은 제공하지 않습니다.
+- 캡처와 시퀀스 실행 기록은 선택한 탭의 현재 연결로 제한합니다. 이전 연결의 ID로 조회하거나 취소할 수 없습니다.
+  다른 탭 지정, Windows 셸 실행과 임의 파일 접근은 허용하지 않습니다.
+- 공유 MCP의 장치 작업에는 상태에서 확인한 `instanceId`, `port`, `sessionGeneration`을 지정합니다.
+  `serial_connect`는 연결할 포트와 연결 전 번호를 사용합니다. 송신·캡처는 매번 새 `requestId`를 지정합니다.
 - 공유 중지로 이미 전송한 바이트를 취소할 수 없습니다. 펌웨어 파일 전송과 보드 퓨징은 별도 작업입니다.
 - 리눅스 계정에서 실행하는 다른 프로그램도 공유에 접근할 수 있습니다. 여러 사람이 함께 쓰는 계정에는 공유하지 마세요. 한 리눅스 계정에서 한 번에 한 탭, 한 클라이언트를 지원합니다. MCP가 연결된 동안 CLI를 시험하려면 MCP 클라이언트를 먼저 종료하세요.
-- 서버의 호스트 키를 다시 확인한 별도 SSH 연결로 중계합니다. 서버가 SSH 명령 실행을 허용해야 합니다. 리눅스의 전용 디렉터리 `~/.cache/serial-monitor-ssh`에 Python 실행 파일과 로컬 Unix 소켓을 만듭니다. 공유를 끝내면 리스너가 종료되고 다음 연결을 위해 실행 파일만 남습니다. 기존 파일이 다르거나 디렉터리 권한이 안전하지 않으면 시작하지 않습니다.
+- 서버의 호스트 키를 확인한 별도 SSH 연결로 중계합니다. SSH 명령 실행과 Python 3가 필요합니다.
+  사용자 전용 `~/.cache/serial-monitor-ssh`에 실행 파일과 Unix 소켓을 만듭니다. 공유가 끝나면 실행 파일만 남습니다.
 - 설치 폴더에 같은 빌드의 `tools\serialctl.exe`가 있어야 합니다. 개발 빌드는 저장소의 포터블 패키지 스크립트로 함께 구성할 수 있습니다. Windows에서 새로 프로그램을 설치하거나 서버의 에이전트 설정을 자동 변경하지 않습니다.

@@ -59,6 +59,8 @@ public sealed class PluginClientConfigurationTests
         Assert.NotEqual(install.CopyLabel, original.CopyLabel);
         var changes = 0;
         model.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(model.SetupSteps)) changes++; };
+        model.RefreshInspection();
+        Assert.Equal(0, changes);
         model.SharedPortReadOnly = true;
         var readOnly = model.SetupSteps[1];
         Assert.NotEqual(original.Title, readOnly.Title);
@@ -73,6 +75,8 @@ public sealed class PluginClientConfigurationTests
         model.SharedPortReadOnly = null;
         Assert.Equal(original, model.SetupSteps[1]);
         Assert.Equal(3, changes);
+        model.SelectedPageIndex = 0;
+        Assert.Equal(4, changes);
     }
 
     [Theory]
@@ -92,6 +96,12 @@ public sealed class PluginClientConfigurationTests
         Assert.DoesNotContain("mcp add", prompt);
         Assert.DoesNotContain("serialctl.exe", prompt);
         Assert.Contains(" captures", prompt);
+        Assert.DoesNotContain("quick list", prompt);
+        var extended = EditorAgentPrompt.Create(target with { IncludeLibrary = true });
+        Assert.Contains(tool + " quick list", extended);
+        Assert.Contains(tool + " rule list", extended);
+        Assert.Contains(tool + " events stats", extended);
+        Assert.Equal(!readOnly, extended.Contains("--dry-run"));
         if (readOnly) Assert.DoesNotContain(" request ", prompt);
         else
         {

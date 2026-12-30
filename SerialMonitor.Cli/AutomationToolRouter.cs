@@ -8,7 +8,7 @@ public static class AutomationToolRouter
     public static async Task<AutomationResponse> CallAsync(string operation, JsonElement args, string? defaultInstance,
         CancellationToken cancellationToken, bool readOnly = false, SharedSerialSession? share = null)
     {
-        AutomationArguments.Validate(operation, args);
+        AutomationArguments.Validate(operation, args, allowReadScope: share?.RequiresTarget(operation) == true);
         if (share is not null)
         {
             args = share.Bind(operation, args);
@@ -16,7 +16,7 @@ public static class AutomationToolRouter
         }
         if (operation == "capabilities")
             return AutomationResponse.Ok(ControlCapabilities.Describe(readOnly,
-                summary: args.TryGetProperty("summary", out var summary) && summary.GetBoolean(), shared: share is not null));
+                summary: args.TryGetProperty("summary", out var summary) && summary.GetBoolean(), share: share));
         if (operation is "modbus_build" or "modbus_decode") return AutomationModbus.Offline(operation, args);
         var selected = args.String("instanceId", defaultInstance);
         // Local discovery and doctor report all tabs even with a CLI default.

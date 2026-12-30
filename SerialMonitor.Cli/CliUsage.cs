@@ -62,12 +62,16 @@ internal static class CliUsage
     serialctl live --capture ACTIVE_CAPTURE_ID [--offset 0] [--limit 16384] [--format hex|text] [--instance INSTANCE_ID]
     serialctl cancel [--request-id ID] [--instance INSTANCE_ID]
     serialctl sequence list [--offset 0] [--limit 100] [--instance INSTANCE_ID]
-    serialctl sequence get|delete --name NAME [--instance INSTANCE_ID]
+    serialctl sequence get --name NAME [--instance INSTANCE_ID]
+    serialctl sequence delete --name NAME [--instance INSTANCE_ID]
     serialctl sequence save --file sequence.json [--overwrite true] [--instance INSTANCE_ID]
     serialctl sequence run --name NAME [--port COM7] [--generation N] [--instance INSTANCE_ID]
     serialctl sequence status [--run RUN_ID] [--instance INSTANCE_ID]
     serialctl sequence cancel --run RUN_ID [--instance INSTANCE_ID]
     serialctl mcp [--read-only] [--instance INSTANCE_ID] [--tool-content summary|json]
+    SSH worker options are set by the Windows sharing dialog. Standard shares pin one connection.
+    --share-library enables optional library access. --share-full grants all tools on one tab and survives COM disconnect.
+    Verify status again after each connection change. Full control requires an explicit instance, port and generation for device operations.
 
     All data commands print JSON. describe, doctor and offline modbus build/decode work without a GUI.
     instances lists serial tabs, including tabName, tabNumber, isActiveTab, connected and port when readable.

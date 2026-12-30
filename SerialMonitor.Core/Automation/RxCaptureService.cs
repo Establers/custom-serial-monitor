@@ -76,10 +76,13 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
             active.Interrupt("disconnected");
     }
 
-    public bool Cancel(string? requestId = null)
+    public bool Cancel(string? requestId = null) => Cancel(requestId, null);
+
+    internal bool Cancel(string? requestId, CaptureSource? source)
     {
         lock (_gate)
         {
+            if (source is not null && (requestId is null || _operationSource != source)) return false;
             if (requestId is not null && _operationRequestId != requestId) return false;
             if (_active is not null) { _active.Interrupt("canceled"); return true; }
             if (_operationStop is null) return false;
@@ -281,7 +284,11 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
 
     // A live page is pinned to a specific capture. A later operation can never
     // inherit this cursor. Read the persisted file after the operation finishes.
-    public async Task<LiveCapturePage> ReadLiveAsync(string id, long offset, int limit, string format, CancellationToken token)
+    public Task<LiveCapturePage> ReadLiveAsync(string id, long offset, int limit, string format, CancellationToken token) =>
+        ReadLiveAsync(id, offset, limit, format, token, null);
+
+    internal async Task<LiveCapturePage> ReadLiveAsync(string id, long offset, int limit, string format, CancellationToken token,
+        CaptureSource? source)
     {
         ValidateId(id);
         if (offset < 0 || limit is < 4 or > 65536 || format is not ("text" or "hex"))
@@ -290,10 +297,14 @@ public sealed class RxCaptureService(string directory) : IAsyncDisposable
         lock (_gate)
         {
             if (_operationCaptureId != id) flushed = null;
+            else if (source is not null && _operationSource != source)
+                throw new AutomationException("capture_not_found", "Capture not found or expired.");
             else if (_active is null)
                 throw new AutomationException("capture_pending", "Saving the capture. Read again with the same captureId and offset.");
             else flushed = _active.RequestFlush();
         }
+        if (flushed is null && source is { } requested && !requested.Matches(GetResult(id)))
+            throw new AutomationException("capture_not_found", "Capture not found or expired.");
         if (flushed is null)
             return new(false, await ReadAsync(id, offset, limit, format, token).ConfigureAwait(false));
         await flushed.WaitAsync(token).ConfigureAwait(false);

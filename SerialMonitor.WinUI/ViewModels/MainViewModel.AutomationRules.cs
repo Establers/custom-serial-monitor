@@ -33,7 +33,7 @@ public sealed partial class MainViewModel
 
         var profile = CreateProfileFromCurrentState();
         profile.LogRules = plan.Rules.Select(r => r.Clone()).ToList();
-        await PersistAutomationLibraryAsync(profile, operation, token);
+        await PersistAutomationLibraryAsync(profile, operation, args, token);
         // Publication succeeded. Cancellation can no longer roll it back.
         if (!RulesUnchanged())
             throw new AutomationException("rule_conflict", "Rules were saved but another edit reached the GUI during commit. Review the profile and current rules before retrying.");
@@ -55,9 +55,24 @@ public sealed partial class MainViewModel
             pair.First.TabRuleId == pair.Second.TabRuleId && AutomationRuleLibrary.SameSettings(pair.First, pair.Second));
     }
 
-    private async Task PersistAutomationLibraryAsync(AppProfile profile, string operation, CancellationToken token)
+    private void VerifyLibraryConnection(JsonElement args)
     {
-        using var write = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var state = AutomationState();
+        if (!state.Connected || !IsConnected || args.String("instanceId", state.InstanceId) != state.InstanceId ||
+            !string.Equals(state.Port, args.String("port"), StringComparison.OrdinalIgnoreCase))
+            throw new AutomationException("session_mismatch", "The selected serial connection changed.");
+        AutomationArguments.CheckSession(args, state.SessionGeneration);
+    }
+
+    private async Task PersistAutomationLibraryAsync(AppProfile profile, string operation, JsonElement args, CancellationToken token)
+    {
+        var session = CancellationToken.None;
+        if (args.TryGetProperty("sessionGeneration", out _))
+        {
+            VerifyLibraryConnection(args);
+            session = _connectionCancellation?.Token ?? throw new AutomationException("session_mismatch", "Connection ended.");
+        }
+        using var write = CancellationTokenSource.CreateLinkedTokenSource(token, session);
         try
         {
             if (TabGroup is { } group)
@@ -71,6 +86,8 @@ public sealed partial class MainViewModel
         catch (OperationCanceledException) when (!token.IsCancellationRequested && write.IsCancellationRequested)
         {
             PluginControl.Access.Demand(operation);
+            if (session.IsCancellationRequested)
+                throw new AutomationException("session_mismatch", "Connection ended while saving.");
             throw new AutomationException(operation == "rule_apply" ? "rule_conflict" : "command_conflict",
                 "Another library edit interrupted the save. Review the list again.");
         }

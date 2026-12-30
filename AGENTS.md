@@ -24,6 +24,8 @@ Stability is more important than visual polish.
 
 ## Architecture Rules
 
+- For any automation change, follow [the CLI, MCP and SSH compatibility matrix](docs/automation-compatibility.md). Keep Windows CLI, local and scoped MCP, Linux CLI, both skills and both plugin copies in sync. Verify explicit full-tab consent, default restrictions, session isolation and the documented command examples. Keep plugin version changes separate unless requested.
+
 - Keep serial RX, parsing, logging, event detection, and UI rendering separated.
 - Never update UI controls directly from the serial receive callback.
 - Never write files directly from the serial receive callback.

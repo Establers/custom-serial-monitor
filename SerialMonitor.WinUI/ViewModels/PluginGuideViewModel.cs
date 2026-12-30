@@ -62,13 +62,13 @@ public sealed class PluginGuideViewModel : ViewModelBase
     public int SelectedPageIndex
     {
         get => _selectedPageIndex;
-        set { if (value >= 0 && value < Pages.Count && SetProperty(ref _selectedPageIndex, value)) Rebuild(); }
+        set { if (value >= 0 && value < Pages.Count && SetProperty(ref _selectedPageIndex, value)) Rebuild(refreshSteps: true); }
     }
 
     public int SelectedClientIndex
     {
         get => _selectedClientIndex;
-        set { if (value is >= 0 and < 6 && SetProperty(ref _selectedClientIndex, value)) Rebuild(); }
+        set { if (value is >= 0 and < 6 && SetProperty(ref _selectedClientIndex, value)) Rebuild(refreshSteps: true); }
     }
 
     public string ToolPath
@@ -196,7 +196,7 @@ public sealed class PluginGuideViewModel : ViewModelBase
         }
     }
 
-    private void Rebuild()
+    private void Rebuild(bool refreshSteps = false)
     {
         _validation?.Cancel();
         CanDescribe = false;
@@ -211,7 +211,10 @@ public sealed class PluginGuideViewModel : ViewModelBase
             2 => Examples(), 3 => Troubleshooting(valid ? path : null), _ => []
         };
         ActionStatus = "";
-        foreach (var property in new[] { nameof(Sections), nameof(SetupSteps), nameof(ControlVisibility), nameof(LinuxSkillVisibility), nameof(LinuxShortcutVisibility), nameof(PageTitle), nameof(PageDescription), nameof(SetupVisibility), nameof(ToolPathVisibility), nameof(PluginIntroVisibility), nameof(PathStatus), nameof(SourceUri) })
+        // Tool discovery can finish after a Linux share changes. Neither
+        // installation instructions nor share permissions depend on that path.
+        if (refreshSteps) OnPropertyChanged(nameof(SetupSteps));
+        foreach (var property in new[] { nameof(Sections), nameof(ControlVisibility), nameof(LinuxSkillVisibility), nameof(LinuxShortcutVisibility), nameof(PageTitle), nameof(PageDescription), nameof(SetupVisibility), nameof(ToolPathVisibility), nameof(PluginIntroVisibility), nameof(PathStatus), nameof(SourceUri) })
             OnPropertyChanged(property);
     }
 

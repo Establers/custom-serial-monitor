@@ -7,6 +7,10 @@ variants include the same instructions. No separate skill install is needed.
 Install the Serial Monitor application separately (1.6.0 or later for local control).
 Keep the GUI running while using its serial tools.
 
+For remote Linux agents, share a serial tab over SSH and follow the bundled
+`serial-monitor-ssh` skill. Full tab control requires separate permission.
+Check the [support matrix](https://github.com/Establers/custom-serial-monitor/blob/main/docs/automation-compatibility.md).
+
 Check for `quick-commands` and `event-stats` on both endpoints. Preview and
 manage saved commands with [quick commands](skills/serial-monitor-control/references/cli.md#quick-commands).
 Use [event statistics](skills/serial-monitor-control/references/cli.md#event-statistics)

@@ -48,7 +48,7 @@ foreach ($relative in @('SerialMonitor.WinUI.exe', 'tools\serialctl.exe')) {
 # or launch scripts. Compare the full managed plugin source before probing it.
 $null = & (Join-Path $PSScriptRoot 'package_agent_plugin.ps1') -Check
 foreach ($relative in @('.agents\plugins\marketplace.json', '.claude-plugin\marketplace.json',
-    'docs\agent_plugins.md', 'docs\ai_control.md', 'docs\rule_batch_example.json', 'docs\quick_commands_example.json', 'docs\automation-modbus.md', 'docs\automation-rx-check.md',
+    'docs\agent_plugins.md', 'docs\ai_control.md', 'docs\automation-compatibility.md', 'docs\rule_batch_example.json', 'docs\quick_commands_example.json', 'docs\automation-modbus.md', 'docs\automation-rx-check.md',
     'docs\ssh-serial-agent.md')) { Assert-SameFile $relative }
 foreach ($name in @('serial-monitor', 'serial-monitor-linux')) {
     foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $repoRoot "plugins\$name") -Recurse -Force -File)) {
@@ -66,26 +66,28 @@ $metadata = ($description -join "`n") | ConvertFrom-Json
 if (-not $metadata.success -or [version](($metadata.data.cliVersion -split '[-+]')[0]) -ne $appVersion) {
     throw 'Bundled CLI discovery does not match the release version.'
 }
-# Same-version builds can support ordinary MCP but reject the SSH worker flags.
-# Start the exact scoped mode with closed stdin. No RPC, GUI or COM access.
-$start = [Diagnostics.ProcessStartInfo]::new((Join-Path $payloadRoot 'tools\serialctl.exe'),
-    'mcp --instance release-probe --share-port MOCK --share-generation 1 --read-only')
-$start.CreateNoWindow = $true
-$start.UseShellExecute = $false
-$start.RedirectStandardInput = $true
-$start.RedirectStandardOutput = $true
-$start.RedirectStandardError = $true
-$probe = [Diagnostics.Process]::Start($start)
-try {
-    $probe.StandardInput.Close()
-    if (-not $probe.WaitForExit(10000)) {
-        $probe.Kill()
-        throw 'Bundled SSH sharing worker did not exit after stdin closed.'
+# Check every sharing startup path with closed stdin. No GUI or COM access.
+foreach ($scope in @('--share-port MOCK --share-generation 1 --read-only',
+                     '--share-port MOCK --share-generation 1 --share-library', '--share-full')) {
+    $start = [Diagnostics.ProcessStartInfo]::new((Join-Path $payloadRoot 'tools\serialctl.exe'),
+        "mcp --instance release-probe $scope")
+    $start.CreateNoWindow = $true
+    $start.UseShellExecute = $false
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $probe = [Diagnostics.Process]::Start($start)
+    try {
+        $probe.StandardInput.Close()
+        if (-not $probe.WaitForExit(10000)) {
+            $probe.Kill()
+            throw 'Bundled SSH sharing worker did not exit after stdin closed.'
+        }
+        if ($probe.ExitCode -ne 0 -or $probe.StandardOutput.Peek() -ge 0 -or $probe.StandardError.Peek() -ge 0) {
+            throw 'Bundled CLI cannot start the SSH sharing worker. Rebuild the app and CLI together.'
+        }
     }
-    if ($probe.ExitCode -ne 0 -or $probe.StandardOutput.Peek() -ge 0 -or $probe.StandardError.Peek() -ge 0) {
-        throw 'Bundled CLI cannot start the SSH sharing worker. Rebuild the app and CLI together.'
-    }
+    finally { $probe.Dispose() }
 }
-finally { $probe.Dispose() }
 $plugin = Read-Json (Join-Path $payloadRoot 'agent-plugin\plugins\serial-monitor\plugin.json')
 [PSCustomObject]@{ Version = $appVersion.ToString(); PluginVersion = $plugin.version; PortableDirectory = $payloadRoot; Checked = $true }

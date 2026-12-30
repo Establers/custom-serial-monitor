@@ -40,11 +40,23 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
             access?.Demand(request.Operation);
             AutomationArguments.Validate(request.Operation, request.Arguments, allowReadScope: true);
             CaptureSource? source = null;
-            if (request.Operation is ("status" or "read_capture" or "list_captures") &&
+            if ((request.Operation is "status" or "read_capture" or "list_captures" ||
+                AutomationArguments.SupportsConnectionScope(request.Operation)) &&
                 request.Arguments.TryGetProperty("sessionGeneration", out var generation))
             {
                 source = new(request.Arguments.String("port")!, generation.GetInt64());
                 CheckSource(source.Value);
+                if (AutomationArguments.SupportsConnectionScope(request.Operation) &&
+                    request.Operation is not ("cancel_capture" or "sequence_cancel" or "sequence_status" or "report" or "read_live"))
+                {
+                    var live = (AutomationDeviceState)await device.InvokeAsync("status", default, cancellationToken).ConfigureAwait(false);
+                    if (!live.Connected || live.SessionGeneration != source.Value.Generation ||
+                        live.InstanceId is not null && request.Arguments.String("instanceId", live.InstanceId) != live.InstanceId)
+                        throw new AutomationException("session_mismatch", "The selected serial connection changed.");
+                    if (!string.Equals(live.Port, source.Value.Port, StringComparison.OrdinalIgnoreCase))
+                        throw new AutomationException("port_mismatch", "The selected serial port changed.");
+                    access?.Demand(request.Operation);
+                }
             }
             object data;
             switch (request.Operation)
@@ -80,16 +92,16 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
                             throw new AutomationException("invalid_argument", "sequence is required.");
                         _ = AutomationSequenceValidation.Parse(definition);
                     }
-                    return await ControlAsync(request, cancellationToken).ConfigureAwait(false);
+                    return await ControlAsync(request, cancellationToken, source).ConfigureAwait(false);
                 case "sequence_start":
                     data = await _sequences.StartAsync(request.Arguments, cancellationToken).ConfigureAwait(false);
                     break;
                 case "sequence_status":
-                    data = _sequences.Status(request.Arguments.String("runId"));
+                    data = _sequences.Status(request.Arguments.String("runId"), source);
                     break;
                 case "sequence_cancel":
                     data = _sequences.Cancel(request.Arguments.String("runId")
-                        ?? throw new AutomationException("invalid_argument", "runId is required to cancel a sequence run."));
+                        ?? throw new AutomationException("invalid_argument", "runId is required to cancel a sequence run."), source);
                     break;
                 case "modbus_read":
                 case "modbus_write":
@@ -113,7 +125,7 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
                 case "read_live":
                     data = await captures.ReadLiveAsync(request.Arguments.String("captureId")!,
                         request.Arguments.Integer("offset", 0), request.Arguments.Integer("limit", 16384),
-                        request.Arguments.String("format", "hex")!, cancellationToken).ConfigureAwait(false);
+                        request.Arguments.String("format", "hex")!, cancellationToken, source).ConfigureAwait(false);
                     break;
                 case "read_capture":
                 {
@@ -132,10 +144,12 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
                 }
                 case "report":
                 {
-                    var run = request.Arguments.String("runId") is { } runId ? _sequences.Status(runId) : null;
+                    var run = request.Arguments.String("runId") is { } runId ? _sequences.Status(runId, source) : null;
                     if (run?.State == "running")
                         throw new AutomationException("busy", "The sequence is still running. Inspect sequence status first.");
                     var capture = run is null ? captures.GetResult(request.Arguments.String("captureId")!) : run.Capture;
+                    if (source is { } requested && capture is not null && !requested.Matches(capture))
+                        throw new AutomationException("capture_not_found", "Capture not found or expired.");
                     data = new
                     {
                         schemaVersion = 1, exportedAt = DateTimeOffset.UtcNow,
@@ -156,7 +170,7 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
                         request.Arguments.Integer("limit", 10), request.Arguments.String("requestId"), source, cancellationToken).ConfigureAwait(false);
                     break;
                 case "cancel_capture":
-                    data = new { canceled = _sequences.CancelCaptureWhenIdle(request.Arguments.String("requestId")) };
+                    data = new { canceled = _sequences.CancelCaptureWhenIdle(request.Arguments.String("requestId"), source) };
                     break;
                 default: throw new AutomationException("unknown_operation", "Unknown operation: " + request.Operation);
             }
@@ -186,7 +200,7 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
 
     private sealed record CaptureResponse(CaptureResult Capture, CapturePage? Page, AutomationError? ControlError = null);
 
-    private async Task<AutomationResponse> ControlAsync(AutomationRequest request, CancellationToken token)
+    private async Task<AutomationResponse> ControlAsync(AutomationRequest request, CancellationToken token, CaptureSource? source)
     {
         token.ThrowIfCancellationRequested();
         await device.InvokeAsync("reserve", JsonSerializer.SerializeToElement(new { operation = request.Operation }), token).ConfigureAwait(false);
@@ -196,6 +210,9 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
         {
             token.ThrowIfCancellationRequested();
             access?.Demand(request.Operation);
+            if (source is { } selected) CheckSource(selected);
+            if (request.Operation == "connect" && request.Arguments.TryGetProperty("sessionGeneration", out _))
+                AutomationArguments.CheckSession(request.Arguments, device.Connection.Generation);
             committed = await device.InvokeAsync(request.Operation, request.Arguments, token).ConfigureAwait(false);
         }
         catch (Exception ex) { failure = ex; }

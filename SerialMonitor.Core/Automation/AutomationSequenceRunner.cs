@@ -23,7 +23,9 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
         get { lock (_gate) return _preparing is not null || _jobs.Values.Any(job => job.State == "running"); }
     }
 
-    public bool CancelCaptureWhenIdle(string? requestId = null)
+    public bool CancelCaptureWhenIdle(string? requestId = null) => CancelCaptureWhenIdle(requestId, null);
+
+    internal bool CancelCaptureWhenIdle(string? requestId, CaptureSource? source)
     {
         // StartAsync cannot acquire sequence ownership between this check and
         // the standalone capture cancellation.
@@ -31,7 +33,7 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
         {
             if (_preparing is not null || _jobs.Values.Any(job => job.State == "running"))
                 throw new AutomationException("busy", "A sequence run owns RX capture. Use sequence_cancel with its runId.");
-            return captures.Cancel(requestId);
+            return captures.Cancel(requestId, source);
         }
     }
 
@@ -120,17 +122,21 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
         }
     }
 
-    public AutomationSequenceRun Status(string? runId)
+    public AutomationSequenceRun Status(string? runId) => Status(runId, null);
+
+    internal AutomationSequenceRun Status(string? runId, CaptureSource? source)
     {
-        lock (_gate) return Snapshot(Find(runId));
+        lock (_gate) return Snapshot(Find(runId, source));
     }
 
-    public object Cancel(string runId)
+    public object Cancel(string runId) => Cancel(runId, null);
+
+    internal object Cancel(string runId, CaptureSource? source)
     {
         lock (_gate)
         {
             if (_disposed) throw new AutomationException("shutting_down", "Sequence control is shutting down.");
-            var job = Find(runId);
+            var job = Find(runId, source);
             var canceled = job.State == "running";
             if (canceled) RequestCancellation(job);
             return new { canceled, run = Snapshot(job) };
@@ -410,10 +416,11 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
     private static JsonElement StepArguments(AutomationSequenceStep step) => JsonSerializer.SerializeToElement(new
     { command = step.Command, txMode = step.TxMode, lineEnding = step.LineEnding }, AutomationJson.Options);
 
-    private Job Find(string? runId)
+    private Job Find(string? runId, CaptureSource? source)
     {
         runId ??= _latest;
-        if (runId is null || !_jobs.TryGetValue(runId, out var job))
+        if (runId is null || !_jobs.TryGetValue(runId, out var job) ||
+            (source is { } pinned && (job.Connection.Port != pinned.Port || job.Connection.SessionGeneration != pinned.Generation)))
             throw new AutomationException("run_not_found", "Sequence run not found or expired. Query the latest run before starting again; TX is never replayed automatically.");
         return job;
     }

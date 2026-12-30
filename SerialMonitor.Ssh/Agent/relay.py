@@ -1,5 +1,6 @@
 """One SSH channel and private Unix listener for the lifetime of a share."""
 import fcntl
+import hashlib
 import os
 from pathlib import Path
 import select
@@ -7,6 +8,14 @@ import socket
 import stat
 import struct
 import sys
+import tempfile
+
+
+# Only unmodified clients shipped with earlier builds can be upgraded in place.
+# Keep the v2 path stable for existing MCP registrations and editor prompts.
+PREVIOUS_CLIENTS = {
+    "1261560a6bf09f22ed10b5cfbb543c6bab4c5f4794240c8fc0b28f087f72dd1b",
+}
 
 
 def private_directory():
@@ -25,18 +34,28 @@ def private_directory():
 
 
 def install_client(source):
-    # Keep older, already registered MCP launchers intact.
     path = Path("client-v2.py")
-    if path.is_symlink():
-        raise PermissionError()
-    try:
-        with path.open("xb") as out:
-            out.write(source)
-    except FileExistsError:
+    def read_owned():
         info = path.lstat()
         if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
-                or info.st_size != len(source) or path.read_bytes() != source):
+                or info.st_nlink != 1 or info.st_size > 65536 or info.st_mode & 0o022):
             raise PermissionError("unrecognized launcher")
+        return path.read_bytes()
+
+    old = read_owned() if os.path.lexists(path) else None
+    if old == source:
+        return
+    if old is not None and hashlib.sha256(old).hexdigest() not in PREVIOUS_CLIENTS:
+        raise PermissionError("unrecognized launcher")
+    with tempfile.TemporaryDirectory(dir=".", prefix=".install-") as work:
+        pending = Path(work) / "client"
+        pending.write_bytes(source)
+        if old is None:
+            os.link(pending, path)
+        else:
+            if read_owned() != old:
+                raise PermissionError("launcher changed")
+            os.replace(pending, path)
 
 
 def read_exact(size):
@@ -122,13 +141,14 @@ def serve(source):
             os.close(lock)
 
 
-try:
-    serve(CLIENT_SOURCE)
-except BlockingIOError:
-    os.write(1, b"B")
-    sys.exit(2)
-except PermissionError:
-    os.write(1, b"P")
-    sys.exit(3)
-except (EOFError, BrokenPipeError, ConnectionResetError):
-    pass
+if __name__ == "__main__":
+    try:
+        serve(CLIENT_SOURCE)
+    except BlockingIOError:
+        os.write(1, b"B")
+        sys.exit(2)
+    except PermissionError:
+        os.write(1, b"P")
+        sys.exit(3)
+    except (EOFError, BrokenPipeError, ConnectionResetError):
+        pass

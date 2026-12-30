@@ -90,7 +90,7 @@ Assert-True (Test-Path -LiteralPath $package.ChecksumPath -PathType Leaf) 'Plugi
 $archive = [IO.Compression.ZipFile]::OpenRead($package.ZipPath)
 try {
     $entries = @($archive.Entries | ForEach-Object FullName)
-    foreach ($required in @('.agents/plugins/marketplace.json', '.claude-plugin/marketplace.json', 'README.md', 'LICENSE', 'docs/agent_plugins.md', 'docs/ai_control.md', 'docs/automation-modbus.md', 'docs/automation-rx-check.md', 'docs/ssh-serial-agent.md',
+    foreach ($required in @('.agents/plugins/marketplace.json', '.claude-plugin/marketplace.json', 'README.md', 'LICENSE', 'docs/agent_plugins.md', 'docs/ai_control.md', 'docs/automation-compatibility.md', 'docs/automation-modbus.md', 'docs/automation-rx-check.md', 'docs/ssh-serial-agent.md',
         'plugins/serial-monitor/plugin.json', 'plugins/serial-monitor/mcp.json', 'plugins/serial-monitor/.mcp.json',
         'plugins/serial-monitor/.claude-plugin/plugin.json', 'plugins/serial-monitor/.codex-plugin/plugin.json',
         'plugins/serial-monitor/scripts/Start-SerialMonitorMcp.ps1',
@@ -434,7 +434,7 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'SerialMonitor.WinUI\Assets\FunBackg
     -Destination (Join-Path $payload 'Assets\FunBackgrounds\default_cute_bg.jpg')
 Copy-Item -LiteralPath $package.StageDirectory -Destination (Join-Path $payload 'agent-plugin') -Recurse
 New-Item -ItemType Directory -Force -Path (Join-Path $payload 'docs') | Out-Null
-foreach ($guide in @('agent_plugins.md', 'ai_control.md', 'rule_batch_example.json', 'quick_commands_example.json', 'automation-modbus.md', 'automation-rx-check.md', 'ssh-serial-agent.md')) {
+foreach ($guide in @('agent_plugins.md', 'ai_control.md', 'automation-compatibility.md', 'rule_batch_example.json', 'quick_commands_example.json', 'automation-modbus.md', 'automation-rx-check.md', 'ssh-serial-agent.md')) {
     Copy-Item -LiteralPath (Join-Path $repoRoot ('docs\' + $guide)) -Destination (Join-Path $payload ('docs\' + $guide))
 }
 Copy-Item -LiteralPath (Split-Path -Parent $CliPath) -Destination (Join-Path $payload 'tools') -Recurse
@@ -476,7 +476,7 @@ public static class LegacyCli {
             Console.WriteLine("{\"success\":true,\"data\":{\"schemaVersion\":1,\"controlApiVersion\":\"1.0\",\"cliVersion\":\"APP_VERSION\",\"minimumPluginVersion\":\"1.0.0\"}}");
             return 0;
         }
-        return Array.IndexOf(args, "--share-port") >= 0 ? 1 : 0;
+        return Array.IndexOf(args, "--share-full") >= 0 ? 1 : 0;
     }
 }
 '@

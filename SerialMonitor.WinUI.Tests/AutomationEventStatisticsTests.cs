@@ -60,6 +60,38 @@ public sealed class AutomationEventStatisticsTests
     }
 
     [Fact]
+    public void SharedQueriesExcludeEarlierConnectionsEvenOnTheSamePortAndCannotReuseLocalPages()
+    {
+        var rule = new EventRule { Name = "previous", Keyword = "SECRET" };
+        _stats.ConnectionOpened("COM9");
+        _stats.Record(rule, Now.AddSeconds(-12), _stats.ResetGeneration);
+        _stats.ConnectionOpened("COM3");
+        var old = _stats.ResetGeneration;
+        _stats.Record(rule, Now.AddSeconds(-8), old);
+        _stats.ConnectionOpened("COM3", autoReconnect: true);
+        _stats.Record(rule, Now.AddSeconds(-6), old); // queued before reconnect
+        rule.Name = "current";
+        rule.Keyword = "AA";
+        _stats.Record(rule, Now.AddSeconds(-1), _stats.ResetGeneration, 2);
+        var local = Read(new { });
+        Assert.Equal(5, local.Integer("total", -1));
+        JsonElement Remote(string? snapshotId = null, int? lastMinutes = null, long sessionGeneration = 3)
+        {
+            var args = JsonSerializer.SerializeToElement(new { instanceId = "tab", port = "COM3", sessionGeneration, snapshotId, lastMinutes }, AutomationJson.Options);
+            AutomationArguments.Validate("event_stats", args, allowReadScope: true);
+            return JsonSerializer.SerializeToElement(_queries.Read(_stats, new("collecting", "terminal", 0, 0, 0), args, Now, Token), AutomationJson.Options);
+        }
+        var share = Remote();
+        Assert.Equal(2, share.Integer("total", -1));
+        Assert.DoesNotContain("SECRET", share.GetRawText());
+        Assert.Equal("snapshot_expired", Assert.Throws<AutomationException>(() => Remote(local.String("snapshotId"))).Code);
+        Assert.Equal("snapshot_expired", Assert.Throws<AutomationException>(() => Remote(share.String("snapshotId"), sessionGeneration: 4)).Code);
+        Assert.Equal(2, Remote(lastMinutes: 10).Integer("matchedTotal", -1));
+        _stats.Reset();
+        Assert.Equal(0, Remote().Integer("total", -1));
+    }
+
+    [Fact]
     public void LiveUpdatesDoNotMoveFrozenPagesAndResetExpiresThem()
     {
         var first = new EventRule { Keyword = "first" };

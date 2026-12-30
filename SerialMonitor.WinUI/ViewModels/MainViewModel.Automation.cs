@@ -212,6 +212,9 @@ public sealed partial class MainViewModel
         // Recheck after dispatcher waits, including each background sequence TX.
         if (!cleanup && operation is not ("reserve" or "validate_send"))
             PluginControl?.Access.Demand(operation);
+        if (AutomationArguments.SupportsConnectionScope(operation) && args.TryGetProperty("sessionGeneration", out _) &&
+            args.TryGetProperty("port", out _))
+            VerifyLibraryConnection(args);
         switch (operation)
         {
             case "status": return AutomationState();
@@ -273,6 +276,7 @@ public sealed partial class MainViewModel
                 return new { recorded = true };
             case "connect":
             {
+                AutomationArguments.CheckSession(args, _serialService.ReceiveSessionGeneration);
                 var port = args.String("port") ?? throw new AutomationException("invalid_argument", "port is required.");
                 var baud = args.Integer("baudRate", 115200);
                 if (baud is < AutomationSerialConfiguration.MinBaudRate or > AutomationSerialConfiguration.MaxBaudRate)
@@ -280,6 +284,7 @@ public sealed partial class MainViewModel
                 return await AutomationConnectionOperation.ConnectAsync(port, baud, AutomationState, RefreshPortsAsync,
                     () =>
                     {
+                        AutomationArguments.CheckSession(args, _serialService.ReceiveSessionGeneration);
                         if (!IsMockPortName(port) && TabGroup?.PortOwner(this, port) is { } owner)
                             throw new AutomationException("port_in_use",
                                 $"{port} is reserved by another tab ({owner.PluginControl.InstanceId}). Check its status before connecting.");

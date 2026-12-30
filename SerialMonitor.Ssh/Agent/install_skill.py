@@ -12,6 +12,7 @@ import tempfile
 # SHA-256 of distributed SKILL.md files, normalized to LF. Accept only
 # known predecessors, never user edits or an unknown newer installation.
 PREVIOUS = {
+    "f6abe9aa46b1aee4804bcb4043b549c6691253a8b88111d5014791f9d684706c",  # before shared libraries
     "0d124ca38dc7371b772197b2d5e2605458029f8f89f539aaf36133070b99f3d6",  # archive
     "e786dc1f4e6c08daff2c9d3076fb889845946aa06a58467cbeaa92ee3654ba11",  # 1989dfc
 }

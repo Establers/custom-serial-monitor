@@ -14,6 +14,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  linux-serial-share:
+    name: Linux CLI, relay and SSH skill
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -IB scripts/test_ssh_serial_agent.py
+      - run: python3 -IB scripts/test_ssh_linux_skill.py
+
   build-and-test:
     name: Build and test (${{ matrix.configuration }})
     runs-on: windows-latest

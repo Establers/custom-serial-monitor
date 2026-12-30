@@ -2,7 +2,7 @@ namespace SerialMonitor.Cli;
 
 public static partial class CliModbusInput
 {
-    public static object Tool(string name, string operation)
+    public static object Tool(string name, string operation, bool shared = false)
     {
         var description = operation switch
         {
@@ -54,6 +54,7 @@ public static partial class CliModbusInput
         if (operation is "modbus_read" or "modbus_write")
         {
             required.Add("port");
+            if (shared) required.AddRange(["instanceId", "sessionGeneration", "requestId"]);
             properties["port"] = Identifier("Exact connected GUI port, e.g. COM7.");
             properties["instanceId"] = Identifier("Pin the target serial tab ID from serial_list_instances.");
             properties["sessionGeneration"] = new { type = "integer", minimum = 1, description = "Expected session generation from GUI status." };

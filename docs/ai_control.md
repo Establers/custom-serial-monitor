@@ -1,5 +1,8 @@
 # AI Plugin / CLI / MCP로 실행 중인 GUI 제어하기
 
+Linux 또는 Remote-SSH에서는 [SSH 공유 권한과 사용법](ssh-serial-agent.md)과
+[Windows·Linux 명령 대응표](automation-compatibility.md)를 확인하세요.
+
 새 설치는 skill과 로컬 MCP 연결을 함께 제공하는
 [Serial Monitor Plugin](https://github.com/Establers/custom-serial-monitor/blob/main/docs/agent_plugins.md)을 사용합니다. GUI의 **Plugin** 탭에서
 Codex·Claude Code·Copilot별 설치·업데이트 명령을 복사할 수 있습니다.
@@ -149,7 +152,7 @@ GUI와 CLI의 `event-stats` 지원을 확인하세요. 이 명령은 지정한 �
 
 Windows에서 실행 중인 GUI와 `serialctl describe` 모두 `log-rules`를 지원해야 합니다.
 원하는 탭의 **Plugin**에서 ID를 복사하세요. 장치 연결 없이 두 모드의 룰을 관리할 수 있습니다.
-현재 모드, 화면 로그와 포트 설정은 유지됩니다. SSH로 공유한 연결에서는 사용할 수 없습니다.
+현재 모드, 화면 로그와 포트 설정은 유지됩니다. SSH에서는 항목 공유나 탭 전체 제어를 선택하세요.
 
 ```powershell
 $cli = '.\tools\serialctl.exe'

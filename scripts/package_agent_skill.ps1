@@ -12,7 +12,7 @@ if (@($skillEntries | Where-Object { $_.Attributes -band [IO.FileAttributes]::Re
 }
 
 # Package source files only. Machine-specific settings are created by the receiver's installer.
-$files = @('LICENSE', 'docs\agent_skills.md', 'docs\ai_control.md', 'docs\automation-modbus.md',
+$files = @('LICENSE', 'docs\agent_skills.md', 'docs\agent_plugins.md', 'docs\ai_control.md', 'docs\automation-compatibility.md', 'docs\ssh-serial-agent.md', 'docs\automation-modbus.md',
     'docs\automation-rx-check.md', 'docs\rule_batch_example.json', 'docs\quick_commands_example.json', 'skills\Install-Skill.ps1',
     'skills\SkillInstall.Common.ps1')
 $files += @($skillEntries | Where-Object {

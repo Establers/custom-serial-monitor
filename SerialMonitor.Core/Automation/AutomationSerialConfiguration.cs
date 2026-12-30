@@ -22,8 +22,11 @@ public sealed record AutomationSerialConfiguration(int? BaudRate, int? ByteTimeo
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var property in arguments.EnumerateObject())
         {
-            if (property.Name is not ("baudRate" or "byteTimeoutMs" or "dataBits" or "parity" or "stopBits" or "handshake" or "port" or "instanceId") || !names.Add(property.Name))
+            if (property.Name is not ("baudRate" or "byteTimeoutMs" or "dataBits" or "parity" or "stopBits" or "handshake" or "port" or "instanceId" or "sessionGeneration") || !names.Add(property.Name))
                 throw Invalid("Unknown, misspelled or duplicate configure property: " + property.Name);
+            if (property.Name == "sessionGeneration" && (property.Value.ValueKind != JsonValueKind.Number ||
+                !property.Value.TryGetInt64(out var generation) || generation <= 0))
+                throw Invalid("Use a positive sessionGeneration.");
             if (property.Name is "port" or "instanceId" &&
                 (property.Value.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(property.Value.GetString())))
                 throw Invalid(property.Name + " must be a nonempty string.");

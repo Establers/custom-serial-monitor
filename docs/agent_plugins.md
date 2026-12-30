@@ -78,6 +78,10 @@ MCP 출력 연결이 끊기거나 stdout/stderr를 5초 동안 전달하지 못�
 
 ## 빠른 명령과 이벤트 통계
 
+Linux에서는 [SSH 공유](ssh-serial-agent.md)에서 필요한 항목을 허용합니다.
+**이 탭 전체 제어 허용**을 선택하면 Linux CLI와 공유 MCP로 포트·제어선·시퀀스·Modbus까지 사용할 수 있습니다.
+버전 번호가 같아도 지원 범위가 다를 수 있습니다. [명령 대응표](automation-compatibility.md)와 현재 `toolNames`를 확인하세요.
+
 Windows에서 GUI와 CLI가 `quick-commands`, `event-stats`를 지원하면 다음처럼 요청하세요.
 
 > ‘진단’ 그룹에 터미널 status 명령을 CRLF로 등록하고 HEX 00 AA 55 FF도 별도 명령으로 등록해 줘.

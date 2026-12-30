@@ -27,6 +27,29 @@ public static partial class StartupHook
         Confirm(dialog);
         await settings;
         await Until(() => (bool)Get(model, "IsConnected"), "Connected to the selected MOCK port");
+        var guide = Get(Field(window, "PluginTabViewItem"), "Content");
+        Call(guide, "EditorShare_Click", Field(guide, "EditorShare"), null);
+        await Task.Delay(450);
+        var share = Dialog(window);
+        Set(Named(share, "SshHost"), "Text", "lab.example");
+        Set(Named(share, "SshUser"), "Text", "tester");
+        Check(!(bool)Get(Named(share, "EditorShareTx"), "IsChecked"), "SSH transmission defaults off");
+        var option = Named(share, "ShareLibrary");
+        var full = Named(share, "ShareFull");
+        Check(!(bool)Get(full, "IsChecked"), "Full tab control defaults off");
+        Check(!(bool)Get(option, "IsChecked"), "Sharing commands, rules and statistics requires explicit opt-in");
+        Call(Activator.CreateInstance(Xaml("Automation.Peers.CheckBoxAutomationPeer"), option)!, "Toggle");
+        await Until(() => (bool)Get(option, "IsChecked"), "Library inspection works without TX permission");
+        await CaptureElementAsync(Named(share, "BackgroundElement"), "ssh-share.png");
+        Call(Activator.CreateInstance(Xaml("Automation.Peers.CheckBoxAutomationPeer"), full)!, "Toggle");
+        await Until(() => (bool)Get(full, "IsChecked") && !(bool)Get(option, "IsEnabled") &&
+            (bool)Get(Named(share, "EditorShareTx"), "IsChecked"), "Explicit full control supersedes basic permissions");
+        await CaptureElementAsync(Named(share, "BackgroundElement"), "ssh-share-full.png");
+        Call(Activator.CreateInstance(Xaml("Automation.Peers.CheckBoxAutomationPeer"), full)!, "Toggle");
+        await Until(() => !(bool)Get(Named(share, "EditorShareTx"), "IsChecked") && (bool)Get(option, "IsEnabled"),
+            "Unchecking full control restores previously selected permissions");
+        Press(Named(share, "CloseButton"));
+        await Until(() => !(bool)Get(window, "HasDialog"), "Closed the share preview without SSH login");
         await InvokeAsync(model, "DisconnectAsync", CancellationToken.None);
 
         // Hold the first scan until the user has applied a baud-only edit.

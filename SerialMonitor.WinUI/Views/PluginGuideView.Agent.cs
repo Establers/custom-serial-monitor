@@ -53,6 +53,8 @@ public sealed partial class PluginGuideView
         var model = _serial.Model;
         if (_shuttingDown || model.IsShuttingDown || model.PluginControl?.Ready != true) return false;
         var state = model.AutomationState();
+        if (target.FullControl)
+            return state.InstanceId == target.InstanceId && model.PluginControl.Access.Scope == AutomationScope.Full;
         var minimum = target.ReadOnly ? AutomationScope.ReadOnly : AutomationScope.Full;
         return state.Connected && state.InstanceId == target.InstanceId && state.Port == target.Port &&
             state.SessionGeneration == target.Generation && model.PluginControl.Access.Scope >= minimum;
@@ -72,43 +74,40 @@ public sealed partial class PluginGuideView
             if (tab.HasDialog) return;
             var model = _serial.Model;
             var state = model.AutomationState();
-            if (!state.Connected || model.PluginControl?.Ready != true || model.PluginControl.Access.Scope < AutomationScope.ReadOnly)
+            if (model.PluginControl?.Ready != true || model.PluginControl.Access.Scope < AutomationScope.ReadOnly ||
+                !state.Connected && model.PluginControl.Access.Scope != AutomationScope.Full)
             {
                 ShowShareStatus(UiText.Get("EditorShareNeedPort", "Connect this port and enable read access under External control."));
                 return;
             }
 
             var form = new SshConnectionForm(_host, _host.SshProfiles, _lastProfile, UiText.Get("EditorShareName", "Profile name"));
-            var allowTx = new CheckBox
-            {
-                Name = "EditorShareTx", Style = SshUi.Style("CompactCheckBoxStyle"),
-                Content = UiText.Get("SshAgentTx", "Allow sending commands and capturing RX"),
-                IsChecked = false, IsEnabled = model.PluginControl.Access.Scope == AutomationScope.Full
-            };
             var panel = new StackPanel { Spacing = 8, MaxWidth = 410 };
             TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.WrapWholeWords };
-            panel.Children.Add(SshUi.WithActions(Note($"{state.Port}   ·   {state.BaudRate} bps"), form.Shortcuts));
+            var address = state.Connected ? $"{state.Port}   ·   {state.BaudRate} bps" :
+                $"#{state.TabNumber}   ·   {UiText.Get("SshAgentNoPort", "Disconnected")}";
+            panel.Children.Add(SshUi.WithActions(Note(address), form.Shortcuts));
             panel.Children.Add(Note(UiText.Get("EditorShareServer",
                 "Use the same Linux host and account as your terminal.")));
             panel.Children.Add(form.Panel);
-            panel.Children.Add(allowTx);
-            panel.Children.Add(Note(allowTx.IsEnabled
-                ? UiText.Get("SshAgentScope", "This Linux account can read the current connection’s status and captures.")
-                : UiText.Get("SshAgentLimited", "Sending requires Full control in Plugin.")));
+            var permissions = new SerialShareOptions(panel, "EditorShareTx");
+            permissions.Select(state.Connected, model.PluginControl.Access.Scope == AutomationScope.Full);
             panel.Children.Add(Note(UiText.Get("EditorShareConsent",
                 "Share only with a trusted account. Python 3 helper location\n~/.cache/serial-monitor-ssh")));
             var dialog = SshUi.Dialog(_serial, UiText.Get("SshAgentTitle", "Share a serial port with Linux"),
                 SshUi.Scroll(_serial, panel), UiText.Get("SshAgentStart", "Start sharing"));
-            void Update() => dialog.IsPrimaryButtonEnabled = form.CanConnect;
+            void Update() => dialog.IsPrimaryButtonEnabled = form.CanConnect && permissions.CanShare;
+            permissions.Changed += Update;
             form.Changed += Update;
             Update();
             var result = await tab.ShowDialogAsync(dialog);
             form.Changed -= Update;
+            permissions.Changed -= Update;
             var profile = form.Profile;
             var login = form.TakeLogin();
             if (result != ContentDialogResult.Primary || !profile.IsValid() || _shuttingDown || _shareLifetime is not null) return;
-            var target = new SerialAgentTarget(state.InstanceId!, state.Port, state.SessionGeneration, allowTx.IsChecked != true);
-            if (!IsCurrent(target))
+            var target = permissions.Target(state);
+            if (!permissions.CanShare || !IsCurrent(target))
             {
                 ShowShareStatus(UiText.Get("EditorShareChanged", "Connection or permission changed. Start sharing again."));
                 return;
@@ -161,10 +160,11 @@ public sealed partial class PluginGuideView
                     EditorShare.Content = UiText.Get("SshAgentStop", "Stop sharing");
                     CopyAgentRequest.Content = UiText.Get("EditorShareCopy", "Copy agent prompt");
                     CopyAgentRequest.Visibility = Visibility.Visible;
-                    var access = target.ReadOnly ? UiText.Get("SshAgentRead", "Read-only") : UiText.Get("SshAgentWrite", "Send and receive");
+                    var access = SshUi.ShareAccess(target);
+                    var label = target.FullControl ? $"#{_serial.Model.AutomationState().TabNumber}" : target.Port;
                     var phase = state == SerialAgentState.Attached
-                        ? UiText.Format("SshAgentAttached", "{0} · Client connected", target.Port)
-                        : UiText.Format("SshAgentWaiting", "{0} · Sharing", target.Port);
+                        ? UiText.Format("SshAgentAttached", "{0} · Client connected", label)
+                        : UiText.Format("SshAgentWaiting", "{0} · Sharing", label);
                     ShowShareStatus($"{phase}   ·   {access}   ·   {profile.DisplayAddress()}");
                 }), token);
             }, token);

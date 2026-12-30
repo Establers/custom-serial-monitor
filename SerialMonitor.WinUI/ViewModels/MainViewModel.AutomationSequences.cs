@@ -75,7 +75,7 @@ public sealed partial class MainViewModel
                 if (index < 0) profile.CommandSequences.Add(replacement);
                 else profile.CommandSequences[index] = replacement;
                 if (existing is not null) UpdateAutomationProfileReferences(profile, existing.Name, replacement.Name);
-                await PersistAutomationSequenceProfileAsync(profile, replacement.Name, token);
+                await PersistAutomationSequenceProfileAsync(profile, replacement.Name, args, token);
                 // Persistence is the commit point. Do not report cancellation or
                 // leave the GUI stale after the atomic profile replacement.
                 if (index < 0) CommandSequences.Add(replacement);
@@ -93,7 +93,7 @@ public sealed partial class MainViewModel
                 var profile = CreateProfileFromCurrentState();
                 profile.CommandSequences.RemoveAt(index);
                 UpdateAutomationProfileReferences(profile, existing.Name, null);
-                await PersistAutomationSequenceProfileAsync(profile, existing.Name, token);
+                await PersistAutomationSequenceProfileAsync(profile, existing.Name, args, token);
                 CommandSequences.RemoveAt(index);
                 UpdateRuleSequenceReferences(existing.Name, null);
                 if (ReferenceEquals(SelectedCommandSequence, existing))
@@ -125,8 +125,11 @@ public sealed partial class MainViewModel
             rule.TriggerSequenceName = replacement;
     }
 
-    private async Task PersistAutomationSequenceProfileAsync(AppProfile profile, string sequenceName, CancellationToken token)
+    private async Task PersistAutomationSequenceProfileAsync(AppProfile profile, string sequenceName, JsonElement args, CancellationToken token)
     {
+        using var write = CancellationTokenSource.CreateLinkedTokenSource(token,
+            args.TryGetProperty("sessionGeneration", out _) ? _connectionCancellation?.Token ??
+                throw new AutomationException("session_mismatch", "Connection ended.") : CancellationToken.None);
         try
         {
             if (TabGroup is not null)
@@ -134,7 +137,7 @@ public sealed partial class MainViewModel
                 TabGroup.SetLibraryWritePending(true);
                 profile = TabGroup.Compose(this, profile);
             }
-            await Task.Run(() => _profileService.SaveSequenceChangeAsync(CurrentProfilePath, profile, sequenceName, token), token);
+            await Task.Run(() => _profileService.SaveSequenceChangeAsync(CurrentProfilePath, profile, sequenceName, write.Token), write.Token);
             RefreshProfileProperties();
         }
         catch (OperationCanceledException) { throw; }

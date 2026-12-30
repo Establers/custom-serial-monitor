@@ -1,5 +1,9 @@
 # Local MCP supplied by the plugin
 
+For Linux use `serial-monitor-ssh` and the shared server's own schema. Full
+tab control exposes all tools for that tab and requires explicit port and
+generation pins for device operations. Never infer permission from local tools.
+
 Tool data is complete in `structuredContent.data`. Default MCP text content also
 retains the full JSON for text-only clients. A modern structured client can use
 `serialctl mcp --tool-content summary` to avoid duplicating RX pages. Older

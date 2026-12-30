@@ -11,6 +11,14 @@ import time
 import uuid
 
 
+LIBRARY_TOOLS = {"serial_list_commands", "serial_command_apply", "serial_command_run",
+                 "serial_rule_list", "serial_rule_apply", "serial_event_stats"}
+CAPTURE_TOOLS = {"serial_send_and_capture", "serial_capture_rx", "serial_command_run",
+                 "serial_send", "serial_modbus_read", "serial_modbus_write"}
+DISCOVERY_TOOLS = {"serial_get_capabilities", "serial_list_instances", "serial_doctor",
+                   "serial_modbus_build", "serial_modbus_decode"}
+
+
 def connect():
     os.chdir(Path(__file__).resolve().parent)
     end = time.monotonic() + 3
@@ -58,7 +66,10 @@ def call(sock, name, args, target):
         obj = dict(jsonrpc="2.0", method=method, params=params)
         if message_id is not None:
             obj["id"] = message_id
-        sock.sendall(json.dumps(obj).encode() + b"\n")
+        wire = json.dumps(obj, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+        if len(wire) > 128 * 1024:
+            raise SystemExit("Request exceeds 128 KiB. Split the batch.")
+        sock.sendall(wire + b"\n")
         if message_id is not None:
             line = stream.readline(4 * 1024 * 1024)
             if not line.endswith(b"\n"):
@@ -71,6 +82,10 @@ def call(sock, name, args, target):
     rpc("initialize", dict(protocolVersion="2025-06-18", capabilities={},
         clientInfo=dict(name="serial-monitor-linux", version="2")), 1)
     rpc("notifications/initialized", {})
+    if name in DISCOVERY_TOOLS and target is None:
+        result = rpc("tools/call", dict(name=name, arguments=args), 2)
+        print(json.dumps(result["structuredContent"], ensure_ascii=False))
+        return int(result.get("isError", False))
     # Check the caller's original tab and generation on this socket. A reconnect
     # to the same port or a new share must never silently retarget a command.
     info = rpc("tools/call", dict(name="serial_get_status", arguments={}), 2)["structuredContent"]
@@ -79,74 +94,350 @@ def call(sock, name, args, target):
         return 1
     state = info["data"]
     current = state["instanceId"] + ":" + str(state["sessionGeneration"])
+    if not state["connected"]:
+        current += ":offline"
     if target is not None and target != current:
         raise SystemExit("The shared connection changed. Check status and copy a new prompt. No command sent.")
     if name == "serial_get_status":
         state["target"] = current
         print(json.dumps(info, ensure_ascii=False))
         return 0
-    args["instanceId"] = state["instanceId"]
-    if name in ("serial_capture_rx", "serial_send_and_capture"):
-        args.update(port=state["port"], sessionGeneration=state["sessionGeneration"], requestId=uuid.uuid4().hex)
+    if name not in DISCOVERY_TOOLS:
+        args["instanceId"] = state["instanceId"]
+    pinned = state.get("fullControl") and name not in DISCOVERY_TOOLS and name != "serial_list_ports"
+    if pinned or name in LIBRARY_TOOLS or name in CAPTURE_TOOLS:
+        if not target:
+            raise SystemExit("Supply --target from status.")
+        if not state["connected"] and name != "serial_connect":
+            raise SystemExit("The shared tab is disconnected. Check status and connect explicitly.")
+        if name != "serial_connect" and args.get("port", state["port"]) != state["port"]:
+            raise SystemExit("The selected port differs from the shared connection.")
+        args.setdefault("port", state["port"])
+        args["sessionGeneration"] = state["sessionGeneration"]
+    if name in CAPTURE_TOOLS:
+        args.setdefault("requestId", uuid.uuid4().hex)
         print("requestId=" + args["requestId"], file=sys.stderr, flush=True)
+    destination = args.pop("out", None)
     result = rpc("tools/call", dict(name=name, arguments=args), 3)
+    if destination is not None and result["structuredContent"]["success"]:
+        with destination.open("x", encoding="utf-8") as file:
+            json.dump(result["structuredContent"]["data"], file, ensure_ascii=False, indent=2)
     print(json.dumps(result["structuredContent"], ensure_ascii=False))
     return int(result.get("isError", False))
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Control the serial port shared with this Linux account.", allow_abbrev=False)
-    parser.add_argument("--target", help="Copy data.target from status. Required for request and capture.")
+class Parser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, allow_abbrev=False, argument_default=argparse.SUPPRESS, **kwargs)
+
+
+def unique_object(pairs):
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise ValueError("Duplicate JSON field: " + name)
+        result[name] = value
+    return result
+
+
+def read_file(path, limit):
+    # Resolve Linux files before connect() enters the private socket directory.
+    with open(path, "rb") as source:
+        data = source.read(limit + 1)
+    if not data or len(data) > limit:
+        raise ValueError("Invalid or oversized file")
+    return data.decode("utf-8-sig")
+
+
+def flag(value):
+    if value not in ("true", "false"):
+        raise argparse.ArgumentTypeError("Use true or false.")
+    return value == "true"
+
+
+def page(parser):
+    parser.add_argument("--offset", type=int)
+    parser.add_argument("--limit", type=int)
+
+
+def identify(parser):
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--name")
+    target.add_argument("--id")
+
+
+def capture_options(parser):
+    parser.add_argument("--duration-ms", dest="durationMs", type=int, default=2000)
+    parser.add_argument("--preview-bytes", dest="previewBytes", type=int)
+    parser.add_argument("--format", choices=("text", "hex"))
+    parser.add_argument("--request-id", dest="requestId")
+
+
+def payload_options(parser, required):
+    payload = parser.add_mutually_exclusive_group(required=required)
+    for key in ("text", "text-file", "hex"):
+        payload.add_argument("--" + key)
+    parser.add_argument("--ending", dest="lineEnding")
+
+
+def library_options(sub, kind, list_tool, edit_tool):
+    verbs = sub.add_parser(kind).add_subparsers(dest="verb")
+    listing = verbs.add_parser("list")
+    listing.set_defaults(tool=list_tool)
+    listing.add_argument("--mode", choices=("terminal", "hex"))
+    listing.add_argument("--name")
+    listing.add_argument("--id")
+    listing.add_argument("--revision")
+    page(listing)
+    if kind == "quick":
+        listing.add_argument("--group")
+        run = verbs.add_parser("run")
+        run.set_defaults(tool="serial_command_run")
+        identify(run)
+        run.add_argument("--revision", required=True)
+        capture_options(run)
+    else:
+        listing.add_argument("--enabled", type=flag)
+        test = verbs.add_parser("test")
+        test.set_defaults(tool=list_tool)
+        test.add_argument("--mode", choices=("terminal", "hex"), required=True)
+        test.add_argument("--sample", required=True)
+        test.add_argument("--direction", choices=("rx", "tx"))
+        for key in ("id", "name", "revision"):
+            test.add_argument("--" + key)
+        page(test)
+    edits = ["add", "update", "delete", "apply"]
+    if kind == "rule":
+        edits += ["enable", "disable"]
+    for verb in edits:
+        edit = verbs.add_parser(verb)
+        edit.set_defaults(tool=edit_tool)
+        edit.add_argument("--revision")
+        edit.add_argument("--dry-run", action="store_true", dest="dryRun")
+        if verb == "apply":
+            edit.add_argument("--file", required=True)
+            continue
+        if verb == "add":
+            edit.add_argument("--name", required=kind == "quick")
+        else:
+            identify(edit)
+        if verb not in ("add", "update"):
+            continue
+        if verb == "update":
+            edit.add_argument("--rename")
+        if kind == "quick":
+            payload_options(edit, verb == "add")
+            edit.add_argument("--shortcut")
+            edit.add_argument("--group")
+        else:
+            edit.add_argument("--mode", choices=("terminal", "hex"), required=verb == "add")
+            edit.add_argument("--keyword", required=verb == "add")
+            edit.add_argument("--direction", choices=("rx", "tx", "both"))
+            edit.add_argument("--foreground")
+            edit.add_argument("--background")
+            edit.add_argument("--trigger-sequence", dest="triggerSequence")
+            edit.add_argument("--priority", type=int)
+            edit.add_argument("--cooldown-seconds", dest="cooldownSeconds", type=int)
+            edit.add_argument("--case-sensitive", dest="caseSensitive", type=flag)
+            for key in ("enabled", "regex", "event", "highlight", "filter", "tray", "sound", "popup"):
+                edit.add_argument("--" + key, type=flag)
+
+
+def full_control_options(sub):
+    sub.add_parser("ports").set_defaults(tool="serial_list_ports")
+    opening = sub.add_parser("connect")
+    opening.set_defaults(tool="serial_connect")
+    opening.add_argument("--port", required=True)
+    opening.add_argument("--baud", dest="baudRate", type=int, required=True)
+    sub.add_parser("disconnect").set_defaults(tool="serial_disconnect")
+    mode = sub.add_parser("mode")
+    mode.set_defaults(tool="serial_get_status")
+    mode.add_argument("--set", dest="mode", choices=("terminal", "hex"))
+    settings = sub.add_parser("configure")
+    settings.set_defaults(tool="serial_configure")
+    settings.add_argument("--baud", dest="baudRate", type=int)
+    settings.add_argument("--byte-timeout-ms", dest="byteTimeoutMs", type=int)
+    settings.add_argument("--data-bits", dest="dataBits", type=int)
+    settings.add_argument("--stop-bits", dest="stopBits")
+    settings.add_argument("--parity")
+    settings.add_argument("--handshake")
+    lines = sub.add_parser("lines")
+    lines.set_defaults(tool="serial_get_control_lines")
+    change = lines.add_mutually_exclusive_group()
+    for line in ("dtr", "rts", "rts-toggle"):
+        change.add_argument("--" + line, choices=("on", "off"))
+    send = sub.add_parser("send")
+    send.set_defaults(tool="serial_send")
+    payload_options(send, True)
+    send.add_argument("--request-id", dest="requestId")
+    send.add_argument("--format", choices=("text", "hex"))
+    send.add_argument("--preview-bytes", dest="previewBytes", type=int)
+    live = sub.add_parser("live")
+    live.set_defaults(tool="serial_read_live")
+    live.add_argument("--capture-id", "--capture", dest="captureId", required=True)
+    live.add_argument("--format", choices=("text", "hex"))
+    page(live)
+    cancel = sub.add_parser("cancel")
+    cancel.set_defaults(tool="serial_cancel_capture")
+    cancel.add_argument("--request-id", dest="requestId", required=True)
+    report = sub.add_parser("export")
+    report.set_defaults(tool="serial_export_report")
+    choice = report.add_mutually_exclusive_group(required=True)
+    choice.add_argument("--capture", dest="captureId")
+    choice.add_argument("--run", dest="runId")
+    report.add_argument("--out", type=Path)
+    sequences = sub.add_parser("sequence").add_subparsers(dest="verb")
+    for verb in ("list", "get", "save", "delete", "run", "status", "cancel"):
+        cmd = sequences.add_parser(verb)
+        cmd.set_defaults(tool="serial_sequence_" + ("start" if verb == "run" else verb))
+        if verb == "list":
+            page(cmd)
+        elif verb == "save":
+            cmd.add_argument("--file", required=True)
+            cmd.add_argument("--overwrite", type=flag)
+        elif verb in ("status", "cancel"):
+            cmd.add_argument("--run", dest="runId", required=verb == "cancel")
+        else:
+            cmd.add_argument("--name", required=True)
+    modbus = sub.add_parser("modbus").add_subparsers(dest="verb")
+    for verb in ("build", "decode", "read", "write"):
+        cmd = modbus.add_parser(verb)
+        cmd.set_defaults(tool="serial_modbus_" + verb)
+        if verb != "build":
+            cmd.add_argument("--local-echo", dest="localEcho", type=flag)
+        if verb == "decode":
+            cmd.add_argument("--request-hex", dest="requestHex", required=True)
+            cmd.add_argument("--response-hex", dest="responseHex", required=True)
+            continue
+        cmd.add_argument("--unit", dest="unitId", type=int, required=True)
+        cmd.add_argument("--function", type=int, required=True)
+        cmd.add_argument("--address", type=int, required=True)
+        values = cmd.add_mutually_exclusive_group(required=True)
+        if verb != "write":
+            values.add_argument("--quantity", type=int)
+        if verb != "read":
+            values.add_argument("--value", type=int)
+            values.add_argument("--values", type=lambda text: [int(v) for v in text.split(",")])
+        if verb == "write":
+            cmd.add_argument("--confirm", type=flag, required=True)
+        if verb != "build":
+            cmd.add_argument("--duration-ms", dest="durationMs", type=int)
+            cmd.add_argument("--request-id", dest="requestId")
+
+
+def parse():
+    parser = Parser(description="Control the serial port shared with this Linux account.")
+    parser.add_argument("--target", help="Pin data.target from status before the verb.")
     sub = parser.add_subparsers(dest="action")
     sub.add_parser("mcp")
-    sub.add_parser("status")
+    full_control_options(sub)
+    sub.add_parser("status").set_defaults(tool="serial_get_status")
+    sub.add_parser("instances").set_defaults(tool="serial_list_instances")
+    sub.add_parser("doctor").set_defaults(tool="serial_doctor")
+    describe = sub.add_parser("describe")
+    describe.set_defaults(tool="serial_get_capabilities")
+    describe.add_argument("--summary", action="store_true")
     captures = sub.add_parser("captures")
-    captures.add_argument("--request-id")
-    captures.add_argument("--offset", type=int, default=0)
+    captures.set_defaults(tool="serial_list_captures")
+    captures.add_argument("--request-id", dest="requestId")
+    page(captures)
     read = sub.add_parser("read")
-    read.add_argument("--capture-id", required=True)
-    read.add_argument("--offset", type=int, default=0)
-    read.add_argument("--format", choices=["text", "hex"])
-    for verb in ("request", "capture"):
-        command = sub.add_parser(verb)
-        command.add_argument("--duration-ms", type=int, default=2000)
-        if verb == "request":
-            payload = command.add_mutually_exclusive_group(required=True)
-            payload.add_argument("--text")
-            payload.add_argument("--hex")
-            command.add_argument("--ending", choices=["crlf", "cr", "lf", "none"], default="crlf")
-    opts = parser.parse_args()
-    if opts.action in ("request", "capture") and not opts.target:
+    read.set_defaults(tool="serial_read_capture")
+    read.add_argument("--capture-id", dest="captureId", required=True)
+    read.add_argument("--format", choices=("text", "hex"))
+    page(read)
+    capture = sub.add_parser("capture")
+    capture.set_defaults(tool="serial_capture_rx")
+    capture_options(capture)
+    request = sub.add_parser("request")
+    request.set_defaults(tool="serial_send_and_capture")
+    capture_options(request)
+    payload_options(request, True)
+    library_options(sub, "quick", "serial_list_commands", "serial_command_apply")
+    library_options(sub, "rule", "serial_rule_list", "serial_rule_apply")
+    events = sub.add_parser("events")
+    events.set_defaults(tool="serial_event_stats")
+    events.add_argument("verb", nargs="?", choices=("stats",), default="stats")
+    events.add_argument("--name")
+    events.add_argument("--mode", choices=("terminal", "hex"))
+    events.add_argument("--port")
+    events.add_argument("--snapshot", dest="snapshotId")
+    events.add_argument("--last-minutes", dest="lastMinutes", type=int)
+    page(events)
+
+    argv = sys.argv[1:]
+    flags = [a.split("=", 1)[0] for a in argv if a.startswith("--")]
+    if len(flags) != len(set(flags)):
+        parser.error("Duplicate option. Use --text=VALUE for literal command flags.")
+    index = 2 if argv[:1] == ["--target"] else int(bool(argv and argv[0].startswith("--target=")))
+    if argv[index:index+1] == ["commands"]:
+        argv[index:index+1] = ["quick", "list"]
+    if argv[index:index+1] == ["rules"]:
+        argv[index] = "rule"
+        if len(argv) == index + 1 or argv[index+1].startswith("--"):
+            argv.insert(index + 1, "list")
+    args = vars(parser.parse_args(argv))
+    target = args.pop("target", None)
+    action = args.pop("action", None)
+    if action in (None, "mcp"):
+        if target is not None:
+            parser.error("Use instanceId, port and sessionGeneration on the individual MCP calls.")
+        return None, {}, None
+    tool = args.pop("tool", None)
+    verb = args.pop("verb", None)
+    if not tool:
+        parser.error("Choose a subcommand. See " + action + " --help.")
+    if action == "mode" and "mode" in args:
+        tool = "serial_set_mode"
+    if action == "lines" and args:
+        line, setting = args.popitem()
+        args.update(line=line, enabled=setting == "on")
+        tool = "serial_set_control_line"
+    if tool not in DISCOVERY_TOOLS | {"serial_get_status", "serial_list_captures", "serial_read_capture"} and not target:
         parser.error("Specify --target before the verb, using data.target from status.")
-    if opts.action in (None, "mcp") and opts.target is not None:
-        parser.error("MCP supplies instanceId and sessionGeneration in each capture request.")
-    with connect() as sock:
-        if opts.action in (None, "mcp"):
-            return stdio(sock)
-        if opts.action == "status":
-            return call(sock, "serial_get_status", {}, opts.target)
-        if opts.action == "captures":
-            args = dict(offset=opts.offset)
-            if opts.request_id:
-                args["requestId"] = opts.request_id
-            return call(sock, "serial_list_captures", args, opts.target)
-        if opts.action == "read":
-            args = dict(captureId=opts.capture_id, offset=opts.offset)
-            if opts.format:
-                args["format"] = opts.format
-            return call(sock, "serial_read_capture", args, opts.target)
-        args = dict(durationMs=opts.duration_ms)
-        if opts.action == "capture":
-            return call(sock, "serial_capture_rx", args, opts.target)
-        if opts.hex is not None:
-            args.update(txMode="hex", command=opts.hex, format="hex")
+    if tool == "serial_sequence_save":
+        args["sequence"] = json.loads(read_file(args.pop("file"), 48 * 1024), object_pairs_hook=unique_object)
+        if not isinstance(args["sequence"], dict):
+            parser.error("Use one sequence definition object.")
+    if "out" in args:
+        args["out"] = args["out"].absolute()
+    if "text_file" in args:
+        args["text"] = read_file(args.pop("text_file"), 65539)
+    if "text" in args:
+        args.update(command=args.pop("text"), txMode="text")
+        if action in ("request", "send"):
+            args.setdefault("lineEnding", "crlf")
+    if "hex" in args:
+        if args.get("lineEnding", "none") != "none":
+            parser.error("HEX does not append a line ending.")
+        args.update(command=args.pop("hex"), txMode="hex")
+        if action in ("request", "send"):
+            args.setdefault("format", "hex")
+    if tool in ("serial_rule_apply", "serial_command_apply"):
+        envelope = {key: args.pop(key) for key in ("revision", "dryRun") if key in args}
+        if verb == "apply":
+            changes = json.loads(read_file(args["file"], 96 * 1024), object_pairs_hook=unique_object)
+            if not isinstance(changes, list) or not 1 <= len(changes) <= 200:
+                parser.error("Use a JSON array of 1..200 changes.")
         else:
-            args.update(txMode="text", command=opts.text, lineEnding=opts.ending)
-        return call(sock, "serial_send_and_capture", args, opts.target)
+            if verb in ("enable", "disable"):
+                args["enabled"] = verb == "enable"
+                verb = "update"
+            changes = [dict(op=verb, **args)]
+        args = dict(changes=changes, **envelope)
+    return tool, args, target
+
+
+def main():
+    tool, args, target = parse()
+    with connect() as sock:
+        if tool is None:
+            return stdio(sock)
+        return call(sock, tool, args, target)
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except OSError as error:
+    except (OSError, ValueError, RecursionError) as error:
         sys.exit("Serial Monitor SSH: " + str(error) + ". Do not retry uncertain TX.")

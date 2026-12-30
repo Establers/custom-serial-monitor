@@ -3,7 +3,12 @@
 Install `serial-monitor-linux@serial-monitor-tools` once in the agent running
 on the Linux host. Both `serial-monitor-ssh` and `serial-monitor-control` are
 included. No separate skill install or automatic MCP connection is needed.
-The companion local reference describes Windows capabilities only.
+Use the SSH skill and the Linux client's `describe --summary` for the tools
+actually granted. Optional sharing includes Terminal and HEX rules, quick commands
+and current-session statistics. Explicit full control enables the complete MCP
+tool set on one tab, including switching COM ports, control lines, sequences and
+Modbus. Full control remains active after a COM disconnect. Stop sharing when done.
+See the [command matrix](https://github.com/Establers/custom-serial-monitor/blob/main/docs/automation-compatibility.md).
 
 In Windows Serial Monitor, connect the board and select **Plugin → Share serial
 over SSH**. Use the same Linux account as your agent. The app supplies the

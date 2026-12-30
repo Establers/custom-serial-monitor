@@ -135,7 +135,7 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
                 if (!_ready) { await WriteErrorAsync(output, id, -32002, "Initialize and send notifications/initialized first.", lifetime); continue; }
                 if (name == "tools/list")
                 {
-                    await WriteAsync(output, new { jsonrpc = "2.0", id, result = new { tools = DescribeTools(readOnly, Share is not null) } }, lifetime);
+                    await WriteAsync(output, new { jsonrpc = "2.0", id, result = new { tools = DescribeTools(readOnly, Share) } }, lifetime);
                     continue;
                 }
                 if (name != "tools/call") { await WriteErrorAsync(output, id, -32601, "Method not found.", lifetime); continue; }
@@ -246,7 +246,7 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
             throw new AutomationException("read_only", "This MCP session only permits inspection and offline decoding.");
         var arguments = args.TryGetProperty("arguments", out var supplied) ? supplied : JsonSerializer.SerializeToElement(new { });
         if (arguments.ValueKind != JsonValueKind.Object) throw new ArgumentException("arguments must be an object.");
-        AutomationArguments.Validate(operation, arguments);
+        AutomationArguments.Validate(operation, arguments, allowReadScope: Share?.RequiresTarget(operation) == true);
         return (operation, arguments);
     }
 
@@ -258,7 +258,7 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
             AutomationResponse response;
             try { response = await AutomationToolRouter.CallAsync(operation, arguments, defaultInstance, call.Token, readOnly, Share).ConfigureAwait(false); }
             catch (Exception ex) { response = AutomationResponse.Fail(ex is AutomationException a ? a.Code : ex is OperationCanceledException ? "canceled" : "connection_error", ex.Message); }
-            if (Share is not null) response = SharedSerialSession.RemoteReply(response);
+            if (Share is not null) response = Share.RemoteReply(response, operation, readOnly);
             await WriteToolResultAsync(output, id, response, outputCancellationToken, lifetime);
         }
         catch (Exception ex) when (ex is AutomationException or JsonException or InvalidOperationException or ArgumentException)
@@ -339,17 +339,17 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
         "sequence_list" or "sequence_get" or "sequence_status" or "read_capture" or "read_live" or
         "list_captures" or "report" or "modbus_build" or "modbus_decode" or "rule_list" or "event_stats";
 
-    private static IEnumerable<KeyValuePair<string, string>> AvailableTools(bool readOnly, bool shared) =>
-        Operations.Where(pair => (!readOnly || IsReadOnly(pair.Value)) && (!shared || SharedSerialSession.Allowed(pair.Value)));
+    private static IEnumerable<KeyValuePair<string, string>> AvailableTools(bool readOnly, SharedSerialSession? share) =>
+        Operations.Where(pair => (!readOnly || IsReadOnly(pair.Value)) && (share is null || share.Allowed(pair.Value)));
 
-    internal static string[] ToolNames(bool readOnly, bool shared = false) => AvailableTools(readOnly, shared).Select(pair => pair.Key).ToArray();
+    internal static string[] ToolNames(bool readOnly, SharedSerialSession? share = null) => AvailableTools(readOnly, share).Select(pair => pair.Key).ToArray();
 
     // Hosts can drop trailing tools when the combined schemas fill the prompt.
     // Keep argument constraints here and longer examples in the skill references.
-    internal static object[] DescribeTools(bool readOnly = false, bool shared = false) => AvailableTools(readOnly, shared).Select(pair =>
+    internal static object[] DescribeTools(bool readOnly = false, SharedSerialSession? share = null) => AvailableTools(readOnly, share).Select(pair =>
     {
         if (pair.Value.StartsWith("modbus_", StringComparison.Ordinal))
-            return CliModbusInput.Tool(pair.Key, pair.Value);
+            return CliModbusInput.Tool(pair.Key, pair.Value, share?.FullControl == true);
         var properties = new Dictionary<string, object>();
         var required = new List<string>();
         void Property(string name, string type, string description, bool mandatory = false, int? minimum = null, int? maximum = null)
@@ -361,15 +361,16 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
             if (mandatory) required.Add(name);
         }
         if (pair.Value == "capabilities") Property("summary", "boolean", "True for tool names without schemas or CLI help.");
-        var pinTarget = shared && pair.Value is ("send_and_capture" or "capture_rx");
+        var pinTarget = share?.RequiresTarget(pair.Value) == true;
         if (pair.Value is not ("list_instances" or "capabilities")) Property("instanceId", "string", "Pin the target tab ID from serial_list_instances.", pinTarget);
         if (pair.Value == "report")
         {
             Property("runId", "string", "Finished run ID.");
             Property("captureId", "string", "Saved capture ID.");
         }
-        if (pair.Value is "send" or "send_and_capture" or "capture_rx" or "sequence_start" or "command_run")
-            Property("sessionGeneration", "integer", "Expected session from status.", pinTarget || pair.Value == "command_run", minimum: 1);
+        if (pinTarget || pair.Value is "send" or "send_and_capture" or "capture_rx" or "sequence_start" or "command_run")
+            Property("sessionGeneration", "integer", "Expected session from status.", pinTarget || pair.Value == "command_run",
+                minimum: pair.Value == "connect" ? 0 : 1);
         if (pair.Value == "connect")
         { Property("port", "string", "Exact port, e.g. COM7.", true); Property("baudRate", "integer", "Default 115200.", minimum: 1, maximum: 10000000); }
         if (pair.Value == "configure")
@@ -414,7 +415,7 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
         if (pair.Value == "event_stats")
         {
             Property("name", "string", "Exact rule name.");
-            Property("port", "string", "Recorded port filter.");
+            if (!pinTarget) Property("port", "string", "Recorded port filter.");
             Property("lastMinutes", "integer", "Recent window. Check partial. Default since start or reset.", minimum: 1, maximum: 1440);
             Property("snapshotId", "string", "Use with nextOffset and the same filters for a consistent page.");
         }
@@ -489,6 +490,12 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
             Property("limit", "integer", "Bytes, default 16384.", minimum: 4, maximum: 65536);
             Property("format", "string", "Raw hex or UTF-8 text. Restart at 0 on format change.");
             ((Dictionary<string, object>)properties["format"])["enum"] = new[] { "text", "hex" };
+        }
+        if (pinTarget)
+        {
+            if (!properties.ContainsKey("port")) Property("port", "string", "Shared port from status.");
+            if (!required.Contains("port") && (share!.FullControl || AutomationArguments.IsLibraryOperation(pair.Value)))
+                required.Add("port");
         }
         var description = pair.Value switch
         {

@@ -72,9 +72,10 @@ Direction is the rule's configured direction. Only event-enabled rules contribut
 
 ## Terminal and HEX log rules
 
-Require `log-rules` in both `describe` and the selected tab's `status`. Use local
-Windows control only. Listing works read-only. Writes and previews require full
-control. No serial connection, mode switch or TX is needed.
+Require `log-rules` in both `describe` and the selected tab's `status`. These
+examples use local Windows control. For Linux use the SSH skill with library
+or full tab access. Local listing works read-only. Writes and previews require
+full control. No local serial connection, mode switch or TX is needed.
 
 ```powershell
 & $cli rule list --instance $instance --mode hex --limit 50

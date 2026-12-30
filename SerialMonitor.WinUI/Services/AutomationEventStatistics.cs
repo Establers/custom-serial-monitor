@@ -9,9 +9,9 @@ internal sealed class AutomationEventStatistics
 {
     internal sealed record Status(string State, string ActiveMode, int PendingInput, long DroppedInput, long RuleErrors);
     private sealed record Query(string? Name, string? Port, string? Mode, int? LastMinutes);
-    private sealed record PageSet(string Id, Query Filter, Status Status, DateTimeOffset TakenAt,
+    private sealed record PageSet(string Id, long? SessionGeneration, Query Filter, Status Status, DateTimeOffset TakenAt,
         EventStatistics.Snapshot Source, EventStatistics.Row[] Rows);
-    private PageSet? _current;
+    private PageSet? _current, _shared;
     private int _reading;
 
     internal object Read(EventStatistics statistics, Status status, JsonElement args, DateTimeOffset now, CancellationToken token)
@@ -21,12 +21,14 @@ internal sealed class AutomationEventStatistics
         try
         {
             token.ThrowIfCancellationRequested();
-            var filter = new Query(args.String("name")?.Trim(), args.String("port")?.Trim(), args.String("mode"),
+            long? generation = args.TryGetProperty("sessionGeneration", out var bound) ? bound.GetInt64() : null;
+            var filter = new Query(args.String("name")?.Trim(), generation.HasValue ? null : args.String("port")?.Trim(), args.String("mode"),
                 args.TryGetProperty("lastMinutes", out var minutes) ? minutes.GetInt32() : null);
             PageSet page;
             if (args.String("snapshotId") is { } id)
             {
-                if (_current is not { } previous || previous.Id != id || previous.Source.Generation != statistics.ResetGeneration)
+                if ((generation.HasValue ? _shared : _current) is not { } previous || previous.Id != id ||
+                    previous.SessionGeneration != generation || previous.Source.Generation != statistics.ResetGeneration)
                     throw new AutomationException("snapshot_expired", "Statistics were reset or queried again. Start at offset 0.");
                 if (filter != new Query(null, null, null, null) && filter != previous.Filter)
                     throw new AutomationException("invalid_argument", "Keep the same filters or omit them with snapshotId.");
@@ -35,18 +37,21 @@ internal sealed class AutomationEventStatistics
             else
             {
                 var source = filter.LastMinutes is { } duration
-                    ? statistics.ReadWindow(now.AddMinutes(-duration), now, token)
-                    : statistics.Read(-1)!;
+                    ? statistics.ReadWindow(now.AddMinutes(-duration), now, token, generation.HasValue)
+                    : generation.HasValue ? statistics.ReadSession() : statistics.Read(-1)!;
+                if (generation.HasValue && !string.Equals(source.Port, args.String("port"), StringComparison.OrdinalIgnoreCase))
+                    throw new AutomationException("session_mismatch", "The statistics source changed.");
                 var rows = source.Rows.Where(row =>
                     (filter.Mode is null || Mode(row.Rule) == filter.Mode) &&
                     (filter.Port is null || string.Equals(filter.Port, row.Rule.Port, StringComparison.OrdinalIgnoreCase)) &&
                     (filter.Name is null || string.Equals(filter.Name, row.Rule.Name, StringComparison.OrdinalIgnoreCase)))
                     .OrderByDescending(r => r.Latest).ThenByDescending(r => r.Count)
                     .ThenBy(r => r.Rule.Port, StringComparer.Ordinal).ThenBy(r => r.Rule.Name, StringComparer.Ordinal).ToArray();
-                page = new(Guid.NewGuid().ToString("N"), filter, status, now, source, rows);
+                page = new(Guid.NewGuid().ToString("N"), generation, filter, status, now, source, rows);
             }
             var result = Page(page, args, token);
-            _current = page;
+            if (generation.HasValue) _shared = page;
+            else _current = page;
             return result;
         }
         finally { Volatile.Write(ref _reading, 0); }
@@ -80,7 +85,7 @@ internal sealed class AutomationEventStatistics
         var source = page.Source;
         return new
         {
-            snapshotId = page.Id, page.TakenAt, page.Filter, page.Status, source.StartedAt, source.AutoReconnects,
+            snapshotId = page.Id, page.SessionGeneration, page.TakenAt, page.Filter, page.Status, source.StartedAt, source.AutoReconnects,
             source.Total, source.Ungrouped, source.HistoryTruncated,
             partial = source.HistoryTruncated || source.Ungrouped > 0 || page.Status.DroppedInput > 0 || page.Status.RuleErrors > 0,
             matchedTotal = page.Rows.Sum(r => r.Count), totalCount = page.Rows.Length,

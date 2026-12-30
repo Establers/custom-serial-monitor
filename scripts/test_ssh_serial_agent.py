@@ -1,5 +1,7 @@
 """Linux-only offline checks for the two embedded SSH helpers (no SSH login or COM)."""
 import os
+import hashlib
+import runpy
 from pathlib import Path
 import socket
 import struct
@@ -87,6 +89,27 @@ class SerialAgentTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(b"--target", result.stderr)
         self.assertEqual(relay.communicate(timeout=5)[0], b"")
+
+    def test_upgrades_only_identified_original_launchers(self):
+        self.folder.mkdir(mode=0o700, parents=True)
+        old = b"identified previous version\n"
+        self.launcher.write_bytes(old)
+        self.launcher.chmod(0o600)
+        digest = hashlib.sha256(old).hexdigest()
+        scope = runpy.run_path(str(SOURCE / "relay.py"))
+        self.assertIn("1261560a6bf09f22ed10b5cfbb543c6bab4c5f4794240c8fc0b28f087f72dd1b", scope["PREVIOUS_CLIENTS"])
+        scope["PREVIOUS_CLIENTS"].add(digest)
+        previous = Path.cwd()
+        try:
+            os.chdir(self.folder)
+            scope["install_client"](b"replacement")
+            self.assertEqual(self.launcher.read_bytes(), b"replacement")
+            self.launcher.write_bytes(b"user edits")
+            with self.assertRaises(PermissionError):
+                scope["install_client"](b"replacement")
+            self.assertEqual(self.launcher.read_bytes(), b"user edits")
+        finally:
+            os.chdir(previous)
 
     def test_stalled_reader_does_not_keep_the_share_locked(self):
         relay = self.start()

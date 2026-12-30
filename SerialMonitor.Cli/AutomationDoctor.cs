@@ -42,7 +42,8 @@ internal static class AutomationDoctor
                     if (state?.SupportedFeatures is null) warnings.Add("gui_features_unknown");
                     else
                     {
-                        missing = AutomationContract.Features.Except(state.SupportedFeatures, StringComparer.Ordinal).ToArray();
+                        missing = AutomationContract.Features.Where(f => share is null || share.ExposesFeature(f))
+                            .Except(state.SupportedFeatures, StringComparer.Ordinal).ToArray();
                         if (missing.Length != 0) warnings.Add("gui_features_missing");
                     }
                 }
@@ -55,7 +56,8 @@ internal static class AutomationDoctor
         return AutomationResponse.Ok(new
         {
             cliPath = share is null ? cliPath : null, resolution, ControlCapabilities.CliVersion, ControlCapabilities.ControlApiVersion,
-            pluginVersion, skillVersion, readOnly, toolCount = StdioMcpServer.ToolNames(readOnly, share is not null).Length,
+            pluginVersion, skillVersion, readOnly, shareLibrary = share?.IncludeLibrary, fullControl = share?.FullControl,
+            toolCount = StdioMcpServer.ToolNames(readOnly, share).Length,
             instanceCount = instances.Count, instanceId = target?.InstanceId, gui, missingFeatures = missing,
             warnings, compatible = warnings.Count == 0,
             guidance = "Check CLI path, running GUI and per-feature support. Restart MCP after updating. No serial operation was sent."

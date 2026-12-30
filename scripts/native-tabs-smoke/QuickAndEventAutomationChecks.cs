@@ -39,11 +39,24 @@ public static partial class StartupHook
         var status = await request("status", new { }, null);
         Check(status.GetProperty("port").GetString() == "MOCK", "Quick command test has no physical target");
         var sessionGeneration = status.GetProperty("sessionGeneration").GetInt64();
+        var instanceId = status.GetProperty("instanceId").GetString();
+        var selected = new { instanceId, port = "MOCK", sessionGeneration };
+        await request("get_control_lines", selected, null);
+        await request("configure", new { instanceId, port = "MOCK", sessionGeneration, byteTimeoutMs = 55 }, null);
+        await request("rule_apply", new { instanceId, port = "MOCK", sessionGeneration, dryRun = true,
+            changes = new[] { new { op = "update", name = "Text TX", highlight = true } } }, null);
+        await request("command_apply", new { instanceId, port = "MOCK", sessionGeneration, dryRun = true,
+            changes = new[] { new { op = "update", id = textId, rename = "Preview" } } }, null);
+        await request("sequence_save", new { instanceId, port = "MOCK", sessionGeneration,
+            sequence = new { name = "SSH check", repeatCount = 1, steps = new[] { new { command = "check", txMode = "text", lineEnding = "none" } } } }, null);
+        await request("sequence_delete", new { instanceId, port = "MOCK", sessionGeneration, name = "SSH check" }, null);
+        Check((await request("status", selected, null)).GetProperty("byteTimeoutMs").GetInt32() == 55,
+            "Scoped control and sequence editing use the intended connection");
         foreach (var mode in new[] { "terminal", "hex" })
         {
             var hex = mode == "hex";
-            await request("set_mode", new { mode }, null);
-            var page = await request("list_commands", new { group = "Test", mode }, null);
+            await request("set_mode", new { instanceId, port = "MOCK", sessionGeneration, mode }, null);
+            var page = await request("list_commands", new { instanceId, port = "MOCK", sessionGeneration, group = "Test", mode }, null);
             Check(page.GetProperty("totalCount").GetInt32() == 1, "Filter quick commands by " + mode);
             var id = hex ? hexId : textId;
             var capture = await request("command_run", new { id, revision = page.GetProperty("revision").GetString(),
@@ -51,11 +64,21 @@ public static partial class StartupHook
             Check(capture.GetProperty("capture").GetProperty("sendStatus").GetString() == "sent" &&
                 (int)Get(a, "LastTxByteCount") == (hex ? 6 : text.Length + 1), "Correct " + mode + " wire length");
             var name = hex ? "Hex TX" : "Text TX";
-            var stats = await request("event_stats", new { name, mode, port = "MOCK", lastMinutes = 10 }, null);
+            var stats = await request("event_stats", new { instanceId, sessionGeneration, name, mode, port = "MOCK", lastMinutes = 10 }, null);
             Check(stats.GetProperty("matchedTotal").GetInt64() == (hex ? 2 : 1), "Event matches for " + mode);
         }
         await request("set_mode", new { mode = "terminal" }, null);
-        await InvokeAsync(a, "DisconnectAsync", CancellationToken.None);
+        await request("disconnect", selected, null);
+        var offline = await request("status", new { }, null);
+        Check(!offline.GetProperty("connected").GetBoolean(), "Explicit disconnect releases the mock connection");
+        var fresh = await request("connect", new { instanceId, port = "MOCK", baudRate = 115200,
+            sessionGeneration = offline.GetProperty("sessionGeneration").GetInt64() }, null);
+        await request("event_stats", selected, "session_mismatch");
+        var newSession = new { instanceId, port = "MOCK", sessionGeneration = fresh.GetProperty("sessionGeneration").GetInt64() };
+        var scoped = await request("event_stats", newSession, null);
+        Check(!scoped.GetProperty("rows").EnumerateArray().Any(row => row.GetProperty("name").GetString() == "Hex TX"),
+            "Reopening the same port does not expose earlier session statistics");
+        await request("disconnect", newSession, null);
         var historical = await request("event_stats", new { mode = "hex", name = "Hex TX" }, null);
         Check(historical.GetProperty("matchedTotal").GetInt64() == 2, "HEX statistics remain readable after disconnect");
         await request("rule_apply", new { changes = new[] {

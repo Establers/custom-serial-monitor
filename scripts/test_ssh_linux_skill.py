@@ -1,6 +1,7 @@
 """Linux-only tests of the embedded user-skill installer and CLI examples."""
 import contextlib
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -86,6 +87,7 @@ class LinuxSkillTests(unittest.TestCase):
 
     def test_released_skill_digests_remain_upgradable(self):
         self.assertTrue({
+            "f6abe9aa46b1aee4804bcb4043b549c6691253a8b88111d5014791f9d684706c",
             "0d124ca38dc7371b772197b2d5e2605458029f8f89f539aaf36133070b99f3d6",
             "e786dc1f4e6c08daff2c9d3076fb889845946aa06a58467cbeaa92ee3654ba11",
         }.issubset(runpy.run_path(str(INSTALLER))["PREVIOUS"]))
@@ -173,6 +175,63 @@ class LinuxSkillTests(unittest.TestCase):
                             for op, params, _ in calls))
         self.assertTrue(any(op == "serial_read_capture" and params["captureId"] == "record"
                             for op, params, _ in calls))
+
+    def test_every_documented_linux_verb_reaches_its_mcp_operation(self):
+        parse = runpy.run_path(str(AGENT / "client.py"))["parse"]
+        batch = self.home / "batch.json"
+        batch.write_text('[{"op":"delete","name":"duplicate"}]')
+        sequence = self.home / "sequence.json"
+        sequence.write_text('{"name":"probe","repeatCount":1,"steps":[{"command":"test"}]}')
+        extra = {
+            "read --capture-id": ["capture"], "live --capture-id": ["capture"],
+            "quick apply": ["--file", str(batch)], "rule apply": ["--file", str(batch)],
+            "quick run": ["--id", "id", "--revision", "a" * 64],
+            "connect": ["--port", "COM8", "--baud", "57600"], "configure": ["--baud", "115200"],
+            "lines --dtr": ["off"], "mode --set": ["hex"],
+            "send": ["--hex", "AA 55"], "request": ["--text", "status"],
+            "cancel": ["--request-id", "unique"], "export": ["--capture", "cap"],
+            "sequence save": ["--file", str(sequence)], "sequence cancel": ["--run", "run"],
+            "modbus decode": ["--request-hex", "010300000001840A", "--response-hex", "010302002A399B"],
+        }
+        for verb in ("run", "get", "delete"):
+            extra["sequence " + verb] = ["--name", "probe"]
+        for verb in ("build", "read", "write"):
+            payload = ["--function", "6", "--value", "42", "--confirm", "true", "--local-echo", "false"] if verb == "write" else ["--function", "3", "--quantity", "1"]
+            extra["modbus " + verb] = ["--unit", "1", "--address", "0"] + payload
+        table = (ROOT / "docs/automation-compatibility.md").read_text(encoding="utf-8")
+        covered = set()
+        for line in table.splitlines():
+            if not line.startswith("| `serial_"):
+                continue
+            _, name, _, command, _, _, _ = [part.strip().strip("`") for part in line.split("|")]
+            with self.subTest(name=name), patch.object(sys, "argv", [
+                    "client-v2.py", "--target", "instance-test:7", *shlex.split(command), *extra.get(command, [])]):
+                tool, args, target = parse()
+                self.assertEqual(name, tool)
+                self.assertEqual("instance-test:7", target)
+                self.assertIn(name, self.data["skill"])
+                covered.add(name)
+        self.assertTrue(covered)
+
+    def test_missing_pin_duplicate_flags_and_ambiguous_json_fail_before_connect(self):
+        parse = runpy.run_path(str(AGENT / "client.py"))["parse"]
+        target = ["--target", "instance-test:1"]
+        for args in (["disconnect"], ["quick", "list"], ["rule", "delete", "--name", "test"],
+                     ["sequence", "run", "--name", "test"], ["events"], target + ["lines", "--dtr", "on", "--rts", "on"],
+                     target + ["quick", "add", "--name", "A", "--name", "B", "--hex", "01"],
+                     target + ["quick", "add", "--name", "A", "--hex", "01", "--ending", "lf"]):
+            with self.subTest(args=args), patch.object(sys, "argv", ["client-v2.py", *args]), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    parse()
+        batch = self.home / "duplicate.json"
+        batch.write_text('[{"op":"add","op":"delete"}]')
+        with patch.object(sys, "argv", ["client-v2.py", *target, "rule", "apply", "--file", str(batch)]):
+            with self.assertRaises(ValueError):
+                parse()
+        payload = self.home / "payload.txt"
+        payload.write_bytes(b" \tLine one\r\nLine two  ")
+        with patch.object(sys, "argv", ["client-v2.py", *target, "quick", "add", "--name", "x", "--text-file", str(payload)]):
+            self.assertEqual(parse()[1]["changes"][0]["command"].encode(), payload.read_bytes())
 
 
 if __name__ == "__main__":

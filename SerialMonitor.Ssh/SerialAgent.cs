@@ -6,7 +6,8 @@ using Renci.SshNet;
 
 namespace SerialMonitor.Ssh;
 
-public sealed record SerialAgentTarget(string InstanceId, string Port, long Generation, bool ReadOnly);
+public sealed record SerialAgentTarget(string InstanceId, string Port, long Generation, bool ReadOnly,
+    bool IncludeLibrary = false, bool FullControl = false);
 public enum SerialAgentState { Waiting, Attached }
 public enum SerialAgentError { Busy, UnsafeDirectory, PythonUnavailable, WorkerFailed, Disconnected }
 
@@ -89,11 +90,21 @@ internal static class SerialAgent
             WorkingDirectory = Path.GetDirectoryName(executable)!,
             ArgumentList =
             {
-                "mcp", "--instance", target.InstanceId, "--share-port", target.Port, "--share-generation",
-                target.Generation.ToString(CultureInfo.InvariantCulture)
+                "mcp", "--instance", target.InstanceId
             }
         };
+        if (target.FullControl)
+        {
+            if (target.ReadOnly) throw new ArgumentException("Full control cannot be read-only.");
+            info.ArgumentList.Add("--share-full");
+            return info;
+        }
+        info.ArgumentList.Add("--share-port");
+        info.ArgumentList.Add(target.Port);
+        info.ArgumentList.Add("--share-generation");
+        info.ArgumentList.Add(target.Generation.ToString(CultureInfo.InvariantCulture));
         if (target.ReadOnly) info.ArgumentList.Add("--read-only");
+        if (target.IncludeLibrary) info.ArgumentList.Add("--share-library");
         return info;
     }
 

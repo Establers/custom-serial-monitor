@@ -36,6 +36,26 @@ internal static class SshUi
 
     internal static Style Style(string key) => (Style)Application.Current.Resources[key];
 
+    internal static string ShareScope(CheckBox tx, CheckBox library)
+    {
+        if (library.IsChecked == true)
+            return tx.IsChecked == true
+                ? UiText.Get("SshAgentLibraryWrite", "This account can edit rules and quick commands across all tabs in this window, run commands and read this connection’s event statistics.")
+                : UiText.Get("SshAgentLibraryRead", "This account can read this window’s rules and quick commands and this connection’s event statistics. Enabling TX also allows editing and running commands.");
+        return tx.IsEnabled
+            ? UiText.Get("SshAgentScope", "This Linux account can read the current connection’s status and captures.")
+            : UiText.Get("SshAgentLimited", "Sending requires Full control in Plugin.");
+    }
+
+    internal static string ShareAccess(SerialAgentTarget target)
+    {
+        if (target.FullControl) return UiText.Get("SshAgentFullAccess", "Full tab control");
+        var access = target.ReadOnly ? UiText.Get("SshAgentRead", "Read-only") : UiText.Get("SshAgentWrite", "Send and receive");
+        return target.IncludeLibrary ? access + " · " + (target.ReadOnly
+            ? UiText.Get("SshAgentLibraryView", "Library read")
+            : UiText.Get("SshAgentLibraryEdit", "Library edit")) : access;
+    }
+
     internal static string AgentError(Exception error) => error switch
     {
         FileNotFoundException => UiText.Get("SshAgentMissing", "Check tools/serialctl.exe in the installation folder."),
