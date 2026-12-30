@@ -102,10 +102,6 @@ public sealed partial class LogViewModel : ViewModelBase
     private LogRuleMatcher.CompiledHighlightRule[] _highlightRules = Array.Empty<LogRuleMatcher.CompiledHighlightRule>();
     internal LogRuleMatcher.CompiledHighlightRule[] CurrentHighlights => Volatile.Read(ref _highlightRules);
     private LogRuleMatcher.CompiledHighlightRule[] _viewFilters = Array.Empty<LogRuleMatcher.CompiledHighlightRule>();
-    private StreamingHighlightRuleMatcher _highlightMatcher = new();
-    private StreamingHighlightRuleMatcher _filterMatcher = new();
-    private HexFilterLineContext _hexFilterLine = new();
-    private TerminalFilterLineContext _terminalFilterLine = new();
     private bool _showTimestampInLogView = true;
     private bool _showRxTxDirectionPrefixInLogView = true;
     private TimestampDisplayFormat _timestampDisplayFormat = TimestampDisplayFormat.DateTimeMilliseconds;
@@ -241,7 +237,8 @@ public sealed partial class LogViewModel : ViewModelBase
         _retainedLines.TrimExcess();
         _retainedVisibleLineContributions.TrimExcess();
         _visibleLines.TrimExcess();
-        _terminalHighlightLines.TrimExcess();
+        _device.Lines.TrimExcess();
+        _external.Lines.TrimExcess();
     }
 
     internal long FirstRetainedVisibleLineId => _visibleLines.TryPeek(out var first) ? first.Id : _nextLineId + 1;
@@ -361,10 +358,11 @@ public sealed partial class LogViewModel : ViewModelBase
         foreach (var line in lines)
         {
             count++;
+            var stream = StreamFor(line);
             var retainedLine = new RetainedLogLine(++_nextLineId, line, line.Receipt?.Highlights ?? _highlightRules,
-                PreviousRxPosition: _highlightMatcher.LastRxPosition, ContinuesRxLine: _highlightMatcher.PreviousRxPartial);
+                PreviousRxPosition: stream.Highlight.LastRxPosition, ContinuesRxLine: stream.Highlight.PreviousRxPartial);
             var prepared = PrepareRuleLine(retainedLine, captureContext: true, appendedText: builder);
-            var terminalHighlight = CaptureTerminalHighlightContext();
+            var terminalHighlight = stream.Capture();
             retainedLine = prepared.Source;
             var retainedBytes = retainedLine.EstimatedBytes;
             if (retainedBytes > _memoryPolicy.RetainedBytes)
@@ -373,8 +371,8 @@ public sealed partial class LogViewModel : ViewModelBase
                 // fragment must not return through the filter's display buffer.
                 if (line.Direction == LogDirection.Rx)
                 {
-                    _terminalFilterLine.DiscardPendingPrefix();
-                    _hexFilterLine.DiscardPendingPrefix();
+                    stream.TerminalLine.DiscardPendingPrefix();
+                    stream.HexLine.DiscardPendingPrefix();
                 }
                 if (line.Direction == LogDirection.Rx && (prepared.BreakBefore || !line.IsPartialRxSegment))
                     CompleteActivePartialRxVisualLine(builder);
@@ -387,7 +385,11 @@ public sealed partial class LogViewModel : ViewModelBase
             {
                 memoryDropped += evicted;
                 prepared = RestoreEvictedMatchPrefix(prepared);
-                RestoreTerminalHighlightContext(terminalHighlight);
+                // A trim can rebuild both projections. Rebind the row to
+                // the live stream before retaining any visible slot.
+                stream = StreamFor(line);
+                if (line.Direction == LogDirection.Rx) _lastRx = stream;
+                RestoreTerminalHighlightContext(stream, terminalHighlight);
             }
             _retainedLines.Enqueue(retainedLine);
             _retainedMemoryBytes += retainedBytes;
@@ -667,11 +669,7 @@ public sealed partial class LogViewModel : ViewModelBase
     public void Clear(bool clearTerminalWhenEmpty = false)
     {
         _visibleRebuildVersion++;
-        _highlightMatcher.Reset();
-        _filterMatcher.Reset();
-        _hexFilterLine.Reset();
-        _terminalFilterLine.Reset();
-        ResetTerminalLineHighlight();
+        ResetRuleStreams();
         if (_retainedLines.Count == 0 &&
             _visibleLines.Count == 0)
         {
@@ -698,17 +696,12 @@ public sealed partial class LogViewModel : ViewModelBase
         // Re-admit immutable references while formatting so a hidden history
         // cannot allocate its entire expanded projection before being trimmed.
         var retained = _retainedLines.Capture();
-        var liveHighlight = _highlightMatcher;
-        var liveFilter = _filterMatcher;
-        var liveTerminalHighlight = CaptureTerminalHighlightContext();
+        var device = _device;
+        var external = _external;
         _retainedLines.Clear();
         _retainedMemoryBytes = 0;
         _visibleRebuildVersion++;
-        _highlightMatcher = new();
-        _filterMatcher = new();
-        _hexFilterLine = new();
-        _terminalFilterLine = new();
-        ResetTerminalLineHighlight();
+        ResetRuleStreams();
         _visibleLines.Clear();
         _retainedVisibleLineContributions.Clear();
         _visibleCharacterCount = 0;
@@ -718,9 +711,8 @@ public sealed partial class LogViewModel : ViewModelBase
 
         AppendRebuiltLines(retained, cancellationToken);
         DroppedVisibleLineCount += TrimScreenMemoryAfterRebuild();
-        if (_highlightMatcher.LastRxPosition < liveHighlight.LastRxPosition) _highlightMatcher = liveHighlight;
-        RestoreTerminalHighlightContext(liveTerminalHighlight);
-        _filterMatcher = _filterMatcher.WithLatestContext(liveFilter, liveHighlight, _viewFilters, ActiveRuleMode);
+        RestoreLiveStream(_device, device);
+        RestoreLiveStream(_external, external);
         RaiseVisibleCountProperties();
     }
 
@@ -891,18 +883,18 @@ public sealed partial class LogViewModel : ViewModelBase
 
             if (needsRebuild)
             {
-                var highlightMatcher = _highlightMatcher;
-                var filterMatcher = _filterMatcher;
+                var device = (_device.Highlight, _device.Filter);
+                var external = (_external.Highlight, _external.Filter);
                 if (preserveRuleState)
                 {
-                    _highlightMatcher = new();
-                    _filterMatcher = new();
+                    (_device.Highlight, _device.Filter) = (new(), new());
+                    (_external.Highlight, _external.Filter) = (new(), new());
                 }
                 RebuildVisibleLinesFromRetained();
                 if (preserveRuleState)
                 {
-                    _highlightMatcher = highlightMatcher;
-                    _filterMatcher = filterMatcher;
+                    (_device.Highlight, _device.Filter) = device;
+                    (_external.Highlight, _external.Filter) = external;
                 }
             }
         }
@@ -921,7 +913,8 @@ public sealed partial class LogViewModel : ViewModelBase
         }
 
         _visibleCharacterCount = Math.Max(0, _visibleCharacterCount - removedLine.Length);
-        ForgetTerminalHighlightLine(removedLine.Id);
+        _device.Forget(removedLine.Id);
+        _external.Forget(removedLine.Id);
         if (_partialRxLine?.Id == removedLine.Id)
         {
             _partialRxVisualLineActive = false;
@@ -972,7 +965,7 @@ public sealed partial class LogViewModel : ViewModelBase
         }
         _visibleLines.Enqueue(line);
         _visibleCharacterCount += line.Length;
-        if (direction == LogDirection.Rx) _terminalHighlightLines.Enqueue(_visibleLines.Last);
+        if (direction == LogDirection.Rx) _lastRx!.Lines.Enqueue(_visibleLines.Last);
     }
 
     private static void AppendXtermLineIdentity(StringBuilder builder, long lineId, long timestamp) =>
@@ -1203,20 +1196,23 @@ public sealed partial class LogViewModel : ViewModelBase
     private PreparedRuleLine PrepareRuleLine(RetainedLogLine retained, bool captureContext = false,
         StringBuilder? appendedText = null)
     {
-        var highlight = _highlightMatcher.Evaluate(retained.Line, retained.HighlightRules, ActiveRuleMode,
+        var stream = StreamFor(retained.Line);
+        var sourceChanged = retained.Line.Direction == LogDirection.Rx && !ReferenceEquals(stream, _lastRx);
+        if (sourceChanged) _lastRx = stream;
+        var highlight = stream.Highlight.Evaluate(retained.Line, retained.HighlightRules, ActiveRuleMode,
             retained.HighlightPrefix, retained.LineId, retained.PreviousRxPosition, retained.RegexPrefix, retained.ContinuesRxLine, retained.HexPrefix);
         if (retained.Line.Direction == LogDirection.Rx &&
-            _terminalLineRules is not null && !ReferenceEquals(_terminalLineRules, retained.HighlightRules))
+            stream.Rules is not null && !ReferenceEquals(stream.Rules, retained.HighlightRules))
         {
-            if (RuleContinuity.ColorsOnly(_terminalLineRules, retained.HighlightRules))
+            if (RuleContinuity.ColorsOnly(stream.Rules, retained.HighlightRules))
             {
-                var winner = Array.IndexOf(_terminalLineRules, _terminalLineHighlight);
-                _terminalLineHighlight = winner < 0 ? null : retained.HighlightRules[winner];
-                _terminalLineRules = retained.HighlightRules;
+                var winner = Array.IndexOf(stream.Rules, stream.Winner);
+                stream.Winner = winner < 0 ? null : retained.HighlightRules[winner];
+                stream.Rules = retained.HighlightRules;
             }
             else highlight = highlight with { BreakBefore = true };
         }
-        var filter = _filterMatcher.Evaluate(retained.Line, _viewFilters, ActiveRuleMode,
+        var filter = stream.Filter.Evaluate(retained.Line, _viewFilters, ActiveRuleMode,
             retained.FilterPrefix, retained.LineId, retained.PreviousRxPosition, retained.RegexPrefix, retained.ContinuesRxLine, retained.HexPrefix);
         var ruleError = highlight.Error ?? filter.Error;
         if (ruleError is not null && ruleError != LastRuleEvaluationError)
@@ -1237,7 +1233,7 @@ public sealed partial class LogViewModel : ViewModelBase
                 TerminalLineHighlight = retained.Line.Direction == LogDirection.Rx
                     ? lineHighlight : null,
                 TerminalLineStart = retained.Line.Direction == LogDirection.Rx
-                    ? _terminalHighlightStart : 0
+                    ? stream.Start : 0
             };
         var visibleLine = retained.Line;
         var visible = _viewFilters.Length == 0 || filter.Rule is not null;
@@ -1245,7 +1241,7 @@ public sealed partial class LogViewModel : ViewModelBase
             LogRuleMatcher.SameFilterConditions(retained.FilterLineRules, _viewFilters);
         if (ActiveRuleMode == LogRuleMatchMode.Hex && _viewFilters.Length > 0)
         {
-            var hex = _hexFilterLine.Evaluate(retained.Line, retained.LineId, retained.PreviousRxPosition,
+            var hex = stream.HexLine.Evaluate(retained.Line, retained.LineId, retained.PreviousRxPosition,
                 _retainedLines.TryPeek(out var first) ? first.LineId : retained.LineId, _viewFilters,
                 filter.BreakBefore, filter.Rule is not null || previouslyMatched, filter.HexHiddenPrefix, _capacity,
                 (int)Math.Min(_memoryPolicy.RetainedBytes, Math.Max(1, _memoryPolicy.ContinuousLineCharacters / 3)));
@@ -1254,7 +1250,7 @@ public sealed partial class LogViewModel : ViewModelBase
         }
         else if (_viewFilters.Length > 0)
         {
-            var terminal = _terminalFilterLine.Evaluate(retained.Line, retained.LineId, retained.PreviousRxPosition,
+            var terminal = stream.TerminalLine.Evaluate(retained.Line, retained.LineId, retained.PreviousRxPosition,
                 _retainedLines.TryPeek(out var first) ? first.LineId : retained.LineId, _viewFilters,
                 filter.BreakBefore, filter.Rule is not null || previouslyMatched, filter.HiddenPrefix, _capacity,
                 (int)Math.Min(_memoryPolicy.RetainedBytes / 2, _memoryPolicy.ContinuousLineCharacters));
@@ -1267,7 +1263,7 @@ public sealed partial class LogViewModel : ViewModelBase
         if (captureContext && _viewFilters.Length > 0 && visible && retained.Line.Direction == LogDirection.Rx)
             retained = retained with { FilterLineMatched = true, FilterLineRules = _viewFilters, FilterLineMode = ActiveRuleMode };
         return new(retained, visibleLine, lineHighlight, visible,
-            highlight.BreakBefore || (_viewFilters.Length > 0 && filter.BreakBefore), filter.MatchPrefix, filter.HexMatchPrefix);
+            sourceChanged || highlight.BreakBefore || (_viewFilters.Length > 0 && filter.BreakBefore), filter.MatchPrefix, filter.HexMatchPrefix);
     }
 
     private PreparedRuleLine RestoreEvictedMatchPrefix(PreparedRuleLine prepared) =>

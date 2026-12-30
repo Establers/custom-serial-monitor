@@ -15,6 +15,10 @@ public sealed class EventDetector : IEventDetector
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly object _stateGate = new();
     private readonly StreamingEventRuleMatcher _streamingMatcher = new();
+    private readonly StreamingEventRuleMatcher _externalMatcher = new();
+
+    private StreamingEventRuleMatcher MatcherFor(LogLine line) =>
+        line.IsExternalInput ? _externalMatcher : _streamingMatcher;
     // Reused by the single detector worker. One sample per matching read,
     // independent of how often a pattern repeats inside that read.
     private readonly List<(DateTimeOffset Timestamp, int Count)> _hexSamples = new();
@@ -37,7 +41,7 @@ public sealed class EventDetector : IEventDetector
     private readonly object _inputAdmissionGate = new();
     private bool _inputGapPending;
     private readonly List<EventContextCapture> _pendingContextCaptures = new();
-    private readonly record struct LastHit(DateTimeOffset At, string RuleName, LogDirection Direction, string Message);
+    private readonly record struct LastHit(DateTimeOffset At, string RuleName, string Direction, string Message);
     private LastHit? _lastHit;
     private string? _lastError;
     private string? _lastRuleEvaluationError;
@@ -212,7 +216,7 @@ public sealed class EventDetector : IEventDetector
             LastHit? latest;
             lock (_stateGate) latest = _lastHit;
             if (latest is not { } hit) return null;
-            var direction = hit.Direction == LogDirection.Rx ? "RX <" : "TX >";
+            var direction = hit.Direction;
             return string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"[{hit.At.LocalDateTime:yyyy-MM-dd HH:mm:ss.fff}] {hit.RuleName} {direction} {hit.Message}");
         }
@@ -250,6 +254,7 @@ public sealed class EventDetector : IEventDetector
             Volatile.Write(ref _contextSettings, NormalizeContextSettings(contextSettings));
             _beforeContextBuffer.Clear();
             _streamingMatcher.Reset();
+            _externalMatcher.Reset();
             _pendingContextCaptures.Clear();
             if (_contextArchive is not null) await _contextArchive.DisposeAsync();
             _contextArchive = CaptureEventDetails ? new ContextLineArchive() : null;
@@ -444,7 +449,7 @@ public sealed class EventDetector : IEventDetector
                 {
                     // Process reconnect and input loss in queue order, after all earlier matches.
                     Statistics.BreakIntervals();
-                    _streamingMatcher.BeginLine(line, input.Plan.Rules, input.Plan.Mode, input.Plan.Scope);
+                    MatcherFor(line).BeginLine(line, input.Plan.Rules, input.Plan.Mode, input.Plan.Scope);
                     continue;
                 }
                 IArchivedLogLine? contextLine = null;
@@ -459,7 +464,7 @@ public sealed class EventDetector : IEventDetector
                 // One rule snapshot per input, even across asynchronous context
                 // writes. The common no-match case needs no iterator or list.
                 var (rules, activeMode, scope) = input.Plan;
-                _streamingMatcher.BeginLine(line, rules, activeMode, scope);
+                MatcherFor(line).BeginLine(line, rules, activeMode, scope);
                 IReadOnlyList<LogLine>? beforeContext = null;
                 foreach (var rule in rules)
                 {
@@ -543,6 +548,7 @@ public sealed class EventDetector : IEventDetector
 
                 _beforeContextBuffer.Clear();
                 _streamingMatcher.Reset();
+                _externalMatcher.Reset();
                 _pendingContextCaptures.Clear();
                 SetActivePendingContextCount();
                 UpdateContextCaptureOverloadState();
@@ -563,7 +569,7 @@ public sealed class EventDetector : IEventDetector
         LogLine matchedLine;
         try
         {
-            isMatch = _streamingMatcher.IsMatch(line, rule, activeMode, out matchedLine, out matchError, _hexSamples);
+            isMatch = MatcherFor(line).IsMatch(line, rule, activeMode, out matchedLine, out matchError, _hexSamples);
         }
         catch (Exception ex)
         {
@@ -611,12 +617,12 @@ public sealed class EventDetector : IEventDetector
         var at = DateTimeOffset.Now;
         var name = string.IsNullOrWhiteSpace(sourceRule.Name) ? sourceRule.Keyword : sourceRule.Name;
         Interlocked.Add(ref _detectedEventCount, matchCount);
-        lock (_stateGate) _lastHit = new LastHit(at, name, line.Direction, matchedLine.DisplayText);
+        lock (_stateGate) _lastHit = new LastHit(at, name, line.DirectionText, matchedLine.DisplayText);
         // Counts and the diagnostic summary need no GUID, evidence, raw payload
         // or channel entry. Preserve independent RX triggers and notifications.
         if (!includeDetails && !sourceRule.TrayNotificationEnabled && !sourceRule.SoundNotificationEnabled &&
             !sourceRule.PopupNotificationEnabled &&
-            (line.Direction != LogDirection.Rx || string.IsNullOrWhiteSpace(sourceRule.TriggerSequenceName)))
+            (line.IsExternalInput || line.Direction != LogDirection.Rx || string.IsNullOrWhiteSpace(sourceRule.TriggerSequenceName)))
             return null;
 
         var buildMessageSegments = includeDetails;
@@ -637,7 +643,9 @@ public sealed class EventDetector : IEventDetector
             popupNotificationEnabled: sourceRule.PopupNotificationEnabled,
             notificationCooldownSeconds: sourceRule.NotificationCooldownSeconds,
             showInEventList: includeDetails,
-            triggerSequenceName: sourceRule.TriggerSequenceName,
+            // External requests are already being sent by the bridge.
+            // Never reflect them into another device command.
+            triggerSequenceName: line.IsExternalInput ? null : sourceRule.TriggerSequenceName,
             matchRanges: matchRanges,
             matchForegroundColor: sourceRule.HighlightColor,
             matchBackgroundColor: sourceRule.BackgroundColor,

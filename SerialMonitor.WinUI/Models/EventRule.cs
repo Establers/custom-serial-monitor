@@ -6,7 +6,9 @@ public enum EventMatchDirection
 {
     RxOnly,
     TxOnly,
-    Both
+    Both,
+    DeviceRx,
+    ExternalTx
 }
 
 public sealed class EventRule

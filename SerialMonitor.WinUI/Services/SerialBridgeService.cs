@@ -77,6 +77,11 @@ public sealed class SerialBridgeService : ISerialBridgeService
             BridgeSettings.DefaultMaxQueuedBytes);
     }
 
+    // Non-blocking admission only. Publish the virtual read before the
+    // scheduler can send it and cause an immediate device reply.
+    internal Action<byte[], DateTimeOffset>? ObserveExternalInput { get; set; }
+    internal Action? PrepareDeviceReception { get; set; }
+
     public event EventHandler<string>? Error;
 
     public event EventHandler? StatusChanged;
@@ -189,6 +194,10 @@ public sealed class SerialBridgeService : ISerialBridgeService
             ThrowIfDisposed();
             await StopCurrentAsync(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
+            // StopCurrent publishes stopped status, which disarms device
+            // forwarding. Re-arm after that cleanup and before the first
+            // virtual read can provoke a synchronous device reply.
+            PrepareDeviceReception?.Invoke();
             var virtualPort = CreateVirtualPort(virtualPortName, deviceSettings);
             lock (_stateGate) _virtualPort = virtualPort;
             try
@@ -403,7 +412,9 @@ public sealed class SerialBridgeService : ISerialBridgeService
                     continue;
                 }
 
+                var receivedAt = DateTimeOffset.Now;
                 var chunk = buffer.AsSpan(0, bytesRead).ToArray();
+                ObserveExternalInput?.Invoke(chunk, receivedAt);
                 BridgeQueueEnqueueResult enqueueResult;
                 lock (_stateGate)
                 {
@@ -599,7 +610,11 @@ public sealed class SerialBridgeService : ISerialBridgeService
         BridgeRxChunk chunk,
         CancellationToken cancellationToken)
     {
-        var replay = await replayer.WaitUntilDueAsync(chunk, cancellationToken);
+        // Live input already carries the device's timing. Replaying small
+        // intervals with a second OS timer adds a full tick to many writes.
+        var replay = chunk.DeviceToVirtualGroupTimeoutMs > 0
+            ? await replayer.WaitUntilDueAsync(chunk, cancellationToken)
+            : default;
         if (replay.LatenessMilliseconds > 0)
         {
             Interlocked.Increment(ref _replayLateCount);
@@ -611,7 +626,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
 
         await virtualPort.WriteAsync(chunk.Bytes, cancellationToken);
         var completedAt = _clock.GetTimestamp();
-        replayer.RecordWriteCompleted(chunk, completedAt);
+        if (chunk.DeviceToVirtualGroupTimeoutMs > 0) replayer.RecordWriteCompleted(chunk, completedAt);
         var delayMs = TicksToMilliseconds(Math.Max(0, completedAt - chunk.ReceivedTimestamp));
         lock (_stateGate)
         {

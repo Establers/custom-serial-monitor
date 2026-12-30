@@ -11,7 +11,7 @@ public static class CommandSequenceTriggerPolicy
 
     public static bool SupportsRxTrigger(HighlightMatchDirection direction)
     {
-        return direction != HighlightMatchDirection.TxOnly;
+        return direction is not (HighlightMatchDirection.TxOnly or HighlightMatchDirection.ExternalTx);
     }
 
     public static IReadOnlyList<string> FindReferencingRuleNames(

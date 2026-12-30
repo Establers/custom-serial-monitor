@@ -41,7 +41,7 @@ public sealed class LogHistoryExporter : ILogHistoryExporter
                 var prefixBuffer = new char[64];
                 var prefixLength = 0;
                 var previousTime = default(DateTimeOffset);
-                var previousDirection = default(LogDirection);
+                string? previousDirection = null;
                 var batch = new char[32 * 1024];
                 var used = 0;
                 var newline = writer.NewLine;
@@ -49,11 +49,11 @@ public sealed class LogHistoryExporter : ILogHistoryExporter
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     // Lines parsed from one RX completion often share their prefix.
-                    if (prefixLength == 0 || line.Timestamp != previousTime || line.Direction != previousDirection)
+                    if (prefixLength == 0 || line.Timestamp != previousTime || line.DirectionText != previousDirection)
                     {
                         prefixLength = FormatPrefix(line, prefixBuffer);
                         previousTime = line.Timestamp;
-                        previousDirection = line.Direction;
+                        previousDirection = line.DirectionText;
                     }
 
                     var length = (long)prefixLength + line.FileText.Length + newline.Length;

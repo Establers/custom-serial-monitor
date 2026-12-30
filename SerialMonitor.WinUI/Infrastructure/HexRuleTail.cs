@@ -71,6 +71,6 @@ internal static class HexRuleTail
         var text = HexFormatter.Format(bytes);
         return new LogLine(line.Timestamp, line.Direction, text, bytes, line.SequenceNumber,
             line.IsPartialRxSegment, line.IsPartialRxTerminator, contentMode: line.ContentMode,
-            isRxStreamBoundary: line.IsRxStreamBoundary).OnStream(line.RxStreamId);
+            isRxStreamBoundary: line.IsRxStreamBoundary).OnStream(line.RxStreamId, line.Receipt, line.IsExternalInput);
     }
 }

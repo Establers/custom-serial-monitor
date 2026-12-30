@@ -19,6 +19,7 @@ public sealed class LogLine
 {
     private static long _streamCounter;
     internal static long NewStreamId() => Interlocked.Increment(ref _streamCounter);
+    public bool IsExternalInput { get; private set; }
     internal long RxStreamId { get; private set; }
     internal RuleReceipt? Receipt { get; private set; }
     // Two bits per indexed engine (unknown / miss / hit). No matcher,
@@ -27,8 +28,9 @@ public sealed class LogLine
 
     // Assigned by the producer before publication. Device and bridge both
     // display as RX, but never share a parser or a partial rule match.
-    internal LogLine OnStream(long streamId, RuleReceipt? receipt = null)
+    internal LogLine OnStream(long streamId, RuleReceipt? receipt = null, bool external = false)
     {
+        IsExternalInput = external;
         RxStreamId = streamId;
         Receipt = receipt;
         return this;
@@ -76,7 +78,7 @@ public sealed class LogLine
     internal bool HasExactHexDisplay { get; private init; }
 
     // Most packets fit in one read and need only the normal log timestamp.
-    internal HexRead[]? HexReads { get; private init; }
+    internal HexRead[]? HexReads { get; init; }
     internal long HexReadStorageBytes => HexReads is null ? 0 : 24L + HexReads.LongLength * Unsafe.SizeOf<HexRead>();
 
     internal static LogLine HexSegment(string decoded, byte[] bytes, long sequence, DateTimeOffset? timestamp,
@@ -112,6 +114,7 @@ public sealed class LogLine
     public string DirectionText => Direction switch
     {
         LogDirection.Tx => "TX >",
+        LogDirection.Rx when IsExternalInput => "EXT RX <",
         LogDirection.Rx => "RX <",
         LogDirection.Mark => "MARK >",
         _ => "SYS"

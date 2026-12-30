@@ -6,7 +6,9 @@ public enum HighlightMatchDirection
 {
     RxOnly,
     TxOnly,
-    Both
+    Both,
+    DeviceRx,
+    ExternalTx
 }
 
 public sealed class HighlightRule

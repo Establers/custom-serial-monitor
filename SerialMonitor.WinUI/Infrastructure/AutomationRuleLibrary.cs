@@ -54,7 +54,13 @@ internal static class AutomationRuleLibrary
             var item = new
             {
                 id = rule.TabRuleId, rule.Name, mode = Mode(rule), rule.Keyword, rule.Enabled, regex = rule.UseRegex,
-                direction = rule.MatchDirection switch { HighlightMatchDirection.RxOnly => "rx", HighlightMatchDirection.TxOnly => "tx", _ => "both" },
+                direction = rule.MatchDirection switch { HighlightMatchDirection.Both => "both", HighlightMatchDirection.TxOnly => "tx", _ => "rx" },
+                rxSource = rule.MatchDirection switch
+                {
+                    HighlightMatchDirection.DeviceRx => "device",
+                    HighlightMatchDirection.ExternalTx => "external",
+                    _ => null
+                },
                 rule.CaseSensitive, @event = rule.UseForEvent, highlight = rule.UseForHighlight, filter = rule.UseAsViewFilter,
                 foreground = rule.ForegroundColor, background = rule.BackgroundColor ?? "none", rule.Priority,
                 tray = rule.TrayNotificationEnabled, sound = rule.SoundNotificationEnabled, popup = rule.PopupNotificationEnabled,

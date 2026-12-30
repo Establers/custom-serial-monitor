@@ -34,7 +34,7 @@ public sealed class RulesModeMatrixTests
             contentMode: active == LogRuleMatchMode.Hex ? LogRuleMatchMode.Terminal : LogRuleMatchMode.Hex);
         var expected = enabled && mode == active &&
             (ruleDirection == HighlightMatchDirection.Both ||
-             (ruleDirection == HighlightMatchDirection.RxOnly && direction == LogDirection.Rx) ||
+             (ruleDirection is HighlightMatchDirection.RxOnly or HighlightMatchDirection.DeviceRx && direction == LogDirection.Rx) ||
              (ruleDirection == HighlightMatchDirection.TxOnly && direction == LogDirection.Tx)) &&
             (mode == LogRuleMatchMode.Hex || !caseSensitive);
         var eventRule = new EventRule

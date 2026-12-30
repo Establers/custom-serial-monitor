@@ -170,7 +170,7 @@ public static class LogRuleMatcher
         if (!rule.Enabled ||
             string.IsNullOrWhiteSpace(rule.Keyword) ||
             activeMode != rule.Mode ||
-            !IsDirectionMatch(line.Direction, rule.MatchDirection))
+            !IsDirectionMatch(line, rule.MatchDirection))
         {
             return false;
         }
@@ -193,7 +193,7 @@ public static class LogRuleMatcher
             source.Enabled,
             source.Keyword,
             source.Mode,
-            IsDirectionMatch(line.Direction, source.MatchDirection),
+            IsDirectionMatch(line, source.MatchDirection),
             rule.HexPattern,
             rule.CompileError,
             rule.TextComparison,
@@ -215,7 +215,7 @@ public static class LogRuleMatcher
         if (!rule.Enabled ||
             string.IsNullOrWhiteSpace(rule.Keyword) ||
             activeMode != rule.Mode ||
-            !IsDirectionMatch(line.Direction, rule.MatchDirection))
+            !IsDirectionMatch(line, rule.MatchDirection))
         {
             return false;
         }
@@ -238,7 +238,7 @@ public static class LogRuleMatcher
             source.Enabled,
             source.Keyword,
             source.Mode,
-            IsDirectionMatch(line.Direction, source.MatchDirection),
+            IsDirectionMatch(line, source.MatchDirection),
             rule.HexPattern,
             rule.CompileError,
             rule.TextComparison,
@@ -326,20 +326,26 @@ public static class LogRuleMatcher
             : line.Text.Contains(keyword, textComparison);
     }
 
-    private static bool IsDirectionMatch(LogDirection direction, HighlightMatchDirection matchDirection)
+    internal static bool IsDirectionMatch(LogLine line, HighlightMatchDirection matchDirection)
     {
+        var direction = line.Direction;
         return matchDirection switch
         {
+            HighlightMatchDirection.DeviceRx => direction == LogDirection.Rx && !line.IsExternalInput,
+            HighlightMatchDirection.ExternalTx => direction == LogDirection.Rx && line.IsExternalInput,
             HighlightMatchDirection.RxOnly => direction == LogDirection.Rx,
             HighlightMatchDirection.TxOnly => direction == LogDirection.Tx,
             _ => direction is LogDirection.Rx or LogDirection.Tx
         };
     }
 
-    private static bool IsDirectionMatch(LogDirection direction, EventMatchDirection matchDirection)
+    internal static bool IsDirectionMatch(LogLine line, EventMatchDirection matchDirection)
     {
+        var direction = line.Direction;
         return matchDirection switch
         {
+            EventMatchDirection.DeviceRx => direction == LogDirection.Rx && !line.IsExternalInput,
+            EventMatchDirection.ExternalTx => direction == LogDirection.Rx && line.IsExternalInput,
             EventMatchDirection.RxOnly => direction == LogDirection.Rx,
             EventMatchDirection.TxOnly => direction == LogDirection.Tx,
             _ => direction is LogDirection.Rx or LogDirection.Tx

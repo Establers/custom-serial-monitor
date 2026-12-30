@@ -119,6 +119,12 @@ public sealed partial class SerialService : ISerialService
 
     public long BridgePriorityDroppedPipelineChunkCount => Interlocked.Read(ref _bridgePriorityDroppedPipelineChunkCount);
 
+    // Share only the bounded parser queue. External input must not enter
+    // device counters, raw observers, Modbus, or the bridge return path.
+    internal bool TryQueueBridgeLog(ReceivedByteChunk marker) =>
+        marker.External is not null &&
+        Volatile.Read(ref _currentReceiveSession)?.Channel.Writer.TryWrite(marker) == true;
+
     public ChannelReader<ReceivedByteChunk> ReceivedBytes =>
         Volatile.Read(ref _currentReceiveSession)?.Channel.Reader ?? EmptyReceivedBytes.Reader;
 
@@ -1293,14 +1299,17 @@ public sealed partial class SerialService : ISerialService
         {
             NotifyObservers(session, chunk, read.BacklogSince);
             var bridge = IsRawBridgePriorityEnabled;
-            if (bridge)
-                PublishRawBytesReceived(new BridgeRxChunk(chunk.Bytes, read.CompletedTimestamp,
-                    read.EndsAtNativeIdleBoundary, AppliedReceiveIdleTimeoutMs)
-                {
-                    GroupTimestamp = chunk.GroupTimestamp,
-                    Progress = read.Progress
-                });
+            // Snapshot before transferring the rental. Make one non-blocking
+            // parser offer before the peer can reply, then forward regardless
+            // of log capacity. The raw path never waits on a parser or file.
+            var raw = bridge ? new BridgeRxChunk(chunk.Bytes, read.CompletedTimestamp,
+                read.EndsAtNativeIdleBoundary, AppliedReceiveIdleTimeoutMs)
+            {
+                GroupTimestamp = chunk.GroupTimestamp,
+                Progress = read.Progress
+            } : null;
             accepted = session.Channel.Writer.TryWrite(chunk);
+            if (raw is not null) PublishRawBytesReceived(raw);
             if (!accepted && bridge)
             {
                 Interlocked.Add(ref _bridgePriorityDroppedPipelineByteCount, length);
@@ -1377,15 +1386,6 @@ public sealed partial class SerialService : ISerialService
             // observer must only offer to its own bounded queue.
             NotifyObservers(session, receivedChunk);
             var bridgePriority = IsRawBridgePriorityEnabled;
-            if (bridgePriority)
-            {
-                PublishRawBytesReceived(new BridgeRxChunk(
-                    bytes,
-                    receivedChunk.ReceivedTimestamp,
-                    receivedChunk.EndsAtNativeIdleBoundary,
-                    AppliedReceiveIdleTimeoutMs));
-            }
-
             // Native completions already fit in one read buffer. A large mock
             // echo can exceed it; keep the original observation for raw consumers.
             var offset = 0;
@@ -1412,6 +1412,15 @@ public sealed partial class SerialService : ISerialService
                 offset = end;
             } while (offset < bytes.Length);
 
+            if (bridgePriority)
+            {
+                PublishRawBytesReceived(new BridgeRxChunk(
+                    bytes,
+                    receivedChunk.ReceivedTimestamp,
+                    receivedChunk.EndsAtNativeIdleBoundary,
+                    AppliedReceiveIdleTimeoutMs));
+            }
+
             if (countReceived)
             {
                 AddReceivedChunk(session, bytes.Length);
@@ -1432,7 +1441,7 @@ public sealed partial class SerialService : ISerialService
             return;
         }
 
-        foreach (var handler in handlers.GetInvocationList().Cast<Action<BridgeRxChunk>>())
+        foreach (var handler in Delegate.EnumerateInvocationList(handlers))
         {
             try
             {

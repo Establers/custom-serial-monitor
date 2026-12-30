@@ -90,6 +90,10 @@ full control. No local serial connection, mode switch or TX is needed.
 & $cli rule apply --instance $instance --file rules.json --revision $reviewedRevision
 ```
 
+For RX rules, `rule list` and `events stats` return `rxSource` when scoped to `device` or
+`external`. With no source field, RX covers both inputs. Omit `--direction`
+on updates to keep the source selected in the app.
+
 Follow `nextOffset` while `hasMore`. Filter by `--mode`, `--enabled`, `--name` or
 `--id`. Prefer the stable ID to a name. Update and delete take exactly one ID
 or unique name (case-insensitive across modes). Use `--rename` to change a name.

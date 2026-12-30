@@ -27,6 +27,24 @@ public sealed class LogPipeline : ILogPipeline
     private CancellationTokenSource _displayConfigurationChanged = new();
     private long _displayConfigurationVersion;
     private Channel<LogLine> _logs = CreateLogChannel();
+    private BridgeLogProcessor? _bridgeLogs;
+    private bool _externalPending;
+
+    internal void AttachBridgeLogs(BridgeLogProcessor logs)
+    {
+        _bridgeLogs = logs;
+        logs.OrderedOutput = line => _logs.Writer.TryWrite(line);
+    }
+
+    // Only the parser waits on the formatter, once per direction change.
+    // Both raw writers keep draining independently. The next device record
+    // cannot pass a request whose idle timer has not fired yet.
+    private async ValueTask FinishExternalAsync(CancellationToken token)
+    {
+        if (!_externalPending) return;
+        await _bridgeLogs!.FlushAsync(interleaved: true, token);
+        _externalPending = false;
+    }
     private CancellationTokenSource? _pipelineCancellation;
     private Task? _pipelineTask;
     private long _parsedLineCount;
@@ -193,6 +211,7 @@ public sealed class LogPipeline : ILogPipeline
             Interlocked.Exchange(ref _partialDuplicateSuppressionCount, 0);
             _lastPartialRxFlushTimeText = "(none)";
             _logs = CreateLogChannel();
+            _externalPending = false;
             _pipelineCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             _pipelineTask = Task.Run(() => ProcessAsync(source, settings.Clone(), _pipelineCancellation.Token), CancellationToken.None);
             RaiseStatusChanged();
@@ -499,6 +518,11 @@ public sealed class LogPipeline : ILogPipeline
                 }
             }
 
+            if (_bridgeLogs is not null)
+            {
+                await _bridgeLogs.FlushAsync(interleaved: false, cancellationToken);
+                _externalPending = false;
+            }
             if (activeDisplayMode == RxDisplayMode.Hex)
             {
                 await FlushHexGroupAsync(settings, cancellationToken);
@@ -585,6 +609,15 @@ public sealed class LogPipeline : ILogPipeline
         while (GetConfiguredRxDisplayMode() == RxDisplayMode.Hex && source.TryRead(out var chunk))
         {
             using var lease = chunk;
+            if (chunk.External is { } external)
+            {
+                await FlushHexSegmentAsync(settings, cancellationToken);
+                _hexGroupReceivedAt = null;
+                await _bridgeLogs!.AdmitAsync(external, cancellationToken);
+                _externalPending = true;
+                continue;
+            }
+            if (_externalPending) await FinishExternalAsync(cancellationToken);
             var receipt = RuleSource?.Capture();
             if (_receipt is not null && !_receipt.Continues(receipt))
             {
@@ -615,7 +648,7 @@ public sealed class LogPipeline : ILogPipeline
                 await FlushHexGroupAsync(settings, cancellationToken);
             }
 
-            if (Volatile.Read(ref _hexGroupOpen) == 0) _hexGroupReceivedAt = chunk.ReceivedAt;
+            _hexGroupReceivedAt ??= chunk.ReceivedAt;
             Interlocked.Add(ref _processedRxByteCount, bytes.Length);
             Interlocked.Add(ref _hexAcceptedByteCount, bytes.Length);
             Interlocked.Add(ref _hexCurrentGroupByteCount, bytes.Length);
@@ -734,6 +767,14 @@ public sealed class LogPipeline : ILogPipeline
         while (GetConfiguredRxDisplayMode() == RxDisplayMode.Terminal && source.TryRead(out var chunk))
         {
             using var lease = chunk;
+            if (chunk.External is { } external)
+            {
+                await FlushPartialRxAsync(settings, cancellationToken);
+                await _bridgeLogs!.AdmitAsync(external, cancellationToken);
+                _externalPending = true;
+                continue;
+            }
+            if (_externalPending) await FinishExternalAsync(cancellationToken);
             var receipt = RuleSource?.Capture();
             if (_receipt is not null && !_receipt.Continues(receipt))
                 await FlushPartialRxAsync(settings, cancellationToken);

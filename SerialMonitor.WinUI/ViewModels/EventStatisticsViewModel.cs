@@ -130,6 +130,8 @@ public sealed class EventStatisticsRow
         var mode = row.Rule.Mode == LogRuleMatchMode.Hex ? "HEX" : row.Rule.Regex ? "Regex" : "Terminal";
         var direction = row.Rule.Direction switch
         {
+            EventMatchDirection.DeviceRx => "DEV RX",
+            EventMatchDirection.ExternalTx => "EXT TX",
             EventMatchDirection.RxOnly => "RX",
             EventMatchDirection.TxOnly => "TX",
             _ => "RX/TX"

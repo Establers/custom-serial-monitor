@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
-using System.Threading.Channels;
 using Microsoft.UI.Dispatching;
 using SerialMonitor.Core;
 using SerialMonitor.Core.Automation;
@@ -254,7 +253,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private const int EventUiMaxItemsPerTick = 250;
     private const int SmoothVisualAppendMaxLines = 40;
     private const int SmoothVisualAppendMaxChars = 32 * 1024;
-    private const int BridgeVisualLogQueueCapacity = 4_096;
     private const int DefaultVisibleLogLines = UiSettings.DefaultVisibleLogLines;
     private const int MinVisibleLogLines = 1_000;
     private const int MaxVisibleLogLinesLimit = UiSettings.MaxVisibleLogLinesLimit;
@@ -279,7 +277,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private const string EventObserverHealthKey = "Event observer";
     private const string SequenceTriggerObserverHealthKey = "Sequence trigger observer";
     private const string EventContextObserverHealthKey = "Event context observer";
-    private const string BridgeVisualObserverHealthKey = "Bridge visual observer";
     private const string BridgeProcessedObserverHealthKey = "Bridge processed-log observer";
     private static readonly TimeSpan ResourceSnapshotRefreshInterval = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan RecentRuntimeHealthErrorDuration = TimeSpan.FromMinutes(1);
@@ -309,7 +306,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private readonly CancellationTokenSource _eventNotificationCancellation = new();
     private readonly CancellationTokenSource _bridgeVisualLogCancellation = new();
     private readonly CancellationTokenSource _searchShortcutCancellation = new();
-    private readonly Channel<(long Generation, LogLine Line)> _bridgeVisualLogQueue = CreateBridgeVisualLogQueue();
     private long _visibleLogGeneration;
     private long _observedBridgeLogLineCount;
     private readonly SemaphoreSlim _connectionLifecycleGate = new(1, 1);
@@ -324,7 +320,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private Task? _observeLogsTask;
     private Task? _observeEventsTask;
     private Task? _observeSequenceTriggersTask;
-    private Task? _observeBridgeVisualLogsTask;
     private Task? _observeBridgeProcessedLogsTask;
     private Task? _observeEventContextsTask;
     private Task? _startupProfileTask;
@@ -662,8 +657,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private string _resourceSnapshotError = string.Empty;
     private long _eventNotificationBatchCount;
     private long _eventNotificationEventCount;
-    private long _bridgeVisualLogDroppedCount;
-    private int _bridgeVisualLogPendingCount;
     private int _shutdownStarted;
     private int _autoReconnectAttemptCount;
     private long _autoReconnectSuccessCount;
@@ -939,14 +932,24 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         _bridgeService.StatusChanged += OnBridgeStatusChanged;
         _bridgeService.ManualTxStateChanged += OnManualTxStateChanged;
         _bridgeLogProcessor.Error += OnBackgroundError;
-        ClearActiveBackgroundHealthError(BridgeProcessedObserverHealthKey);
-        _observeBridgeProcessedLogsTask = Task.Run(
-            () => ObserveBridgeProcessedLogsAsync(_bridgeVisualLogCancellation.Token),
-            CancellationToken.None);
-        ClearActiveBackgroundHealthError(BridgeVisualObserverHealthKey);
-        _observeBridgeVisualLogsTask = Task.Run(
-            () => ObserveBridgeVisualLogsAsync(_bridgeVisualLogCancellation.Token),
-            CancellationToken.None);
+        if (serialService is SerialService transport && logPipeline is LogPipeline ordered &&
+            bridgeLogProcessor is BridgeLogProcessor formatter)
+        {
+            formatter.OrderInput = transport.TryQueueBridgeLog;
+            ordered.AttachBridgeLogs(formatter);
+        }
+        else
+        {
+            ClearActiveBackgroundHealthError(BridgeProcessedObserverHealthKey);
+            _observeBridgeProcessedLogsTask = Task.Run(
+                () => ObserveBridgeProcessedLogsAsync(_bridgeVisualLogCancellation.Token),
+                CancellationToken.None);
+        }
+        if (bridgeService is SerialBridgeService bridge)
+        {
+            bridge.ObserveExternalInput = ObserveExternalInput;
+            bridge.PrepareDeviceReception = () => _serialService.SetRawBridgePriorityEnabled(true);
+        }
 
         _statusTimer = dispatcherQueue.CreateTimer();
         _statusTimer.Interval = TimeSpan.FromSeconds(1);
@@ -1663,9 +1666,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public string BridgeErrorsText => $"Errors {BridgeErrorCount:N0}";
 
-    public int BridgeVisualLogPendingCount => Volatile.Read(ref _bridgeVisualLogPendingCount);
+    public int BridgeVisualLogPendingCount => PendingVisualLineCount;
 
-    public long BridgeVisualLogDroppedCount => Interlocked.Read(ref _bridgeVisualLogDroppedCount);
+    public long BridgeVisualLogDroppedCount => Log.DroppedPendingLineCount;
 
     public string BridgeVisualLogStatusText => UiText.Format("BridgeLogCounts",
         "Log input pending {0:N0} / input drops {1:N0} / output drops {2:N0} / decode errors {3:N0} / UI pending {4:N0} / UI drops {5:N0}",
@@ -1794,10 +1797,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             {
                 HexGroupTimeoutDraftText = HexGroupTimeoutMs.ToString(CultureInfo.InvariantCulture);
                 HexTimeoutError = string.Empty;
-            }
-            if (rxChanged)
-            {
-                _bridgeLogProcessor.ResetStream();
             }
             var activeRuleMode = ToLogRuleMode(normalized);
             _eventDetector.UpdateRuleMode(activeRuleMode);
@@ -1929,7 +1928,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             _currentUiSettings.HexGroupTimeoutMs = value;
             _logPipeline.ConfigureRxDisplay(_appliedRxDisplayMode, value);
             _appliedHexGroupTimeoutMs = value;
-            ConfigureBridgeDeviceGrouping(_appliedRxDisplayMode, value);
 
             RecordSettingsChange(
                 "HEX group timeout",
@@ -2132,7 +2130,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         _currentUiSettings.HexGroupTimeoutMs = defaultTimeoutMs;
         _logPipeline.ConfigureRxDisplay(_appliedRxDisplayMode, defaultTimeoutMs);
         _appliedHexGroupTimeoutMs = defaultTimeoutMs;
-        ConfigureBridgeDeviceGrouping(_appliedRxDisplayMode, defaultTimeoutMs);
         _hexGroupTimeoutDraftText = defaultTimeoutMs.ToString(CultureInfo.InvariantCulture);
         HexTimeoutError = string.Empty;
         OnPropertyChanged(nameof(HexGroupTimeoutMs));
@@ -2156,15 +2153,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         MarkSearchResultsStale();
         _appliedRxDisplayMode = normalizedMode;
         _appliedHexGroupTimeoutMs = hexGroupTimeoutMs;
-        ConfigureBridgeDeviceGrouping(normalizedMode, hexGroupTimeoutMs);
-    }
-
-    private void ConfigureBridgeDeviceGrouping(RxDisplayMode mode, int hexGroupTimeoutMs)
-    {
-        _bridgeService.ConfigureDeviceToVirtualGrouping(
-            NormalizeRxDisplayMode(mode) == RxDisplayMode.Hex
-                ? Math.Clamp(hexGroupTimeoutMs, MinHexGroupTimeoutMs, MaxHexGroupTimeoutMs)
-                : 0);
     }
 
     internal static SerialReceiveOptions CreateLiveModeReceiveOptions(int hexGroupTimeoutMs)
@@ -2362,7 +2350,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             }
 
             _currentSerialSettings.Encoding = value;
-            _bridgeLogProcessor.ResetStream();
             RecordSettingsChange("RX encoding", SettingsApplyBehavior.ReconnectRequired, value.ToString());
             OnPropertyChanged();
         }
@@ -4195,7 +4182,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public long RecordedUiDropCount =>
         Log.DroppedPendingLineCount +
         Interlocked.Read(ref _pendingLogDropCount) +
-        BridgeVisualLogDroppedCount + EventUiDroppedCount + EventContextUiDroppedCount;
+        EventUiDroppedCount + EventContextUiDroppedCount;
 
     public string LastShutdownStartTimeText => _lastShutdownStartTimeText;
 
@@ -4483,17 +4470,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             }
         }
         _bridgeVisualLogCancellation.Cancel();
-        _bridgeVisualLogQueue.Writer.TryComplete();
-        if (_observeBridgeVisualLogsTask is not null)
-        {
-            try
-            {
-                await _observeBridgeVisualLogsTask;
-            }
-            catch (OperationCanceledException)
-            {
-            }
-        }
         await _serialService.DisposeAsync();
         await _fileLogWriter.DisposeAsync();
         await _eventDetector.DisposeAsync();
@@ -6236,7 +6212,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 _connectionCancellation?.Token ?? CancellationToken.None);
             ClearActiveBackgroundHealthError(_bridgeService);
             ClearActiveBackgroundHealthError(_bridgeLogProcessor);
-            _serialService.SetRawBridgePriorityEnabled(true);
+            if (_bridgeService is not SerialBridgeService) _serialService.SetRawBridgePriorityEnabled(true);
             SetStatus($"Bidirectional raw bridge active: {devicePort} ↔ {virtualPort}");
         }
         catch (OperationCanceledException)
@@ -6251,6 +6227,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
         finally
         {
+            if (!_bridgeService.IsRunning) _serialService.SetRawBridgePriorityEnabled(false);
             NotifyBridgePropertiesChanged();
             RefreshStatusBar();
         }
@@ -6310,11 +6287,11 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
         try
         {
-            // The processor barrier has emitted the tail. Wait for the separate
-            // observer to enqueue it to file/events before their shutdown begins.
+            // Wait until the observer has also handed the ordered tail to
+            // file and event queues before their shutdown begins.
             while (Interlocked.Read(ref _observedBridgeLogLineCount) < emittedLineCount)
             {
-                if (_observeBridgeProcessedLogsTask is null || _observeBridgeProcessedLogsTask.IsCompleted)
+                if ((_observeBridgeProcessedLogsTask ?? _observeLogsTask) is not { IsCompleted: false })
                 {
                     throw new InvalidOperationException("Bridge log observer stopped before completing log delivery.");
                 }
@@ -6327,16 +6304,21 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
     }
 
+    private void ObserveExternalInput(byte[] bytes, DateTimeOffset receivedAt)
+    {
+        var accepted = _bridgeLogProcessor is BridgeLogProcessor processor
+            ? processor.TryObserve(bytes, SelectedRxDisplayMode, SelectedRxEncoding, receivedAt)
+            : _bridgeLogProcessor.TryEnqueue(bytes, SelectedRxDisplayMode, SelectedRxEncoding);
+        if (!accepted) InvalidateBridgeStatus();
+    }
+
     private async Task ForwardBridgeBytesToDeviceAsync(byte[] bytes, CancellationToken cancellationToken)
     {
+        if (_bridgeService is not SerialBridgeService) ObserveExternalInput(bytes, DateTimeOffset.Now);
         if (_serialService is SerialService serial)
             await serial.SendBridgeBytesAsync(bytes, cancellationToken);
         else
             await _serialService.SendBytesAsync(bytes, HexFormatter.Format(bytes), cancellationToken);
-        if (!_bridgeLogProcessor.TryEnqueue(bytes, SelectedRxDisplayMode, SelectedRxEncoding))
-        {
-            InvalidateBridgeStatus();
-        }
     }
 
     private void NotifyBridgePropertiesChanged()
@@ -6912,9 +6894,10 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 var postedToView = false;
                 while (reader.TryRead(out var line))
                 {
-                    if (isMockSource) VerifyMockSequence(line);
+                    if (isMockSource && !line.IsExternalInput) VerifyMockSequence(line);
                     if (FanOutLogLine(line, fileEligible: !line.IsPartialRxTerminator, detectEvent: true))
                         postedToView = true;
+                    if (line.IsExternalInput) Interlocked.Increment(ref _observedBridgeLogLineCount);
                 }
                 if (postedToView) _logBatchDispatcher.RequestEarlyDrain();
             }
@@ -10961,7 +10944,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private async Task<bool> DrainAcceptedViewWorkAsync(CancellationToken cancellationToken)
     {
-        while (PendingVisualLineCount > 0 || BridgeVisualLogPendingCount > 0)
+        while (PendingVisualLineCount > 0)
         {
             await Task.Delay(10, cancellationToken);
         }
@@ -11945,7 +11928,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         LogLine line,
         bool fileEligible,
         bool detectEvent,
-        bool useBridgeVisualQueue = false,
         bool renderInView = true,
         long? protocolSession = null)
     {
@@ -11971,11 +11953,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 return false;
             }
 
-            if (useBridgeVisualQueue)
-            {
-                TryEnqueueAcceptedBridgeVisualLog(line);
-                return false;
-            }
             PostAcceptedVisualLog(line);
             return true;
         }
@@ -11986,61 +11963,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         var dropped = _logBatchDispatcher.Post(line);
         RecordPendingUiDrops(dropped);
         UpdateMax(ref _maxVisualBacklogLineCount, PendingVisualLineCount);
-    }
-
-    private void TryEnqueueAcceptedBridgeVisualLog(LogLine line)
-    {
-        Interlocked.Increment(ref _bridgeVisualLogPendingCount);
-        if (_bridgeVisualLogQueue.Writer.TryWrite((_visibleLogGeneration, line)))
-        {
-            return;
-        }
-
-        Interlocked.Decrement(ref _bridgeVisualLogPendingCount);
-        Interlocked.Increment(ref _bridgeVisualLogDroppedCount);
-        InvalidateBridgeStatus();
-    }
-
-    private async Task ObserveBridgeVisualLogsAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            await foreach (var entry in _bridgeVisualLogQueue.Reader.ReadAllAsync(cancellationToken))
-            {
-                // Post before decrementing so a pause drain can never observe both queues as empty
-                // while an accepted bridge record is between them.
-                lock (_viewPauseGate)
-                {
-                    if (entry.Generation == _visibleLogGeneration)
-                    {
-                        PostAcceptedVisualLog(entry.Line);
-                    }
-                }
-                Interlocked.Decrement(ref _bridgeVisualLogPendingCount);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception ex)
-        {
-            RuntimeDiagnostics.RecordError("MainViewModel.ObserveBridgeVisualLogsAsync", ex);
-            SetActiveBackgroundHealthError(
-                BridgeVisualObserverHealthKey,
-                $"Bridge visual log observer failed: {ex.Message}");
-            Interlocked.Increment(ref _bridgeVisualLogDroppedCount);
-            InvalidateBridgeStatus();
-        }
-    }
-
-    private static Channel<(long Generation, LogLine Line)> CreateBridgeVisualLogQueue()
-    {
-        return Channel.CreateBounded<(long Generation, LogLine Line)>(new BoundedChannelOptions(BridgeVisualLogQueueCapacity)
-        {
-            FullMode = BoundedChannelFullMode.Wait,
-            SingleReader = true,
-            SingleWriter = false
-        });
     }
 
     private void ApplyLogRenderBatch(IEnumerable<LogLine> batch)
@@ -12404,9 +12326,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 _currentUiSettings.HexGroupTimeoutMs);
             _appliedRxDisplayMode = _currentUiSettings.RxDisplayMode;
             _appliedHexGroupTimeoutMs = _currentUiSettings.HexGroupTimeoutMs;
-            ConfigureBridgeDeviceGrouping(
-                _appliedRxDisplayMode,
-                _appliedHexGroupTimeoutMs);
             ApplyProfileUiRuntimeSettings(_currentUiSettings);
 
             LogRules.Clear();
@@ -12802,6 +12721,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         return direction switch
         {
             HighlightMatchDirection.TxOnly => EventMatchDirection.TxOnly,
+            HighlightMatchDirection.DeviceRx => EventMatchDirection.DeviceRx,
+            HighlightMatchDirection.ExternalTx => EventMatchDirection.ExternalTx,
             HighlightMatchDirection.Both => EventMatchDirection.Both,
             _ => EventMatchDirection.RxOnly
         };
@@ -13157,11 +13078,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             await foreach (var line in _bridgeLogProcessor.Logs.ReadAllAsync(cancellationToken))
             {
-                FanOutLogLine(
-                    line,
-                    fileEligible: true,
-                    detectEvent: true,
-                    useBridgeVisualQueue: true);
+                if (FanOutLogLine(line, fileEligible: !line.IsPartialRxTerminator, detectEvent: true))
+                    _logBatchDispatcher.RequestEarlyDrain();
                 Interlocked.Increment(ref _observedBridgeLogLineCount);
             }
         }
@@ -13573,12 +13491,6 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             hasWarning = true;
             reasons.Add($"Bridge errors: {BridgeErrorCount:N0}");
-        }
-
-        if (BridgeVisualLogDroppedCount > 0)
-        {
-            hasWarning = true;
-            reasons.Add($"Bridge UI log entries dropped: {BridgeVisualLogDroppedCount:N0}");
         }
 
         if (_bridgeLogProcessor.DroppedInputChunkCount > 0 ||

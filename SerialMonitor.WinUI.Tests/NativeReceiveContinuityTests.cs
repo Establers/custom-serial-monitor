@@ -8,6 +8,36 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class NativeReceiveContinuityTests
 {
+    [Fact]
+    public async Task ImmediateDecoderReplyCannotPassItsDeviceInputOrEchoBackToTheBridge()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var serial = new SerialService();
+        using var source = new NativeSource(serial);
+        await using var bridge = new BridgeLogProcessor { OrderInput = serial.TryQueueBridgeLog };
+        var parser = new LogPipeline(new EncodingDecoder(), new LineParser());
+        parser.AttachBridgeLogs(bridge);
+        var capture = new List<byte>();
+        var forwarded = new List<byte>();
+        serial.CaptureBytesReceived += (_, chunk) => capture.AddRange(chunk.Bytes);
+        serial.RawBytesReceived += chunk =>
+        {
+            forwarded.AddRange(chunk.Bytes);
+            bridge.TryObserve("REPLY\r\n"u8.ToArray(), RxDisplayMode.Terminal, RxEncodingMode.Utf8, DateTimeOffset.Now);
+        };
+        serial.SetRawBridgePriorityEnabled(true);
+        source.Publish("DEVICE\r\n"u8.ToArray());
+        await parser.StartAsync(serial.ReceivedBytes, new(), token);
+        await serial.DisconnectAsync(token);
+        await parser.DrainAsync(token);
+        var logs = new List<LogLine>();
+        await foreach (var row in parser.Logs.ReadAllAsync(token)) logs.Add(row);
+        Assert.Equal("DEVICE\r\n"u8.ToArray(), capture);
+        Assert.Equal(capture, forwarded);
+        Assert.Equal(new[] { "DEVICE", "REPLY" }, logs.Select(l => l.Text));
+        Assert.Equal(new[] { false, true }, logs.Select(l => l.IsExternalInput));
+    }
+
     [Theory]
     [InlineData(RxDisplayMode.Terminal, true)]
     [InlineData(RxDisplayMode.Hex, true)]

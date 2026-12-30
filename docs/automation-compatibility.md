@@ -52,6 +52,11 @@ Linux에서는 먼저 `status`로 탭·포트·연결 번호를 확인한 후 �
 | `serial_modbus_read` | `modbus read` | `modbus read` | X | 전체 |
 | `serial_modbus_write` | `modbus write` | `modbus write` | X | 전체 |
 
+룰 목록과 이벤트 통계 응답은 두 CLI와 MCP에서 같은 출처를 표시한다.
+`direction=rx`인 룰의 `rxSource`가 `device`이면 장치 전용, `external`이면 외부 프로그램 전용이다.
+이 필드가 없는 RX 룰은 두 입력을 모두 검사한다. 앱에서 지정한 출처를 유지하려면
+`rule update`에서 `--direction`을 생략한다. 출처 필드는 조회용이며 사용 권한은 기존과 같다.
+
 ## 기능을 추가하거나 변경할 때
 
 1. 위 표와 Windows CLI 도움말을 함께 수정합니다. 새 도구가 장치에 송신하거나 저장 내용을 변경하는지 먼저 구분합니다.

@@ -53,6 +53,8 @@ python3 -I "$HOME/.cache/serial-monitor-ssh/client-v2.py" --target "$TARGET" eve
 일괄 편집은 Linux에 저장한 UTF-8 JSON 배열을 `apply --file`로 읽는다. 항목마다 op는 add/update/delete이다.
 룰은 mode=terminal/hex와 keyword, 빠른 명령은 name, txMode=text/hex와 command를 쓴다.
 명령 등록은 송신하지 않는다. 실행 전 실제 모드와 줄 끝을 확인한다. RX로 자동 실행을 설정하지 않는다.
+룰 목록과 이벤트 통계에서 direction=rx인 경우 rxSource=device는 장치, rxSource=external은 외부 프로그램 전용이다.
+rxSource가 없으면 두 입력을 모두 검사한다. 출처를 유지하려면 편집할 때 direction을 생략한다.
 이벤트는 현재 연결만 조회한다. matchedTotal과 partial을 확인하고 다음 페이지에 snapshotId를 유지한다.
 
 ## 송신과 복구

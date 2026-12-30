@@ -36,6 +36,7 @@ internal static class CliUsage
     serialctl rule update (--id ID|--name NAME) [--rename NAME] [settings]
     serialctl rule enable|disable|delete (--id ID|--name NAME)
     serialctl rule apply --file changes.json [--dry-run]
+    RX rules in rule list and events stats may include rxSource (device or external). Omit --direction to keep it.
     All rule commands accept --instance INSTANCE_ID and --revision REVISION from rule list. Preview writes with --dry-run.
     Settings: --mode terminal|hex, --keyword PATTERN, --direction rx|tx|both, --priority N, --cooldown-seconds 5..86400,
     --foreground COLOR, --background COLOR|none, --trigger-sequence NAME (clear with --trigger-sequence=).

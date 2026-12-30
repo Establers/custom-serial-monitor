@@ -561,6 +561,9 @@ public sealed class Com0ComBridgeIntegrationTests
             timeout.Token);
         partner.DiscardInBuffer();
 
+        // Explicit timed replay holds the writer at the synthetic future
+        // timestamp. The normal raw path deliberately ignores that delay.
+        bridge.ConfigureDeviceToVirtualGrouping(1);
         var now = Stopwatch.GetTimestamp();
         Assert.True(bridge.TryEnqueueDeviceChunk(new BridgeRxChunk(new byte[] { 1 }, now, false, 0)));
         Assert.Equal(new byte[] { 1 }, await ReadExactlyAsync(partner, 1, timeout.Token));

@@ -190,10 +190,6 @@ public sealed partial class LogViewModel
         _timestampDisplayFormat = rebuilt._timestampDisplayFormat;
         // Highlight detection already consumed every live input, including
         // screen-only rejected records which the worker never received.
-        _filterMatcher = rebuilt._filterMatcher.WithLatestContext(
-            _filterMatcher, _highlightMatcher, filters, ActiveRuleMode);
-        _hexFilterLine = rebuilt._hexFilterLine;
-        _terminalFilterLine = rebuilt._terminalFilterLine;
         _visibleLines = rebuilt._visibleLines;
         _retainedVisibleLineContributions = rebuilt._retainedVisibleLineContributions;
         _visibleCharacterCount = rebuilt._visibleCharacterCount;
@@ -203,7 +199,9 @@ public sealed partial class LogViewModel
         _partialRxSearchableBuilder = rebuilt._partialRxSearchableBuilder;
         _partialRxLine = rebuilt._partialRxLine;
         _partialRxLineDirty = rebuilt._partialRxLineDirty;
-        PublishTerminalHighlightState(rebuilt);
+        _lastRx = rebuilt._lastRx is null ? null : rebuilt._lastRx == rebuilt._external ? _external : _device;
+        PublishRuleStream(_device, rebuilt._device);
+        PublishRuleStream(_external, rebuilt._external);
         XtermFormattingErrorCount += rebuilt.XtermFormattingErrorCount;
         ViewFilterMatchErrorCount += rebuilt.ViewFilterMatchErrorCount;
         if (rebuilt.LastRuleEvaluationError is not null) LastRuleEvaluationError = rebuilt.LastRuleEvaluationError;

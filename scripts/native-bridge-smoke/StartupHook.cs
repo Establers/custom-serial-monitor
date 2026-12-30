@@ -12,7 +12,7 @@ public static class StartupHook
     private static readonly List<string> Checks = new();
     private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     private static object Field(object target, string name) => target.GetType().GetField(name, Members)!.GetValue(target)!;
-    private static object Get(object target, string name) => target.GetType().GetProperty(name)!.GetValue(target)!;
+    private static object Get(object target, string name) => target.GetType().GetProperty(name, Members)!.GetValue(target)!;
     private static void Set(object target, string name, object value) => target.GetType().GetProperty(name)!.SetValue(target, value);
     private static void SetEnum(object target, string name, string value) =>
         Set(target, name, Enum.Parse(target.GetType().GetProperty(name)!.PropertyType, value));
@@ -25,7 +25,13 @@ public static class StartupHook
         Checks.Add(name);
     }
 
-    public static void Initialize() => _ = Task.Run(async () =>
+    public static void Initialize()
+    {
+        AppContext.SetSwitch("SerialMonitor.UseTemporaryRuntimeStorage", true);
+        _ = Task.Run(AttachAsync);
+    }
+
+    private static async Task AttachAsync()
     {
         try
         {
@@ -47,7 +53,7 @@ public static class StartupHook
             throw new TimeoutException("Application did not start");
         }
         catch (Exception error) { Finish(error); }
-    });
+    }
 
     private static void Finish(Exception? error = null)
     {
@@ -107,6 +113,9 @@ public static class StartupHook
         try
         {
             model = Field(window, "_viewModel");
+            Check(((string)Get(model, "CurrentProfilePath")).StartsWith(
+                Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests"), StringComparison.OrdinalIgnoreCase),
+                "Isolated profile");
             await InvokeAsync(model, "InitializeAsync");
             for (var i = 0; !(bool)Field(window, "_isXtermReady") || (bool)Get(model, "IsBusy"); i++)
             {
@@ -141,6 +150,7 @@ public static class StartupHook
                 await InvokeAsync(model, "ClearScreenAsync");
                 await InvokeAsync(model, "StartBridgeAsync");
                 Check((bool)Get(model, "IsBridgeActive"), $"{mode}: bridge active");
+                Check((bool)Get(model, "IsRawBridgePriorityEnabled"), $"{mode}: device forwarding armed at startup");
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 var externalBytes = Encoding.UTF8.GetBytes("EXTERNAL_TO_DEVICE\r\n");
                 await external.WriteAsync(externalBytes, deadline.Token);
@@ -148,7 +158,7 @@ public static class StartupHook
                 Check((await ReadExactly(device, externalBytes.Length, deadline.Token)).SequenceEqual(externalBytes), $"{mode}: external TX reaches device unchanged");
                 await WaitForScreen(core, mode == "Terminal" ? "EXTERNAL_TO_DEVICE" : "45 58 54 45 52 4E 41 4C");
                 var externalDisplay = mode == "Terminal" ? "EXTERNAL_TO_DEVICE" : "45 58 54 45 52 4E 41 4C";
-                Check((await Screen(core)).Contains("RX < " + externalDisplay), $"{mode}: external input is labelled RX");
+                Check((await Screen(core)).Contains("EXT RX < " + externalDisplay), $"{mode}: external input is labelled EXT RX");
                 Check((await Screen(core)).Split(externalDisplay).Length == 2, $"{mode}: external input appears once without device echo");
 
                 var reply = Encoding.UTF8.GetBytes("DEVICE_REPLY\r\n");
@@ -156,6 +166,25 @@ public static class StartupHook
                 expectedExternalBytes += reply.Length;
                 Check((await ReadExactly(external, reply.Length, deadline.Token)).SequenceEqual(reply), $"{mode}: device reply reaches external app unchanged");
                 await WaitForScreen(core, mode == "Terminal" ? "DEVICE_REPLY" : "44 45 56 49 43 45 5F 52");
+                // No UI wait between a command and its reply. A delayed
+                // bridge formatter used to show the ACK before the QRY.
+                var query = "QRY-42\r\n"u8.ToArray();
+                var ack = "ACK-42\r\n"u8.ToArray();
+                await external.WriteAsync(query, deadline.Token);
+                Check((await ReadExactly(device, query.Length, deadline.Token)).SequenceEqual(query),
+                    $"{mode}: exact decoder query");
+                await device.WriteAsync(ack, deadline.Token);
+                Check((await ReadExactly(external, ack.Length, deadline.Token)).SequenceEqual(ack),
+                    $"{mode}: exact immediate response");
+                expectedDeviceBytes += query.Length;
+                expectedExternalBytes += ack.Length;
+                var sent = mode == "Terminal" ? "QRY-42" : "51 52 59 2D 34 32";
+                var received = mode == "Terminal" ? "ACK-42" : "41 43 4B 2D 34 32";
+                await WaitForScreen(core, received);
+                var text = await Screen(core);
+                var requestAt = text.IndexOf("EXT RX < " + sent, StringComparison.Ordinal);
+                Check(requestAt >= 0 && requestAt < text.IndexOf(received, StringComparison.Ordinal),
+                    $"{mode}: request precedes reply");
                 await Capture(core, mode + "-single");
 
                 var noEnding = mode == "Terminal" ? Encoding.UTF8.GetBytes("NO_ENDING") : new byte[] { 0x00, 0x80, 0xFF };

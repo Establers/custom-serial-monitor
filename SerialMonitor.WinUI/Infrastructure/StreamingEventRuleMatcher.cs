@@ -118,15 +118,14 @@ internal sealed class StreamingEventRuleMatcher
 
         var source = rule.Rule;
         if (activeMode == LogRuleMatchMode.Hex && rule.IsHexRule && source.Enabled &&
-            (line.Direction == LogDirection.Rx && source.MatchDirection is EventMatchDirection.RxOnly or EventMatchDirection.Both ||
-             line.Direction == LogDirection.Tx && source.MatchDirection is EventMatchDirection.TxOnly or EventMatchDirection.Both))
+            LogRuleMatcher.IsDirectionMatch(line, source.MatchDirection))
         {
             error = null;
             return MatchHex(line, rule, hexSamples, out matchedLine);
         }
         if (line.Direction != LogDirection.Rx || activeMode != LogRuleMatchMode.Terminal ||
             !rule.IsTerminalRule || !source.Enabled || string.IsNullOrWhiteSpace(source.Keyword) ||
-            source.MatchDirection == EventMatchDirection.TxOnly)
+            !LogRuleMatcher.IsDirectionMatch(line, source.MatchDirection))
             return LogRuleMatcher.IsMatch(line, rule, activeMode, out error);
 
         error = null;

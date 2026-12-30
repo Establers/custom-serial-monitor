@@ -72,7 +72,13 @@ internal sealed class AutomationEventStatistics
             var item = new
             {
                 key.Port, key.Name, key.Keyword, mode = Mode(key), key.Regex, key.CaseSensitive,
-                direction = key.Direction switch { EventMatchDirection.RxOnly => "rx", EventMatchDirection.TxOnly => "tx", _ => "both" },
+                direction = key.Direction switch { EventMatchDirection.Both => "both", EventMatchDirection.TxOnly => "tx", _ => "rx" },
+                rxSource = key.Direction switch
+                {
+                    EventMatchDirection.DeviceRx => "device",
+                    EventMatchDirection.ExternalTx => "external",
+                    _ => null
+                },
                 row.Count, row.First, row.Latest, hasInterval = row.Average.HasValue,
                 minIntervalMs = row.Minimum?.TotalMilliseconds, avgIntervalMs = row.Average?.TotalMilliseconds,
                 maxIntervalMs = row.Maximum?.TotalMilliseconds

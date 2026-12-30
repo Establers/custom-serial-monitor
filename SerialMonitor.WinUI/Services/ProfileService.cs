@@ -1810,6 +1810,8 @@ public sealed class ProfileService : IProfileService
         return direction switch
         {
             EventMatchDirection.TxOnly => HighlightMatchDirection.TxOnly,
+            EventMatchDirection.DeviceRx => HighlightMatchDirection.DeviceRx,
+            EventMatchDirection.ExternalTx => HighlightMatchDirection.ExternalTx,
             EventMatchDirection.Both => HighlightMatchDirection.Both,
             _ => HighlightMatchDirection.RxOnly
         };
@@ -1820,6 +1822,8 @@ public sealed class ProfileService : IProfileService
         return direction switch
         {
             HighlightMatchDirection.TxOnly => EventMatchDirection.TxOnly,
+            HighlightMatchDirection.DeviceRx => EventMatchDirection.DeviceRx,
+            HighlightMatchDirection.ExternalTx => EventMatchDirection.ExternalTx,
             HighlightMatchDirection.Both => EventMatchDirection.Both,
             _ => EventMatchDirection.RxOnly
         };

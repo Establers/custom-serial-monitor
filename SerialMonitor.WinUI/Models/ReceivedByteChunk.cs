@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Diagnostics;
+using SerialMonitor.WinUI.Infrastructure;
 
 namespace SerialMonitor.WinUI.Models;
 
@@ -18,6 +19,17 @@ internal sealed class NativeReadProgress
         return started > lastCompletion && Stopwatch.GetElapsedTime(lastCompletion, started) < timeout;
     }
 }
+
+internal sealed record BridgeLogChunk(
+    byte[] Bytes,
+    RxDisplayMode Mode,
+    RxEncodingMode TerminalEncoding,
+    long StreamVersion,
+    TaskCompletionSource<long>? FlushCompletion = null,
+    RuleReceipt? Receipt = null,
+    DateTimeOffset ReceivedAt = default,
+    TaskCompletionSource? Admission = null,
+    bool Interleaved = false);
 
 public sealed class ReceivedByteChunk : IDisposable
 {
@@ -51,6 +63,9 @@ public sealed class ReceivedByteChunk : IDisposable
     public ReadOnlyMemory<byte> Memory =>
         (_rental ?? _owned ?? throw new ObjectDisposedException(nameof(ReceivedByteChunk))).AsMemory(0, Length);
     public byte[] Bytes => _owned ??= Memory.ToArray();
+    // Ordered log input only. This record is never a device observation,
+    // protocol capture, or part of the physical transport's stream offsets.
+    internal BridgeLogChunk? External { get; init; }
     internal NativeReadProgress? Progress { get; private init; }
     internal long FirstObserved { get; private init; }
     // Only interval reads include the driver's idle wait. Keep immediate

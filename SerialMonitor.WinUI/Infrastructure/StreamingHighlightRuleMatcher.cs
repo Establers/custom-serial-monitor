@@ -208,7 +208,7 @@ internal sealed class StreamingHighlightRuleMatcher
             }
             if (line.IsPartialRxTerminator) continue;
             if (isRx && activeMode == LogRuleMatchMode.Hex && rule.IsHexRule &&
-                source.Enabled && source.MatchDirection != HighlightMatchDirection.TxOnly)
+                source.Enabled && LogRuleMatcher.IsDirectionMatch(line, source.MatchDirection))
             {
                 _hexTails.Lengths.TryGetValue(rule, out var previous);
                 var retainedLength = Math.Min(rule.HexPattern!.Length - 1, hexRetainedPrefix?.Length ?? 0);
@@ -228,7 +228,7 @@ internal sealed class StreamingHighlightRuleMatcher
             }
             if (isRx && activeMode == LogRuleMatchMode.Terminal && rule.IsTerminalRule &&
                 source.Enabled && !string.IsNullOrWhiteSpace(source.Keyword) &&
-                source.MatchDirection != HighlightMatchDirection.TxOnly)
+                LogRuleMatcher.IsDirectionMatch(line, source.MatchDirection))
             {
                 _tails.TryGetValue(rule, out var previousLength);
                 var limit = source.Keyword.Length - 1;
@@ -273,10 +273,10 @@ internal sealed class StreamingHighlightRuleMatcher
 
     internal static LogLine WithCompletedText(LogLine line, string text) => new LogLine(
         line.Timestamp, line.Direction, text, line.RawBytes, line.SequenceNumber,
-        contentMode: line.ContentMode, fileText: text).OnStream(line.RxStreamId);
+        contentMode: line.ContentMode, fileText: text).OnStream(line.RxStreamId, line.Receipt, line.IsExternalInput);
 
     internal static LogLine WithText(LogLine line, string text) => new LogLine(
         line.Timestamp, line.Direction, text, line.RawBytes, line.SequenceNumber,
         line.IsPartialRxSegment, line.IsPartialRxTerminator, contentMode: line.ContentMode,
-        fileText: line.FileText, isRxStreamBoundary: line.IsRxStreamBoundary).OnStream(line.RxStreamId);
+        fileText: line.FileText, isRxStreamBoundary: line.IsRxStreamBoundary).OnStream(line.RxStreamId, line.Receipt, line.IsExternalInput);
 }

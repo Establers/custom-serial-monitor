@@ -111,6 +111,7 @@ public sealed class DetectedEvent
     public string DirectionText => Direction switch
     {
         LogDirection.Tx => "TX >",
+        LogDirection.Rx when _sourceLogLine?.IsExternalInput == true => "EXT RX <",
         LogDirection.Rx => "RX <",
         _ => "SYS"
     };
@@ -118,6 +119,7 @@ public sealed class DetectedEvent
     public string CompactDirectionText => Direction switch
     {
         LogDirection.Tx => "TX",
+        LogDirection.Rx when _sourceLogLine?.IsExternalInput == true => "EXT",
         LogDirection.Rx => "RX",
         _ => "SYS"
     };

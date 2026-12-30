@@ -17,7 +17,7 @@ internal readonly struct TerminalMatchWindow(string history, string text)
     internal LogLine Evidence(LogLine line, int prefixLength) => prefixLength == 0 ? line :
         new LogLine(line.Timestamp, line.Direction, _combined[(PrefixLength - prefixLength)..],
             sequenceNumber: line.SequenceNumber, isPartialRxSegment: line.IsPartialRxSegment,
-            contentMode: LogRuleMatchMode.Terminal).OnStream(line.RxStreamId);
+            contentMode: LogRuleMatchMode.Terminal).OnStream(line.RxStreamId, line.Receipt, line.IsExternalInput);
 
     internal static LogLine Complete(LogLine line, string text) =>
         ReferenceEquals(line.Text, text) && ReferenceEquals(line.DisplayText, text) &&
