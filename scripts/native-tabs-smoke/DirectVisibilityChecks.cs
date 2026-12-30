@@ -141,42 +141,52 @@ public static partial class StartupHook
         finally { gate.Release(); }
         await Until(() => (long)Field(page, "_displayedDirectInputSessionId") == 0, "Log view restored");
 
-        // Hold an actual xterm parse callback beyond the idle timeout. The
-        // native gate alone cannot simulate an unresponsive browser queue.
+        // Stall a real host write. It must own the gate when we turn input
+        // off, otherwise this would miss the host's acknowledgement timeout.
+        async Task HoldConsoleWriteAsync(bool stallParser = false, Action? afterInject = null)
+        {
+            await WaitForScript($$"""
+                (() => {
+                    window.resumeConsoleWrite = null;
+                    const write = terminal.write;
+                    terminal.write = function (text, done) {
+                        if (!text.includes('HOLD_RX')) return write.call(terminal, text, done);
+                        terminal.write = {{(stallParser ? "true" : "false")}} ? () => {} : write;
+                        write.call(terminal, text, () => { window.resumeConsoleWrite = done; });
+                    };
+                    return true;
+                })()
+                """, "Armed a delayed console parse");
+            Inject("\r\nHOLD_RX\r\n"u8.ToArray());
+            afterInject?.Invoke();
+            await WaitForScript("appendWriting && !!window.resumeConsoleWrite", "xterm is still writing");
+            Check((afterInject is not null || PumpRunning()) && gate.CurrentCount == 0, "Direct RX owns the append gate");
+        }
+
         foreach (var hide in new[] { true, false })
         {
             Set(vm, "IsTerminalDirectInputEnabled", true);
             session = (long)Get(vm, "TerminalDirectInputSessionId");
             await Until(Active, "New console session ready");
             displayErrors = (long)Get(vm, "XtermAppendErrorCount");
-            Check(await gate.WaitAsync(TimeSpan.FromSeconds(5)), "Serialize delayed parser test");
-            try
+            await HoldConsoleWriteAsync(stallParser: hide);
+            if (hide)
             {
-                await WaitForScript("""
-                    (() => {
-                        const write = terminal.write;
-                        terminal.write = function (text, done) {
-                            terminal.write = write;
-                            write.call(terminal, text, () => { window.heldParse = true; });
-                        };
-                        return window.serialMonitorAppendDirectOutput('\r\nWaiting for RX\r\n', directInputSessionId, true, 0);
-                    })()
-                    """, "Held a direct browser acknowledgement");
-                await WaitForScript("appendWriting && window.heldParse", "xterm is still writing");
-                if (hide)
-                {
-                    Call(host, "Select", first);
-                    await WaitForScript("document.hidden", "Hidden before console OFF");
-                }
-                Inject(new byte[1024 * 1024 + 1]);
-                Set(vm, "IsTerminalDirectInputEnabled", false); // Before the next display tick.
+                Call(host, "Select", first);
+                await WaitForScript("document.hidden", "Hidden before console OFF");
             }
-            finally { gate.Release(); }
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            Inject(new byte[1024 * 1024 + 1]);
+            if (!hide) Set(vm, "IsTerminalDirectInputEnabled", false); // Same UI turn.
+            await Until(() => !PumpRunning(), "Retired console stopped waiting for its write");
+            Check(elapsed.Elapsed < TimeSpan.FromSeconds(2), "Retired console released the gate promptly");
             await Until(() => (long)Field(page, "_displayedDirectInputSessionId") == 0 && (bool)Field(page, "_isXtermReady"),
                 "Stalled console released the display");
             if (hide) Call(host, "Select", page);
+            await WaitForScript(hide ? "!window.resumeConsoleWrite" : "!!window.resumeConsoleWrite",
+                hide ? "Reloaded the stalled parser" : "Lost callback recovered in the same document");
             Check((long)Get(vm, "XtermAppendErrorCount") == displayErrors + 1 &&
-                (long)Get(vm, "TxErrorCount") == txErrors, "Same-turn OFF reported the overflow exactly once");
+                (long)Get(vm, "TxErrorCount") == txErrors, "Console OFF reported the overflow exactly once");
             Check((string)Get(vm, "SelectedActualPortName") == "MOCK", "Only inject mock telemetry");
             var marker = hide ? "HIDDEN_RESUMED" : "LOG_RESUMED";
             await InvokeAsync(serial, "SendBytesAsync", new byte[] { 1 }, marker, CancellationToken.None);
@@ -189,6 +199,53 @@ public static partial class StartupHook
                 })()
                 """, $"Fresh RX visible after recovering Log view ({marker})");
         }
+
+        // An acknowledgement arriving during the handoff needs no reload.
+        tx = (long)Get(serial, "WrittenByteCount");
+        displayErrors = (long)Get(vm, "XtermAppendErrorCount");
+        Set(vm, "IsTerminalDirectInputEnabled", true);
+        session = (long)Get(vm, "TerminalDirectInputSessionId");
+        await Until(Active, "Console ready for transient delay");
+        await HoldConsoleWriteAsync();
+        Set(vm, "IsTerminalDirectInputEnabled", false);
+        await WaitForScript("""
+            (() => {
+                window.sameDocument = true;
+                window.resumeConsoleWrite();
+                return true;
+            })()
+            """, "Released the delayed write during OFF");
+        await Until(() => (long)Field(page, "_displayedDirectInputSessionId") == 0 && (bool)Field(page, "_isXtermReady"),
+            "Transient delay ended");
+        await WaitForScript("window.sameDocument && !directInputSessionId", "Short delay kept the document");
+        Check((long)Get(vm, "XtermAppendErrorCount") == displayErrors &&
+            (long)Get(serial, "WrittenByteCount") == tx, "Late acknowledgement produced no additional error or TX");
+
+        // Quiet ports may never reach the overflow limit.
+        Set(vm, "IsTerminalDirectInputEnabled", true);
+        session = (long)Get(vm, "TerminalDirectInputSessionId");
+        await Until(Active, "Console ready for missing acknowledgement without overflow");
+        await HoldConsoleWriteAsync();
+        await Until(() => !(bool)Get(vm, "IsTerminalDirectInputEnabled") &&
+            (long)Field(page, "_displayedDirectInputSessionId") == 0, "Quiet console recovered without more RX");
+        Check((long)Get(vm, "XtermAppendErrorCount") == displayErrors + 1 &&
+            (long)Get(serial, "WrittenByteCount") == tx, "Missing acknowledgement reported once without TX");
+
+        // Search can own the same stalled RX write before a timer tick runs.
+        Set(vm, "IsTerminalDirectInputEnabled", true);
+        session = (long)Get(vm, "TerminalDirectInputSessionId");
+        await Until(Active, "Console ready for search timeout");
+        displayErrors = (long)Get(vm, "XtermAppendErrorCount");
+        Task? capture = null;
+        await HoldConsoleWriteAsync(afterInject: () =>
+            capture = InvokeAsync(page, "CaptureXtermDirectSearchAsync", session, CancellationToken.None));
+        Check(capture is { IsCompleted: false }, "Search started the direct write");
+        try { await capture!.WaitAsync(TimeSpan.FromSeconds(7)); }
+        catch (InvalidOperationException) when (capture!.IsFaulted) { }
+        Check(capture!.IsFaulted && !(bool)Get(vm, "IsTerminalDirectInputEnabled") &&
+            (long)Get(vm, "XtermAppendErrorCount") == displayErrors + 1,
+            "Search-owned write failure stopped only the stalled console");
+        await Until(() => (long)Field(page, "_displayedDirectInputSessionId") == 0, "Search released the display");
         await InvokeAsync(vm, "DisconnectAsync", CancellationToken.None);
     }
 }

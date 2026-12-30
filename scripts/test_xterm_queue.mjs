@@ -127,6 +127,37 @@ test('direct RX arriving after hide waits for parsing but never a suspended fram
   assert.deepEqual(messages.map(m => [m.requestId, m.success]), [[1,true],[2,false],[3,true]]);
 });
 
+for (const originalFirst of [true, false]) {
+  test('retiring a direct write settles only its own request, original first: ' + originalFirst, () => {
+    const { window, terminal, hide, messages, pending, flush } = directBridge();
+    hide();
+    const write = terminal.write;
+    let delayed;
+    terminal.write = (text, done) => {
+      if (text === 'old') delayed = done;
+      else write(text, done);
+    };
+    window.serialMonitorAppendDirectOutput('old', 7, true, 1);
+    window.serialMonitorRetireDirectWrite?.(6);
+    assert.equal(pending.length, 0, 'a stale OFF must not touch the current parser');
+    window.serialMonitorRetireDirectWrite?.(7);
+    window.serialMonitorRetireDirectWrite?.(7);
+    assert.equal(pending.length, 1, 'one parser check per interrupted write');
+    assert.equal(window.serialMonitorGetAppendQueueState().writing, true, 'still waiting for xterm');
+    if (originalFirst) delayed();
+    flush();
+    assert.equal(window.serialMonitorGetAppendQueueState().writing, false);
+    assert.deepEqual(messages.map(m => [m.requestId, m.success]), [[1, originalFirst]]);
+
+    window.serialMonitorSetDirectInput(true, 8, false);
+    window.serialMonitorAppendDirectOutput('new', 8, true, 2);
+    if (!originalFirst) delayed();
+    assert.equal(window.serialMonitorGetAppendQueueState().writing, true, 'old callback cannot release a new write');
+    flush();
+    assert.deepEqual(messages.map(m => [m.requestId, m.success]), [[1, originalFirst], [2, true]]);
+  });
+}
+
 for (const echo of ['', 'abc\r\ndef']) {
   test('hide after posting direct RX preserves parser order' + (echo ? ' behind local echo' : ''), () => {
     const { window, context, hide, frames, messages, pending, flush, renderedText } = directBridge();

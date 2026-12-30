@@ -52,9 +52,14 @@ paired input session, including unsent keys, even if the display gate is busy.
 The UI reports one display error and returns to Log view. The TX error counter
 is unchanged and normal RX logging continues. Old connection generations,
 stopped sessions and stale browser session IDs cannot append to a new screen.
-If switching back to Log view fails while the browser parser is stalled,
-the host retires the displayed session and reloads the terminal page once.
-The retained log supplies the new screen. The serial port remains open.
+An active direct RX write has a 3-second acknowledgement timeout. Closing
+the console interrupts its pending write immediately, including a write
+started by search. Normal log and restore writes retain their own timeouts.
+On exit, a zero-length xterm write can confirm that the parser advanced
+past a missing callback. The old request is retired without replay or TX.
+If the parser and mode switch do not finish within a shared 350 ms, the
+host reloads that terminal page once and restores the retained log. Page
+loading and redraw take additional time. The serial port remains open.
 For MOCK, a canceled key is rejected before publication. Once observers
 have received the echo, parser delivery lasts until admission or disconnect.
 

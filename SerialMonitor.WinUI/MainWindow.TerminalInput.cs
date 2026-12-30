@@ -11,6 +11,9 @@ namespace SerialMonitor.WinUI;
 
 public sealed partial class MainWindow
 {
+    private static readonly TimeSpan ConsoleWriteTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan ConsoleExitTimeout = TimeSpan.FromMilliseconds(350);
+    private (long Session, TaskCompletionSource<bool> Reply)? _pendingConsoleWrite;
     private DispatcherQueueTimer? _terminalOutputTimer;
     private bool _terminalOutputPumpRunning;
     private long _displayedDirectInputSessionId;
@@ -21,6 +24,16 @@ public sealed partial class MainWindow
         if (!_isXtermReady || IsClosingOrClosed) return;
         var sessionId = _viewModel.TerminalDirectInputSessionId;
         var enabled = _viewModel.IsTerminalDirectInputEnabled;
+        if (!enabled)
+        {
+            // The outstanding write owns the gate. Retire only this console's
+            // wait before taking it. A late reply still has the old request ID.
+            lock (_xtermAppendAckGate)
+            {
+                if (_pendingConsoleWrite is { } write && write.Session == sessionId)
+                    write.Reply.TrySetResult(false);
+            }
+        }
         bool Current() => !IsClosingOrClosed && _isXtermReady &&
             enabled == _viewModel.IsTerminalDirectInputEnabled && sessionId == _viewModel.TerminalDirectInputSessionId;
         var restoreLog = false;
@@ -29,10 +42,20 @@ public sealed partial class MainWindow
         {
             if (!Current()) return;
             restoreLog = !enabled && _displayedDirectInputSessionId != 0;
-            // A hidden console still parses full RX batches. Its last write
-            // must settle before OFF can hand the display back to Log view.
+            // Give the last parser callback a short chance to finish. Both
+            // the idle check and OFF script share the same deadline.
+            using var exit = restoreLog
+                ? CancellationTokenSource.CreateLinkedTokenSource(_xtermSearchCancellation.Token) : null;
+            exit?.CancelAfter(ConsoleExitTimeout);
+            var deadline = exit?.Token ?? default;
+            if (restoreLog)
+            {
+                await ExecuteXtermScriptAsync(
+                    $"window.serialMonitorRetireDirectWrite?.({_displayedDirectInputSessionId});", deadline);
+                if (!Current()) return;
+            }
             if ((restoreLog || !IsXtermVisualAppendSuspended()) &&
-                !await WaitForXtermAppendQueueIdleAsync(TimeSpan.FromSeconds(5), allowHidden: true))
+                !await WaitForXtermAppendQueueIdleAsync(TimeSpan.FromSeconds(5), allowHidden: true, deadline: deadline))
             {
                 // The wait already reported the error. Never tear down a
                 // replacement session that started while the parser was busy.
@@ -41,7 +64,8 @@ public sealed partial class MainWindow
             }
             if (!Current()) return;
             var result = await ExecuteXtermScriptAsync(
-                $"window.serialMonitorSetDirectInput && window.serialMonitorSetDirectInput({(enabled ? "true" : "false")}, {sessionId}, {(_viewModel.TerminalDirectInputLocalEcho ? "true" : "false")}, {(_viewModel.IsTerminalDirectInputLocked ? "true" : "false")}, {GetTerminalConsoleSettingsJson()});");
+                $"window.serialMonitorSetDirectInput && window.serialMonitorSetDirectInput({(enabled ? "true" : "false")}, {sessionId}, {(_viewModel.TerminalDirectInputLocalEcho ? "true" : "false")}, {(_viewModel.IsTerminalDirectInputLocked ? "true" : "false")}, {GetTerminalConsoleSettingsJson()});",
+                deadline);
             if (IsClosingOrClosed) return;
             if (TryParseScriptBoolean(result) != true)
                 throw new InvalidOperationException("xterm rejected the direct input state.");
@@ -65,7 +89,9 @@ public sealed partial class MainWindow
         {
             if (!Current()) return;
             RecoverDirectInputTransition(enabled, restoreLog);
-            _viewModel.RecordXtermLayoutError($"xterm direct input update failed: {ex.Message}");
+            _viewModel.RecordXtermLayoutError(restoreLog && ex is OperationCanceledException
+                ? "Console exit timed out. Restoring Log view."
+                : $"xterm direct input update failed: {ex.Message}");
             return;
         }
         finally { _xtermAppendGate.Release(); }
@@ -243,22 +269,33 @@ public sealed partial class MainWindow
                 if (IsClosingOrClosed || !HasTerminalBatch() || !_viewModel.IsTerminalDirectInputEnabled ||
                     sessionId != _viewModel.TerminalDirectInputSessionId || sessionId != _displayedDirectInputSessionId) return;
                 var text = await _viewModel.DrainTerminalOutputAsync(sessionId);
-                if (text.Length == 0) return;
-                if (!await ExecuteXtermAppendChunksAsync(new[] { new XtermAppendChunk(text, 0) },
-                    _viewModel.IsEffectiveXtermAutoScrollEnabled, directInputSessionId: sessionId))
-                    throw new InvalidOperationException("The terminal did not acknowledge received text.");
+                if (text.Length != 0) await AppendDirectOutputAsync(sessionId, text);
             }
             finally { _xtermAppendGate.Release(); }
         }
-        catch (Exception ex)
-        {
-            if (!IsClosingOrClosed && _viewModel.CheckTerminalOutput(sessionId))
-            {
-                _viewModel.IsTerminalDirectInputEnabled = false;
-                _viewModel.RecordXtermAppendError($"Direct RX display stopped: {ex.Message}");
-            }
-        }
+        catch (Exception ex) { StopFailedTerminalOutput(sessionId, ex.Message); }
         finally { if (ownsPump) _terminalOutputPumpRunning = false; }
+    }
+
+    // The pump and search both consume bytes from the ring. A failed write
+    // cannot be replayed safely, even if no further RX wakes the pump.
+    private async Task<bool> AppendDirectOutputAsync(long sessionId, string text)
+    {
+        try
+        {
+            if (await ExecuteXtermAppendChunksAsync(new[] { new XtermAppendChunk(text, 0) },
+                _viewModel.IsEffectiveXtermAutoScrollEnabled, directInputSessionId: sessionId)) return true;
+            StopFailedTerminalOutput(sessionId, "The terminal did not acknowledge received text.");
+        }
+        catch (Exception ex) { StopFailedTerminalOutput(sessionId, ex.Message); }
+        return false;
+    }
+
+    private void StopFailedTerminalOutput(long sessionId, string message)
+    {
+        if (IsClosingOrClosed || !_viewModel.CheckTerminalOutput(sessionId)) return;
+        _viewModel.IsTerminalDirectInputEnabled = false;
+        _viewModel.RecordXtermAppendError($"Direct RX display stopped: {message}");
     }
 
     // Hidden WebViews acknowledge parser writes without an animation frame.
@@ -288,8 +325,7 @@ public sealed partial class MainWindow
                 if (!_viewModel.IsTerminalDirectInputEnabled || sessionId != _viewModel.TerminalDirectInputSessionId ||
                     sessionId != _displayedDirectInputSessionId || IsClosingOrClosed)
                     throw new InvalidOperationException("The terminal input session changed during search.");
-                if (pending.Length > 0 && !await ExecuteXtermAppendChunksAsync(new[] { new XtermAppendChunk(pending, 0) },
-                    _viewModel.IsEffectiveXtermAutoScrollEnabled, directInputSessionId: sessionId))
+                if (pending.Length > 0 && !await AppendDirectOutputAsync(sessionId, pending))
                     throw new InvalidOperationException("The terminal did not finish its received text before search.");
                 remaining -= count;
             } while (remaining > 0);
