@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory = $true)][string]$AppPath,
     [switch]$LifecycleChecks,
     [switch]$StabilityChecks,
+    [switch]$ReconnectChecks,
     [switch]$LiveChecks,
     [switch]$CommandChecks,
     [switch]$TraceUiStalls,
@@ -20,6 +21,7 @@ param(
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts/tabs-native')
 )
 $ErrorActionPreference = 'Stop'
+if ($ReconnectChecks -and !$SoakSeconds) { $SoakSeconds = 240 }
 if ($CommandChecks -and ($PSBoundParameters.Keys | Where-Object { $_ -notin 'CommandChecks','AppPath','OutputDirectory' })) {
     throw 'Run the isolated HEX and quick command checks separately.'
 }
@@ -64,7 +66,7 @@ New-Item -ItemType Directory -Path $directory -Force | Out-Null
 $result = Join-Path $directory 'result.json'
 $start = [Diagnostics.ProcessStartInfo]::new($app)
 $start.UseShellExecute = $false
-if (!$SftpProgress -and !$SshSetup -and !$SshCommands) { $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden }
+if (!$SftpProgress -and !$SshSetup -and !$SshCommands -and !$ReconnectChecks) { $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden }
 $start.WorkingDirectory = Split-Path -Parent $app
 $start.Environment['DOTNET_STARTUP_HOOKS'] = Join-Path $hook 'bin/Release/net11.0-windows10.0.19041.0/NativeTabsHook.dll'
 $start.Environment['SERIAL_TABS_TEST_RESULT'] = $result
@@ -82,6 +84,7 @@ $start.Environment['SERIAL_TABS_LIFECYCLE_CHECKS'] = [int]$LifecycleChecks.IsPre
 $start.Environment['SERIAL_TABS_PROFILE_CHECKS'] = [int]$ProfileChecks.IsPresent
 $start.Environment['SERIAL_TABS_SOAK_SECONDS'] = $SoakSeconds
 $start.Environment['SERIAL_TABS_SOAK_RATE'] = $RateMultiplier
+$start.Environment['SERIAL_TABS_RECONNECT'] = [int]$ReconnectChecks.IsPresent
 $start.Environment['SERIAL_MONITOR_LAYOUT_PATH'] = Join-Path $directory 'inspector-layout.json'
 $process = $null
 $observer = $null
@@ -123,6 +126,9 @@ try {
     }
     if ($SoakSeconds -and !(Test-Path -LiteralPath (Join-Path $directory 'soak.json'))) {
         throw "Missing soak report: $directory"
+    }
+    if ($ReconnectChecks -and !(Test-Path -LiteralPath (Join-Path $directory 'cycles.jsonl'))) {
+        throw "No completed MOCK reconnects. Allow more time with -SoakSeconds. Report: $directory"
     }
     if ($SftpProgress -and !(Test-Path -LiteralPath (Join-Path $directory 'sftp-progress.png'))) {
         throw "Missing SFTP progress screenshot: $directory"

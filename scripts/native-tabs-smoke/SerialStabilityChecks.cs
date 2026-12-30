@@ -136,13 +136,11 @@ public static partial class StartupHook
         if ((bool)Get(vm, "FileLoggingEnabled")) await InvokeAsync(vm, "ToggleFileLoggingAsync");
         await WaitForScreenAsync(tab, tab.Generated, true);
         var screen = await ReadScreenAsync(tab, int.MaxValue);
-        var disk = await Task.Run(() => ScanLogs(folder));
+        var disk = await ScanRetainedLogsAsync(tab);
         var counters = Counters(tab);
         await File.WriteAllTextAsync(Path.Combine(folder, "stability.json"),
             JsonSerializer.Serialize(new { counters, disk, screen, repaired }));
-        Check(screen.Last == tab.Generated && !screen.Busy && screen.Gaps == 0 &&
-            screen.Count >= Number(tab.Log, "CurrentVisibleLineCount") - disk.Trailing,
-            "Exact retained suffix");
+        Check(HasRetainedSequence(screen, disk, tab.Generated), "Exact retained suffix");
         Check(disk.Gaps == 0 && disk.Count == tab.Generated && disk.Last == tab.Generated &&
             disk.Rows == Number(tab.Writer, "DurableLineCount") && disk.Rows == Number(tab.Writer, "AcceptedLineCount"),
             "Sequential file through delay and restore");

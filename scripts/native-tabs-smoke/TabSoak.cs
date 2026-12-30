@@ -17,7 +17,7 @@ public static partial class StartupHook
 
     private static long Number(object target, string property) => Convert.ToInt64(Get(target, property));
 
-    private static async Task<SoakTab[]> PrepareSoakAsync(object host, object window, int multiplier)
+    private static async Task<SoakTab[]> PrepareSoakAsync(object host, object window, int multiplier, bool reconnect)
     {
         var tabs = new List<SoakTab>();
         foreach (var rate in new[] { 260, 400, 660, 1000 })
@@ -36,6 +36,7 @@ public static partial class StartupHook
             await Until(() => (bool)Get(vm, "FileLoggingActive") && (bool)Field(page, "_isXtermReady"),
                 "Log writer and terminal ready");
             if (tabs.Count >= 2) Set(vm, "MaxVisibleLogLines", tabs.Count == 2 ? 20000 : 5000);
+            else if (reconnect) Set(vm, "MaxVisibleLogLines", 50_000);
             Set(vm, "SelectedMockStressLinesPerSecond", rate * multiplier);
             Set(vm, "SelectedMockStressBurstSize", rate * multiplier / 20);
             Set(vm, "IsMockStressEventInjectionEnabled", true);
@@ -234,7 +235,9 @@ public static partial class StartupHook
 
     private static async Task RunSoakAsync(object host, object window, int seconds, int multiplier, bool grouped)
     {
-        var tabs = await PrepareSoakAsync(host, window, multiplier);
+        var reconnect = Environment.GetEnvironmentVariable("SERIAL_TABS_RECONNECT") == "1";
+        var tabs = await PrepareSoakAsync(host, window, multiplier, reconnect);
+        var rotation = reconnect ? new ReconnectSoak(tabs) : null;
         var singleCore = Environment.GetEnvironmentVariable("SERIAL_TABS_SINGLE_CORE") == "1";
         if (singleCore)
         {
@@ -317,7 +320,7 @@ public static partial class StartupHook
             }
         }
 
-        async Task SampleAsync()
+        async Task SampleAsync(string stage = "load")
         {
             process.Refresh();
             var gc = GC.GetGCMemoryInfo();
@@ -329,6 +332,9 @@ public static partial class StartupHook
             var sample = new
             {
                 seconds = elapsed.Elapsed.TotalSeconds, switches, timeouts, screenGaps,
+                stage, pid = process.Id, visibleWindow = (bool)Get(Get(host, "AppWindow"), "IsVisible"),
+                cycles = rotation?.Rounds, reconnects = rotation?.Reopens, rearmed = rotation?.Rearmed,
+                oldSessions = rotation?.Tracked, alive = rotation?.Alive,
                 allocatedMiB = GC.GetTotalAllocatedBytes(false) / 1048576,
                 managedMiB = GC.GetTotalMemory(false) / 1048576.0,
                 lastGcCommittedMiB = gc.TotalCommittedBytes / 1048576.0,
@@ -347,18 +353,24 @@ public static partial class StartupHook
             await File.AppendAllTextAsync(Path.Combine(folder, "progress.jsonl"), JsonSerializer.Serialize(sample) + "\n");
         }
 
-        await SampleAsync();
+        await SampleAsync("start");
         foreach (var tab in tabs) await InvokeAsync(tab.Model, "StartMockStressAsync");
         elapsed.Restart();
         var heartbeat = HeartbeatAsync();
-        double nextSample = 10, nextSwitch = 1;
+        var sampleInterval = reconnect ? 5 : 10;
+        double nextSample = sampleInterval, nextSwitch = 1;
         while (elapsed.Elapsed.TotalSeconds < seconds)
         {
             var now = elapsed.Elapsed.TotalSeconds;
             if (now >= nextSample)
             {
                 await SampleAsync();
-                nextSample += 10;
+                nextSample += sampleInterval;
+            }
+            if (rotation is not null && now >= rotation.NextRound && now < seconds - 4)
+            {
+                await rotation.RunRoundAsync(elapsed, folder);
+                continue;
             }
             // Park on one tab for 90 s every ten minutes. Otherwise mix bursts and normal switching.
             if (now < nextSwitch || now % 600 >= 510)
@@ -424,20 +436,25 @@ public static partial class StartupHook
             Check(((IList)Call(tab.Model, "ActiveJobs")!).Count == 0, "No active jobs before shutdown");
         }
 
+        if (reconnect) await SampleAsync("disconnected");
         var results = new List<object>();
         var failures = new List<string>();
         foreach (var tab in tabs)
         {
             Call(host, "Select", tab.Page);
+            var drain = Stopwatch.StartNew();
             await WaitForScreenAsync(tab, tab.Generated, true);
+            var drainMs = drain.Elapsed.TotalMilliseconds;
             var screen = await ReadScreenAsync(tab, int.MaxValue);
-            var disk = await Task.Run(() => ScanLogs(tab.Folder));
+            var screenMs = drain.Elapsed.TotalMilliseconds - drainMs;
+            var disk = await ScanRetainedLogsAsync(tab);
+            var scanMs = drain.Elapsed.TotalMilliseconds - drainMs - screenMs;
             var counters = Counters(tab);
             var calls = await (Windows.Foundation.IAsyncOperation<string>)Call(tab.Web, "ExecuteScriptAsync", "window.layoutCalls")!;
             var layout = JsonSerializer.Deserialize<Dictionary<string, int>>(calls);
             var sampleJson = await (Windows.Foundation.IAsyncOperation<string>)Call(tab.Web, "ExecuteScriptAsync", "window.restoreSamples")!;
             var restores = JsonSerializer.Deserialize<JsonElement>(sampleJson);
-            results.Add(new { counters, disk, screen, layout, restores });
+            results.Add(new { counters, disk, screen, layout, restores, drainMs, screenMs, scanMs });
             var rows = Number(tab.Writer, "DurableLineCount");
             if (tab.Generated == 0 || disk.Count != tab.Generated || disk.Last != tab.Generated || disk.Gaps != 0 ||
                 disk.Rows != rows || rows != Number(tab.Writer, "AcceptedLineCount") ||
@@ -445,14 +462,23 @@ public static partial class StartupHook
             if (Errors(tab).Count != 0 || Number(tab.Model, "MockLastParsedSequence") != tab.Generated ||
                 Number(tab.Log, "RetainedMemoryBytes") > Number(tab.Log, "RetainedMemoryByteLimit"))
                 failures.Add($"Tab {results.Count} pipeline");
-            if (screen.Busy || screen.Last != tab.Generated || screen.Gaps != 0 ||
-                screen.Count < Math.Min(tab.Generated, Number(tab.Log, "CurrentVisibleLineCount") - disk.Trailing))
+            if (!HasRetainedSequence(screen, disk, tab.Generated))
                 failures.Add($"Tab {results.Count} terminal");
+        }
+        if (rotation is not null)
+        {
+            await SampleAsync("drained");
+            await Task.Delay(6000);
+            await SampleAsync("idle");
+            await Task.Run(ReconnectSoak.CollectAfterLoad);
+            await SampleAsync("post-gc");
         }
         if (stalls + timeouts + screenGaps > 0) failures.Add("UI stall, stale terminal or live sequence gap");
         await File.WriteAllTextAsync(Path.Combine(folder, "soak.json"), JsonSerializer.Serialize(new
         {
             grouped, singleCore, duration, switches, timeouts, screenGaps, beat = beat.Summary(), select = select.Summary(),
+            cycles = rotation?.Rounds, reconnects = rotation?.Reopens, rearmed = rotation?.Rearmed,
+            retired = rotation?.Tracked, alive = rotation?.Alive,
             sampledFullBlockingGc = blockingGc.Summary(),
             fresh = fresh.Summary(), slow, results, failures
         }, new JsonSerializerOptions { WriteIndented = true }));
@@ -461,14 +487,28 @@ public static partial class StartupHook
         if (failures.Count > 0) throw new InvalidOperationException(string.Join(", ", failures) + " (see soak.json)");
     }
 
-    private sealed record Disk(int Files, long Rows, long Count, long Last, long Gaps, long Trailing);
-    private static Disk ScanLogs(string folder)
+    // Reconnecting inserts ordinary, unnumbered MOCK samples inside the
+    // retained window. Count the actual suffix across all file segments.
+    private static Task<Disk> ScanRetainedLogsAsync(SoakTab tab)
+    {
+        var skip = Math.Max(0, Number(tab.Writer, "DurableLineCount") - Number(tab.Log, "CurrentVisibleLineCount"));
+        return Task.Run(() => ScanLogs(tab.Folder, skip));
+    }
+
+    private static bool HasRetainedSequence(Screen screen, Disk disk, long generated) =>
+        !screen.Busy && screen.Last == generated && screen.Gaps == 0 &&
+        screen.Count >= disk.RetainedCount && (disk.RetainedCount == 0 || screen.First <= disk.RetainedFirst);
+
+    private sealed record Disk(int Files, long Rows, long Count, long Last, long Gaps, long Trailing,
+        long RetainedFirst, long RetainedCount);
+    private static Disk ScanLogs(string folder, long skip = 0)
     {
         // The base file precedes its segments, including after _999.
         var names = StringComparer.Create(CultureInfo.InvariantCulture, CompareOptions.NumericOrdering);
         var files = Directory.GetFiles(folder, "*.log", SearchOption.AllDirectories)
             .OrderBy(path => Path.GetFileNameWithoutExtension(path), names).ToArray();
         long rows = 0, count = 0, last = 0, gaps = 0, trailing = 0;
+        long retainedFirst = 0, retainedCount = 0;
         var utf8 = new System.Text.UTF8Encoding(false, true);
         Span<char> expected = stackalloc char[64];
         foreach (var file in files)
@@ -495,9 +535,14 @@ public static partial class StartupHook
                 !text.SequenceEqual(expected[..written]))
                 throw new InvalidDataException($"Mismatched stress payload at row {rows}.");
             trailing = 0;
+            if (rows > skip)
+            {
+                if (retainedCount == 0) retainedFirst = n;
+                retainedCount++;
+            }
             last = n;
             count++;
         }
-        return new(files.Length, rows, count, last, gaps, trailing);
+        return new(files.Length, rows, count, last, gaps, trailing, retainedFirst, retainedCount);
     }
 }
