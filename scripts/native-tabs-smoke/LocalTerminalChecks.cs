@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Text.Json;
 using Windows.Foundation;
 using Windows.Storage.Streams;
 
@@ -6,6 +7,8 @@ public static partial class StartupHook
 {
     private static async Task CheckLocalTerminalAsync(object host, object serial, object model)
     {
+        // Use cmd.exe's default prompt in this disposable process, even if the test runner has a custom one.
+        Environment.SetEnvironmentVariable("PROMPT", null);
         var group = Get(model, "TabGroup");
         var tabs = (IList)Get(group, "Tabs");
         var count = tabs.Count;
@@ -34,7 +37,8 @@ public static partial class StartupHook
         await CaptureElementAsync(surface, "local-setup.png");
         Check((double)Get(surface, "ActualWidth") <= 361, "Local setup fits the existing dialog");
         Check(Get(Named(dialog, "LocalName"), "PlaceholderText").Equals(Get(cmd, "Name")), "Empty name previews the shell name");
-        Set(folder, "Text", Path.GetTempPath());
+        var project = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "Firmware")).FullName;
+        Set(folder, "Text", project);
         await Until(() => (bool)Get(dialog, "IsPrimaryButtonEnabled"), "Working folder accepted");
         Confirm(dialog);
         await Until(() => Field(host, "_active") != serial, "Local page added");
@@ -50,20 +54,25 @@ public static partial class StartupHook
         Check((bool)Field(tab, "_hasOutput"), "Local session started: " + Get(tab, "Status"));
         var web = Get(view, "CoreWebView2");
         async Task<string> Js(string js) => await (IAsyncOperation<string>)Call(web, "ExecuteScriptAsync", js)!;
-        async Task ExpectAsync(string expression, string reason)
+        async Task ExpectAsync(string expression, string reason, object? target = null)
         {
             for (var i = 0; i < 100; i++)
             {
-                if (await Js(expression) == "true") { Checks.Add(reason); return; }
+                if (await (IAsyncOperation<string>)Call(target ?? web, "ExecuteScriptAsync", expression)! == "true")
+                {
+                    Checks.Add(reason);
+                    return;
+                }
                 await Task.Delay(60);
             }
             throw new TimeoutException(reason + " / " + Get(tab, "Status"));
         }
         const string screen = "Array.from({length:terminal.buffer.active.length},(_,i)=>terminal.buffer.active.getLine(i).translateToString(true)).join('\\n')";
-        await ExpectAsync($"session > 0 && {screen}.includes('>')", "CMD prompt displayed inside xterm");
+        static string Prompt(string path) => $"{screen}.split('\\n').join('').includes({JsonSerializer.Serialize(Path.TrimEndingDirectorySeparator(path) + ">")})";
+        await ExpectAsync($"session > 0 && {Prompt(project)}", "Command Prompt shows the selected working folder");
         await ExpectAsync("terminal.options.windowsPty.backend === 'conpty'", "Local grid uses the ConPTY layout");
         var firstColumns = (int)Get(terminal, "Columns");
-        await Js("terminal.input('prompt $G$S\\rcls\\rset BOARD=STM32\\recho %BOARD% ready\\r',true)");
+        await Js("terminal.input('set BOARD=STM32\\recho %BOARD% ready\\r',true)");
         await ExpectAsync($"{screen}.includes('STM32 ready')", "User input reaches the shell and returns expanded output");
         Set(view, "Width", 720d);
         Set(view, "Height", 190d);
@@ -71,6 +80,7 @@ public static partial class StartupHook
         await Task.Delay(250);
         await Js("terminal.input('cls\\rver\\recho %BOARD% ready\\recho 한글 입력 확인\\r',true)");
         await ExpectAsync($"{screen}.includes('STM32 ready') && {screen}.includes('한글 입력 확인')", "UTF-8 output after resize");
+        await ExpectAsync(Prompt(project), "The example keeps the real path after clearing and resizing");
         await Task.Delay(300);
         var capture = web.GetType().GetMethod("CapturePreviewAsync")!;
         using var stream = new InMemoryRandomAccessStream();
@@ -131,6 +141,7 @@ public static partial class StartupHook
             (string)Get(Get(extra, "Profile"), "WorkingDirectory") == AppContext.BaseDirectory,
             "Toolbar uses saved default and application directory");
         var extraWeb = Get(Get(Field(extra, "_terminal"), "View"), "CoreWebView2");
+        await ExpectAsync($"session > 0 && {Prompt(AppContext.BaseDirectory)}", "Default prompt shows the executable folder", extraWeb);
         await (IAsyncOperation<string>)Call(extraWeb, "ExecuteScriptAsync", "terminal.input('exit 18\\r',true)")!;
         await Until(() => Field(extra, "_lifetime") is null, "Second shell exited");
         await InvokeAsync(host, "CloseTabAsync", extra);

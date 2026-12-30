@@ -65,8 +65,8 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
         Update(UiText.Get("LocalReady", "Ready"));
     }
 
-    private static string StopLabel => UiText.Get("LocalStop", "Stop shell");
-    private static string StopWarning => UiText.Get("LocalStopWarning", "This will also stop programs attached to this shell.");
+    private static string StopLabel => UiText.Get("LocalStop", "Stop terminal");
+    private static string StopWarning => UiText.Get("LocalStopWarning", "This will also stop programs attached to this terminal.");
     private TerminalSurface CreateTerminal() => new(_host, TerminalKind.Local, action => _host.TerminalTabCommand(this, action switch
     {
         "NextTab" => "next", "PreviousTab" => "previous", "NewSerialTab" => "new",
@@ -110,7 +110,7 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
             var active = _lifetime is not null;
             if (active) form.Panel.Children.Add(new TextBlock { Text = StopWarning, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
             var dialog = Dialog(this, UiText.Get("TabLocal", "Terminal"), Scroll(this, form.Panel),
-                active ? UiText.Get("LocalRestart", "Restart shell") : UiText.Get("LocalOpen", "Open"));
+                active ? UiText.Get("LocalRestart", "Restart terminal") : UiText.Get("LocalOpen", "Open"));
             form.Attach(dialog, () => !_closed);
             void Validate() => dialog.IsPrimaryButtonEnabled = form.Profile is not null;
             form.Changed += Validate;
@@ -140,7 +140,7 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
         AppToolTipService.SetToolTip(_status, $"{Status}\n{Profile.Shell.Executable}\n{Profile.WorkingDirectory}");
         _find.IsEnabled = _hasOutput && _terminal.CanReuse;
         _action.IsEnabled = _lifetime?.IsCancellationRequested != true;
-        var action = running ? StopLabel : UiText.Get("LocalStart", "Start shell");
+        var action = running ? StopLabel : UiText.Get("LocalStart", "Start terminal");
         SshTool.Set(_action, running ? SshTool.Stop : SshTool.Commands, action, action);
         _hint.Text = _failure ?? Profile.WorkingDirectory;
         _hint.Visibility = running || _hasOutput ? Visibility.Collapsed : Visibility.Visible;
@@ -164,7 +164,7 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
         Update(UiText.Get("LocalStopping", "Stopping…"), "SerialTabWaitingStyle");
     }
 
-    private static string StillStopping => UiText.Get("TerminalStillStopping", "The previous shell is still stopping. Try again shortly.");
+    private static string StillStopping => UiText.Get("TerminalStillStopping", "The previous terminal is still stopping. Try again shortly.");
 
     private async Task ToggleShellAsync()
     {
@@ -173,7 +173,7 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
         {
             if (_lifetime is null) { Start(); return; }
             var current = _lifetime;
-            var confirm = Dialog(this, UiText.Get("LocalStopTitle", "Stop the shell?"), StopWarning, StopLabel);
+            var confirm = Dialog(this, UiText.Get("LocalStopTitle", "Stop the terminal?"), StopWarning, StopLabel);
             if (await ShowDialogAsync(confirm) == ContentDialogResult.Primary && _lifetime == current)
                 Stop();
         }

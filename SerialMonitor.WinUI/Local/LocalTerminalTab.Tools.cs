@@ -8,7 +8,7 @@ internal sealed partial class LocalTerminalTab
     private StackPanel NewTerminalTools()
     {
         var add = SshTool.Create("TerminalNew", "M8 2 V14 M2 8 H14", UiText.Get("TerminalNew", "New terminal"));
-        var choose = SshTool.Create("TerminalChoose", "M3 6 L8 11 13 6", UiText.Get("TerminalChoose", "Select shell for a new terminal"));
+        var choose = SshTool.Create("TerminalChoose", "M3 6 L8 11 13 6", UiText.Get("TerminalChoose", "Choose a terminal type"));
         var menu = new MenuFlyout();
         choose.Flyout = menu;
         add.Click += (_, _) =>
@@ -22,7 +22,7 @@ internal sealed partial class LocalTerminalTab
             menu.Items.Clear();
             var defaults = new MenuFlyoutSubItem
             {
-                Name = "TerminalDefaults", Text = UiText.Get("TerminalDefaults", "Select default shell")
+                Name = "TerminalDefaults", Text = UiText.Get("TerminalDefaults", "Select default terminal")
             };
             foreach (var shell in _host.Shells.Items)
             {

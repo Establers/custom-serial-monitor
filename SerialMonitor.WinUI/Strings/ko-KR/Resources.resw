@@ -2330,29 +2330,29 @@
   <data name="TabSerial" xml:space="preserve"><value>시리얼</value></data>
   <data name="TabLocal" xml:space="preserve"><value>터미널</value></data>
   <data name="TerminalCommandPrompt" xml:space="preserve"><value>명령 프롬프트</value></data>
-  <data name="TerminalUseDefault" xml:space="preserve"><value>기본 셸로 사용</value></data>
-  <data name="TerminalDetecting" xml:space="preserve"><value>셸 확인 중…</value></data>
+  <data name="TerminalUseDefault" xml:space="preserve"><value>기본 터미널로 사용</value></data>
+  <data name="TerminalDetecting" xml:space="preserve"><value>터미널 확인 중…</value></data>
   <data name="TerminalAppFolder" xml:space="preserve"><value>프로그램 폴더</value></data>
   <data name="TerminalFolderNotFound" xml:space="preserve"><value>시작 폴더의 경로를 확인하세요.</value></data>
   <data name="TerminalTimeout" xml:space="preserve"><value>응답 시간 초과. 다시 시도하세요.</value></data>
   <data name="TerminalRenderTimeout" xml:space="preserve"><value>화면 응답 시간 초과. 마지막 출력이 누락됐을 수 있습니다.</value></data>
-  <data name="TerminalStillStopping" xml:space="preserve"><value>이전 셸을 종료하고 있습니다. 잠시 후 다시 시도하세요.</value></data>
+  <data name="TerminalStillStopping" xml:space="preserve"><value>이전 터미널을 종료하고 있습니다. 잠시 후 다시 시도하세요.</value></data>
   <data name="TerminalNew" xml:space="preserve"><value>새 터미널</value></data>
-  <data name="TerminalChoose" xml:space="preserve"><value>새 터미널의 셸 선택</value></data>
-  <data name="TerminalDefaults" xml:space="preserve"><value>기본 셸 선택</value></data>
+  <data name="TerminalChoose" xml:space="preserve"><value>새 터미널 종류 선택</value></data>
+  <data name="TerminalDefaults" xml:space="preserve"><value>기본 터미널 선택</value></data>
   <data name="TerminalDefault" xml:space="preserve"><value>기본값</value></data>
   <data name="LocalOpen" xml:space="preserve"><value>열기</value></data>
-  <data name="LocalStart" xml:space="preserve"><value>셸 시작</value></data>
-  <data name="LocalStop" xml:space="preserve"><value>셸 종료</value></data>
-  <data name="LocalStopTitle" xml:space="preserve"><value>셸을 종료할까요?</value></data>
-  <data name="LocalStopWarning" xml:space="preserve"><value>이 셸에서 실행 중인 콘솔 프로그램도 함께 종료됩니다.</value></data>
-  <data name="LocalRestart" xml:space="preserve"><value>셸 다시 시작</value></data>
-  <data name="LocalShell" xml:space="preserve"><value>셸</value></data>
+  <data name="LocalStart" xml:space="preserve"><value>터미널 시작</value></data>
+  <data name="LocalStop" xml:space="preserve"><value>터미널 종료</value></data>
+  <data name="LocalStopTitle" xml:space="preserve"><value>터미널을 종료할까요?</value></data>
+  <data name="LocalStopWarning" xml:space="preserve"><value>이 터미널에서 실행 중인 콘솔 프로그램도 함께 종료됩니다.</value></data>
+  <data name="LocalRestart" xml:space="preserve"><value>터미널 다시 시작</value></data>
+  <data name="LocalShell" xml:space="preserve"><value>터미널 종류</value></data>
   <data name="LocalDirectory" xml:space="preserve"><value>시작 폴더</value></data>
   <data name="LocalBrowse" xml:space="preserve"><value>시작 폴더 선택</value></data>
   <data name="LocalFullPath" xml:space="preserve"><value>폴더의 전체 경로를 입력하세요.</value></data>
   <data name="LocalMissing" xml:space="preserve"><value>탭 설정에서 시작 폴더를 확인하세요.</value></data>
-  <data name="LocalSelectShell" xml:space="preserve"><value>설치된 셸을 선택하세요.</value></data>
+  <data name="LocalSelectShell" xml:space="preserve"><value>설치된 터미널을 선택하세요.</value></data>
   <data name="LocalReady" xml:space="preserve"><value>시작 전</value></data>
   <data name="LocalStarting" xml:space="preserve"><value>시작 중…</value></data>
   <data name="LocalRunning" xml:space="preserve"><value>실행 중</value></data>

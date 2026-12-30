@@ -15,7 +15,7 @@ internal sealed class LocalTerminalForm
     private readonly SerialTabWindow _window;
     private readonly CheckBox _useDefault = new()
     {
-        Name = "TerminalUseDefault", Content = UiText.Get("TerminalUseDefault", "Use as default shell"),
+        Name = "TerminalUseDefault", Content = UiText.Get("TerminalUseDefault", "Use as default terminal"),
         Style = SshUi.Style("CompactCheckBoxStyle")
     };
     private bool _busy, _closed;
@@ -29,7 +29,7 @@ internal sealed class LocalTerminalForm
     internal LocalTerminalForm(SerialTabWindow window, LocalProfile? initial = null)
     {
         _window = window;
-        _shell.PlaceholderText = UiText.Get("TerminalDetecting", "Finding shells…");
+        _shell.PlaceholderText = UiText.Get("TerminalDetecting", "Finding terminals…");
         _shell.DisplayMemberPath = nameof(LocalShell.Name);
         _directory.PlaceholderText = UiText.Get("TerminalAppFolder", "Application folder");
         AppToolTipService.SetToolTip(_directory, AppContext.BaseDirectory);
@@ -37,7 +37,7 @@ internal sealed class LocalTerminalForm
         _name.Text = initial?.Name ?? "";
         var browse = SshTool.Create("LocalBrowse", SshTool.Folder, UiText.Get("LocalBrowse", "Choose working folder"));
         browse.Click += Browse;
-        Panel.Children.Add(MainWindow.ConnectionField(UiText.Get("LocalShell", "Shell"), _shell));
+        Panel.Children.Add(MainWindow.ConnectionField(UiText.Get("LocalShell", "Terminal type"), _shell));
         Panel.Children.Add(CompactForm.Row("", _useDefault, shortLabel: true));
         Panel.Children.Add(MainWindow.ConnectionField(UiText.Get("LocalDirectory", "Start in"), _directory, browse));
         Panel.Children.Add(MainWindow.ConnectionField(UiText.Get("SshNameOptional", "Tab name (optional)"), _name));
@@ -80,7 +80,7 @@ internal sealed class LocalTerminalForm
             _busy = false;
             if (!_closed)
             {
-                _shell.PlaceholderText = UiText.Get("LocalSelectShell", "Select an installed shell.");
+                _shell.PlaceholderText = UiText.Get("LocalSelectShell", "Select an available terminal.");
                 Validate(error);
             }
         }
@@ -89,7 +89,7 @@ internal sealed class LocalTerminalForm
     private void Validate(string? message = null)
     {
         if (_closed) return;
-        _error.Text = message ?? (!_busy && _shell.SelectedItem is null ? UiText.Get("LocalSelectShell", "Select an installed shell.") :
+        _error.Text = message ?? (!_busy && _shell.SelectedItem is null ? UiText.Get("LocalSelectShell", "Select an available terminal.") :
             !ValidPath ? UiText.Get("LocalFullPath", "Enter a full folder path.") : "");
         _error.Visibility = _error.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         Changed?.Invoke();
@@ -115,7 +115,7 @@ internal sealed class LocalTerminalForm
                 if (!await Task.Run(() => Directory.Exists(profile.WorkingDirectory)).WaitAsync(deadline.Token))
                     Reject(UiText.Get("TerminalFolderNotFound", "Check the starting folder."));
                 else if (!await Task.Run(() => File.Exists(profile.Shell.Executable)).WaitAsync(deadline.Token))
-                    Reject(UiText.Get("LocalSelectShell", "Select an installed shell."));
+                    Reject(UiText.Get("LocalSelectShell", "Select an available terminal."));
                 else if (_closed || !selected() || Profile != profile) args.Cancel = true;
                 else if (save) await _window.Shells.SetDefaultAsync(profile.Shell, deadline.Token).WaitAsync(deadline.Token);
             }

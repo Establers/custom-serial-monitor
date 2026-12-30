@@ -2327,29 +2327,29 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="TabSerial" xml:space="preserve"><value>Serial</value></data>
   <data name="TabLocal" xml:space="preserve"><value>Terminal</value></data>
   <data name="TerminalCommandPrompt" xml:space="preserve"><value>Command Prompt</value></data>
-  <data name="TerminalUseDefault" xml:space="preserve"><value>Use as default shell</value></data>
-  <data name="TerminalDetecting" xml:space="preserve"><value>Finding shells…</value></data>
+  <data name="TerminalUseDefault" xml:space="preserve"><value>Use as default terminal</value></data>
+  <data name="TerminalDetecting" xml:space="preserve"><value>Finding terminals…</value></data>
   <data name="TerminalAppFolder" xml:space="preserve"><value>Application folder</value></data>
   <data name="TerminalFolderNotFound" xml:space="preserve"><value>Check the starting folder.</value></data>
   <data name="TerminalTimeout" xml:space="preserve"><value>The operation timed out. Try again.</value></data>
   <data name="TerminalRenderTimeout" xml:space="preserve"><value>Display timed out. Final output may be incomplete.</value></data>
-  <data name="TerminalStillStopping" xml:space="preserve"><value>The previous shell is still stopping. Try again shortly.</value></data>
+  <data name="TerminalStillStopping" xml:space="preserve"><value>The previous terminal is still stopping. Try again shortly.</value></data>
   <data name="TerminalNew" xml:space="preserve"><value>New terminal</value></data>
-  <data name="TerminalChoose" xml:space="preserve"><value>Select shell for a new terminal</value></data>
-  <data name="TerminalDefaults" xml:space="preserve"><value>Select default shell</value></data>
+  <data name="TerminalChoose" xml:space="preserve"><value>Choose a terminal type</value></data>
+  <data name="TerminalDefaults" xml:space="preserve"><value>Select default terminal</value></data>
   <data name="TerminalDefault" xml:space="preserve"><value>Default</value></data>
   <data name="LocalOpen" xml:space="preserve"><value>Open</value></data>
-  <data name="LocalStart" xml:space="preserve"><value>Start shell</value></data>
-  <data name="LocalStop" xml:space="preserve"><value>Stop shell</value></data>
-  <data name="LocalStopTitle" xml:space="preserve"><value>Stop the shell?</value></data>
-  <data name="LocalStopWarning" xml:space="preserve"><value>This will also stop programs attached to this shell.</value></data>
-  <data name="LocalRestart" xml:space="preserve"><value>Restart shell</value></data>
-  <data name="LocalShell" xml:space="preserve"><value>Shell</value></data>
+  <data name="LocalStart" xml:space="preserve"><value>Start terminal</value></data>
+  <data name="LocalStop" xml:space="preserve"><value>Stop terminal</value></data>
+  <data name="LocalStopTitle" xml:space="preserve"><value>Stop the terminal?</value></data>
+  <data name="LocalStopWarning" xml:space="preserve"><value>This will also stop programs attached to this terminal.</value></data>
+  <data name="LocalRestart" xml:space="preserve"><value>Restart terminal</value></data>
+  <data name="LocalShell" xml:space="preserve"><value>Terminal type</value></data>
   <data name="LocalDirectory" xml:space="preserve"><value>Start in</value></data>
   <data name="LocalBrowse" xml:space="preserve"><value>Choose working folder</value></data>
   <data name="LocalFullPath" xml:space="preserve"><value>Enter a full folder path.</value></data>
   <data name="LocalMissing" xml:space="preserve"><value>Check the starting folder in tab settings.</value></data>
-  <data name="LocalSelectShell" xml:space="preserve"><value>Select an installed shell.</value></data>
+  <data name="LocalSelectShell" xml:space="preserve"><value>Select an available terminal.</value></data>
   <data name="LocalReady" xml:space="preserve"><value>Ready</value></data>
   <data name="LocalStarting" xml:space="preserve"><value>Starting…</value></data>
   <data name="LocalRunning" xml:space="preserve"><value>Running</value></data>
