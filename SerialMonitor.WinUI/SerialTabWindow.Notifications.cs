@@ -23,7 +23,7 @@ internal sealed partial class SerialTabWindow
         // window lifetime and dispatch only to pages still in the workspace.
         AppWindow.Changed += OnWindowChanged;
         Activated += OnWindowActivated;
-        _procedure = OnTrayMessage;
+        _procedure = OnWindowMessage;
         SetWindowSubclass(WinRT.Interop.WindowNative.GetWindowHandle(this), _procedure, 1, 0);
     }
 
@@ -49,8 +49,9 @@ internal sealed partial class SerialTabWindow
             if (tab is MainWindow page) page.OnWindowStateChanged(minimized, activation);
     }
 
-    private nint OnTrayMessage(nint hwnd, uint message, nuint wParam, nint lParam, nuint id, nuint data)
+    private nint OnWindowMessage(nint hwnd, uint message, nuint wParam, nint lParam, nuint id, nuint data)
     {
+        if (DeferWindowMove(hwnd, message, lParam)) return 0;
         if (message == WindowsTrayNotifier.CallbackMessage && (lParam & 0xffff) == 0x405) // NIN_BALLOONUSERCLICK
         {
             var icon = (uint)(lParam >> 16) & 0xffff;

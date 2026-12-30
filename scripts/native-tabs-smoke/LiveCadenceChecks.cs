@@ -70,6 +70,7 @@ public static partial class StartupHook
             await Task.Delay(1900);
             Check((int)Get(model, "SelectedMockStressLinesPerSecond") == rate, "Rate applied");
             Check((int)Get(model, "SelectedMockStressBurstSize") == burst, "Burst applied");
+            if (rate == 2000) await CheckWindowMoveAsync(host, tab);
             await Script("rxFrames.times.length = rxFrames.ids.length = 0");
             var first = tab.Generated;
             var pressure = Number(dispatcher, "PressureBatchCount");
