@@ -5,6 +5,47 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class SerialQueueDeadlineTests
 {
     [Fact]
+    public async Task CancelHeadMiddleAndTailThenAppendAndReuseTheEmptyQueue()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        var token = timeout.Token;
+        using var entered = new ManualResetEventSlim();
+        using var resume = new ManualResetEventSlim();
+        var sent = new List<byte>();
+        using var queue = new SerialWriteQueue((bytes, ct) =>
+        {
+            if (bytes.Span[0] == 0)
+            {
+                entered.Set();
+                resume.Wait(ct);
+            }
+            sent.Add(bytes.Span[0]);
+        });
+        var active = queue.Enqueue(new byte[] { 0 }, token).AsTask();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var backlog = new List<Task>();
+        try
+        {
+            entered.Wait(token);
+            for (byte i = 1; i <= 7; i++)
+                backlog.Add(queue.Enqueue(new byte[] { i }, i % 2 == 1 ? cancel.Token : token).AsTask());
+            cancel.Cancel();
+            Assert.Equal(4, queue.PendingBytes);
+            Assert.Equal(4, queue.Snapshot().Count);
+            Assert.All(backlog.Where((_, i) => i % 2 == 0), task => Assert.True(task.IsCanceled));
+            backlog.Add(queue.Enqueue(new byte[] { 8 }, token).AsTask());
+        }
+        finally { resume.Set(); }
+        await active.WaitAsync(token);
+        await Task.WhenAll(backlog.Where(t => !t.IsCanceled)).WaitAsync(token);
+        for (byte i = 9; i < 41; i++) await queue.Enqueue(new byte[] { i }, token);
+        Assert.Equal(new byte[] { 0, 2, 4, 6, 8 }.Concat(Enumerable.Range(9, 32).Select(x => (byte)x)), sent);
+        Assert.Equal(0, queue.Snapshot().Count);
+        Assert.Equal(0, queue.PendingBytes);
+    }
+
+    [Fact]
     public async Task IdleSenderReleasesItsLastBufferWithoutAnotherWrite()
     {
         var token = TestContext.Current.CancellationToken;

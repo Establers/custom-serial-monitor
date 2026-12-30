@@ -79,7 +79,10 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
     internal const int MaxRequests = 128;
     internal const int MaxBytes = 4 * 1024 * 1024;
     private readonly TimeSpan _maxWait = maxWait ?? SerialQueueWait.DefaultLimit;
-    private readonly LinkedList<Request> _pending = new();
+    // One lock protects links, cancellation and combined request/byte limits.
+    // The request itself is the list node; no extra allocation per write.
+    private readonly object _pending = new();
+    private Request? _first, _last;
     private Timer? _expiry;
     private long _armedUntil;
     private Task? _worker;
@@ -96,7 +99,7 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
             // A later manual request can include time spent waiting for the
             // bridge before it joined this FIFO. At most 128 requests.
             long oldest = _active?.QueuedAt ?? 0;
-            foreach (var item in _pending)
+            for (var item = _first; item is not null; item = item.Next)
                 if (oldest == 0 || item.QueuedAt < oldest) oldest = item.QueuedAt;
             return new(_count, _bytes, _peakBytes, oldest == 0 ? TimeSpan.Zero : Stopwatch.GetElapsedTime(oldest), _hold);
         }
@@ -126,7 +129,10 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
                     TaskCreationOptions.LongRunning, TaskScheduler.Default);
             }
             var request = new Request(this, bytes, token, sources);
-            request.Node = _pending.AddLast(request);
+            request.Previous = _last;
+            if (_last is null) _first = request;
+            else _last.Next = request;
+            _last = request;
             _count++;
             _bytes += bytes.Length;
             _peakBytes = Math.Max(_peakBytes, _bytes);
@@ -136,14 +142,15 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
                 var item = (Request)state!;
                 item.Owner.CancelWaiting(item);
             }, request);
-            if (_count > 1 && request.Node is not null)
+            if (_count > 1 && request.Queued)
             {
                 // The second admission can race the first dequeue. A bridge
                 // request may also be older than the physical FIFO head.
-                long due = Math.Min(request.Wait.DueAt, _pending.First!.Value.Wait.DueAt);
+                long due = Math.Min(request.Wait.DueAt, _first!.Wait.DueAt);
                 if (_armedUntil == 0 || due < _armedUntil) ArmExpiryLocked(due);
             }
-            Monitor.Pulse(_pending);
+            // A busy worker drains the rest of the FIFO without sleeping.
+            if (ReferenceEquals(_first, request) && _active is null) Monitor.Pulse(_pending);
             return new ValueTask(request.Task);
         }
     }
@@ -153,16 +160,25 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
         lock (_pending)
         {
             // Once dequeued, only the writer may release the caller's buffer.
-            if (request.Node is null) return;
+            if (!request.Queued) return;
             RemoveLocked(request);
         }
         request.TrySetCanceled(request.Token);
     }
 
+    private void UnlinkLocked(Request item)
+    {
+        if (item.Previous is null) _first = item.Next;
+        else item.Previous.Next = item.Next;
+        if (item.Next is null) _last = item.Previous;
+        else item.Next.Previous = item.Previous;
+        item.Next = item.Previous = null;
+        item.Queued = false;
+    }
+
     private void RemoveLocked(Request item)
     {
-        _pending.Remove(item.Node!);
-        item.Node = null;
+        UnlinkLocked(item);
         _bytes -= item.Payload.Length;
         _count--;
     }
@@ -188,10 +204,10 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
             if (_closed) return;
             _armedUntil = 0;
             long now = Stopwatch.GetTimestamp(), nextDue = long.MaxValue;
-            for (var node = _pending.First; node is not null;)
+            for (var node = _first; node is not null;)
             {
-                var item = node.Value;
-                node = node.Next;
+                var item = node;
+                node = item.Next;
                 long due = item.Wait.DueAt;
                 if (due > now)
                 {
@@ -225,11 +241,10 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
         Request request;
         lock (_pending)
         {
-            while (!_closed && _pending.Count == 0) Monitor.Wait(_pending);
+            while (!_closed && _first is null) Monitor.Wait(_pending);
             if (_closed) return false;
-            request = _pending.First!.Value;
-            _pending.RemoveFirst();
-            request.Node = null;
+            request = _first!;
+            UnlinkLocked(request);
             _active = request;
         }
         // Never wait for a cancellation callback under the queue lock.
@@ -239,9 +254,14 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
         {
             var token = request.Token;
             request.CheckCancellation();
-            var remaining = request.Wait.Remaining;
-            if (remaining <= TimeSpan.Zero || driverGate?.Wait(remaining, token) == false)
-                throw new SerialQueueExpiredException();
+            // Avoid timed-wait setup on an idle port. Deadline and
+            // cancellation are still checked under the gate before TX.
+            if (driverGate is not null && !driverGate.Wait(0))
+            {
+                var remaining = request.Wait.Remaining;
+                if (remaining <= TimeSpan.Zero || !driverGate.Wait(remaining, token))
+                    throw new SerialQueueExpiredException();
+            }
             try
             {
                 // Recheck before dispatch even if the timer was delayed.
@@ -285,9 +305,8 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
 
     private void RejectPendingLocked()
     {
-        while (_pending.First is { } node)
+        while (_first is { } request)
         {
-            var request = node.Value;
             RemoveLocked(request);
             request.Registration.Unregister();
             if (request.Token.IsCancellationRequested) request.TrySetCanceled(request.Token);
@@ -314,7 +333,8 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
         internal readonly CancellationToken Token = token;
         internal readonly SerialQueueWait Wait = SerialQueueWait.ForWrite(owner._maxWait);
         internal long QueuedAt => Wait.Started;
-        internal LinkedListNode<Request>? Node;
+        internal Request? Previous, Next;
+        internal bool Queued = true;
         internal CancellationTokenRegistration Registration;
 
         internal void CheckCancellation()
