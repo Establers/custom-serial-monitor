@@ -29,6 +29,7 @@ internal readonly record struct SerialQueueWait(long Started, TimeSpan Limit)
     private Dispatch? Source { get; init; }
     internal static readonly TimeSpan DefaultLimit = TimeSpan.FromSeconds(30);
     internal static SerialQueueWait Begin(TimeSpan limit) => new(Stopwatch.GetTimestamp(), limit);
+    internal long DueAt => Started + (long)Math.Ceiling(Limit.TotalSeconds * Stopwatch.Frequency);
     internal TimeSpan Remaining => Limit - Stopwatch.GetElapsedTime(Started);
 
     internal static SerialQueueWait ForWrite(TimeSpan limit)
@@ -80,6 +81,7 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
     private readonly TimeSpan _maxWait = maxWait ?? SerialQueueWait.DefaultLimit;
     private readonly LinkedList<Request> _pending = new();
     private Timer? _expiry;
+    private long _armedUntil;
     private Task? _worker;
     private int _count, _bytes, _peakBytes;
     private Request? _active;
@@ -115,8 +117,14 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
                 ledger?.Record(generation, new(bytes.Length, error));
                 throw error;
             }
-            _worker ??= Task.Factory.StartNew(Drain, CancellationToken.None,
-                TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            if (_worker is null)
+            {
+                // This worker lives for the port lifetime. Never root the
+                // first sender's AsyncLocal state or reuse it on later sends.
+                using var flow = ExecutionContext.SuppressFlow();
+                _worker = Task.Factory.StartNew(Drain, CancellationToken.None,
+                    TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            }
             var request = new Request(this, bytes, token, sources);
             request.Node = _pending.AddLast(request);
             _count++;
@@ -128,10 +136,15 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
                 var item = (Request)state!;
                 item.Owner.CancelWaiting(item);
             }, request);
-            if (_count > 1 && (_pending.Count == 1 || request.Wait.Remaining < _pending.First!.Value.Wait.Remaining))
-                ScheduleExpiryLocked();
+            if (_count > 1 && request.Node is not null)
+            {
+                // The second admission can race the first dequeue. A bridge
+                // request may also be older than the physical FIFO head.
+                long due = Math.Min(request.Wait.DueAt, _pending.First!.Value.Wait.DueAt);
+                if (_armedUntil == 0 || due < _armedUntil) ArmExpiryLocked(due);
+            }
             Monitor.Pulse(_pending);
-            return new ValueTask(request.Completion.Task);
+            return new ValueTask(request.Task);
         }
     }
 
@@ -142,9 +155,8 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
             // Once dequeued, only the writer may release the caller's buffer.
             if (request.Node is null) return;
             RemoveLocked(request);
-            if (_expiry is not null) ScheduleExpiryLocked();
         }
-        request.Completion.TrySetCanceled(request.Token);
+        request.TrySetCanceled(request.Token);
     }
 
     private void RemoveLocked(Request item)
@@ -155,23 +167,18 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
         _count--;
     }
 
-    private void ScheduleExpiryLocked()
+    // A removed request can only leave an early wake-up. Recompute once
+    // on that wake-up instead of scanning all waiters on every removal.
+    private void ArmExpiryLocked(long due)
     {
-        if (_pending.First is not { } first)
+        if (_expiry is null)
         {
-            _expiry?.Change(Timeout.Infinite, Timeout.Infinite);
-            return;
+            using var flow = ExecutionContext.SuppressFlow();
+            _expiry = new Timer(ExpireWaiting);
         }
-        // At most one timer per port, and none for uncontended traffic.
-        _expiry ??= new Timer(ExpireWaiting);
-        // A manual command behind a more recent write can expire first.
-        var remaining = first.Value.Wait.Remaining;
-        for (var node = first.Next; node is not null; node = node.Next)
-        {
-            var next = node.Value.Wait.Remaining;
-            if (next < remaining) remaining = next;
-        }
-        _expiry.Change(Math.Max(1, (int)Math.Ceiling(remaining.TotalMilliseconds)), Timeout.Infinite);
+        _armedUntil = due;
+        double ms = (due - Stopwatch.GetTimestamp()) * 1000d / Stopwatch.Frequency;
+        _expiry.Change((int)Math.Clamp(Math.Ceiling(ms), 1, int.MaxValue), Timeout.Infinite);
     }
 
     private void ExpireWaiting(object? state)
@@ -179,22 +186,29 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
         lock (_pending)
         {
             if (_closed) return;
+            _armedUntil = 0;
+            long now = Stopwatch.GetTimestamp(), nextDue = long.MaxValue;
             for (var node = _pending.First; node is not null;)
             {
                 var item = node.Value;
                 node = node.Next;
-                if (item.Wait.Remaining > TimeSpan.Zero) continue;
+                long due = item.Wait.DueAt;
+                if (due > now)
+                {
+                    nextDue = Math.Min(nextDue, due);
+                    continue;
+                }
                 RemoveLocked(item);
                 item.Registration.Unregister();
-                if (item.Token.IsCancellationRequested) item.Completion.TrySetCanceled(item.Token);
+                if (item.Token.IsCancellationRequested) item.TrySetCanceled(item.Token);
                 else
                 {
                     var error = new SerialQueueExpiredException();
                     ledger?.Record(generation, new(item.Payload.Length, error));
-                    item.Completion.TrySetException(error);
+                    item.TrySetException(error);
                 }
             }
-            ScheduleExpiryLocked();
+            if (nextDue != long.MaxValue) ArmExpiryLocked(nextDue);
         }
     }
 
@@ -211,7 +225,6 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
                 _pending.RemoveFirst();
                 request.Node = null;
                 _active = request;
-                if (_pending.Count > 0 || _expiry is not null) ScheduleExpiryLocked();
             }
             // Never wait for a cancellation callback under the queue lock.
             request.Registration.Dispose();
@@ -249,9 +262,9 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
                         and not SerialWriteTimeoutException and not SerialQueueExpiredException)
                     StopLocked();
             }
-            if (failure is OperationCanceledException) request.Completion.TrySetCanceled(request.Token);
-            else if (failure is not null) request.Completion.TrySetException(failure);
-            else request.Completion.TrySetResult();
+            if (failure is OperationCanceledException) request.TrySetCanceled(request.Token);
+            else if (failure is not null) request.TrySetException(failure);
+            else request.TrySetResult();
         }
     }
 
@@ -271,9 +284,9 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
             var request = node.Value;
             RemoveLocked(request);
             request.Registration.Unregister();
-            if (request.Token.IsCancellationRequested) request.Completion.TrySetCanceled(request.Token);
-            else if (_hold is not null) request.Completion.TrySetException(new SerialTxBlockedException(_hold));
-            else request.Completion.TrySetException(new IOException("Serial port closed before queued TX started."));
+            if (request.Token.IsCancellationRequested) request.TrySetCanceled(request.Token);
+            else if (_hold is not null) request.TrySetException(new SerialTxBlockedException(_hold));
+            else request.TrySetException(new IOException("Serial port closed before queued TX started."));
         }
     }
 
@@ -288,6 +301,7 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
 
     private sealed class Request(SerialWriteQueue owner, ReadOnlyMemory<byte> payload,
         CancellationToken token, SerialWriteSources sources)
+        : TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
     {
         internal readonly SerialWriteQueue Owner = owner;
         internal readonly ReadOnlyMemory<byte> Payload = payload;
@@ -296,7 +310,6 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
         internal long QueuedAt => Wait.Started;
         internal LinkedListNode<Request>? Node;
         internal CancellationTokenRegistration Registration;
-        internal readonly TaskCompletionSource Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         internal void CheckCancellation()
         {

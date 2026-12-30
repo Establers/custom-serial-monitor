@@ -1,0 +1,109 @@
+using SerialMonitor.WinUI.Services;
+
+namespace SerialMonitor.WinUI.Tests;
+
+public sealed class SerialQueueDeadlineTests
+{
+    [Fact]
+    public async Task AnEarlierCanceledDeadlineCannotStrandLaterRequests()
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(8));
+        var token = deadline.Token;
+        using var gate = new SemaphoreSlim(0, 1);
+        var sent = new List<byte>();
+        using var queue = new SerialWriteQueue((bytes, _) => sent.Add(bytes.Span[0]), gate);
+        var first = queue.Enqueue(new byte[] { 1 }, token).AsTask();
+        try
+        {
+            using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var early = SerialQueueWait.Begin(TimeSpan.FromMilliseconds(150)).DispatchAsync(
+                ct => queue.Enqueue(new byte[] { 2 }, ct).AsTask(), cancel.Token);
+            var next = SerialQueueWait.Begin(TimeSpan.FromMilliseconds(550)).DispatchAsync(
+                ct => queue.Enqueue(new byte[] { 3 }, ct).AsTask(), token);
+            var last = queue.Enqueue(new byte[] { 4 }, token).AsTask();
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => early.WaitAsync(token));
+            await Assert.ThrowsAsync<SerialQueueExpiredException>(() => next.WaitAsync(token));
+            Assert.Equal(2, queue.PendingBytes);
+            Assert.False(first.IsCompleted);
+            Assert.False(last.IsCompleted);
+            gate.Release();
+            await Task.WhenAll(first, last).WaitAsync(token);
+            Assert.Equal(new byte[] { 1, 4 }, sent);
+            Assert.Equal(0, queue.Snapshot().Count);
+        }
+        finally { if (!first.IsCompleted) deadline.Cancel(); }
+    }
+
+    [Fact]
+    public async Task EarlyWakeAfterAnEmptyQueueDoesNotExpireNewerTraffic()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(8));
+        var token = timeout.Token;
+        using var gate = new SemaphoreSlim(0, 1);
+        using var queue = new SerialWriteQueue((_, _) => { }, gate);
+        try
+        {
+            var first = queue.Enqueue(new byte[] { 1 }, token).AsTask();
+            using var canceled = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var early = SerialQueueWait.Begin(TimeSpan.FromMilliseconds(250)).DispatchAsync(
+                ct => queue.Enqueue(new byte[] { 2 }, ct).AsTask(), canceled.Token);
+            canceled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => early.WaitAsync(token));
+            gate.Release();
+            await first.WaitAsync(token);
+            await gate.WaitAsync(token);
+            var active = queue.Enqueue(new byte[] { 3 }, token).AsTask();
+            var later = queue.Enqueue(new byte[] { 4 }, token).AsTask();
+            await Task.Delay(400, token);
+            Assert.Equal(2, queue.PendingBytes);
+            gate.Release();
+            await Task.WhenAll(active, later).WaitAsync(token);
+        }
+        finally { timeout.Cancel(); }
+    }
+
+    [Fact]
+    public async Task SenderContextIsNotReusedForOtherWrites()
+    {
+        var caller = new AsyncLocal<object?>();
+        var captured = new List<bool>();
+        using var queue = new SerialWriteQueue((_, _) => captured.Add(caller.Value is not null));
+        var token = TestContext.Current.CancellationToken;
+        caller.Value = new object();
+        await queue.Enqueue(new byte[] { 1 }, token);
+        Assert.NotNull(caller.Value);
+        caller.Value = null;
+        await queue.Enqueue(new byte[] { 2 }, token);
+        Assert.Equal(new[] { false, false }, captured);
+    }
+
+    [Fact]
+    public async Task CancelingAFullBacklogRestoresAllCapacityWithoutSubmittingIt()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(8));
+        var token = timeout.Token;
+        using var gate = new SemaphoreSlim(0, 1);
+        using var canceled = CancellationTokenSource.CreateLinkedTokenSource(token);
+        int writes = 0;
+        using var queue = new SerialWriteQueue((bytes, _) => writes += bytes.Length, gate);
+        try
+        {
+            var active = queue.Enqueue(new byte[] { 1 }, token).AsTask();
+            var backlog = Enumerable.Range(1, SerialWriteQueue.MaxRequests - 1)
+                .Select(_ => queue.Enqueue(new byte[64], canceled.Token).AsTask()).ToArray();
+            canceled.Cancel();
+            Assert.All(backlog, t => Assert.True(t.IsCanceled));
+            Assert.Equal(1, queue.PendingBytes);
+            var fresh = queue.Enqueue(new byte[] { 2 }, token).AsTask();
+            gate.Release();
+            await Task.WhenAll(active, fresh).WaitAsync(token);
+            Assert.Equal(2, writes);
+            Assert.Equal(0, queue.PendingBytes);
+        }
+        finally { timeout.Cancel(); }
+    }
+}
