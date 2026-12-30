@@ -196,15 +196,21 @@ public sealed class UiResponsivenessTests
             monitor.Pulse();
         }
         Assert.Single(pending);
-        Assert.True(Assert.Single(reports).Pending);
+        Assert.Equal(new long[] { 1000, 5000, 30000, 60000 }, reports.Select(r => r.DispatchMs));
+        Assert.All(reports, sample =>
+        {
+            Assert.True(sample.Pending);
+            Assert.Equal(1, sample.StallCount);
+            Assert.Equal(1, sample.LongDelayCount);
+        });
         Assert.Equal(1, monitor.StallCount);
         Assert.Equal(1, monitor.LongDelayCount);
         gc = TimeSpan.FromMilliseconds(35);
         pending.Dequeue()();
-        Assert.Equal(2, reports.Count);
-        Assert.False(reports[1].Pending);
-        Assert.Equal(100000, reports[1].DispatchMs);
-        Assert.Equal(35, reports[1].GcMs);
+        Assert.Equal(5, reports.Count);
+        Assert.False(reports[^1].Pending);
+        Assert.Equal(100000, reports[^1].DispatchMs);
+        Assert.Equal(35, reports[^1].GcMs);
         Assert.Equal(1, monitor.StallCount);
         Assert.Equal(1, monitor.LongDelayCount);
         Assert.True(monitor.UnderPressure);
@@ -213,6 +219,37 @@ public sealed class UiResponsivenessTests
         pending.Dequeue()();
         Assert.Equal(2, monitor.StallCount);
         Assert.Equal(1, monitor.LongDelayCount);
+    }
+
+    [Fact]
+    public void SkippedSamplesReportOneElapsedTimeAndRecoveryResetsTheSchedule()
+    {
+        var clock = new Clock { Now = 42 };
+        var callbacks = new Queue<Action>();
+        var samples = new List<UiDelay>();
+        var requests = new List<UiStackRequest>();
+        using var monitor = new UiResponsivenessMonitor(
+            action => { callbacks.Enqueue(action); return true; }, clock, () => 2, () => TimeSpan.Zero,
+            samples.Add, requests.Add);
+        monitor.Pulse();
+        clock.Now += 421000;
+        for (var i = 0; i < 20; i++) monitor.Pulse();
+        Assert.Equal(421000, Assert.Single(samples).DispatchMs);
+        clock.Now += 59000;
+        monitor.Pulse();
+        Assert.Equal(480000, samples[^1].DispatchMs);
+        Assert.True(Assert.Single(requests).Waiting);
+        Assert.Single(callbacks);
+        callbacks.Dequeue()();
+        Assert.All(samples, sample => Assert.Contains("probe=42 ", sample.ToString()));
+        Assert.False(samples[^1].Pending);
+        Assert.False(requests[^1].Waiting);
+        monitor.Pulse();
+        clock.Now += 1000;
+        monitor.Pulse();
+        Assert.Equal(1000, samples[^1].DispatchMs);
+        Assert.Equal(2, samples[^1].StallCount);
+        Assert.Contains("probe=480042 ", samples[^1].ToString());
     }
 
     [Fact]

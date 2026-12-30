@@ -16,13 +16,13 @@ internal enum UiActivity
 }
 
 internal readonly record struct UiDelay(bool Pending, long DispatchMs, long ProbeGapMs, long GcMs,
-    int CpuPercent, long StallCount, long LongDelayCount, long MaximumMs)
+    int CpuPercent, long StallCount, long LongDelayCount, long MaximumMs, long Probe)
 {
     internal UiActivity Sampled { get; init; }
     internal string? EarlierPeak { get; init; }
     private string State => Pending ? "pending" : DispatchMs >= 250 ? "recovered" : "late probe";
     public override string ToString() => string.Create(CultureInfo.InvariantCulture,
-        $"UI {State} dispatch={DispatchMs}ms probeGap={ProbeGapMs}ms gc={GcMs}ms systemCpu={CpuPercent}% delays={StallCount} over1s={LongDelayCount} max={MaximumMs}ms sampled={Sampled}") +
+        $"UI {State} dispatch={DispatchMs}ms probeGap={ProbeGapMs}ms gc={GcMs}ms systemCpu={CpuPercent}% delays={StallCount} over1s={LongDelayCount} max={MaximumMs}ms probe={Probe} sampled={Sampled}") +
         (EarlierPeak is null ? "" : Environment.NewLine + "Peak " + EarlierPeak);
 }
 
@@ -46,6 +46,7 @@ internal sealed class UiResponsivenessMonitor(
     private readonly int _threadId = Environment.CurrentManagedThreadId;
     private UiStackRequest? _traceRequest;
     private long _posted;
+    private long _nextPendingMs;
     private long? _previousPulse;
     private long _probeGap;
     private TimeSpan _gc, _previousPause;
@@ -114,8 +115,16 @@ internal sealed class UiResponsivenessMonitor(
                         _traceRequest = request;
                         NotifyObserver(request);
                     }
-                    if (!_reported && delay >= 1000)
+                    if (delay >= _nextPendingMs)
                     {
+                        // Refresh the duration even if the app never recovers. Skip missed
+                        // milestones after a late timer tick and keep one outstanding probe.
+                        _nextPendingMs = delay switch
+                        {
+                            < 5000 => 5000,
+                            < 30000 => 30000,
+                            _ => (delay / 60000 + 1) * 60000
+                        };
                         _underPressure = true;
                         _healthySamples = 0;
                         Record(delay, pending: true);
@@ -137,6 +146,7 @@ internal sealed class UiResponsivenessMonitor(
                 _gc = _probeGap >= 250 ? _previousPause : pause;
                 _previousPause = pause;
                 _reported = false;
+                _nextPendingMs = 1000;
                 _wakeRequested = _windowResponded = _retryPosted = false;
                 _sampled = _active;
                 _waiting = true;
@@ -242,7 +252,7 @@ internal sealed class UiResponsivenessMonitor(
         }
         _maximum = Math.Max(_maximum, delay);
         var gc = (long)(readPause() - _gc).TotalMilliseconds;
-        var sample = new UiDelay(pending, delay, _probeGap, gc, _cpu, _stalls, _longDelays, _maximum)
+        var sample = new UiDelay(pending, delay, _probeGap, gc, _cpu, _stalls, _longDelays, _maximum, _posted)
         {
             Sampled = _sampled
         };

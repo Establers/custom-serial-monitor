@@ -32,7 +32,6 @@ internal sealed partial class SerialTabWindow
             {
                 if (!Responsiveness.RetryDispatch(stamp)) return;
                 RuntimeDiagnostics.RecordDispatch(stamp, "priority responded, checking normal dispatch");
-                if (!_closing && !_allowClose) _layout.InvalidateMeasure();
             }
             catch (Exception ex) { RuntimeDiagnostics.RecordError("Window.DispatchRetry", ex); }
         })) RuntimeDiagnostics.RecordDispatch(stamp, "priority request rejected");

@@ -19,17 +19,38 @@ internal sealed class SshDiagnosticLog(Action<string> publish)
 
     internal sealed class Tab(SshDiagnosticLog log, int id)
     {
-        private long _queued, _posted, _rendered;
+        private long _attempt, _queued, _posted, _rendered, _inputQueued, _inputRejected;
+        private SshStage _stage;
+        private string? _lastSnapshot;
+
+        internal void Input(bool queued)
+        {
+            if (queued) Interlocked.Increment(ref _inputQueued);
+            else Interlocked.Increment(ref _inputRejected);
+        }
+
         internal void Queued() => Interlocked.Increment(ref _queued);
         internal void Posted() => Interlocked.Increment(ref _posted);
         internal void Rendered() => Interlocked.Increment(ref _rendered);
-        internal string Counts => $"tab={id} queued={Interlocked.Read(ref _queued)} " +
-            $"posted={Interlocked.Read(ref _posted)} rendered={Interlocked.Read(ref _rendered)}";
+        private string Counts => $"tab={id} attempt={_attempt} queued={Interlocked.Read(ref _queued)} " +
+            $"posted={Interlocked.Read(ref _posted)} rendered={Interlocked.Read(ref _rendered)} " +
+            $"inputQueued={Interlocked.Read(ref _inputQueued)} inputRejected={Interlocked.Read(ref _inputRejected)}";
+
+        // Called under the log lock. Unchanged minute samples must not evict the
+        // connection history that led to this stall.
+        internal string? ChangedSnapshot(long probe)
+        {
+            var snapshot = $"{Counts} stage={_stage} probe={probe}";
+            if (snapshot == _lastSnapshot) return null;
+            return _lastSnapshot = snapshot;
+        }
 
         internal void Record(SshStage stage, Exception? error = null)
         {
             lock (log._gate)
             {
+                _stage = stage;
+                if (stage is SshStage.Connecting or SshStage.Retrying) _attempt++;
                 if (stage == SshStage.Connecting) log._active.Add(this);
                 if (stage == SshStage.Ended) log._active.Remove(this);
                 var detail = error is null ? "" : $" {error.GetType().Name} 0x{error.HResult:X8}";
@@ -39,13 +60,18 @@ internal sealed class SshDiagnosticLog(Action<string> publish)
         }
     }
 
-    internal void CaptureStall(long delayMs)
+    internal void CaptureStall(long delayMs, long probe)
     {
         lock (_gate)
         {
-            if (_active.Count == 0) return;
-            foreach (var tab in _active) Append($"{tab.Counts} pendingMs={delayMs}");
-            Publish();
+            var changed = false;
+            foreach (var tab in _active)
+            {
+                if (tab.ChangedSnapshot(probe) is not { } snapshot) continue;
+                Append($"{snapshot} pendingMs={delayMs}");
+                changed = true;
+            }
+            if (changed) Publish();
         }
     }
 

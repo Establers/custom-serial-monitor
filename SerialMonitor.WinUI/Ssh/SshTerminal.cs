@@ -125,7 +125,9 @@ internal sealed class SshTerminal(SerialTabWindow host,
                     break;
                 case "reply" when _session is not null:
                 case "input" when Active && _session is not null:
-                    if (!_session.TrySend(data.GetProperty("data").GetString()!) && _session.AcceptingInput)
+                    var queued = _session.TrySend(data.GetProperty("data").GetString()!);
+                    if (type == "input") trace.Input(queued);
+                    if (!queued && _session.AcceptingInput)
                         fail(new IOException(UiText.Get("SshQueueFull", "Input limit reached. Connection stopped.")));
                     break;
                 case "shortcut" when Active:

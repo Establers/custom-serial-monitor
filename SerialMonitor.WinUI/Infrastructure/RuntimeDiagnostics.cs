@@ -22,7 +22,7 @@ public static class RuntimeDiagnostics
     internal static void RecordUiDelay(UiDelay delay)
     {
         Writer.Enqueue(DiagnosticFile.UiDelay, $"{DateTimeOffset.UtcNow:O} {delay}{Environment.NewLine}");
-        if (delay.Pending) Ssh.CaptureStall(delay.DispatchMs);
+        if (delay.Pending) Ssh.CaptureStall(delay.DispatchMs, delay.Probe);
     }
 
     internal static void RecordUiWork(string text) => Writer.Enqueue(DiagnosticFile.UiWork, text);
