@@ -3961,12 +3961,12 @@ public sealed partial class MainWindow : UserControl
         }
     }
 
-    private async Task<bool> WaitForXtermAppendQueueIdleAsync(TimeSpan timeout)
+    private async Task<bool> WaitForXtermAppendQueueIdleAsync(TimeSpan timeout, bool allowHidden = false)
     {
         var deadline = DateTimeOffset.UtcNow + timeout;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            if (IsClosingOrClosed || _isVisualAppendSuspendedForMinimize)
+            if (IsClosingOrClosed || (!allowHidden && _isVisualAppendSuspendedForMinimize))
             {
                 return false;
             }

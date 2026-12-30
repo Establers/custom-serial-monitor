@@ -111,6 +111,27 @@ const { chromium } = require('playwright');
     assert.equal(await page.evaluate(() => document.activeElement === terminal.textarea), true);
     await page.keyboard.type('z');
     assert.equal((await take()).map(message => message.data).join(''), 'z');
+
+    await page.evaluate(() => {
+      window.serialMonitorSetDirectInputLocalEcho(true);
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+      window.serialMonitorAppendDirectOutput('\x1b[5n'.repeat(33), 8, true, 40);
+    });
+    await page.waitForFunction(() => window.messages.some(m => m.requestId === 40 && m.success));
+    messages = await take();
+    assert.equal(messages.filter(m => m.type === 'terminalInputEchoError').length, 0,
+      'Background status requests cannot fill the local keystroke echo queue');
+    assert.equal(messages.filter(m => m.type === 'terminalInput').length, 0, 'Hidden parsing cannot initiate TX');
+    await page.evaluate(() => {
+      delete document.hidden;
+      window.serialMonitorAppendDirectOutput('\x1b[5n'.repeat(33), 8, true, 41);
+    });
+    await page.waitForFunction(() => window.messages.some(m => m.requestId === 41 && m.success));
+    messages = await take();
+    assert.equal(messages.filter(m => m.type === 'terminalInput').map(m => m.data).join(''), '\x1b[0n'.repeat(33));
+    assert.equal(messages.filter(m => m.type === 'terminalInputEchoError').length, 0, 'Device replies are never local keystrokes');
+    await page.keyboard.type('v');
+    await page.waitForFunction(() => terminal.buffer.active.getLine(2).translateToString(true) === 'remotev');
     assert.deepEqual(errors, []);
     console.log('PASS: preserved logs, immediate local echo, Enter-only newline, echo toggle, textarea focus, exact keys, copy/search and session changes');
   } finally {

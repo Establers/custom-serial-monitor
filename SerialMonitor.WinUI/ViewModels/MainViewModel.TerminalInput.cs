@@ -85,9 +85,12 @@ public sealed partial class MainViewModel
                 var history = _terminalTransmitHistory!;
                 _terminalTransmitHistory = null;
                 _terminalInputSession = null;
-                Interlocked.Exchange(ref _terminalOutput, null)?.Stop();
+                // The timer, a manual OFF and a disconnect can all retire this
+                // session. Only the owner of the detached ring reports its loss.
+                var displayError = Interlocked.Exchange(ref _terminalOutput, null)?.Stop();
                 session.Stop();
                 _terminalInputCleanup = Task.WhenAll(_terminalInputCleanup, DisposeTerminalInputAsync(session, history));
+                if (displayError is not null) RecordXtermAppendError(displayError);
             }
             ResetTerminalScreenSearch();
             OnPropertyChanged();
@@ -110,13 +113,8 @@ public sealed partial class MainViewModel
     internal bool CheckTerminalOutput(long sessionId)
     {
         if (sessionId != _terminalInputSessionId || _terminalOutput is not { } buffer) return false;
-        if (buffer.Error is { } error)
-        {
-            IsTerminalDirectInputEnabled = false;
-            RecordXtermAppendError(error);
-            return false;
-        }
-        if (_serialService.IsConnected && _serialService.ReceiveSessionGeneration == _terminalInputSerialGeneration)
+        if (buffer.Error is null && _serialService.IsConnected &&
+            _serialService.ReceiveSessionGeneration == _terminalInputSerialGeneration)
             return true;
         IsTerminalDirectInputEnabled = false;
         return false;

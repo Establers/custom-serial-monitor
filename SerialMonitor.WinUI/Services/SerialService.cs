@@ -514,7 +514,8 @@ public sealed partial class SerialService : ISerialService
                     MockEcho.Bridge => HexFormatter.Format(payload) + Environment.NewLine,
                     _ => mockResponse + Environment.NewLine
                 });
-                await PublishReceivedBytesAsync(session, responseBytes, cancellationToken, countReceived: false);
+                await PublishReceivedChunkAsync(session, ReceivedByteChunk.Capture(responseBytes), cancellationToken,
+                    countReceived: false, terminalEcho: echo == MockEcho.Terminal);
                 _tx.Record(session.Generation, new(payload.Length, null));
                 NotifyTraffic(session);
                 return;
@@ -1444,14 +1445,16 @@ public sealed partial class SerialService : ISerialService
             session,
             ReceivedByteChunk.Capture(bytes),
             cancellationToken,
-            countReceived);
+            countReceived,
+            terminalEcho: false);
     }
 
     private async ValueTask PublishReceivedChunkAsync(
         ReceiveSession session,
         ReceivedByteChunk receivedChunk,
         CancellationToken cancellationToken,
-        bool countReceived)
+        bool countReceived,
+        bool terminalEcho)
     {
         if (!IsCurrentReceiveSession(session))
         {
@@ -1459,25 +1462,18 @@ public sealed partial class SerialService : ISerialService
         }
 
         var sessionCancellation = session.CancellationToken;
-        CancellationTokenSource? linkedCancellation = null;
-        if (cancellationToken.CanBeCanceled && cancellationToken != sessionCancellation)
-        {
-            linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
-                sessionCancellation,
-                cancellationToken);
-            cancellationToken = linkedCancellation.Token;
-        }
-        else
-        {
-            cancellationToken = sessionCancellation;
-        }
+        using var linkedCancellation = cancellationToken.CanBeCanceled && cancellationToken != sessionCancellation
+            ? CancellationTokenSource.CreateLinkedTokenSource(sessionCancellation, cancellationToken)
+            : null;
+        var waitToken = linkedCancellation?.Token ?? sessionCancellation;
 
-        var entered = false;
+        await session.PublishGate.WaitAsync(waitToken);
         try
         {
-            await session.PublishGate.WaitAsync(cancellationToken);
-            entered = true;
+            // The gate can open before a delayed callback cancels the linked wait.
             cancellationToken.ThrowIfCancellationRequested();
+            sessionCancellation.ThrowIfCancellationRequested();
+            session.LifetimeToken.ThrowIfCancellationRequested();
 
             var bytes = receivedChunk.Bytes;
             var streamOffset = session.PublishedBytes;
@@ -1485,6 +1481,10 @@ public sealed partial class SerialService : ISerialService
             // Publish in every receive mode, before parser/bridge routing. An
             // observer must only offer to its own bounded queue.
             NotifyObservers(session, receivedChunk);
+            // Offering the echo to the console can itself stop the input
+            // session. Once observed, the echo belongs to RX. Disconnect can
+            // still release a publisher waiting for bounded parser capacity.
+            var parserToken = terminalEcho ? sessionCancellation : waitToken;
             var bridgePriority = IsRawBridgePriorityEnabled;
             // Native completions already fit in one read buffer. A large mock
             // echo can exceed it; keep the original observation for raw consumers.
@@ -1507,7 +1507,7 @@ public sealed partial class SerialService : ISerialService
                 }
                 else
                 {
-                    await session.Channel.Writer.WriteAsync(parserChunk, cancellationToken);
+                    await session.Channel.Writer.WriteAsync(parserChunk, parserToken);
                 }
                 offset = end;
             } while (offset < bytes.Length);
@@ -1528,8 +1528,7 @@ public sealed partial class SerialService : ISerialService
         }
         finally
         {
-            if (entered) session.PublishGate.Release();
-            linkedCancellation?.Dispose();
+            session.PublishGate.Release();
         }
     }
 

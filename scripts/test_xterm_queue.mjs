@@ -85,7 +85,7 @@ function directBridge() {
     hexReflow: { cancel: () => false }, directSearch: { setSession() {} },
     resetDirectEchoRange() {}, reportDirectEchoError(error) { throw error; }
   });
-  runInNewContext(section('    window.serialMonitorSetDirectInput =', '    terminal.onData(sendDirectInput);'),
+  runInNewContext(section('    window.serialMonitorSetDirectInput =', '    let echoNextInput = false;'),
     bridge.context);
   return bridge;
 }

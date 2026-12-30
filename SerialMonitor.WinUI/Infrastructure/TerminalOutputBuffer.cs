@@ -99,7 +99,14 @@ internal sealed class TerminalOutputBuffer(long serialGeneration, RxEncodingMode
         return first == length ? text : text + _decoder.Decode(_ring.AsSpan(0, length - first), flush).Text;
     }
 
-    internal void Stop() { lock (_gate) StopCore(); }
+    internal string? Stop()
+    {
+        lock (_gate)
+        {
+            StopCore();
+            return _error;
+        }
+    }
 
     private void StopCore()
     {

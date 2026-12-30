@@ -21,18 +21,25 @@ public sealed partial class MainWindow
         if (!_isXtermReady || IsClosingOrClosed) return;
         var sessionId = _viewModel.TerminalDirectInputSessionId;
         var enabled = _viewModel.IsTerminalDirectInputEnabled;
+        bool Current() => !IsClosingOrClosed && _isXtermReady &&
+            enabled == _viewModel.IsTerminalDirectInputEnabled && sessionId == _viewModel.TerminalDirectInputSessionId;
         var restoreLog = false;
         await _xtermAppendGate.WaitAsync();
         try
         {
-            if (IsClosingOrClosed || enabled != _viewModel.IsTerminalDirectInputEnabled ||
-                sessionId != _viewModel.TerminalDirectInputSessionId) return;
-            if (!IsXtermVisualAppendSuspended() &&
-                !await WaitForXtermAppendQueueIdleAsync(TimeSpan.FromSeconds(5)))
-                throw new InvalidOperationException("The terminal display is still processing previous input.");
-            if (IsClosingOrClosed || enabled != _viewModel.IsTerminalDirectInputEnabled ||
-                sessionId != _viewModel.TerminalDirectInputSessionId) return;
+            if (!Current()) return;
             restoreLog = !enabled && _displayedDirectInputSessionId != 0;
+            // A hidden console still parses full RX batches. Its last write
+            // must settle before OFF can hand the display back to Log view.
+            if ((restoreLog || !IsXtermVisualAppendSuspended()) &&
+                !await WaitForXtermAppendQueueIdleAsync(TimeSpan.FromSeconds(5), allowHidden: true))
+            {
+                // The wait already reported the error. Never tear down a
+                // replacement session that started while the parser was busy.
+                if (Current()) RecoverDirectInputTransition(enabled, restoreLog);
+                return;
+            }
+            if (!Current()) return;
             var result = await ExecuteXtermScriptAsync(
                 $"window.serialMonitorSetDirectInput && window.serialMonitorSetDirectInput({(enabled ? "true" : "false")}, {sessionId}, {(_viewModel.TerminalDirectInputLocalEcho ? "true" : "false")}, {(_viewModel.IsTerminalDirectInputLocked ? "true" : "false")}, {GetTerminalConsoleSettingsJson()});");
             if (IsClosingOrClosed) return;
@@ -56,12 +63,41 @@ public sealed partial class MainWindow
         }
         catch (Exception ex)
         {
-            if (IsClosingOrClosed) return;
-            _viewModel.IsTerminalDirectInputEnabled = false;
+            if (!Current()) return;
+            RecoverDirectInputTransition(enabled, restoreLog);
             _viewModel.RecordXtermLayoutError($"xterm direct input update failed: {ex.Message}");
+            return;
         }
         finally { _xtermAppendGate.Release(); }
         if (restoreLog) QueueFullXtermRerender("Direct input ended", debounce: false);
+    }
+
+    private void RecoverDirectInputTransition(bool enabling, bool restoreLog)
+    {
+        if (enabling)
+        {
+            _viewModel.IsTerminalDirectInputEnabled = false;
+            return;
+        }
+        if (!restoreLog) return;
+
+        // A failed OFF blocks both live and full log rendering. Retire the
+        // old parser once. Navigation restores retained logs without replaying
+        // an unacknowledged console write.
+        _terminalOutputTimer?.Stop();
+        _displayedDirectInputSessionId = 0;
+        MarkXtermFullRerenderNeeded("Direct input recovery");
+        try
+        {
+            XtermLogWebView.CoreWebView2.Reload();
+            _isXtermReady = false;
+            _viewModel.SetXtermReady(false);
+        }
+        catch (Exception ex)
+        {
+            _viewModel.RecordXtermLayoutError($"Terminal reload failed: {ex.Message}");
+            QueueFullXtermRerender("Direct input recovery", debounce: false);
+        }
     }
 
     private async Task SyncXtermDirectInputLockAsync()
@@ -216,7 +252,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex)
         {
-            if (!IsClosingOrClosed && _viewModel.IsTerminalDirectInputEnabled && sessionId == _viewModel.TerminalDirectInputSessionId)
+            if (!IsClosingOrClosed && _viewModel.CheckTerminalOutput(sessionId))
             {
                 _viewModel.IsTerminalDirectInputEnabled = false;
                 _viewModel.RecordXtermAppendError($"Direct RX display stopped: {ex.Message}");
@@ -268,6 +304,7 @@ public sealed partial class MainWindow
 
     private void HandleXtermDirectInput(JsonElement root)
     {
+        if (_backgroundTab || IsXtermVisualAppendSuspended()) return;
         if (!root.TryGetProperty("sessionId", out var session) || !session.TryGetInt64(out var sessionId) ||
             !root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.String) return;
         _viewModel.QueueTerminalDirectInput(sessionId, data.GetString()!);

@@ -671,10 +671,10 @@
       directInputLocalEcho = !!enabled;
       return true;
     };
-    function sendDirectInput(data) {
-      if (directInputSessionId && !directInputLocked && data) {
+    function sendDirectInput(data, userInput = true) {
+      if (directInputSessionId && !directInputLocked && !window.document.hidden && data) {
         window.chrome?.webview?.postMessage({ type: 'terminalInput', sessionId: directInputSessionId, data });
-        if (directInputLocalEcho && data.length <= 16_384) {
+        if (userInput && directInputLocalEcho && data.length <= 16_384) {
           if (pendingLocalEchoChunks >= 32) reportDirectEchoError('Local echo display queue is full.');
           else {
             pendingLocalEchoChunks++;
@@ -684,7 +684,17 @@
         }
       }
     }
-    terminal.onData(sendDirectInput);
+    // The bundled xterm fires onUserInput immediately before onData for
+    // typing, IME and paste. Its own status replies also use onData.
+    let echoNextInput = false;
+    const inputSource = terminal._core?.coreService;
+    if (inputSource?.onUserInput)
+      disposeOnPageExit(inputSource.onUserInput(() => { echoNextInput = true; }));
+    disposeOnPageExit(terminal.onData(data => {
+      const userInput = echoNextInput || !inputSource?.onUserInput;
+      echoNextInput = false;
+      sendDirectInput(data, userInput);
+    }));
 
     const reportCompactScrollbackError = error => {
       console.error('Compact scrollback failed', error);

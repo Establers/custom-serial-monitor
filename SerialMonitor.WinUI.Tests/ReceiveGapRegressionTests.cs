@@ -10,10 +10,9 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class ReceiveGapRegressionTests
 {
-    [Fact]
-    public async Task DisconnectCancelsAMockEchoBlockedOnAFullParserChannelWithoutACallerToken()
+    private static Channel<ReceivedByteChunk> CreateFullMockChannel(SerialService serial)
     {
-        await using var serial = new SerialService();
+        // Keep the normal MOCK telemetry producer out of the last free parser slot.
         var nested = typeof(SerialService).GetNestedType("ReceiveSession", BindingFlags.NonPublic)!;
         var session = Activator.CreateInstance(nested, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
             null, [1L, true, CancellationToken.None], null)!;
@@ -22,12 +21,99 @@ public sealed class ReceiveGapRegressionTests
         typeof(SerialService).GetMethod("SetConnectedIfCurrentSession", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(serial, [session]);
         var channel = (Channel<ReceivedByteChunk>)nested.GetProperty("Channel")!.GetValue(session)!;
         for (var i = 0; i < 4096; i++) Assert.True(channel.Writer.TryWrite(ReceivedByteChunk.Capture("x"u8.ToArray())));
+        return channel;
+    }
+
+    [Fact]
+    public async Task DisconnectCancelsAMockEchoBlockedOnAFullParserChannelWithoutACallerToken()
+    {
+        await using var serial = new SerialService();
+        CreateFullMockChannel(serial);
         var sending = serial.SendBytesAsync("command"u8.ToArray(), "echo", CancellationToken.None);
         Assert.False(sending.IsCompleted);
         var disconnecting = serial.DisconnectAsync(default);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sending.WaitAsync(TimeSpan.FromSeconds(3)));
         await disconnecting.WaitAsync(TimeSpan.FromSeconds(3));
         Assert.Equal(SerialConnectionState.Disconnected, serial.ConnectionState);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConsoleOverflowPreservesTheObservedMockEchoUntilDisconnect(bool disconnect)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        var token = timeout.Token;
+        await using var serial = new SerialService();
+        var channel = CreateFullMockChannel(serial);
+        var echo = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var input = new TerminalInputSession(async (_, bytes, ct) =>
+        {
+            using var registration = ct.Register(() => canceled.TrySetResult());
+            var sending = serial.SendTerminalInputAsync(bytes, 1, ct);
+            echo.TrySetResult(sending);
+            await sending;
+        }, message => echo.TrySetException(new IOException(message)));
+        var output = new TerminalOutputBuffer(1, RxEncodingMode.Utf8, input);
+        output.Offer(1, ReceivedByteChunk.Capture(new byte[1024 * 1024]));
+        serial.BorrowedBytesReceived += output.Offer;
+        try
+        {
+            Assert.True(input.TryEnqueue("K"));
+            var sending = await echo.Task.WaitAsync(token);
+            await canceled.Task.WaitAsync(token);
+            Assert.NotNull(output.Error);
+            Assert.False(input.TryEnqueue("late"));
+            if (disconnect)
+            {
+                await serial.DisconnectAsync(token);
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sending.WaitAsync(token));
+                return;
+            }
+
+            for (int i = 0; i < 4096; i++) Assert.True(channel.Reader.TryRead(out _));
+            await sending.WaitAsync(token);
+            Assert.Equal(1, serial.WrittenByteCount);
+            Assert.True(channel.Reader.TryRead(out var chunk));
+            Assert.Equal("K"u8.ToArray(), chunk.Bytes);
+            Assert.False(channel.Reader.TryRead(out _));
+        }
+        finally
+        {
+            serial.BorrowedBytesReceived -= output.Offer;
+            await serial.DisconnectAsync(token);
+        }
+    }
+
+    [Fact]
+    public async Task CanceledConsoleKeyCannotPublishBeforeTheLinkedStopCallbackRuns()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var serial = new SerialService();
+        await serial.ConnectAsync(new() { PortName = "MOCK" }, new(), token);
+        var session = typeof(SerialService).GetField("_currentReceiveSession",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(serial)!;
+        var gate = (SemaphoreSlim)session.GetType().GetProperty("PublishGate")!.GetValue(session)!;
+        using var caller = new CancellationTokenSource();
+        using var release = new ManualResetEventSlim();
+        await gate.WaitAsync(token);
+        var sending = serial.SendTerminalInputAsync("stale"u8.ToArray(), serial.ReceiveSessionGeneration, caller.Token);
+        // Cancellation is published now, but its callbacks cannot wake the linked wait yet.
+        using var blocker = caller.Token.Register(() => release.Wait(TimeSpan.FromSeconds(10), token));
+        var cancel = caller.CancelAsync();
+        gate.Release();
+        try
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sending.WaitAsync(TimeSpan.FromSeconds(3), token));
+            Assert.Equal(0, serial.WrittenByteCount);
+        }
+        finally
+        {
+            release.Set();
+            await cancel;
+        }
     }
 
     [Fact]
@@ -91,7 +177,7 @@ public sealed class ReceiveGapRegressionTests
         serial.CaptureBytesReceived += (_, chunk) => { Assert.Null(chunk.StreamOffset); captured.Append(Encoding.UTF8.GetString(chunk.Bytes)); };
         serial.RawBytesReceived += chunk => forwarded.Append(Encoding.UTF8.GetString(chunk.Bytes));
         async Task Send(string text) => await (ValueTask)publish.Invoke(serial,
-            [session, ReceivedByteChunk.Capture(Encoding.UTF8.GetBytes(text)), token, true])!;
+            [session, ReceivedByteChunk.Capture(Encoding.UTF8.GetBytes(text)), token, true, false])!;
         for (var i = 0; i < 4095; i++) await Send("x");
         await Send("FA");
         if (overflow) await Send("X");

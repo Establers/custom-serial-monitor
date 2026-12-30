@@ -95,15 +95,21 @@ public static partial class StartupHook
         Check(Active(), "Console input remained active after both tab switches");
 
         // Long-running hidden consoles must still advance the xterm parser.
+        var serial = Field(vm, "_serialService");
+        var tx = (long)Get(serial, "WrittenByteCount");
+        Set(vm, "TerminalDirectInputLocalEcho", true);
+        await WaitForScript("directInputLocalEcho", "Console local echo enabled");
         Call(host, "Select", first);
         await WaitForScript("document.hidden", "Console hidden for sustained RX");
         Receive(5);
+        Inject(System.Text.Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("\u001b[5n", 33))));
         var block = System.Text.Encoding.ASCII.GetBytes(
             string.Concat(Enumerable.Repeat(new string('B', 62) + "\r\n", 512)));
         for (var i = 0; i < 4; i++) Inject(block);
         await Until(() => (int)Get(vm, "PendingTerminalOutputBytes") < block.Length && !PumpRunning(),
             "Full batches drained while hidden");
-        Check(Active(), "Hidden RX kept the input session");
+        Check(Active() && (long)Get(serial, "WrittenByteCount") == tx,
+            "Hidden status requests kept the session without initiating TX");
         Receive(6);
         Call(host, "Select", page);
         await CheckMarkers("123456");
@@ -120,8 +126,6 @@ public static partial class StartupHook
         Check(lines.Cast<object>().Any(row => (string)Get(row, "PayloadText") == "RX_SEARCH_END"),
             "Console search includes the final marker beyond the first 32 KiB");
 
-        var serial = Field(vm, "_serialService");
-        var tx = (long)Get(serial, "WrittenByteCount");
         var txErrors = (long)Get(vm, "TxErrorCount");
         var displayErrors = (long)Get(vm, "XtermAppendErrorCount");
         Check(await gate.WaitAsync(TimeSpan.FromSeconds(5)), "Hold rendering through console overflow");
@@ -136,6 +140,55 @@ public static partial class StartupHook
         }
         finally { gate.Release(); }
         await Until(() => (long)Field(page, "_displayedDirectInputSessionId") == 0, "Log view restored");
+
+        // Hold an actual xterm parse callback beyond the idle timeout. The
+        // native gate alone cannot simulate an unresponsive browser queue.
+        foreach (var hide in new[] { true, false })
+        {
+            Set(vm, "IsTerminalDirectInputEnabled", true);
+            session = (long)Get(vm, "TerminalDirectInputSessionId");
+            await Until(Active, "New console session ready");
+            displayErrors = (long)Get(vm, "XtermAppendErrorCount");
+            Check(await gate.WaitAsync(TimeSpan.FromSeconds(5)), "Serialize delayed parser test");
+            try
+            {
+                await WaitForScript("""
+                    (() => {
+                        const write = terminal.write;
+                        terminal.write = function (text, done) {
+                            terminal.write = write;
+                            write.call(terminal, text, () => { window.heldParse = true; });
+                        };
+                        return window.serialMonitorAppendDirectOutput('\r\nWaiting for RX\r\n', directInputSessionId, true, 0);
+                    })()
+                    """, "Held a direct browser acknowledgement");
+                await WaitForScript("appendWriting && window.heldParse", "xterm is still writing");
+                if (hide)
+                {
+                    Call(host, "Select", first);
+                    await WaitForScript("document.hidden", "Hidden before console OFF");
+                }
+                Inject(new byte[1024 * 1024 + 1]);
+                Set(vm, "IsTerminalDirectInputEnabled", false); // Before the next display tick.
+            }
+            finally { gate.Release(); }
+            await Until(() => (long)Field(page, "_displayedDirectInputSessionId") == 0 && (bool)Field(page, "_isXtermReady"),
+                "Stalled console released the display");
+            if (hide) Call(host, "Select", page);
+            Check((long)Get(vm, "XtermAppendErrorCount") == displayErrors + 1 &&
+                (long)Get(vm, "TxErrorCount") == txErrors, "Same-turn OFF reported the overflow exactly once");
+            Check((string)Get(vm, "SelectedActualPortName") == "MOCK", "Only inject mock telemetry");
+            var marker = hide ? "HIDDEN_RESUMED" : "LOG_RESUMED";
+            await InvokeAsync(serial, "SendBytesAsync", new byte[] { 1 }, marker, CancellationToken.None);
+            await WaitForScript($$"""
+                (() => {
+                    const b = terminal.buffer.active;
+                    for (let i = 0; i < b.length; i++)
+                        if (b.getLine(i).translateToString(true).includes('{{marker}}')) return !directInputSessionId;
+                    return false;
+                })()
+                """, $"Fresh RX visible after recovering Log view ({marker})");
+        }
         await InvokeAsync(vm, "DisconnectAsync", CancellationToken.None);
     }
 }
