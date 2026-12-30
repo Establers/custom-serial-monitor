@@ -4,24 +4,25 @@ public static class HexPayloadParser
 {
     public static bool TryParse(string? input, out byte[] bytes, out string error)
     {
-        bytes = Array.Empty<byte>();
-        error = string.Empty;
+        var result = new List<byte>(Math.Min((input?.Length ?? 0) / 3 + 1, 8192));
+        var valid = TryRead(input.AsSpan(), result, out error);
+        bytes = valid ? result.ToArray() : [];
+        return valid;
+    }
 
-        var tokens = (input ?? string.Empty)
-            .Split(new[] { ' ', '\t', '\r', '\n', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    internal static bool IsValid(string input) => TryRead(input.AsSpan(), null, out _);
 
-        if (tokens.Length == 0)
+    // Share the wire parser with live validation. A null sink validates the
+    // tokens in place without creating substrings or a temporary byte array.
+    private static bool TryRead(ReadOnlySpan<char> input, List<byte>? result, out string error)
+    {
+        var any = false;
+        foreach (var range in input.SplitAny(" \t\r\n,"))
         {
-            error = "HEX input is empty.";
-            return false;
-        }
-
-        var result = new List<byte>();
-        foreach (var rawToken in tokens)
-        {
-            var token = rawToken.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
-                ? rawToken[2..]
-                : rawToken;
+            var token = input[range].Trim();
+            if (token.IsEmpty) continue;
+            any = true;
+            if (token.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) token = token[2..];
 
             if (token.Length == 0 || token.Length % 2 != 0)
             {
@@ -32,7 +33,7 @@ public static class HexPayloadParser
             for (var index = 0; index < token.Length; index += 2)
             {
                 if (!byte.TryParse(
-                        token.AsSpan(index, 2),
+                        token.Slice(index, 2),
                         System.Globalization.NumberStyles.AllowHexSpecifier,
                         System.Globalization.CultureInfo.InvariantCulture,
                         out var value))
@@ -41,11 +42,11 @@ public static class HexPayloadParser
                     return false;
                 }
 
-                result.Add(value);
+                result?.Add(value);
             }
         }
 
-        bytes = result.ToArray();
-        return bytes.Length > 0;
+        error = any ? string.Empty : "HEX input is empty.";
+        return any;
     }
 }

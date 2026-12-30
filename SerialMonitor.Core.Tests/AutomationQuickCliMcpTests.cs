@@ -8,6 +8,24 @@ namespace SerialMonitor.Core.Tests;
 public sealed partial class AutomationCliMcpTests
 {
     [Fact]
+    public async Task QuickRunCannotSendInteractiveTemplatesEvenWhenAnAdapterReturnsOne()
+    {
+        await using var gui = await SimulatedGui.StartAsync();
+        var revision = new string('a', 64);
+        var (code, result) = await RunCliAsync("quick", "run", "--instance", gui.InstanceId, "--name", "Interactive",
+            "--revision", revision, "--generation", "1", "--port", "COM7", "--request-id", Guid.NewGuid().ToString("N"),
+            "--duration-ms", "10");
+        Assert.NotEqual(0, code);
+        Assert.Equal("command_requires_input", result.GetProperty("error").String("code"));
+        await using var mcp = await McpSession.StartAsync(gui.InstanceId);
+        var response = await mcp.CallAsync("serial_command_run", new { name = "Interactive", revision, port = "COM7",
+            sessionGeneration = 1, requestId = Guid.NewGuid().ToString("N"), durationMs = 10 });
+        Assert.Equal("command_requires_input", response.GetProperty("structuredContent").GetProperty("error").String("code"));
+        Assert.Equal(0, gui.Device.SendCount);
+        Assert.False(gui.Device.Reserved);
+    }
+
+    [Fact]
     public async Task QuickChangesAndEventQueriesShareCliMcpArgumentsAndNeverTransmit()
     {
         await using var gui = await SimulatedGui.StartAsync();

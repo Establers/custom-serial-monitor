@@ -446,6 +446,9 @@ public sealed partial class AutomationCliMcpTests
             {
                 case "command_run":
                     Assert.False(Reserved);
+                    if (arguments.String("name") == "Interactive")
+                        return Task.FromResult<object>(new AutomationSavedCommand("Interactive", "set fan {RPM}", "text", "none")
+                            { RequiresInput = true });
                     return Task.FromResult<object>(arguments.String("name") == "Frame"
                         ? new AutomationSavedCommand("Frame", "00 AA FF", "hex", "none")
                         : new AutomationSavedCommand("Echo", "  한글  ", "text", "none"));

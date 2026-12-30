@@ -71,6 +71,7 @@ public static class AutomationQuickInput
 
     internal static JsonElement CaptureArguments(AutomationSavedCommand command, JsonElement args)
     {
+        command.EnsureReadyToSend();
         var payload = args.EnumerateObject().Where(p => p.Name is not ("id" or "name" or "revision"))
             .ToDictionary(p => p.Name, p => (object)p.Value);
         payload["command"] = command.Command;

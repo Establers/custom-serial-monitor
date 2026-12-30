@@ -42,6 +42,7 @@ internal sealed class AutomationQuickCommands(TxCommand[] commands, TxSendMode m
     {
         Review(args, token);
         var command = Describe(Find(args));
+        command.EnsureReadyToSend();
         if (string.IsNullOrWhiteSpace(command.Command) || command.Command.Length > 16384)
             throw Invalid("The saved payload must contain 1..16384 characters.");
         if (command.TxMode == "hex" && !HexPayloadParser.TryParse(command.Command, out _, out var error)) throw Invalid(error);
@@ -55,11 +56,11 @@ internal sealed class AutomationQuickCommands(TxCommand[] commands, TxSendMode m
             TxSendMode.Hex => "hex", TxSendMode.Terminal => "text",
             _ => throw Invalid("Unsupported quick command mode. Edit the command first.")
         };
-        return new(command.Name, command.CommandText, txMode,
+        return new AutomationSavedCommand(command.Name, command.CommandText, txMode,
             txMode == "hex" ? "none" : (command.LineEndingMode ?? ending).ToString().ToLowerInvariant(),
             Id: command.LibraryId, StoredTxMode: command.TxMode is null ? "global" : txMode,
             StoredLineEnding: command.LineEndingMode?.ToString().ToLowerInvariant() ?? "global",
-            Shortcut: command.OptionalShortcut, Group: command.Group);
+            Shortcut: command.OptionalShortcut, Group: command.Group) { RequiresInput = command.UseVariables };
     }
 
     internal Plan Prepare(JsonElement args, CancellationToken token)
@@ -154,7 +155,7 @@ internal sealed class AutomationQuickCommands(TxCommand[] commands, TxSendMode m
     }
 
     internal static bool Same(TxCommand a, TxCommand b) =>
-        a.Name == b.Name && a.CommandText == b.CommandText && a.TxMode == b.TxMode &&
+        a.Name == b.Name && a.CommandText == b.CommandText && a.UseVariables == b.UseVariables && a.TxMode == b.TxMode &&
         a.LineEndingMode == b.LineEndingMode && a.OptionalShortcut == b.OptionalShortcut && a.Group == b.Group;
 
     private static bool Matches(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);

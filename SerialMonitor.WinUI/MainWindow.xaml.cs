@@ -194,6 +194,8 @@ public sealed partial class MainWindow : UserControl
         ((Views.PluginGuideView)PluginTabViewItem.Content).AttachSerialTab(this, host);
 
         _viewModel.ConfirmProfileResetAsync = ConfirmProfileResetAsync;
+        _viewModel.PromptQuickCommandAsync = ShowQuickVariablesAsync;
+        _viewModel.ShowQuickCommandErrorAsync = ShowQuickCommandErrorAsync;
         Root.DataContext = _viewModel;
         InitializeLogNavigationUi();
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -241,6 +243,7 @@ public sealed partial class MainWindow : UserControl
             _logCopy.Cancel();
             _logMenu?.Hide();
             CancelHexSelection();
+            CancelQuickVariables();
         }
         if (ProtocolTabViewItem.Content is Views.ProtocolView protocol) protocol.SetPageActive(active && !_isWindowMinimized);
         UpdateEventStatisticsVisibility();
@@ -258,6 +261,7 @@ public sealed partial class MainWindow : UserControl
         }
 
         _closeCleanupStarted = true;
+        CancelQuickVariables();
         if (SearchJumpFlyout is { IsOpen: true } picker) picker.Hide();
         if (PluginTabViewItem.Content is Views.PluginGuideView guide) guide.StopDisplayTimers();
         if (ProtocolTabViewItem.Content is Views.ProtocolView protocol) protocol.SetPageActive(false);
@@ -406,6 +410,8 @@ public sealed partial class MainWindow : UserControl
         Root.LayoutUpdated -= BackgroundLayout_Updated;
         _themeSettings.Changed -= OnThemeSettingsChanged;
         _viewModel.ConfirmProfileResetAsync = null;
+        _viewModel.PromptQuickCommandAsync = null;
+        _viewModel.ShowQuickCommandErrorAsync = null;
         _viewModel.Log.TextBatchAppended -= OnLogTextBatchAppended;
         _viewModel.Log.TextCleared -= OnLogTextCleared;
         _viewModel.Log.TextRebuilt -= OnLogTextRebuilt;
@@ -5476,6 +5482,25 @@ public sealed partial class MainWindow : UserControl
         var initialText = commandBox.Text;
         string Payload() => commandBox.Text == initialText ? source.CommandText : commandBox.Text;
         commandBox.FontFamily = new FontFamily("Consolas");
+        var variables = new CheckBox
+        {
+            Style = (Style)Application.Current.Resources["CompactCheckBoxStyle"],
+            Content = UiText.Get("QuickUseVariables", "Prompt for variables before sending"),
+            IsChecked = source.UseVariables
+        };
+        var example = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.8 };
+        bool IsHex() => modeBox.SelectedIndex == 2 ||
+            modeBox.SelectedIndex == 0 && _viewModel.SelectedTxSendMode == TxSendMode.Hex;
+        void RefreshVariables()
+        {
+            var enabled = variables.IsChecked == true;
+            example.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+            example.Text = IsHex()
+                ? UiText.Get("QuickHexVariableExample", "Separate variables from HEX bytes, e.g. AA {ID} FF.")
+                : UiText.Get("QuickVariableExample", "Use {RPM}. Repeated names share one value.");
+            commandBox.PlaceholderText = IsHex() ? enabled ? "AA {ID} FF" : "41 09 42"
+                : enabled ? "set fan {RPM}" : "reboot";
+        }
 
         var endings = new (TxLineEndingMode? Mode, string Label)[]
         {
@@ -5493,8 +5518,7 @@ public sealed partial class MainWindow : UserControl
             if (endingBox.IsEnabled) textEnding = endingBox.SelectedIndex;
             endingBox.IsEnabled = modeBox.SelectedIndex != 2;
             endingBox.SelectedIndex = endingBox.IsEnabled ? textEnding : 1;
-            commandBox.PlaceholderText = modeBox.SelectedIndex == 2 ||
-                modeBox.SelectedIndex == 0 && _viewModel.SelectedTxSendMode == TxSendMode.Hex ? "41 09 42" : "reboot";
+            RefreshVariables();
         }
         RefreshMode();
         AppToolTipService.SetToolTip(endingBox, UiText.Get("LineEndingHelpText",
@@ -5525,11 +5549,16 @@ public sealed partial class MainWindow : UserControl
         AddField(UiText.Get("QuickGroupLabel", "Group (optional)"), groupBox);
         AddField(UiText.Get("SequenceStepTxModeLabel", "TX mode"), modeBox);
         AddField(UiText.Get("DialogCommand", "Command"), commandBox);
+        var variableRow = new StackPanel { Spacing = 2, Children = { variables, example } };
+        var variableRowIndex = fields.RowDefinitions.Count;
+        fields.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        AddDialogGridChild(fields, variableRow, variableRowIndex, 1);
         AddField(UiText.Get("DialogLineEnding", "Line ending"), endingBox);
         AddField(UiText.Get("QuickCommandShortcutLabel", "Shortcut (optional)"), shortcutRecorder);
 
         var errorText = new TextBlock { Style = (Style)Application.Current.Resources["CompactDialogErrorTextStyle"] };
         modeBox.SelectionChanged += (_, _) => { RefreshMode(); errorText.Visibility = Visibility.Collapsed; };
+        variables.Click += (_, _) => { RefreshVariables(); errorText.Visibility = Visibility.Collapsed; };
         nameBox.TextChanged += (_, _) => errorText.Visibility = Visibility.Collapsed;
         commandBox.TextChanged += (_, _) => errorText.Visibility = Visibility.Collapsed;
         var panel = new StackPanel { Spacing = 8 };
@@ -5569,7 +5598,16 @@ public sealed partial class MainWindow : UserControl
                 return;
             }
 
-            if (modeBox.SelectedIndex == 2 && !HexPayloadParser.TryParse(Payload(), out _, out _))
+            if (variables.IsChecked == true && !QuickCommandTemplate.TryParse(Payload(),
+                IsHex() ? TxSendMode.Hex : TxSendMode.Terminal, out _, out var templateError))
+            {
+                errorText.Text = QuickVariableText.Error(templateError);
+                errorText.Visibility = Visibility.Visible;
+                commandBox.Focus(FocusState.Programmatic);
+                clickArgs.Cancel = true;
+                return;
+            }
+            if (variables.IsChecked != true && modeBox.SelectedIndex == 2 && !HexPayloadParser.TryParse(Payload(), out _, out _))
             {
                 errorText.Text = UiText.Get("QuickInvalidHex", "Enter complete HEX bytes, e.g. AA 55.");
                 errorText.Visibility = Visibility.Visible;
@@ -5600,6 +5638,7 @@ public sealed partial class MainWindow : UserControl
         MainViewModel.TryNormalizeSavedCommandShortcut(shortcutRecorder.Shortcut, out var normalizedShortcut, out _);
         return new TxCommand(nameBox.Text, Payload())
         {
+            UseVariables = variables.IsChecked == true,
             Group = groupBox.Text,
             TxMode = modeBox.SelectedIndex switch { 1 => TxSendMode.Terminal, 2 => TxSendMode.Hex, _ => null },
             LineEndingMode = endingBox.SelectedIndex < 0 ? null : endings[endingBox.SelectedIndex].Mode,
@@ -5960,15 +5999,6 @@ public sealed partial class MainWindow : UserControl
             BackgroundColor = rule.BackgroundColor,
             Priority = rule.Priority,
             MatchDirection = rule.MatchDirection
-        };
-    }
-
-    private static TxCommand CloneTxCommand(TxCommand command)
-    {
-        return new TxCommand(command.Name, command.CommandText)
-        {
-            LineEndingMode = command.LineEndingMode,
-            OptionalShortcut = command.OptionalShortcut
         };
     }
 

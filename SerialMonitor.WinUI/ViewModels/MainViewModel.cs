@@ -7538,8 +7538,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         if (parameter is TxCommand command)
         {
-            SelectedSavedCommand = command;
-            await SendCommandAsync(command, addToHistory: true);
+            await SendQuickCommandAsync(command);
         }
     }
 
@@ -7971,8 +7970,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             return true;
         }
 
-        SelectedSavedCommand = matchingCommands[0];
-        await SendCommandAsync(matchingCommands[0], addToHistory: true);
+        await SendQuickCommandAsync(matchingCommands[0]);
         return true;
     }
 
@@ -8241,10 +8239,14 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
     }
 
-    private async Task<bool> SendCommandAsync(TxCommand sourceCommand, bool addToHistory, TxSendMode? modeOverride = null, CancellationToken cancellationToken = default, bool isAutomation = false, bool preserveWhitespace = false, bool isSequence = false)
+    private Task<bool> SendCommandAsync(TxCommand sourceCommand, bool addToHistory, TxSendMode? modeOverride = null, CancellationToken cancellationToken = default, bool isAutomation = false, bool preserveWhitespace = false, bool isSequence = false) =>
+        SendCommandCoreAsync(sourceCommand, addToHistory, modeOverride, cancellationToken, isAutomation, preserveWhitespace, isSequence, null);
+
+    private async Task<bool> SendCommandCoreAsync(TxCommand sourceCommand, bool addToHistory, TxSendMode? modeOverride,
+        CancellationToken cancellationToken, bool isAutomation, bool preserveWhitespace, bool isSequence, long? expectedSession)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (IsShuttingDown) return false;
+        if (IsShuttingDown || sourceCommand.UseVariables) return false;
         if (IsModbusBusy)
         {
             RecordTxError("TX busy: Modbus owns the serial request and response window.");
@@ -8316,10 +8318,14 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
             var txDisplayText = FormatTxLogText(sendMode, command.CommandText, txRawBytes);
 
+            Task WriteAsync(CancellationToken token) => expectedSession is long session
+                ? _serialService.SendSessionBytesAsync(txRawBytes, txDisplayText, session, token)
+                : _serialService.SendBytesAsync(txRawBytes, txDisplayText, token);
+
             if (IsBridgeActive)
             {
                 var transmitResult = await _bridgeService.QueueManualTransmitAsync(
-                    token => _serialService.SendBytesAsync(txRawBytes, txDisplayText, token),
+                    WriteAsync,
                     cancellationToken);
                 if (transmitResult != ManualTransmitResult.Sent)
                 {
@@ -8338,7 +8344,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             }
             else
             {
-                await _serialService.SendBytesAsync(txRawBytes, txDisplayText, cancellationToken);
+                await WriteAsync(cancellationToken);
             }
 
             // A later cancellation stops subsequent work. It cannot undo a
@@ -10059,7 +10065,16 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             error = "Invalid quick command TX mode.";
             return false;
         }
-        if (command.TxMode == TxSendMode.Hex && !HexPayloadParser.TryParse(command.CommandText, out _, out error)) return false;
+        if (command.UseVariables)
+        {
+            if (!QuickCommandTemplate.TryParse(command.CommandText, command.TxMode ?? TxSendMode.Terminal,
+                    out _, out var reason))
+            {
+                error = $"Invalid quick command template: {reason}.";
+                return false;
+            }
+        }
+        else if (command.TxMode == TxSendMode.Hex && !HexPayloadParser.TryParse(command.CommandText, out _, out error)) return false;
         normalized = CloneTxCommand(command);
         normalized.Group = string.IsNullOrWhiteSpace(command.Group) ? null : command.Group.Trim();
         if (normalized.TxMode == TxSendMode.Hex) normalized.LineEndingMode = TxLineEndingMode.None;
@@ -12734,6 +12749,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         return new TxCommand(command.Name, command.CommandText)
         {
+            UseVariables = command.UseVariables,
             TxMode = command.TxMode,
             Group = command.Group,
             LineEndingMode = command.LineEndingMode,

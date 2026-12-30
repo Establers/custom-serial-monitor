@@ -20,6 +20,10 @@ public sealed class TxCommand
 
     public string CommandText { get; set; } = string.Empty;
 
+    // Literal braces in existing commands (JSON, shell arguments) must keep their meaning.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool UseVariables { get; set; }
+
     // Older profiles and Global commands use the sending tab's current mode.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TxSendMode? TxMode { get; set; }
@@ -28,13 +32,13 @@ public sealed class TxCommand
     public string? Group { get; set; }
 
     [JsonIgnore]
-    public string ButtonLabel => TxMode switch
+    public string ButtonLabel => (TxMode switch
     {
         TxSendMode.Terminal => "TXT · " + Name,
         TxSendMode.Hex => "HEX · " + Name,
         null => Name,
         _ => "? · " + Name
-    };
+    }) + (UseVariables ? "…" : "");
 
     public TxLineEndingMode? LineEndingMode { get; set; }
 

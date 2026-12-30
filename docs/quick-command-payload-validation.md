@@ -1,5 +1,25 @@
 # Quick CMD / 수동 TX 원문 보존 회귀 검증
 
+## 변수 입력 검증
+
+변수 입력을 켜면 버튼과 단축키가 같은 입력 창을 사용한다. 값의 앞뒤 공백은 유지하고 값 안의 중괄호는 다시 치환하지 않는다.
+미리보기 직후 입력이 바뀌면 이전 값으로 전송할 수 없다. 포트, 세션, 명령, 적용 모드나 줄 끝이 바뀐 경우에도 전송을 취소한다.
+브리지가 송신 기회를 기다리는 경우 실제 쓰기 직전에도 연결 번호를 검사한다.
+
+[개발 절차](development-workflow.md)에 따라 최신 빌드 복사본에서 아래 검사를 실행한다. 실제 장치에 연결하지 않는다.
+
+```powershell
+dotnet build SerialMonitor.WinUI/SerialMonitor.WinUI.sln -c Release
+dotnet test SerialMonitor.WinUI/SerialMonitor.WinUI.sln -c Release --no-build -m:1 --filter "FullyQualifiedName~Quick|FullyQualifiedName~HexPayloadParser|FullyQualifiedName~HexSelection"
+$app = Get-ChildItem SerialMonitor.WinUI/bin/x64/Release -Recurse -Filter SerialMonitor.WinUI.exe | Select-Object -First 1
+./scripts/test_tabs_native.ps1 -AppPath $app.FullName -CommandChecks
+```
+
+마지막 검사는 격리된 임시 프로필과 MOCK에서 실제 HEX 툴팁, 편집기 저장, 중간 입력 차단, 최신 미리보기, 버튼 전송, 단축키 취소를 확인한다.
+예제 `set fan 1500`은 CRLF를 포함해 14바이트, `AA 55 01 03 00 64 FF`는 7바이트다.
+
+## 기존 고정 명령 검증 기록
+
 2026-10-31 검증. main 작업폴더에 반영했으며, 별도 워크트리에서 최신 작업폴더 소스를 빌드했다.
 
 ## 문제와 수정

@@ -4,7 +4,17 @@ namespace SerialMonitor.Core.Automation;
 
 public sealed record AutomationSavedCommand(string Name, string Command, string TxMode, string LineEnding,
     int RecommendedDurationMs = 2000, Guid? Id = null, string? StoredTxMode = null, string? StoredLineEnding = null,
-    string? Shortcut = null, string? Group = null);
+    string? Shortcut = null, string? Group = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RequiresInput { get; init; }
+
+    public void EnsureReadyToSend()
+    {
+        if (RequiresInput)
+            throw new AutomationException("command_requires_input", "Open this quick command in the GUI to enter its variables. Nothing was sent.");
+    }
+}
 public sealed record AutomationCommandPage(IReadOnlyList<AutomationSavedCommand> Commands, int Offset, int NextOffset,
     bool HasMore, int TotalCount, string? Revision = null);
 

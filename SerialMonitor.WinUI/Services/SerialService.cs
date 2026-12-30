@@ -421,6 +421,7 @@ public sealed partial class SerialService : ISerialService
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(command);
+        if (command.UseVariables) throw new InvalidOperationException("Enter the quick command values before sending.");
 
         var payload = Infrastructure.TxPayloadEncoder.Encode(command.CommandText, command.TxMode ?? TxSendMode.Terminal,
             command.LineEndingMode ?? TxLineEndingMode.None);
@@ -433,6 +434,14 @@ public sealed partial class SerialService : ISerialService
         ArgumentNullException.ThrowIfNull(payload);
 
         await SendPayloadAsync(payload, mockEchoText, cancellationToken);
+    }
+
+    public Task SendSessionBytesAsync(byte[] payload, string mockEchoText, long expectedSessionGeneration,
+        CancellationToken cancellationToken)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(payload);
+        return SendPayloadAsync(payload, mockEchoText, cancellationToken, expectedSessionGeneration);
     }
 
     public Task SendTerminalInputAsync(byte[] payload, long expectedSessionGeneration, CancellationToken cancellationToken)

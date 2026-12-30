@@ -179,6 +179,8 @@ flash, board response and cleanup separately. See [CLI examples](references/cli.
   and `serial_command_apply`. Preview shared edits with `dryRun:true`, apply by ID
   with the reviewed `revision`. Saves never send. Only use `serial_command_run`
   for authorized TX with the reviewed revision and the safeguards below.
+  If `requiresInput` is true, the user must fill in the variables in the Windows
+  app. Never send the stored template or retry `command_requires_input` as raw TX.
 - For `event-stats` use `serial_event_stats` with optional `mode` and `lastMinutes`.
   Keep `snapshotId` across pages. Report `matchedTotal` and `partial` results.
 

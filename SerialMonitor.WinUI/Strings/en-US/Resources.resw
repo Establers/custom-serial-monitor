@@ -535,6 +535,23 @@
   </data>
   <data name="StaticUi254.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Add quick command</value></data>
   <data name="QuickCommandAddTitle" xml:space="preserve"><value>Add quick command</value></data>
+  <data name="QuickUseVariables" xml:space="preserve"><value>Prompt for variables before sending</value></data>
+  <data name="QuickVariableExample" xml:space="preserve"><value>Use {RPM}. Repeated names share one value.</value></data>
+  <data name="QuickHexVariableExample" xml:space="preserve"><value>Separate variables from HEX bytes, e.g. AA {ID} FF.</value></data>
+  <data name="QuickVariablesSyntax" xml:space="preserve"><value>Add at least one {name}. Start with a letter or _, up to 32 characters.</value></data>
+  <data name="QuickVariablesCount" xml:space="preserve"><value>Use up to 8 distinct names and 128 occurrences.</value></data>
+  <data name="QuickVariablesLength" xml:space="preserve"><value>Use at most 256 characters per value and 16,384 per command.</value></data>
+  <data name="QuickVariablesValue" xml:space="preserve"><value>Enter a single line without control characters.</value></data>
+  <data name="QuickVariablesHex" xml:space="preserve"><value>Use two-digit HEX bytes and separate each variable with spaces.</value></data>
+  <data name="QuickVariablesMissing" xml:space="preserve"><value>Enter a value for every variable.</value></data>
+  <data name="QuickVariablesStale" xml:space="preserve"><value>Command or connection changed. Nothing was sent.</value></data>
+  <data name="QuickVariablesFailed" xml:space="preserve"><value>Quick command failed. Check the TX log.</value></data>
+  <data name="QuickVariablePreview" xml:space="preserve"><value>Send preview</value></data>
+  <data name="QuickVariableSend" xml:space="preserve"><value>Send</value></data>
+  <data name="QuickVariableTitle" xml:space="preserve"><value>Send quick command</value></data>
+  <data name="QuickVariableHexHint" xml:space="preserve"><value>HEX bytes, e.g. 01 FF</value></data>
+  <data name="QuickVariableTextHint" xml:space="preserve"><value>Enter value</value></data>
+  <data name="QuickVariableByteCount" xml:space="preserve"><value>{0:N0} bytes</value></data>
   <data name="QuickCommandEditTitle" xml:space="preserve"><value>Edit quick command</value></data>
   <data name="QuickGroupLabel" xml:space="preserve"><value>Group (optional)</value></data>
   <data name="QuickGroupExample" xml:space="preserve"><value>e.g. Diagnostics</value></data>

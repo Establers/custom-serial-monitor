@@ -8,6 +8,7 @@ public sealed class HexPayloadParserTests
     [InlineData("41 09 42", new byte[] { 0x41, 0x09, 0x42 })]
     [InlineData("410942", new byte[] { 0x41, 0x09, 0x42 })]
     [InlineData("0x41, 09, 0x42", new byte[] { 0x41, 0x09, 0x42 })]
+    [InlineData(" , 0X4109, ,\t 42\r\n", new byte[] { 0x41, 0x09, 0x42 })]
     public void TryParse_ValidInput_ReturnsExactBytes(string input, byte[] expected)
     {
         var parsed = HexPayloadParser.TryParse(input, out var bytes, out var error);
@@ -19,6 +20,9 @@ public sealed class HexPayloadParserTests
 
     [Theory]
     [InlineData("")]
+    [InlineData(",  ,\t ,")]
+    [InlineData("AB,0x0")]
+    [InlineData("AA BB 0xGG")]
     [InlineData("0x")]
     [InlineData("123")]
     [InlineData("GG")]

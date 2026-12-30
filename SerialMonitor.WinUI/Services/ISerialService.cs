@@ -113,6 +113,9 @@ public interface ISerialService : IAsyncDisposable
 
     Task SendBytesAsync(byte[] payload, string mockEchoText, CancellationToken cancellationToken);
 
+    Task SendSessionBytesAsync(byte[] payload, string mockEchoText, long expectedSessionGeneration,
+        CancellationToken cancellationToken) => throw new NotSupportedException("Session-bound TX is unavailable.");
+
     Task SendTerminalInputAsync(byte[] payload, long expectedSessionGeneration, CancellationToken cancellationToken);
 
     void ConfigureMockStress(

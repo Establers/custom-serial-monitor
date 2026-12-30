@@ -12,6 +12,7 @@ import tempfile
 # SHA-256 of distributed SKILL.md files, normalized to LF. Accept only
 # known predecessors, never user edits or an unknown newer installation.
 PREVIOUS = {
+    "f3379376e3df0bceb30a0c06b6bcb3285888e256a96878226bc14dfe5f7fb36e",  # before interactive quick commands
     "46ce1ebe8651bc6e9161c22a008a923510a537c4d9300a6067e1925c773d1416",  # before follow-up lookup guidance
     "41bdc1298189546010cc951b59f2f5b5dd7d24cdeba57dce3032982cf19e055e",  # before user-scoped project notes
     "247f296441eb899d74c309a2a908ea29eb347bf46205460f3a43e1773d105585",  # before project onboarding

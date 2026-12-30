@@ -193,7 +193,7 @@ def library_options(sub, kind, list_tool, edit_tool):
     page(listing)
     if kind == "quick":
         listing.add_argument("--group")
-        run = verbs.add_parser("run")
+        run = verbs.add_parser("run", description="Run a reviewed fixed command. Commands marked requiresInput in quick list need interactive entry in the Windows app.")
         run.set_defaults(tool="serial_command_run")
         identify(run)
         run.add_argument("--revision", required=True)

@@ -86,6 +86,13 @@ Linux에서는 먼저 `status`로 탭·포트·연결 번호를 확인한 후 �
 통제하지 않습니다. 그런 도구도 예약한 개발 에이전트가 순서를 조정해야 합니다. 장치 ID는
 자동으로 판별하지 않으므로 포트 번호를 재사용한 다른 보드에 주의합니다.
 
+## 변수가 있는 빠른 명령
+
+Windows와 Linux의 `quick list`, 로컬·SSH MCP의 `serial_list_commands`에서 `requiresInput: true`이면
+Windows 앱에서 값을 입력하고 미리보기를 확인해야 한다. `quick run`과 `serial_command_run`은
+이 항목에 대해 송신 전에 `command_requires_input`을 반환한다. 템플릿을 원문으로 전송하지 않는다.
+변수 사용 여부도 `revision`에 반영한다. 고정 명령의 응답 형식과 권한은 유지한다.
+
 ## 기능을 추가하거나 변경할 때
 
 1. 위 표와 Windows CLI 도움말을 함께 수정합니다. 새 도구가 장치에 송신하거나 저장 내용을 변경하는지 먼저 구분합니다.

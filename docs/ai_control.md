@@ -60,6 +60,10 @@ Modbus 읽기도 장치로 요청을 보내므로 전체 제어가 필요하다.
 
 ## 빠른 명령 등록·수정·삭제
 
+`quick list` 또는 `serial_list_commands`에서 `requiresInput: true`인 명령은 Windows 앱에서
+변수 값을 입력하세요. 이 항목을 `quick run`이나 `serial_command_run`으로 실행하면
+`command_requires_input`으로 중단되고 송신하지 않습니다. 템플릿을 그대로 전송하지 마세요.
+
 Windows GUI와 CLI 모두 `quick-commands`를 지원해야 합니다. 원하는 탭의 **Plugin**에서
 `instanceId`를 복사합니다. 등록·수정·삭제는 창 안의 모든 탭에 반영되며 장치에 전송하지 않습니다.
 
