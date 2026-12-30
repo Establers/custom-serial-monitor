@@ -31,7 +31,16 @@ public static class AppToolTipService
         if (sender is not FrameworkElement owner) return;
 
         var isRemoved = args.NewValue is null || args.NewValue is string { Length: 0 };
-        if (owner.GetValue(StateProperty) is HoverState previous)
+        var state = owner.GetValue(StateProperty);
+        if (state is true)
+        {
+            // The source binding can change before the owner is first shown.
+            // Read its latest value once in OnOwnerLoaded.
+            if (!isRemoved && !owner.IsLoaded) return;
+            owner.Loaded -= OnOwnerLoaded;
+            owner.ClearValue(StateProperty);
+        }
+        else if (state is HoverState previous)
         {
             // Live bindings (for example HEX BUSY status) may change while the
             // pointer stays over the owner. Keep the same native tip and its
@@ -52,9 +61,29 @@ public static class AppToolTipService
             return;
         }
 
+        if (!owner.IsLoaded)
+        {
+            owner.SetValue(StateProperty, true);
+            owner.Loaded += OnOwnerLoaded;
+            return;
+        }
+        Attach(owner, args.NewValue!);
+    }
+
+    private static void OnOwnerLoaded(object sender, RoutedEventArgs args)
+    {
+        var owner = (FrameworkElement)sender;
+        if (owner.GetValue(StateProperty) is not true) return;
+        owner.Loaded -= OnOwnerLoaded;
+        owner.ClearValue(StateProperty);
+        if (GetToolTip(owner) is { } value && value is not "") Attach(owner, value);
+    }
+
+    private static void Attach(FrameworkElement owner, object value)
+    {
         // Keep the source attached property intact, including its binding and
         // x:Uid localization. Native ToolTipService gets a separate explicit tip.
-        var tip = args.NewValue as ToolTip ?? new ToolTip { Content = args.NewValue };
+        var tip = value as ToolTip ?? new ToolTip { Content = value };
         NativeToolTipService.SetToolTip(owner, tip);
         owner.SetValue(StateProperty, new HoverState(owner, tip));
     }
@@ -66,7 +95,7 @@ public static class AppToolTipService
 
         private readonly FrameworkElement _owner;
         private readonly ToolTip _tip;
-        private readonly PointerEventHandler _pressedHandler;
+        private PointerEventHandler? _pressedHandler;
         private DispatcherQueueTimer? _timer;
         private bool _hovering;
         private bool _openedByMouse;
@@ -75,14 +104,7 @@ public static class AppToolTipService
         {
             _owner = owner;
             _tip = tip;
-            _pressedHandler = OnPointerPressed;
             owner.PointerEntered += OnPointerEntered;
-            owner.PointerExited += OnPointerExited;
-            owner.PointerCanceled += OnPointerExited;
-            owner.PointerCaptureLost += OnPointerExited;
-            owner.AddHandler(UIElement.PointerPressedEvent, _pressedHandler, true);
-            owner.Unloaded += OnUnloaded;
-            tip.Closed += OnClosed;
         }
 
         public void UpdateContent(object content) => _tip.Content = content;
@@ -110,6 +132,18 @@ public static class AppToolTipService
 
         private void BeginHover()
         {
+            // Most owners, including buffered search rows, are never hovered.
+            // Only the custom mouse timer needs these cancellation events.
+            if (_pressedHandler is null)
+            {
+                _pressedHandler = OnPointerPressed;
+                _owner.PointerExited += OnPointerExited;
+                _owner.PointerCanceled += OnPointerExited;
+                _owner.PointerCaptureLost += OnPointerExited;
+                _owner.AddHandler(UIElement.PointerPressedEvent, _pressedHandler, true);
+                _owner.Unloaded += OnUnloaded;
+                _tip.Closed += OnClosed;
+            }
             if (_activeHover?.TryGetTarget(out var previous) == true && previous != this)
                 previous.Close();
             _activeHover = new WeakReference<HoverState>(this);
@@ -191,6 +225,7 @@ public static class AppToolTipService
         {
             Close();
             _owner.PointerEntered -= OnPointerEntered;
+            if (_pressedHandler is null) return;
             _owner.PointerExited -= OnPointerExited;
             _owner.PointerCanceled -= OnPointerExited;
             _owner.PointerCaptureLost -= OnPointerExited;

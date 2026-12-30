@@ -11,7 +11,13 @@ public static partial class StartupHook
         var host = Field(window, "_host");
         var monitor = host.GetType().GetProperty("Responsiveness", Members)!.GetValue(host)!;
         var summary = monitor.GetType().GetProperty("Summary", Members)!;
-        void RecordPhase(string phase) => Checks.Add($"{phase} (cumulative): {summary.GetValue(monitor)}");
+        // Preserve phase boundaries. The monitor maximum can predate the
+        // first RX, and the elapsed launch time includes WebView startup.
+        using var process = Process.GetCurrentProcess();
+        var start = process.StartTime.ToUniversalTime();
+        void RecordPhase(string phase) => Checks.Add($"{phase} (cumulative): {summary.GetValue(monitor)} " +
+            $"elapsed={(DateTime.UtcNow - start).TotalMilliseconds:F0}ms gc={GC.GetTotalPauseDuration().TotalMilliseconds:F0}ms " +
+            $"uiAllocated={GC.GetAllocatedBytesForCurrentThread() / 1048576d:F2}MiB");
 
         RecordPhase("Before generated RX");
         long Read(string name) => Convert.ToInt64(Get(model, name));
@@ -57,6 +63,7 @@ public static partial class StartupHook
         RecordPhase("After queued key races");
         var watch = Stopwatch.StartNew();
         var intervals = new List<double>();
+        double longest = 0, at = 0, paused = 0;
         var probing = true;
         async Task ProbeUiAsync()
         {
@@ -65,8 +72,16 @@ public static partial class StartupHook
             while (probing)
             {
                 var t = watch.Elapsed.TotalMilliseconds;
+                var pause = GC.GetTotalPauseDuration();
                 await Task.Delay(20);
-                intervals.Add(watch.Elapsed.TotalMilliseconds - t);
+                var interval = watch.Elapsed.TotalMilliseconds - t;
+                intervals.Add(interval);
+                if (interval > longest)
+                {
+                    longest = interval;
+                    at = t;
+                    paused = (GC.GetTotalPauseDuration() - pause).TotalMilliseconds;
+                }
             }
         }
 
@@ -107,7 +122,8 @@ public static partial class StartupHook
 
         static double P95(List<double> values) => values.Order().ElementAt((int)((values.Count - 1) * .95));
         Checks.Add($"20ms UI intervals: n={intervals.Count}, p95={P95(intervals):F1}ms, max={intervals.Max():F1}ms, " +
-            $">=250ms={intervals.Count(n => n >= 250)}. Actions: p95={P95(operations):F1}ms, max={operations.Max():F1}ms");
+            $">=250ms={intervals.Count(n => n >= 250)}, longest started at {at:F1}ms, GC pause in interval={paused:F1}ms. " +
+            $"Actions: p95={P95(operations):F1}ms, max={operations.Max():F1}ms");
         Check(intervals.Max() < 3000, "No three-second UI pause during mixed RX and navigation");
         RecordPhase("After mixed RX and navigation");
         for (var i = 0; i < 10; i++)

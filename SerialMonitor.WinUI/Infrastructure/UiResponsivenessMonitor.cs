@@ -4,12 +4,26 @@ using Microsoft.UI.Dispatching;
 
 namespace SerialMonitor.WinUI.Infrastructure;
 
+[Flags]
+internal enum UiActivity
+{
+    None = 0,
+    CreateTab = 1,
+    LoadXaml = 2,
+    LogBatch = 4,
+    SearchPage = 8,
+    SearchScroll = 16
+}
+
 internal readonly record struct UiDelay(bool Pending, long DispatchMs, long ProbeGapMs, long GcMs,
     int CpuPercent, long StallCount, long LongDelayCount, long MaximumMs)
 {
+    internal UiActivity Sampled { get; init; }
+    internal string? EarlierPeak { get; init; }
     private string State => Pending ? "pending" : DispatchMs >= 250 ? "recovered" : "late probe";
     public override string ToString() => string.Create(CultureInfo.InvariantCulture,
-        $"UI {State} dispatch={DispatchMs}ms probeGap={ProbeGapMs}ms gc={GcMs}ms systemCpu={CpuPercent}% delays={StallCount} over1s={LongDelayCount} max={MaximumMs}ms");
+        $"UI {State} dispatch={DispatchMs}ms probeGap={ProbeGapMs}ms gc={GcMs}ms systemCpu={CpuPercent}% delays={StallCount} over1s={LongDelayCount} max={MaximumMs}ms sampled={Sampled}") +
+        (EarlierPeak is null ? "" : Environment.NewLine + "Peak " + EarlierPeak);
 }
 
 // One monitor per window, independent of the number of visible and hidden tabs.
@@ -36,6 +50,28 @@ internal sealed class UiResponsivenessMonitor(
     private int _cpu = -1, _busySamples, _healthySamples;
     private volatile bool _underPressure;
     private long _stalls, _longDelays, _maximum;
+    private string? _peak;
+    private volatile UiActivity _active;
+    private UiActivity _sampled;
+
+    // Only the UI thread enters these synchronous scopes. Sampling reads a
+    // small flag set without blocking dispatch or retaining any UI objects.
+    internal readonly struct ActivityScope : IDisposable
+    {
+        private readonly UiResponsivenessMonitor _owner;
+        private readonly UiActivity _prior;
+
+        internal ActivityScope(UiResponsivenessMonitor owner, UiActivity activity)
+        {
+            _owner = owner;
+            _prior = owner._active;
+            owner._active = _prior | activity;
+        }
+
+        public void Dispose() => _owner._active = _prior;
+    }
+
+    internal ActivityScope Track(UiActivity activity) => new(this, activity);
 
     internal bool UnderPressure => _underPressure;
     internal long StallCount => Interlocked.Read(ref _stalls);
@@ -68,6 +104,7 @@ internal sealed class UiResponsivenessMonitor(
                 var now = clock.GetTimestamp();
                 if (_waiting)
                 {
+                    _sampled |= _active;
                     var delay = (long)clock.GetElapsedTime(_posted, now).TotalMilliseconds;
                     if (delay >= 250 && trace is not null && !_traceRequest.HasValue)
                     {
@@ -87,6 +124,7 @@ internal sealed class UiResponsivenessMonitor(
                 _gc = _probeGap >= 250 ? _previousPause : pause;
                 _previousPause = pause;
                 _reported = false;
+                _sampled = _active;
                 _waiting = true;
             }
             if (!post(Respond)) Dispose();
@@ -159,7 +197,17 @@ internal sealed class UiResponsivenessMonitor(
         }
         _maximum = Math.Max(_maximum, delay);
         var gc = (long)(readPause() - _gc).TotalMilliseconds;
-        report(new(pending, delay, _probeGap, gc, _cpu, _stalls, _longDelays, _maximum));
+        var sample = new UiDelay(pending, delay, _probeGap, gc, _cpu, _stalls, _longDelays, _maximum)
+        {
+            Sampled = _sampled
+        };
+        // The background writer keeps only the latest report. Preserve the
+        // worst dispatch alongside it, without recursively retaining history.
+        if (delay == _maximum && delay >= 250)
+            _peak = $"{clock.GetUtcNow():O} {sample}";
+        else
+            sample = sample with { EarlierPeak = _peak };
+        report(sample);
     }
 
     public void Dispose()

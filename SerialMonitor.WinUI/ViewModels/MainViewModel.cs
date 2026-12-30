@@ -5412,7 +5412,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             ClearCurrentSearchMatch();
         }
 
-        SearchResults.ReplaceAll(results);
+        using (_logBatchDispatcher?.Monitor?.Track(UiActivity.SearchPage)) SearchResults.ReplaceAll(results);
         if (hasCurrentMatch)
         {
             SelectSearchResultForCurrentLine();
@@ -5635,7 +5635,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             if (Superseded()) return false;
 
             _searchResultPageIndex = page.PageIndex;
-            SearchResults.ReplaceAll(results);
+            using (_logBatchDispatcher?.Monitor?.Track(UiActivity.SearchPage)) SearchResults.ReplaceAll(results);
             ClearSearchResultBuildError();
             NotifySearchResultPageProperties();
             RestoreSearchResultSelection(previousSelection);
@@ -11968,6 +11968,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private void ApplyLogRenderBatch(IEnumerable<LogLine> batch)
     {
+        using var activity = UiMonitor?.Track(UiActivity.LogBatch);
         using var work = UiWorkScope.Start();
         var pendingDrops = Interlocked.Exchange(ref _pendingLogDropCount, 0);
         Log.AddPendingDropCount((int)Math.Min(int.MaxValue, pendingDrops));

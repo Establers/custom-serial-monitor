@@ -21,6 +21,16 @@ public sealed partial class ProtocolView : UserControl
     private ProtocolViewModel? Model => DataContext as ProtocolViewModel;
     public ProtocolView()
     {
+        // Subscribe before the element joins the tree. Registering Loaded
+        // inside InitializeComponent during Loading can miss the first visit.
+        Loaded += View_Loaded;
+        Unloaded += View_Unloaded;
+        Loading += OnFirstLoading;
+    }
+
+    private void OnFirstLoading(FrameworkElement sender, object args)
+    {
+        Loading -= OnFirstLoading;
         InitializeComponent();
         PacketList.AddHandler(PointerPressedEvent, new PointerEventHandler(PacketList_PointerPressed), true);
         PacketList.AddHandler(PointerWheelChangedEvent, new PointerEventHandler(PacketList_PointerWheelChanged), true);

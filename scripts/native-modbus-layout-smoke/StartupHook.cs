@@ -85,7 +85,7 @@ public static partial class StartupHook
     }
     public static void Initialize()
     {
-        if (Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER") == "rule-colors")
+        if (Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER") is "rule-colors" or "protocol-insights")
             AppContext.SetSwitch("SerialMonitor.UseTemporaryRuntimeStorage", true);
         _ = Task.Run(AttachAsync);
     }
@@ -1228,21 +1228,26 @@ public static partial class StartupHook
                 if ((bool)Field(mainWindow, "_isInspectorCollapsed")) toggle.Invoke(mainWindow, null);
                 S(tabs, "SelectedIndex", index);
                 await Settle(tabs);
-                void CheckTimer(bool expected)
+                async Task CheckTimer(bool expected)
                 {
-                    if (P(Field(panel, "_timer"), "IsRunning") is not bool running || running != expected)
-                        Issue($"Expected Protocol timer running={expected} with tab {P(tabs, "SelectedIndex")} / {P(tabs, "Visibility")}");
+                    for (var attempt = 0; attempt < 40; attempt++)
+                    {
+                        if (Field(panel, "_timer") is { } timer && P(timer, "IsRunning") is bool running && running == expected)
+                            return;
+                        await Task.Delay(50);
+                    }
+                    Issue($"Expected Protocol timer running={expected} with tab {P(tabs, "SelectedIndex")} / {P(tabs, "Visibility")}");
                 }
-                CheckTimer(true);
+                await CheckTimer(true);
                 toggle.Invoke(mainWindow, null);
                 await Settle(tabs);
-                CheckTimer(false);
+                await CheckTimer(false);
                 toggle.Invoke(mainWindow, null);
                 await Settle(tabs);
-                CheckTimer(true);
+                await CheckTimer(true);
                 S(tabs, "SelectedIndex", 0);
                 await Settle(tabs);
-                CheckTimer(false);
+                await CheckTimer(false);
             }
             if (Environment.GetEnvironmentVariable("SERIAL_MODBUS_LAYOUT_FILTER")?.StartsWith("inspector-", StringComparison.Ordinal) == true)
             {
@@ -1310,17 +1315,38 @@ public static partial class StartupHook
                     await Settle(view);
                     await CaptureElement(P(view, "Parent")!, "packets" + suffix);
                     await Dialog(New("SerialMonitor.WinUI.Views.PacketInsightsDialog", model), "protocol-insights-diff" + suffix);
-                    var presenter = P(P(Host, "AppWindow")!, "Presenter")!;
+                    // Only SerialTabWindow dispatches minimize/restore to live
+                    // tabs. Unmount the screenshot fixture before handing its
+                    // model to the real inspector, so a second timer cannot mask a failure.
+                    Call(P(Root, "Children")!, "Clear");
+                    await Settle(Root);
+                    if (P(Field(view, "_timer"), "IsRunning") is true) Issue("Detached fixture still refreshing.");
+                    var inspector = Field(mainWindow, "InspectorTabView");
+                    var liveTab = Field(mainWindow, "ProtocolTabViewItem");
+                    S(inspector, "SelectedItem", liveTab);
+                    await Settle(inspector);
+                    var live = P(liveTab, "Content")!;
+                    var liveTimer = Field(live, "_timer");
+                    if (P(liveTimer, "IsRunning") is not true || rows.Count != 6)
+                        Issue("Live inspector did not display the initial six frames.");
+                    var presenter = P(P(Field(mainWindow, "_host"), "AppWindow")!, "Presenter")!;
                     Call(presenter, "Minimize");
-                    await Task.Delay(400);
-                    if (P(Field(view, "_timer"), "IsRunning") is true) Issue("Presentation timer ran while minimized.");
+                    for (int wait = 0; wait < 40 && P(liveTimer, "IsRunning") is true; wait++) await Task.Delay(50);
+                    if (P(presenter, "State")?.ToString() != "Minimized" || P(liveTimer, "IsRunning") is true)
+                        Issue("Presentation timer ran while minimized.");
                     Observe([1,3,0,0,0,2,0,0], 600);
                     Observe([1,3,4,0,233,0,41,0,0], 614);
-                    await Task.Delay(200);
+                    await Task.Delay(400);
+                    // Hidden live views release the row cache. The analyzer
+                    // retains the six originals and two new frames for restore.
+                    if (P(model, "IsVisible") is true || rows.Count != 0)
+                        Issue("The hidden inspector retained presentation rows.");
                     Call(presenter, "Restore");
-                    await Settle(view);
+                    for (int wait = 0; wait < 60 && rows.Count != 8; wait++) await Task.Delay(50);
                     if (rows.Count != 8) Issue("Hidden analysis did not catch up on restore.");
-                    if (P(Field(view, "_timer"), "IsRunning") is not true) Issue("Presentation timer did not resume.");
+                    if (P(liveTimer, "IsRunning") is not true) Issue("Presentation timer did not resume.");
+                    S(inspector, "SelectedIndex", 0);
+                    await Settle(inspector);
                     S(model, "SelectedViewIndex", 2);
                     var monitor = P(startupModel, "Modbus")!;
                     Call(monitor, "ApplySettings", MonitorSettings());

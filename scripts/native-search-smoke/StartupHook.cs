@@ -284,6 +284,8 @@ public static partial class StartupHook
             Check(!(bool)Get(model, "IsConnected"), "Test process has no device connection");
             if ((bool)Field(window, "_isInspectorCollapsed")) Call(window, "ToggleInspectorCollapsed");
             var tabs = Field(window, "InspectorTabView");
+            if (Environment.GetEnvironmentVariable("SERIAL_SEARCH_STRESS") != "1")
+                await CheckFirstUseAsync(window, tabs);
             Set(tabs, "SelectedItem", Field(window, "SearchTabViewItem"));
             Set(model, "IsSearchCaseSensitive", false);
             Set(model, "IsSearchWholeWord", false);
@@ -305,6 +307,7 @@ public static partial class StartupHook
             Set(model, "SearchText", "HIT");
             await InvokeAsync(model, "SearchFromInputAsync", false, "native regression");
             await CheckSelection(window, model, 1, 300);
+            CheckSearchBindings(window);
             var rows = ((IEnumerable)Get(model, "SearchResults")).Cast<object>().ToArray();
             await InvokeAsync(model, "JumpToSearchResultAsync", rows[149]);
             Append(model, 301, 50);

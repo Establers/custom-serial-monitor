@@ -8,8 +8,6 @@
     VerticalContentAlignment="Stretch"
     HorizontalAlignment="Stretch"
     VerticalAlignment="Stretch"
-    Loaded="View_Loaded"
-    Unloaded="View_Unloaded"
     SizeChanged="View_SizeChanged">
     <UserControl.Resources>
         <x:Double x:Key="ComboBoxMinHeight">24</x:Double>

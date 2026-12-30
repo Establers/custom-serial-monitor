@@ -8,6 +8,36 @@ namespace SerialMonitor.WinUI;
 
 public sealed partial class MainWindow
 {
+    private void SearchResultsListView_Loaded(object sender, RoutedEventArgs args) => QueueSearchResultScroll();
+
+    private void QueueSearchResultScroll()
+    {
+        if (IsClosingOrClosed || _searchResultScrollQueued || !SearchResultsListView.IsLoaded ||
+            _viewModel.SelectedSearchResult is null) return;
+
+        // The item collection and selection settle before scrolling. A direct
+        // jump and its selection notification can arrive in the same turn.
+        _searchResultScrollQueued = DispatcherQueue.TryEnqueue(() =>
+        {
+            _searchResultScrollQueued = false;
+            if (IsClosingOrClosed || !SearchResultsListView.IsLoaded ||
+                _viewModel.SelectedSearchResult is not { } selected) return;
+            try
+            {
+                var list = SearchResultsListView;
+                if (list.ItemsPanelRoot is ItemsStackPanel panel &&
+                    list.SelectedIndex > panel.FirstVisibleIndex && list.SelectedIndex < panel.LastVisibleIndex &&
+                    ReferenceEquals(list.SelectedItem, selected)) return;
+                using var scroll = _host.Responsiveness.Track(UiActivity.SearchScroll);
+                list.ScrollIntoView(selected);
+            }
+            catch (Exception error)
+            {
+                if (!IsClosingOrClosed) _viewModel.RecordSearchTabLayoutError($"Search result scroll failed: {error.Message}");
+            }
+        });
+    }
+
     private void SearchHeader_SizeChanged(object sender, SizeChangedEventArgs args)
     {
         if (IsClosingOrClosed) return;
@@ -86,8 +116,13 @@ public sealed partial class MainWindow
             if (IsClosingOrClosed || !_viewModel.CanBrowseSearchPages) return;
             if (hit) await _viewModel.JumpToSearchHitAsync(number);
             else if (!await _viewModel.BrowseSearchPageAsync(checked((int)number))) return;
-            if (!IsClosingOrClosed && _viewModel.SearchResults.Count > 0)
-                SearchResultsListView.ScrollIntoView(_viewModel.SelectedSearchResult ?? _viewModel.SearchResults[0]);
+            if (IsClosingOrClosed || !SearchResultsListView.IsLoaded) return;
+            if (_viewModel.SelectedSearchResult is not null) QueueSearchResultScroll();
+            else if (!hit && _viewModel.SearchResults.Count > 0)
+            {
+                using var scroll = _host.Responsiveness.Track(UiActivity.SearchScroll);
+                SearchResultsListView.ScrollIntoView(_viewModel.SearchResults[0]);
+            }
         }
         catch (OperationCanceledException) when (IsClosingOrClosed) { }
         catch (Exception error)

@@ -808,6 +808,10 @@ Run `./scripts/test_search_native.ps1 -AppPath <built SerialMonitor.WinUI.exe> -
 to exercise 512,000 matches, generated RX during navigation, rapid F3 input,
 query cancellation, clearing a pending page and closing four tabs. The report
 records UI callback intervals (including the requested 20 ms delay), not FPS.
+Compare the cumulative dispatch, UI allocation and GC figures before generated
+RX with the figures after each phase. The longest 20 ms probe interval reports
+its own GC pause separately. The first-use check in the normal run also opens
+Protocol, Settings and Log, reselects them, and verifies live tooltip updates.
 Check that a page or hit selected after queued F3 input wins, that the latest
 query includes all 10,400 lines, and that closed controls and results are
 collectible. Two of the tabs also open and hide the plugin guide before closing.

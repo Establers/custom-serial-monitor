@@ -149,7 +149,8 @@ public sealed partial class MainWindow : UserControl
     internal MainWindow(SerialTabWindow host, SerialTabGroup group, SerialTabSettings tab)
     {
         _host = host;
-        InitializeComponent();
+        using var creation = host.Responsiveness.Track(UiActivity.CreateTab);
+        using (host.Responsiveness.Track(UiActivity.LoadXaml)) InitializeComponent();
         InitializeInspectorForms();
         Root.PreviewKeyDown += Root_PreviewSavedCommandKeyDown;
         UpdateAboutPanel.DataContext = _updates;
@@ -2411,26 +2412,7 @@ public sealed partial class MainWindow : UserControl
         }
 
         if (args.PropertyName == nameof(MainViewModel.SelectedSearchResult) &&
-            _viewModel.SelectedSearchResult is not null && !_searchResultScrollQueued)
-        {
-            // Bindings and the page's item containers settle before scrolling.
-            _searchResultScrollQueued = true;
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                _searchResultScrollQueued = false;
-                try
-                {
-                    if (!IsClosingOrClosed && _viewModel.SelectedSearchResult is { } selected)
-                    {
-                        SearchResultsListView.ScrollIntoView(selected);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _viewModel.RecordSearchTabLayoutError($"Search result scroll failed: {ex.Message}");
-                }
-            });
-        }
+            _viewModel.SelectedSearchResult is not null) QueueSearchResultScroll();
 
         if (args.PropertyName == nameof(MainViewModel.EffectiveXtermScrollbackSize))
         {

@@ -1784,6 +1784,7 @@
                             </Border>
                             <Grid Grid.Row="1">
                                 <ListView x:Name="SearchResultsListView"
+                                          Loaded="SearchResultsListView_Loaded"
                                           HorizontalContentAlignment="Stretch"
                                           ItemsSource="{Binding SearchResults}"
                                           SelectedItem="{Binding SelectedSearchResult, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -1795,6 +1796,11 @@
                                           ScrollViewer.IsHorizontalRailEnabled="False"
                                           ScrollViewer.VerticalScrollBarVisibility="Auto"
                                           ItemContainerStyle="{StaticResource CompactListViewItemStyle}">
+                                    <ListView.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <ItemsStackPanel CacheLength="1.5" />
+                                        </ItemsPanelTemplate>
+                                    </ListView.ItemsPanel>
                                     <ListView.ItemTemplate>
                                         <DataTemplate x:DataType="vm:VisibleSearchResult">
                                             <Grid ColumnDefinitions="85,35,*,Auto" Padding="9,0,12,0">

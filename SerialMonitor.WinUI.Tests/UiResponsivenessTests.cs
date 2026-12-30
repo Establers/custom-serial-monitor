@@ -55,6 +55,43 @@ public sealed class UiResponsivenessTests
     }
 
     [Fact]
+    public void ShorterDelaysKeepTheCpuAndGcSamplesOfTheWorstDispatch()
+    {
+        var clock = new Clock();
+        Action? reply = null;
+        var cpu = 98;
+        var pause = TimeSpan.Zero;
+        var reports = new List<UiDelay>();
+        using var monitor = new UiResponsivenessMonitor(
+            action => { reply = action; return true; }, clock, () => cpu, () => pause, reports.Add);
+        using (monitor.Track(UiActivity.CreateTab))
+        {
+            monitor.Pulse();
+            clock.Now = 1200;
+            using (monitor.Track(UiActivity.LoadXaml)) monitor.Pulse();
+        }
+        pause = TimeSpan.FromMilliseconds(81);
+        clock.Now = 4150;
+        reply!();
+        cpu = 42;
+        clock.Now += 100;
+        using (monitor.Track(UiActivity.SearchScroll)) monitor.Pulse();
+        clock.Now += 475;
+        reply!();
+
+        var diagnostic = reports[^1].ToString();
+        Assert.Contains("dispatch=475ms", diagnostic);
+        Assert.Contains("systemCpu=42%", diagnostic);
+        Assert.Contains("dispatch=4150ms", diagnostic);
+        Assert.Contains("systemCpu=98%", diagnostic);
+        Assert.Contains("gc=81ms", diagnostic);
+        Assert.Equal(UiActivity.SearchScroll, reports[^1].Sampled);
+        Assert.Contains("sampled=CreateTab, LoadXaml", diagnostic);
+        Assert.DoesNotContain("dispatch=1200ms", diagnostic);
+        Assert.Equal(2, diagnostic.Split(Environment.NewLine).Length);
+    }
+
+    [Fact]
     public void AnUnresponsiveWindowHasOnlyOnePendingCallbackAndOneIncident()
     {
         var clock = new Clock();
