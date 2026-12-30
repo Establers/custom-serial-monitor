@@ -30,11 +30,7 @@ public sealed class LogPipeline : ILogPipeline
     private BridgeLogProcessor? _bridgeLogs;
     private bool _externalPending;
 
-    internal void AttachBridgeLogs(BridgeLogProcessor logs)
-    {
-        _bridgeLogs = logs;
-        logs.OrderedOutput = line => _logs.Writer.TryWrite(line);
-    }
+    internal void AttachBridgeLogs(BridgeLogProcessor logs) => _bridgeLogs = logs;
 
     // Only the parser waits on the formatter, once per direction change.
     // Both raw writers keep draining independently. The next device record
@@ -212,6 +208,7 @@ public sealed class LogPipeline : ILogPipeline
             _lastPartialRxFlushTimeText = "(none)";
             _logs = CreateLogChannel();
             _externalPending = false;
+            _bridgeLogs?.StartOrdering(_logs.Writer);
             _pipelineCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             _pipelineTask = Task.Run(() => ProcessAsync(source, settings.Clone(), _pipelineCancellation.Token), CancellationToken.None);
             RaiseStatusChanged();
@@ -542,6 +539,7 @@ public sealed class LogPipeline : ILogPipeline
         }
         finally
         {
+            _bridgeLogs?.StopOrdering();
             // Cancellation must not carry an old session's decoder bytes into
             // the next session. Do not block shutdown behind a full log queue.
             TryFlushTerminalAtStop(settings);

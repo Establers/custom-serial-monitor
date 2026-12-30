@@ -242,7 +242,11 @@ public sealed class BridgeLogProcessorTests
             new byte[BridgeLogProcessor.MaxHexLogBytes * 16],
             RxDisplayMode.Hex,
             RxEncodingMode.Utf8));
-        await WaitUntilAsync(() => processor.DroppedOutputLineCount > 0);
+        // Finish producing before draining. Concurrent reads would measure
+        // cumulative throughput instead of the bytes kept in a full queue.
+        Assert.Equal(outputCapacity, await processor.FlushAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(16 - outputCapacity, processor.DroppedOutputLineCount);
+        Assert.Equal(outputCapacity, processor.Logs.Count);
 
         var retainedRawBytes = 0;
         while (processor.Logs.TryRead(out var line))
@@ -250,10 +254,7 @@ public sealed class BridgeLogProcessorTests
             retainedRawBytes += line.RawBytes?.Length ?? 0;
         }
 
-        Assert.InRange(
-            retainedRawBytes,
-            0,
-            outputCapacity * BridgeLogProcessor.MaxHexLogBytes);
+        Assert.Equal(outputCapacity * BridgeLogProcessor.MaxHexLogBytes, retainedRawBytes);
     }
 
     [Theory]

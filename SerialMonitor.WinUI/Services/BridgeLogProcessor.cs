@@ -24,8 +24,15 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
     private readonly TimeSpan _logIdleTimeout;
     private readonly Task _worker;
     internal Func<ReceivedByteChunk, bool>? OrderInput { get; set; }
-    internal Func<LogLine, bool>? OrderedOutput { get; set; }
+    internal volatile Func<LogLine, bool>? OrderedOutput;
+    // Only markers waiting in the bounded parser queue are registered.
+    // Once claimed, the single parser owns both the write and its completion.
+    private readonly object _admissionGate = new();
+    private readonly Dictionary<TaskCompletionSource, int> _admissions = new();
+    private bool _orderingStopped;
     private Task _lastAdmission = Task.CompletedTask;
+    private long _gapSource;
+    private long _gapStream;
     private long _streamVersion = LogLine.NewStreamId();
     private long _discardBefore;
     private long _sequence;
@@ -93,9 +100,12 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
 
     public void ResetStream()
     {
-        var version = LogLine.NewStreamId();
-        Interlocked.Exchange(ref _discardBefore, version);
-        Interlocked.Exchange(ref _streamVersion, version);
+        lock (_admissionGate)
+        {
+            var version = LogLine.NewStreamId();
+            Interlocked.Exchange(ref _discardBefore, version);
+            Interlocked.Exchange(ref _streamVersion, version);
+        }
     }
 
     public Task<long> FlushAsync(CancellationToken cancellationToken) =>
@@ -146,18 +156,63 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         {
             if (_input.Writer.TryWrite(chunk)) return true;
         }
-        else if (order(new ReceivedByteChunk(bytes, 0, receivedAt: receivedAt) { External = chunk }))
+        else
         {
-            Volatile.Write(ref _lastAdmission, admission!.Task);
-            return true;
+            var marker = new ReceivedByteChunk(bytes, 0, receivedAt: receivedAt) { External = chunk };
+            lock (_admissionGate)
+            {
+                // OrderInput is the nonblocking TryWrite on the RX channel.
+                if (!_orderingStopped && order(marker))
+                {
+                    _admissions.Add(admission!, bytes.Length);
+                    Volatile.Write(ref _lastAdmission, admission!.Task);
+                    return true;
+                }
+            }
         }
 
         RecordInputDrop(bytes.Length);
         return false;
     }
 
+    internal void StartOrdering(ChannelWriter<LogLine> writer)
+    {
+        lock (_admissionGate)
+        {
+            // Retire partial groups left by a cancelled formatter handoff.
+            // On first start, markers may already be present in the RX queue.
+            if (_orderingStopped) ResetStream();
+            // Publish the bound writer last. Never redirect a late call to
+            // the current pipeline via a mutable field.
+            OrderedOutput = writer.TryWrite;
+            _orderingStopped = false;
+        }
+    }
+
+    internal void StopOrdering()
+    {
+        // ProcessAsync has joined any in-flight AdmitAsync. A cancelled
+        // parser can leave markers in its source or fail before handing one
+        // off. Retire just those markers, never the formatter's own queue.
+        lock (_admissionGate)
+        {
+            _orderingStopped = true;
+            foreach (var (admission, length) in _admissions)
+            {
+                RecordInputDrop(length);
+                admission.TrySetResult();
+            }
+            _admissions.Clear();
+            Volatile.Write(ref _lastAdmission, Task.CompletedTask);
+        }
+    }
+
     internal async ValueTask AdmitAsync(BridgeLogChunk chunk, CancellationToken token)
     {
+        lock (_admissionGate)
+        {
+            if (!_admissions.Remove(chunk.Admission!)) return;
+        }
         try
         {
             await _input.Writer.WriteAsync(chunk, token).ConfigureAwait(false);
@@ -175,7 +230,12 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         Interlocked.Decrement(ref _pendingInputChunkCount);
         // A refused input is a gap *after* all admitted data. Retire the
         // suffix at the next admitted chunk, without losing the backlog.
-        Interlocked.Exchange(ref _streamVersion, LogLine.NewStreamId());
+        lock (_admissionGate) Interlocked.Exchange(ref _streamVersion, LogLine.NewStreamId());
+        CountInputDrop(length);
+    }
+
+    private void CountInputDrop(int length)
+    {
         Interlocked.Increment(ref _droppedInputChunkCount);
         Interlocked.Add(ref _droppedInputByteCount, length);
     }
@@ -187,6 +247,7 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
             return;
         }
 
+        StopOrdering();
         _input.Writer.TryComplete();
         try
         {
@@ -316,12 +377,19 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         }
     }
 
+    private bool DiscardRetiredInput(BridgeLogChunk chunk, int offset)
+    {
+        if (chunk.StreamVersion >= Interlocked.Read(ref _discardBefore)) return false;
+        if (offset < chunk.Bytes.Length) CountInputDrop(chunk.Bytes.Length - offset);
+        return true;
+    }
+
     private void ProcessChunk(
         BridgeLogChunk chunk,
         ref TerminalGroup? pendingTerminal,
         ref HexGroup? pendingHex)
     {
-        if (chunk.StreamVersion < Interlocked.Read(ref _discardBefore)) return;
+        if (DiscardRetiredInput(chunk, 0)) return;
         var mode = chunk.Mode == RxDisplayMode.Hex ? RxDisplayMode.Hex : RxDisplayMode.Terminal;
         var idle = chunk.ReceivedAt - _lastRead >= _logIdleTimeout;
         if (pendingTerminal is not null && (pendingTerminal.StreamVersion != chunk.StreamVersion || idle))
@@ -365,10 +433,7 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
             if (available == 0)
             {
                 FlushTerminalGroup(ref pendingTerminal, continues: true);
-                if (chunk.StreamVersion < Interlocked.Read(ref _discardBefore))
-                {
-                    return;
-                }
+                if (DiscardRetiredInput(chunk, offset)) return;
                 available = MaxTerminalGroupBytes;
             }
 
@@ -402,7 +467,7 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
             if (newline >= 0)
             {
                 FlushTerminalGroup(ref pendingTerminal);
-                if (chunk.StreamVersion < Interlocked.Read(ref _discardBefore)) return;
+                if (DiscardRetiredInput(chunk, offset)) return;
             }
         }
     }
@@ -417,10 +482,7 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
             if (available == 0)
             {
                 FlushHexGroup(ref pendingHex, continues: true);
-                if (chunk.StreamVersion < Interlocked.Read(ref _discardBefore))
-                {
-                    return;
-                }
+                if (DiscardRetiredInput(chunk, offset)) return;
 
                 pendingHex = new HexGroup(chunk.StreamVersion, chunk.Receipt, chunk.ReceivedAt);
                 available = MaxHexLogBytes;
@@ -459,7 +521,7 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         if (group.Text.Length > 0 && group.Text[^1] is '\r' or '\n') continues = false;
         var decodedText = group.Text.ToString().TrimEnd('\r', '\n');
         var displayText = EscapeControlCharacters(decodedText);
-        Emit(new LogLine(
+        var accepted = Emit(new LogLine(
             group.ReceivedAt,
             LogDirection.Rx,
             decodedText,
@@ -468,6 +530,9 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
             isPartialRxSegment: continues,
             displayText: displayText,
             contentMode: LogRuleMatchMode.Terminal).OnStream(group.StreamVersion, group.Receipt, external: true));
+        // Don't combine the missing bytes of a dropped UTF-8/CP949
+        // character with a later segment that made it to the log.
+        if (!accepted && !endStream) group.Decoder.Decode(ReadOnlySpan<byte>.Empty, flush: true);
         // Idle/size/latency limits delimit display records, not the encoded byte stream.
         group.RawBytes.Clear();
         group.Text.Clear();
@@ -524,20 +589,28 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         Emit(LogLine.RxPartialTerminator(++_sequence, _lastRead).OnStream(open.Stream, open.Receipt, external: true));
     }
 
-    private void Emit(LogLine line)
+    private bool Emit(LogLine line)
     {
-        if (OrderedOutput?.Invoke(line) ?? _output.Writer.TryWrite(line))
+        // Keep input versions intact. A full sink breaks rule continuity
+        // at this line, but later records in this same read or queue remain valid.
+        var source = line.RxStreamId;
+        if (source == _gapSource) line.OnStream(_gapStream, line.Receipt, external: true);
+        var sink = OrderedOutput;
+        // Reset may race formatting or the flush of an earlier partial group.
+        if (source >= Interlocked.Read(ref _discardBefore) &&
+            (sink?.Invoke(line) ?? _output.Writer.TryWrite(line)))
         {
             _continuation = line.IsPartialRxSegment
-                ? new Continuation(line.RxStreamId, line.Receipt, line.ContentMode) : null;
+                ? new Continuation(source, line.Receipt, line.ContentMode) : null;
             Interlocked.Increment(ref _emittedLineCount);
+            return true;
         }
-        else
-        {
-            // A producer that observes the drop must enqueue against the new stream.
-            ResetStream();
-            Interlocked.Increment(ref _droppedOutputLineCount);
-        }
+
+        _continuation = null;
+        _gapSource = source;
+        _gapStream = LogLine.NewStreamId();
+        Interlocked.Increment(ref _droppedOutputLineCount);
+        return false;
     }
 
     private void DiscardStaleGroups(ref TerminalGroup? pendingTerminal, ref HexGroup? pendingHex)
@@ -546,11 +619,13 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         if (_continuation?.Stream < currentVersion) _continuation = null;
         if (pendingTerminal is not null && pendingTerminal.StreamVersion < currentVersion)
         {
+            if (pendingTerminal.RawBytes.Count > 0) Interlocked.Increment(ref _droppedOutputLineCount);
             pendingTerminal = null;
         }
 
         if (pendingHex is not null && pendingHex.StreamVersion < currentVersion)
         {
+            if (pendingHex.RawBytes.Count > 0) Interlocked.Increment(ref _droppedOutputLineCount);
             pendingHex = null;
         }
     }
