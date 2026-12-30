@@ -72,7 +72,7 @@ public sealed class EventDetector : IEventDetector
     private int _activePendingContextCount;
     private int _isContextCaptureOverloadActive;
     private bool _isRunning;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public event EventHandler<string>? Error;
 
@@ -399,8 +399,8 @@ public sealed class EventDetector : IEventDetector
         }
         finally
         {
+            // StopAsync may already be queued by the worker's final notification.
             _lifecycleGate.Release();
-            _lifecycleGate.Dispose();
         }
     }
 

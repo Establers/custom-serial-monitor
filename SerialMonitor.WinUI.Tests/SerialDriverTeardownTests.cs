@@ -7,6 +7,67 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class SerialDriverTeardownTests
 {
     [Fact]
+    public async Task BlockedCancellationDoesNotBlockCallingThreadOrLetReopenOvertakeCleanup()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var serial = new SerialService();
+        await serial.ConnectAsync(new() { PortName = "MOCK" }, new(), token);
+        var old = Get(serial, "_currentReceiveSession")!;
+        var sessionToken = (CancellationToken)old.GetType().GetProperty("CancellationToken")!.GetValue(old)!;
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = sessionToken.Register(() =>
+        {
+            entered.SetResult();
+            release.Wait(token);
+        });
+        using var stop = new CancellationTokenSource();
+        var invocation = Task.Factory.StartNew(() => serial.DisconnectAsync(stop.Token), token,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
+            var disconnect = await invocation.WaitAsync(TimeSpan.FromSeconds(2), token);
+            stop.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => disconnect.WaitAsync(TimeSpan.FromSeconds(2), token));
+            using var retry = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                serial.ConnectAsync(new() { PortName = "MOCK" }, new(), retry.Token));
+            Assert.Equal(0, Get(old, "_disposed"));
+        }
+        finally
+        {
+            release.Set();
+            await Record.ExceptionAsync(() => invocation.Unwrap());
+        }
+        await serial.ConnectAsync(new() { PortName = "MOCK" }, new(), token);
+        Assert.True(serial.IsConnected);
+    }
+
+    [Fact]
+    public async Task FaultingCancellationCallbackCannotSkipDisconnectOrLeakTheOldSession()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var serial = new SerialService();
+        await serial.ConnectAsync(new() { PortName = "MOCK" }, new(), token);
+        var old = Get(serial, "_currentReceiveSession")!;
+        var sessionToken = (CancellationToken)old.GetType().GetProperty("CancellationToken")!.GetValue(old)!;
+        using var registration = sessionToken.Register(() => throw new IOException("Device cleanup failed."));
+        var reader = serial.ReceivedBytes;
+        var errors = new List<string>();
+        serial.Error += (_, message) => errors.Add(message);
+
+        await serial.DisconnectAsync(token).WaitAsync(TimeSpan.FromSeconds(3), token);
+        Assert.Equal(SerialConnectionState.Disconnected, serial.ConnectionState);
+        Assert.Equal(1, Get(old, "_disposed"));
+        Assert.Contains(errors, message => message.Contains("Device cleanup failed.", StringComparison.Ordinal));
+        while (reader.TryRead(out var chunk)) chunk.Dispose();
+        await reader.Completion.WaitAsync(TimeSpan.FromSeconds(3), token);
+        await serial.ConnectAsync(new() { PortName = "MOCK" }, new(), token);
+        Assert.True(serial.IsConnected);
+    }
+
+    [Fact]
     public async Task LifetimeCancellationRetiresTheSessionWithoutRequiringAnExplicitDisconnect()
     {
         await using var serial = new SerialService();

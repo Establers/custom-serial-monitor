@@ -8,6 +8,36 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class LogPipelineDrainTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FailingObserversCannotStopParsingOrHideInputLoss(bool failStatus)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var source = Channel.CreateUnbounded<ReceivedByteChunk>();
+        var pipeline = new LogPipeline(new EncodingDecoder(), new LineParser());
+        await pipeline.StartAsync(source.Reader, new(), timeout.Token);
+        var errors = new List<string>();
+        int updates = 0;
+        if (failStatus) pipeline.StatusChanged += (_, _) => throw new IOException("Status observer closed.");
+        else pipeline.Error += (_, _) => throw new IOException("Error observer closed.");
+        pipeline.StatusChanged += (_, _) => Interlocked.Increment(ref updates);
+        pipeline.Error += (_, message) => errors.Add(message);
+
+        source.Writer.TryWrite(new("first\n"u8.ToArray(), 0, streamOffset: 0));
+        source.Writer.TryWrite(new("second\n"u8.ToArray(), 0, streamOffset: 10));
+        source.Writer.TryWrite(new("tail"u8.ToArray(), 0, streamOffset: 17));
+        source.Writer.Complete();
+        await pipeline.DrainAsync(timeout.Token);
+        var lines = new List<string>();
+        await foreach (var line in pipeline.Logs.ReadAllAsync(timeout.Token))
+            if (line.Direction == LogDirection.Rx && !line.IsRxStreamBoundary) lines.Add(line.Text);
+
+        Assert.Equal(["first", "second", "tail"], lines);
+        Assert.Contains("4 byte", Assert.Single(errors));
+        Assert.True(updates > 0);
+    }
+
     [Fact]
     public async Task SerialDisconnect_PreservesAcceptedRxForDelayedPipelineDrainToDisk()
     {

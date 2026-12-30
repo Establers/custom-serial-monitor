@@ -6,6 +6,56 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class SerialConfigurationTests
 {
+    [Theory]
+    [InlineData("framing")]
+    [InlineData("baud")]
+    [InlineData("dtr")]
+    public async Task SettingsWaitingBehindStalledTxCannotBlockDisconnect(string change)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var serial = new SerialService();
+        await serial.ConnectAsync(new() { PortName = "MOCK" }, new(), token);
+        var original = serial.AppliedConfiguration!;
+        var generation = serial.ReceiveSessionGeneration;
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var session = typeof(SerialService).GetField("_currentReceiveSession", flags)!.GetValue(serial)!;
+        var publish = (SemaphoreSlim)session.GetType().GetProperty("PublishGate")!.GetValue(session)!;
+        var lifecycle = (SemaphoreSlim)typeof(SerialService).GetField("_lifecycleGate", flags)!.GetValue(serial)!;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        await publish.WaitAsync(token);
+        try
+        {
+            // Queue a settings change, then let TX reach the writer first.
+            // MOCK cannot finish its echo until publication resumes or the
+            // session is canceled by disconnect.
+            await lifecycle.WaitAsync(token);
+            Task settings, send;
+            try
+            {
+                settings = change switch
+                {
+                    "framing" => serial.ConfigureAsync(original with { DataBits = 7 }, generation, stop.Token),
+                    "baud" => serial.ChangeBaudRateAsync(57600, stop.Token),
+                    _ => serial.SetControlLineAsync(SerialControlLine.Dtr, true, generation, stop.Token)
+                };
+                send = serial.SendBytesAsync([1], "waiting", token);
+                Assert.False(send.IsCompleted);
+            }
+            finally { lifecycle.Release(); }
+            await Assert.ThrowsAsync<TimeoutException>(() => settings).WaitAsync(TimeSpan.FromSeconds(4), token);
+            Assert.True(serial.IsConnected);
+            Assert.Equal(original, serial.AppliedConfiguration);
+            await serial.DisconnectAsync(token).WaitAsync(TimeSpan.FromSeconds(3), token);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => send);
+            Assert.Equal(0, serial.WrittenByteCount);
+        }
+        finally
+        {
+            stop.Cancel();
+            publish.Release();
+        }
+    }
+
     [Fact]
     public async Task CancellationAtDriverReadbackNeverReturnsAnUnpublishedConfiguration()
     {

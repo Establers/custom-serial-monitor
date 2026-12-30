@@ -19,6 +19,8 @@ public sealed class SerialBridgeService : ISerialBridgeService
     private readonly object _stateGate = new();
     private readonly IBridgeClock _clock;
     private readonly TimeSpan _manualQueueLimit;
+    private readonly Func<string, SerialSettings, IBridgePort> _createPort;
+    private readonly TimeSpan _portTimeout;
     private readonly TrafficNotifications _traffic = new();
     private BoundedByteQueue<BridgeRxChunk> _deviceToVirtualQueue;
     private BoundedByteQueue<byte[]> _virtualToDeviceQueue;
@@ -58,17 +60,20 @@ public sealed class SerialBridgeService : ISerialBridgeService
     private bool _isRunning;
     private long _startedAt;
     private TimeSpan _lastDuration;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public SerialBridgeService()
         : this(new SystemBridgeClock())
     {
     }
 
-    internal SerialBridgeService(IBridgeClock clock, TimeSpan? manualQueueLimit = null)
+    internal SerialBridgeService(IBridgeClock clock, TimeSpan? manualQueueLimit = null,
+        Func<string, SerialSettings, IBridgePort>? createPort = null, TimeSpan? portTimeout = null)
     {
         _clock = clock;
         _manualQueueLimit = manualQueueLimit ?? SerialQueueWait.DefaultLimit;
+        _createPort = createPort ?? CreateVirtualPort;
+        _portTimeout = portTimeout ?? TimeSpan.FromSeconds(10);
         _deviceToVirtualQueue = CreateDeviceQueue(
             BridgeSettings.DefaultMaxQueuedChunks,
             BridgeSettings.DefaultMaxQueuedBytes);
@@ -201,23 +206,29 @@ public sealed class SerialBridgeService : ISerialBridgeService
             // forwarding. Re-arm after that cleanup and before the first
             // virtual read can provoke a synchronous device reply.
             PrepareDeviceReception?.Invoke();
-            var virtualPort = CreateVirtualPort(virtualPortName, deviceSettings);
+            var virtualPort = _createPort(virtualPortName, deviceSettings);
             lock (_stateGate) _virtualPort = virtualPort;
+            var opening = Task.Run(() =>
+            {
+                BridgeCodePreparation.Prepare(SubmitDeviceWrite, ObserveExternalInput,
+                    SubmitExternal, WriteExternalAsync, FinishExternalAsync);
+                cancellationToken.ThrowIfCancellationRequested();
+                virtualPort.Open();
+                if (virtualPort is Win32SerialTransport native) native.PrepareWriter();
+            }, cancellationToken);
             try
             {
-                await Task.Run(() =>
-                {
-                    BridgeCodePreparation.Prepare(SubmitDeviceWrite, ObserveExternalInput,
-                        SubmitExternal, WriteExternalAsync, FinishExternalAsync);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    virtualPort.Open();
-                    if (virtualPort is Win32SerialTransport native) native.PrepareWriter();
-                }, cancellationToken).ConfigureAwait(false);
+                await opening.WaitAsync(_portTimeout, cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
+                ThrowIfDisposed();
             }
-            catch
+            catch (Exception ex)
             {
-                await StopCurrentAsync(cancellationToken).ConfigureAwait(false);
+                // A synchronous driver Open can outlive both the deadline and
+                // the caller. Only its retirement may touch this port now.
+                lock (_stateGate) _ = BeginShutdownLocked(out _, opening);
+                if (ex is TimeoutException)
+                    throw new TimeoutException("Bridge port open timed out. Waiting for driver cleanup.", ex);
                 throw;
             }
 
@@ -290,6 +301,11 @@ public sealed class SerialBridgeService : ISerialBridgeService
         try
         {
             await StopCurrentAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException ex)
+        {
+            ReportError(ex.Message);
+            throw;
         }
         finally
         {
@@ -405,9 +421,10 @@ public sealed class SerialBridgeService : ISerialBridgeService
         }
 
         _disposed = true;
-        await StopAsync(CancellationToken.None);
-        _lifecycleGate.Dispose();
-        _arbiterSignal.Dispose();
+        try { await StopAsync(CancellationToken.None).ConfigureAwait(false); }
+        catch (TimeoutException) { /* Already reported. The shutdown task still owns the port. */ }
+        // A queued Stop and late worker can still use these managed semaphores.
+        // Disposing one with outstanding waits can strand them forever.
     }
 
     private async Task RunVirtualReaderAsync(IBridgePort virtualPort, CancellationToken cancellationToken)
@@ -1025,7 +1042,11 @@ public sealed class SerialBridgeService : ISerialBridgeService
         RaiseStatusChanged();
         // Cancel only this wait. The shutdown and its resources remain tracked
         // until Close/Dispose AND all workers have actually finished.
-        await shutdown.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { await shutdown.WaitAsync(_portTimeout, cancellationToken).ConfigureAwait(false); }
+        catch (TimeoutException ex)
+        {
+            throw new TimeoutException("Bridge shutdown timed out. Previous port cleanup is still pending.", ex);
+        }
 
         lock (_stateGate)
         {
@@ -1044,7 +1065,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
     }
 
     // Called under _stateGate. Faults and explicit stops share exactly one cleanup.
-    private Task BeginShutdownLocked(out ManualTxStateChangedEventArgs? stateChange)
+    private Task BeginShutdownLocked(out ManualTxStateChangedEventArgs? stateChange, Task? opening = null)
     {
         stateChange = null;
         if (_shutdownTask is not null) return _shutdownTask;
@@ -1090,6 +1111,11 @@ public sealed class SerialBridgeService : ISerialBridgeService
         {
             try
             {
+                if (opening is not null)
+                {
+                    try { await opening.ConfigureAwait(false); }
+                    catch (Exception) { /* Start already failed or its caller stopped waiting. */ }
+                }
                 try { await Task.WhenAll(cancel, cancelManual).ConfigureAwait(false); }
                 catch (ObjectDisposedException) { }
                 catch (Exception ex) { ReportError($"Bridge cancellation failed: {ex.Message}"); }

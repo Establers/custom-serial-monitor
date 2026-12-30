@@ -537,7 +537,7 @@ public sealed class LogPipeline : ILogPipeline
         }
         catch (Exception ex)
         {
-            Error?.Invoke(this, $"Log pipeline failed: {ex.Message}");
+            ReportError($"Log pipeline failed: {ex.Message}");
         }
         finally
         {
@@ -815,7 +815,7 @@ public sealed class LogPipeline : ILogPipeline
                 ? $"RX data gap: {offset - expected:N0} byte(s) omitted before parser input."
                 : "RX data gap: parser input moved backwards in the transport stream.";
         await _logs.Writer.WriteAsync(LogLine.System(message), cancellationToken);
-        Error?.Invoke(this, message);
+        ReportError(message);
         return true;
     }
 
@@ -913,7 +913,7 @@ public sealed class LogPipeline : ILogPipeline
         {
             _terminalDecoder = null;
             Interlocked.Increment(ref _decodeErrorCount);
-            Error?.Invoke(this, $"Line decode failed: {ex.Message}");
+            ReportError($"Line decode failed: {ex.Message}");
             RaiseStatusChanged();
             return new DecodeResult("<decode error>", HadError: true);
         }
@@ -969,7 +969,7 @@ public sealed class LogPipeline : ILogPipeline
                 }
             }
         }
-        catch (Exception ex) { Error?.Invoke(this, $"Final line decode failed: {ex.Message}"); }
+        catch (Exception ex) { ReportError($"Final line decode failed: {ex.Message}"); }
         finally { _terminalDecoder = null; _lineParser.Clear(); }
     }
 
@@ -985,7 +985,7 @@ public sealed class LogPipeline : ILogPipeline
         catch (Exception ex)
         {
             Interlocked.Increment(ref _decodeErrorCount);
-            Error?.Invoke(this, $"Line decode failed: {ex.Message}");
+            ReportError($"Line decode failed: {ex.Message}");
             RaiseStatusChanged();
             return "<decode error>";
         }
@@ -1084,10 +1084,9 @@ public sealed class LogPipeline : ILogPipeline
         }
     }
 
-    private void RaiseStatusChanged()
-    {
-        StatusChanged?.Invoke(this, EventArgs.Empty);
-    }
+    private void ReportError(string message) => SerialObservers.Raise(this, Error, message, nameof(Error));
+
+    private void RaiseStatusChanged() => SerialObservers.Status(this, StatusChanged);
 
     private static Channel<LogLine> CreateLogChannel() =>
         new ByteBoundedChannel<LogLine>(10_000, 32L * 1024 * 1024, LogViewMemoryPolicy.EstimateRetainedBytes);

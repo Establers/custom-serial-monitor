@@ -758,6 +758,57 @@ public sealed class FileLogWriterTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BlockedStreamCancellationCannotDefeatIoOrShutdownDeadline(bool ioDeadlineFirst)
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var directory = new TemporaryDirectory();
+        using var release = new ManualResetEventSlim();
+        var stream = new BlockingCancellationStream(release);
+        var shortLimit = TimeSpan.FromMilliseconds(300);
+        var longLimit = TimeSpan.FromSeconds(10);
+        await using var writer = new FileLogWriter((_, _) => stream,
+            fileIoTimeout: ioDeadlineFirst ? shortLimit : longLimit,
+            shutdownTimeout: ioDeadlineFirst ? longLimit : shortLimit);
+        try
+        {
+            await writer.StartAsync(directory.Path, token);
+            for (var i = 0; i < 100; i++) Assert.True(writer.TryEnqueue(LogLine.System("log")));
+            await stream.Flushing.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
+            var stop = writer.StopAsync(token);
+            await stream.Cancelling.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
+            await stop.WaitAsync(TimeSpan.FromSeconds(2), token);
+            Assert.Equal(FileLogWriterState.Faulted, writer.State);
+            Assert.Equal(100, writer.AbandonedLineCount);
+            Assert.Equal(0, writer.DurableLineCount);
+            Assert.Equal(1, writer.PendingLateOperationCount);
+            Assert.True(stream.CanWrite);
+        }
+        finally { release.Set(); }
+        await WaitUntilAsync(() => !stream.CanWrite && writer.PendingLateOperationCount == 0, TimeSpan.FromSeconds(3));
+    }
+
+    private sealed class BlockingCancellationStream(ManualResetEventSlim release) : MemoryStream
+    {
+        internal readonly TaskCompletionSource Flushing = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource Cancelling = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override Task FlushAsync(CancellationToken cancellationToken)
+        {
+            var flushed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            cancellationToken.Register(() =>
+            {
+                flushed.TrySetCanceled(cancellationToken);
+                Cancelling.TrySetResult();
+                release.Wait();
+            });
+            Flushing.TrySetResult();
+            return flushed.Task;
+        }
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;

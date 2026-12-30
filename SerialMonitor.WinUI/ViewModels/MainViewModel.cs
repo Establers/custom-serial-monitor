@@ -303,6 +303,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private readonly SinglePendingGate _triggeredSequenceGate = new();
     private readonly object _backgroundHealthErrorGate = new();
     private readonly Dictionary<string, string> _activeBackgroundHealthErrors = new(StringComparer.Ordinal);
+    private string? _pendingBackgroundError;
     private readonly CancellationTokenSource _eventNotificationCancellation = new();
     private readonly CancellationTokenSource _bridgeVisualLogCancellation = new();
     private readonly CancellationTokenSource _searchShortcutCancellation = new();
@@ -7305,20 +7306,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             return;
         }
 
-        if (_dispatcherQueue.HasThreadAccess)
-        {
-            _ = RunTriggeredSequenceAsync(detectedEvent);
-            return;
-        }
-
-        if (_dispatcherQueue.TryEnqueue(() =>
-                _ = RunTriggeredSequenceAsync(detectedEvent)))
-        {
-            return;
-        }
-
-        _triggeredSequenceGate.Exit();
-        RecordStatusChangedThreadMarshalErrorWithoutUi("DispatcherQueue rejected sequence trigger update.");
+        // Never replay a rejected command. Release admission for the next event.
+        if (!RunOnUiThread(() => _ = RunTriggeredSequenceAsync(detectedEvent)))
+            _triggeredSequenceGate.Exit();
     }
 
     private async Task RunTriggeredSequenceAsync(DetectedEvent detectedEvent)
@@ -11923,13 +11913,17 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private void RecordStatusChangedThreadMarshalError(string message)
     {
-        Interlocked.Increment(ref _statusChangedThreadMarshalErrorCount);
-        _lastStatusChangedThreadMarshalError = message;
-        _lastBackgroundError = message;
-        OnPropertyChanged(nameof(StatusChangedThreadMarshalErrorCount));
-        OnPropertyChanged(nameof(LastStatusChangedThreadMarshalError));
-        SetStatus(message);
-        RefreshStatusBar();
+        RecordStatusChangedThreadMarshalErrorWithoutUi(message);
+        try
+        {
+            // Already on the UI thread. Do not dispatch another update
+            // through this same error handler if a binding has detached.
+            OnPropertyChanged(nameof(StatusChangedThreadMarshalErrorCount));
+            OnPropertyChanged(nameof(LastStatusChangedThreadMarshalError));
+            StatusText = message;
+            RefreshStatusBar();
+        }
+        catch (Exception ex) { RuntimeDiagnostics.RecordError("MainViewModel.ReportUiError", ex); }
     }
 
     private void RecordStatusChangedThreadMarshalErrorWithoutUi(string message)
@@ -12784,16 +12778,24 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         if (ReferenceEquals(sender, _serialService))
             CaptureSerialConnectionFaultState();
         SetActiveBackgroundHealthError(sender, message);
-        RunOnUiThread(() =>
-        {
-            _lastBackgroundError = message;
-            StatusText = message;
-            IsConnected = _serialService.IsConnected;
-            OnPropertyChanged(nameof(ConnectionStateText));
-            OnPropertyChanged(nameof(CompactConnectionStatusText));
-            FooterStatusText = CreateFooterStatus();
-            RefreshStatusBar();
-        });
+        // Keep all source-specific health state, but only one pending refresh
+        // during sustained RX gaps or repeated storage/observer failures.
+        if (Interlocked.Exchange(ref _pendingBackgroundError, message) is not null) return;
+        if (!RunOnUiThread(ApplyBackgroundError))
+            Interlocked.Exchange(ref _pendingBackgroundError, null);
+    }
+
+    private void ApplyBackgroundError()
+    {
+        var message = Interlocked.Exchange(ref _pendingBackgroundError, null);
+        if (message is null) return;
+        _lastBackgroundError = message;
+        StatusText = message;
+        IsConnected = _serialService.IsConnected;
+        OnPropertyChanged(nameof(ConnectionStateText));
+        OnPropertyChanged(nameof(CompactConnectionStatusText));
+        FooterStatusText = CreateFooterStatus();
+        RefreshStatusBar();
     }
 
     private void SetActiveBackgroundHealthError(object? source, string message)
@@ -12891,11 +12893,12 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 _serialService.ConnectionState) &&
             Interlocked.CompareExchange(ref _autoReconnectStartQueued, 1, 0) == 0)
         {
-            RunOnUiThread(() =>
+            if (!RunOnUiThread(() =>
             {
                 Interlocked.Exchange(ref _autoReconnectStartQueued, 0);
                 TryStartAutoReconnect();
-            });
+            }))
+                Interlocked.Exchange(ref _autoReconnectStartQueued, 0);
         }
 
         if (!_serialService.IsConnected &&
@@ -13784,37 +13787,31 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         return LogSaveDirectory;
     }
 
-    private void RunOnUiThread(Action action)
+    private bool RunOnUiThread(Action action)
     {
-        if (_dispatcherQueue.HasThreadAccess)
+        try
         {
-            try
+            if (_dispatcherQueue.HasThreadAccess)
             {
-                action();
+                RunUpdate();
+                return true;
             }
+            if (_dispatcherQueue.TryEnqueue(RunUpdate)) return true;
+            RecordStatusChangedThreadMarshalErrorWithoutUi("DispatcherQueue rejected UI update.");
+        }
+        catch (Exception ex)
+        {
+            RecordStatusChangedThreadMarshalErrorWithoutUi($"DispatcherQueue unavailable: {ex.Message}");
+        }
+        return false;
+
+        void RunUpdate()
+        {
+            try { action(); }
             catch (Exception ex)
             {
                 RecordStatusChangedThreadMarshalError($"UI update failed: {ex.Message}");
             }
-
-            return;
-        }
-
-        var queued = _dispatcherQueue.TryEnqueue(() =>
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception ex)
-            {
-                RecordStatusChangedThreadMarshalError($"Dispatched UI update failed: {ex.Message}");
-            }
-        });
-
-        if (!queued)
-        {
-            RecordStatusChangedThreadMarshalErrorWithoutUi("DispatcherQueue rejected UI update.");
         }
     }
 

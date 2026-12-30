@@ -41,8 +41,7 @@ public sealed partial class SerialService : ISerialService
     private bool _mockStressInjectEvents = true;
     private bool _mockStressInjectInvalidBytes;
     private bool _mockStressRunning;
-    private bool _disposed;
-    private int _writeGateDisposed;
+    private volatile bool _disposed;
 
     public event EventHandler<string>? Error;
 
@@ -365,7 +364,7 @@ public sealed partial class SerialService : ISerialService
         try
         {
             ThrowIfDisposed();
-            await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await WaitForConfigurationWriterAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 var session = requestedSession;
@@ -380,21 +379,24 @@ public sealed partial class SerialService : ISerialService
                     // its queued bytes. Drain those bytes at the previous rate
                     // before changing DCB, without blocking the UI thread or
                     // purging RX/TX buffers. Retain the same port and RX session.
-                    applied = await Task.Run(async () =>
+                    var operation = Task.Run(async () =>
                     {
                         var started = System.Diagnostics.Stopwatch.GetTimestamp();
                         while (serialPort.BytesToWrite > 0)
                         {
                             cancellationToken.ThrowIfCancellationRequested();
+                            session.CancellationToken.ThrowIfCancellationRequested();
                             if (System.Diagnostics.Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds(1))
                                 throw new TimeoutException("Serial TX is still draining; baud rate was not changed.");
                             await Task.Delay(5, cancellationToken).ConfigureAwait(false);
                         }
                         cancellationToken.ThrowIfCancellationRequested();
+                        session.CancellationToken.ThrowIfCancellationRequested();
                         return SerialBaudRateUpdate.Apply(baudRate,
                             serialPort.ReadOpenPortBaudRate,
                             serialPort.WriteOpenPortBaudRate);
-                    }, cancellationToken).ConfigureAwait(false);
+                    }, cancellationToken);
+                    applied = await AwaitConfigurationAsync(session, operation, cancellationToken).ConfigureAwait(false);
                 }
 
                 // The driver change is the commit point. Cancellation after
@@ -407,17 +409,10 @@ public sealed partial class SerialService : ISerialService
             }
             catch (SerialBaudRateUpdateException ex) when (!ex.StateRestored)
             {
-                Volatile.Write(ref _appliedBaudRate, 0);
-                ReportError(ex.Message, countConnectionError: true, state: SerialConnectionState.Faulted);
-                if (Volatile.Read(ref _currentReceiveSession) is { } session)
-                {
-                    session.RequestStop();
-                    session.Channel.Writer.TryComplete();
-                    _ = StartPortCloseAfterWriteIdle(session, WaitForWriteIdleAsync());
-                }
+                FaultConfiguration(requestedSession!, ex.Message);
                 throw;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException && ConnectionState != SerialConnectionState.Faulted)
             {
                 ReportError("Baud rate update failed: " + ex.Message, countConnectionError: false);
                 throw;
@@ -597,12 +592,9 @@ public sealed partial class SerialService : ISerialService
         }
         finally
         {
+            // Already-admitted operations and late driver retirement can still
+            // use both managed gates. Disposal must not strand their waiters.
             _lifecycleGate.Release();
-            _lifecycleGate.Dispose();
-            if (Volatile.Read(ref _pendingReceiveTeardown) is null)
-            {
-                DisposeWriteGate();
-            }
         }
     }
 
@@ -692,6 +684,7 @@ public sealed partial class SerialService : ISerialService
         var portCloseTask = StartPortCloseAfterWriteIdle(session, writeIdleTask);
         var teardownTask = Task.WhenAll(
             portCloseTask,
+            ObserveStopCallbacksAsync(session),
             session.Worker ?? Task.CompletedTask,
             session.ControlLines?.Worker ?? Task.CompletedTask);
 
@@ -742,7 +735,8 @@ public sealed partial class SerialService : ISerialService
         Task? openTask,
         CancellationToken cancellationToken)
     {
-        var teardownTask = StartPortCloseAfterOpen(session, serialPort, openTask);
+        var teardownTask = Task.WhenAll(StartPortCloseAfterOpen(session, serialPort, openTask),
+            ObserveStopCallbacksAsync(session));
         // An open that outlived its deadline must not add another ten-second
         // cleanup wait. Closing concurrently with Open is unsafe for drivers.
         if (!teardownTask.IsCompleted && (cancellationToken.IsCancellationRequested || openTask is { IsCompleted: false }))
@@ -786,11 +780,7 @@ public sealed partial class SerialService : ISerialService
         {
             CompleteReceiveSession(session);
             _ = Interlocked.CompareExchange(ref _pendingReceiveTeardown, null, teardownTask);
-            if (_disposed)
-            {
-                DisposeWriteGate();
-            }
-            else
+            if (!_disposed)
             {
                 SetDisconnectedIfStillRetired(session);
             }
@@ -990,11 +980,14 @@ public sealed partial class SerialService : ISerialService
         });
     }
 
-    private void DisposeWriteGate()
+    private async Task ObserveStopCallbacksAsync(ReceiveSession session)
     {
-        if (Interlocked.Exchange(ref _writeGateDisposed, 1) == 0)
+        try { await session.StopCallbacks.ConfigureAwait(false); }
+        catch (Exception ex)
         {
-            _writeGate.Dispose();
+            // Preserve any original RX/TX fault and keep retiring the handle.
+            SerialObservers.Raise(this, Error, $"Serial shutdown callback failed: {ex.Message}", nameof(Error));
+            RuntimeDiagnostics.RecordError("SerialService.StopCallbacks", ex);
         }
     }
 
@@ -1724,6 +1717,8 @@ public sealed partial class SerialService : ISerialService
         private readonly CancellationTokenSource _cancellation;
         private readonly object _portLifecycleGate = new();
         private Task? _portRetirementTask;
+        private Task? _stopCallbacks;
+        public Task StopCallbacks => _stopCallbacks ?? Task.CompletedTask;
         private int _disposed;
 
         public ReceiveSession(long generation, bool isMock, CancellationToken lifetimeToken)
@@ -1765,12 +1760,13 @@ public sealed partial class SerialService : ISerialService
 
         public void RequestStop()
         {
-            try
+            // Mark the token immediately, but never run arbitrary linked
+            // callbacks on the caller (often the UI or RX thread). A second
+            // cancellation must still join the first callback pass.
+            lock (_portLifecycleGate)
             {
-                _cancellation.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
+                if (Volatile.Read(ref _disposed) == 0)
+                    _stopCallbacks ??= _cancellation.CancelAsync();
             }
         }
 

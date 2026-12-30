@@ -58,7 +58,7 @@ public sealed class FileLogWriter : IFileLogWriter
     private LogFileNamingSnapshot _logFileNaming = new(string.Empty, string.Empty);
     private string _logRunTimeText = string.Empty;
     private bool _rotationRequested;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public FileLogWriter(
         Func<string, FileMode, Stream>? streamFactory = null,
@@ -419,8 +419,9 @@ public sealed class FileLogWriter : IFileLogWriter
         }
         finally
         {
+            // A final status notification can queue more StopAsync calls.
+            // Leave the managed gate usable until every waiter has returned.
             _lifecycleGate.Release();
-            _lifecycleGate.Dispose();
         }
     }
 
@@ -1114,12 +1115,14 @@ public sealed class FileLogWriter : IFileLogWriter
         CancellationToken cancellationToken)
     {
         EnsureLateOperationCapacity();
-        var operationCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // WaitAsync observes shutdown. Linking the stream's token directly
+        // would run its cancellation callbacks inside StopAsync on the UI thread.
+        var operationCancellation = new CancellationTokenSource();
         Task operationTask;
         try
         {
             // Even an Async stream implementation may block before returning its Task.
-            operationTask = Task.Run(() => operation(operationCancellation.Token), CancellationToken.None);
+            operationTask = Task.Run(() => operation(operationCancellation.Token), cancellationToken);
         }
         catch
         {
@@ -1135,7 +1138,6 @@ public sealed class FileLogWriter : IFileLogWriter
         catch (TimeoutException ex)
         {
             Interlocked.Increment(ref _fileIoTimeoutCount);
-            operationCancellation.Cancel();
             TrackLateWriter(writer, operationTask, operationCancellation);
             lateWriterTracked = true;
             throw new FileIoTimeoutException(
@@ -1144,7 +1146,6 @@ public sealed class FileLogWriter : IFileLogWriter
         }
         catch (OperationCanceledException) when (!operationTask.IsCompleted)
         {
-            operationCancellation.Cancel();
             TrackLateWriter(writer, operationTask, operationCancellation);
             lateWriterTracked = true;
             throw;
@@ -1175,23 +1176,27 @@ public sealed class FileLogWriter : IFileLogWriter
         Task operationTask,
         CancellationTokenSource operationCancellation)
     {
+        // A callback can complete the I/O task before returning. Keep the
+        // stream and one late-operation slot until both have actually exited.
+        var retirement = Task.WhenAll(operationTask, operationCancellation.CancelAsync());
         lock (_lateOperationGate)
         {
-            _lateOperations.Add(operationTask);
+            _lateOperations.Add(retirement);
             _lateWriters.Add(writer);
         }
 
-        _ = CompleteLateWriterAsync(writer, operationTask, operationCancellation);
+        _ = CompleteLateWriterAsync(writer, retirement, operationCancellation);
     }
 
     private async Task CompleteLateWriterAsync(
         StreamWriter writer,
-        Task operationTask,
+        Task retirement,
         CancellationTokenSource operationCancellation)
     {
         try
         {
-            await operationTask.ConfigureAwait(false);
+            // Even immediate completion must not run a blocking Dispose inline.
+            await retirement.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         }
         catch
         {
@@ -1208,7 +1213,7 @@ public sealed class FileLogWriter : IFileLogWriter
 
             lock (_lateOperationGate)
             {
-                _lateOperations.Remove(operationTask);
+                _lateOperations.Remove(retirement);
                 _lateWriters.Remove(writer);
             }
 

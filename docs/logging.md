@@ -29,10 +29,11 @@ other tabs continue recording. Event detection is independent from file logging.
   new segment up to three times; a successful retry can duplicate data because
   the completion state of the failed write is unknowable.
 - Directory checks, file open, write, flush, and close each have a 30-second
-  timeout. A timed-out operation faults the writer and quarantines its stream
-  until the late operation ends; late opens and cleanup operations are tracked by
-  the same bounded four-operation ceiling. Naming changes and size rotations use
-  the same flush-and-recover path as periodic flushes.
+  timeout. After a timeout, the writer reports a fault and cancels the operation
+  in the background. The stream stays reserved until both the operation and
+  its cancellation callbacks finish. Late opens and cleanup share a limit of
+  four outstanding operations. Naming changes and size rotations use the same
+  flush-and-recover path as periodic flushes.
 - `Durable` means the writer's flush completed and the data reached the
   operating-system file stream. It does not promise survival of power loss or
   kernel failure; WAL/fsync-on-every-batch is intentionally not part of this

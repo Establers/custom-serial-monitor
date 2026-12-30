@@ -23,7 +23,13 @@ public sealed class AsyncRelayCommand : ICommand
 
     public bool CanExecute(object? parameter)
     {
-        return !_isExecuting && (_canExecute?.Invoke(parameter) ?? true);
+        if (_isExecuting) return false;
+        try { return _canExecute?.Invoke(parameter) ?? true; }
+        catch (Exception ex)
+        {
+            RuntimeDiagnostics.RecordError("AsyncRelayCommand.CanExecute", ex);
+            return false;
+        }
     }
 
     public async void Execute(object? parameter)
@@ -52,6 +58,12 @@ public sealed class AsyncRelayCommand : ICommand
 
     public void NotifyCanExecuteChanged()
     {
-        CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+        // A control can detach while an async command is in flight. An
+        // exception escaping Execute's finally would fault the UI thread.
+        foreach (var observer in Delegate.EnumerateInvocationList(CanExecuteChanged))
+        {
+            try { observer(this, EventArgs.Empty); }
+            catch (Exception ex) { RuntimeDiagnostics.RecordError("AsyncRelayCommand.CanExecuteChanged", ex); }
+        }
     }
 }

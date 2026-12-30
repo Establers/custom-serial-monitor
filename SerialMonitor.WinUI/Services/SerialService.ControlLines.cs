@@ -38,7 +38,7 @@ public sealed partial class SerialService
         try
         {
             ThrowIfDisposed();
-            await _writeGate.WaitAsync(token).ConfigureAwait(false);
+            await WaitForConfigurationWriterAsync(token).ConfigureAwait(false);
             try
             {
                 if (!IsConnected || requestedSession is null || !IsCurrentReceiveSession(requestedSession) ||
@@ -49,7 +49,7 @@ public sealed partial class SerialService
                 requestedSession.ControlLineChangeTask = operation;
                 try
                 {
-                    var applied = await operation.WaitAsync(TimeSpan.FromSeconds(2), token).ConfigureAwait(false);
+                    var applied = await operation.WaitAsync(ConfigurationTimeout, token).ConfigureAwait(false);
                     if (_appliedConfiguration is { } current) Volatile.Write(ref _appliedConfiguration, update(current));
                     return applied;
                 }
