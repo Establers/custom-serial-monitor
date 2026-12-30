@@ -2,6 +2,33 @@ using System.Diagnostics;
 
 namespace SerialMonitor.WinUI.Services;
 
+// A manual TX may wait in the bridge before its callback reaches the
+// physical FIFO. Pass only the time budget across that async callback,
+// never the request, payload or cancellation source.
+internal readonly record struct SerialQueueWait(long Started, TimeSpan Limit)
+{
+    private static readonly AsyncLocal<SerialQueueWait?> Manual = new();
+    internal static readonly TimeSpan DefaultLimit = TimeSpan.FromSeconds(30);
+    internal static SerialQueueWait Begin(TimeSpan limit) => new(Stopwatch.GetTimestamp(), limit);
+    internal TimeSpan Remaining => Limit - Stopwatch.GetElapsedTime(Started);
+
+    internal static SerialQueueWait ForWrite(TimeSpan limit) =>
+        Manual.Value is { } prior && prior.Remaining < limit ? prior : Begin(limit);
+
+    internal async Task DispatchAsync(Func<CancellationToken, Task> transmit, CancellationToken token)
+    {
+        var previous = Manual.Value;
+        Manual.Value = this;
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            if (Remaining <= TimeSpan.Zero) throw new SerialQueueExpiredException();
+            await transmit(token).ConfigureAwait(false);
+        }
+        finally { Manual.Value = previous; }
+    }
+}
+
 // One lazy sender per open port. The caller retains the payload until the
 // driver has completed the write. An accepted queue item is never a TX ack.
 internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, CancellationToken> write,
@@ -10,7 +37,7 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
 {
     internal const int MaxRequests = 128;
     internal const int MaxBytes = 4 * 1024 * 1024;
-    private readonly TimeSpan _maxWait = maxWait ?? TimeSpan.FromSeconds(30);
+    private readonly TimeSpan _maxWait = maxWait ?? SerialQueueWait.DefaultLimit;
     private readonly LinkedList<Request> _pending = new();
     private Timer? _expiry;
     private Task? _worker;
@@ -56,7 +83,8 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
                 var item = (Request)state!;
                 item.Owner.CancelWaiting(item);
             }, request);
-            if (_count > 1 && _pending.Count == 1) ScheduleExpiryLocked();
+            if (_count > 1 && (_pending.Count == 1 || request.Wait.Remaining < _pending.First!.Value.Wait.Remaining))
+                ScheduleExpiryLocked();
             Monitor.Pulse(_pending);
             return new ValueTask(request.Completion.Task);
         }
@@ -67,10 +95,9 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
         lock (_pending)
         {
             // Once dequeued, only the writer may release the caller's buffer.
-            if (request.Node is not { } node) return;
-            bool first = node == _pending.First;
+            if (request.Node is null) return;
             RemoveLocked(request);
-            if (first && _expiry is not null) ScheduleExpiryLocked();
+            if (_expiry is not null) ScheduleExpiryLocked();
         }
         request.Completion.TrySetCanceled(request.Token);
     }
@@ -92,7 +119,13 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
         }
         // At most one timer per port, and none for uncontended traffic.
         _expiry ??= new Timer(ExpireWaiting);
-        var remaining = _maxWait - Stopwatch.GetElapsedTime(first.Value.QueuedAt);
+        // A manual command behind a more recent write can expire first.
+        var remaining = first.Value.Wait.Remaining;
+        for (var node = first.Next; node is not null; node = node.Next)
+        {
+            var next = node.Value.Wait.Remaining;
+            if (next < remaining) remaining = next;
+        }
         _expiry.Change(Math.Max(1, (int)Math.Ceiling(remaining.TotalMilliseconds)), Timeout.Infinite);
     }
 
@@ -101,9 +134,11 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
         lock (_pending)
         {
             if (_closed) return;
-            while (_pending.First is { } head && Stopwatch.GetElapsedTime(head.Value.QueuedAt) >= _maxWait)
+            for (var node = _pending.First; node is not null;)
             {
-                var item = head.Value;
+                var item = node.Value;
+                node = node.Next;
+                if (item.Wait.Remaining > TimeSpan.Zero) continue;
                 RemoveLocked(item);
                 item.Registration.Unregister();
                 if (item.Token.IsCancellationRequested) item.Completion.TrySetCanceled(item.Token);
@@ -140,14 +175,14 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
             {
                 var token = request.Token;
                 token.ThrowIfCancellationRequested();
-                var remaining = _maxWait - Stopwatch.GetElapsedTime(request.QueuedAt);
+                var remaining = request.Wait.Remaining;
                 if (remaining <= TimeSpan.Zero || driverGate?.Wait(remaining, token) == false)
                     throw new SerialQueueExpiredException();
                 try
                 {
                     // Recheck before dispatch even if the timer was delayed.
                     token.ThrowIfCancellationRequested();
-                    if (Stopwatch.GetElapsedTime(request.QueuedAt) >= _maxWait)
+                    if (request.Wait.Remaining <= TimeSpan.Zero)
                         throw new SerialQueueExpiredException();
                     write(request.Payload, token);
                 }
@@ -208,7 +243,8 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
         internal readonly SerialWriteQueue Owner = owner;
         internal readonly ReadOnlyMemory<byte> Payload = payload;
         internal readonly CancellationToken Token = token;
-        internal readonly long QueuedAt = Stopwatch.GetTimestamp();
+        internal readonly SerialQueueWait Wait = SerialQueueWait.ForWrite(owner._maxWait);
+        internal long QueuedAt => Wait.Started;
         internal LinkedListNode<Request>? Node;
         internal CancellationTokenRegistration Registration;
         internal readonly TaskCompletionSource Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);

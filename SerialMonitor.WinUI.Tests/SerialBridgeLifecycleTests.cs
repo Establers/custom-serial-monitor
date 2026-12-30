@@ -10,6 +10,185 @@ public sealed class SerialBridgeLifecycleTests
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
 
     [Fact]
+    public async Task ShutdownAccountsForPendingGroupDeferredReadAndQueueTail()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var bridge = new SerialBridgeService();
+        var life = new CancellationTokenSource();
+        var port = new BlockedPort();
+        Set(bridge, "_cancellation", life);
+        Set(bridge, "_isRunning", true);
+        Set(bridge, "_virtualPort", port);
+        bridge.ConfigureDeviceToVirtualGrouping(10);
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        Assert.True(bridge.TryEnqueueDeviceChunk(new([1, 2], start, false, 0)));
+        Assert.True(bridge.TryEnqueueDeviceChunk(new([3, 4, 5], start, false, 0)));
+        bridge.ConfigureDeviceToVirtualGrouping(0);
+        Assert.True(bridge.TryEnqueueDeviceChunk(new([6], start, false, 0)));
+        Assert.True(bridge.TryEnqueueDeviceChunk(new([7, 8], start, false, 0)));
+        Set(bridge, "_writerTask", Invoke(bridge, "RunVirtualWriterAsync", port, life.Token));
+        Assert.Equal(5, await port.Length.Task.WaitAsync(Deadline, token));
+        Assert.Equal(2, bridge.PendingDeviceToVirtualByteCount);
+        await bridge.StopAsync(token).WaitAsync(Deadline, token);
+        Assert.Equal(0, bridge.PendingDeviceToVirtualByteCount);
+        Assert.Equal(0, bridge.DeviceToVirtualByteCount);
+        Assert.Equal(8, bridge.DroppedDeviceToVirtualByteCount);
+        Assert.Equal(4, bridge.DroppedDeviceToVirtualChunkCount);
+        Assert.Equal(0, bridge.ErrorCount);
+    }
+
+    private sealed class BlockedPort : IBridgePort
+    {
+        internal TaskCompletionSource<int> Length { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void Open() { }
+        public void Close() { }
+        public void Dispose() { }
+        public ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token) => throw new NotSupportedException();
+        public async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token)
+        {
+            Length.SetResult(buffer.Length);
+            await Task.Delay(Timeout.Infinite, token);
+        }
+    }
+
+    [Fact]
+    public async Task CancellationFromWaitingNotificationCannotDispatch()
+    {
+        await using var bridge = new SerialBridgeService();
+        StartScheduler(bridge);
+        using var cancel = new CancellationTokenSource();
+        using var dispatched = new ManualResetEventSlim();
+        bridge.ManualTxStateChanged += (_, e) =>
+        {
+            if (e.CurrentState != ManualTxState.WaitingForBridgeIdle) return;
+            cancel.Cancel();
+            // Make the scheduler runnable while the enqueue call is still publishing.
+            Invoke(bridge, "SignalArbiter");
+            dispatched.Wait(TimeSpan.FromMilliseconds(150), TestContext.Current.CancellationToken);
+        };
+        var result = await bridge.QueueManualTransmitAsync(_ =>
+        {
+            dispatched.Set();
+            return Task.CompletedTask;
+        }, cancel.Token).WaitAsync(Deadline, TestContext.Current.CancellationToken);
+        Assert.Equal(ManualTransmitResult.Canceled, result);
+        Assert.False(dispatched.IsSet);
+        Assert.Equal(ManualTxState.Idle, bridge.ManualTxState);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ManualDeadlineCoversIdleAndDriverWaitButNotAnActiveTransfer(bool waitInBridge)
+    {
+        await using var bridge = new SerialBridgeService(new SystemBridgeClock(), TimeSpan.FromMilliseconds(350));
+        StartScheduler(bridge);
+        using var gate = new SemaphoreSlim(0, 1);
+        using var deadline = new CancellationTokenSource(Deadline);
+        int writes = 0;
+        using var queue = new SerialWriteQueue((_, _) => Interlocked.Increment(ref writes), gate);
+        Set(bridge, "_deviceToVirtualWriteActive", waitInBridge);
+        var manual = bridge.QueueManualTransmitAsync(
+            token => queue.Enqueue(new byte[] { 1 }, token).AsTask(), deadline.Token);
+        try
+        {
+            await Assert.ThrowsAsync<SerialQueueExpiredException>(() => manual.WaitAsync(deadline.Token));
+        }
+        finally { gate.Release(); }
+        Assert.Equal(0, writes);
+        Assert.True(bridge.IsRunning);
+        Assert.Equal(ManualTxState.Idle, bridge.ManualTxState);
+        Set(bridge, "_deviceToVirtualWriteActive", false);
+        Assert.Equal(ManualTransmitResult.Sent, await bridge.QueueManualTransmitAsync(
+            token => Task.Delay(450, token), deadline.Token));
+    }
+
+    [Fact]
+    public async Task ShorterBridgeBudgetExpiresBehindAYoungerPhysicalRequest()
+    {
+        using var deadline = new CancellationTokenSource(Deadline);
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writes = new List<byte>();
+        using var queue = new SerialWriteQueue((bytes, token) =>
+        {
+            entered.TrySetResult();
+            release.Wait(token);
+            writes.Add(bytes.Span[0]);
+        });
+        var active = queue.Enqueue(new byte[] { 1 }, deadline.Token).AsTask();
+        await entered.Task.WaitAsync(deadline.Token);
+        var budget = SerialQueueWait.Begin(TimeSpan.FromMilliseconds(300));
+        var next = queue.Enqueue(new byte[] { 2 }, deadline.Token).AsTask();
+        try
+        {
+            var delayed = budget.DispatchAsync(
+                token => queue.Enqueue(new byte[] { 3 }, token).AsTask(), deadline.Token);
+            await Assert.ThrowsAsync<SerialQueueExpiredException>(() => delayed.WaitAsync(deadline.Token));
+            Assert.Equal(2, queue.PendingBytes);
+            Assert.False(next.IsCompleted);
+        }
+        finally { release.Set(); }
+        await Task.WhenAll(active, next).WaitAsync(deadline.Token);
+        Assert.Equal(new byte[] { 1, 2 }, writes);
+    }
+
+    [Fact]
+    public async Task CallerCancellationReachesPhysicalQueueBeforeDriverDispatch()
+    {
+        await using var bridge = new SerialBridgeService();
+        StartScheduler(bridge);
+        using var gate = new SemaphoreSlim(0, 1);
+        using var cancel = new CancellationTokenSource();
+        var enqueued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int writes = 0;
+        using var queue = new SerialWriteQueue((_, _) => Interlocked.Increment(ref writes), gate);
+        var manual = bridge.QueueManualTransmitAsync(token =>
+        {
+            var send = queue.Enqueue(new byte[] { 0xA2 }, token);
+            enqueued.SetResult();
+            return send.AsTask();
+        }, cancel.Token);
+        try
+        {
+            await enqueued.Task.WaitAsync(Deadline, TestContext.Current.CancellationToken);
+            cancel.Cancel();
+        }
+        finally { gate.Release(); }
+        Assert.Equal(ManualTransmitResult.Canceled, await manual.WaitAsync(Deadline, TestContext.Current.CancellationToken));
+        Assert.Equal(0, writes);
+        Assert.True(bridge.IsRunning);
+        Assert.Equal(ManualTransmitResult.Sent,
+            await bridge.QueueManualTransmitAsync(_ => Task.CompletedTask, TestContext.Current.CancellationToken)
+                .WaitAsync(Deadline, TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StoppedQueuesReleaseAndAccountForEveryPendingByteOnce(bool fault)
+    {
+        await using var bridge = new SerialBridgeService();
+        Set(bridge, "_cancellation", new CancellationTokenSource());
+        Set(bridge, "_isRunning", true);
+        var queue = (BoundedByteQueue<byte[]>)Get(bridge, "_virtualToDeviceQueue")!;
+        Assert.True(queue.TryEnqueue(new byte[1024 * 1024], 1024 * 1024));
+        Assert.True(queue.TryEnqueue([1, 2], 2));
+        Assert.True(bridge.TryEnqueueDeviceChunk(new([1, 2, 3], 1, false, 0)));
+        if (fault) Invoke(bridge, "FaultBridge", "injected");
+        await bridge.StopAsync(TestContext.Current.CancellationToken).WaitAsync(Deadline, TestContext.Current.CancellationToken);
+        await bridge.StopAsync(TestContext.Current.CancellationToken).WaitAsync(Deadline, TestContext.Current.CancellationToken);
+        Assert.Equal(0, queue.ByteCount);
+        Assert.False(queue.TryDequeue(out _));
+        Assert.Equal(0, bridge.PendingDeviceToVirtualByteCount);
+        Assert.Equal(1024 * 1024 + 2, bridge.DroppedVirtualToDeviceByteCount);
+        Assert.Equal(2, bridge.DroppedVirtualToDeviceChunkCount);
+        Assert.Equal(3, bridge.DroppedDeviceToVirtualByteCount);
+        Assert.Equal(1, bridge.DroppedDeviceToVirtualChunkCount);
+        Assert.Equal(0, bridge.QueueOverflowCount);
+    }
+
+    [Fact]
     public async Task StatisticsResetKeepsLiveQueueDurationAndHealthCounters()
     {
         await using var bridge = new SerialBridgeService();
