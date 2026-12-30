@@ -40,13 +40,16 @@ public static partial class StartupHook
                 if (!((IEnumerable)Call(model, "GetMonitorProductRows")!).Cast<object>().Any(row => P(row, "UnitId") is 247))
                     Issue("Apply did not assign the built-in definition to device 247");
                 await CaptureDialog(dialog, "definitions-dialog" + suffix);
+                var export = Tree(dialog).FirstOrDefault(e => P(e, "Name") as string == "ExportDeviceButton");
+                if (export is null || !Visible(export))
+                    throw new InvalidOperationException("The monitor cannot share a linked device definition.");
                 var picker = Field(dialog, "ProductPicker");
                 var originalWidth = N(picker, "ActualWidth");
                 var links = Field(dialog, "AssignmentList");
                 var remove = Field(dialog, "RemoveButton");
                 S(Field(dialog, "UnitIdBox"), "Text", "23");
                 await Settle(dialog);
-                if (P(links, "SelectedItem") is not null || P(remove, "IsEnabled") is true)
+                if (P(links, "SelectedItem") is not null || P(remove, "IsEnabled") is true || P(export, "IsEnabled") is true)
                     Issue("editing the ID must clear the previous unlink target");
                 S(links, "SelectedIndex", 0);
                 await Settle(dialog);
@@ -89,6 +92,17 @@ public static partial class StartupHook
                 await CaptureDialog(dialog, "definitions-agent-file" + suffix);
                 InvokeDefinitionButton(apply);
                 await Settle(dialog);
+                var exportedFile = Path.Combine(Path.GetDirectoryName(Output)!, "device" + suffix + ".json");
+                Func<nint, int, Task<string?>> save = (_, id) => Task.FromResult(id == 2 ? exportedFile : null);
+                dialog.GetType().GetProperty("PickExportAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(dialog, save);
+                InvokeDefinitionButton(export);
+                for (var i = 0; i < 100 && !File.Exists(exportedFile); i++) await Task.Delay(25);
+                using var saved = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(exportedFile));
+                if (saved.RootElement.GetProperty("unitId").GetInt32() != 2 ||
+                    saved.RootElement.GetProperty("points").GetArrayLength() != 2 ||
+                    saved.RootElement.GetProperty("readExamples").GetArrayLength() != 1 ||
+                    N(P(P(picker, "SelectedItem")!, "Definition")!, "UnitId") == 2)
+                    Issue("export must use the linked ID while preserving the product and manual examples");
             }
             finally
             {

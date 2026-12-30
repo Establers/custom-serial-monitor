@@ -83,9 +83,17 @@
                                 <ScrollViewer x:Name="SettingsScroll" MaxHeight="460" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <ContentControl x:Name="SettingsEditorRoot" IsEnabled="{Binding IsSettingsEnabled}" HorizontalContentAlignment="Stretch">
                                     <StackPanel x:Name="SettingsPanel" Width="360" Spacing="6" Margin="0,0,16,0">
-                                        <TextBlock Text="{Binding SettingsLabel}" FontSize="14" FontWeight="Normal" />
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                                            <TextBlock Text="{Binding SettingsLabel}" FontSize="14" VerticalAlignment="Center" />
+                                            <Button x:Name="ImportSetupButton" x:Uid="ModbusSetupImport" Grid.Column="1" Style="{StaticResource Action}"
+                                                    Click="ImportSetup_Click" ToolTipService.ToolTip="{Binding ImportSetupHelp}" />
+                                            <Button x:Name="ExportSetupButton" x:Uid="ModbusSetupExport" Grid.Column="2" Style="{StaticResource Action}"
+                                                    Click="ExportSetup_Click" ToolTipService.ToolTip="{Binding ExportSetupHelp}" />
+                                        </Grid>
                                         <TextBlock Text="{Binding ReadSetupHelp}" Style="{StaticResource GuideBody}" />
-                                        <TextBlock Text="{Binding TargetSettingsSummary}" FontSize="11" FontFamily="Consolas"
+                                        <TextBlock Text="{Binding ReadInputError}" Style="{StaticResource GuideBody}" AutomationProperties.LiveSetting="Polite"
+                                                   Foreground="{ThemeResource ErrorTextBrush}" Visibility="{Binding ReadInputError, Converter={StaticResource NonEmptyTextVisibility}}" />
+                                        <TextBlock Text="{Binding TargetSettingsSummary}" Style="{StaticResource GuideBody}" FontFamily="Consolas" Visibility="{Binding ReadPreviewVisibility}"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                                         <CheckBox Content="{Binding IncludeGroupLabel}" IsChecked="{Binding SelectedGroupIncluded, Mode=TwoWay}"
                                                   Visibility="{Binding PollingGroupsVisibility}" IsEnabled="{Binding IsTargetSettingsEnabled}" />
@@ -343,9 +351,12 @@
                     </Grid>
                 </ScrollViewer>
                 <StackPanel Grid.Row="1" Visibility="{Binding EmptyVisibility}" MaxWidth="440" Margin="8" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding TargetSettingsSummary}" TextAlignment="Center" TextWrapping="Wrap" FontSize="12" />
                     <TextBlock Text="{Binding EmptyHelp}" TextAlignment="Center" TextWrapping="Wrap" FontSize="12" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
                         <Button Content="{Binding EmptySetupLabel}" Click="ShowSettings_Click" IsEnabled="{Binding IsSettingsEnabled}" Style="{StaticResource Action}" />
+                        <Button x:Name="EmptyImportButton" x:Uid="ModbusSetupImport" Click="ImportSetup_Click" IsEnabled="{Binding IsSettingsEnabled}"
+                                Style="{StaticResource Action}" ToolTipService.ToolTip="{Binding ImportSetupHelp}" />
                         <Button Content="{Binding ReadOnceLabel}" Command="{Binding ReadOnceCommand}" Style="{StaticResource Action}" />
                     </StackPanel>
                 </StackPanel>

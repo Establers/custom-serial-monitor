@@ -1,0 +1,120 @@
+{
+  "Format": "SerialMonitor.ModbusRTU.v1",
+  "SingleRange": false,
+  "Reads": {
+    "Groups": [
+      {
+        "Id": "ee071-fc04-25",
+        "Name": "EE071 온습도 \u00B7 Float32",
+        "Enabled": false,
+        "Settings": {
+          "UnitId": 247,
+          "Function": 4,
+          "Address": 25,
+          "Quantity": 6,
+          "IntervalMs": 1000,
+          "TimeoutMs": 1000,
+          "ValueType": "UInt16",
+          "Scale": 1,
+          "SwapBytes": false,
+          "SwapWords": false,
+          "Items": [
+            {
+              "Address": 25,
+              "Name": "온도",
+              "ValueType": "Float32",
+              "Scale": 1,
+              "Unit": "\u00B0C",
+              "SwapBytes": false,
+              "SwapWords": true,
+              "Access": "ReadOnly",
+              "ValueNames": []
+            },
+            {
+              "Address": 27,
+              "Name": "온도 (화씨)",
+              "ValueType": "Float32",
+              "Scale": 1,
+              "Unit": "\u00B0F",
+              "SwapBytes": false,
+              "SwapWords": true,
+              "Access": "ReadOnly",
+              "ValueNames": []
+            },
+            {
+              "Address": 29,
+              "Name": "상대 습도",
+              "ValueType": "Float32",
+              "Scale": 1,
+              "Unit": "%RH",
+              "SwapBytes": false,
+              "SwapWords": true,
+              "Access": "ReadOnly",
+              "ValueNames": []
+            }
+          ]
+        }
+      },
+      {
+        "Id": "ee071-fc04-39",
+        "Name": "EE071 온습도 \u00B7 Int16",
+        "Enabled": false,
+        "Settings": {
+          "UnitId": 247,
+          "Function": 4,
+          "Address": 39,
+          "Quantity": 3,
+          "IntervalMs": 1000,
+          "TimeoutMs": 1000,
+          "ValueType": "UInt16",
+          "Scale": 1,
+          "SwapBytes": false,
+          "SwapWords": false,
+          "Items": [
+            {
+              "Address": 39,
+              "Name": "온도 (정수)",
+              "ValueType": "Int16",
+              "Scale": 0.01,
+              "Unit": "\u00B0C",
+              "SwapBytes": false,
+              "SwapWords": false,
+              "Access": "ReadOnly",
+              "ValueNames": []
+            },
+            {
+              "Address": 40,
+              "Name": "온도 (화씨\u00B7정수)",
+              "ValueType": "Int16",
+              "Scale": 0.01,
+              "Unit": "\u00B0F",
+              "SwapBytes": false,
+              "SwapWords": false,
+              "Access": "ReadOnly",
+              "ValueNames": []
+            },
+            {
+              "Address": 41,
+              "Name": "상대 습도 (정수)",
+              "ValueType": "Int16",
+              "Scale": 0.01,
+              "Unit": "%RH",
+              "SwapBytes": false,
+              "SwapWords": false,
+              "Access": "ReadOnly",
+              "ValueNames": []
+            }
+          ]
+        }
+      }
+    ],
+    "SelectedGroupId": "ee071-fc04-25"
+  },
+  "Commands": null,
+  "Line": {
+    "BaudRate": 9600,
+    "DataBits": 8,
+    "Parity": "Even",
+    "StopBits": "One"
+  }
+}

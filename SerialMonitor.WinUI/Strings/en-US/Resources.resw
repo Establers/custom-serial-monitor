@@ -1390,7 +1390,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
 <data name="ModbusMonitorGuideWriteTitle" xml:space="preserve"><value>Change a device value</value></data>
 <data name="ModbusMonitorGuideWriteHelp" xml:space="preserve"><value>Select a row → Write values → check the address and value → Write to device and verify. Raw numbers are before scaling. Only 01 Coils and 03 Holding registers support writes.</value></data>
 <data name="ModbusMonitorGuideConnectionTitle" xml:space="preserve"><value>Sequences and other senders</value></data>
-<data name="ModbusMonitorGuideSaveHelp" xml:space="preserve"><value>Manage names, units and read groups in Read settings. Apply updates this session; Save settings for next time keeps them for later.</value></data>
+<data name="ModbusMonitorGuideSaveHelp" xml:space="preserve"><value>In Read settings, use Save settings for next time to keep a local copy. To share a setup, use Export settings and send the JSON file. Choose Import settings to review addresses and write commands before applying them.</value></data>
 <data name="ModbusMonitorWrite" xml:space="preserve"><value>Write to device and verify</value></data>
 <data name="ModbusMonitorWriteAddress" xml:space="preserve"><value>Write address (base 0)</value></data>
 <data name="ModbusMonitorWriteCoils" xml:space="preserve"><value>Values to write (0=OFF / 1=ON)</value></data>
@@ -1659,7 +1659,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
 <data name="ModbusMonitorReadOnceHelp" xml:space="preserve"><value>Read the current values once: {0}</value></data>
 <data name="ModbusMonitorStartHelp" xml:space="preserve"><value>Read {0} repeatedly, waiting at least {1} ms after each response.</value></data>
 <data name="ModbusMonitorReadSetupHelp" xml:space="preserve"><value>Match the settings to the device's register map, then choose {0}.</value></data>
-<data name="ModbusMonitorAddressHelp" xml:space="preserve"><value>Use protocol addresses starting at 0. Example: holding register 40001 → address 0. Decimal and 0x HEX are accepted.</value></data>
+<data name="ModbusMonitorAddressHelp" xml:space="preserve"><value>Holding register 40001 → address 0 · Use decimal or 0x HEX.</value></data>
 <data name="ModbusMonitorIntervalHelp" xml:space="preserve"><value>1000 ms = 1 second. Automatic reading waits this long after each response.</value></data>
 <data name="ModbusMonitorDisplaySettings" xml:space="preserve"><value>Value format and byte order</value></data>
 <data name="ModbusMonitorFirstReadHelp" xml:space="preserve"><value>Use {0} to fill the table. Use automatic reading to watch the values change.</value></data>
@@ -2653,4 +2653,47 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="LinuxSkillConflict" xml:space="preserve"><value>Existing files preserved. Review the serial-monitor-ssh folder.</value></data>
   <data name="LinuxSkillUnsafe" xml:space="preserve"><value>Check ownership, permissions and symbolic links in the skill folder and its parents.</value></data>
   <data name="LinuxSkillBusy" xml:space="preserve"><value>Another installation is in progress. Try again later.</value></data>
+  <data name="ModbusInputFunction" xml:space="preserve"><value>Select the data area to read.</value></data>
+  <data name="ModbusInputStart" xml:space="preserve"><value>Enter a start address from 0 to 65535.</value></data>
+  <data name="ModbusInputCountAtAddress" xml:space="preserve"><value>FC{0:00} at {1} · Read 1–{2} (last address ≤ 65535).</value></data>
+  <data name="ModbusInputTimeout" xml:space="preserve"><value>Enter a response timeout from 100 to 10000 ms.</value></data>
+  <data name="ModbusSetupImport.Content" xml:space="preserve"><value>Import settings…</value></data>
+  <data name="ModbusSetupExport.Content" xml:space="preserve"><value>Export settings…</value></data>
+  <data name="ModbusSetupImportHelp" xml:space="preserve"><value>Preview a device test JSON file before applying it to this tab.</value></data>
+  <data name="ModbusSetupExportHelp" xml:space="preserve"><value>Share read ranges, item definitions and optional write commands in one JSON file.</value></data>
+  <data name="ModbusSetupImportTitle" xml:space="preserve"><value>Import device test settings</value></data>
+  <data name="ModbusSetupExportTitle" xml:space="preserve"><value>Export device test settings</value></data>
+  <data name="ModbusSetupSaveFile" xml:space="preserve"><value>Save JSON…</value></data>
+  <data name="ModbusSetupImportScope" xml:space="preserve"><value>{0} · Apply to this tab without starting reads or writes.</value></data>
+  <data name="ModbusSetupExportScope" xml:space="preserve"><value>Share ranges, names, units and value formats. The file excludes the COM port, logs and live values.</value></data>
+  <data name="ModbusSetupKeepReads" xml:space="preserve"><value>Keep this tab’s read settings</value></data>
+  <data name="ModbusSetupReplace" xml:space="preserve"><value>Replace read settings  ·  {0} → {1}</value></data>
+  <data name="ModbusSetupImportCommands" xml:space="preserve"><value>Import write commands ({0} → {1})</value></data>
+  <data name="ModbusSetupExportCommands" xml:space="preserve"><value>Include write commands and their values ({0})</value></data>
+  <data name="ModbusSetupKeepCommands" xml:space="preserve"><value>No write commands in this file. Keep this tab’s commands.</value></data>
+  <data name="ModbusSetupNoCommands" xml:space="preserve"><value>No write commands to export.</value></data>
+  <data name="ModbusSetupNoLine" xml:space="preserve"><value>No serial settings included. Use 8 data bits for RTU.</value></data>
+  <data name="ModbusSetupLine" xml:space="preserve"><value>Serial settings   {0}</value></data>
+  <data name="ModbusSetupCompareLine" xml:space="preserve"><value>This tab  {0}     /     File  {1}</value></data>
+  <data name="ModbusSetupApplyLine" xml:space="preserve"><value>Also use the file’s baud rate, data bits, parity and stop bits</value></data>
+  <data name="ModbusSetupConnected" xml:space="preserve"><value>Serial settings differ. Disconnect and import again to also change them.</value></data>
+  <data name="ModbusSetupExportHint" xml:space="preserve"><value>On the other PC, choose Device test → Read settings → Import settings.</value></data>
+  <data name="ModbusSetupImportHint" xml:space="preserve"><value>The COM port stays unchanged. Check the device and read once before starting automatic reads.</value></data>
+  <data name="ModbusSetupSingle" xml:space="preserve"><value>Single range</value></data>
+  <data name="ModbusSetupGroups" xml:space="preserve"><value>Read groups ({0})</value></data>
+  <data name="ModbusSetupInterval" xml:space="preserve"><value>Automatic read interval {0} ms</value></data>
+  <data name="ModbusSetupExcluded" xml:space="preserve"><value>Excluded from automatic reads</value></data>
+  <data name="ModbusSetupDetails" xml:space="preserve"><value>{0} · Timeout {1} ms · {2} named items</value></data>
+  <data name="ModbusSetupInvalid" xml:space="preserve"><value>Choose a complete JSON file exported from Device test → Read settings. Product JSON opens in Device definitions.</value></data>
+  <data name="ModbusSetupSize" xml:space="preserve"><value>Device test files are limited to 8 MiB.</value></data>
+  <data name="ModbusSetupChanged" xml:space="preserve"><value>The tab changed or is busy. Stop the current operation and reopen the file.</value></data>
+  <data name="ModbusSetupApplied" xml:space="preserve"><value>Settings applied · not started</value></data>
+  <data name="ModbusSetupExported" xml:space="preserve"><value>Settings exported</value></data>
+  <data name="ModbusSetupImportFailed" xml:space="preserve"><value>Import failed · {0}</value></data>
+  <data name="ModbusSetupExportFailed" xml:space="preserve"><value>Export failed · {0}</value></data>
+  <data name="ModbusExportDevice.Content" xml:space="preserve"><value>Export selected device…</value></data>
+  <data name="ModbusImportedDevice" xml:space="preserve"><value>File ID {0} · Check the packet ID, then link the product.</value></data>
+  <data name="ModbusExportingDevice" xml:space="preserve"><value>Exporting the product linked to ID {0}…</value></data>
+  <data name="ModbusExportedDevice" xml:space="preserve"><value>Saved ID {0} and its product definition to {1}.</value></data>
+  <data name="ModbusExportDeviceError" xml:space="preserve"><value>Device export failed · {0}</value></data>
 </root>

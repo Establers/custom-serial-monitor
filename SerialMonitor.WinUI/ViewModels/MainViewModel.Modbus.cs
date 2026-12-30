@@ -4,8 +4,23 @@ using SerialMonitor.WinUI.Services;
 
 namespace SerialMonitor.WinUI.ViewModels;
 
-public sealed partial class MainViewModel
+public sealed partial class MainViewModel : IModbusSetupHost
 {
+    ModbusLineSettings IModbusSetupHost.Line => ModbusLineSettings.From(SerialConfiguration);
+    bool IModbusSetupHost.CanImport => Protocol.IsRegisterMonitorSelected && CanEditSerialParameters;
+    bool IModbusSetupHost.CanChangeLine => CanEditConnectionSettings && CanEditSerialParameters &&
+        !_serialService.IsConnected && _serialService.ConnectionState == SerialConnectionState.Disconnected;
+
+    void IModbusSetupHost.ApplyLine(ModbusLineSettings line)
+    {
+        // The caller checks the disconnected state on the UI thread. Port, flow
+        // control and modem lines belong to the local adapter.
+        SelectedBaudRate = line.BaudRate;
+        SelectedDataBits = line.DataBits;
+        SelectedParity = line.Parity;
+        SelectedStopBits = line.StopBits;
+    }
+
     private IModbusRtuMonitorService? _modbusService;
     public ModbusRtuViewModel? Modbus { get; private set; }
     public ModbusSensorViewModel? Sensor { get; private set; }
@@ -19,7 +34,7 @@ public sealed partial class MainViewModel
             FanOutLogLine(line, fileEligible: true, detectEvent: true, protocolSession: generation);
         });
         Modbus = new ModbusRtuViewModel(_modbusService, CanStartModbusOperation, SaveModbusSettingsAsync,
-            ModbusStateChanged, ModbusUnavailableReason);
+            ModbusStateChanged, ModbusUnavailableReason) { SetupHost = this };
         Protocol.Modbus = Modbus;
         Sensor = new(new ModbusSensorService(_serialService, (bytes, generation) =>
             FanOutLogLine(LogLine.Tx(HexFormatter.Format(bytes), bytes, contentMode: LogRuleMatchMode.Hex),

@@ -11,4 +11,18 @@ internal static class ModbusProductFilePicker
         WinRT.Interop.InitializeWithWindow.Initialize(picker, windowHandle);
         return (await picker.PickSingleFileAsync())?.Path;
     }
+
+    internal static Task<string?> PickSetupAsync(nint windowHandle, bool importing) =>
+        importing ? PickAsync(windowHandle) : SaveAsync(windowHandle, "modbus-rtu");
+
+    internal static Task<string?> PickDeviceExportAsync(nint windowHandle, int unitId) =>
+        SaveAsync(windowHandle, $"modbus-device-{unitId}");
+
+    private static async Task<string?> SaveAsync(nint windowHandle, string name)
+    {
+        var picker = new FileSavePicker { SuggestedFileName = name };
+        picker.FileTypeChoices.Add("Modbus RTU JSON", new List<string> { ".json" });
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, windowHandle);
+        return (await picker.PickSaveFileAsync())?.Path;
+    }
 }

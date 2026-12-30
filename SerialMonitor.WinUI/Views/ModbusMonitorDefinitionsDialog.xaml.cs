@@ -41,6 +41,7 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
 
     internal Func<string, CancellationToken, Task> CopyTextAsync { get; set; } = ClipboardTextCopy.CopyAsync;
     internal Func<nint, Task<string?>> PickFileAsync { get; set; } = ModbusProductFilePicker.PickAsync;
+    internal Func<nint, int, Task<string?>> PickExportAsync { get; set; } = ModbusProductFilePicker.PickDeviceExportAsync;
 
     private void Guide_Opening(object sender, object args) => SetGuideFeedback(string.Empty);
     private void Guide_Closed(object sender, object args) => _copySession.Cancel();
@@ -86,9 +87,29 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
             var product = await _model.ImportMonitorProductAsync(path);
             UpdateProducts([.. _products, product], product);
             Preview.IsExpanded = true;
-            ShowFeedback(UiText.Get("ModbusObservedImported", "Check the packet's ID, then link the product."));
+            ShowFeedback(UiText.Format("ModbusImportedDevice", "File ID {0} · Check the packet ID, then link the product.", product.Definition.UnitId));
         }
         catch (Exception ex) { ShowFeedback(UiText.Format("ModbusObservedImportError", "Couldn't import the product. {0}", ex.Message)); }
+        finally { SetBusy(false); }
+    }
+
+    private async void ExportDevice_Click(object sender, RoutedEventArgs args)
+    {
+        if (_busy || AssignmentList.SelectedItem is not ModbusMonitorProductRow row ||
+            ProductPicker.SelectedItem is not ModbusDevicePreset product ||
+            _model.GetMonitorProducts()?.GetValueOrDefault(row.UnitId) != product.Id) return;
+        var previousFeedback = Feedback.Text;
+        SetBusy(true);
+        try
+        {
+            ShowFeedback(UiText.Format("ModbusExportingDevice", "Exporting the product linked to ID {0}…", row.UnitId));
+            var handle = Microsoft.UI.Win32Interop.GetWindowFromWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId);
+            var path = await PickExportAsync(handle, row.UnitId);
+            if (path is null) { ShowFeedback(previousFeedback); return; }
+            await ModbusSetupTransfer.ExportDeviceAsync(path, product, row.UnitId, CancellationToken.None);
+            ShowFeedback(UiText.Format("ModbusExportedDevice", "Saved ID {0} and its product definition to {1}.", row.UnitId, Path.GetFileName(path)));
+        }
+        catch (Exception ex) { ShowFeedback(UiText.Format("ModbusExportDeviceError", "Device export failed · {0}", ex.Message)); }
         finally { SetBusy(false); }
     }
 
@@ -196,6 +217,7 @@ public sealed partial class ModbusMonitorDefinitionsDialog : ContentDialog
         UnitIdBox.IsEnabled = ProductPicker.IsEnabled = ImportButton.IsEnabled = GuideButton.IsEnabled = AssignmentList.IsEnabled = !_busy;
         AssignButton.IsEnabled = !_busy && TryGetUnit(out _) && ProductPicker.SelectedItem is ModbusDevicePreset;
         RemoveButton.IsEnabled = !_busy && AssignmentList.SelectedItem is ModbusMonitorProductRow;
+        ExportDeviceButton.IsEnabled = RemoveButton.IsEnabled && ProductPicker.SelectedItem is ModbusDevicePreset;
     }
 
     private void ShowFeedback(string message)

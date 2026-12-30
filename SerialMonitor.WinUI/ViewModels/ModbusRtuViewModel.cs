@@ -43,6 +43,7 @@ public sealed partial class ModbusRtuViewModel : ViewModelBase
         ExecuteCommand = new AsyncRelayCommand(ExecuteSelectedCommandAsync, CanExecuteSelectedCommand);
         SaveSettingsCommand = new AsyncRelayCommand(SaveSettingsAsync, () => !IsBusy && !_writeAdmitted);
         Status = T("Ready", "Ready to read");
+        NotifyReadPresentation();
         Refresh();
     }
 
@@ -187,8 +188,6 @@ public sealed partial class ModbusRtuViewModel : ViewModelBase
         Statistics = "";
         _lastServiceError = null;
         Error = "";
-        OnPropertyChanged(nameof(RequestSummary));
-        OnPropertyChanged(nameof(TargetSettingsSummary));
         NotifyReadPresentation();
         NotifyWritePresentation();
         RefreshAvailability();
@@ -206,16 +205,11 @@ public sealed partial class ModbusRtuViewModel : ViewModelBase
             throw new ArgumentException(P("SelectGroup", "Select a read group"));
         if (_pollingSettings?.HasInvalidMetadata == true || SelectedPollingGroup?.Definition?.HasInvalidMetadata == true)
             throw new ArgumentException(P("InvalidGroup", "Correct the imported group metadata in Polling groups before transmitting."));
-        if (!TryNumber(UnitText, out var unit) || !TryNumber(AddressText, out var address) || !TryNumber(QuantityText, out var quantity) ||
-            !int.TryParse(IntervalText, NumberStyles.None, CultureInfo.InvariantCulture, out var interval) ||
-            !int.TryParse(TimeoutText, NumberStyles.None, CultureInfo.InvariantCulture, out var timeout))
-            throw new ArgumentException(T("InvalidNumbers", "Enter complete non-negative numbers. Unit ID, address and quantity also accept 0x HEX."));
-        if (!double.TryParse(ScaleText, NumberStyles.Float, CultureInfo.CurrentCulture, out var scale) &&
-            !double.TryParse(ScaleText, NumberStyles.Float, CultureInfo.InvariantCulture, out scale))
-            throw new ArgumentException(T("InvalidScale", "Enter a finite display multiplier, for example 1 or 0.1."));
-        var result = new ModbusMonitorSettings { UnitId = unit, Function = (byte)(FunctionIndex + 1), Address = address, Quantity = quantity,
-            IntervalMs = interval, TimeoutMs = timeout, ValueType = (ModbusValueType)FormatIndex, Scale = scale, SwapBytes = SwapBytes, SwapWords = SwapWords,
-            Items = CloneItemDefinitions(_itemDefinitions) };
+        if (ParseReadSettings(out var result) is { } issue) throw new ArgumentException(issue);
+        result.ValueType = (ModbusValueType)FormatIndex;
+        result.SwapBytes = SwapBytes;
+        result.SwapWords = SwapWords;
+        result.Items = CloneItemDefinitions(_itemDefinitions);
         try
         {
             if (validateItems)
@@ -262,7 +256,7 @@ public sealed partial class ModbusRtuViewModel : ViewModelBase
         TimeoutText = copy.TimeoutMs.ToString(CultureInfo.InvariantCulture);
         _formatIndex = Enum.IsDefined(copy.ValueType) ? (int)copy.ValueType : -1;
         OnPropertyChanged(nameof(FormatIndex));
-        ScaleText = copy.Scale.ToString("G17", CultureInfo.CurrentCulture);
+        ScaleText = copy.Scale.ToString("R", CultureInfo.CurrentCulture);
         SwapBytes = copy.SwapBytes;
         SwapWords = copy.SwapWords;
         SettingsChanged(resetWriteDraft: true);
@@ -273,6 +267,7 @@ public sealed partial class ModbusRtuViewModel : ViewModelBase
 
     public async Task RunAsync(bool repeat)
     {
+        if (ReadInputError is { } issue) { Error = issue; return; }
         if (repeat && _pollingSettings is not null) { await RunPollingGroupsAsync(); return; }
         if (!repeat && !CanReadSelected()) { Error = P("SelectGroup", "Select a read group"); return; }
         if (!CanRun()) { Error = T("Busy", "Connect the device and stop sequences, automation and the bridge before starting Modbus."); return; }

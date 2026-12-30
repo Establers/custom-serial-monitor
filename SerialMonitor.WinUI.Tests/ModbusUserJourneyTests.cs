@@ -13,6 +13,134 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class ModbusUserJourneyTests
 {
     [Fact]
+    public async Task SetupFileRestoresEditedGroupsAndIndependentWritesWithoutSendingOrSaving()
+    {
+        using var sender = new Journey();
+        sender.Model.ApplyPollingSettings(new()
+        {
+            SelectedGroupId = "temp",
+            Groups = [
+                new() { Id = "status", Enabled = false, Settings = new() { UnitId = 9, Function = 2 } },
+                new() { Id = "temp", Name = "온도", Settings = new() { UnitId = 7, Address = 32, Quantity = 4,
+                    Items = [new() { Name = "실내", Unit = "°C", Address = 32, Scale = 0.1, SwapBytes = true },
+                        new() { Address = 33, ValueNames = [new() { Value = 1, Name = "운전" }] }] } }
+            ]
+        });
+        sender.Model.IntervalText = "750";
+        sender.Model.TimeoutText = "2500";
+        sender.Model.SwapWords = true;
+        sender.Model.ApplyCommandSettings(Seed());
+        sender.Model.SelectedCommand = sender.Model.CommandChoices[1];
+        sender.Model.WriteValuesText = "54321";
+        var token = TestContext.Current.CancellationToken;
+        var file = sender.Model.CreateSetupSnapshot();
+        await ModbusSetupTransfer.WriteAsync(sender.Path, file, token);
+        var json = await File.ReadAllTextAsync(sender.Path, token);
+        Assert.DoesNotContain("54321", json);
+        Assert.DoesNotContain("PortName", json);
+        Assert.DoesNotContain("SaveDirectory", json);
+        Assert.DoesNotContain("IsPolling", json);
+        using var receiver = new Journey { Connected = true };
+        receiver.Model.ApplySettings(new() { UnitId = 15 });
+        receiver.Model.WriteValuesText = "12";
+        var revision = receiver.Model.SetupRevision;
+        var incoming = await ModbusSetupTransfer.ReadAsync(sender.Path, token);
+        Assert.Equal("15", receiver.Model.UnitText);
+        receiver.Model.ApplySetup(incoming, revision, includeCommands: true, includeLine: false);
+        incoming.Reads.Groups[1].Settings.Items.Clear();
+        Assert.Empty(receiver.Model.WriteValuesText);
+        Assert.Equal(0, receiver.Saves);
+        Assert.Equal(0, receiver.Service.NonCommandCalls);
+        Assert.Empty(receiver.Service.Commands);
+        Assert.Empty(sender.Service.Commands);
+        Assert.Equal(0, sender.Service.NonCommandCalls);
+        receiver.Connected = false;
+        await receiver.SaveAndReloadAsync();
+        Assert.Equal("temp", receiver.Model.SelectedPollingGroup!.Id);
+        Assert.Equal("온도", receiver.Model.SelectedPollingGroup.Name);
+        Assert.Equal(1, receiver.Model.EnabledGroupCount);
+        Assert.False(receiver.Model.PollingGroups[0].IsEnabled);
+        var target = receiver.Model.CreateSettingsSnapshot();
+        Assert.Equal((7, 32, 750, 2500), (target.UnitId, target.Address, target.IntervalMs, target.TimeoutMs));
+        Assert.True(target.SwapWords);
+        Assert.Equal(("실내", "°C", 0.1, true), (target.Items[0].Name, target.Items[0].Unit, target.Items[0].Scale, target.Items[0].SwapBytes));
+        Assert.Equal("운전", Assert.Single(target.Items[1].ValueNames).Name);
+        Assert.Equal("stop", receiver.Model.SelectedCommand!.Id);
+        receiver.Connected = true;
+        await receiver.Model.ExecuteSelectedCommandAsync();
+        var step = Assert.Single(Assert.Single(receiver.Service.Commands).Steps);
+        Assert.Equal((7, 520, "99"), (step.UnitId, step.Item.Address, step.Value));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SingleRangeTransferPreservesLocalCommandsWhenEitherSideOptsOut(bool omitAtSource)
+    {
+        using var sender = new Journey();
+        sender.Model.ApplySettings(new() { UnitId = 2, Address = 300 });
+        sender.Model.ApplyCommandSettings(Seed());
+        var file = sender.Model.CreateSetupSnapshot();
+        var token = TestContext.Current.CancellationToken;
+        await ModbusSetupTransfer.WriteAsync(sender.Path, omitAtSource ? file with { Commands = null } : file, token);
+        var incoming = await ModbusSetupTransfer.ReadAsync(sender.Path, token);
+        Assert.Equal(omitAtSource, incoming.Commands is null);
+        using var receiver = new Journey();
+        var local = Seed();
+        local.Commands[0].Steps[0].Value = "123";
+        receiver.Model.ApplyCommandSettings(local);
+        receiver.Model.ApplySetup(incoming, receiver.Model.SetupRevision, includeCommands: omitAtSource, includeLine: false);
+        Assert.Null(receiver.Model.CreatePersistablePollingSettingsSnapshot());
+        Assert.Equal("300", receiver.Model.AddressText);
+        Assert.Equal("123", receiver.Model.CreateCommandEditorSettings().Commands[0].Steps[0].Value);
+        Assert.Equal(0, receiver.Service.NonCommandCalls);
+    }
+
+    [Fact]
+    public void InvalidOrOutdatedSetupCannotReplaceAnyPartOfTheTab()
+    {
+        using var journey = new Journey();
+        var model = journey.Model;
+        model.ApplySettings(new() { UnitId = 9 });
+        model.ApplyCommandSettings(Seed());
+        var setup = model.CreateSetupSnapshot();
+        var revision = model.SetupRevision;
+        model.AddressText = "70000";
+        Assert.Throws<ArgumentException>(() => model.CreateSetupSnapshot());
+        Assert.Throws<InvalidOperationException>(() => model.ApplySetup(setup, revision, true, false));
+        Assert.Equal("70000", model.AddressText);
+        model.AddressText = "50";
+        revision = model.SetupRevision;
+        model.SelectedCommand = model.CommandChoices[1];
+        Assert.Throws<InvalidOperationException>(() => model.ApplySetup(setup, revision, true, false));
+        setup.Commands!.Commands[0].Steps[0].UnitId = 0;
+        Assert.ThrowsAny<ArgumentException>(() => model.ApplySetup(setup, model.SetupRevision, true, false));
+        Assert.Equal("50", model.AddressText);
+        Assert.Equal("stop", model.SelectedCommand!.Id);
+    }
+
+    [Fact]
+    public async Task SetupReaderRejectsPartialAmbiguousUnrelatedAndOversizeFiles()
+    {
+        using var journey = new Journey();
+        journey.Model.ApplySettings(new() { UnitId = 7 });
+        var file = journey.Model.CreateSetupSnapshot();
+        var token = TestContext.Current.CancellationToken;
+        await ModbusSetupTransfer.WriteAsync(journey.Path, file, token);
+        var original = await File.ReadAllTextAsync(journey.Path, token);
+        var broken = System.Text.Json.Nodes.JsonNode.Parse(original)!;
+        broken["Reads"]!["Groups"]![0]!["Settings"]!.AsObject().Remove("Items");
+        foreach (var bad in new[] { "{}", "{", new string(' ', 8 * 1024 * 1024 + 1), broken.ToJsonString(),
+            original.Replace(file.Format, "unknown-version"), original.Replace("\"UnitId\"", "\"UnitId\":1,\"UnitId\""),
+            JsonSerializer.Serialize(new AppProfile()) })
+        {
+            await File.WriteAllTextAsync(journey.Path, bad, token);
+            await Assert.ThrowsAsync<InvalidDataException>(() => ModbusSetupTransfer.ReadAsync(journey.Path, token));
+        }
+        Assert.Equal("7", journey.Model.UnitText);
+    }
+
+    [Fact]
     public async Task AuthorSequenceWithNewNavigationApplySaveReloadThenExplicitRunKeepsOnlyRealDrafts()
     {
         using var journey = new Journey();

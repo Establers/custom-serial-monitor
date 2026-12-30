@@ -300,7 +300,7 @@ public sealed class ModbusCommandEditorViewModel : ViewModelBase
         AddressText = item is null ? "" : item.Address.ToString(CultureInfo.InvariantCulture);
         FormatIndex = item is not null && Enum.IsDefined(item.ValueType) ? (int)item.ValueType : -1;
         ValueText = step?.Value ?? "";
-        ScaleText = item is null ? "" : item.Scale.ToString("G17", CultureInfo.CurrentCulture);
+        ScaleText = item is null ? "" : item.Scale.ToString("R", CultureInfo.CurrentCulture);
         _itemName = item?.Name ?? "";
         EngineeringUnitText = item?.Unit ?? "";
         ValueNamesText = item?.ValueNames is null ? "?=" : string.Join(Environment.NewLine,

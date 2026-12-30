@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using SerialMonitor.WinUI.Infrastructure;
+using SerialMonitor.WinUI.Services;
 using SerialMonitor.WinUI.ViewModels;
 
 namespace SerialMonitor.WinUI.Views;
@@ -10,6 +11,8 @@ public sealed partial class ModbusRtuView : UserControl
     private bool _itemDialogOpen;
     private bool _groupDialogOpen;
     private bool _commandDialogOpen;
+    private CancellationTokenSource? _setupTransfer;
+    internal Func<nint, bool, Task<string?>> PickSetupFileAsync { get; set; } = ModbusProductFilePicker.PickSetupAsync;
     private ModbusRtuViewModel? Model => DataContext as ModbusRtuViewModel;
     public ModbusRtuView() => InitializeComponent();
     private void View_Loaded(object sender, RoutedEventArgs args)
@@ -59,6 +62,57 @@ public sealed partial class ModbusRtuView : UserControl
         SettingsScroll.Height = SettingsScroll.MaxHeight;
     }
     private void ReadFromSettings_Click(object sender, RoutedEventArgs args) => SettingsFlyout.Hide();
+    private async void ImportSetup_Click(object sender, RoutedEventArgs args) => await TransferSetupAsync(importing: true);
+    private async void ExportSetup_Click(object sender, RoutedEventArgs args) => await TransferSetupAsync(importing: false);
+
+    private async Task TransferSetupAsync(bool importing)
+    {
+        if (_setupTransfer is not null || _itemDialogOpen || _groupDialogOpen || _commandDialogOpen ||
+            Model is not { IsSettingsEnabled: true } model || XamlRoot is not { } root) return;
+        using var transfer = new CancellationTokenSource();
+        _setupTransfer = transfer;
+        void Cancel(object sender, RoutedEventArgs args) => transfer.Cancel();
+        bool Current() => !transfer.IsCancellationRequested && IsLoaded && Model == model && XamlRoot == root;
+        Unloaded += Cancel;
+        try
+        {
+            SettingsFlyout.Hide();
+            var handle = Microsoft.UI.Win32Interop.GetWindowFromWindowId(root.ContentIslandEnvironment.AppWindowId);
+            var revision = model.SetupRevision;
+            var path = importing ? await PickSetupFileAsync(handle, true) : null;
+            if (!Current() || (importing && path is null)) return;
+            var setup = importing ? await ModbusSetupTransfer.ReadAsync(path!, transfer.Token) : model.CreateSetupSnapshot();
+            if (!Current()) return;
+            var dialog = new ModbusSetupDialog(model, setup, Path.GetFileName(path))
+                { XamlRoot = root, RequestedTheme = ActualTheme };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || !Current()) return;
+            if (importing)
+            {
+                model.ApplySetup(setup, revision, dialog.UseCommands, dialog.UseLine);
+                return;
+            }
+            path = await PickSetupFileAsync(handle, false);
+            if (path is null || !Current()) return;
+            if (!dialog.UseCommands) setup = setup with { Commands = null };
+            await ModbusSetupTransfer.WriteAsync(path, setup, transfer.Token);
+            if (Current()) model.ReportSetupSaved(importing: false);
+        }
+        catch (OperationCanceledException) when (transfer.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (!Current()) return;
+            var reason = ex is ArgumentException
+                ? model.ReadInputError ?? UiText.Get("TabTemplateInvalid", "Check the read settings and commands before copying.")
+                : ex.Message;
+            model.ReportItemEditorError(UiText.Format(importing ? "ModbusSetupImportFailed" : "ModbusSetupExportFailed",
+                importing ? "Import failed · {0}" : "Export failed · {0}", reason));
+        }
+        finally
+        {
+            Unloaded -= Cancel;
+            _setupTransfer = null;
+        }
+    }
     private void WriteFlyout_Opening(object sender, object args)
     {
         WriteEditorRoot.DataContext = Model;

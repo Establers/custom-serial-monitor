@@ -188,7 +188,7 @@ public sealed class ModbusPollingEditorViewModel : ViewModelBase
         IntervalText = settings.IntervalMs.ToString(CultureInfo.InvariantCulture);
         TimeoutText = settings.TimeoutMs.ToString(CultureInfo.InvariantCulture);
         FormatIndex = Enum.IsDefined(settings.ValueType) ? (int)settings.ValueType : -1;
-        ScaleText = settings.Scale.ToString("G17", CultureInfo.CurrentCulture);
+        ScaleText = settings.Scale.ToString("R", CultureInfo.CurrentCulture);
         SwapBytes = settings.SwapBytes;
         SwapWords = settings.SwapWords;
         _draftItems = settings.Items?.Select(item => item?.Clone()!).ToList();
@@ -197,20 +197,11 @@ public sealed class ModbusPollingEditorViewModel : ViewModelBase
 
     private ModbusMonitorSettings ReadDraft(bool validateItems)
     {
-        if (!ModbusRtuViewModel.TryNumber(UnitText, out var unit) || !ModbusRtuViewModel.TryNumber(AddressText, out var address) ||
-            !ModbusRtuViewModel.TryNumber(QuantityText, out var quantity) || FunctionIndex is < 0 or > 3 ||
-            !int.TryParse(IntervalText, NumberStyles.None, CultureInfo.InvariantCulture, out var interval) ||
-            !int.TryParse(TimeoutText, NumberStyles.None, CultureInfo.InvariantCulture, out var timeout))
-            throw new ArgumentException(T("InvalidNumbers", "Enter complete unit, address, quantity and timing values. Unit, address and quantity also accept 0x HEX."));
-        if (!double.TryParse(ScaleText, NumberStyles.Float, CultureInfo.CurrentCulture, out var scale) &&
-            !double.TryParse(ScaleText, NumberStyles.Float, CultureInfo.InvariantCulture, out scale))
-            throw new ArgumentException(T("InvalidScale", "Enter a finite display multiplier, for example 1 or 0.1."));
-        var settings = new ModbusMonitorSettings
-        {
-            UnitId = unit, Function = (byte)(FunctionIndex + 1), Address = address, Quantity = quantity,
-            IntervalMs = interval, TimeoutMs = timeout, ValueType = (ModbusValueType)FormatIndex, Scale = scale,
-            SwapBytes = SwapBytes, SwapWords = SwapWords, Items = []
-        };
+        if (ModbusInputMessages.ParseReadSettings(UnitText, FunctionIndex, AddressText, QuantityText,
+            IntervalText, TimeoutText, ScaleText, out var settings) is { } issue) throw new ArgumentException(issue);
+        settings.ValueType = (ModbusValueType)FormatIndex;
+        settings.SwapBytes = SwapBytes;
+        settings.SwapWords = SwapWords;
         if (!validateItems) settings.Validate();
         settings.Items = _draftItems?.Select(item => item?.Clone()!).ToList()!;
         if (validateItems) settings.Validate();

@@ -94,6 +94,71 @@ public sealed class ModbusReadWorkflowTests
     }
 
     [Fact]
+    public void ReopeningReadGroupAndCommandEditorsKeepsDecimalMultipliersReadableAndExact()
+    {
+        var model = Model(new Monitor());
+        var settings = new ModbusMonitorSettings { Scale = 0.1 };
+        model.ApplySettings(settings);
+        var groups = new ModbusPollingEditorViewModel(model.CreatePollingEditorSettings());
+        var commands = new ModbusCommandEditorViewModel(new()
+        {
+            SelectedCommandId = "set",
+            Commands = [new() { Id = "set", Name = "Set", Steps = [new() {
+                Item = new() { Scale = 0.1, Access = Core.Modbus.ModbusItemAccess.ReadWrite }, Value = "1"
+            }] }]
+        });
+        var tenth = 0.1.ToString(System.Globalization.CultureInfo.CurrentCulture);
+        Assert.Equal(tenth, model.ScaleText);
+        Assert.Equal(tenth, groups.ScaleText);
+        Assert.Equal(tenth, commands.ScaleText);
+        model.ApplySettings(new() { Scale = Math.BitIncrement(0.1) });
+        Assert.Equal(Math.BitIncrement(0.1), model.CreateSettingsSnapshot().Scale);
+    }
+
+    [Theory]
+    [InlineData(2, "0", "126", "125")]
+    [InlineData(3, "0x10", "0x7e", "125")]
+    [InlineData(0, "0", "2001", "2000")]
+    [InlineData(1, "65533", "4", "3")]
+    public async Task InvalidCountShowsActualLimitBeforeReadingAndRecoversWhenCorrected(
+        int functionIndex, string address, string quantity, string limit)
+    {
+        var service = new Monitor();
+        var model = Model(service);
+        model.FunctionIndex = functionIndex;
+        model.AddressText = address;
+        model.QuantityText = quantity;
+        Assert.Contains(limit, model.TargetSettingsSummary);
+        Assert.DoesNotContain("ID 1", model.TargetSettingsSummary);
+        Assert.False(model.ReadOnceCommand.CanExecute(null));
+        Assert.False(model.StartCommand.CanExecute(null));
+        await model.RunAsync(false);
+        Assert.Equal(model.TargetSettingsSummary, model.Error);
+        Assert.Equal(0, service.Reads);
+        model.QuantityText = limit;
+        Assert.True(model.ReadOnceCommand.CanExecute(null));
+        Assert.True(model.StartCommand.CanExecute(null));
+        Assert.Contains("ID 1", model.TargetSettingsSummary);
+    }
+
+    [Fact]
+    public void TimingAndNonFiniteScaleErrorsAreVisibleBeforeReading()
+    {
+        var model = Model(new Monitor());
+        model.TimeoutText = "10001";
+        Assert.Contains("10000", model.TargetSettingsSummary);
+        Assert.False(model.ReadOnceCommand.CanExecute(null));
+        model.TimeoutText = "1000";
+        model.IntervalText = "99";
+        Assert.Contains("60000", model.TargetSettingsSummary);
+        model.IntervalText = "100";
+        model.ScaleText = "NaN";
+        Assert.False(model.StartCommand.CanExecute(null));
+        model.ScaleText = "0.1";
+        Assert.True(model.StartCommand.CanExecute(null));
+    }
+
+    [Fact]
     public void RowsDistinguishUnrequestedReadsFromReadingAndMissingResponses()
     {
         var row = new ModbusRegisterRow(0, 0, 1, 1);

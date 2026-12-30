@@ -1,0 +1,38 @@
+<ContentDialog x:Class="SerialMonitor.WinUI.Views.ModbusSetupDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Style="{StaticResource CompactContentDialogStyle}" TitleTemplate="{StaticResource ModbusDialogTitleTemplate}"
+    DefaultButton="Close" FontSize="12">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">520</x:Double>
+        <DataTemplate x:Key="TargetRow">
+            <StackPanel Spacing="2" Padding="0,2">
+                <TextBlock Text="{Binding Target}" FontSize="12" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Details}" Style="{StaticResource ModbusHintStyle}" />
+            </StackPanel>
+        </DataTemplate>
+    </ContentDialog.Resources>
+    <ScrollViewer Style="{StaticResource ModbusProductDialogScrollStyle}">
+        <StackPanel Style="{StaticResource ModbusProductDialogBodyStyle}">
+            <TextBlock x:Name="Scope" TextWrapping="Wrap" />
+            <StackPanel Spacing="4">
+                <Grid Style="{StaticResource ModbusPreviewHeaderStyle}">
+                    <TextBlock x:Name="ReadHeading" TextWrapping="Wrap" />
+                </Grid>
+                <ListView x:Name="ReadTargets" SelectionMode="None" MaxHeight="136" Padding="0"
+                          ItemContainerStyle="{StaticResource ModbusPreviewListItemStyle}" ItemTemplate="{StaticResource TargetRow}" />
+            </StackPanel>
+            <StackPanel Spacing="4">
+                <CheckBox x:Name="IncludeCommands" IsChecked="True" Style="{StaticResource CompactCheckBoxStyle}" />
+                <TextBlock x:Name="NoCommands" Style="{StaticResource ModbusHintStyle}" Visibility="Collapsed" />
+                <ListView x:Name="WriteTargets" SelectionMode="None" MaxHeight="100" Padding="0"
+                          ItemContainerStyle="{StaticResource ModbusPreviewListItemStyle}" ItemTemplate="{StaticResource TargetRow}" />
+            </StackPanel>
+            <StackPanel Spacing="4">
+                <TextBlock x:Name="LineSummary" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                <CheckBox x:Name="IncludeLine" Style="{StaticResource CompactCheckBoxStyle}" Visibility="Collapsed" />
+                <TextBlock x:Name="Hint" Style="{StaticResource ModbusHintStyle}" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

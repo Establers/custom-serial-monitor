@@ -81,9 +81,9 @@
                     </ListView>
                 </StackPanel>
             </Expander>
-            <Grid x:Name="AssignmentsPanel" Visibility="Collapsed" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="4">
+            <Grid x:Name="AssignmentsPanel" Visibility="Collapsed" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto" RowSpacing="4" ColumnSpacing="8">
                 <TextBlock x:Name="AssignmentsLabel" x:Uid="ModbusMonitorDefinitionsAssignments" Style="{StaticResource SectionHeadingTextStyle}" VerticalAlignment="Center" />
-                <ListView x:Name="AssignmentList" Grid.Row="1" Grid.ColumnSpan="2" SelectionChanged="Assignment_Changed" SelectionMode="Single"
+                <ListView x:Name="AssignmentList" Grid.Row="1" Grid.ColumnSpan="3" SelectionChanged="Assignment_Changed" SelectionMode="Single"
                           Padding="0" MaxHeight="104" Background="{ThemeResource ControlFillColorDefaultBrush}" CornerRadius="4"
                           ItemContainerStyle="{StaticResource ModbusPreviewListItemStyle}" HorizontalContentAlignment="Stretch"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -98,7 +98,9 @@
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
-                <Button x:Name="RemoveButton" Grid.Column="1" x:Uid="ModbusMonitorDefinitionsRemove" IsEnabled="False"
+                <Button x:Name="ExportDeviceButton" Grid.Column="1" x:Uid="ModbusExportDevice" IsEnabled="False"
+                        Click="ExportDevice_Click" Style="{StaticResource ModbusActionButtonStyle}" />
+                <Button x:Name="RemoveButton" Grid.Column="2" x:Uid="ModbusMonitorDefinitionsRemove" IsEnabled="False"
                         Click="Remove_Click" Style="{StaticResource ModbusActionButtonStyle}" />
             </Grid>
         </StackPanel>

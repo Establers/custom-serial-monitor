@@ -56,8 +56,8 @@ public sealed partial class ModbusRtuViewModel
         }
     }
 
-    private bool CanStartPolling() => CanRun() && (_pollingSettings is null || PollingGroups.Any(row => row.Definition?.Enabled == true));
-    private bool CanReadSelected() => CanRun() && (_pollingSettings is null || SelectedPollingGroup?.Definition?.Settings is not null);
+    private bool CanStartPolling() => ReadInputError is null && CanRun() && (_pollingSettings is null || PollingGroups.Any(row => row.Definition?.Enabled == true));
+    private bool CanReadSelected() => ReadInputError is null && CanRun() && !NeedsPollingGroup;
     private bool CanWriteSelectedGroup()
     {
         if (_pollingSettings is null) return _service.GetSnapshot().ReadRetryDelayMs == 0;

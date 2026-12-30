@@ -1389,7 +1389,7 @@
 <data name="ModbusMonitorGuideWriteTitle" xml:space="preserve"><value>장치 값 바꾸기</value></data>
 <data name="ModbusMonitorGuideWriteHelp" xml:space="preserve"><value>행 선택 → 값 쓰기… → 주소·값 확인 → 장치에 쓰고 확인. 원본 숫자는 배율 적용 전 값입니다. 01 Coils와 03 Holding registers만 쓸 수 있습니다.</value></data>
 <data name="ModbusMonitorGuideConnectionTitle" xml:space="preserve"><value>시퀀스·다른 송신과 함께 사용할 때</value></data>
-<data name="ModbusMonitorGuideSaveHelp" xml:space="preserve"><value>읽기 설정에서 이름·단위와 읽기 그룹을 관리하세요. 적용은 현재 화면에 반영하고, 다음에도 쓸 설정 저장은 다음 실행을 위해 보관해요.</value></data>
+<data name="ModbusMonitorGuideSaveHelp" xml:space="preserve"><value>이 PC에 보관하려면 읽기 설정에서 ‘다음에도 쓸 설정 저장’을 누르세요. 동료에게는 ‘설정 내보내기’로 만든 JSON 파일을 보내세요. 받는 쪽은 ‘설정 가져오기’에서 주소와 쓰기 명령을 확인한 뒤 적용하세요.</value></data>
 <data name="ModbusMonitorWrite" xml:space="preserve"><value>장치에 쓰고 확인</value></data>
 <data name="ModbusMonitorWriteAddress" xml:space="preserve"><value>쓰기 주소 (0부터)</value></data>
 <data name="ModbusMonitorWriteCoils" xml:space="preserve"><value>쓸 값 (0=OFF / 1=ON)</value></data>
@@ -1658,7 +1658,7 @@
 <data name="ModbusMonitorReadOnceHelp" xml:space="preserve"><value>이 범위의 현재 값을 한 번 가져옵니다: {0}</value></data>
 <data name="ModbusMonitorStartHelp" xml:space="preserve"><value>{0} 반복 읽기 · 응답 후 {1} ms 대기</value></data>
 <data name="ModbusMonitorReadSetupHelp" xml:space="preserve"><value>장치 설명서대로 설정한 뒤 {0}를 누르세요.</value></data>
-<data name="ModbusMonitorAddressHelp" xml:space="preserve"><value>주소는 0부터 입력하세요. 예: Holding Register 40001 → 주소 0. 10진수와 0x HEX 모두 사용 가능.</value></data>
+<data name="ModbusMonitorAddressHelp" xml:space="preserve"><value>예시  Holding Register 40001 → 주소 0 · 10진수 또는 0x HEX</value></data>
 <data name="ModbusMonitorIntervalHelp" xml:space="preserve"><value>응답 후 이 시간만큼 기다렸다가 다시 읽습니다. 1000 ms = 1초</value></data>
 <data name="ModbusMonitorDisplaySettings" xml:space="preserve"><value>값 표시·바이트 순서</value></data>
 <data name="ModbusMonitorFirstReadHelp" xml:space="preserve"><value>‘{0}’로 값을 확인하세요. 계속 갱신하려면 자동 읽기를 켜세요.</value></data>
@@ -2656,4 +2656,47 @@
   <data name="LinuxSkillConflict" xml:space="preserve"><value>기존 파일을 유지했습니다. 설치 경로의 serial-monitor-ssh 폴더를 확인하세요.</value></data>
   <data name="LinuxSkillUnsafe" xml:space="preserve"><value>스킬 폴더와 상위 폴더의 소유자, 권한, 심볼릭 링크를 확인하세요.</value></data>
   <data name="LinuxSkillBusy" xml:space="preserve"><value>다른 설치가 진행 중입니다. 잠시 후 다시 시도하세요.</value></data>
+  <data name="ModbusInputFunction" xml:space="preserve"><value>읽을 데이터를 선택하세요.</value></data>
+  <data name="ModbusInputStart" xml:space="preserve"><value>시작 주소를 0~65535로 입력하세요.</value></data>
+  <data name="ModbusInputCountAtAddress" xml:space="preserve"><value>FC{0:00} · 주소 {1}부터 1~{2}개 가능 (끝 주소 최대 65535)</value></data>
+  <data name="ModbusInputTimeout" xml:space="preserve"><value>응답 대기 시간을 100~10,000ms로 입력하세요.</value></data>
+  <data name="ModbusSetupImport.Content" xml:space="preserve"><value>설정 가져오기…</value></data>
+  <data name="ModbusSetupExport.Content" xml:space="preserve"><value>설정 내보내기…</value></data>
+  <data name="ModbusSetupImportHelp" xml:space="preserve"><value>직접 시험 설정 JSON을 미리 보고 이 탭에 적용합니다.</value></data>
+  <data name="ModbusSetupExportHelp" xml:space="preserve"><value>읽기 범위와 항목 정의를 JSON 파일로 공유합니다. 쓰기 명령도 포함할 수 있습니다.</value></data>
+  <data name="ModbusSetupImportTitle" xml:space="preserve"><value>장치 직접 시험 설정 가져오기</value></data>
+  <data name="ModbusSetupExportTitle" xml:space="preserve"><value>장치 직접 시험 설정 내보내기</value></data>
+  <data name="ModbusSetupSaveFile" xml:space="preserve"><value>JSON 저장…</value></data>
+  <data name="ModbusSetupImportScope" xml:space="preserve"><value>{0} · 이 탭에만 적용합니다. 읽기와 쓰기는 직접 시작하세요.</value></data>
+  <data name="ModbusSetupExportScope" xml:space="preserve"><value>읽기 범위와 이름·단위·값 표시 설정을 공유합니다. COM 포트, 로그, 측정값은 파일에 포함되지 않습니다.</value></data>
+  <data name="ModbusSetupKeepReads" xml:space="preserve"><value>이 탭의 읽기 설정 유지</value></data>
+  <data name="ModbusSetupReplace" xml:space="preserve"><value>읽기 설정 교체  ·  {0} → {1}</value></data>
+  <data name="ModbusSetupImportCommands" xml:space="preserve"><value>쓰기 명령도 가져오기 (기존 {0}개 → {1}개)</value></data>
+  <data name="ModbusSetupExportCommands" xml:space="preserve"><value>쓰기 명령 {0}개와 쓸 값 포함</value></data>
+  <data name="ModbusSetupKeepCommands" xml:space="preserve"><value>파일에 쓰기 명령이 없어 이 탭의 명령을 유지합니다.</value></data>
+  <data name="ModbusSetupNoCommands" xml:space="preserve"><value>내보낼 쓰기 명령이 없습니다.</value></data>
+  <data name="ModbusSetupNoLine" xml:space="preserve"><value>통신 설정은 포함되지 않았습니다. RTU는 데이터 비트를 8로 설정하세요.</value></data>
+  <data name="ModbusSetupLine" xml:space="preserve"><value>통신 설정   {0}</value></data>
+  <data name="ModbusSetupCompareLine" xml:space="preserve"><value>이 탭  {0}     /     파일  {1}</value></data>
+  <data name="ModbusSetupApplyLine" xml:space="preserve"><value>파일의 통신 속도·데이터 비트·패리티·정지 비트도 적용</value></data>
+  <data name="ModbusSetupConnected" xml:space="preserve"><value>통신 설정이 다릅니다. 통신 설정도 적용하려면 연결을 끊고 다시 가져오세요.</value></data>
+  <data name="ModbusSetupExportHint" xml:space="preserve"><value>받는 PC에서 장치 직접 시험 → 읽기 설정 → 설정 가져오기를 선택하세요.</value></data>
+  <data name="ModbusSetupImportHint" xml:space="preserve"><value>COM 포트는 유지합니다. 장치 ID와 주소를 확인하고 먼저 한 번 읽어 보세요.</value></data>
+  <data name="ModbusSetupSingle" xml:space="preserve"><value>단일 범위</value></data>
+  <data name="ModbusSetupGroups" xml:space="preserve"><value>읽기 그룹 {0}개</value></data>
+  <data name="ModbusSetupInterval" xml:space="preserve"><value>자동 읽기 간격 {0} ms</value></data>
+  <data name="ModbusSetupExcluded" xml:space="preserve"><value>자동 읽기 제외</value></data>
+  <data name="ModbusSetupDetails" xml:space="preserve"><value>{0} · 응답 대기 {1} ms · 항목 {2}개</value></data>
+  <data name="ModbusSetupInvalid" xml:space="preserve"><value>읽기 설정에서 내보낸 JSON 파일인지 확인하세요. 제품 JSON은 장치 정의에서 여세요.</value></data>
+  <data name="ModbusSetupSize" xml:space="preserve"><value>직접 시험 설정 파일은 최대 8 MiB입니다.</value></data>
+  <data name="ModbusSetupChanged" xml:space="preserve"><value>탭 설정이 바뀌었거나 사용 중입니다. 작업을 중지하고 파일을 다시 여세요.</value></data>
+  <data name="ModbusSetupApplied" xml:space="preserve"><value>설정 적용 완료 · 실행 전</value></data>
+  <data name="ModbusSetupExported" xml:space="preserve"><value>설정 내보내기 완료</value></data>
+  <data name="ModbusSetupImportFailed" xml:space="preserve"><value>설정 가져오기 실패 · {0}</value></data>
+  <data name="ModbusSetupExportFailed" xml:space="preserve"><value>설정 내보내기 실패 · {0}</value></data>
+  <data name="ModbusExportDevice.Content" xml:space="preserve"><value>선택 장치 내보내기…</value></data>
+  <data name="ModbusImportedDevice" xml:space="preserve"><value>파일의 ID는 {0}입니다. 패킷의 ID를 확인하고 제품을 연결하세요.</value></data>
+  <data name="ModbusExportingDevice" xml:space="preserve"><value>ID {0}에 연결한 제품을 내보내는 중…</value></data>
+  <data name="ModbusExportedDevice" xml:space="preserve"><value>ID {0}과 제품 정의를 {1}에 저장했습니다.</value></data>
+  <data name="ModbusExportDeviceError" xml:space="preserve"><value>장치 내보내기 실패 · {0}</value></data>
 </root>

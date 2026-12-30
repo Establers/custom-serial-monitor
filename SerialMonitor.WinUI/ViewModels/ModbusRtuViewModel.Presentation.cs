@@ -1,4 +1,5 @@
 using SerialMonitor.WinUI.Infrastructure;
+using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI.ViewModels;
 
@@ -7,18 +8,20 @@ public sealed partial class ModbusRtuViewModel
     public string MonitorDetailsLabel => T("Details", "Communication status");
     public string MoreActionsLabel => T("MoreActions", "More actions");
     public string UsageDetailsLabel => T("UsageDetails", "Usage help");
-    public string TargetSettingsSummary => NeedsPollingGroup ? P("SelectGroup", "Select a read group")
-        : TryNumber(UnitText, out var unit) && unit is >= 1 and <= 247 &&
-          TryNumber(AddressText, out var address) && TryNumber(QuantityText, out var quantity) &&
-          address <= 65535 && quantity > 0 && (long)address + quantity <= 65536 && FunctionIndex is >= 0 and <= 3
-            ? UiText.Format("ModbusMonitorReadRange", "ID {0} · FC{1:00} · Addresses {2}–{3} ({4})", unit, FunctionIndex + 1, address, address + quantity - 1, quantity)
-            : T("CheckReadSettings", "Check the device ID and address range in Read settings");
-    public string ReadOnceHelp => UiText.Format("ModbusMonitorReadOnceHelp", "Read the current values once: {0}", TargetSettingsSummary);
-    public string StartHelp => _pollingSettings is null
+    private string? ParseReadSettings(out ModbusMonitorSettings settings) =>
+        ModbusInputMessages.ParseReadSettings(UnitText, FunctionIndex, AddressText, QuantityText,
+            IntervalText, TimeoutText, ScaleText, out settings);
+    public string? ReadInputError { get; private set; }
+    public string TargetSettingsSummary { get; private set; } = "";
+    public Microsoft.UI.Xaml.Visibility ReadPreviewVisibility => ReadInputError is null
+        ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+    public string ReadOnceHelp => ReadInputError ?? UiText.Format("ModbusMonitorReadOnceHelp", "Read the current values once: {0}", TargetSettingsSummary);
+    public string StartHelp => ReadInputError ?? (_pollingSettings is null
         ? UiText.Format("ModbusMonitorStartHelp", "Read {0} repeatedly, waiting at least {1} ms after each response.", TargetSettingsSummary, IntervalText)
         : EnabledGroupCount == 0 ? P("NoEnabledGroups", "Include at least one read group in automatic reading.")
         : P("StartHelp", "Read these groups in turn. The dropdown selects which results to show:") + "\n" +
-          string.Join("\n", PollingGroups.Where(row => row.IsEnabled).Select(row => row.DisplayName));
+          string.Join("\n", PollingGroups.Where(row => row.IsEnabled).Select(row =>
+              row == SelectedPollingGroup ? $"{row.Name} · {TargetSettingsSummary}" : row.DisplayName)));
     public string DisplaySettingsLabel => T("DisplaySettings", "Value format and byte order");
     public string ReadSetupHelp => UiText.Format("ModbusMonitorReadSetupHelp", "Match the settings to the device's register map, then choose {0}.", ReadOnceLabel);
     public string AddressHelp => T("AddressHelp", "Use protocol addresses starting at 0. Example: holding register 40001 → address 0. Decimal and 0x HEX are accepted.");
@@ -71,6 +74,14 @@ public sealed partial class ModbusRtuViewModel
 
     private void NotifyReadPresentation()
     {
+        ReadInputError = ParseReadSettings(out var target);
+        if (NeedsPollingGroup) ReadInputError = null;
+        TargetSettingsSummary = NeedsPollingGroup ? P("SelectGroup", "Select a read group")
+            : ReadInputError ?? UiText.Format("ModbusMonitorReadRange", "ID {0} · FC{1:00} · Addresses {2}–{3} ({4})",
+                target.UnitId, target.Function, target.Address, target.Address + target.Quantity - 1, target.Quantity);
+        OnPropertyChanged(nameof(ReadInputError));
+        OnPropertyChanged(nameof(ReadPreviewVisibility));
+        OnPropertyChanged(nameof(RequestSummary));
         foreach (var name in new[] { nameof(TargetSettingsSummary), nameof(ReadOnceLabel), nameof(ReadOnceHelp), nameof(StartLabel), nameof(StartHelp), nameof(FirstReadHelp), nameof(FirstReadVisibility), nameof(SelectedGroupIncluded), nameof(ReadSetupHelp), nameof(EmptyHelp), nameof(EnabledGroupCount) })
             OnPropertyChanged(name);
     }
