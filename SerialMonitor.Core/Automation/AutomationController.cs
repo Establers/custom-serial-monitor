@@ -18,9 +18,10 @@ public interface IAutomationDevice
     Task<object> InvokeAsync(string operation, JsonElement arguments, CancellationToken cancellationToken);
 }
 
-public sealed class AutomationController(IAutomationDevice device, RxCaptureService captures, AutomationAccess? access = null) : IAsyncDisposable
+public sealed class AutomationController(IAutomationDevice device, RxCaptureService captures, AutomationAccess? access = null,
+    DeviceReservations? reservations = null) : IAsyncDisposable
 {
-    private readonly AutomationSequenceRunner _sequences = new(device, captures, access);
+    private readonly AutomationSequenceRunner _sequences = new(device, captures, access, reservations);
 
     public bool CancelActiveSequence() => _sequences.CancelActive();
     public ValueTask DisposeAsync() => _sequences.DisposeAsync();
@@ -39,6 +40,18 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
         {
             access?.Demand(request.Operation);
             AutomationArguments.Validate(request.Operation, request.Arguments, allowReadScope: true);
+            if (DeviceReservations.Manages(request.Operation) || request.Arguments.TryGetProperty("reservationId", out _))
+            {
+                if (reservations is null)
+                    throw new AutomationException("unsupported_reservation", "Use a GUI supporting device reservations.");
+                if (DeviceReservations.Manages(request.Operation))
+                {
+                    var current = (AutomationDeviceState)await device.InvokeAsync("status", default, cancellationToken).ConfigureAwait(false);
+                    access?.Demand(request.Operation);
+                    return AutomationResponse.Ok(await reservations.ManageAsync(request.Operation, request.Arguments,
+                        current, cancellationToken).ConfigureAwait(false));
+                }
+            }
             CaptureSource? source = null;
             if ((request.Operation is "status" or "read_capture" or "list_captures" ||
                 AutomationArguments.SupportsConnectionScope(request.Operation)) &&
@@ -58,6 +71,12 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
                     access?.Demand(request.Operation);
                 }
             }
+            using var cancellationGuard = reservations is not null && request.Operation is ("cancel_capture" or "sequence_cancel")
+                ? await reservations.EnterAsync(request.Operation, request.Arguments,
+                    (AutomationDeviceState)await device.InvokeAsync("status", default, cancellationToken).ConfigureAwait(false),
+                    cancellationToken).ConfigureAwait(false)
+                : null;
+            access?.Demand(request.Operation);
             object data;
             switch (request.Operation)
             {
@@ -203,12 +222,15 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
     private async Task<AutomationResponse> ControlAsync(AutomationRequest request, CancellationToken token, CaptureSource? source)
     {
         token.ThrowIfCancellationRequested();
-        await device.InvokeAsync("reserve", JsonSerializer.SerializeToElement(new { operation = request.Operation }), token).ConfigureAwait(false);
+        var reserved = await device.InvokeAsync("reserve", JsonSerializer.SerializeToElement(new { operation = request.Operation }), token).ConfigureAwait(false);
         object? committed = null;
         Exception? failure = null;
         try
         {
             token.ThrowIfCancellationRequested();
+            access?.Demand(request.Operation);
+            using var admission = reservations is null ? null : await reservations.EnterAsync(request.Operation,
+                request.Arguments, (AutomationDeviceState)reserved, token).ConfigureAwait(false);
             access?.Demand(request.Operation);
             if (source is { } selected) CheckSource(selected);
             if (request.Operation == "connect" && request.Arguments.TryGetProperty("sessionGeneration", out _))
@@ -265,6 +287,8 @@ public sealed class AutomationController(IAutomationDevice device, RxCaptureServ
         Exception? failure = null;
         try
         {
+            using var admission = reservations is null ? null : await reservations.EnterAsync(request.Operation,
+                args, state, cancellationToken).ConfigureAwait(false);
             AutomationArguments.CheckSession(args, state.SessionGeneration);
             options = options with { RequiredGeneration = state.SessionGeneration, RequireQuietStart = modbus };
             var expectedPort = args.String("port");

@@ -6,6 +6,12 @@ internal static class CliUsage
     serialctl describe [--json]
     serialctl doctor [--instance INSTANCE_ID]
     serialctl instances
+    serialctl reserve --port COM7 [--instance ID] [--generation N] [--ttl-seconds 120] [--wait-ms 0] [--also COM8,COM9]
+    serialctl reservation --port COM7 [--instance ID] [--generation N]
+    serialctl release --port COM7 --reservation-id ID [--instance ID] [--generation N]
+    Pass --reservation-id ID on every change, TX, capture or cancellation while reserved. Renew with reserve
+    and that ID on the original port, without --also or --wait-ms. TTL 1..3600 s, wait 0..60000 ms.
+    Cooperative automation only. Check status again after waiting or reconnecting. Never retry uncertain TX.
     serialctl modbus build --unit 1 --function 3 --address 0 --quantity 2
     serialctl modbus decode --request-hex "01 03 00 00 00 01 84 0A" --response-hex "01 03 02 00 2A 39 9B"
     serialctl modbus read --port COM7 --unit 1 --function 3 --address 0 --quantity 2 [--generation N] [--instance INSTANCE_ID]

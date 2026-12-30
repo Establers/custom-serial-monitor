@@ -16,6 +16,10 @@ public static class AutomationArguments
 
     public static void Validate(string operation, JsonElement args, bool allowReadScope = false)
     {
+        if ((DeviceReservations.Protects(operation) || DeviceReservations.Manages(operation)) &&
+            args.ValueKind == JsonValueKind.Object && args.TryGetProperty("reservationId", out var reservation) &&
+            (reservation.ValueKind != JsonValueKind.String || !Guid.TryParseExact(reservation.GetString(), "N", out _)))
+            Invalid("Use the reservationId returned by reserve.");
         if (operation is "modbus_build" or "modbus_decode" or "modbus_read" or "modbus_write")
         {
             AutomationModbus.Validate(operation, args);
@@ -23,6 +27,9 @@ public static class AutomationArguments
         }
         var fields = operation switch
         {
+            "reserve_device" => "instanceId port sessionGeneration reservationId ttlSeconds waitMs additionalPorts",
+            "release_device" => "instanceId port sessionGeneration reservationId",
+            "reservation_status" => "instanceId port sessionGeneration",
             "capabilities" => "summary",
             "list_instances" => "",
             "status" when allowReadScope => "instanceId port sessionGeneration",
@@ -54,6 +61,7 @@ public static class AutomationArguments
             "read_capture" or "read_live" => "instanceId captureId offset limit format",
             _ => throw new AutomationException("unknown_operation", "Unknown operation: " + operation)
         };
+        if (DeviceReservations.Protects(operation)) fields += " reservationId";
         if (allowReadScope && SupportsConnectionScope(operation)) fields += " port sessionGeneration";
         if (allowReadScope && operation == "connect") fields += " sessionGeneration";
         if (args.ValueKind != JsonValueKind.Object) Invalid("arguments must be an object.");
@@ -66,11 +74,13 @@ public static class AutomationArguments
             var valid = field.Name switch
             {
                 "sequence" => field.Value.ValueKind == JsonValueKind.Object,
+                "additionalPorts" => field.Value.ValueKind == JsonValueKind.Array && field.Value.GetArrayLength() is >= 1 and <= 7 &&
+                    field.Value.EnumerateArray().All(v => v.ValueKind == JsonValueKind.String && v.GetString()!.Length is > 0 and <= 128),
                 "changes" => field.Value.ValueKind == JsonValueKind.Array,
                 "overwrite" or "enabled" or "summary" or "dryRun" => field.Value.ValueKind is JsonValueKind.True or JsonValueKind.False,
                 "sessionGeneration" => field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetInt64(out var generation) &&
-                    (generation > 0 || generation == 0 && operation == "connect"),
-                "baudRate" or "byteTimeoutMs" or "dataBits" or "offset" or "limit" or "previewBytes" or "durationMs" or "lastMinutes" =>
+                    (generation > 0 || generation == 0 && (operation == "connect" || DeviceReservations.Manages(operation))),
+                "baudRate" or "byteTimeoutMs" or "dataBits" or "offset" or "limit" or "previewBytes" or "durationMs" or "lastMinutes" or "ttlSeconds" or "waitMs" =>
                     field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetInt32(out _),
                 _ => field.Value.ValueKind == JsonValueKind.String
             };
@@ -102,7 +112,8 @@ public static class AutomationArguments
             Invalid("Choose exactly one runId or captureId.");
         string[] required = operation switch
         {
-            "connect" => ["port"], "set_mode" => ["mode"],
+            "release_device" => ["port", "reservationId"],
+            "reserve_device" or "reservation_status" or "connect" => ["port"], "set_mode" => ["mode"],
             "set_control_line" => ["line", "enabled"],
             "sequence_get" or "sequence_delete" or "sequence_start" => ["name"],
             "sequence_save" => ["sequence"], "sequence_cancel" => ["runId"],
@@ -120,6 +131,10 @@ public static class AutomationArguments
         CheckChoice(args, "parity", AutomationSerialConfiguration.ParityValues);
         CheckChoice(args, "stopBits", AutomationSerialConfiguration.StopBitsValues);
         CheckChoice(args, "handshake", AutomationSerialConfiguration.HandshakeValues);
+        CheckRange(args, "ttlSeconds", 1, 3600);
+        CheckRange(args, "waitMs", 0, 60000);
+        if (operation == "reserve_device" && seen.Contains("reservationId") && (seen.Contains("additionalPorts") || seen.Contains("waitMs")))
+            Invalid("Renew the original port group without additionalPorts or waitMs.");
         CheckRange(args, "dataBits", 5, 8);
         CheckRange(args, "baudRate", 1, 10000000);
         CheckRange(args, "byteTimeoutMs", 1, 5000);

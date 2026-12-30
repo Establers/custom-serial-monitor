@@ -11,6 +11,7 @@ import time
 import uuid
 
 
+RESERVATION_TOOLS = {"serial_reserve", "serial_release", "serial_reservation_status"}
 LIBRARY_TOOLS = {"serial_list_commands", "serial_command_apply", "serial_command_run",
                  "serial_rule_list", "serial_rule_apply", "serial_event_stats"}
 CAPTURE_TOOLS = {"serial_send_and_capture", "serial_capture_rx", "serial_command_run",
@@ -108,9 +109,10 @@ def call(sock, name, args, target):
     if pinned or name in LIBRARY_TOOLS or name in CAPTURE_TOOLS:
         if not target:
             raise SystemExit("Supply --target from status.")
-        if not state["connected"] and name != "serial_connect":
+        explicit_port = name == "serial_connect" or name in RESERVATION_TOOLS
+        if not state["connected"] and not explicit_port:
             raise SystemExit("The shared tab is disconnected. Check status and connect explicitly.")
-        if name != "serial_connect" and args.get("port", state["port"]) != state["port"]:
+        if not explicit_port and args.get("port", state["port"]) != state["port"]:
             raise SystemExit("The selected port differs from the shared connection.")
         args.setdefault("port", state["port"])
         args["sessionGeneration"] = state["sessionGeneration"]
@@ -244,6 +246,15 @@ def library_options(sub, kind, list_tool, edit_tool):
 
 
 def full_control_options(sub):
+    for verb, tool in (("reserve", "serial_reserve"), ("reservation", "serial_reservation_status"),
+                       ("release", "serial_release")):
+        cmd = sub.add_parser(verb)
+        cmd.set_defaults(tool=tool)
+        cmd.add_argument("--port", required=True)
+        if verb == "reserve":
+            cmd.add_argument("--ttl-seconds", type=int, dest="ttlSeconds")
+            cmd.add_argument("--wait-ms", type=int, dest="waitMs")
+            cmd.add_argument("--also", type=lambda ports: [p.strip() for p in ports.split(",")], dest="additionalPorts")
     sub.add_parser("ports").set_defaults(tool="serial_list_ports")
     opening = sub.add_parser("connect")
     opening.set_defaults(tool="serial_connect")
@@ -327,6 +338,7 @@ def full_control_options(sub):
 
 def parse():
     parser = Parser(description="Control the serial port shared with this Linux account.")
+    parser.add_argument("--reservation-id", dest="reservationId", help="ID from reserve for changes, capture, TX, renewal or release.")
     parser.add_argument("--target", help="Pin data.target from status before the verb.")
     sub = parser.add_subparsers(dest="action")
     sub.add_parser("mcp")
@@ -369,6 +381,15 @@ def parse():
     flags = [a.split("=", 1)[0] for a in argv if a.startswith("--")]
     if len(flags) != len(set(flags)):
         parser.error("Duplicate option. Use --text=VALUE for literal command flags.")
+    # Accept the same option before or after the verb, including grouped commands.
+    reservation = []
+    if "--reservation-id" in flags:
+        start = next(i for i, a in enumerate(argv) if a.split("=", 1)[0] == "--reservation-id")
+        end = start + (1 if "=" in argv[start] else 2)
+        reservation = argv[start:end]
+        if len(reservation) == 1 and "=" not in reservation[0] or len(reservation) == 2 and reservation[1].startswith("--"):
+            parser.error("--reservation-id requires an ID.")
+        del argv[start:end]
     index = 2 if argv[:1] == ["--target"] else int(bool(argv and argv[0].startswith("--target=")))
     if argv[index:index+1] == ["commands"]:
         argv[index:index+1] = ["quick", "list"]
@@ -376,11 +397,12 @@ def parse():
         argv[index] = "rule"
         if len(argv) == index + 1 or argv[index+1].startswith("--"):
             argv.insert(index + 1, "list")
-    args = vars(parser.parse_args(argv))
+    args = vars(parser.parse_args(reservation + argv))
+    reservation_id = args.pop("reservationId", None)
     target = args.pop("target", None)
     action = args.pop("action", None)
     if action in (None, "mcp"):
-        if target is not None:
+        if target is not None or reservation_id is not None:
             parser.error("Use instanceId, port and sessionGeneration on the individual MCP calls.")
         return None, {}, None
     tool = args.pop("tool", None)
@@ -425,6 +447,10 @@ def parse():
                 verb = "update"
             changes = [dict(op=verb, **args)]
         args = dict(changes=changes, **envelope)
+    if reservation_id is not None:
+        if tool in DISCOVERY_TOOLS or tool == "serial_get_status":
+            parser.error("Use --reservation-id on a device operation.")
+        args["reservationId"] = reservation_id
     return tool, args, target
 
 

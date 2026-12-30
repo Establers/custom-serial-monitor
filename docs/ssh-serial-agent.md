@@ -36,6 +36,9 @@ COM 포트는 Windows 앱이 계속 소유합니다. 앱이 수신한 보드 응
 `ssh-library`는 항목 공유, `ssh-tab-control`은 탭 전체 제어 지원을 나타냅니다.
 [Windows·Linux 명령과 권한 대응표](automation-compatibility.md)를 확인하세요.
 
+탭 전체 제어에서 `device-reservations`가 보이면 [장치 예약](automation-compatibility.md#장치-예약)을 사용할 수 있습니다.
+SSH가 끊겨도 만료 전까지 예약이 유지됩니다. 공유를 재시작한 경우 먼저 현재 탭과 장치를 다시 확인하세요.
+
 ## 리눅스 플러그인 설치
 
 Windows 앱의 **Plugin → 리눅스 플러그인**에서 사용하는 AI를 선택하세요. 리눅스 에이전트를 실행하는

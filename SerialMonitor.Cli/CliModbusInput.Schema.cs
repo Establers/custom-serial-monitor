@@ -56,6 +56,7 @@ public static partial class CliModbusInput
             required.Add("port");
             if (shared) required.AddRange(["instanceId", "sessionGeneration", "requestId"]);
             properties["port"] = Identifier("Exact connected GUI port, e.g. COM7.");
+            properties["reservationId"] = Identifier("ID from reserve.");
             properties["instanceId"] = Identifier("Pin the target serial tab ID from serial_list_instances.");
             properties["sessionGeneration"] = new { type = "integer", minimum = 1, description = "Expected session generation from GUI status." };
             properties["requestId"] = Identifier("Unique capture correlation ID. Check retained captures if a reply is lost.");

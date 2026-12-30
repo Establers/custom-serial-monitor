@@ -1,5 +1,22 @@
 # CLI contract
 
+## Device reservations
+
+Pin `--instance ID` on all calls. Reserve before flashing or sending, then
+recheck status. The first response supplies `data.reservationId` for RID.
+
+```text
+serialctl reserve --instance ID --port COM7 --ttl-seconds 120 --wait-ms 5000
+serialctl reservation --instance ID --port COM7
+serialctl reserve --instance ID --port COM7 --reservation-id RID --ttl-seconds 120
+serialctl release --instance ID --port COM7 --reservation-id RID
+```
+
+Add `--also COM8,COM9` only on initial acquisition for an atomic group.
+Use `--reservation-id RID` on changes, TX, captures and cancellations. TTL
+is 1..3600 seconds and acquisition wait is 0..60000 ms. Release after jobs
+finish. Never retry an uncertain transmission when a reservation expires.
+
 ## Newer endpoints
 
 Run `doctor [--instance ID]` to compare CLI and GUI features, versions and warnings.

@@ -15,7 +15,7 @@ public sealed partial class AutomationCliMcpTests
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(80));
         var token = deadline.Token;
-        await using var gui = await SimulatedGui.StartAsync();
+        await using var gui = await SimulatedGui.StartAsync(reservations: true);
         gui.Device.SharedInstanceId = gui.InstanceId;
         string Setting(string key) => Environment.GetEnvironmentVariable("SM_TEST_LIBRARY_" + key)!;
         using var connection = await SerialAgentConnection.ConnectAsync(

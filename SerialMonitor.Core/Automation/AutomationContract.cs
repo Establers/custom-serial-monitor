@@ -11,6 +11,6 @@ public static class AutomationContract
         "saved-sequences", "background-sequence-runs", "serial-control-lines", "live-serial-framing",
         "capture-recovery", "scoped-capture-cancel", "session-guard", "live-capture-pages",
         "modbus-rtu", "sequence-rx-check", "automation-reports", "busy-reason",
-        "serial-tabs", "sequence-inheritance-guard", "log-rules", "quick-commands", "event-stats", "ssh-library", "ssh-tab-control"
+        "serial-tabs", "sequence-inheritance-guard", "log-rules", "quick-commands", "event-stats", "ssh-library", "ssh-tab-control", "device-reservations"
     });
 }

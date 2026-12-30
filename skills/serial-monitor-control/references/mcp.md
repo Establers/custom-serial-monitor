@@ -47,6 +47,9 @@ values fails with `unsupported_sequence_feature`. Use the GUI or a new name.
 | `status` | `serial_get_status` | `instanceId` |
 | `mode` | `serial_get_status` | `instanceId`; read status `mode` |
 | `mode --set terminal\|hex` | `serial_set_mode` | `instanceId`, `mode`: `terminal` or `hex` |
+| `reserve` | `serial_reserve` | `instanceId`, `port`, `sessionGeneration`, optional `ttlSeconds`, `waitMs`, `additionalPorts`. Renew with `reservationId` without wait or additional ports. |
+| `reservation` | `serial_reservation_status` | Inspect by tab and port. The private ID is omitted. |
+| `release` | `serial_release` | Original tab, primary port and `reservationId`. |
 | `ports` | `serial_list_ports` | `instanceId` |
 | `quick list` or `commands` | `serial_list_commands` | `instanceId`, optional `id`, `name`, `group`, `mode`, `revision`, `offset`, `limit` |
 | `quick apply` | `serial_command_apply` | `instanceId`, `changes` array, optional `dryRun` and `revision`. See [quick commands](cli.md#quick-commands). |

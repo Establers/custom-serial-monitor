@@ -37,6 +37,18 @@ public static class AutomationToolRouter
                 "Multiple serial tabs or windows are open. Choose an instanceId from instances / serial_list_instances and pass --instance or instanceId.");
         var instance = selected is null ? instances[0] : instances.FirstOrDefault(i => i.InstanceId == selected)
             ?? throw new AutomationException("instance_not_found", "This serial tab is no longer available. List instances again, including after reopening a tab.");
-        return await AutomationPipeClient.CallAsync(instance, operation, args, cancellationToken).ConfigureAwait(false);
+        // Wait outside the GUI request slots so the owner can still finish
+        // and release. Retry only an explicitly rejected acquisition, never TX.
+        var wait = operation == "reserve_device" ? args.Integer("waitMs", 0) : 0;
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        while (true)
+        {
+            var result = await AutomationPipeClient.CallAsync(instance, operation, args, cancellationToken).ConfigureAwait(false);
+            if (wait == 0 || result.Error?.Code is not ("device_reserved" or "busy")) return result;
+            var left = wait - (int)System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            if (left <= 0) return result;
+            await Task.Delay(Math.Clamp(left / 2, 10, 200), cancellationToken).ConfigureAwait(false);
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds >= wait) return result;
+        }
     }
 }

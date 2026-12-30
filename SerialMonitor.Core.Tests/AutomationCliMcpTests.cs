@@ -378,17 +378,18 @@ public sealed partial class AutomationCliMcpTests
         public SimulatedDevice Device { get; }
         public string InstanceId => _host.Instance.InstanceId;
 
-        private SimulatedGui()
+        private SimulatedGui(bool reservations)
         {
             _captures = new(Path.Combine(_root, "captures"));
             Device = new(_captures);
-            _controller = new(Device, _captures);
-            _host = new("instance-" + Guid.NewGuid().ToString("N"), _controller.HandleAsync, _ => { });
+            var tab = "instance-" + Guid.NewGuid().ToString("N");
+            _controller = new(Device, _captures, reservations: reservations ? new(Path.Combine(_root, "reservations"), tab) : null);
+            _host = new(tab, _controller.HandleAsync, _ => { });
         }
 
-        public static async Task<SimulatedGui> StartAsync()
+        public static async Task<SimulatedGui> StartAsync(bool reservations = false)
         {
-            var gui = new SimulatedGui();
+            var gui = new SimulatedGui(reservations);
             gui._host.Start();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             try

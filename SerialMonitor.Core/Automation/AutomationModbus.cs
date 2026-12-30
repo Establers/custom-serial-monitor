@@ -24,6 +24,7 @@ public static class AutomationModbus
         var request = LiveRequest(operation, args);
         return JsonSerializer.SerializeToElement(new
         {
+            reservationId = args.String("reservationId"),
             port = args.String("port"), instanceId = args.String("instanceId"), requestId = args.String("requestId"),
             sessionGeneration = args.TryGetProperty("sessionGeneration", out var generation) ? generation.GetInt64() : (long?)null,
             durationMs = args.Integer("durationMs", 2000), previewBytes = AutomationModbusRequest.MaxRxBytes,

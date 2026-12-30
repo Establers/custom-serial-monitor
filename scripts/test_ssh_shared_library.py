@@ -46,20 +46,28 @@ def linux_peer():
             assert "serial_disconnect" in tools
             assert "serial_command_apply" in tools and "serial_rule_apply" in tools
             assert "COM7" in invoke(*pin, "ports")["ports"]
-            assert invoke(*pin, "mode", "--set", "hex")["mode"] == "hex"
-            assert invoke(*pin, "configure", "--baud", "57600")["baudRate"] == 57600
-            assert invoke(*pin, "lines", "--dtr", "on")["dtr"] == "ON"
+            lease = invoke(*pin, "reserve", "--port", "COM7", "--ttl-seconds", "120")["reservationId"]
+            owner = ["--reservation-id", lease]
+            status = invoke(*pin, "reservation", "--port", "COM7")
+            assert status["reserved"] and lease not in json.dumps(status)
+            denied = subprocess.run([*cli, *pin, "send", "--hex", "FF"], env=env, cwd=home,
+                                    capture_output=True, timeout=15)
+            assert denied.returncode and json.loads(denied.stdout)["error"]["code"] == "device_reserved"
+            assert invoke(*pin, "mode", "--set", "hex", *owner)["mode"] == "hex"
+            assert invoke(*pin, "configure", "--baud", "57600", *owner)["baudRate"] == 57600
+            assert invoke(*pin, "lines", "--dtr", "on", *owner)["dtr"] == "ON"
             assert invoke(*pin, "lines")["dtr"] == "ON"
             frame = invoke("modbus", "build", "--unit", "1", "--function", "3", "--address", "0", "--quantity", "1")
             assert frame["request"]["hex"] == "010300000001840A"
             assert invoke("modbus", "decode", "--request-hex", "010300000001840A",
                           "--response-hex", "010302002A399B")["response"]["values"] == [42]
-            params = ["--unit", "1", "--address", "0", "--duration-ms", "60"]
+            params = ["--unit", "1", "--address", "0", "--duration-ms", "60", *owner]
             assert invoke(*pin, "modbus", "read", *params, "--function", "3", "--quantity", "1")["response"]["values"] == [42]
             invoke(*pin, "modbus", "write", *params, "--function", "6", "--value", "42",
                    "--local-echo", "false", "--confirm", "true")
-            invoke(*pin, "send", "--hex", "AA 55")
-            invoke(*pin, "request", "--text=  STATUS  ", "--ending", "none", "--duration-ms", "10")
+            invoke(*pin, "send", "--hex", "AA 55", *owner)
+            invoke(*pin, "request", "--text=  STATUS  ", "--ending", "none", "--duration-ms", "10", *owner)
+            assert invoke(*pin, "release", "--port", "COM7", *owner)["released"]
             invoke(*pin, "capture", "--duration-ms", "10", "--request-id", "capture")
             assert not invoke(*pin, "cancel", "--request-id", "capture")["canceled"]
             definition = dict(name="probe", repeatCount=1, steps=[dict(command="PING", txMode="text", lineEnding="lf", captureMs=30000)])
@@ -105,6 +113,7 @@ def linux_peer():
             state = invoke("status")
             assert state["port"] == "COM8" and state["sessionGeneration"] == 2
             assert not invoke("--target", state["target"], "captures")["captures"]
+            lease = invoke("--target", state["target"], "reserve", "--port", "COM8")["reservationId"]
             # Persistent MCP and one-shot CLI must see exactly the same tool set.
             with subprocess.Popen([*cli, "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env) as mcp:
                 def rpc(method, params, seq=None):
@@ -121,6 +130,11 @@ def linux_peer():
                 args = {k: state[k] for k in ("instanceId", "port", "sessionGeneration")}
                 stats = rpc("tools/call", dict(name="serial_event_stats", arguments=args), 3)
                 assert stats["structuredContent"]["success"]
+                args["reservationId"] = lease
+                renewed = rpc("tools/call", dict(name="serial_reserve", arguments=args), 4)
+                assert renewed["structuredContent"]["data"]["renewed"]
+                released = rpc("tools/call", dict(name="serial_release", arguments=args), 5)
+                assert released["structuredContent"]["data"]["released"]
                 mcp.stdin.close()
                 mcp.wait(timeout=5)
         finally:

@@ -51,6 +51,8 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
         ["serial_read_capture"] = "read_capture", ["serial_list_captures"] = "list_captures", ["serial_cancel_capture"] = "cancel_capture",
         ["serial_rule_list"] = "rule_list", ["serial_rule_apply"] = "rule_apply",
         ["serial_command_apply"] = "command_apply", ["serial_command_run"] = "command_run",
+        ["serial_reserve"] = "reserve_device", ["serial_release"] = "release_device",
+        ["serial_reservation_status"] = "reservation_status",
         ["serial_event_stats"] = "event_stats"
     };
 
@@ -335,7 +337,7 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
 
     // Explicit allowlist: new tools cannot accidentally transmit in inspection mode.
     private static bool IsReadOnly(string operation) => operation is "capabilities" or "doctor" or
-        "list_instances" or "status" or "ports" or "list_commands" or "get_control_lines" or
+        "reservation_status" or "list_instances" or "status" or "ports" or "list_commands" or "get_control_lines" or
         "sequence_list" or "sequence_get" or "sequence_status" or "read_capture" or "read_live" or
         "list_captures" or "report" or "modbus_build" or "modbus_decode" or "rule_list" or "event_stats";
 
@@ -363,14 +365,24 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
         if (pair.Value == "capabilities") Property("summary", "boolean", "True for tool names without schemas or CLI help.");
         var pinTarget = share?.RequiresTarget(pair.Value) == true;
         if (pair.Value is not ("list_instances" or "capabilities")) Property("instanceId", "string", "Pin the target tab ID from serial_list_instances.", pinTarget);
+        if (DeviceReservations.Protects(pair.Value) || pair.Value is "reserve_device" or "release_device")
+            Property("reservationId", "string", "ID from reserve.", pair.Value == "release_device");
+        if (DeviceReservations.Manages(pair.Value)) Property("port", "string", "Primary port.", true);
+        if (pair.Value == "reserve_device")
+        {
+            Property("ttlSeconds", "integer", "Default 120.", minimum: 1, maximum: 3600);
+            Property("waitMs", "integer", "Wait for availability. Default 0.", minimum: 0, maximum: 60000);
+            properties["additionalPorts"] = new { type = "array", items = new { type = "string", minLength = 1, maxLength = 128 },
+                minItems = 1, maxItems = 7, uniqueItems = true, description = "Other ports to reserve atomically." };
+        }
         if (pair.Value == "report")
         {
             Property("runId", "string", "Finished run ID.");
             Property("captureId", "string", "Saved capture ID.");
         }
-        if (pinTarget || pair.Value is "send" or "send_and_capture" or "capture_rx" or "sequence_start" or "command_run")
+        if (pinTarget || DeviceReservations.Manages(pair.Value) || pair.Value is "send" or "send_and_capture" or "capture_rx" or "sequence_start" or "command_run")
             Property("sessionGeneration", "integer", "Expected session from status.", pinTarget || pair.Value == "command_run",
-                minimum: pair.Value == "connect" ? 0 : 1);
+                minimum: pair.Value == "connect" || DeviceReservations.Manages(pair.Value) ? 0 : 1);
         if (pair.Value == "connect")
         { Property("port", "string", "Exact port, e.g. COM7.", true); Property("baudRate", "integer", "Default 115200.", minimum: 1, maximum: 10000000); }
         if (pair.Value == "configure")
@@ -499,6 +511,9 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
         }
         var description = pair.Value switch
         {
+            "reserve_device" => "Reserve automation access. Pass the returned reservationId on every change or TX. Renew with that ID.",
+            "release_device" => "Release the group on its original tab and primary port after completion.",
+            "reservation_status" => "Inspect reservation and expiry without disclosing its ID.",
             "doctor" => "Check CLI path, plugin, skill and GUI compatibility without TX. Inspect warnings.",
             "report" => "Get counts and evidence paths for one finished runId or captureId. No files written.",
             "read_live" => "Read active RX, default hex. Follow nextOffset while captureInProgress or page.hasMore.",

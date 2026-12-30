@@ -31,7 +31,7 @@ public sealed record SharedSerialSession(string InstanceId, string Port, long Ge
     internal bool Allowed(string operation) => operation is
         "capabilities" or "doctor" or "list_instances" or "status" or "list_captures" or "read_capture" or
         "capture_rx" or "send_and_capture" || (IncludeLibrary && AutomationArguments.IsLibraryOperation(operation)) ||
-        FullControl && operation is ("ports" or "get_control_lines" or "connect" or "disconnect" or "configure" or
+        FullControl && operation is ("reserve_device" or "reservation_status" or "release_device" or "ports" or "get_control_lines" or "connect" or "disconnect" or "configure" or
             "set_control_line" or "set_mode" or "send" or "read_live" or "cancel_capture" or "report" or
             "sequence_list" or "sequence_get" or "sequence_save" or "sequence_delete" or "sequence_start" or
             "sequence_status" or "sequence_cancel" or "modbus_build" or "modbus_decode" or "modbus_read" or "modbus_write");

@@ -39,10 +39,10 @@ public sealed class AutomationAccess(AutomationScopeState permissions)
     // Match the read-only MCP surface. Even a Modbus read transmits a frame.
     private static AutomationScope? Required(string operation) => operation switch
     {
-        "status" or "ports" or "get_control_lines" or "list_commands" or "event_stats" or "sequence_list" or "sequence_get" or
+        "reservation_status" or "status" or "ports" or "get_control_lines" or "list_commands" or "event_stats" or "sequence_list" or "sequence_get" or
         "sequence_status" or "list_captures" or "read_capture" or "read_live" or "report" or "rule_list" => AutomationScope.ReadOnly,
         "capture_rx" or "cancel_capture" => AutomationScope.Receive,
-        "connect" or "disconnect" or "configure" or "set_mode" or "set_control_line" or "sequence_save" or
+        "reserve_device" or "release_device" or "connect" or "disconnect" or "configure" or "set_mode" or "set_control_line" or "sequence_save" or
         "sequence_delete" or "sequence_start" or "sequence_cancel" or "send" or "send_and_capture" or
         "modbus_read" or "modbus_write" or "rule_apply" or "command_apply" or "command_run" => AutomationScope.Full,
         _ => null
@@ -63,7 +63,7 @@ public sealed class AutomationAccess(AutomationScopeState permissions)
         // Both the operation and an adapter's error code may be untrusted.
         var failure = response.Success ? null : response.Error?.Code switch
         {
-            "permission_denied" or "busy" or "port_in_use" or "disconnected" or "invalid_argument" or "unknown_operation" or
+            "device_reserved" or "reservation_mismatch" or "permission_denied" or "busy" or "port_in_use" or "disconnected" or "invalid_argument" or "unknown_operation" or
             "canceled" or "timeout" or "port_mismatch" or "port_not_found" or "session_changed" or
             "sequence_not_found" or "sequence_exists" or "profile_conflict" or "persistence_failed" or
             "rule_not_found" or "rule_ambiguous" or "rule_conflict" or "rule_limit" or

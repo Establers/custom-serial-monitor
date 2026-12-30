@@ -52,7 +52,8 @@ public sealed partial class MainViewModel
             _captures = new RxCaptureService(Path.Combine(storage.AutomationRoot, "captures", instanceId));
             SynchronousRx += OnCaptureBytes;
             _serialService.StatusChanged += OnCaptureConnectionChanged;
-            var controller = _automationController = new AutomationController(new AutomationDeviceAdapter(this), _captures, PluginControl.Access);
+            var controller = _automationController = new AutomationController(new AutomationDeviceAdapter(this), _captures, PluginControl.Access,
+                new DeviceReservations(Path.Combine(storage.AutomationRoot, "reservations"), instanceId));
             _automationHost = new AutomationPipeHost(instanceId, async (request, token) =>
             {
                 await PluginControl.Loaded.WaitAsync(token).ConfigureAwait(false);

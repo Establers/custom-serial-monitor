@@ -32,6 +32,19 @@ Omit unused optional fields. Reply in the user's language.
   `byteTimeoutMs` groups HEX display bytes independently of capture duration.
   Changing GUI mode clears visible logs. DTR/RTS changes may reset hardware.
 
+## Reserving a board for a development cycle
+
+- Check for `device-reservations` on the GUI and discover `serial_reserve`,
+  `serial_reservation_status` and `serial_release`. For competing agents, reserve
+  the tab and port before flashing or testing. Check the board after waiting
+  or reconnecting. A reservation never authorizes flashing or sending.
+- Keep the returned `reservationId` private. Pass it on every mutation, TX,
+  capture and cancellation in Terminal and HEX. Use a separate fresh requestId.
+  Renew with `serial_reserve` and the ID before expiry. Release on the original
+  tab and port after the operation finishes. Stop on stale IDs or conflicts.
+- This coordinates participating automation clients. Manual actions and other
+  applications opening COM ports are independent. See [CLI examples](references/cli.md#device-reservations).
+
 ## Terminal and HEX
 
 - For `log-rules` use `serial_rule_list` and `serial_rule_apply`. Never arm

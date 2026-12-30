@@ -65,7 +65,7 @@ internal sealed record AutomationModbusRequest(byte[] Packet, ModbusReadRequest?
             _ => throw Invalid("Use FC1..4 for reads and FC5, 6, 15 or 16 for writes.")
         };
         var fields = "unitId function address " + payload;
-        if (operation != "modbus_build") fields += " port instanceId requestId sessionGeneration durationMs localEcho";
+        if (operation != "modbus_build") fields += " port instanceId requestId sessionGeneration durationMs localEcho reservationId";
         if (operation == "modbus_write") fields += " confirm";
         AutomationJsonValidation.CheckProperties(args, fields.Split(' '));
         if (operation == "modbus_write" &&

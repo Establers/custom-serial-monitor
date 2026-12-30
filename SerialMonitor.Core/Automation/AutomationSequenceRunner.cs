@@ -7,7 +7,8 @@ namespace SerialMonitor.Core.Automation;
 // Sequence ownership spans preflight, every TX, RX persistence and offline
 // evidence evaluation. Only the explicit run cancellation (or GUI shutdown)
 // stops an accepted background run; a polling/starting client may disconnect.
-public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCaptureService captures, AutomationAccess? access = null) : IAsyncDisposable
+public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCaptureService captures, AutomationAccess? access = null,
+    DeviceReservations? reservations = null) : IAsyncDisposable
 {
     private static readonly TimeSpan NotificationTimeout = TimeSpan.FromSeconds(2);
     private readonly object _gate = new();
@@ -52,6 +53,7 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
             preparation = new(cancellationToken);
             _preparing = preparation;
         }
+        IDisposable? admission = null;
         var transferred = false;
         var reserved = false;
         try
@@ -59,6 +61,8 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
             cancellationToken = preparation.Stop.Token;
             var state = (AutomationDeviceState)await device.InvokeAsync("reserve", arguments, cancellationToken).ConfigureAwait(false);
             reserved = true;
+            if (reservations is not null)
+                admission = await reservations.EnterAsync("sequence_start", arguments, state, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (!state.Connected) throw new AutomationException("disconnected", "Connect a device first.");
             AutomationArguments.CheckSession(arguments, state.SessionGeneration);
@@ -102,7 +106,7 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
                 _latest = job.RunId;
                 _preparing = null;
                 TrimHistory();
-                job.Task = Task.Run(() => RunAsync(job), CancellationToken.None);
+                job.Task = Task.Run(() => RunAsync(job, admission), CancellationToken.None);
                 transferred = true;
                 return Snapshot(job);
             }
@@ -116,6 +120,7 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
             finally
             {
                 lock (_gate) { if (ReferenceEquals(_preparing, preparation)) _preparing = null; }
+                if (!transferred) admission?.Dispose();
                 preparation.Stop.Dispose();
                 preparation.Completed.TrySetResult();
             }
@@ -181,7 +186,7 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
         }
     }
 
-    private async Task RunAsync(Job job)
+    private async Task RunAsync(Job job, IDisposable? admission)
     {
         var finalState = "failed";
         string? error = null;
@@ -250,6 +255,7 @@ public sealed class AutomationSequenceRunner(IAutomationDevice device, RxCapture
                 finalState = "failed";
                 lock (_gate) job.Error = BoundedError("Control release: " + ex.Message);
             }
+            admission?.Dispose();
             lock (_gate) { job.State = finalState; job.EndedAt = DateTimeOffset.UtcNow; }
             access?.SequenceEnded(finalState);
         }

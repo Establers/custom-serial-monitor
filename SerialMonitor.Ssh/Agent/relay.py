@@ -14,6 +14,7 @@ import tempfile
 # Only unmodified clients shipped with earlier builds can be upgraded in place.
 # Keep the v2 path stable for existing MCP registrations and editor prompts.
 PREVIOUS_CLIENTS = {
+    "272e9bed652148ed92cba2d1a443edccc109af9d82f074f6bd629bb778f17067",  # before device reservations
     "1261560a6bf09f22ed10b5cfbb543c6bab4c5f4794240c8fc0b28f087f72dd1b",
 }
 

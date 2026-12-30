@@ -9,6 +9,8 @@ public static class CliOptions
             "help" or "--help" or "-h" or "describe" or "instances" => "",
             "mcp" => "instance tool-content read-only share-port share-generation share-library share-full",
             "doctor" or "status" or "ports" or "disconnect" => "instance",
+            "reserve" => "instance port generation ttl-seconds wait-ms also",
+            "release" or "reservation" => "instance port generation",
             "export" => "instance capture run out",
             "cancel" => "instance request-id",
             "commands" => "instance offset limit id name mode group revision",

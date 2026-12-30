@@ -10,6 +10,20 @@ Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
 try
 {
     var command = args.FirstOrDefault() ?? "help";
+    // Parse once for all verbs, including grouped sequence/Modbus/library commands.
+    string? reservationId = null;
+    for (var i = 1; i < args.Length; i++)
+    {
+        if (args[i] != "--reservation-id" && !args[i].StartsWith("--reservation-id=", StringComparison.Ordinal)) continue;
+        var separate = args[i] == "--reservation-id";
+        var value = separate ? args.ElementAtOrDefault(i + 1) : args[i]["--reservation-id=".Length..];
+        if (reservationId is not null || !Guid.TryParseExact(value, "N", out _) ||
+            command is "describe" or "mcp" or "help" or "-h" or "--help")
+            throw new ArgumentException("Supply one --reservation-id from reserve on a device operation.");
+        reservationId = value;
+        args = [.. args[..i], .. args[(i + (separate ? 2 : 1))..]];
+        i--;
+    }
     if (command == "rules" && (args.Length == 1 || args[1].StartsWith("--", StringComparison.Ordinal) && args[1] != "--help"))
         args = ["rules", "list", .. args.Skip(1)];
     if (command == "events" && args.ElementAtOrDefault(1) == "stats") args = ["events", .. args.Skip(2)];
@@ -76,6 +90,7 @@ try
     var operation = command switch
     {
         "instances" => "list_instances", "commands" => "list_commands", "events" => "event_stats", "request" or "send-and-capture" => "send_and_capture",
+        "reserve" => "reserve_device", "release" => "release_device", "reservation" => "reservation_status",
         "live" => "read_live", "export" => "report",
         "capture" => "capture_rx", "captures" => "list_captures", "read" => "read_capture", "cancel" => "cancel_capture",
         "mode" => flags.ContainsKey("set") ? "set_mode" : "status", _ => command
@@ -86,6 +101,8 @@ try
         if (flags.TryGetValue(flag, out var value)) arguments[name] = integer ? int.Parse(value) : value;
     }
     Add("instance", "instanceId"); Add("port", "port"); Add("baud", "baudRate", true);
+    Add("ttl-seconds", "ttlSeconds", true); Add("wait-ms", "waitMs", true);
+    if (flags.TryGetValue("also", out var also)) arguments["additionalPorts"] = also.Split(',', StringSplitOptions.TrimEntries);
     Add("request-id", "requestId"); Add("run", "runId");
     if (flags.TryGetValue("generation", out var generation)) arguments["sessionGeneration"] = long.Parse(generation);
     Add("byte-timeout-ms", "byteTimeoutMs", true);
@@ -108,6 +125,12 @@ try
     {
         try { _ = AutomationSerialConfiguration.Parse(request.Arguments); }
         catch (AutomationException ex) { throw new ArgumentException(ex.Message); }
+    }
+    if (reservationId is not null)
+    {
+        var withId = request.Arguments.EnumerateObject().ToDictionary(p => p.Name, p => (object)p.Value);
+        withId.Add("reservationId", reservationId);
+        request = request with { Arguments = JsonSerializer.SerializeToElement(withId, AutomationJson.Options) };
     }
     stop.CancelAfter(TimeSpan.FromSeconds(90));
     var response = await AutomationToolRouter.CallAsync(request.Operation, request.Arguments, null, stop.Token);

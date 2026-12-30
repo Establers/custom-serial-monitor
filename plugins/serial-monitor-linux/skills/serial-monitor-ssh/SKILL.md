@@ -23,6 +23,24 @@ python3 -I "$HOME/.cache/serial-monitor-ssh/client-v2.py" status
   MCP에서는 대상이 필요한 작업에 `instanceId`, `port`, `sessionGeneration`을 직접 지정한다.
   실제 스키마에 없는 필드는 생략한다. 모든 송신·캡처에 새 `requestId`를 지정한다.
 
+## 개발 작업의 장치 예약
+
+- 탭 전체 제어와 `device-reservations` 지원을 확인한다. 여러 에이전트가 같은 보드를 쓰면
+  퓨징·시험 전에 예약하고 대상 보드와 포트를 확인한다. 외부 퓨징 도구와 수동 조작은 예약을 직접 확인하지 않는다.
+- 아래 예시에서 `PORT`는 확인한 포트, `RID`는 첫 응답의 `data.reservationId`다. 각 줄은 해당 단계에서 실행한다.
+  대기 후와 재연결 후 항상 상태를 재확인한다. 터미널·HEX 모두 변경, 송신, 캡처, 취소에
+  `--reservation-id "$RID"`를 추가한다. 개별 전송의 `requestId`는 따로 생성한다.
+- 유효 시간은 1~3600초다. `--also COM8,COM9`로 최대 7개 포트를 추가할 수 있다. 만료 전 같은 ID로 연장한다.
+  작업이 끝나면 원래 탭에서 해제한다. 도중에 연결이 끊겨도 만료까지 보호된다. 만료되거나 다른 작업이 점유하면
+  자동 송신을 멈춘다. 공유 MCP에서는 같은 대상과 `reservationId`를 각 호출의 최상위에 넣는다.
+
+```bash
+python3 -I "$HOME/.cache/serial-monitor-ssh/client-v2.py" --target "$TARGET" reserve --port "$PORT" --ttl-seconds 120 --wait-ms 5000
+python3 -I "$HOME/.cache/serial-monitor-ssh/client-v2.py" --target "$TARGET" reservation --port "$PORT"
+python3 -I "$HOME/.cache/serial-monitor-ssh/client-v2.py" --target "$TARGET" reserve --port "$PORT" --reservation-id "$RID" --ttl-seconds 120
+python3 -I "$HOME/.cache/serial-monitor-ssh/client-v2.py" --target "$TARGET" release --port "$PORT" --reservation-id "$RID"
+```
+
 ## 명령 대응
 
 | Linux CLI | 공유 MCP |
@@ -33,6 +51,7 @@ python3 -I "$HOME/.cache/serial-monitor-ssh/client-v2.py" status
 | rule list/test, rule add/update/delete/enable/disable/apply | serial_rule_list, serial_rule_apply |
 | quick list, quick add/update/delete/apply, quick run | serial_list_commands, serial_command_apply, serial_command_run |
 | events stats | serial_event_stats |
+| reserve, reservation, release | serial_reserve, serial_reservation_status, serial_release |
 | ports, connect, disconnect, configure | serial_list_ports, serial_connect, serial_disconnect, serial_configure |
 | mode --set, lines, lines --dtr/--rts/--rts-toggle | serial_set_mode, serial_get_control_lines, serial_set_control_line |
 | sequence list/get/save/delete | serial_sequence_list, serial_sequence_get, serial_sequence_save, serial_sequence_delete |

@@ -29,6 +29,9 @@ Linux에서는 먼저 `status`로 탭·포트·연결 번호를 확인한 후 �
 | `serial_rule_apply` | `rule apply` | `rule apply` | X | 항목+송수신 |
 | `serial_command_apply` | `quick apply` | `quick apply` | X | 항목+송수신 |
 | `serial_command_run` | `quick run` | `quick run` | X | 항목+송수신 |
+| `serial_reserve` | `reserve` | `reserve` | X | 전체 |
+| `serial_reservation_status` | `reservation` | `reservation` | O | 전체 |
+| `serial_release` | `release` | `release` | X | 전체 |
 | `serial_list_ports` | `ports` | `ports` | O | 전체 |
 | `serial_connect` | `connect` | `connect` | X | 전체 |
 | `serial_disconnect` | `disconnect` | `disconnect` | X | 전체 |
@@ -56,6 +59,32 @@ Linux에서는 먼저 `status`로 탭·포트·연결 번호를 확인한 후 �
 `direction=rx`인 룰의 `rxSource`가 `device`이면 장치 전용, `external`이면 외부 프로그램 전용이다.
 이 필드가 없는 RX 룰은 두 입력을 모두 검사한다. 앱에서 지정한 출처를 유지하려면
 `rule update`에서 `--direction`을 생략한다. 출처 필드는 조회용이며 사용 권한은 기존과 같다.
+
+## 장치 예약
+
+개발 에이전트는 먼저 빌드한 뒤, 장치가 필요한 단계부터 예약합니다. 보드 기록 도구와
+로그 포트의 대상이 같은 보드인지 확인하고, 퓨징 후 탭·포트·연결 번호와 실제 부팅 응답을 다시
+확인합니다. 결과 판정과 이전 빌드 비교는 호출자가 담당합니다.
+
+1. Windows는 `--instance`로 탭을 고정합니다. Linux는 탭 전체 제어를 허용하고 명령 앞에
+   `--target "$TARGET"`을 붙입니다. 전체 제어 MCP는 세 도구 모두 현재 `instanceId`, `port`,
+   `sessionGeneration`을 요구합니다. 연결 전에도 예약할 수 있습니다.
+2. `reserve --port COM7 --ttl-seconds 120 --wait-ms 5000`으로 예약합니다. 필수인 기본 포트에
+   `--also COM8,COM9`로 최대 7개를 더 묶을 수 있습니다. 하나라도 사용 중이면 새 예약은 생기지 않습니다.
+   대기는 0~60000ms, 기본 0입니다. 대기 후에도 장치 상태를 다시 확인합니다.
+3. 반환한 `data.reservationId`를 작업별로 보관합니다. 터미널·HEX 송신, 수신 캡처, 연결·설정 변경,
+   룰·빠른 명령 변경, 시퀀스 시작·변경, 취소에 `--reservation-id ID`를 전달합니다. MCP에서는
+   `reservationId`를 최상위 인자에 넣습니다. 각 전송의 `requestId`와 별개입니다. 상태와 기록 조회에는
+   ID가 필요 없습니다. `reservation --port COM7`은 예약 여부와 만료 시각을 보여 줍니다.
+4. 만료 전 `reserve --port COM7 --reservation-id ID --ttl-seconds 120`으로 원래 묶음을 연장합니다.
+   유효 기간은 1~3600초, 기본 120초입니다. 원래 탭에서 작업이 끝나면 `release --port COM7 --reservation-id ID`로
+   해제합니다. 실행 중 해제는 `busy`입니다. 클라이언트가 사라지면 만료 후 자동으로 사용할 수 있습니다.
+   진행 중인 캡처와 시퀀스는 종료까지 보호합니다. 오래된 ID로 자동 재전송하지 않습니다.
+
+예약은 같은 Windows 사용자와 같은 저장소를 쓰는 새 버전의 자동화 요청끼리 조정합니다.
+실제 COM 핸들을 열거나 닫지 않으며, 수동 조작·외부 퓨징 프로그램·직접 포트를 여는 다른 프로그램은
+통제하지 않습니다. 그런 도구도 예약한 개발 에이전트가 순서를 조정해야 합니다. 장치 ID는
+자동으로 판별하지 않으므로 포트 번호를 재사용한 다른 보드에 주의합니다.
 
 ## 기능을 추가하거나 변경할 때
 

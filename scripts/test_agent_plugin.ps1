@@ -343,6 +343,8 @@ Assert-True ($rpcErrors.Count -eq 0) ('MCP launcher returned JSON-RPC errors: ' 
 $tools = @($responses | Where-Object id -eq 3)[0].result.tools
 Assert-True (@($tools | Where-Object name -eq 'serial_get_capabilities').Count -eq 1) 'Live discovery tool is missing from MCP.'
 Assert-True ('serial_rule_list' -in $tools.name -and 'serial_rule_apply' -in $tools.name) 'Rule tools missing from MCP.'
+Assert-True ('serial_reserve' -in $tools.name -and 'serial_release' -in $tools.name -and
+    'serial_reservation_status' -in $tools.name) 'Reservation tools missing from MCP.'
 Assert-True ('serial_command_apply' -in $tools.name -and 'serial_command_run' -in $tools.name -and
     'serial_event_stats' -in $tools.name) 'Quick commands or event statistics missing from MCP.'
 $capabilityResponse = @($responses | Where-Object id -eq 4)[0].result
@@ -369,6 +371,8 @@ $restricted = @($result.Output -split '\r?\n' | Where-Object { $_ } | ForEach-Ob
 Assert-True ('serial_modbus_build' -in $restricted.name -and 'serial_modbus_read' -notin $restricted.name -and
     'serial_rule_list' -in $restricted.name -and 'serial_rule_apply' -notin $restricted.name -and
     'serial_list_commands' -in $restricted.name -and 'serial_event_stats' -in $restricted.name -and
+    'serial_reserve' -notin $restricted.name -and 'serial_release' -notin $restricted.name -and
+    'serial_reservation_status' -in $restricted.name -and
     'serial_command_apply' -notin $restricted.name -and 'serial_command_run' -notin $restricted.name -and
     'serial_send' -notin $restricted.name -and 'serial_capture_rx' -notin $restricted.name) 'Unexpected tools in inspection mode.'
 $passed++

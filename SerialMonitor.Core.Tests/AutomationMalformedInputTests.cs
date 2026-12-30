@@ -61,6 +61,8 @@ public sealed class AutomationMalformedInputTests
             void Set(string field, object value) => baseline[field] = JsonSerializer.SerializeToElement(value);
             switch (name)
             {
+                case "serial_release": Set("reservationId", Guid.NewGuid().ToString("N")); goto case "serial_connect";
+                case "serial_reserve": case "serial_reservation_status":
                 case "serial_connect": Set("port", "COM7"); break;
                 case "serial_configure": Set("baudRate", 115200); break;
                 case "serial_set_mode": Set("mode", "terminal"); break;
@@ -90,7 +92,8 @@ public sealed class AutomationMalformedInputTests
                 {
                     var result = response.GetProperty("result").GetProperty("structuredContent");
                     Assert.False(result.GetProperty("success").GetBoolean());
-                    Assert.Equal("invalid_argument", result.GetProperty("error").GetProperty("code").GetString());
+                    Assert.True(result.GetProperty("error").GetProperty("code").GetString() == "invalid_argument",
+                        $"{name}: {JsonSerializer.Serialize(arguments)} returned {result.GetProperty("error")}");
                 }
                 checkedInputs++;
             }
@@ -103,6 +106,8 @@ public sealed class AutomationMalformedInputTests
                 var invalid = type switch
                 {
                     "string" => new[] { "null", "0", "false", "[]", "{}" },
+                    "integer" when field.Name == "sessionGeneration" && field.Value.GetProperty("minimum").GetInt64() == 0 =>
+                        ["null", "false", "\"1\"", "[]", "{}", "1.5", "-1", "9223372036854775808", "1e100"],
                     "integer" when field.Name == "sessionGeneration" => ["null", "false", "\"1\"", "[]", "{}", "1.5", "0", "-1", "1e100"],
                     "integer" => ["null", "true", "\"1\"", "[]", "{}", "1.5", "2147483648", "1e100"],
                     "array" => ["null", "0", "\"text\"", "{}", "true", "[null]"],

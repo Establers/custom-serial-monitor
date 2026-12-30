@@ -782,6 +782,7 @@ CLI/MCP의 디스크 캡처 메타데이터는 ID·경로·기본값을 복원�
 | --- | --- |
 | `serial_get_capabilities` | CLI/server 지원 기능·제어 API·최소 플러그인 버전과 도구 스키마 조회 (GUI·COM 접근 없음) |
 | `serial_list_instances` | 창별 시리얼 탭과 읽을 수 있는 연결 상태 조회 |
+| `serial_reserve`, `serial_reservation_status`, `serial_release` | [장치 예약·연장·조회·해제](automation-compatibility.md#장치-예약) |
 | `serial_get_status`, `serial_list_ports` | 연결·설정·오류와 포트 조회 |
 | `serial_set_mode` | GUI Terminal/HEX 모드 변경 (`mode`: `terminal` / `hex`) |
 | `serial_list_commands`, `serial_command_apply`, `serial_command_run` | [빠른 명령 조회·일괄 편집·한 번 전송](#quick-commands) |

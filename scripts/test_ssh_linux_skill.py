@@ -183,6 +183,9 @@ class LinuxSkillTests(unittest.TestCase):
         sequence = self.home / "sequence.json"
         sequence.write_text('{"name":"probe","repeatCount":1,"steps":[{"command":"test"}]}')
         extra = {
+            "reserve": ["--port", "COM7", "--also", "COM8,COM9", "--ttl-seconds", "120", "--wait-ms", "5000"],
+            "reservation": ["--port", "COM7"],
+            "release": ["--port", "COM7", "--reservation-id", "b" * 32],
             "read --capture-id": ["capture"], "live --capture-id": ["capture"],
             "quick apply": ["--file", str(batch)], "rule apply": ["--file", str(batch)],
             "quick run": ["--id", "id", "--revision", "a" * 64],
@@ -212,6 +215,19 @@ class LinuxSkillTests(unittest.TestCase):
                 self.assertIn(name, self.data["skill"])
                 covered.add(name)
         self.assertTrue(covered)
+
+    def test_reservation_id_stays_on_the_outer_request(self):
+        parse = runpy.run_path(str(AGENT / "client.py"))["parse"]
+        for position in ("before", "after"):
+            for command in (["send", "--hex", "00 FF"], ["request", "--text", "ping"],
+                            ["lines", "--rts", "off"], ["quick", "add", "--name", "q", "--hex", "00"],
+                            ["rule", "add", "--keyword", "WARN", "--mode", "terminal"]):
+                option = ["--reservation-id", "b" * 32]
+                args = option + command if position == "before" else command + option
+                with patch.object(sys, "argv", ["client", "--target", "instance-test:1", *args]):
+                    _, data, _ = parse()
+                    self.assertEqual("b" * 32, data["reservationId"])
+                    self.assertNotIn("reservationId", str(data.get("changes")))
 
     def test_missing_pin_duplicate_flags_and_ambiguous_json_fail_before_connect(self):
         parse = runpy.run_path(str(AGENT / "client.py"))["parse"]
