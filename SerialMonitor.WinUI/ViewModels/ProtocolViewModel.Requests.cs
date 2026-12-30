@@ -13,6 +13,7 @@ public sealed partial class ProtocolViewModel
     private DateTimeOffset _pausedAt;
     private string _requestSummary = "";
     private bool _requestHistoryInterrupted;
+    private ModbusRequestWindow? _requestWindow;
     internal Func<long>? CurrentReceiveSession { private get; set; }
     internal TimeProvider RequestClock { get; init; } = TimeProvider.System;
     public BulkObservableCollection<ModbusRequestRow> RequestRows { get; } = new();
@@ -76,6 +77,7 @@ public sealed partial class ProtocolViewModel
     {
         if (SelectedViewIndex != 1)
         {
+            _requestWindow = null;
             _showRequests = false;
             ResetRequestFilter();
             RequestRows.Clear();
@@ -98,19 +100,20 @@ public sealed partial class ProtocolViewModel
 
     private IReadOnlyList<IProtocolFrame> RequestSource => _requestHistoryInterrupted ? Array.Empty<IProtocolFrame>() : _displaySource;
 
-    // Drill-down temporarily scopes the existing packet list. Its ordinary filter and
-    // selection are left intact, even if they would have excluded the other half of a pair.
-    private IEnumerable<IProtocolFrame> DisplayPackets() => _requestFilter is { } key
-        ? ModbusRequestActivity.SelectPackets(RequestSource, _requestRefreshAt, key)
-        : _displaySource.Where(frame => _filter.ActiveCount == 0 || _filter.Matches(frame));
-
     private void UpdateRequestRows(DateTimeOffset at)
     {
-        var groups = ModbusRequestActivity.Summarize(RequestSource, at);
+        var groups = (_requestWindow ??= new()).Refresh(RequestSource, at);
         if (!TryPatchRequestRows(groups, at))
             RequestRows.ReplaceAll(groups.Select(group => CreateRequestRow(group, at)));
+        int devices = 0, requests = 0, lastUnit = -1;
+        foreach (var group in groups)
+        {
+            if (lastUnit != group.Key.Unit) devices++;
+            lastUnit = group.Key.Unit;
+            requests += group.Count;
+        }
         RequestSummary = UiText.Format("RequestSummary", "Last minute · {0:N0} devices · {1:N0} requests",
-            groups.Select(g => g.Key.Unit).Distinct().Count(), groups.Sum(g => g.Count));
+            devices, requests);
         OnPropertyChanged(nameof(RequestEmptyVisibility));
     }
 
@@ -123,15 +126,15 @@ public sealed partial class ProtocolViewModel
 
     // Both sequences are sorted by request key. Plan small edits before touching
     // the ListView. A large change uses a single reset instead of a stream of edits.
-    private bool TryPatchRequestRows(ModbusRequestActivity[] groups, DateTimeOffset at)
+    private bool TryPatchRequestRows(IReadOnlyList<ModbusRequestActivity> groups, DateTimeOffset at)
     {
-        if (RequestRows.Count == 0) return groups.Length == 0;
-        if (groups.Length == 0) return false;
+        if (RequestRows.Count == 0) return groups.Count == 0;
+        if (groups.Count == 0) return false;
         Span<(int Index, bool Insert)> edits = stackalloc (int, bool)[16];
         int old = 0, next = 0, count = 0;
-        while (old < RequestRows.Count || next < groups.Length)
+        while (old < RequestRows.Count || next < groups.Count)
         {
-            var order = old == RequestRows.Count ? 1 : next == groups.Length ? -1 :
+            var order = old == RequestRows.Count ? 1 : next == groups.Count ? -1 :
                 RequestRows[old].Key.CompareTo(groups[next].Key);
             if (order != 0)
             {
@@ -146,7 +149,7 @@ public sealed partial class ProtocolViewModel
             if (insert) RequestRows.Insert(index, CreateRequestRow(groups[index], at));
             else RequestRows.RemoveAt(index);
         }
-        for (int i = 0; i < groups.Length; i++) RequestRows[i].Update(groups[i], at);
+        for (int i = 0; i < groups.Count; i++) RequestRows[i].Update(groups[i], at);
         return true;
     }
 }

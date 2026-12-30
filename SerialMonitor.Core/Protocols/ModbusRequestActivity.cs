@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 
 namespace SerialMonitor.Core.Protocols;
@@ -33,97 +34,129 @@ public readonly record struct ModbusRequestKey(byte Unit, byte Function, int Add
     }
 }
 
-// One bounded pass over the analyzer's retained snapshot, in completion (ID) order.
-// Nothing is accumulated on the RX path or across capture discontinuities.
+// A published row is immutable. The next refresh can reuse it without mutating
+// statistics still displayed in a frozen list or held by another consumer.
 public sealed class ModbusRequestActivity
 {
-    private double _minimumInterval = double.MaxValue, _maximumInterval, _delaySum;
-    private DateTimeOffset _first;
-    private ModbusRequestActivity(ModbusRequestKey key) => Key = key;
+    internal readonly Totals Values;
+    internal ModbusRequestActivity(ModbusRequestKey key, in Totals values) => (Key, Values) = (key, values);
 
     public ModbusRequestKey Key { get; }
-    public int Count { get; private set; }
-    public int Exceptions { get; private set; }
-    public int TimedReplies { get; private set; }
-    public DateTimeOffset LastRequest { get; private set; }
-    public DateTimeOffset? LastReply { get; private set; }
-    public double? AverageMs => TimedReplies == 0 ? null : _delaySum / TimedReplies;
-    public bool HasInterval => Count >= 3 && _minimumInterval > 0;
+    public int Count => Values.Count;
+    public int Exceptions => Values.Exceptions;
+    public int TimedReplies => Values.TimedReplies;
+    public DateTimeOffset LastRequest => Values.LastRequest;
+    public DateTimeOffset? LastReply => Values.LastReply;
+    public double? AverageMs => TimedReplies == 0 ? null : Values.DelaySum / TimedReplies;
+    public bool HasInterval => Count >= 3 && Values.MinimumInterval > 0;
     public double? PeriodMs
     {
         get
         {
             if (!HasInterval) return null;
-            var mean = (LastRequest - _first).TotalMilliseconds / (Count - 1);
+            var mean = (LastRequest - Values.First).TotalMilliseconds / (Count - 1);
             var tolerance = Math.Max(2, mean * .2);
-            return _maximumInterval - mean <= tolerance && mean - _minimumInterval <= tolerance ? mean : null;
+            return Values.MaximumInterval - mean <= tolerance && mean - Values.MinimumInterval <= tolerance ? mean : null;
         }
     }
 
-    private void Add(ModbusRtuFrame frame)
+    internal record struct Totals
     {
-        if (frame.Kind == ModbusFrameKind.Request)
+        internal int Count, Exceptions, TimedReplies;
+        internal double MinimumInterval, MaximumInterval, DelaySum;
+        internal DateTimeOffset First, LastRequest;
+        internal DateTimeOffset? LastReply;
+
+        internal void Add(ModbusRtuFrame frame)
         {
-            if (Count++ == 0) _first = frame.Timestamp;
-            else
+            if (frame.Kind == ModbusFrameKind.Request)
             {
-                var interval = (frame.Timestamp - LastRequest).TotalMilliseconds;
-                _minimumInterval = Math.Min(_minimumInterval, interval);
-                _maximumInterval = Math.Max(_maximumInterval, interval);
+                if (Count++ == 0)
+                {
+                    First = frame.Timestamp;
+                    MinimumInterval = double.MaxValue;
+                }
+                else
+                {
+                    var interval = (frame.Timestamp - LastRequest).TotalMilliseconds;
+                    MinimumInterval = Math.Min(MinimumInterval, interval);
+                    MaximumInterval = Math.Max(MaximumInterval, interval);
+                }
+                if (frame.Timestamp > LastRequest) LastRequest = frame.Timestamp;
+                return;
             }
-            if (frame.Timestamp > LastRequest) LastRequest = frame.Timestamp;
-            return;
-        }
-        if (LastReply is null || frame.Timestamp > LastReply) LastReply = frame.Timestamp;
-        if (frame.Kind == ModbusFrameKind.Exception) Exceptions++;
-        else if (frame.ResponseMatch is { SharedReceive: false, ObservedDelay: { Ticks: > 0 } delay })
-        {
-            TimedReplies++;
-            _delaySum += delay.TotalMilliseconds;
+            if (LastReply is null || frame.Timestamp > LastReply) LastReply = frame.Timestamp;
+            if (frame.Kind == ModbusFrameKind.Exception) Exceptions++;
+            else if (frame.ResponseMatch is { SharedReceive: false, ObservedDelay: { Ticks: > 0 } delay })
+            {
+                TimedReplies++;
+                DelaySum += delay.TotalMilliseconds;
+            }
         }
     }
 
-    public static ModbusRequestActivity[] Summarize(IReadOnlyList<IProtocolFrame> frames, DateTimeOffset asOf)
-    {
-        var groups = new Dictionary<ModbusRequestKey, ModbusRequestActivity>();
-        foreach (var (key, frame) in Exchanges(frames, asOf, null))
-        {
-            if (!groups.TryGetValue(key, out var group)) groups.Add(key, group = new(key));
-            group.Add(frame);
-        }
-        var rows = groups.Values.ToArray();
-        Array.Sort(rows, static (a, b) => a.Key.CompareTo(b.Key));
-        return rows;
-    }
+    public static ModbusRequestActivity[] Summarize(IReadOnlyList<IProtocolFrame> frames, DateTimeOffset asOf) =>
+        new ModbusRequestWindow().Refresh(frames, asOf).ToArray();
 
     public static IEnumerable<ModbusRtuFrame> SelectPackets(IReadOnlyList<IProtocolFrame> frames,
         DateTimeOffset asOf, ModbusRequestKey filter) => Exchanges(frames, asOf, filter).Select(x => x.Frame);
 
-    private static IEnumerable<(ModbusRequestKey Key, ModbusRtuFrame Frame)> Exchanges(
+    internal static IEnumerable<(ModbusRequestKey Key, ModbusRtuFrame Frame)> Exchanges(
         IReadOnlyList<IProtocolFrame> frames, DateTimeOffset asOf, ModbusRequestKey? filter)
     {
         if (frames.Count == 0 || frames[^1] is not ModbusRtuFrame latest) yield break;
-        var pending = new Dictionary<long, ModbusRequestKey>();
         var start = asOf.AddMinutes(-1);
-        foreach (var raw in frames)
+        // The analyzer has already paired the frames. Record eligibility by
+        // snapshot position, not a second hash table of outstanding requests.
+        // Keep only a flag per frame: a cold pool rent for a full capture must
+        // stay off the large object heap, even when readers change threads.
+        var pending = ArrayPool<bool>.Shared.Rent(frames.Count);
+        try
         {
-            if (raw is not ModbusRtuFrame { CrcStatus: ModbusCrcStatus.Valid } frame ||
-                frame.Session != latest.Session || frame.CaptureSegment != latest.CaptureSegment ||
-                frame.Timestamp <= start || frame.Timestamp > asOf) continue;
-            if (frame.ResponseMatch is { } match)
+            for (int i = 0; i < frames.Count; i++)
             {
-                // A three-byte bit payload has the same frame length as a request.
-                // Only the analyzer's confirmed match resolves that ambiguity.
-                if (frame.Direction == ProtocolDirection.Rx &&
-                    frame.Kind is ModbusFrameKind.Response or ModbusFrameKind.RequestOrResponse or ModbusFrameKind.Exception &&
-                    pending.Remove(match.RequestId, out var linked) && frame.UnitId == linked.Unit && frame.MatchesCode(linked.Function))
-                    yield return (linked, frame);
-            }
-            else if (ModbusRequestKey.From(frame) is { } key && (filter is null || filter == key))
-            {
-                if (key.HasDistinctReply) pending[frame.Id] = key;
-                yield return (key, frame);
+                pending[i] = false;
+                if (frames[i] is not ModbusRtuFrame { CrcStatus: ModbusCrcStatus.Valid } frame ||
+                    frame.Session != latest.Session || frame.CaptureSegment != latest.CaptureSegment ||
+                    frame.Timestamp <= start || frame.Timestamp > asOf) continue;
+                if (frame.ResponseMatch is { } match)
+                {
+                    // A three-byte bit payload can be request length. Only an
+                    // analyzer-confirmed match resolves that ambiguity.
+                    if (frame.Direction != ProtocolDirection.Rx ||
+                        frame.Kind is not (ModbusFrameKind.Response or ModbusFrameKind.RequestOrResponse or ModbusFrameKind.Exception))
+                        continue;
+                    int index = FindRequest(frames, i, match.RequestId);
+                    if (index < 0 || !pending[index]) continue;
+                    pending[index] = false;
+                    if (frames[index] is ModbusRtuFrame request && ModbusRequestKey.From(request) is { } linked &&
+                        frame.UnitId == linked.Unit && frame.MatchesCode(linked.Function))
+                        yield return (linked, frame);
+                }
+                else if (ModbusRequestKey.From(frame) is { } key && (filter is null || filter == key))
+                {
+                    pending[i] = key.HasDistinctReply;
+                    yield return (key, frame);
+                }
             }
         }
+        finally { ArrayPool<bool>.Shared.Return(pending); }
+    }
+
+    private static int FindRequest(IReadOnlyList<IProtocolFrame> frames, int before, long id)
+    {
+        var offset = id - frames[0].Id;
+        if (offset >= 0 && offset < before && frames[(int)offset].Id == id) return (int)offset;
+        // A reduced capture can have gaps. IDs still follow completion order.
+        int low = 0, high = before - 1;
+        while (low <= high)
+        {
+            int mid = low + (high - low) / 2;
+            long current = frames[mid].Id;
+            if (current == id) return mid;
+            if (current < id) low = mid + 1;
+            else high = mid - 1;
+        }
+        return -1;
     }
 }

@@ -133,6 +133,28 @@ public sealed class ModbusRequestActivityTests
     }
 
     [Fact]
+    public void ReusedWindowKeepsSparseMatchesUniqueAndIsolatesEarlierSnapshots()
+    {
+        var window = new ModbusRequestWindow();
+        var first = Request(71, Read(1, 3, 0, 2), 2500);
+        var second = Request(98, Read(1, 3, 16, 2), 1000);
+        var response = second with
+        {
+            Id = 101, Timestamp = Now, Kind = ModbusFrameKind.Exception,
+            Bytes = Convert.FromHexString("018302C0F1"), ResponseMatch = new(98, null, true)
+        };
+        var original = window.Refresh([first, second], Now)[1];
+        IProtocolFrame[] withReply = [first, second, response, response with { Id = 120 }];
+        var rows = window.Refresh(withReply, Now);
+        Assert.Equal(0, original.Exceptions);
+        Assert.Equal(0, rows[0].Exceptions);
+        Assert.Equal(1, rows[1].Exceptions);
+        Assert.Equal(new long[] { 98, 101 }, ModbusRequestActivity.SelectPackets(withReply, Now, original.Key).Select(f => f.Id));
+        Assert.Equal(0, Assert.Single(window.Refresh([first, response], Now)).Exceptions);
+        Assert.Empty(window.Refresh([], Now));
+    }
+
+    [Fact]
     public async Task EchoIsKeptInRawListButNotCountedAsASecondRead()
     {
         await using var analyzer = new ModbusRtuAnalyzer();

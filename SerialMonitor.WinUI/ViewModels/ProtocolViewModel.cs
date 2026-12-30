@@ -262,6 +262,7 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
             else
             {
                 _selectedFrame = null;
+                ReleaseProjectionBuffers();
                 RequestRows.Clear();
                 Frames.Clear();
                 if (!IsDisplayPaused)
@@ -357,35 +358,8 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
 
     private void UpdateRows(bool force)
     {
-        // RX/TX assemblers can finish out of order. Frame IDs track completion
-        // and retention, while the list follows each frame's observation time.
-        var packets = DisplayPackets()
-            .OrderBy(frame => frame.Timestamp).ThenBy(frame => frame.Id).ToArray();
-        var firstId = _displaySource.Count == 0 ? long.MaxValue : _displaySource[0].Id;
-        // A scoped request can age out before the analyzer evicts it. Remove
-        // just the expired prefix instead of resetting a reader's entire list.
-        int removed;
-        if (_requestFilter.HasValue && !force)
-            removed = packets.Length == 0 ? Frames.Count : Frames.TakeWhile(row => row.Id != packets[0].Id).Count();
-        else
-            removed = Frames.TakeWhile(row => row.Id < firstId).Count();
-        var lastId = Frames.Count == 0 ? -1 : Frames.Max(row => row.Id);
-        var added = packets.Count(frame => frame.Id > lastId);
-        var retained = Frames.Count - removed;
-        var canAppend = retained + added == packets.Length;
-        for (var i = 0; canAppend && i < retained; i++)
-            canAppend = Frames[removed + i].Id == packets[i].Id;
-        if (force || !canAppend || removed + added > 100)
-        {
-            var existing = Frames.ToDictionary(row => row.Id);
-            Frames.ReplaceAll(packets.Select(frame => existing.TryGetValue(frame.Id, out var row) ? row : new ProtocolFrameRow(frame)));
-        }
-        else
-        {
-            for (var i = 0; i < removed; i++) Frames.RemoveAt(0);
-            foreach (var packet in packets) if (packet.Id > lastId) Frames.Add(new ProtocolFrameRow(packet));
-        }
-        var selected = Frames.FirstOrDefault(frame => frame.Id == _selectedId);
+        var changed = ProjectPacketRows();
+        var selected = _selectedId.HasValue ? Frames.FirstOrDefault(frame => frame.Id == _selectedId) : null;
         if (selected is not null && !ReferenceEquals(selected, _selectedFrame)) UpdatePacketDetails(selected);
         _selectedFrame = selected;
         if (selected is null && _selectedId is not null)
@@ -396,7 +370,7 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
                 : UiText.Get("ProtocolSelectionExpired", "The selected packet has expired from recent history.");
         }
         OnPropertyChanged(nameof(SelectedFrame));
-        if (force || added > 0) RequestLatest();
+        if (force || changed) RequestLatest();
     }
 
     private void RequestLatest()
@@ -427,6 +401,7 @@ public sealed partial class ProtocolViewModel(IProtocolAnalyzer analyzer, IModbu
 
     public void Clear()
     {
+        ReleaseProjectionBuffers();
         ResetRequestFilter();
         RequestRows.Clear();
         NotifyRequestView();

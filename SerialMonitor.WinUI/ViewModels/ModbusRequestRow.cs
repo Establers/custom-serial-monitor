@@ -78,7 +78,14 @@ public sealed class ModbusRequestRow : ViewModelBase
     // Keep the same item while its metrics change so keyboard focus and scroll position survive.
     internal void Update(ModbusRequestActivity activity, DateTimeOffset asOf)
     {
-        if (ReferenceEquals(Activity, activity)) return;
+        if (ReferenceEquals(Activity, activity))
+        {
+            if (_asOf == asOf) return;
+            _asOf = asOf;
+            OnPropertyChanged(nameof(RecentRequest));
+            if (activity.LastReply.HasValue) OnPropertyChanged(nameof(RecentReply));
+            return;
+        }
         var previous = Activity;
         var behind = ReplyBehind;
         Activity = activity;

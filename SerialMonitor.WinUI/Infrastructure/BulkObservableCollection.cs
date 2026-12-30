@@ -16,7 +16,22 @@ public sealed class BulkObservableCollection<T> : ObservableCollection<T>
         {
             Items.Add(item);
         }
+        NotifyReset();
+    }
 
+    internal void RemoveFirstAndAppend(int count, IEnumerable<T> tail)
+    {
+        ArgumentNullException.ThrowIfNull(tail);
+        CheckReentrancy();
+        // ObservableCollection uses a List<T>. Shift the surviving rows once.
+        if (Items is List<T> list) list.RemoveRange(0, count);
+        else for (int i = 0; i < count; i++) Items.RemoveAt(0);
+        foreach (var item in tail) Items.Add(item);
+        NotifyReset();
+    }
+
+    private void NotifyReset()
+    {
         OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
         OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
         OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
