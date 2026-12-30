@@ -9,6 +9,12 @@ namespace SerialMonitor.WinUI.Models;
 // profile or turn a protected item back into an undefined writable address.
 public sealed class ModbusItemDefinitionsJsonConverter : JsonConverter<List<ModbusItemDefinition>>
 {
+    // Command items use PascalCase fields, while monitoring items and product
+    // definitions use camelCase. Both spellings occur in existing files.
+    private static readonly JsonSerializerOptions BitFieldOptions = new(ModbusSensorDefinition.JsonOptions)
+    {
+        PropertyNameCaseInsensitive = true, AllowDuplicateProperties = false
+    };
     public override bool HandleNull => true;
 
     public override List<ModbusItemDefinition> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -56,7 +62,7 @@ public sealed class ModbusItemDefinitionsJsonConverter : JsonConverter<List<Modb
                     if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() is < 1 or > 32) invalid = true;
                     else
                     {
-                        try { item.BitFields = value.Deserialize<ModbusBitField[]>(ModbusSensorDefinition.JsonOptions); }
+                        try { item.BitFields = value.Deserialize<ModbusBitField[]>(BitFieldOptions); }
                         catch (JsonException) { invalid = true; }
                     }
                     break;

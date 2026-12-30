@@ -84,13 +84,17 @@ public static partial class StartupHook
         if (!Tree(content).Any(e => Visible(e) && P(e, "Text") is string s && s.Contains("125")))
             Issue("the read limit is missing while editing an invalid range");
         await CaptureFlyoutSurface(content, "setup-invalid" + suffix);
+        InvokeDefinitionButton(export);
+        await ReviewSetup("setup-excluded" + suffix, apply: false, invalid: true);
+        if (P(monitor, "QuantityText") as string != "126" || File.Exists(file))
+            Issue("preview changed the draft or exported the invalid range");
         S(monitor, "QuantityText", "2");
+        Call(flyout, "ShowAt", Field(view, "SettingsButton"));
+        await Task.Delay(400);
         await Settle(content);
         InvokeDefinitionButton(export);
         await ReviewSetup("setup-export" + suffix, apply: true);
-        for (var i = 0; i < 100 && !File.Exists(file); i++) await Task.Delay(30);
-        if (!File.Exists(file)) throw new InvalidOperationException("The export did not create the setup file.");
-        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(file));
+        using var document = await ReadSetupExportAsync(file);
         if (!document.RootElement.TryGetProperty("Products", out var products) || products.GetArrayLength() != 1 ||
             products[0].GetProperty("UnitIds").GetArrayLength() != 2)
             throw new InvalidOperationException("The exported setup does not carry the product and both device IDs.");
@@ -173,8 +177,7 @@ public static partial class StartupHook
         await Task.Delay(350);
         InvokeDefinitionButton(Field(panel, "ExportSetup"));
         await ReviewSetup("setup-stopped" + suffix, apply: true);
-        for (var i = 0; i < 100 && !File.Exists(file); i++) await Task.Delay(30);
-        using var copied = JsonDocument.Parse(await File.ReadAllTextAsync(file));
+        using var copied = await ReadSetupExportAsync(file);
         var copies = copied.RootElement.GetProperty("Products").EnumerateArray().ToArray();
         var fixture = copies.Single(p => p.TryGetProperty("Simulator", out _));
         if (fixture.GetProperty("Definition").GetProperty("points")[0].GetProperty("initialValue").GetString() != "35" ||
@@ -185,7 +188,17 @@ public static partial class StartupHook
         await Settle(panel);
     }
 
-    private static async Task ReviewSetup(string name, bool apply, bool includeLine = false, bool deviceOnly = false)
+    private static async Task<JsonDocument> ReadSetupExportAsync(string path)
+    {
+        // Windows can report the final name before the rename handle is released.
+        for (var i = 0; ; i++)
+        {
+            try { return JsonDocument.Parse(await File.ReadAllTextAsync(path)); }
+            catch (IOException ex) when (i < 100 && (ex.HResult & 0xFFFF) is 2 or 32 or 33) { await Task.Delay(30); }
+        }
+    }
+
+    private static async Task ReviewSetup(string name, bool apply, bool includeLine = false, bool deviceOnly = false, bool invalid = false)
     {
         var popups = FindType("Microsoft.UI.Xaml.Media.VisualTreeHelper").GetMethod("GetOpenPopupsForXamlRoot")!;
         object? surface = null;
@@ -195,7 +208,7 @@ public static partial class StartupHook
             var open = (IEnumerable)popups.Invoke(null, [P(Root, "XamlRoot")])!;
             surface = open.Cast<object>().Select(p => P(p, "Child")).OfType<object>().SelectMany(Tree)
                 .FirstOrDefault(e => P(e, "Name") as string == "BackgroundElement" &&
-                    Tree(e).Any(c => P(c, "Name") as string == "ToggleAll"));
+                    (invalid || Tree(e).Any(c => P(c, "Name") as string == "ToggleAll")));
         }
         if (surface is null) throw new InvalidOperationException("Missing setup preview " + name);
         await Settle(surface);
@@ -240,7 +253,14 @@ public static partial class StartupHook
             Issue("simulator role should default to its own setup only");
         await Probe(surface, name);
         var text = string.Join(" ", Tree(surface).Where(Visible).Select(e => P(e, "Text") as string));
-        if (!text.Contains("ID 7") || !text.Contains("32–33") || !text.Contains("4096"))
+        if (invalid)
+        {
+            if (!text.Contains("125") || !text.Contains("64–65") || text.Contains("32–33") ||
+                !text.Contains("4096") || !text.Contains("ID 247") ||
+                !Tree(surface).Any(c => P(c, "Name") as string == "ToggleAll"))
+                Issue("invalid input must show the limit and leave the other sections available");
+        }
+        else if (!text.Contains("ID 7") || !text.Contains("32–33") || !text.Contains("4096"))
             Issue("read ranges or the independent write target are missing from the preview");
         if (Environment.GetEnvironmentVariable("SERIAL_DIALOG_SCREENSHOTS") == "1")
             await CaptureElement(surface, name);

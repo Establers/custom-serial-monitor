@@ -7,6 +7,9 @@ internal interface IModbusSetupHost
 {
     ProtocolViewModel Protocol { get; }
     ModbusLineSettings Line { get; }
+    string SelectedActualPortName { get; }
+    long SetupGeneration { get; }
+    bool IsConnected { get; }
     bool CanImport { get; }
     bool CanChangeLine { get; }
     void ApplyLine(ModbusLineSettings line);
@@ -14,7 +17,7 @@ internal interface IModbusSetupHost
 }
 
 internal readonly record struct ModbusSetupRevision(long Reads, long Commands, string? Selection, ModbusLineSettings? Line,
-    long Links, int Role, SimulatorRevision? Simulator);
+    long Links, int Role, SimulatorRevision? Simulator, string? Port, long? Generation, bool? Connected);
 
 public sealed partial class ModbusRtuViewModel
 {
@@ -23,25 +26,77 @@ public sealed partial class ModbusRtuViewModel
     internal IModbusSetupHost? SetupHost { get; init; }
     internal ModbusSetupRevision SetupRevision => new(SettingsRevision, CommandSettingsRevision,
         SelectedCommand?.Id, SetupHost?.Line, SetupHost?.Protocol.LinkRevision ?? 0, SetupHost?.Protocol.SelectedViewIndex ?? 0,
-        SetupHost?.Protocol.Sensor?.SetupRevision);
-
-    internal ModbusSetup CreateSetupSnapshot(ModbusSetupProduct[]? products = null)
-    {
-        if (!IsSettingsEnabled) throw new InvalidOperationException(T("StopBeforeSettings", "Stop Modbus before loading settings."));
-        var template = CreateTabTemplate();
-        products ??= [];
-        var setup = new ModbusSetup(ModbusSetup.FormatFor(products), _pollingSettings is null, template.Groups!,
-            template.Commands, SetupHost?.Line is { DataBits: 8 } line ? line : null) { Products = products };
-        setup.Validate();
-        return setup;
-    }
+        SetupHost?.Protocol.Sensor?.SetupRevision, SetupHost?.SelectedActualPortName,
+        SetupHost?.SetupGeneration, SetupHost?.IsConnected);
 
     internal async Task<ModbusSetup> CaptureSetupAsync(ModbusSetupRevision expected, CancellationToken token)
     {
         CheckSetupRevision(expected, false);
-        var products = SetupHost is null ? [] : await SetupHost.Protocol.CaptureSetupProductsAsync(token);
+        var omissions = new List<ModbusSetupOmission>();
+        var products = SetupHost is null ? Array.Empty<ModbusSetupProduct>() :
+            await SetupHost.Protocol.CaptureSetupProductsAsync(token, omissions);
+        token.ThrowIfCancellationRequested();
         CheckSetupRevision(expected, false);
-        return CreateSetupSnapshot(products);
+        return CreateSetupSnapshot(products, omissions);
+    }
+
+    internal ModbusSetup CreateSetupSnapshot(ModbusSetupProduct[]? products = null, List<ModbusSetupOmission>? omissions = null)
+    {
+        if (!IsSettingsEnabled) throw new InvalidOperationException(T("StopBeforeSettings", "Stop Modbus before loading settings."));
+        products ??= [];
+        ModbusPollingSettings reads;
+        ModbusCommandSettings? commands;
+        try
+        {
+            var template = CreateTabTemplate();
+            reads = template.Groups!;
+            reads.Validate();
+            if (reads.SelectedGroupId is { } id && !reads.Groups.Any(g => g.Id == id))
+                throw new ArgumentException(nameof(reads.SelectedGroupId));
+            commands = template.Commands;
+        }
+        catch (ArgumentException) when (omissions is not null)
+        {
+            reads = OmitInvalidRead(omissions);
+            commands = CreatePersistableCommandSettingsSnapshot();
+        }
+        try
+        {
+            commands?.Validate();
+            if (commands?.SelectedCommandId is { } id && !commands.Commands.Any(c => c.Id == id))
+                throw new ArgumentException(nameof(commands.SelectedCommandId));
+        }
+        catch (ArgumentException) when (omissions is not null)
+        {
+            commands = null;
+            omissions.Add(new("Commands", C("InvalidCommand", "Correct the saved command.")));
+        }
+        var setup = new ModbusSetup(ModbusSetup.FormatFor(products), _pollingSettings is null && reads.Groups.Count > 0,
+            reads, commands, SetupHost?.Line is { DataBits: 8 } line ? line : null)
+            { Products = products, Omissions = omissions ?? [] };
+        if (setup.Omissions.Count == 0) setup.Validate();
+        return setup;
+    }
+
+    private ModbusPollingSettings OmitInvalidRead(List<ModbusSetupOmission> omissions)
+    {
+        // Never offer the last valid wire target in place of an invalid on-screen draft.
+        if (ReadInputError is { } issue && SelectedPollingGroup is { Id: { } id } active &&
+            _pollingSettings?.Groups is not null)
+        {
+            var remaining = _pollingSettings.Clone();
+            remaining.Groups.RemoveAll(g => g?.Id == id);
+            remaining.SelectedGroupId = remaining.Groups.FirstOrDefault()?.Id;
+            try
+            {
+                remaining.Validate();
+                omissions.Add(new("Reads", issue, active.Name));
+                return remaining;
+            }
+            catch (ArgumentException) { /* Other saved groups also need correction. */ }
+        }
+        omissions.Add(new("Reads", ReadInputError ?? P("InvalidGroup", "Correct the saved read group.")));
+        return new();
     }
 
     private void CheckSetupRevision(ModbusSetupRevision expected, bool changeLine)
@@ -63,12 +118,18 @@ public sealed partial class ModbusRtuViewModel
         {
             var current = CreateTabTemplate().Groups!;
             reads.Groups = Merge(current.Groups, reads.Groups, g => g.Id);
+            if (reads.Groups.Count > ModbusPollingSettings.MaximumGroups)
+                throw new InvalidOperationException(P("TooManyGroups", "Up to 32 read groups are allowed."));
+            if (reads.Groups.Sum(g => g.Settings.Quantity) > ModbusPollingSettings.MaximumTotalCells)
+                throw new InvalidOperationException(P("TooManyCells", "Read up to 8192 bits or registers in total."));
             reads.Validate();
         }
         var commands = setup.Commands?.Commands.Count > 0 ? setup.Commands.Clone() : null;
         if (commands is not null && _commandSettings is not null)
         {
             commands.Commands = Merge(_commandSettings.Clone().Commands, commands.Commands, c => c.Id);
+            if (commands.Commands.Count > ModbusCommandSettings.MaximumCommands)
+                throw new InvalidOperationException(C("TooManyCommands", "Up to 32 commands are allowed."));
             commands.Validate();
         }
 
@@ -84,7 +145,6 @@ public sealed partial class ModbusRtuViewModel
                 WriteValuesText = "";
             }
             if (commands is not null) ApplySavedCommandSettings(commands);
-            ReportSetupSaved(importing: true);
         }
 
         if (setup.Products is { Length: > 0 } products)
@@ -93,6 +153,7 @@ public sealed partial class ModbusRtuViewModel
             await protocol.ImportSetupProductsAsync(products, Commit, token);
         }
         else Commit();
+        ReportSetupSaved(importing: true);
     }
 
     private static List<TItem> Merge<TItem>(List<TItem> current, List<TItem> incoming, Func<TItem, string> id)

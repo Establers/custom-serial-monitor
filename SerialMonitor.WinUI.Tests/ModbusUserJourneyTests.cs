@@ -18,10 +18,105 @@ public sealed class ModbusUserJourneyTests
         public ProtocolViewModel Protocol => protocol;
         public ModbusLineSettings Line { get; private set; } = new(9600, 8, SerialParityMode.Even, SerialStopBitsMode.One);
         public bool CanImport => true;
+        public string SelectedActualPortName { get; set; } = "COM11";
+        public long SetupGeneration { get; set; } = 22;
+        public bool IsConnected { get; set; }
         public string Message { get; private set; } = "";
         public void ShowSetupStatus(string text) => Message = text;
         public bool CanChangeLine { get; set; } = true;
         public void ApplyLine(ModbusLineSettings line) => Line = line;
+    }
+
+    [Theory]
+    [InlineData("port")]
+    [InlineData("generation")]
+    [InlineData("connected")]
+    public async Task ConnectionChangeDuringSetupPreviewRejectsTheStaleImport(string change)
+    {
+        using var journey = new Journey();
+        await using var analyzer = new ProtocolAnalyzer();
+        var host = new SetupHost(new ProtocolViewModel(analyzer));
+        var model = new ModbusRtuViewModel(journey.Service, () => true, () => Task.CompletedTask, () => { }) { SetupHost = host };
+        var setup = model.CreateSetupSnapshot() with { Line = null };
+        setup.Reads.Groups[0].Settings.UnitId = 24;
+        var revision = model.SetupRevision;
+        if (change == "port") host.SelectedActualPortName = "COM12";
+        if (change == "generation") host.SetupGeneration++;
+        if (change == "connected") host.IsConnected = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => model.ApplySetupAsync(setup, revision, TestContext.Current.CancellationToken));
+        Assert.Equal("1", model.UnitText);
+        Assert.Equal(0, journey.Service.NonCommandCalls);
+    }
+
+    [Fact]
+    public async Task ADisabledRoleMustNotPreventExportOfAnIndependentCommand()
+    {
+        using var journey = new Journey();
+        var library = new ModbusDeviceLibrary(Path.Combine(Path.GetDirectoryName(journey.Path)!, "products"),
+            Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_ee071.json"));
+        var sensor = Simulator(library);
+        await sensor.LoadExampleAsync();
+        sensor.TestDelayText = "";
+        await using var analyzer = new ProtocolAnalyzer();
+        var protocol = new ProtocolViewModel(analyzer, library) { Sensor = sensor };
+        protocol.RestoreMonitorProducts(new Dictionary<int, string> { [15] = Guid.NewGuid().ToString("N") });
+        var model = new ModbusRtuViewModel(journey.Service, () => true, () => Task.CompletedTask, () => { })
+            { SetupHost = new SetupHost(protocol) };
+        model.ApplyCommandSettings(Seed());
+        model.AddressText = "70000";
+        var setup = await model.CaptureSetupAsync(model.SetupRevision, TestContext.Current.CancellationToken);
+        var choices = new ModbusSetupSelection(model, setup, false);
+        foreach (var section in choices.Sections) section.Select(true);
+        var selected = choices.SelectedSetup();
+        Assert.Equal(2, selected.Commands!.Commands.Count);
+        Assert.Empty(selected.Reads.Groups);
+        Assert.Empty(selected.Products!);
+        Assert.Equal("70000", model.AddressText);
+        Assert.Equal("", sensor.TestDelayText);
+    }
+
+    [Fact]
+    public async Task BadActiveReadDraftCannotLeakAnOldTargetOrHideOtherValidGroups()
+    {
+        using var journey = new Journey();
+        var model = journey.Model;
+        model.ApplyPollingSettings(new() { SelectedGroupId = "bad", Groups = [
+            new() { Id = "bad", Name = "Temperature", Settings = new() { UnitId = 7, Address = 32, Quantity = 2 } },
+            new() { Id = "good", Name = "Status", Enabled = false, Settings = new() { UnitId = 9, Address = 64 } }
+        ] });
+        model.QuantityText = "126";
+        var preview = await model.CaptureSetupAsync(model.SetupRevision, TestContext.Current.CancellationToken);
+        var choices = new ModbusSetupSelection(model, preview, false);
+        var rows = Assert.Single(choices.Sections).Rows;
+        Assert.Equal(2, rows.Count);
+        Assert.Contains(rows, row => !row.Enabled && row.Detail.Contains("125"));
+        foreach (var section in choices.Sections) section.Select(true);
+        var selected = choices.SelectedSetup();
+        Assert.Equal("good", Assert.Single(selected.Reads.Groups).Id);
+        Assert.Equal("good", selected.Reads.SelectedGroupId);
+        Assert.Equal("126", model.QuantityText);
+        Assert.Equal("bad", model.SelectedPollingGroup!.Id);
+        Assert.Equal(0, journey.Service.NonCommandCalls);
+    }
+
+    [Fact]
+    public async Task MergedWorkspaceLimitsFailBeforeChangingAnyOtherSection()
+    {
+        using var journey = new Journey();
+        var model = journey.Model;
+        model.ApplyPollingSettings(new() { SelectedGroupId = "g1", Groups = Enumerable.Range(1, 32)
+            .Select(i => new ModbusPollingGroup { Id = $"g{i}", Settings = new() { UnitId = i } }).ToList() });
+        var file = model.CreateSetupSnapshot() with
+        {
+            Reads = new() { SelectedGroupId = "other", Groups = [new() { Id = "other", Settings = new() { UnitId = 33 } }] },
+            Commands = Seed()
+        };
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            model.ApplySetupAsync(file, model.SetupRevision, TestContext.Current.CancellationToken));
+        Assert.Contains("32", error.Message);
+        Assert.Equal(32, model.PollingGroups.Count);
+        Assert.Equal("g1", model.SelectedPollingGroup!.Id);
+        Assert.Empty(model.CommandChoices);
     }
 
     private static ModbusSensorViewModel Simulator(ModbusDeviceLibrary library)

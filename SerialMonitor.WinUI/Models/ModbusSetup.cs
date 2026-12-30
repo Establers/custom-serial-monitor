@@ -42,9 +42,14 @@ internal sealed record ModbusSetupProduct(int[] UnitIds, JsonElement Definition)
         JsonSerializer.Serialize(Definition, ModbusDeviceLibrary.CompactOptions));
 }
 
+internal sealed record ModbusSetupOmission(string Section, string Reason, string? Name = null);
+
 internal sealed record ModbusSetup(string Format, bool SingleRange, ModbusPollingSettings Reads,
     ModbusCommandSettings? Commands, ModbusLineSettings? Line)
 {
+    [JsonIgnore]
+    internal List<ModbusSetupOmission> Omissions { get; init; } = [];
+
     private const string SimulatorFormat = "SerialMonitor.ModbusRTU.v3";
     private const string LinkedFormat = "SerialMonitor.ModbusRTU.v2";
     private const string LegacyFormat = "SerialMonitor.ModbusRTU.v1";

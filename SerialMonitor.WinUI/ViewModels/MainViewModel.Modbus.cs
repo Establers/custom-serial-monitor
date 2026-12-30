@@ -8,6 +8,7 @@ public sealed partial class MainViewModel : IModbusSetupHost
 {
     void IModbusSetupHost.ShowSetupStatus(string text) => SetStatus(text);
     ModbusLineSettings IModbusSetupHost.Line => ModbusLineSettings.From(SerialConfiguration);
+    long IModbusSetupHost.SetupGeneration => _serialService.ReceiveSessionGeneration;
     bool IModbusSetupHost.CanImport => Protocol.SelectedProtocolIndex == 1 && CanEditSerialParameters;
     bool IModbusSetupHost.CanChangeLine => CanEditConnectionSettings && CanEditSerialParameters &&
         !_serialService.IsConnected && _serialService.ConnectionState == SerialConnectionState.Disconnected;

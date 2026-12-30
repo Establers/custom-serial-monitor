@@ -304,6 +304,8 @@ public sealed class ModbusDeviceLibraryTests : IDisposable
         public async Task<ModbusDevicePreset> SaveAsync(string json, ModbusDevicePreset? previous, CancellationToken token)
         { await Release.Task.WaitAsync(token); return await inner.SaveAsync(json, previous, token); }
         public Task DeleteAsync(ModbusDevicePreset preset, CancellationToken token) => inner.DeleteAsync(preset, token);
+        public Task ImportAsync(IReadOnlyList<ModbusSensorDefinition> products, Func<IReadOnlyList<ModbusDevicePreset>, Action> apply,
+            CancellationToken token) => inner.ImportAsync(products, apply, token);
     }
 
     public void Dispose()

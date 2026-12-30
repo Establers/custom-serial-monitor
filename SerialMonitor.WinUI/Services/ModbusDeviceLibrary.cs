@@ -18,11 +18,15 @@ public interface IModbusDeviceLibrary
     Task<ModbusDeviceLibraryResult> LoadAsync(CancellationToken token);
     Task<ModbusDevicePreset> SaveAsync(string json, ModbusDevicePreset? previous, CancellationToken token);
     Task DeleteAsync(ModbusDevicePreset preset, CancellationToken token);
+    // Validate and adopt the resolved IDs in commit. The returned action publishes
+    // the UI synchronously after rollback is no longer possible.
+    Task ImportAsync(IReadOnlyList<ModbusSensorDefinition> products,
+        Func<IReadOnlyList<ModbusDevicePreset>, Action> commit, CancellationToken token);
 }
 
 // Each product is a standalone v1 JSON file. Built-ins stay in the application
 // payload; user products are atomic files, independent of the serial profile.
-public sealed class ModbusDeviceLibrary(string directory, string examplePath) : IModbusDeviceLibrary
+public sealed partial class ModbusDeviceLibrary(string directory, string examplePath) : IModbusDeviceLibrary
 {
     private const int MaximumProducts = 128;
     private const int MaximumBytes = 262144;
@@ -40,6 +44,14 @@ public sealed class ModbusDeviceLibrary(string directory, string examplePath) : 
 
     public Task<ModbusDeviceLibraryResult> LoadAsync(CancellationToken token) => Task.Run(async () =>
     {
+        // A first run should not create a user catalog just to read the example.
+        if (!Directory.Exists(directory)) return await ReadCatalogAsync(false, token);
+        await using var lease = await ProfileFileLease.AcquireAsync(CatalogPath, token);
+        return await ReadCatalogAsync(true, token);
+    }, token);
+
+    private async Task<ModbusDeviceLibraryResult> ReadCatalogAsync(bool includeLocal, CancellationToken token)
+    {
         var items = new List<ModbusDevicePreset>();
         var warnings = new List<string>();
         try
@@ -48,7 +60,7 @@ public sealed class ModbusDeviceLibrary(string directory, string examplePath) : 
             items.Add(new("ee071", json, ModbusSensorDefinition.Parse(json), true));
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { warnings.Add("EE071 예제를 읽지 못했어요: " + ex.Message); }
-        if (Directory.Exists(directory))
+        if (includeLocal)
         {
             var files = Directory.EnumerateFiles(directory, "*.json").Take(MaximumProducts + 1).Order(StringComparer.OrdinalIgnoreCase).ToArray();
             if (files.Length > MaximumProducts) warnings.Add($"제품 목록은 {MaximumProducts}개까지 표시해요.");
@@ -66,7 +78,7 @@ public sealed class ModbusDeviceLibrary(string directory, string examplePath) : 
             }
         }
         return new ModbusDeviceLibraryResult(items, string.Join("\n", warnings));
-    }, token);
+    }
 
     public Task<ModbusDevicePreset> SaveAsync(string json, ModbusDevicePreset? previous, CancellationToken token) => Task.Run(async () =>
     {
@@ -120,9 +132,16 @@ public sealed class ModbusDeviceLibrary(string directory, string examplePath) : 
         return json;
     }
 
+    private static string CopyNameRoot(string name)
+    {
+        var length = Math.Min(name.Length, 110);
+        if (length > 0 && char.IsHighSurrogate(name[length - 1])) length--;
+        return name[..length];
+    }
+
     internal static string UniqueName(string name, IReadOnlySet<string> existing, bool copy = false)
     {
-        var root = name[..Math.Min(name.Length, 110)];
+        var root = CopyNameRoot(name);
         var candidate = copy ? root + " 복사본" : name;
         for (var index = 2; existing.Contains(candidate); index++) candidate = $"{root} ({index})";
         return candidate;

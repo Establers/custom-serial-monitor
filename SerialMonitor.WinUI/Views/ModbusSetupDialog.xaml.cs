@@ -48,7 +48,7 @@ public sealed partial class ModbusSetupDialog : ContentDialog
     {
         if (sender is CheckBox { DataContext: ModbusSetupSection section } box)
         {
-            section.Select(section.Checked != true);
+            section.Select(!section.AllAvailableSelected);
             box.IsChecked = section.Checked;
         }
     }
@@ -73,7 +73,7 @@ public sealed partial class ModbusSetupDialog : ContentDialog
         PrimaryButtonText = _importing
             ? UiText.Format("ModbusSetupApplyCount", "Apply selected ({0})", count)
             : UiText.Format("ModbusSetupSaveCount", "Save selected ({0})…", count);
-        Hint.Text = !ToggleAll.IsEnabled && count == 0 ? UiText.Get("ModbusSetupUnavailable", "No changes available. Disconnect before changing serial settings.")
+        Hint.Text = _importing && !ToggleAll.IsEnabled && count == 0 ? UiText.Get("ModbusSetupUnavailable", "No changes available. Disconnect before changing serial settings.")
             : count == 0 ? UiText.Get("ModbusSetupChoose", "Select at least one item.")
             : UseLastValues.IsChecked == true ? UiText.Get("ModbusSetupLastCopy",
                 "Only the simulator copy gets the new initial values. The original and monitoring links stay unchanged.")

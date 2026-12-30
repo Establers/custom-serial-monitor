@@ -35,22 +35,17 @@ public sealed partial class ModbusSensorViewModel
             var item = point.Item();
             var words = state.Words.AsSpan();
             if (words.SequenceEqual(ModbusItemCodec.Encode(point.InitialValue, item, point.Area <= 2))) continue;
-            var format = CultureInfo.CurrentCulture.NumberFormat;
-            var value = ModbusItemCodec.FormatEngineeringValue(words, item)
-                .Replace(format.NumberDecimalSeparator, ".", StringComparison.Ordinal);
-            if (format.NegativeSign.Length > 0 && format.NegativeSign != "-")
-                value = value.Replace(format.NegativeSign, "-", StringComparison.Ordinal);
-            try
-            {
-                if (!words.SequenceEqual(ModbusItemCodec.Encode(value, item, point.Area <= 2))) return null;
-            }
+            try { point.InitialValue = ModbusPortableValues.ExactInput(words, item, point.Area <= 2); }
             catch (ArgumentException) { return null; }
-            point.InitialValue = value;
             changed = true;
         }
         if (!changed) return null;
-        return new([], JsonSerializer.SerializeToElement(copy, ModbusDeviceLibrary.JsonOptions))
-            { Simulator = original.Simulator };
+        try
+        {
+            var json = ModbusDeviceLibrary.Serialize(copy);
+            return new([], JsonSerializer.Deserialize<JsonElement>(json)) { Simulator = original.Simulator };
+        }
+        catch (IOException) { return null; } // The optional copy may exceed the library's UTF-8 limit.
     }
 
     internal void ApplySimulator(ModbusDevicePreset product, ModbusSimulatorSetup settings)

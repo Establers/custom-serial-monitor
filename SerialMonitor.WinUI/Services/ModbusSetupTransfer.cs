@@ -37,6 +37,7 @@ internal static class ModbusSetupTransfer
                 throw new JsonException();
             var setup = document.RootElement.Deserialize<ModbusSetup>(Options) ?? throw new JsonException();
             setup.Validate();
+            ModbusPortableValues.RejectAmbiguousLabels(setup.Commands);
             // Profile converters tolerate missing fields for older versions. A shared
             // file must not silently default a lost item, access flag or write check.
             if (!JsonElement.DeepEquals(document.RootElement, JsonSerializer.SerializeToElement(setup, Options)))
@@ -53,7 +54,8 @@ internal static class ModbusSetupTransfer
     public static Task WriteAsync(string path, ModbusSetup setup, CancellationToken token) => Task.Run(async () =>
     {
         setup.Validate();
-        await WriteFileAsync(path, output => JsonSerializer.SerializeAsync(output, setup, Options, token), token);
+        var portable = ModbusPortableValues.ForExport(setup);
+        await WriteFileAsync(path, output => JsonSerializer.SerializeAsync(output, portable, Options, token), token);
     }, token);
 
     public static Task ExportDeviceAsync(string path, ModbusDevicePreset product, int unitId, CancellationToken token) => Task.Run(async () =>
@@ -61,6 +63,7 @@ internal static class ModbusSetupTransfer
         // The catalog entry can be shared by multiple IDs and the simulator.
         var copy = ModbusSensorDefinition.Parse(product.Json);
         copy.UnitId = unitId;
+        ModbusPortableValues.Normalize(copy);
         copy.Validate();
         var bytes = System.Text.Encoding.UTF8.GetBytes(ModbusDeviceLibrary.Serialize(copy));
         await WriteFileAsync(path, output => output.WriteAsync(bytes, token).AsTask(), token);

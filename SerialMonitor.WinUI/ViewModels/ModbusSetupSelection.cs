@@ -41,6 +41,7 @@ internal sealed class ModbusSetupSection : ViewModelBase
     public string Counter => $"{Count} / {Rows.Count}";
     public bool Enabled => Rows.Any(r => r.Enabled);
     public bool? Checked => Count == 0 ? false : Count == Rows.Count ? true : null;
+    public bool AllAvailableSelected => Rows.All(r => !r.Enabled || r.Selected);
 
     internal ModbusSetupSection(string key, string name, IEnumerable<ModbusSetupChoice> rows)
     {
@@ -73,7 +74,7 @@ internal sealed class ModbusSetupSelection
     public bool CanUseLastValues => IncludesSimulator && _lastValues is not null;
     public List<ModbusSetupSection> Sections { get; }
     public int Count => Sections.Sum(s => s.Count);
-    public bool AllSelected => Sections.Where(s => s.Enabled).All(s => s.Checked == true);
+    public bool AllSelected => Sections.All(s => s.AllAvailableSelected);
     private static string Text(string key, string fallback) => UiText.Get("ModbusSetup" + key, fallback);
     private static string Format(string key, string fallback, params object[] values) =>
         UiText.Format("ModbusSetup" + key, fallback, values);
@@ -137,8 +138,12 @@ internal sealed class ModbusSetupSelection
                 importing && local is not null && !same ? $"{local.Summary}  →  {line.Summary}" : line.Summary,
                 !importing ? "" : same ? Text("Same", "Matches") : enabled ? replace : Text("Locked", "Disconnect first"),
                 !importing, enabled) });
-        Sections = new[] { _reads, _products, _simulator, _commands, _line }
-            .Where(s => s.Rows.Count > 0).OrderByDescending(s => simulatorFirst && s == _simulator).ToList();
+        var sections = new[] { _reads, _products, _simulator, _commands, _line };
+        if (!importing)
+            foreach (var issue in source.Omissions)
+                sections.Single(s => s.Key == issue.Section).Rows.Add(new("", issue.Name ?? Text("Skip", "Skip"),
+                    issue.Reason, issue.Name is null ? "" : Text("Skip", "Skip"), false, false));
+        Sections = sections.Where(s => s.Rows.Count > 0).OrderByDescending(s => simulatorFirst && s == _simulator).ToList();
     }
 
     private static string Step(ModbusCommandStep step)
