@@ -292,11 +292,14 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             }
             if (Profile.Address != next.Address)
             {
-                // A previous shell's output must never appear under a different login.
-                _find.IsEnabled = false;
-                _terminal.Clear();
-                _terminal.View.Visibility = Visibility.Collapsed;
-                _hint.Visibility = Visibility.Visible;
+                // A failed first dial has no shell history. Avoid collapsing and
+                // immediately refocusing its already measured, empty WebView.
+                if (!_terminal.ClearForAddressChange(result == ContentDialogResult.Primary))
+                {
+                    _find.IsEnabled = false;
+                    _terminal.View.Visibility = Visibility.Collapsed;
+                    _hint.Visibility = Visibility.Visible;
+                }
                 _attempted = false;
                 _lastLogPath = null;
                 _logError = null;

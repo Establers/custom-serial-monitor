@@ -101,7 +101,8 @@ function create(id) {
       return false;
     }
     const matches = action => serialMonitorShortcuts.matches(action, event);
-    const action = ['NewSerialTab', 'ReopenSerialTab', 'NextTab', 'PreviousTab'].find(matches);
+    const action = serialMonitorShortcuts.terminalTabSwitch(event) ||
+      ['NewSerialTab', 'ReopenSerialTab'].find(matches);
     if (action) {
       event.preventDefault();
       if (event.type === 'keydown' && !event.repeat) post('shortcut', { action });
@@ -153,7 +154,11 @@ host.addEventListener('message', ({ data }) => {
     if (document.activeElement === input) input.select();
     else terminal.selectAll();
   } else if (data.type === 'clear' && !session) {
-    create(0);
+    // After a failed first login there is no scrollback. Do not replace the
+    // input twice between submitting the correction and starting the shell.
+    if (data.keepEmpty && !terminal.textarea.value && !surface.querySelector('.composition-view.active'))
+      tools.reset();
+    else create(0);
   } else if (data.type === 'start') {
     create(data.session);
     if (!tools.editing()) terminal.focus();

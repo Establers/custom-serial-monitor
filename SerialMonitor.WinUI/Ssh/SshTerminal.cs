@@ -202,10 +202,14 @@ internal sealed class SshTerminal(SerialTabWindow host,
         Post(new { type = "find" });
     }
 
-    internal void Clear()
+    internal bool ClearForAddressChange(bool connecting)
     {
-        if (_session is null && _startup.Ready)
-            Post(new { type = "clear" });
+        if (_session is not null || !_startup.Ready) return false;
+        // A stopped shell still has scrollback. Only generation zero has
+        // never displayed a previous device's output.
+        var keepEmpty = connecting && _generation == 0 && View.Visibility == Visibility.Visible;
+        Post(new { type = "clear", keepEmpty });
+        return keepEmpty;
     }
 
     internal void Start(SshSession session)

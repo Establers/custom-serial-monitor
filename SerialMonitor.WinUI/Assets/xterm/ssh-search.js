@@ -189,16 +189,19 @@ function sshSearch(term) {
     schedule();
   }
   const editing = () => !bar.hidden && bar.contains(document.activeElement);
-  return { open, close, configure, editing, dispose(keepInput) {
-    lifecycle.abort();
-    bar.classList.remove('below');
-    clearTimeout(timer);
-    clear();
+  function reset(keepInput = false) {
     count.textContent = '';
+    bar.classList.remove('below');
     if (!keepInput) {
       bar.hidden = true;
       query.value = '';
     }
+  }
+  return { open, close, configure, editing, reset, dispose(keepInput) {
+    lifecycle.abort();
+    clearTimeout(timer);
+    clear();
+    reset(keepInput);
   } };
 }
 

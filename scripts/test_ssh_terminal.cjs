@@ -50,6 +50,16 @@ const { chromium } = require('playwright');
     await send(standard);
     await page.waitForFunction(() => messages.some(m => m.type === 'ready'));
     await checkFont(standard);
+    // A failed login leaves only the empty sizing terminal. Correcting the
+    // address must discard its query without replacing the focused input.
+    await send({ type: 'find' });
+    await page.locator('#query').fill('previous endpoint');
+    await page.evaluate(() => { window.sizingInput = terminal.textarea; });
+    await send({ type: 'clear', keepEmpty: true });
+    assert.deepEqual(await page.evaluate(() => [
+      terminal.textarea === window.sizingInput, terminal.options.disableStdin,
+      document.getElementById('find').hidden, document.getElementById('query').value
+    ]), [true, true, true, ''], 'An unused terminal stays attached and private until the first login');
     const initialGrid = await page.evaluate(() => ({ cols: terminal.cols, rows: terminal.rows }));
     await send({ type: 'start', session: 1 });
     await checkFont(standard);
@@ -345,6 +355,29 @@ const { chromium } = require('playwright');
       const box = await prompt.boundingBox();
       assert.ok(box.y + box.height <= height, `SSH prompt ends at ${box.y + box.height}px in a ${height}px pane`);
     }
+    // Chromium still marks a real Ctrl+Tab as composing while a Korean
+    // syllable is underlined. xterm must not turn it into shell completion.
+    const cdp = await page.context().newCDPSession(page);
+    for (const [modifiers, action] of [[2, 'NextTab'], [10, 'PreviousTab']]) {
+      await send({ type: 'start', session: 11 });
+      await page.evaluate(() => { messages.length = 0; });
+      await cdp.send('Input.imeSetComposition', { text: 'ㅇ', selectionStart: 1, selectionEnd: 1 });
+      await page.locator('.composition-view.active').waitFor();
+      const tab = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers };
+      await cdp.send('Input.dispatchKeyEvent', { ...tab, type: 'rawKeyDown' });
+      await cdp.send('Input.dispatchKeyEvent', { ...tab, type: 'rawKeyDown', autoRepeat: true });
+      await cdp.send('Input.dispatchKeyEvent', { ...tab, type: 'keyUp' });
+      assert.deepEqual(await page.evaluate(() => messages.filter(m => m.type !== 'resize')),
+        [{ type: 'shortcut', session: 11, action }], 'Only one tab change, no preedit or Tab on the wire');
+      await cdp.send('Input.insertText', { text: '아' });
+      await page.waitForFunction(() => messages.some(m => m.type === 'input'));
+      await page.keyboard.press('Tab');
+      assert.deepEqual(await clipboardMessages(), [
+        { type: 'input', session: 11, data: '아' },
+        { type: 'input', session: 11, data: '\t' }
+      ], 'The IME can still commit once, and plain Tab still belongs to the shell');
+    }
+    await cdp.detach();
     assert.deepEqual(errors, []);
     console.log('PASS SSH input, clipboard shortcuts, paste framing and limits, tabs, UTF-8, resize, theme, reconnect and search counts');
   } finally { await browser.close(); }

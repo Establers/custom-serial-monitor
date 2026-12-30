@@ -78,6 +78,21 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => window.messages.some(message => message.type === 'terminalInput'));
     assert.equal(await takeInput(), '한', 'IME composition commits only its text');
 
+    const cdp = await page.context().newCDPSession(page);
+    for (const [modifiers, previous] of [[2, false], [10, true]]) {
+      await start(settings());
+      await cdp.send('Input.imeSetComposition', { text: 'ㅇ', selectionStart: 1, selectionEnd: 1 });
+      await page.locator('.composition-view.active').waitFor();
+      const tab = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers };
+      await cdp.send('Input.dispatchKeyEvent', { ...tab, type: 'rawKeyDown' });
+      await cdp.send('Input.dispatchKeyEvent', { ...tab, type: 'keyUp' });
+      assert.deepEqual(await page.evaluate(() => messages.splice(0).filter(m =>
+        m.type === 'serialTab' || m.type === 'terminalInput')), [{ type: 'serialTab', previous }],
+        'Tab switching cannot write preedit or control bytes to the serial port');
+      await cdp.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 });
+    }
+    await cdp.detach();
+
     await start(settings('CrLf', 'Bs'));
     await page.evaluate(() => terminal.paste('one\ntwo\r\nthree\b\x7f'));
     assert.equal(await takeInput(), 'one\rtwo\rthree\b\x7f', 'Paste retains xterm normalization and bypasses physical-key mapping');

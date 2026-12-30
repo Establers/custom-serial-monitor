@@ -29,7 +29,20 @@ public static partial class StartupHook
             await InvokeAsync(store, "SaveCommandAsync", profile, command, CancellationToken.None);
         }
 
-        Call(host, "OpenSsh", profile, null);
+        // A bound, non-listening loopback socket fails before authentication.
+        // Correct the address in the same tab and complete the real login below.
+        var retry = current && Environment.GetEnvironmentVariable("SERIAL_TABS_SSH_COMMANDS") == "After"
+            && string.IsNullOrEmpty(Setting("EDITOR_SAMPLE"));
+        using var unused = retry ? new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream,
+            System.Net.Sockets.ProtocolType.Tcp) : null;
+        object initial = profile;
+        if (unused is not null)
+        {
+            unused.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+            initial = Activator.CreateInstance(profile.GetType(), "Board", "127.0.0.1",
+                ((System.Net.IPEndPoint)unused.LocalEndPoint!).Port, "test", null)!;
+        }
+        Call(host, "OpenSsh", initial, null);
         var tab = Field(host, "_active");
         Set(tab, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
         var toggle = Field(tab, "_commands");
@@ -45,9 +58,19 @@ public static partial class StartupHook
             ? ready : throw new InvalidOperationException("Loopback SSH stopped: " + Get(tab, "Status"));
         if (current)
         {
+            if (retry)
+            {
+                var login = Activator.CreateInstance(tab.GetType().Assembly.GetType("SerialMonitor.WinUI.SshLogin")!,
+                    "sample", false, false)!;
+                Call(tab, "Connect", login);
+                await Until(() => Field(tab, "_connection") is null && Field(tab, "_failure") is not null,
+                    "Failed first connection completed before correcting the endpoint");
+                Check(Field(tab, "_session") is null && !(bool)Get(tab, "HasDialog"), "No stale session or dialog");
+            }
             var connecting = InvokeAsync(tab, "ShowConnectionAsync");
             await Task.Delay(450);
             var setup = Dialog(serial);
+            if (retry) Set(Named(setup, "SshPort"), "Text", Setting("PORT"));
             var password = Named(setup, "SshSecret");
             Set(password, "Password", Setting("PASSWORD"));
             var flyout = Get(password, "ContextFlyout");
@@ -60,8 +83,20 @@ public static partial class StartupHook
             await Until(() => OpenMenu(password) is null, "Password menu closed");
             Set(Named(setup, "SshRememberPassword"), "IsChecked", true);
             await Until(() => (bool)Get(setup, "IsPrimaryButtonEnabled"), "Password login ready");
-            Confirm(setup);
-            await connecting;
+            var view = Get(Field(tab, "_terminal"), "View");
+            var visibility = Xaml("UIElement").GetProperty("VisibilityProperty")!.GetValue(null);
+            var register = view.GetType().GetMethod("RegisterPropertyChangedCallback")!;
+            var collapsed = false;
+            Action<object, object> observe = (_, _) => collapsed |= !Visible(view);
+            var cookie = register.Invoke(view, [visibility, observe.Method.CreateDelegate(
+                register.GetParameters()[1].ParameterType, observe.Target)]);
+            try
+            {
+                Confirm(setup);
+                await connecting;
+                Check(!collapsed && Visible(view), "Correcting a failed first login keeps the empty WebView visible");
+            }
+            finally { Call(view, "UnregisterPropertyChangedCallback", visibility, cookie); }
         }
         else Call(tab, "Connect", Setting("PASSWORD"));
         await Until(() => WhileConnecting((bool)Get(tab, "HasDialog")), "SSH host key prompt");

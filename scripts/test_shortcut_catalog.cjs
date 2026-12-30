@@ -25,6 +25,14 @@ for (const imeState of [{ isComposing: true }, { keyCode: 229 }]) {
   assert.equal(catalog.matches('ConsoleEnter', { key: 'Enter', ...imeState }), false);
   assert.equal(catalog.matches('ConsoleBackspace', { key: 'Backspace', ...imeState }), false);
   assert.equal(catalog.userShortcut({ key: 'a', ...imeState }), null);
+  for (const [key, action] of [['Ctrl+Tab', 'NextTab'], ['Ctrl+Shift+Tab', 'PreviousTab']]) {
+    const event = { ...eventFor(key), ...imeState };
+    assert.equal(catalog.terminalTabSwitch(event), action);
+    assert.equal(catalog.matches(action, event), false, 'Other editors retain their IME behavior');
+    assert.equal(catalog.terminalTabSwitch({ ...event, key: 'Process', code: 'Tab' }), null);
+  }
+  for (const key of ['Tab', 'Shift+Tab', 'Ctrl+Alt+Tab', 'Ctrl+T', 'Ctrl+Shift+T', 'Ctrl+Enter'])
+    assert.equal(catalog.terminalTabSwitch({ ...eventFor(key), ...imeState }), null, key);
 }
 
 // Exercise the xterm handler without opening a browser or the application.

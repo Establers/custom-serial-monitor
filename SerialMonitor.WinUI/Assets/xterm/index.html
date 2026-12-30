@@ -1371,8 +1371,9 @@
         if (!event.repeat) window.chrome?.webview?.postMessage({ type: 'serialTab', action });
         return true;
       }
-      const previous = window.serialMonitorShortcuts.matches('PreviousTab', event);
-      if (!previous && !window.serialMonitorShortcuts.matches('NextTab', event)) return false;
+      const direction = window.serialMonitorShortcuts.terminalTabSwitch(event);
+      if (!direction) return false;
+      const previous = direction === 'PreviousTab';
       event.preventDefault();
       event.stopImmediatePropagation();
       if (!event.repeat) window.chrome?.webview?.postMessage({ type: 'serialTab', previous });

@@ -70,8 +70,18 @@
     }
     return Object.freeze({
       controlOnly: event => event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey,
-      // Only the SFTP editor can defer Save until compositionend. Other
-      // shortcuts continue to leave all IME events to the input method.
+      // xterm would commit the preedit and send a literal Tab. During IME
+      // composition only recognize an explicit Ctrl+Tab chord, never Process.
+      terminalTabSwitch(event) {
+        const input = gesture(event);
+        if (!input.key || ((event.isComposing || event.keyCode === 229) &&
+            (input.key !== 'TAB' || !(input.flags & CTRL)))) return null;
+        const text = format(input.key, input.flags);
+        if (actions.get('NextTab')?.has(text)) return 'NextTab';
+        if (actions.get('PreviousTab')?.has(text)) return 'PreviousTab';
+        return null;
+      },
+      // Only the SFTP editor can defer Save until compositionend.
       composingSave(event) {
         if (!event.ctrlKey || (!event.isComposing && event.keyCode !== 229)) return false;
         const input = gesture(event);
