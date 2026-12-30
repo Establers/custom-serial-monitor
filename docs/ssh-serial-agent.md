@@ -81,14 +81,12 @@ VS Code 확장이 로컬에서 동작하는지, 리눅스에서 동작하는지�
 자동 선택이 안 되면 AI의 스킬 목록에서 `serial-monitor-ssh`를 선택하세요. 리눅스 플러그인 기준
 Codex CLI에서는 `$serial-monitor-linux:serial-monitor-ssh`, Claude Code에서는
 `/serial-monitor-linux:serial-monitor-ssh`입니다. 단독 설치한 Codex 스킬만 `$serial-monitor-ssh`로 표시됩니다.
-프로젝트에서 같은 작업을 자주 한다면 **리눅스 플러그인 → 프로젝트 지침(선택)**을 펼쳐 **지침 복사**를 누르고
-표시된 파일에 한 번 추가하세요. [Codex의 AGENTS.md](https://developers.openai.com/codex/guides/agents-md/),
-[Claude Code의 CLAUDE.md](https://code.claude.com/docs/en/memory),
-[Copilot CLI의 .github/copilot-instructions.md](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions)를 안내합니다.
-설치 프로그램은 프로젝트 지침을 변경하지 않습니다.
-
-> 실제 보드 버전, UART 응답, 보드 셸 요청에는 serial-monitor-ssh 스킬을 먼저 사용한다.
-> 소스 버전 조회나 빌드만 요청하면 보드에 송신하지 않는다.
+프로젝트 초기 설정을 요청하면 에이전트가 빌드·퓨징 스크립트와 명령 처리 코드를 읽어
+[프로젝트별 전용 노트](agent_plugins.md#프로젝트별-전용-노트)인 `docs/serial-monitor.md`에 정리합니다.
+Windows와 Linux에서 같은 프로젝트를 공유하면 같은 노트를 사용합니다. 별도 체크아웃에는
+프로젝트의 평소 문서 공유 절차를 사용하세요. 초기 설정에는 SSH 연결이나 장치 송신이 필요 없습니다.
+**리눅스 플러그인 → 프로젝트 지침(선택)**의 내용은 사용자가 직접 적용할 때만 쓰는 예시입니다.
+설치 프로그램과 초기 설정 절차는 기존 에이전트 지침 파일을 변경하지 않습니다.
 
 스킬에는 포트 상태, 캡처 조회, 텍스트·HEX 송신 등 **도구 사용법**이 있습니다. 보드마다 다른 셸 명령은
 해당 펌웨어의 명령 등록 코드나 제품 문서에서 확인합니다. 버전 조회 명령을 추측해서 보내지 않습니다.

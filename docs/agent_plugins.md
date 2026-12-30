@@ -78,36 +78,46 @@ MCP 출력 연결이 끊기거나 stdout/stderr를 5초 동안 전달하지 못�
 
 ## 다른 펌웨어 프로젝트에서 자동으로 사용하기
 
-Codex가 실행되는 계정에 맞는 플러그인이나 스킬을 설치하고 새 세션에서 확인합니다.
-Windows는 `serial-monitor-control`, Linux와 Remote-SSH는 `serial-monitor-ssh`를 사용합니다.
-두 스킬은 이름을 직접 부르지 않아도 선택할 수 있습니다. 프로젝트가 실기 확인을 요구하는지
-모호하면 Codex가 선택하지 않을 수도 있습니다. 아래처럼 개발 규칙을 한 번 적어 두면
-보드마다 달라지는 설정과 검증 기준을 반복해서 설명할 필요가 줄어듭니다.
+Windows에서는 `serial-monitor-control`, Linux와 Remote-SSH에서는 `serial-monitor-ssh`를
+에이전트가 실행되는 계정에 준비합니다. 새 세션에서 다음과 같이 요청할 수 있습니다.
 
-### 프로젝트의 AGENTS.md에 넣을 예시
+> 처음 쓰는 펌웨어 프로젝트야. 빌드·퓨징 방법과 UART 명령을 찾아 정리해 줘. 지금은 보드에 연결하지 마.
 
-기존 프로젝트 문서에 이미 정리된 값은 문서 경로로 대신해도 됩니다.
-대괄호는 프로젝트 담당자가 확인한 값으로 바꾸고, 장치 기록 권한은 허용된 범위만 기재합니다.
+### 프로젝트별 전용 노트
 
-```markdown
-## Firmware work on the development board
+스킬을 읽은 에이전트가 해당 프로젝트의 **`docs/serial-monitor.md`** 한 곳에 정리합니다.
+설치하거나 MCP 도구를 호출하는 것만으로는 파일이 생기지 않습니다. 프로젝트 초기 설정을 요청했거나,
+보드 시험을 포함한 펌웨어 개발 작업에서 문서 편집이 허용될 때 적용합니다. 여러 제품이 한 저장소에
+있다면 작업 중인 펌웨어 프로젝트 폴더를 기준으로 합니다.
 
-For firmware changes that require hardware verification, use serial-monitor-control
-on Windows or serial-monitor-ssh on Linux. Skip hardware for review or build-only tasks.
+1. 기존 문서와 빌드 설정, CI, 스크립트가 실제로 호출하는 파일을 읽습니다. 대상 보드의 설정에 맞춰
+   UART 명령 등록부와 응답 처리 코드를 확인합니다. 초기 설정만 요청한 경우에는 스크립트 실행,
+   장치 예약, 퓨징, 송신 없이 문서 정리로 끝냅니다.
+2. 빌드 명령과 산출물, 퓨징 도구를 실행할 호스트와 프로브 선택 방법, UART 설정을 적습니다.
+   터미널과 HEX 명령은 줄 끝, 실제 바이트, 기대 응답과 부작용을 구분합니다.
+   근거가 있는 파일과 함수로 연결하고, 실측하지 않은 값과 확인이 필요한 부분은 구분합니다.
+3. 다음에 스킬이 선택되면 같은 노트를 먼저 읽고 관련 소스와 대조합니다. 변경된 사실과 빠진 내용만
+   반영합니다. 같은 입력이면 다시 쓰지 않습니다. 사용자 메모는 보존합니다.
+   상태 조회, 일회성 명령, 코드 리뷰나 빌드만 요청했을 때는 노트를 만들거나 수정하지 않습니다.
 
-- Build with [project command] and use [output path and expected build identifier].
-- The development board is [model and unique ID]. Its programmer is [host and probe ID].
-- The matching UART is [Windows port, baud, framing, encoding]. Programming [shares the UART or uses a separate probe].
-- Use [existing flash command and verification step] only within [approved board and firmware scope].
-- Check [fresh boot signature or version query]. For the changed behavior send
-  [documented text and ending or HEX bytes] and expect [response and time window].
-- Reserve before touching the board. Release in finally, including on failure.
-  Judge the actual RX in the coding agent. Report the build, flash, evidence and cleanup.
-```
+기존 `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, 팀의 README와 장치 안내서는 그대로 둡니다.
+전용 노트에서 원래 문서로 연결합니다. 계정별 설치 폴더나 플러그인 캐시에 프로젝트 정보를 저장하지 않습니다.
+PC별 COM 번호와 실제 프로브 일련번호, 인증 정보, 예약 ID, 원본 로그는 공유 문서에 넣지 않습니다.
 
-예를 들어 “수신 타임아웃을 고치고 실기에서 확인해 줘”라고 요청하면, 에이전트가 빌드 후
-[장치 예약](automation-compatibility.md#장치-예약)을 먼저 하고 지정한 퓨징 도구와 시리얼 명령을 사용합니다.
-코드 검토나 빌드만 요청하면 퓨징과 송신을 생략합니다. 최종 판정과 이전 빌드 비교는 에이전트가 담당합니다.
+### 에이전트가 노트를 찾는 방식
+
+[Codex의 프로젝트 지침](https://developers.openai.com/codex/guides/agents-md/),
+[Claude Code의 지침 파일 선택](https://code.claude.com/docs/en/memory#agentsmd),
+[Gemini CLI의 컨텍스트 설정](https://geminicli.com/docs/cli/gemini-md/)은 서로 다릅니다.
+전용 노트는 일반 Markdown 파일입니다. 두 스킬 모두 노트를 찾는 절차를 포함합니다.
+[Codex의 스킬 선택](https://developers.openai.com/codex/skills/)은 요청과 환경에 따라 달라질 수 있습니다.
+다른 에이전트도 파일을 직접 읽을 수 있으며, 스킬을 불러오지 않았다면 “`docs/serial-monitor.md`를 먼저 읽어 줘”라고 지정하면 됩니다.
+
+### 실기 작업으로 이어가기
+
+“수신 타임아웃을 고치고 실기에서 확인해 줘”처럼 요청하면 에이전트가 노트를 참고해
+빌드 후 [장치 예약](automation-compatibility.md#장치-예약)을 진행합니다. 노트는 기록이나 송신 권한을 부여하지 않습니다.
+현재 보드와 허용 범위를 확인하고, 실제 RX 판정과 작업 종료 시 예약 해제는 에이전트가 담당합니다.
 
 ### 처음 한 번 확인할 사항
 

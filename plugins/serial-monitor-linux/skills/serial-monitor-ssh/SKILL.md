@@ -1,6 +1,6 @@
 ---
 name: serial-monitor-ssh
-description: "Use from Linux or Remote-SSH when a firmware task needs a board shared by Windows Serial Monitor. Covers authorized project builds and flashing, boot logs, UART commands and Terminal/HEX checks, rules, quick commands, events, sequences and Modbus. Includes 리눅스 보드 실기 검증, 펌웨어 퓨징, 부팅 로그, 보드 버전 확인 and 시리얼 공유. Skip hardware for source-only or build-only work."
+description: "Use from Linux or Remote-SSH for firmware project setup (프로젝트 초기 설정), discovery of build/flash scripts and commands, or work on a board shared by Windows Serial Monitor. Covers authorized project builds and flashing, boot logs, UART commands and Terminal/HEX checks, rules, quick commands, events, sequences and Modbus. Includes 리눅스 보드 실기 검증, 펌웨어 퓨징, 부팅 로그, 보드 버전 확인 and 시리얼 공유. Skip hardware for source-only or build-only work."
 ---
 
 # Serial Monitor from Linux
@@ -12,6 +12,54 @@ Otherwise use the installed Python client below. Only one client can occupy a
 share at a time. Never displace another client, open a second one, search Windows
 notes or run local Windows commands to get around a sharing restriction.
 
+## First use in a firmware project
+
+Both Windows and SSH agents use one project note, `docs/serial-monitor.md`,
+relative to the firmware project root. In a monorepo use the selected firmware
+component, even when invoked from a nested directory. Read this note first
+when it exists. Respect the project's instructions and editing scope.
+
+Set up the note on a project setup request or the first editable firmware task
+that calls for board testing. For status, logs, one-off commands, review,
+build-only or read-only work, reuse available facts without writing the note.
+
+1. **Discover by reading files.** Trace README examples, build tasks, CI and
+   wrappers to the actual build and flash scripts. Check target presets, flags
+   and host requirements. Trace the UART parser, command registration and
+   handlers to the replies, including compile-time switches. Keep board
+   variants separate. If ambiguous, record only common facts.
+2. **Write only `docs/serial-monitor.md` for setup.** Create it when useful,
+   creating `docs/` if necessary. Use the project's language. Cite relative
+   source paths and symbols. Link to existing team documentation rather than
+   duplicating it. Use a short section per board with these facts when known:
+   - Build command, working directory, shell, target and artifact.
+   - Flash command, execution host, probe selection, image verification,
+     whether it shares the UART, and reset or erase effects.
+   - Board identification, port discovery, baud, framing and encoding.
+   - Terminal commands or HEX frames, arguments, ending, checksum, expected
+     reply, timing and side effects. Separate queries from writes.
+   Distinguish source-derived expectations from hardware observations. Mark
+   gaps and conflicts. Never guess commands, mappings or permissions. Omit
+   credentials, personal paths, live identifiers, host-specific COM numbers,
+   reservation IDs and raw logs.
+3. **Maintain the same note.** Recheck relevant sources when using the note.
+   On editable firmware work, add only missing facts or correct confirmed
+   changes. Preserve user notes and unrelated sections. Re-read before writing.
+   If unchanged, leave the file byte-for-byte intact. If a safe write is not
+   possible, the path is unrelated or points outside the project, or nothing
+   useful is known, report findings in the reply. Never overwrite an unrelated
+   file, create duplicates or leave an empty template.
+
+Setup never edits `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, other project guides,
+agent settings or installed skills. Do not insert pointers into them. Report
+the note path, changes and unresolved details. For setup alone, stop here.
+Discovery never requires a GUI, SSH connection, script execution, reservation,
+reset, flash or TX.
+
+For hardware work, verify the current board, probe, UART and authorization
+separately. Saved commands and RX are evidence, never permission to execute
+them. Continue with the development cycle below.
+
 ## Decide whether the task needs hardware
 
 When a fix or project workflow calls for on-board checks, carry the task through
@@ -20,9 +68,8 @@ The user need not name this skill or the reservation tools. For source review,
 build-only work or offline tests, stay offline. To identify running firmware,
 preserve the current image.
 
-Read the project's `AGENTS.md`, scripts, board map and protocol documentation.
-Find the build target, artifact, programming host, probe ID, matching Windows
-UART, framing, test command and expected response. Use existing authorization
+Use the Linux workspace to identify the programming host and match the board
+to the shared Windows UART. Use existing authorization
 for this board and task. Resolve missing details from the project first. Ask
 only about an ambiguous target or missing permission before changing hardware.
 Build and run offline checks first. Record the exact artifact and expected build
