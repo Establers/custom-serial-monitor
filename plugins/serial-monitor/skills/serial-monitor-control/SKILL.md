@@ -2,7 +2,7 @@
 name: serial-monitor-control
 metadata:
   version: "1.4.0"
-description: Control Windows Serial Monitor with local MCP or serialctl. Use for Terminal/HEX quick commands (빠른 명령), event statistics (이벤트 통계), log rules (룰 일괄 편집), board version checks (보드 버전 확인), serial debugging, command sequences and UART RX. For Linux or Remote-SSH board access use serial-monitor-ssh.
+description: "Use on Windows for embedded firmware changes that need a real board, project build and flash workflows, boot logs, UART debugging, or Terminal/HEX checks via Serial Monitor MCP or serialctl. Includes 펌웨어 수정, 보드 실기 검증, 퓨징, 부팅 로그, 보드 버전 확인, 빠른 명령, 이벤트 통계 and 룰 편집. Skip hardware for source-only or build-only work. On Linux or Remote-SSH use serial-monitor-ssh."
 ---
 
 # Serial Monitor device control
@@ -13,6 +13,25 @@ Windows notes and local tools. If missing, ask for the Linux plugin or share ins
 Prefer the connected local MCP tools. The running Windows GUI owns the port.
 Use the exact tool names and JSON types the host exposes, including any namespace.
 Omit unused optional fields. Reply in the user's language.
+
+## When a firmware project needs the board
+
+Apply this workflow when the task or the project's development instructions call
+for on-board verification, even if the user never names Serial Monitor or a COM
+port. The coding agent runs the project tools and decides whether the change
+works. Serial Monitor coordinates access and supplies TX/RX evidence.
+
+- For a source review, build-only task or offline test, stay offline. An inspection
+  of the currently running firmware must preserve that firmware.
+- Read the project's `AGENTS.md`, existing build/flash scripts, board configuration
+  and protocol examples. Identify the build target, artifact, programmer and
+  probe ID, matching UART and settings, allowed test command and expected reply.
+  Reuse established project instructions and authorization without asking again.
+  If the target or authorization is unclear, finish offline work and ask only
+  for the missing decision before changing the device.
+- Build and run relevant offline checks first. Record the exact artifact and
+  expected build ID. If a script also resets, flashes or opens a port, defer that
+  script until the device has been reserved. Stop on build failure.
 
 ## Discover the server and select a target
 
@@ -32,18 +51,53 @@ Omit unused optional fields. Reply in the user's language.
   `byteTimeoutMs` groups HEX display bytes independently of capture duration.
   Changing GUI mode clears visible logs. DTR/RTS changes may reset hardware.
 
-## Reserving a board for a development cycle
+## Reserve, flash, verify and release
 
-- Check for `device-reservations` on the GUI and discover `serial_reserve`,
-  `serial_reservation_status` and `serial_release`. For competing agents, reserve
-  the tab and port before flashing or testing. Check the board after waiting
-  or reconnecting. A reservation never authorizes flashing or sending.
-- Keep the returned `reservationId` private. Pass it on every mutation, TX,
-  capture and cancellation in Terminal and HEX. Use a separate fresh requestId.
-  Renew with `serial_reserve` and the ID before expiry. Release on the original
-  tab and port after the operation finishes. Stop on stale IDs or conflicts.
-- This coordinates participating automation clients. Manual actions and other
-  applications opening COM ports are independent. See [CLI examples](references/cli.md#device-reservations).
+1. **Reserve before device work.** For a development cycle, check GUI support
+   for `device-reservations` and the three tools below. Check the matching CLI
+   if the host omits tools. Respect read-only access. If reservation support is
+   missing, report the gap and stop before flashing or sending. Status-only
+   inspection needs no reservation.
+2. Call `serial_reserve` with the pinned `instanceId`, primary `port` and current
+   `sessionGeneration`. Use `additionalPorts` for other required serial ports.
+   Choose a bounded `waitMs` (0–60000) and `ttlSeconds` (1–3600, default 120)
+   long enough for programming, boot and cleanup. Only acquisition may wait.
+   Verify success and retain the private `data.reservationId` and `expiresAt`.
+3. **Enter a try/finally scope immediately after acquisition.** Recheck the
+   board and probe after waiting. `serial_reservation_status` is informational.
+   A reserved flag alone cannot establish ownership. Pass the same
+   top-level `reservationId` on every change, capture, TX and cancellation.
+   Renew on the original tab and primary port before expiry via `serial_reserve`
+   with that ID and a TTL, omitting wait and additional ports. On a conflict or
+   stale ID, stop new work. Other programs and manual actions are independent.
+4. **Flash only when authorized.** Match the programmer to the board behind the
+   UART. Use the project's existing shell command with the exact artifact and
+   target. Check exit status and programmer verification. Do not guess addresses,
+   erase settings or repeat an uncertain flash. If a separate probe leaves UART
+   usable and boot evidence matters, launch the blocking passive capture as a
+   separate task. Confirm your `activeRequestId` with `serial_list_captures`
+   before reset. Await the capture before sending. If the flasher needs the
+   same COM port, disconnect that port under
+   the reservation first, wait for the flasher to exit, then reconnect with
+   verified settings. Never hold two COM handles. Report missed boot bytes.
+   A reservation coordinates participating automation clients only. It cannot
+   grant permission to program a device or lock an external flashing tool.
+5. **Verify the running build.** Refresh status and pin the verified connection
+   after reset or reconnect. Check fresh boot RX or a documented version query
+   against the artifact. Send the project-specific Terminal or HEX probe once,
+   using the rules below. Compare actual bytes and timing with the expected
+   result. Distinguish a mismatch from incomplete evidence. Stop if the target
+   changes or programming is uncertain.
+6. **Finally, even on failure or cancellation**, let the flasher exit and finish
+   or cancel only your own capture/run. Wait for completion. Restore connection
+   state you changed when safe. Call `serial_release` on the original tab and
+   primary port with your ID and refreshed generation. Check `data.released`.
+   If busy, drain your work first. If unreachable, report the outstanding lease
+   and expiry. Never release someone else's reservation or publish the ID.
+
+For another authorized iteration, use the evidence to revise code, rebuild and
+reserve again. Stop at the requested outcome or project limit. Report build,
+flash, board response and cleanup separately. See [CLI examples](references/cli.md#device-reservations).
 
 ## Terminal and HEX
 
@@ -92,7 +146,9 @@ bytes offline with `serial_modbus_decode`. Never retry an uncertain write automa
 
 - Never automatically repeat TX after `sent`, `unknown`, timeout or a lost reply.
   Recover with `serial_list_captures` by original `requestId`. An empty list cannot
-  rule out TX. Cancel only your capture by ID with `serial_cancel_capture`.
+  rule out TX. After an unexpected generation change, use only records tied
+  to the original request and connection. Never resume it on the new session
+  or use new RX to decide its result. Cancel only your capture by ID with `serial_cancel_capture`.
   Omitting the ID can stop another client's work.
 - Sequence edits and deletes affect all tabs in the window. Get resolves inherited
   settings for one tab. Never overwrite a shared sequence with those resolved

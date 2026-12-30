@@ -12,12 +12,14 @@ import tempfile
 # SHA-256 of distributed SKILL.md files, normalized to LF. Accept only
 # known predecessors, never user edits or an unknown newer installation.
 PREVIOUS = {
+    "eb53b6b7fa1ce2d0bf96dfff536570388583505020fac58c3d7fa2b3ce354061",  # before firmware workflow
     "432650527fbb4ee23ac92eafa4f8e5c08f3b4ef80e7ba7fed99fdf9b50782741",  # before device reservations
     "7bd96d462c232511d3a5eea32a6dec42b19bc6f7c83db173e8a4611fc9890a1c",  # before bridge rule source metadata
     "f6abe9aa46b1aee4804bcb4043b549c6691253a8b88111d5014791f9d684706c",  # before shared libraries
     "0d124ca38dc7371b772197b2d5e2605458029f8f89f539aaf36133070b99f3d6",  # archive
     "e786dc1f4e6c08daff2c9d3076fb889845946aa06a58467cbeaa92ee3654ba11",  # 1989dfc
 }
+PREVIOUS_UI = {"a9c4e59c373ed8b5f361b1e7d7eceeab7f1ab0929f8d4fdbe5f358a53ee8a3fe"}
 HOMES = {"agents": ".agents", "claude": ".claude"}
 
 
@@ -57,22 +59,28 @@ def install(skill, ui, destination="agents"):
             checked_directory(target / "agents")
             if {p.name for p in (target / "agents").iterdir()} != {"openai.yaml"}:
                 return "conflict"
-            if read_owned(target / "agents" / "openai.yaml") != ui:
-                return "conflict"
-            path = target / "SKILL.md"
-            old = read_owned(path)
-            if old == skill:
-                return "current"
-            if hashlib.sha256(old).hexdigest() not in PREVIOUS:
-                return "conflict"
-            # Only SKILL.md changed in supported predecessors. Atomically
-            # replace that one file after rechecking for concurrent edits.
-            with tempfile.TemporaryDirectory(dir=work, prefix=".serial-monitor-ssh-") as scratch:
-                pending = Path(scratch) / "pending"
-                pending.write_bytes(skill)
-                if read_owned(path) != old:
+            files = [(target / "SKILL.md", skill, PREVIOUS),
+                     (target / "agents" / "openai.yaml", ui, PREVIOUS_UI)]
+            # Validate both files before changing either. Publish the workflow
+            # first. A retry can finish an interrupted metadata update.
+            originals = {path: read_owned(path) for path, _, _ in files}
+            changes = []
+            for path, content, known in files:
+                if originals[path] == content:
+                    continue
+                if hashlib.sha256(originals[path]).hexdigest() not in known:
                     return "conflict"
-                os.replace(pending, path)
+                changes.append((path, content))
+            if not changes:
+                return "current"
+            with tempfile.TemporaryDirectory(dir=work, prefix=".serial-monitor-ssh-") as scratch:
+                for path, content in changes:
+                    (Path(scratch) / path.name).write_bytes(content)
+                for path, content in changes:
+                    if any(read_owned(p) != old for p, old in originals.items()):
+                        return "conflict"
+                    os.replace(Path(scratch) / path.name, path)
+                    originals[path] = content
             return "updated"
 
         # Publish the complete directory only after both writes succeeded.

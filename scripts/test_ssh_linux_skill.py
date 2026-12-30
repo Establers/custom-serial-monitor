@@ -86,11 +86,46 @@ class LinuxSkillTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
 
     def test_released_skill_digests_remain_upgradable(self):
+        installer = runpy.run_path(str(INSTALLER))
+        self.assertIn("a9c4e59c373ed8b5f361b1e7d7eceeab7f1ab0929f8d4fdbe5f358a53ee8a3fe",
+                      installer["PREVIOUS_UI"])
         self.assertTrue({
+            "eb53b6b7fa1ce2d0bf96dfff536570388583505020fac58c3d7fa2b3ce354061",
             "f6abe9aa46b1aee4804bcb4043b549c6691253a8b88111d5014791f9d684706c",
             "0d124ca38dc7371b772197b2d5e2605458029f8f89f539aaf36133070b99f3d6",
             "e786dc1f4e6c08daff2c9d3076fb889845946aa06a58467cbeaa92ee3654ba11",
-        }.issubset(runpy.run_path(str(INSTALLER))["PREVIOUS"]))
+        }.issubset(installer["PREVIOUS"]))
+
+    def test_paired_upgrade_validates_both_files_and_recovers_after_interruption(self):
+        self.install("installed")
+        install = runpy.run_path(str(INSTALLER))["install"]
+        skill = self.folder / FILES["skill"]
+        ui = self.folder / FILES["ui"]
+        old_skill, old_ui = b"previous skill\n", b"previous UI\n"
+        args = self.data["skill"].encode(), self.data["ui"].encode()
+        replace = os.replace
+
+        def interrupt_ui(source, target):
+            if target == ui:
+                raise OSError("metadata publish interrupted")
+            replace(source, target)
+
+        with patch.dict(os.environ, HOME=str(self.home)), patch.dict(
+                install.__globals__, PREVIOUS={hashlib.sha256(old_skill).hexdigest()},
+                PREVIOUS_UI={hashlib.sha256(old_ui).hexdigest()}):
+            for body, metadata in [(b"custom body", old_ui), (old_skill, b"custom UI")]:
+                skill.write_bytes(body)
+                ui.write_bytes(metadata)
+                self.assertEqual(install(*args), "conflict")
+                self.assertEqual((skill.read_bytes(), ui.read_bytes()), (body, metadata))
+            skill.write_bytes(old_skill)
+            ui.write_bytes(old_ui)
+            with patch("os.replace", side_effect=interrupt_ui), self.assertRaises(OSError):
+                install(*args)
+            self.assertEqual((skill.read_bytes(), ui.read_bytes()), (args[0], old_ui))
+            self.assertEqual(install(*args), "updated")
+            self.assertEqual((skill.read_bytes(), ui.read_bytes()), args)
+            self.install("current")
 
     def test_unsafe_parent_and_links_are_rejected(self):
         outside = self.home / "outside"
@@ -154,7 +189,9 @@ class LinuxSkillTests(unittest.TestCase):
         # Parse the actual examples with the actual CLI, without opening a socket.
         main = runpy.run_path(str(AGENT / "client.py"))["main"]
         command = '-help "board A"  $HOME $(test) | retain'
+        rid = "d" * 32
         values = {"$COMMAND": command, "--text=$COMMAND": "--text=" + command,
+                  "$PORT": "COM7", "$RID": rid, "$BOOT_ID": "boot", "$TEXT_ID": "text", "$HEX_ID": "hex",
                   "$TARGET": "instance-demo:3", "$CAPTURE_ID": "record", "$REQUEST_ID": "req", "$HEX": "00 FF"}
         calls = []
         for line in self.data["skill"].splitlines():
@@ -175,6 +212,16 @@ class LinuxSkillTests(unittest.TestCase):
                             for op, params, _ in calls))
         self.assertTrue(any(op == "serial_read_capture" and params["captureId"] == "record"
                             for op, params, _ in calls))
+        reservations = [p for op, p, _ in calls if op == "serial_reserve"]
+        self.assertEqual([p.get("reservationId") for p in reservations], [None, rid])
+        self.assertTrue(all(p["port"] == "COM7" for p in reservations))
+        operations = [p for op, p, _ in calls if op in ("serial_capture_rx", "serial_send_and_capture")]
+        self.assertEqual({p["requestId"] for p in operations}, {"boot", "text", "hex"})
+        self.assertTrue(all(p["reservationId"] == rid for p in operations))
+        by_mode = {p.get("txMode"): p for p in operations}
+        self.assertEqual(by_mode["text"]["lineEnding"], "crlf")
+        self.assertEqual((by_mode["hex"]["command"], by_mode["hex"]["lineEnding"]), ("00 FF", "none"))
+        self.assertIn(("serial_release", {"port": "COM7", "reservationId": rid}, "instance-demo:3"), calls)
 
     def test_every_documented_linux_verb_reaches_its_mcp_operation(self):
         parse = runpy.run_path(str(AGENT / "client.py"))["parse"]

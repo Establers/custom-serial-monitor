@@ -76,6 +76,50 @@ MCP 출력 연결이 끊기거나 stdout/stderr를 5초 동안 전달하지 못�
 종료하고 자식 CLI를 정리합니다. 전송은 재시도하지 않습니다. 연결 종료로 이미 보낸
 명령이 취소되지는 않으며, 시작이 수락된 백그라운드 시퀀스는 GUI에서 계속 실행됩니다.
 
+## 다른 펌웨어 프로젝트에서 자동으로 사용하기
+
+Codex가 실행되는 계정에 맞는 플러그인이나 스킬을 설치하고 새 세션에서 확인합니다.
+Windows는 `serial-monitor-control`, Linux와 Remote-SSH는 `serial-monitor-ssh`를 사용합니다.
+두 스킬은 이름을 직접 부르지 않아도 선택할 수 있습니다. 프로젝트가 실기 확인을 요구하는지
+모호하면 Codex가 선택하지 않을 수도 있습니다. 아래처럼 개발 규칙을 한 번 적어 두면
+보드마다 달라지는 설정과 검증 기준을 반복해서 설명할 필요가 줄어듭니다.
+
+### 프로젝트의 AGENTS.md에 넣을 예시
+
+기존 프로젝트 문서에 이미 정리된 값은 문서 경로로 대신해도 됩니다.
+대괄호는 프로젝트 담당자가 확인한 값으로 바꾸고, 장치 기록 권한은 허용된 범위만 기재합니다.
+
+```markdown
+## Firmware work on the development board
+
+For firmware changes that require hardware verification, use serial-monitor-control
+on Windows or serial-monitor-ssh on Linux. Skip hardware for review or build-only tasks.
+
+- Build with [project command] and use [output path and expected build identifier].
+- The development board is [model and unique ID]. Its programmer is [host and probe ID].
+- The matching UART is [Windows port, baud, framing, encoding]. Programming [shares the UART or uses a separate probe].
+- Use [existing flash command and verification step] only within [approved board and firmware scope].
+- Check [fresh boot signature or version query]. For the changed behavior send
+  [documented text and ending or HEX bytes] and expect [response and time window].
+- Reserve before touching the board. Release in finally, including on failure.
+  Judge the actual RX in the coding agent. Report the build, flash, evidence and cleanup.
+```
+
+예를 들어 “수신 타임아웃을 고치고 실기에서 확인해 줘”라고 요청하면, 에이전트가 빌드 후
+[장치 예약](automation-compatibility.md#장치-예약)을 먼저 하고 지정한 퓨징 도구와 시리얼 명령을 사용합니다.
+코드 검토나 빌드만 요청하면 퓨징과 송신을 생략합니다. 최종 판정과 이전 빌드 비교는 에이전트가 담당합니다.
+
+### 처음 한 번 확인할 사항
+
+- GUI의 `supportedFeatures`에 `device-reservations`가 있고 CLI 또는 MCP에 `serial_reserve`,
+  `serial_reservation_status`, `serial_release`가 있어야 합니다. 버전 번호만으로 판단하지 않습니다.
+- Linux에서는 **이 탭 전체 제어 허용**을 별도로 선택합니다. Windows의 COM 공유만으로는
+  Windows USB 프로그래머를 실행할 수 없습니다. 퓨징이 필요하면 해당 프로그래머에 접근할 수 있는
+  프로젝트의 기존 명령이나 허용된 실행 경로도 준비합니다.
+- 예약은 같은 저장소를 쓰는 Serial Monitor 자동화 요청 사이에서 동작합니다. 외부 퓨징 도구가
+  같은 COM을 열어야 한다면 에이전트가 예약을 유지한 채 시리얼 연결만 닫고 기록 후 다시 연결합니다.
+  예약 ID, 비밀번호와 개인키는 프로젝트 문서나 결과 보고서에 남기지 않습니다.
+
 ## 빠른 명령과 이벤트 통계
 
 Linux에서는 [SSH 공유](ssh-serial-agent.md)에서 필요한 항목을 허용합니다.

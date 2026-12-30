@@ -2,20 +2,44 @@
 
 ## Device reservations
 
-Pin `--instance ID` on all calls. Reserve before flashing or sending, then
-recheck status. The first response supplies `data.reservationId` for RID.
+Use these as individual argv examples in the agent's development cycle. Bind
+TAB and PORT to the verified target. Refresh GEN from status after each
+connection change. Read RID from the successful reserve response's
+`data.reservationId`. Never print or commit it. ID values labeled BOOT_ID,
+TEXT_ID and HEX_ID must be distinct, new request IDs.
 
 ```text
-serialctl reserve --instance ID --port COM7 --ttl-seconds 120 --wait-ms 5000
-serialctl reservation --instance ID --port COM7
-serialctl reserve --instance ID --port COM7 --reservation-id RID --ttl-seconds 120
-serialctl release --instance ID --port COM7 --reservation-id RID
+serialctl status --instance TAB
+serialctl reserve --instance TAB --port PORT --generation GEN --ttl-seconds 120 --wait-ms 5000
+serialctl reservation --instance TAB --port PORT --generation GEN
+serialctl reserve --instance TAB --port PORT --generation GEN --reservation-id RID --ttl-seconds 120
 ```
 
 Add `--also COM8,COM9` only on initial acquisition for an atomic group.
 Use `--reservation-id RID` on changes, TX, captures and cancellations. TTL
-is 1..3600 seconds and acquisition wait is 0..60000 ms. Release after jobs
-finish. Never retry an uncertain transmission when a reservation expires.
+is 1..3600 seconds and acquisition wait is 0..60000 ms. Start cleanup handling
+as soon as the lease is acquired. Follow the project instructions for flashing.
+For a separate probe, a passive capture can run during reset. For a shared
+UART, use `disconnect --instance TAB --reservation-id RID` before handing the
+port to the programmer, then `connect --instance TAB --port PORT --baud BAUD
+--reservation-id RID` if appropriate. Recheck status and board identity.
+
+Choose the applicable call with the actual window, payload and ending. Use
+argument arrays, preserving leading and trailing spaces. Capture blocks until
+the window ends. Wait for completion before a request.
+
+```text
+serialctl capture --instance TAB --port PORT --generation GEN --reservation-id RID --request-id BOOT_ID --duration-ms 5000
+serialctl request --instance TAB --port PORT --generation GEN --reservation-id RID --request-id TEXT_ID --text=COMMAND --ending crlf --duration-ms 2000
+serialctl request --instance TAB --port PORT --generation GEN --reservation-id RID --request-id HEX_ID --hex HEX_BYTES --ending none --format hex --duration-ms 2000
+```
+
+In finally, finish your work and release on the original tab and primary port.
+Verify `data.released`. Never retry an uncertain TX on lease expiry.
+
+```text
+serialctl release --instance TAB --port PORT --generation GEN --reservation-id RID
+```
 
 ## Newer endpoints
 
