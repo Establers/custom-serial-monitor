@@ -295,6 +295,7 @@ public sealed partial class LogViewModel : ViewModelBase
         }
 
         _timestampDisplayFormat = timestampDisplayFormat;
+        if (!_showTimestampInLogView) return;
         RebuildVisibleLinesFromRetained();
         TextRebuilt?.Invoke(this, EventArgs.Empty);
     }

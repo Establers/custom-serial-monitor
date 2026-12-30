@@ -6411,14 +6411,17 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             }
 
             _currentUiSettings.TimestampDisplayFormat = value.Format;
-            _ = ApplyVisibleLogViewAsync(recordStatus: false, presentationReason: "timestamp format change");
+            // Showing timestamps again rebuilds from the latest settings. While
+            // hidden, a format change affects other views but not the log snapshot.
+            if (ShowTimestampInLogView)
+                _ = ApplyVisibleLogViewAsync(recordStatus: false, presentationReason: "timestamp format change");
             _lastTimestampDisplayModeChangeTimeText = FormatDiagnosticTime(DateTimeOffset.Now);
             _lastTimestampDisplayModeError = string.Empty;
             OnPropertyChanged();
             OnPropertyChanged(nameof(LastTimestampDisplayModeChangeTimeText));
             OnPropertyChanged(nameof(LastTimestampDisplayModeError));
             RefreshSelectedEventContextText();
-            InvalidateSearchResultsForCriteriaChange();
+            if (ShowTimestampInLogView) InvalidateSearchResultsForCriteriaChange();
             RecordSettingsChange("Timestamp format", SettingsApplyBehavior.Immediate, value.DisplayName);
         }
     }

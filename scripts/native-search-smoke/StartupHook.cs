@@ -226,6 +226,25 @@ public static class StartupHook
             Check(sourceSelection == "\"ERROR\"",
                 $"Long preview selects the original source offset (actual {sourceSelection}; {Get(model, "LastXtermSearchError")})");
             await Capture(tabs, "search-long-message");
+            var log = Get(model, "Log");
+            var rebuilds = 0;
+            EventHandler onRebuild = (_, _) => rebuilds++;
+            log.GetType().GetEvent("TextRebuilt")!.AddEventHandler(log, onRebuild);
+            Set(model, "ShowTimestampInLogView", false);
+            for (int i = 0; i < 50 && rebuilds == 0; i++) await Task.Delay(50);
+            Check(rebuilds == 1, "Time hidden once");
+            await InvokeAsync(model, "SearchFromInputAsync", false, "hidden format");
+            var options = ((IEnumerable)Get(model, "TimestampDisplayFormatOptions")).Cast<object>().ToArray();
+            Set(model, "SelectedTimestampDisplayFormatOption", options[^1]);
+            await Task.Delay(450);
+            Check(rebuilds == 1 && !(bool)Get(model,"AreSearchResultsStale"), "Format change while hidden preserves the search and log view");
+            Set(model, "ShowTimestampInLogView", true);
+            for (int i = 0; i < 50 && rebuilds < 2; i++) await Task.Delay(50);
+            Check(rebuilds == 2, "Re-enable timestamps once");
+            var snapshot = ((IEnumerable)Call(log, "GetVisibleSearchContentSnapshot")!).Cast<object>().ToArray();
+            Check(snapshot.Length == 1 && System.Text.RegularExpressions.Regex.IsMatch(
+                Get(snapshot[0], "FullText").ToString()!, @"^\[\d{2}:\d{2}:\d{2}\] "), "Restored log uses the latest format");
+            log.GetType().GetEvent("TextRebuilt")!.RemoveEventHandler(log, onRebuild);
             Finish();
         }
         catch (Exception error) { Finish(error); }

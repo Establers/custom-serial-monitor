@@ -8,6 +8,38 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class SearchResultPreviewTests
 {
     [Fact]
+    public void LongPrefixedRows_AllocateOnlyThePreviewUntilTheBodyIsRequested()
+    {
+        const string prefix = "[12:34:56.789] RX < ";
+        var body = "ERROR " + new string('x', 65_530);
+        var full = prefix + body;
+        var matcher = new VisibleLogSearchMatcher("ERROR", new());
+        VisibleSearchResult Row() => VisibleSearchResultParser.Create(1, 0, 1, 0, 1, full,
+            LogDirection.Rx, searchMatcher: matcher, payloadStart: prefix.Length, timestampUnixMilliseconds: 0);
+        _ = Row();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 64; i++) _ = Row();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(allocated < 512 * 1024, $"64 previews allocated {allocated:N0} bytes");
+        var row = Row();
+        Assert.StartsWith("ERROR", row.MessagePreview);
+        Assert.Equal(body, row.MessageText);
+        Assert.Same(row.MessageText, row.MessageText);
+        Assert.Same(full, row.FullText);
+    }
+
+    [Fact]
+    public void PrefixedRegex_UsesPayloadAnchorsAndLookbehindEvenForLaterMatches()
+    {
+        const string prefix = "RX < ";
+        const string text = "ERROR a😀 ERROR";
+        var matcher = new VisibleLogSearchMatcher(@"^ERROR|(?<=😀 )ERROR$", new(UseRegularExpression: true));
+        var preview = SearchResultPreview.Create(prefix + text, matcher, default, prefix.Length);
+        Assert.Equal(text, preview.Text);
+        Assert.Equal(2, preview.Segments.Count(s => s.IsMatch));
+    }
+
+    [Fact]
     public void MatchBeyondNarrowRowWidth_IsMovedNearStartEvenForModerateLengthMessages()
     {
         var message = new string('x', 100) + " ERROR";

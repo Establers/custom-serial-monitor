@@ -30,6 +30,24 @@ public sealed class TimestampDisplayFormatTests
     }
 
     [Fact]
+    public void HiddenTimestamps_UseLatestFormatOnlyWhenShownAgain()
+    {
+        var model = new LogViewModel(100);
+        model.SetShowTimestampInLogView(false);
+        model.AddRange([new LogLine(Timestamp, LogDirection.Rx, "payload")]);
+        var before = Assert.Single(model.GetVisibleSearchContentSnapshot());
+        var rebuilds = 0;
+        model.TextRebuilt += (_, _) => rebuilds++;
+        model.SetTimestampDisplayFormat(TimestampDisplayFormat.TimeMilliseconds);
+        model.SetTimestampDisplayFormat(TimestampDisplayFormat.TimeSeconds);
+        Assert.Equal(0, rebuilds);
+        Assert.Equal(before, Assert.Single(model.GetVisibleSearchContentSnapshot()));
+        model.SetShowTimestampInLogView(true);
+        Assert.Equal(1, rebuilds);
+        Assert.Contains("[23:08:41] RX < payload", model.GetVisibleTextSnapshot());
+    }
+
+    [Fact]
     public void ChangingFormat_RebuildsRetainedVisibleLines()
     {
         var viewModel = new LogViewModel(capacity: 100);

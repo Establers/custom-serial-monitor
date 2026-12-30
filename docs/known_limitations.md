@@ -13,6 +13,10 @@ This file tracks current intentional limits and validation gaps.
 - Search Results groups repeated occurrences into one row per matching log line
   and materializes at most 1,000 lines per page. Prev/Next pages through the
   full snapshot while F3/Shift+F3 still navigates every occurrence.
+- A result row builds a short preview first. Its tooltip and accessibility name
+  use the full payload when the list displays that row. Changing the timestamp
+  format with log timestamps hidden preserves the search and scroll position.
+  Showing timestamps again applies the last chosen format.
 - Regex matches with zero character length, such as `^`, `$`, or a standalone
   lookaround, are excluded because they have no selectable or highlightable
   range. Anchored expressions that consume text, such as `^WARN`, are supported.

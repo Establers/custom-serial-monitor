@@ -6,6 +6,9 @@ namespace SerialMonitor.WinUI.ViewModels;
 
 public sealed class VisibleSearchResult
 {
+    private readonly int _payloadStart;
+    private string? _messageText;
+
     public VisibleSearchResult(
         long matchIndex,
         int visibleLineIndex,
@@ -17,7 +20,8 @@ public sealed class VisibleSearchResult
         string messagePreview,
         string fullText,
         IReadOnlyList<EventTextSegment>? messageSegments = null,
-        string? messageText = null)
+        string? messageText = null,
+        int? payloadStart = null)
     {
         MatchIndex = matchIndex;
         VisibleLineIndex = visibleLineIndex;
@@ -27,7 +31,8 @@ public sealed class VisibleSearchResult
         TimeText = timeText;
         DirectionText = directionText;
         MessagePreview = messagePreview;
-        MessageText = messageText ?? messagePreview;
+        _payloadStart = payloadStart ?? 0;
+        _messageText = messageText ?? (payloadStart.HasValue ? null : messagePreview);
         FullText = fullText;
         MessageSegments = messageSegments ?? [new EventTextSegment(messagePreview, isMatch: false)];
     }
@@ -48,7 +53,8 @@ public sealed class VisibleSearchResult
 
     public string MessagePreview { get; }
 
-    public string MessageText { get; }
+    // Only realized rows need a payload for the tooltip and accessibility name.
+    public string MessageText => _messageText ??= FullText[_payloadStart..];
 
     public IReadOnlyList<EventTextSegment> MessageSegments { get; }
 
@@ -75,14 +81,15 @@ internal static class VisibleSearchResultParser
     {
         var timeText = string.Empty;
         string directionText;
-        string messagePreview;
+        string? message = null;
         if (payloadStart is { } knownPayloadStart)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(knownPayloadStart, nameof(payloadStart));
             ArgumentOutOfRangeException.ThrowIfGreaterThan(knownPayloadStart, fullText.Length, nameof(payloadStart));
             // Formatting already knows the metadata boundary. Device payloads can
             // begin with timestamps, direction-like text, and meaningful spaces.
-            TrySplitTimestamp(fullText[..knownPayloadStart], out timeText, out _);
+            if (!timestampUnixMilliseconds.HasValue)
+                TrySplitTimestamp(fullText[..knownPayloadStart], out timeText, out _);
             directionText = direction switch
             {
                 LogDirection.Rx => "RX",
@@ -90,12 +97,11 @@ internal static class VisibleSearchResultParser
                 LogDirection.Mark => "MARK",
                 _ => "SYS"
             };
-            messagePreview = fullText[knownPayloadStart..];
         }
         else
         {
             TrySplitTimestamp(fullText, out timeText, out var bodyText);
-            ParseBody(bodyText, out directionText, out messagePreview);
+            ParseBody(bodyText, out directionText, out message);
             if (string.IsNullOrEmpty(directionText))
             {
                 directionText = direction switch
@@ -120,7 +126,7 @@ internal static class VisibleSearchResultParser
             LiteralComparison: comparison);
         var matcher = searchMatcher ?? (string.IsNullOrEmpty(searchText)
             ? null : new VisibleLogSearchMatcher(searchText, options));
-        var preview = SearchResultPreview.Create(messagePreview, matcher, cancellationToken);
+        var preview = SearchResultPreview.Create(message ?? fullText, matcher, cancellationToken, payloadStart ?? 0);
 
         return new VisibleSearchResult(
             matchIndex,
@@ -133,7 +139,8 @@ internal static class VisibleSearchResultParser
             preview.Text,
             fullText,
             preview.Segments,
-            messagePreview);
+            message,
+            payloadStart);
     }
 
     private static bool TrySplitTimestamp(
