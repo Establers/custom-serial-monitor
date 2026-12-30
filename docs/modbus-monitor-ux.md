@@ -76,6 +76,8 @@ JSON 계약은 [AI 작성 지침](modbus_sensor_authoring.md)을 따른다.
 `SerialMonitor.WinUI/Resources/CompactControlStyles.xaml`이다.
 
 - 버튼·선택칸·펼침 메뉴는 기존 Modbus 공통 스타일을 사용한다. 높이·화살표·패딩을 화면마다 다시 만들지 않는다.
+- **설정 공유**는 역할 선택 옆에 둔다. **제품 관리**와 같이 글자만 있는 도구 모음 버튼과 공통 메뉴를 사용한다.
+  메뉴에는 **설정 가져오기…**, **설정 내보내기…** 두 항목만 둔다. 파일의 용도는 버튼 툴팁에서 안내한다.
 - 대화상자는 `CompactContentDialogStyle`을 사용한다. 버튼은 높이 24 DIP·동일 너비,
   안쪽 여백은 12 DIP다. 포커스/누름 상태에서도 크기를 유지하며 개별 버튼 스타일로 덮어쓰지 않는다.
   공통 템플릿과 전체 점검 범위는 [대화상자 기준](dialog-layout.md)을 따른다.

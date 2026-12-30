@@ -2694,8 +2694,10 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="ModbusInputTimeout" xml:space="preserve"><value>Enter a response timeout from 100 to 10000 ms.</value></data>
   <data name="ModbusSetupImport.Content" xml:space="preserve"><value>Import settings…</value></data>
   <data name="ModbusSetupExport.Content" xml:space="preserve"><value>Export settings…</value></data>
-  <data name="ModbusShare.Text" xml:space="preserve"><value>Share setup</value></data>
-  <data name="ModbusShareTitle.Text" xml:space="preserve"><value>Modbus settings file</value></data>
+  <data name="ModbusShare.Content" xml:space="preserve"><value>Share setup</value></data>
+  <data name="ModbusShare.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Import or export Modbus settings for this tab.</value></data>
+  <data name="ModbusShareImport.Text" xml:space="preserve"><value>Import settings…</value></data>
+  <data name="ModbusShareExport.Text" xml:space="preserve"><value>Export settings…</value></data>
   <data name="DialogClose" xml:space="preserve"><value>Close</value></data>
   <data name="ModbusSetupImportHelp" xml:space="preserve"><value>Choose read settings, linked products, simulator settings, commands or serial settings.</value></data>
   <data name="ModbusSetupExportHelp" xml:space="preserve"><value>Share the simulator, linked products, device tests and serial settings in one file.</value></data>

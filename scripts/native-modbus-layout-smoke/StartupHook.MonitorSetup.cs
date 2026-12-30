@@ -127,10 +127,7 @@ public static partial class StartupHook
         view.GetType().GetProperty("PickSetupFileAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(view, pick);
         var share = Field(panel, "SetupButton");
         if (!Visible(share)) Issue("no shared settings entry in monitoring");
-        InvokeDefinitionButton(share);
-        await Task.Delay(350);
-        await CaptureFlyoutSurface(P(Field(panel, "SetupMenu"), "Content")!, "setup-menu" + suffix);
-        InvokeDefinitionButton(Field(panel, "ImportSetup"));
+        await InvokeSetupAction(panel, "ImportSetup", suffix);
         await ReviewSetup("setup-one-device" + suffix, apply: true, deviceOnly: true);
         var links = (IDictionary?)Call(protocol, "GetMonitorProducts");
         if (P(sensor, "SelectedProduct") is not null || N(sensor, "TestModeIndex") != 2 ||
@@ -140,9 +137,7 @@ public static partial class StartupHook
             Issue("selecting one device changed another part of the tab");
         S(protocol, "SelectedViewIndex", 4);
         await Settle(panel);
-        InvokeDefinitionButton(share);
-        await Task.Delay(350);
-        InvokeDefinitionButton(Field(panel, "ImportSetup"));
+        await InvokeSetupAction(panel, "ImportSetup");
         await ReviewSetup("setup-simulator" + suffix, apply: true);
         if (P(sensor, "SelectedProduct") is not { } selected || P(selected, "Id") as string != "ee071" ||
             N(sensor, "TestModeIndex") != 0 || P(sensor, "TestDelayText") as string != "350" ||
@@ -173,9 +168,7 @@ public static partial class StartupHook
         Call(sensor, "Refresh");
         await Settle(panel);
         file = Path.Combine(Path.GetDirectoryName(Output)!, "stopped-values" + suffix + ".json");
-        InvokeDefinitionButton(share);
-        await Task.Delay(350);
-        InvokeDefinitionButton(Field(panel, "ExportSetup"));
+        await InvokeSetupAction(panel, "ExportSetup");
         await ReviewSetup("setup-stopped" + suffix, apply: true);
         using var copied = await ReadSetupExportAsync(file);
         var copies = copied.RootElement.GetProperty("Products").EnumerateArray().ToArray();
@@ -186,6 +179,45 @@ public static partial class StartupHook
             Issue("stopped values changed the linked product or were not used for the simulator copy");
         S(panel, "DataContext", null);
         await Settle(panel);
+    }
+
+    private static async Task InvokeSetupAction(object panel, string action, string? suffix = null)
+    {
+        var button = Field(panel, "SetupButton");
+        var menu = Field(panel, "SetupMenu");
+        if (P(button, "Content") is not string label || string.IsNullOrWhiteSpace(label) || menu.GetType().Name != "MenuFlyout")
+            throw new InvalidOperationException("Setup sharing should use the same text button and native menu as product management.");
+        var selector = Field(panel, "PresentationSelector");
+        if (!Visible(button) || N(button, "ActualHeight") != N(selector, "ActualHeight") ||
+            N(button, "FontSize") != N(Field(panel, "DeviceDefinitionsButton"), "FontSize"))
+            Issue("setup sharing does not align with the role selector and toolbar buttons");
+
+        InvokeDefinitionButton(button);
+        var items = ((IEnumerable)P(menu, "Items")!).Cast<object>().ToArray();
+        if (items.Length != 2 || items.Any(item => item.GetType().Name != "MenuFlyoutItem" ||
+            string.IsNullOrWhiteSpace(P(item, "Text") as string)))
+            throw new InvalidOperationException("Setup sharing needs exactly two labeled menu items.");
+        var popups = FindType("Microsoft.UI.Xaml.Media.VisualTreeHelper").GetMethod("GetOpenPopupsForXamlRoot")!;
+        object? presenter = null;
+        for (var i = 0; i < 80 && presenter is null; i++)
+        {
+            await Task.Delay(25);
+            var open = (IEnumerable)popups.Invoke(null, [P(panel, "XamlRoot")])!;
+            presenter = open.Cast<object>().Select(p => P(p, "Child")).OfType<object>().SelectMany(Tree)
+                .FirstOrDefault(e => e.GetType().Name == "MenuFlyoutPresenter" && Visible(e) && Tree(e).Contains(items[0]));
+        }
+        if (presenter is null) throw new InvalidOperationException("No visible setup menu.");
+        await Settle(presenter);
+        if (items.Any(item => !Visible(item) || N(item, "ActualHeight") != 24 || N(item, "FontSize") != 13))
+            Issue("setup items must use the common 24 DIP menu rows and 13 DIP text");
+        if (suffix is not null)
+        {
+            await Probe(presenter, "setup-menu" + suffix);
+            if (Environment.GetEnvironmentVariable("SERIAL_DIALOG_SCREENSHOTS") == "1")
+                await CaptureElement(presenter, "setup-menu" + suffix);
+        }
+        var item = Field(panel, action);
+        Call(New("Microsoft.UI.Xaml.Automation.Peers.MenuFlyoutItemAutomationPeer", item), "Invoke");
     }
 
     private static async Task<JsonDocument> ReadSetupExportAsync(string path)
