@@ -79,6 +79,43 @@ public sealed class BackgroundErrorDispatchTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task RejectingOnePostCannotEraseAnErrorThatArrivedDuringSubmission(bool throws)
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dispatcher = new DeferredDispatcher { Reject = true, Throws = throws };
+        dispatcher.BeforeRejection = () =>
+        {
+            dispatcher.Reject = false;
+            entered.TrySetResult();
+            release.Wait(token);
+        };
+        var (model, report) = Create(dispatcher);
+        var submitting = Task.Run(() => report(this, "First"), token);
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
+            report(new object(), "Second");
+        }
+        finally { release.Set(); }
+        await submitting.WaitAsync(TimeSpan.FromSeconds(3), token);
+        Assert.Single(dispatcher.Pending);
+        Assert.Equal(1, model.StatusChangedThreadMarshalErrorCount);
+        var displayed = new List<string>();
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(model.StatusText)) return;
+            displayed.Add(model.StatusText);
+            throw new ObjectDisposedException("Detached view");
+        };
+        dispatcher.DrainOne();
+        Assert.Equal("Second", displayed[0]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void ARejectedOrClosedDispatcherDoesNotBreakTheProducerOrPreventTheNextRequest(bool throws)
     {
         var dispatcher = new DeferredDispatcher { Reject = true, Throws = throws };
@@ -124,10 +161,15 @@ public sealed class BackgroundErrorDispatchTests
         public bool HasThreadAccess { get; private set; }
         internal readonly Queue<Action> Pending = new();
         internal bool Reject, Throws;
+        internal Action? BeforeRejection;
         public bool TryEnqueue(Action action)
         {
-            if (Reject && Throws) throw new ObjectDisposedException("Dispatcher");
-            if (Reject) return false;
+            if (Reject)
+            {
+                BeforeRejection?.Invoke();
+                if (Throws) throw new ObjectDisposedException("Dispatcher");
+                return false;
+            }
             Pending.Enqueue(action);
             return true;
         }

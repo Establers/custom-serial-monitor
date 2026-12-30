@@ -7,6 +7,46 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class SerialDriverTeardownTests
 {
     [Fact]
+    public async Task ExternalCancellationAndDisconnectJoinTheSameCallbacksWithoutBlockingEitherCaller()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var lifetime = new CancellationTokenSource();
+        await using var serial = new SerialService();
+        await serial.ConnectAsync(new() { PortName = "MOCK" }, new(), lifetime.Token);
+        var old = Get(serial, "_currentReceiveSession")!;
+        var sessionToken = (CancellationToken)old.GetType().GetProperty("CancellationToken")!.GetValue(old)!;
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = sessionToken.Register(() =>
+        {
+            entered.TrySetResult();
+            release.Wait(token);
+        });
+        var external = Task.Factory.StartNew(lifetime.Cancel, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
+            await external.WaitAsync(TimeSpan.FromSeconds(2), token);
+            Assert.False(serial.IsConnected);
+            var invocation = Task.Factory.StartNew(() => serial.DisconnectAsync(token), token,
+                TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            var disconnect = await invocation.WaitAsync(TimeSpan.FromSeconds(2), token);
+            Assert.False(disconnect.IsCompleted);
+            using var retry = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                serial.ConnectAsync(new() { PortName = "MOCK" }, new(), retry.Token));
+            Assert.Equal(0, Get(old, "_disposed"));
+            release.Set();
+            await disconnect.WaitAsync(TimeSpan.FromSeconds(3), token);
+        }
+        finally { release.Set(); await external; }
+
+        Assert.Equal(1, Get(old, "_disposed"));
+        await serial.ConnectAsync(new() { PortName = "MOCK" }, new(), token);
+        Assert.True(serial.IsConnected);
+    }
+
+    [Fact]
     public async Task BlockedCancellationDoesNotBlockCallingThreadOrLetReopenOvertakeCleanup()
     {
         var token = TestContext.Current.CancellationToken;

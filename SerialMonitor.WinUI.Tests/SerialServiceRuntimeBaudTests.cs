@@ -7,6 +7,60 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class SerialServiceRuntimeBaudTests
 {
+    [Fact]
+    public void CancellationAfterAWriteStartsStillAllowsVerifiedRollback()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var guard = new SerialChangeGuard(cancellation.Token, default, default, TimeSpan.FromSeconds(2));
+        var baud = 115200;
+        var writes = new List<int>();
+        var failure = Assert.Throws<SerialBaudRateUpdateException>(() =>
+            SerialBaudRateUpdate.Apply(57600, () => baud, requested =>
+            {
+                guard.BeginWrite();
+                writes.Add(requested);
+                baud = requested;
+                if (requested == 57600)
+                {
+                    cancellation.Cancel();
+                    throw new IOException("Driver rejected a partially applied change.");
+                }
+            }, guard));
+        Assert.True(failure.StateRestored);
+        Assert.Equal([57600, 115200], writes);
+        Assert.Equal(115200, baud);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StalledInitialReadCannotStartABaudWriteAfterTheCallerLeaves(bool cancel)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var serial = new SerialService();
+        await serial.ConnectAsync(new() { PortName = "MOCK" }, new(), token);
+        var session = typeof(SerialService).GetField("_currentReceiveSession", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(serial)!;
+        using var release = new ManualResetEventSlim();
+        var port = new StalledPort(release, stallRead: true);
+        session.GetType().GetProperty("Port")!.SetValue(session, port);
+        using var change = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var updating = serial.ChangeBaudRateAsync(57600, change.Token);
+        try
+        {
+            await port.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
+            if (cancel) change.Cancel();
+            var failure = await Record.ExceptionAsync(() => updating).AsTask().WaitAsync(TimeSpan.FromSeconds(4), token);
+            if (cancel) Assert.IsAssignableFrom<OperationCanceledException>(failure);
+            else Assert.IsType<TimeoutException>(failure);
+        }
+        finally { release.Set(); }
+        await serial.DisconnectAsync(token).WaitAsync(TimeSpan.FromSeconds(3), token);
+        Assert.True(port.Closed);
+        Assert.Equal(0, port.Writes);
+        Assert.Equal(115200, port.BaudRate);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -47,18 +101,28 @@ public sealed class SerialServiceRuntimeBaudTests
         }
     }
 
-    private sealed class StalledPort(ManualResetEventSlim release) : ISerialTransport
+    private sealed class StalledPort(ManualResetEventSlim release, bool stallRead = false) : ISerialTransport
     {
         internal readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal volatile bool Closed;
         public int BaudRate { get; private set; } = 115200;
         public int BytesToWrite => 0;
-        public int ReadOpenPortBaudRate() => BaudRate;
+        internal int Writes;
+        public int ReadOpenPortBaudRate()
+        {
+            if (stallRead) Stall();
+            return BaudRate;
+        }
         public void WriteOpenPortBaudRate(int value)
         {
-            Entered.SetResult();
-            release.Wait();
+            Writes++;
+            if (!stallRead) Stall();
             BaudRate = value;
+        }
+        private void Stall()
+        {
+            Entered.TrySetResult();
+            if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("Driver test was not released.");
         }
 
         public void Close() => Closed = true;

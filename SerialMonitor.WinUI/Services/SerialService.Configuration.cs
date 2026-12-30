@@ -27,6 +27,7 @@ public sealed partial class SerialService
                     original.Generation != expectedGeneration || original.ControlLines is null)
                     throw new InvalidOperationException("The original serial connection has ended; settings were not changed.");
 
+                var change = original.NewChange(cancellationToken);
                 var operation = Task.Run(ApplyAsync, CancellationToken.None);
                 var applied = await AwaitConfigurationAsync(original, operation, cancellationToken).ConfigureAwait(false);
                 // Publish every successful completion through one path, including
@@ -47,7 +48,7 @@ public sealed partial class SerialService
                             throw new TimeoutException("Serial TX is still draining; settings were not changed.");
                         await Task.Delay(5, cancellationToken).ConfigureAwait(false);
                     }
-                    return await original.ControlLines.ConfigureAsync(configuration, cancellationToken).ConfigureAwait(false);
+                    return await original.ControlLines.ConfigureAsync(configuration, change, cancellationToken).ConfigureAwait(false);
                 }
             }
             catch (SerialPortConfigurationException ex) when (!ex.StateRestored)

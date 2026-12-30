@@ -27,6 +27,11 @@ internal interface ISerialTransport : ISerialPortIo
     NativeReadCompletion ReadNativeCompletion(CancellationToken cancellationToken);
     int ReadOpenPortBaudRate();
     void WriteOpenPortBaudRate(int baudRate);
+    void WriteOpenPortBaudRate(int baudRate, SerialChangeGuard change)
+    {
+        change.BeginWrite();
+        WriteOpenPortBaudRate(baudRate);
+    }
     ISerialControlLinePort CreateControlLinePort();
 }
 

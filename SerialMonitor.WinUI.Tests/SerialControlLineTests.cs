@@ -148,6 +148,59 @@ public sealed class SerialControlLineTests
         Assert.False(serial.IsConnected);
     }
 
+    [Theory]
+    [InlineData(SerialControlLine.Dtr, false)]
+    [InlineData(SerialControlLine.Rts, true)]
+    public async Task DelayedModeReadCannotChangeAnOutputAfterCancellationOrTimeout(SerialControlLine line, bool cancel)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var serial = new SerialService();
+        await serial.ConnectAsync(new() { PortName = "MOCK" }, new(), token);
+        var session = typeof(SerialService).GetField("_currentReceiveSession", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(serial)!;
+        var runtime = (SerialControlLineRuntime)session.GetType().GetProperty("ControlLines")!.GetValue(session)!;
+        using var release = new ManualResetEventSlim();
+        var port = new BlockingReadPort(release);
+        // Queue the change ahead of the periodic modem status query.
+        await runtime.Gate.WaitAsync(token);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        Task<SerialControlLineStatus> changing;
+        try
+        {
+            typeof(SerialControlLineRuntime).GetField("_port", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(runtime, port);
+            changing = serial.SetControlLineAsync(line, true, serial.ReceiveSessionGeneration, stop.Token);
+        }
+        finally { runtime.Gate.Release(); }
+        try
+        {
+            await port.Reading.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
+            if (cancel) stop.Cancel();
+            var failure = await Record.ExceptionAsync(() => changing).AsTask().WaitAsync(TimeSpan.FromSeconds(4), token);
+            if (cancel) Assert.IsAssignableFrom<OperationCanceledException>(failure);
+            else Assert.IsType<TimeoutException>(failure);
+        }
+        finally { release.Set(); }
+        await serial.DisconnectAsync(token).WaitAsync(TimeSpan.FromSeconds(3), token);
+        Assert.Equal(0, port.Writes);
+    }
+
+    private sealed class BlockingReadPort(ManualResetEventSlim release) : ISerialControlLinePort
+    {
+        public readonly TaskCompletionSource Reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _reads;
+        public int Writes;
+        public (SerialControlLineMode Dtr, SerialControlLineMode Rts) ReadModes()
+        {
+            // The observer may win a single refresh. The second read is
+            // always inside the change, after its first cancellation check.
+            if (++_reads == 1) return (SerialControlLineMode.Off, SerialControlLineMode.Off);
+            Reading.TrySetResult();
+            if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("Driver test was not released.");
+            return (SerialControlLineMode.Off, SerialControlLineMode.Off);
+        }
+        public (bool Cts, bool Dsr, bool Dcd, bool Ri) ReadInputs() => default;
+        public void WriteMode(SerialControlLine line, SerialControlLineMode mode) => Writes++;
+    }
+
     [Fact]
     public async Task LateDriverUpdateIsBoundedAndRetiredBeforeAnotherConnectionCanOpen()
     {

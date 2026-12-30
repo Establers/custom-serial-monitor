@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI.Services;
@@ -21,6 +22,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
     private readonly TimeSpan _manualQueueLimit;
     private readonly Func<string, SerialSettings, IBridgePort> _createPort;
     private readonly TimeSpan _portTimeout;
+    internal TimeSpan PortTimeout => _portTimeout;
     private readonly TrafficNotifications _traffic = new();
     private BoundedByteQueue<BridgeRxChunk> _deviceToVirtualQueue;
     private BoundedByteQueue<byte[]> _virtualToDeviceQueue;
@@ -32,6 +34,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
     private Task? _writerTask;
     private Task? _deviceWriterTask;
     private Task? _shutdownTask;
+    private long _stopVersion;
     private string _virtualPortName = string.Empty;
     private string? _lastError;
     private string? _lastFaultReason;
@@ -196,12 +199,21 @@ public sealed class SerialBridgeService : ISerialBridgeService
         var maxBytes = Math.Clamp(settings.MaxQueuedBytes, 64 * 1024, 256 * 1024 * 1024);
         var idleGuardMs = Math.Clamp(settings.ManualTxIdleGuardMs, 0, 10_000);
 
+        var version = Volatile.Read(ref _stopVersion);
+        void CheckStart()
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ThrowIfDisposed();
+            if (version != Volatile.Read(ref _stopVersion))
+                throw new OperationCanceledException("Bridge startup was stopped.");
+        }
+
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            ThrowIfDisposed();
+            CheckStart();
             await StopCurrentAsync(cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
+            CheckStart();
             // StopCurrent publishes stopped status, which disarms device
             // forwarding. Re-arm after that cleanup and before the first
             // virtual read can provoke a synchronous device reply.
@@ -212,15 +224,14 @@ public sealed class SerialBridgeService : ISerialBridgeService
             {
                 BridgeCodePreparation.Prepare(SubmitDeviceWrite, ObserveExternalInput,
                     SubmitExternal, WriteExternalAsync, FinishExternalAsync);
-                cancellationToken.ThrowIfCancellationRequested();
+                CheckStart();
                 virtualPort.Open();
                 if (virtualPort is Win32SerialTransport native) native.PrepareWriter();
             }, cancellationToken);
             try
             {
                 await opening.WaitAsync(_portTimeout, cancellationToken).ConfigureAwait(false);
-                cancellationToken.ThrowIfCancellationRequested();
-                ThrowIfDisposed();
+                CheckStart();
             }
             catch (Exception ex)
             {
@@ -243,6 +254,13 @@ public sealed class SerialBridgeService : ISerialBridgeService
                 _lifetimeRegistration = lifetime;
                 _lifetimeToken = cancellationToken;
                 _virtualPort = virtualPort;
+                // Stop can race the gap between Open and publication. At this
+                // point cleanup owns both the open port and its registrations.
+                if (version != _stopVersion || _disposed || cancellationToken.IsCancellationRequested)
+                {
+                    _ = BeginShutdownLocked(out _);
+                    throw new OperationCanceledException("Bridge startup was stopped.", cancellationToken);
+                }
                 _virtualPortName = virtualPortName;
                 _lastError = null;
                 _lastFaultReason = null;
@@ -295,21 +313,50 @@ public sealed class SerialBridgeService : ISerialBridgeService
         RaiseStatusChanged();
     }
 
-    public async Task StopAsync(CancellationToken cancellationToken)
+    public Task StopAsync(CancellationToken cancellationToken) =>
+        StopWithinAsync(Stopwatch.GetTimestamp(), cancellationToken);
+
+    private TimeSpan Remaining(long requestedAt)
     {
-        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var remaining = _portTimeout - Stopwatch.GetElapsedTime(requestedAt);
+        return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
+    }
+
+    // Even a caller with no wait budget left must prevent an earlier Open
+    // from publishing workers. Never close the handle concurrently with Open.
+    internal void RequestStop()
+    {
+        ManualTxStateChangedEventArgs? change = null;
+        lock (_stateGate)
+        {
+            _stopVersion++;
+            if (_isRunning) _ = BeginShutdownLocked(out change);
+        }
+        RaiseManualTxStateChanged(change);
+    }
+
+    internal async Task StopWithinAsync(long requestedAt, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        RequestStop();
         try
         {
-            await StopCurrentAsync(cancellationToken).ConfigureAwait(false);
+            if (!await _lifecycleGate.WaitAsync(Remaining(requestedAt), cancellationToken).ConfigureAwait(false))
+                throw new TimeoutException("Bridge shutdown timed out waiting for startup.");
+            Task stopping;
+            try
+            {
+                // Publish the shared shutdown before releasing admission.
+                // StartAsync joins it before opening another port.
+                stopping = StopCurrentAsync(cancellationToken, requestedAt);
+            }
+            finally { _lifecycleGate.Release(); }
+            await stopping.ConfigureAwait(false);
         }
         catch (TimeoutException ex)
         {
             ReportError(ex.Message);
             throw;
-        }
-        finally
-        {
-            _lifecycleGate.Release();
         }
     }
 
@@ -444,6 +491,11 @@ public sealed class SerialBridgeService : ISerialBridgeService
                 }
 
                 var receivedAt = DateTimeOffset.Now;
+                if (cancellationToken.IsCancellationRequested || _lifetimeToken.IsCancellationRequested || !IsRunning)
+                {
+                    RecordStoppedRead(bytesRead);
+                    return;
+                }
                 var chunk = buffer.AsSpan(0, bytesRead).ToArray();
                 ObserveExternalInput?.Invoke(chunk, receivedAt);
                 bool direct;
@@ -483,8 +535,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
                 {
                     // Read completed while Stop was closing the port. These
                     // bytes never entered a queue, so shutdown cannot drain them.
-                    Interlocked.Increment(ref _droppedVirtualToDeviceChunkCount);
-                    Interlocked.Add(ref _droppedVirtualToDeviceByteCount, bytesRead);
+                    RecordStoppedRead(bytesRead);
                     return;
                 }
 
@@ -509,6 +560,12 @@ public sealed class SerialBridgeService : ISerialBridgeService
             // Stop joins the reader before counting untouched queue entries.
             await inFlight.ConfigureAwait(false);
         }
+    }
+
+    private void RecordStoppedRead(int bytesRead)
+    {
+        Interlocked.Increment(ref _droppedVirtualToDeviceChunkCount);
+        Interlocked.Add(ref _droppedVirtualToDeviceByteCount, bytesRead);
     }
 
     private Task RunVirtualWriterAsync(IBridgePort port, CancellationToken token) =>
@@ -1029,7 +1086,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
         RaiseStatusChanged();
     }
 
-    private async Task StopCurrentAsync(CancellationToken cancellationToken)
+    private async Task StopCurrentAsync(CancellationToken cancellationToken, long? requestedAt = null)
     {
         Task shutdown;
         ManualTxStateChangedEventArgs? stateChange;
@@ -1042,7 +1099,8 @@ public sealed class SerialBridgeService : ISerialBridgeService
         RaiseStatusChanged();
         // Cancel only this wait. The shutdown and its resources remain tracked
         // until Close/Dispose AND all workers have actually finished.
-        try { await shutdown.WaitAsync(_portTimeout, cancellationToken).ConfigureAwait(false); }
+        var timeout = requestedAt is long start ? Remaining(start) : _portTimeout;
+        try { await shutdown.WaitAsync(timeout, cancellationToken).ConfigureAwait(false); }
         catch (TimeoutException ex)
         {
             throw new TimeoutException("Bridge shutdown timed out. Previous port cleanup is still pending.", ex);
@@ -1050,15 +1108,13 @@ public sealed class SerialBridgeService : ISerialBridgeService
 
         lock (_stateGate)
         {
-            if (ReferenceEquals(_shutdownTask, shutdown))
-            {
-                _cancellation = null;
-                _virtualPort = null;
-                _readerTask = null;
-                _writerTask = null;
-                _deviceWriterTask = null;
-                _shutdownTask = null;
-            }
+            if (!ReferenceEquals(_shutdownTask, shutdown)) return;
+            _cancellation = null;
+            _virtualPort = null;
+            _readerTask = null;
+            _writerTask = null;
+            _deviceWriterTask = null;
+            _shutdownTask = null;
         }
 
         RaiseStatusChanged();

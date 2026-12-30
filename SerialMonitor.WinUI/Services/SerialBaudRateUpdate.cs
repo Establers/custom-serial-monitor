@@ -4,7 +4,8 @@ namespace SerialMonitor.WinUI.Services;
 // must fetch GetCommState, and a failed update needs a verified restoration.
 internal static class SerialBaudRateUpdate
 {
-    internal static int Apply(int requestedBaudRate, Func<int> readDriverBaudRate, Action<int> writeBaudRate)
+    internal static int Apply(int requestedBaudRate, Func<int> readDriverBaudRate, Action<int> writeBaudRate,
+        SerialChangeGuard? change = null)
     {
         var previousBaudRate = readDriverBaudRate();
         if (previousBaudRate == requestedBaudRate) return previousBaudRate;
@@ -16,7 +17,7 @@ internal static class SerialBaudRateUpdate
                 throw new IOException($"The serial driver reported {appliedBaudRate} bps instead of {requestedBaudRate} bps.");
             return appliedBaudRate;
         }
-        catch (Exception updateError)
+        catch (Exception updateError) when (change is null || change.WriteStarted)
         {
             try
             {

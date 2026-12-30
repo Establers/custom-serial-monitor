@@ -304,6 +304,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private readonly object _backgroundHealthErrorGate = new();
     private readonly Dictionary<string, string> _activeBackgroundHealthErrors = new(StringComparer.Ordinal);
     private string? _pendingBackgroundError;
+    private bool _backgroundErrorPosted;
+    private long _backgroundErrorVersion;
     private readonly CancellationTokenSource _eventNotificationCancellation = new();
     private readonly CancellationTokenSource _bridgeVisualLogCancellation = new();
     private readonly CancellationTokenSource _searchShortcutCancellation = new();
@@ -953,6 +955,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             bridge.PrepareDeviceReception = () =>
             {
                 _serialService.SetRawBridgePriorityEnabled(true);
+                if (_serialService is SerialService serial && _bridgeLogProcessor is BridgeLogProcessor logs &&
+                    _logPipeline is LogPipeline)
+                    logs.OrderInput = serial.BindBridgeLogInput();
                 bridge.SubmitDeviceWrite = (_serialService as SerialService)?.PrepareBridgeWriter();
             };
         }
@@ -6239,29 +6244,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     private async Task StopBridgeCoreAsync(bool disableRequested, CancellationToken cancellationToken)
     {
-        await _bridgeLifecycleGate.WaitAsync(cancellationToken);
         try
         {
-            await StopBridgeSessionAsync(disableRequested, cancellationToken);
-        }
-        finally
-        {
-            _bridgeLifecycleGate.Release();
-        }
-    }
-
-    private async Task StopBridgeSessionAsync(bool disableRequested, CancellationToken cancellationToken)
-    {
-        _serialService.SetRawBridgePriorityEnabled(false);
-        if (disableRequested)
-        {
-            _currentBridgeSettings.Enabled = false;
-        }
-
-        try
-        {
-            await _bridgeService.StopAsync(cancellationToken);
-            await FlushBridgeLogsAsync(cancellationToken);
+            await StopBridgeTransportAsync(disableRequested, cancellationToken);
             if (disableRequested)
             {
                 SetStatus("Serial bridge stopped.");
@@ -6270,6 +6255,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _lastBackgroundError = $"Bridge stop failed: {ex.Message}";
+            SetActiveBackgroundHealthError(_bridgeService, _lastBackgroundError);
             SetStatus(_lastBackgroundError);
         }
         finally
@@ -6277,6 +6263,27 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             NotifyBridgePropertiesChanged();
             RefreshStatusBar();
         }
+    }
+
+    private async Task StopBridgeTransportAsync(bool disableRequested, CancellationToken cancellationToken)
+    {
+        // Include time spent behind another stop or a pending start in
+        // the port deadline. Log delivery has its own independent timeout.
+        var started = Stopwatch.GetTimestamp();
+        var bridge = _bridgeService as SerialBridgeService;
+        cancellationToken.ThrowIfCancellationRequested();
+        bridge?.RequestStop();
+        if (!await _bridgeLifecycleGate.WaitAsync(bridge?.PortTimeout ?? Timeout.InfiniteTimeSpan, cancellationToken))
+            throw new TimeoutException("Bridge shutdown timed out waiting for another bridge operation.");
+        try
+        {
+            _serialService.SetRawBridgePriorityEnabled(false);
+            if (disableRequested) _currentBridgeSettings.Enabled = false;
+            if (bridge is not null) await bridge.StopWithinAsync(started, cancellationToken);
+            else await _bridgeService.StopAsync(cancellationToken);
+            await FlushBridgeLogsAsync(cancellationToken);
+        }
+        finally { _bridgeLifecycleGate.Release(); }
     }
 
     private async Task FlushBridgeLogsAsync(CancellationToken cancellationToken)
@@ -12777,17 +12784,45 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
         if (ReferenceEquals(sender, _serialService))
             CaptureSerialConnectionFaultState();
-        SetActiveBackgroundHealthError(sender, message);
-        // Keep all source-specific health state, but only one pending refresh
-        // during sustained RX gaps or repeated storage/observer failures.
-        if (Interlocked.Exchange(ref _pendingBackgroundError, message) is not null) return;
-        if (!RunOnUiThread(ApplyBackgroundError))
-            Interlocked.Exchange(ref _pendingBackgroundError, null);
+        var source = GetBackgroundHealthSourceName(sender);
+        long version;
+        lock (_backgroundHealthErrorGate)
+        {
+            _activeBackgroundHealthErrors[source] = message;
+            _pendingBackgroundError = message;
+            version = ++_backgroundErrorVersion;
+            if (_backgroundErrorPosted) return;
+            _backgroundErrorPosted = true;
+        }
+        // Posting may fail while another producer replaces the message. Give
+        // that producer one new attempt. Never spin on a closed dispatcher.
+        if (RunOnUiThread(ApplyBackgroundError)) return;
+        lock (_backgroundHealthErrorGate)
+        {
+            if (version == _backgroundErrorVersion)
+            {
+                _backgroundErrorPosted = false;
+                return;
+            }
+        }
+        TryPostBackgroundError();
+    }
+
+    private void TryPostBackgroundError()
+    {
+        if (RunOnUiThread(ApplyBackgroundError)) return;
+        lock (_backgroundHealthErrorGate) _backgroundErrorPosted = false;
     }
 
     private void ApplyBackgroundError()
     {
-        var message = Interlocked.Exchange(ref _pendingBackgroundError, null);
+        string? message;
+        lock (_backgroundHealthErrorGate)
+        {
+            message = _pendingBackgroundError;
+            _pendingBackgroundError = null;
+            _backgroundErrorPosted = false;
+        }
         if (message is null) return;
         _lastBackgroundError = message;
         StatusText = message;
@@ -12926,17 +12961,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         try
         {
-            await _bridgeLifecycleGate.WaitAsync();
-            try
-            {
-                _serialService.SetRawBridgePriorityEnabled(false);
-                await _bridgeService.StopAsync(CancellationToken.None);
-                await FlushBridgeLogsAsync(CancellationToken.None);
-            }
-            finally
-            {
-                _bridgeLifecycleGate.Release();
-            }
+            await StopBridgeTransportAsync(disableRequested: false, CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -13122,6 +13147,14 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private void RefreshStatusOnTick()
     {
         if (IsShuttingDown) return;
+        // A rejected post retains its message even if no more errors arrive.
+        bool retry;
+        lock (_backgroundHealthErrorGate)
+        {
+            retry = !_backgroundErrorPosted && _pendingBackgroundError is not null;
+            if (retry) _backgroundErrorPosted = true;
+        }
+        if (retry) TryPostBackgroundError();
         using var work = UiWorkScope.Start();
         RefreshSerialControlLineProperties(onlyIfChanged: true);
         RefreshSequenceTxActivity();

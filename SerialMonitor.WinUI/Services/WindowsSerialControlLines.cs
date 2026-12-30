@@ -10,8 +10,18 @@ internal interface ISerialControlLinePort
     (SerialControlLineMode Dtr, SerialControlLineMode Rts) ReadModes();
     (bool Cts, bool Dsr, bool Dcd, bool Ri) ReadInputs();
     void WriteMode(SerialControlLine line, SerialControlLineMode mode);
+    void WriteMode(SerialControlLine line, SerialControlLineMode mode, SerialChangeGuard change)
+    {
+        change.BeginWrite();
+        WriteMode(line, mode);
+    }
     SerialPortConfiguration Configure(SerialPortConfiguration configuration) =>
         throw new NotSupportedException("Live serial configuration is unavailable for this transport.");
+    SerialPortConfiguration Configure(SerialPortConfiguration configuration, SerialChangeGuard change)
+    {
+        change.BeginWrite();
+        return Configure(configuration);
+    }
 }
 
 // The transport owns this handle through all in-flight control operations.
@@ -51,12 +61,12 @@ internal sealed class WindowsSerialControlLines(SafeFileHandle handle) : ISerial
         return DecodeModes(state.Flags);
     }
 
-    internal void WriteBaudRate(int baudRate)
+    internal void WriteBaudRate(int baudRate, SerialChangeGuard? change = null)
     {
         var handle = Handle;
         var state = ReadState(handle);
         state.BaudRate = checked((uint)baudRate);
-        // Change only the baud field on the existing handle instead.
+        change?.BeginWrite();
         if (!SetCommState(handle, ref state)) ThrowDriverError("SetCommState (baud)");
         AppliedBaudRate = baudRate;
     }
@@ -67,7 +77,9 @@ internal sealed class WindowsSerialControlLines(SafeFileHandle handle) : ISerial
         return ((flags & 0x10) != 0, (flags & 0x20) != 0, (flags & 0x80) != 0, (flags & 0x40) != 0);
     }
 
-    public void WriteMode(SerialControlLine line, SerialControlLineMode mode)
+    public void WriteMode(SerialControlLine line, SerialControlLineMode mode) => WriteMode(line, mode, null);
+
+    public void WriteMode(SerialControlLine line, SerialControlLineMode mode, SerialChangeGuard? change)
     {
         if (!Enum.IsDefined(line) || mode is < SerialControlLineMode.Off or > SerialControlLineMode.Toggle ||
             (line == SerialControlLine.Dtr && mode == SerialControlLineMode.Toggle))
@@ -76,6 +88,7 @@ internal sealed class WindowsSerialControlLines(SafeFileHandle handle) : ISerial
         var state = ReadState(handle);
         state.Flags = WithMode(state.Flags, line, mode);
         // Preserve every unrelated DCB field, timeouts, queues and the RX monitor.
+        change?.BeginWrite();
         if (!SetCommState(handle, ref state)) ThrowDriverError("SetCommState");
         if (SerialControlLinePolicy.IsManual(mode))
         {
@@ -87,8 +100,10 @@ internal sealed class WindowsSerialControlLines(SafeFileHandle handle) : ISerial
     }
 
     public SerialPortConfiguration Configure(SerialPortConfiguration configuration) => Configure(configuration, false);
+    public SerialPortConfiguration Configure(SerialPortConfiguration configuration, SerialChangeGuard change) =>
+        Configure(configuration, false, change);
 
-    internal SerialPortConfiguration Configure(SerialPortConfiguration configuration, bool initialize)
+    internal SerialPortConfiguration Configure(SerialPortConfiguration configuration, bool initialize, SerialChangeGuard? change = null)
     {
         configuration.Validate();
         var handle = Handle;
@@ -127,6 +142,7 @@ internal sealed class WindowsSerialControlLines(SafeFileHandle handle) : ISerial
         {
             if (!SetCommState(handle, ref state)) ThrowDriverError("SetCommState (configuration)");
         }
+        change?.BeginWrite();
         try
         {
             Write(requested);

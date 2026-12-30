@@ -83,6 +83,7 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
     public ISerialControlLinePort CreateControlLinePort() => Control;
     public int ReadOpenPortBaudRate() => Control.ReadBaudRate();
     public void WriteOpenPortBaudRate(int baudRate) => Control.WriteBaudRate(baudRate);
+    public void WriteOpenPortBaudRate(int baudRate, SerialChangeGuard change) => Control.WriteBaudRate(baudRate, change);
 
     public NativeReadCompletion ReadNativeCompletion(CancellationToken cancellationToken)
     {

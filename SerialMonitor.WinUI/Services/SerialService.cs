@@ -134,6 +134,17 @@ public sealed partial class SerialService : ISerialService
         marker.External is not null &&
         Volatile.Read(ref _currentReceiveSession)?.Channel.Writer.TryWrite(marker) == true;
 
+    // An observer already entered when Stop began may resume after a
+    // reconnect. Check and write through one snapshot, never a second lookup.
+    internal Func<ReceivedByteChunk, bool> BindBridgeLogInput()
+    {
+        var generation = Volatile.Read(ref _currentReceiveSession)?.Generation;
+        return marker => marker.External is not null &&
+            Volatile.Read(ref _currentReceiveSession) is { } session &&
+            session.Generation == generation && !session.CancellationToken.IsCancellationRequested &&
+            session.Channel.Writer.TryWrite(marker);
+    }
+
     public ChannelReader<ReceivedByteChunk> ReceivedBytes =>
         Volatile.Read(ref _currentReceiveSession)?.Channel.Reader ?? EmptyReceivedBytes.Reader;
 
@@ -379,6 +390,7 @@ public sealed partial class SerialService : ISerialService
                     // its queued bytes. Drain those bytes at the previous rate
                     // before changing DCB, without blocking the UI thread or
                     // purging RX/TX buffers. Retain the same port and RX session.
+                    var change = session.NewChange(cancellationToken);
                     var operation = Task.Run(async () =>
                     {
                         var started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -394,7 +406,7 @@ public sealed partial class SerialService : ISerialService
                         session.CancellationToken.ThrowIfCancellationRequested();
                         return SerialBaudRateUpdate.Apply(baudRate,
                             serialPort.ReadOpenPortBaudRate,
-                            serialPort.WriteOpenPortBaudRate);
+                            rate => serialPort.WriteOpenPortBaudRate(rate, change), change);
                     }, cancellationToken);
                     applied = await AwaitConfigurationAsync(session, operation, cancellationToken).ConfigureAwait(false);
                 }
@@ -944,13 +956,7 @@ public sealed partial class SerialService : ISerialService
             }
         }
 
-        if (changed)
-        {
-            // The linked source owns this callback until session disposal.
-            // Registration also covers cancellation racing with publication.
-            _ = session.CancellationToken.UnsafeRegister(_ => OnSessionCanceled(session), null);
-            RaiseStatusChanged();
-        }
+        if (changed) RaiseStatusChanged();
     }
 
     private void OnSessionCanceled(ReceiveSession session)
@@ -1250,6 +1256,7 @@ public sealed partial class SerialService : ISerialService
     private void SetCurrentReceiveSession(ReceiveSession session)
     {
         Volatile.Write(ref _currentReceiveSession, session);
+        session.FollowLifetime(OnSessionCanceled);
     }
 
     private ReceiveSession? TakeCurrentReceiveSession()
@@ -1713,7 +1720,8 @@ public sealed partial class SerialService : ISerialService
         public int PendingOverrun;
         public SerialRxTiming? Timing { get; }
         public TrafficNotifications Notifications { get; } = new();
-        private readonly CancellationTokenSource _cancellation;
+        private readonly CancellationTokenSource _cancellation = new();
+        private CancellationTokenRegistration _lifetimeRegistration;
         private readonly object _portLifecycleGate = new();
         private Task? _portRetirementTask;
         private Task? _stopCallbacks;
@@ -1728,8 +1736,18 @@ public sealed partial class SerialService : ISerialService
             if (!isMock) Timing = new SerialRxTiming();
             Channel = CreateChannel(Timing);
             LifetimeToken = lifetimeToken;
-            _cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetimeToken);
             CancellationToken = _cancellation.Token;
+        }
+
+        public void FollowLifetime(Action<ReceiveSession> canceled)
+        {
+            // A linked CTS would execute every session callback inline on
+            // the lifetime owner. Both stop paths must join the same task.
+            _lifetimeRegistration = LifetimeToken.UnsafeRegister(_ =>
+            {
+                RequestStop();
+                canceled(this);
+            }, null);
         }
 
         public long Generation { get; }
@@ -1748,6 +1766,9 @@ public sealed partial class SerialService : ISerialService
         public SerialControlLineRuntime? ControlLines { get; set; }
 
         public Task? ControlLineChangeTask { get; set; }
+
+        public SerialChangeGuard NewChange(CancellationToken caller) =>
+            new(caller, CancellationToken, LifetimeToken, ConfigurationTimeout);
 
         public Task StartPortRetirement(Func<Task> retirementFactory)
         {
@@ -1777,6 +1798,9 @@ public sealed partial class SerialService : ISerialService
             }
 
             Channel.Writer.TryComplete();
+            // The lifetime callback only signals stop and checks ownership.
+            // Never synchronously wait for it while holding the lifecycle gate.
+            _lifetimeRegistration.Unregister();
             _cancellation.Dispose();
         }
     }

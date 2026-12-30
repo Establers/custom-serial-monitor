@@ -19,16 +19,16 @@ public sealed partial class SerialService
 
     public Task<SerialControlLineStatus> SetControlLineAsync(SerialControlLine line, bool enabled,
         long expectedGeneration, CancellationToken cancellationToken) =>
-        ChangeControlLinesAsync(expectedGeneration, runtime => runtime.SetLineAsync(line, enabled, cancellationToken),
+        ChangeControlLinesAsync(expectedGeneration, (runtime, change) => runtime.SetLineAsync(line, enabled, change, cancellationToken),
             current => line == SerialControlLine.Dtr ? current with { DtrEnable = enabled } : current with { RtsEnable = enabled }, cancellationToken);
 
     public Task<SerialControlLineStatus> SetRtsToggleAsync(bool enabled,
         long expectedGeneration, CancellationToken cancellationToken) =>
-        ChangeControlLinesAsync(expectedGeneration, runtime => runtime.SetRtsToggleAsync(enabled, cancellationToken),
+        ChangeControlLinesAsync(expectedGeneration, (runtime, change) => runtime.SetRtsToggleAsync(enabled, change, cancellationToken),
             current => current with { RtsToggleOnTransmit = enabled }, cancellationToken);
 
     private async Task<SerialControlLineStatus> ChangeControlLinesAsync(long expectedGeneration,
-        Func<SerialControlLineRuntime, Task<SerialControlLineStatus>> change,
+        Func<SerialControlLineRuntime, SerialChangeGuard, Task<SerialControlLineStatus>> change,
         Func<SerialPortConfiguration, SerialPortConfiguration> update, CancellationToken token)
     {
         ThrowIfDisposed();
@@ -45,7 +45,7 @@ public sealed partial class SerialService
                     requestedSession.Generation != expectedGeneration || requestedSession.ControlLines is null)
                     throw new InvalidOperationException("The original serial connection has ended; control-line change was not applied.");
                 token.ThrowIfCancellationRequested();
-                var operation = change(requestedSession.ControlLines);
+                var operation = change(requestedSession.ControlLines, requestedSession.NewChange(token));
                 requestedSession.ControlLineChangeTask = operation;
                 try
                 {

@@ -101,14 +101,15 @@ internal sealed class SerialControlLineRuntime
         Publish(status with { Error = errors.Count == 0 ? null : string.Join("; ", errors) });
     }
 
-    internal Task<SerialControlLineStatus> SetLineAsync(SerialControlLine line, bool enabled, CancellationToken token) =>
-        ChangeAsync(line, enabled ? SerialControlLineMode.On : SerialControlLineMode.Off, false, token);
+    internal Task<SerialControlLineStatus> SetLineAsync(SerialControlLine line, bool enabled, SerialChangeGuard change, CancellationToken token) =>
+        ChangeAsync(line, enabled ? SerialControlLineMode.On : SerialControlLineMode.Off, false, change, token);
 
-    internal Task<SerialControlLineStatus> SetRtsToggleAsync(bool enabled, CancellationToken token) =>
+    internal Task<SerialControlLineStatus> SetRtsToggleAsync(bool enabled, SerialChangeGuard change, CancellationToken token) =>
         ChangeAsync(SerialControlLine.Rts, enabled ? SerialControlLineMode.Toggle :
-            _manualRts ? SerialControlLineMode.On : SerialControlLineMode.Off, true, token);
+            _manualRts ? SerialControlLineMode.On : SerialControlLineMode.Off, true, change, token);
 
-    internal async Task<SerialPortConfiguration> ConfigureAsync(SerialPortConfiguration configuration, CancellationToken token)
+    internal async Task<SerialPortConfiguration> ConfigureAsync(SerialPortConfiguration configuration,
+        SerialChangeGuard change, CancellationToken token)
     {
         configuration.Validate();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, _lifetime);
@@ -118,7 +119,8 @@ internal sealed class SerialControlLineRuntime
             return await Task.Run(() =>
             {
                 linked.Token.ThrowIfCancellationRequested();
-                var applied = _port?.Configure(configuration) ?? configuration;
+                if (_port is null) change.BeginWrite();
+                var applied = _port?.Configure(configuration, change) ?? configuration;
                 _manualRts = applied.RtsEnable;
                 Publish(Status with { Dtr = applied.DtrMode, Rts = applied.RtsMode });
                 return applied;
@@ -128,7 +130,7 @@ internal sealed class SerialControlLineRuntime
     }
 
     private async Task<SerialControlLineStatus> ChangeAsync(SerialControlLine line,
-        SerialControlLineMode requested, bool toggleChange, CancellationToken token)
+        SerialControlLineMode requested, bool toggleChange, SerialChangeGuard change, CancellationToken token)
     {
         if (!Enum.IsDefined(line)) throw new ArgumentOutOfRangeException(nameof(line));
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, _lifetime);
@@ -146,7 +148,9 @@ internal sealed class SerialControlLineRuntime
                 if (previous == SerialControlLineMode.Unknown)
                     throw new InvalidOperationException("The current output mode could not be verified.");
                 if (_port is not null)
-                    SerialControlLineUpdate.Apply(line, requested, _port.ReadModes, _port.WriteMode);
+                    SerialControlLineUpdate.Apply(line, requested, _port.ReadModes,
+                        (output, mode) => _port.WriteMode(output, mode, change), change);
+                else change.BeginWrite();
                 var applied = Status with
                 {
                     Dtr = line == SerialControlLine.Dtr ? requested : modes.Item1,
@@ -174,7 +178,7 @@ internal static class SerialControlLineUpdate
 {
     internal static void Apply(SerialControlLine line, SerialControlLineMode requested,
         Func<(SerialControlLineMode Dtr, SerialControlLineMode Rts)> read,
-        Action<SerialControlLine, SerialControlLineMode> write)
+        Action<SerialControlLine, SerialControlLineMode> write, SerialChangeGuard? change = null)
     {
         var before = read();
         var previous = line == SerialControlLine.Dtr ? before.Dtr : before.Rts;
@@ -185,7 +189,7 @@ internal static class SerialControlLineUpdate
             if (read() != (line == SerialControlLine.Dtr ? (requested, before.Rts) : (before.Dtr, requested)))
                 throw new IOException("The serial driver did not confirm the requested control-line mode.");
         }
-        catch (Exception error)
+        catch (Exception error) when (change is null || change.WriteStarted)
         {
             try
             {
