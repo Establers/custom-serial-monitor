@@ -38,12 +38,21 @@ internal sealed class ReceiveWakeup<T>(ChannelReader<T> reader)
 
             _pending = new TaskCompletionSource<bool>();
             _token = token;
-            _registration = token.UnsafeRegister(static state =>
-            {
-                var signal = (ReceiveWakeup<T>)state!;
-                lock (signal.Gate) signal.Wake();
-            }, this);
+            _registration = token.UnsafeRegister(static (state, canceled) =>
+                ((ReceiveWakeup<T>)state!).TrySignalCancellation(canceled), this);
             return new ValueTask<bool>(_pending.Task);
+        }
+    }
+
+    // Unregister can race a callback already waiting for Gate. It must
+    // never request a delivery on behalf of the next reader.
+    internal bool TrySignalCancellation(CancellationToken canceled)
+    {
+        lock (Gate)
+        {
+            if (_pending is null || canceled != _token || !canceled.IsCancellationRequested) return false;
+            Wake();
+            return true;
         }
     }
 
