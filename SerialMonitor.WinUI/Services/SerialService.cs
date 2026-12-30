@@ -29,7 +29,7 @@ public sealed partial class SerialService : ISerialService
     private int _appliedReceiveIdleTimeoutMs;
     private int _usesNativeReceiveIdleTimeout;
     private int _appliedBaudRate;
-    private int _rawBridgePriorityEnabled;
+    private object? _rawBridge;
     private long _bridgePriorityDroppedPipelineByteCount;
     private long _bridgePriorityDroppedPipelineChunkCount;
     private long _mockGeneratedLineCount;
@@ -50,10 +50,20 @@ public sealed partial class SerialService : ISerialService
 
     public event Action<BridgeRxChunk>? RawBytesReceived;
 
-    public event Action<long, ReceivedByteChunk>? CaptureBytesReceived;
+    private readonly SerialRxSubscriptions _captures = new();
+    private readonly SerialRxSubscriptions _borrowed = new();
+    public event Action<long, ReceivedByteChunk>? CaptureBytesReceived
+    {
+        add => _captures.Add(value);
+        remove => _captures.Remove(value);
+    }
     // Synchronous subscribers must release the view when the callback
     // returns. CaptureBytesReceived always supplies a durable snapshot.
-    internal event Action<long, ReceivedByteChunk>? BorrowedBytesReceived;
+    internal event Action<long, ReceivedByteChunk>? BorrowedBytesReceived
+    {
+        add => _borrowed.Add(value);
+        remove => _borrowed.Remove(value);
+    }
 
     public bool IsConnected => ConnectionState == SerialConnectionState.Connected;
 
@@ -113,7 +123,7 @@ public sealed partial class SerialService : ISerialService
 
     public int AppliedBaudRate => Volatile.Read(ref _appliedBaudRate);
 
-    public bool IsRawBridgePriorityEnabled => Volatile.Read(ref _rawBridgePriorityEnabled) != 0;
+    public bool IsRawBridgePriorityEnabled => Volatile.Read(ref _rawBridge) is not null;
 
     public long BridgePriorityDroppedPipelineByteCount => Interlocked.Read(ref _bridgePriorityDroppedPipelineByteCount);
 
@@ -245,7 +255,7 @@ public sealed partial class SerialService : ISerialService
             // A pending write may only have become uncertain during cleanup.
             if (automatic && _tx.Held) throw new SerialTxBlockedException(_tx.Issue?.Message ?? "Incomplete TX.");
 
-            Volatile.Write(ref _rawBridgePriorityEnabled, 0);
+            Volatile.Write(ref _rawBridge, null);
             Interlocked.Exchange(ref _bridgePriorityDroppedPipelineByteCount, 0);
             Interlocked.Exchange(ref _bridgePriorityDroppedPipelineChunkCount, 0);
             ResetSerialErrorCounters();
@@ -674,7 +684,7 @@ public sealed partial class SerialService : ISerialService
         Volatile.Write(ref _appliedBaudRate, 0);
         Volatile.Write(ref _appliedReceiveIdleTimeoutMs, 0);
         Volatile.Write(ref _usesNativeReceiveIdleTimeout, 0);
-        Volatile.Write(ref _rawBridgePriorityEnabled, 0);
+        Volatile.Write(ref _rawBridge, null);
         StopMockStress();
 
         session.RequestStop();
@@ -988,22 +998,60 @@ public sealed partial class SerialService : ISerialService
         }
     }
 
-    private void RunSerialReceiver(ReceiveSession session)
+    private void ReadSerialPort(ReceiveSession session)
     {
         var serialPort = session.Port!;
         var cancellationToken = session.CancellationToken;
+        NativeIntervalDelivery CreateDelivery() => new(read => DeliverInterval(session, read), cancellationToken);
+        // Pay the worker startup cost before the first interval read.
+        NativeIntervalDelivery? delivery = UsesNativeReceiveIdleTimeout ? CreateDelivery() : null;
         try
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                var completion = serialPort.ReadNativeCompletion(cancellationToken);
+                var completion = serialPort.ReadNativeCompletion(delivery?.ReadToken ?? cancellationToken);
                 if (completion.BoundarySuppressedByLineError)
                 {
                     Interlocked.Increment(ref _serialLineErrorBoundarySuppressionCount);
                 }
 
+                if (completion.Progress is not null && ExclusiveSessionOwner is null)
+                {
+                    // Only opt-in interval reads need to keep the driver idle
+                    // timer armed during observer and parser backpressure.
+                    delivery ??= CreateDelivery();
+                    PostInterval(session, delivery, completion);
+                    continue;
+                }
+
+                // Keep exclusive request/response observation synchronous.
+                // Finish earlier publication first, in receive order.
+                if (delivery is { } previous)
+                {
+                    delivery = null;
+                    previous.Dispose();
+                }
                 PublishNative(session, completion, cancellationToken);
             }
+        }
+        finally
+        {
+            try { delivery?.Dispose(); }
+            finally
+            {
+                // No next chunk can arrive after the producer and publisher
+                // have both retired, including an aborted queue admission.
+                session.LastInterval?.Abandon();
+            }
+        }
+    }
+
+    private void RunSerialReceiver(ReceiveSession session)
+    {
+        var cancellationToken = session.CancellationToken;
+        try
+        {
+            ReadSerialPort(session);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -1284,31 +1332,26 @@ public sealed partial class SerialService : ISerialService
         {
             if (enabled && _exclusiveSession is not null)
                 throw new InvalidOperationException("Stop the exclusive serial session before starting a bridge.");
-            Volatile.Write(ref _rawBridgePriorityEnabled, enabled ? 1 : 0);
+            // Do not replay queued observations to a replacement bridge.
+            Volatile.Write(ref _rawBridge, enabled ? _rawBridge ?? new object() : null);
         }
         RaiseStatusChanged();
     }
 
-    private void NotifyObservers(ReceiveSession session, ReceivedByteChunk chunk, long backlogSince = 0)
+    private void NotifyObservers(ReceiveSession session, ReceivedByteChunk chunk, long backlogSince = 0,
+        in IntervalRead queued = default)
     {
-        var borrowed = BorrowedBytesReceived;
-        if (borrowed is not null)
-            foreach (var observer in Delegate.EnumerateInvocationList(borrowed))
-            {
-                try { observer(session.Generation, chunk); }
-                catch (Exception ex) { ReportError($"RX observer failed: {ex.Message}", countConnectionError: false); }
-            }
-        var observers = CaptureBytesReceived;
-        if (observers is null) return;
-        ReceivedByteChunk.CaptureBuffer? shared = null;
-        if (!observers.HasSingleTarget)
+        foreach (var entry in queued.Borrowed ?? _borrowed.Snapshot)
         {
-            int count = 0;
-            foreach (var _ in Delegate.EnumerateInvocationList(observers)) count++;
-            shared = new ReceivedByteChunk.CaptureBuffer(chunk.Memory, count);
+            if (entry.Observer is not { } observer) continue;
+            try { observer(session.Generation, chunk); }
+            catch (Exception ex) { ReportError($"RX observer failed: {ex.Message}", countConnectionError: false); }
         }
-        foreach (var observer in Delegate.EnumerateInvocationList(observers))
+        var observers = queued.Captures ?? _captures.Snapshot;
+        var shared = observers.Length > 1 ? new ReceivedByteChunk.CaptureBuffer(chunk.Memory, observers.Length) : null;
+        foreach (var entry in observers)
         {
+            if (entry.Observer is not { } observer) continue;
             try { observer(session.Generation, chunk.Snapshot(backlogSince, shared)); }
             catch (Exception ex) { ReportError($"Capture RX observer failed: {ex.Message}", countConnectionError: false); }
         }
@@ -1320,27 +1363,55 @@ public sealed partial class SerialService : ISerialService
     {
         token.ThrowIfCancellationRequested();
         if (!IsCurrentReceiveSession(session)) return;
+        PublishRental(session, RentNative(session, read), read.BacklogSince, token);
+    }
+
+    private static ReceivedByteChunk RentNative(ReceiveSession session, NativeReadCompletion read)
+    {
         var chunk = ReceivedByteChunk.Rent(read.Bytes.Span, read.CompletedTimestamp,
             read.EndsAtNativeIdleBoundary, session.PublishedBytes, session.Buffers, read.Progress, read.FirstObserved, read.TxStart,
             followsOverrun: Interlocked.Exchange(ref session.PendingOverrun, 0) != 0,
             bufferedAt: read.BufferedAt, boundaryRisk: read.BoundaryRisk);
         if (read.BoundaryRisk != HexBoundaryRisk.None)
             session.Timing?.NoteHexRisk(read.BoundaryRisk, session.PublishedBytes, read.Bytes.Length);
+        session.PublishedBytes += chunk.Length;
+        return chunk;
+    }
+
+    // The next ReadFile can wait indefinitely. End the stack frame holding
+    // subscriber references and the rental before returning to that wait.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private void PostInterval(ReceiveSession session, NativeIntervalDelivery delivery, NativeReadCompletion read) =>
+        delivery.Post(SnapshotInterval(RentNative(session, read), read.BacklogSince));
+
+    internal IntervalRead SnapshotInterval(ReceivedByteChunk chunk, long backlogSince) =>
+        new(chunk, backlogSince, _borrowed.Snapshot, _captures.Snapshot, Volatile.Read(ref _rawBridge));
+
+    private void DeliverInterval(ReceiveSession session, IntervalRead read) =>
+        PublishRental(session, read.Chunk, read.BacklogSince, session.CancellationToken, read);
+
+    private void PublishRental(ReceiveSession session, ReceivedByteChunk chunk, long backlogSince,
+        CancellationToken token, in IntervalRead queued = default)
+    {
         int length = chunk.Length;
-        session.PublishedBytes += length;
+        var progress = chunk.Progress;
         bool accepted = false;
         try
         {
-            NotifyObservers(session, chunk, read.BacklogSince);
-            var bridge = IsRawBridgePriorityEnabled;
+            // Drain admitted reads to this session's parser on shutdown, but
+            // do not start more callbacks once it has been retired.
+            if (queued.Chunk is null || (!token.IsCancellationRequested && IsCurrentReceiveSession(session)))
+                NotifyObservers(session, chunk, backlogSince, queued);
+            var bridge = Volatile.Read(ref _rawBridge) is { } active &&
+                (queued.Chunk is null || ReferenceEquals(active, queued.Bridge) && !token.IsCancellationRequested);
             // Snapshot before transferring the rental. Make one non-blocking
             // parser offer before the peer can reply, then forward regardless
             // of log capacity. The raw path never waits on a parser or file.
-            var raw = bridge ? new BridgeRxChunk(chunk.Bytes, read.CompletedTimestamp,
-                read.EndsAtNativeIdleBoundary, AppliedReceiveIdleTimeoutMs)
+            var raw = bridge ? new BridgeRxChunk(chunk.Bytes, chunk.ReceivedTimestamp,
+                chunk.EndsAtNativeIdleBoundary, AppliedReceiveIdleTimeoutMs)
             {
                 GroupTimestamp = chunk.GroupTimestamp,
-                Progress = read.Progress
+                Progress = chunk.Progress
             } : null;
             accepted = session.Channel.Writer.TryWrite(chunk);
             if (raw is not null) PublishRawBytesReceived(raw);
@@ -1359,12 +1430,14 @@ public sealed partial class SerialService : ISerialService
         }
         finally
         {
-            if (!accepted)
+            if (progress is not null)
             {
-                // No parser chunk will arrive to advance the HEX clock.
-                read.Progress?.Abandon();
-                chunk.Dispose();
+                // Only the previous marker points at the omitted read.
+                // The producer can already be collecting a later interval.
+                if (!accepted) session.LastInterval?.Abandon();
+                session.LastInterval = accepted ? progress : null;
             }
+            if (!accepted) chunk.Dispose();
         }
     }
 
@@ -1644,6 +1717,7 @@ public sealed partial class SerialService : ISerialService
         // total retained). Disconnect releases the pool with the session.
         public System.Buffers.ArrayPool<byte>? Buffers { get; }
         public long PublishedBytes { get; set; }
+        public NativeReadProgress? LastInterval { get; set; }
         public int PendingOverrun;
         public SerialRxTiming? Timing { get; }
         public TrafficNotifications Notifications { get; } = new();

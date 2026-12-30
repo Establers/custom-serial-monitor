@@ -91,6 +91,22 @@ The parser owns the pooled ReceivedByteChunk until Dispose. Read its Memory
 only within that lifetime. Raw observers receive independent snapshots and
 may retain them. The dedicated serial worker never performs file or UI work.
 
+With native idle enabled, one reader continues sampling the port while a
+separate worker publishes completed reads in order. The queue holds up to
+16 pooled chunks (at most 1 MiB), plus one in progress on each side. Each
+full read keeps its own observation of the next read. A slow subscriber
+can delay publication without changing those timestamps. An exclusive
+request/response session drains earlier work and uses synchronous delivery
+to preserve Modbus response ordering. Immediate reads keep the original path.
+
+`NativeIntervalDeliveryTests.SlowSubscriberPreservesShortTailAndRealIdle`
+exercises COM4/COM5 with a blocked subscriber. The test checks a short tail
+after a full read, another group after genuine idle, and a full read ending
+without an immediate tail. Check both group boundaries and all payload bytes.
+If the queue fills or the actual reader is descheduled, several arrivals can
+still reach the driver without a read in progress. Host software cannot infer
+their individual arrival times from a single queue-depth sample.
+
 ## Hardware acceptance matrix
 
 Use a hardware transmitter with stable timing. A Windows sender is not suitable

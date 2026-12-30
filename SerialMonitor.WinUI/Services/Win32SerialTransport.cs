@@ -16,7 +16,7 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
     private readonly ManualResetEvent _readDone = new(false);
     private readonly ManualResetEvent _stop = new(false);
     private byte[]? _buffer;
-    private readonly NativeReadProgress? _progress = options.UseNativeIdleTimeout ? new() : null;
+    private NativeReadProgress? _progress = options.UseNativeIdleTimeout ? new() : null;
     private readonly ManualResetEvent _writeDone = new(false);
     private readonly Win32SerialIo.WriteClock _writeClock = new();
     private SerialWriteQueue? _tx;
@@ -173,6 +173,10 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
                 continue;
             }
             var txStart = timing?.CaptureTxStart(timestamp) ?? 0;
+            // Each completed interval read owns a marker for its immediate
+            // successor. A later read must not move that marker while an
+            // earlier completion is still waiting for a capture subscriber.
+            if (_progress is not null) _progress = new();
             // RX and CE_* can wake the same wait. Report loss before any
             // observer can consume the bytes, including in immediate mode.
             if (_options.UseNativeIdleTimeout || LineError is not null)
