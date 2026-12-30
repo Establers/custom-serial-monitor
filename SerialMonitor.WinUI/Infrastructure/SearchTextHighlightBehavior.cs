@@ -1,12 +1,23 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Media;
 using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI.Infrastructure;
 
 public static class SearchTextHighlightBehavior
 {
+    public static readonly DependencyProperty HitForegroundProperty = DependencyProperty.RegisterAttached(
+        "HitForeground", typeof(Brush), typeof(SearchTextHighlightBehavior), new PropertyMetadata(null, OnSegmentsChanged));
+    public static readonly DependencyProperty HitBackgroundProperty = DependencyProperty.RegisterAttached(
+        "HitBackground", typeof(Brush), typeof(SearchTextHighlightBehavior), new PropertyMetadata(null, OnSegmentsChanged));
+
+    public static Brush? GetHitForeground(DependencyObject element) => (Brush?)element.GetValue(HitForegroundProperty);
+    public static void SetHitForeground(DependencyObject element, Brush? brush) => element.SetValue(HitForegroundProperty, brush);
+    public static Brush? GetHitBackground(DependencyObject element) => (Brush?)element.GetValue(HitBackgroundProperty);
+    public static void SetHitBackground(DependencyObject element, Brush? brush) => element.SetValue(HitBackgroundProperty, brush);
+
     public static readonly DependencyProperty SegmentsProperty = DependencyProperty.RegisterAttached(
         "Segments",
         typeof(object),
@@ -29,14 +40,16 @@ public static class SearchTextHighlightBehavior
         }
 
         textBlock.TextHighlighters.Clear();
-        if (args.NewValue is not IEnumerable<EventTextSegment> segments)
+        if (GetSegments(textBlock) is not IEnumerable<EventTextSegment> segments ||
+            GetHitForeground(textBlock) is not { } foreground || GetHitBackground(textBlock) is not { } background)
         {
             return;
         }
 
         var highlighter = new TextHighlighter
         {
-            Foreground = HighlightColorBrushConverter.CreateBrush("Yellow")
+            Foreground = foreground,
+            Background = background
         };
         var textOffset = 0;
         foreach (var segment in segments)

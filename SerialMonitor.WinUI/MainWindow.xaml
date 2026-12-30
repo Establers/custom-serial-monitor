@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:infra="using:SerialMonitor.WinUI.Infrastructure"
+    xmlns:vm="using:SerialMonitor.WinUI.ViewModels"
     xmlns:views="using:SerialMonitor.WinUI.Views">
 
     <Grid x:Name="Root" x:Load="True"
@@ -1670,87 +1671,169 @@
                     <TabViewItem x:Name="SearchTabViewItem" x:Uid="StaticUi027" Header="Search"
                                  IsClosable="False"
                                  infra:AppToolTipService.ToolTip="Review matches from the retained in-memory log. Double-click a result or press Enter to jump to it.">
-                        <Grid
-                              MinWidth="0"
-                              RowDefinitions="Auto,*">
-                            <Border Style="{StaticResource InspectorTabHeaderBorderStyle}">
-                                <Grid x:Name="SearchResultsHeader" RowDefinitions="Auto,Auto" RowSpacing="4">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <TextBlock Text="{Binding AppliedSearchCriteriaText}"
-                                                   Style="{StaticResource InspectorSectionHeaderTextStyle}"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   infra:AppToolTipService.ToolTip="{Binding AppliedSearchCriteriaText}" />
-                                        <TextBlock Grid.Column="1" Text="{Binding SearchResultCountsText}"
-                                                   Style="{StaticResource CompactCellTextStyle}"
-                                                   infra:AppToolTipService.ToolTip="{Binding SearchResultCountsText}" />
+                        <Grid MinWidth="0" RowDefinitions="Auto,*">
+                            <Border Style="{StaticResource InspectorTabHeaderBorderStyle}"
+                                    BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                                <Grid x:Name="SearchResultsHeader" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto"
+                                      SizeChanged="SearchHeader_SizeChanged">
+                                    <Grid x:Name="SearchOverview" ColumnDefinitions="*,Auto">
+                                        <Grid HorizontalAlignment="Left" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
+                                            <Button x:Uid="SearchPanelEdit" Click="OpenSearch_Click"
+                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                    Style="{StaticResource CompactActionButtonStyle}"
+                                                    infra:AppToolTipService.ToolTip="{Binding AppliedSearchCriteriaText}">
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                                    <FontIcon FontSize="13" Glyph="&#xE721;" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding SearchQueryLabel}"
+                                                               MaxWidth="240" FontWeight="SemiBold" MaxLines="1"
+                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Button>
+                                            <Button Grid.Column="1" x:Name="SearchHitButton" x:Uid="SearchHitPicker"
+                                                    Click="SearchHitButton_Click" IsEnabled="{Binding CanBrowseSearchPages}"
+                                                    Style="{StaticResource CompactToolButtonStyle}"
+                                                    Background="{ThemeResource ControlFillColorDefaultBrush}"
+                                                    Visibility="{x:Bind _viewModel.HasSearchRows, Mode=OneWay}">
+                                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                                    <TextBlock Text="{Binding SearchHitPosition}" FontWeight="SemiBold" />
+                                                    <FontIcon Glyph="&#xE70D;" FontSize="10" />
+                                                </StackPanel>
+                                            </Button>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                        Visibility="{x:Bind _viewModel.HasSearchRows, Mode=OneWay}">
+                                                <Button x:Uid="SearchHitPrev" Style="{StaticResource CompactToolButtonStyle}"
+                                                        Command="{Binding FindPreviousCommand}">
+                                                    <FontIcon Glyph="&#xE74A;" FontSize="12" />
+                                                </Button>
+                                                <Button x:Uid="SearchHitNext" Style="{StaticResource CompactToolButtonStyle}"
+                                                        Command="{Binding FindNextCommand}">
+                                                    <FontIcon Glyph="&#xE74B;" FontSize="12" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                            <TextBlock Text="{Binding SearchPanelNotice}" Foreground="{ThemeResource WarningTextBrush}"
+                                                       Style="{StaticResource CompactCellTextStyle}"
+                                                       infra:AppToolTipService.ToolTip="{Binding SearchResultStatusText}" />
+                                            <Button x:Uid="SearchPanelRefresh" Style="{StaticResource CompactToolButtonStyle}"
+                                                    Command="{Binding RefreshSearchResultsCommand}">
+                                                <FontIcon Glyph="&#xE72C;" FontSize="13" />
+                                            </Button>
+                                        </StackPanel>
                                     </Grid>
-                                    <Grid Grid.Row="1" ColumnSpacing="4" ColumnDefinitions="Auto,Auto,Auto,*,Auto">
-                                        <Button x:Uid="StaticUi029" Content="Refresh"
-                                                Style="{StaticResource RuleActionButtonStyle}"
-                                                Command="{Binding RefreshSearchResultsCommand}"
-                                                infra:AppToolTipService.ToolTip="Refresh results and keep the selected log. Changed conditions start at the first result." />
-                                        <Button x:Uid="StaticUi030" Grid.Column="1" Content="Prev"
-                                                Style="{StaticResource RuleActionButtonStyle}"
-                                                Command="{Binding PreviousSearchResultsPageCommand}"
-                                                infra:AppToolTipService.ToolTip="Show the previous 1,000 matching lines (older)" />
-                                        <Button x:Uid="StaticUi031" Grid.Column="2" Content="Next"
-                                                Style="{StaticResource RuleActionButtonStyle}"
-                                                Command="{Binding NextSearchResultsPageCommand}"
-                                                infra:AppToolTipService.ToolTip="Show the next 1,000 matching lines (newer). On the newest page, refresh and stay at the latest results." />
-                                        <TextBlock Grid.Column="3" Text="{Binding SearchResultStatusText}"
-                                                   Style="{StaticResource CompactCellTextStyle}"
-                                                   TextWrapping="Wrap" MaxLines="2"
-                                                   infra:AppToolTipService.ToolTip="{Binding SearchResultStatusText}" />
-                                        <TextBlock Grid.Column="4" Text="{Binding SearchResultPageText}"
-                                                   Style="{StaticResource CompactCellTextStyle}" />
+                                    <Grid x:Name="SearchPageTools" Grid.Column="1" ColumnDefinitions="Auto,*,Auto"
+                                          Visibility="{x:Bind _viewModel.HasSearchRows, Mode=OneWay}">
+                                        <Border x:Name="SearchPageDivider" Style="{StaticResource CompactToolbarDividerStyle}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding SearchPageRange}" Margin="5,0,5,0"
+                                                   Style="{StaticResource CompactCellTextStyle}" FontSize="12"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   infra:AppToolTipService.ToolTip="{Binding SearchPageRange}" />
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2"
+                                                    Visibility="{x:Bind _viewModel.HasMultipleSearchPages, Mode=OneWay}">
+                                            <Button x:Uid="SearchPagePrev" Style="{StaticResource CompactToolButtonStyle}"
+                                                    Command="{Binding PreviousSearchResultsPageCommand}">
+                                                <FontIcon Glyph="&#xE76B;" FontSize="11" />
+                                            </Button>
+                                            <Button x:Name="SearchPageButton" x:Uid="SearchPagePicker"
+                                                    Style="{StaticResource CompactToolButtonStyle}"
+                                                    Background="{ThemeResource ControlFillColorDefaultBrush}"
+                                                    IsEnabled="{Binding CanBrowseSearchPages}">
+                                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                                    <TextBlock Text="{Binding SearchPageLabel}" FontWeight="SemiBold" />
+                                                    <FontIcon Glyph="&#xE70D;" FontSize="10" />
+                                                </StackPanel>
+                                                <Button.Flyout>
+                                                    <Flyout x:Name="SearchJumpFlyout" Placement="TopEdgeAlignedRight"
+                                                            FlyoutPresenterStyle="{StaticResource CompactFlyoutPresenterStyle}"
+                                                            Opened="SearchJumpFlyout_Opened">
+                                                        <StackPanel Spacing="8" MinWidth="184">
+                                                            <TextBlock x:Name="SearchJumpPrompt" FontSize="12" FontWeight="SemiBold" />
+                                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                                <TextBox x:Name="SearchJumpInput" MaxLength="12"
+                                                                         Style="{StaticResource CompactFormTextBoxStyle}"
+                                                                         TextChanged="SearchJumpInput_TextChanged" KeyDown="SearchJumpInput_KeyDown" />
+                                                                <Button x:Name="SearchJumpGo" x:Uid="SearchJumpGoButton" Grid.Column="1"
+                                                                        Style="{StaticResource CompactDialogPrimaryButtonStyle}"
+                                                                        Click="SearchJumpGo_Click" Content="Go" />
+                                                            </Grid>
+                                                            <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                                                                <Button x:Name="SearchJumpFirst" Tag="First" Click="SearchJumpGo_Click"
+                                                                        Style="{StaticResource CompactActionButtonStyle}"
+                                                                        HorizontalAlignment="Stretch" Content="First page" />
+                                                                <Button x:Name="SearchJumpLast" Grid.Column="1" Tag="Last" Click="SearchJumpGo_Click"
+                                                                        Style="{StaticResource CompactActionButtonStyle}"
+                                                                        HorizontalAlignment="Stretch" Content="Last page" />
+                                                            </Grid>
+                                                        </StackPanel>
+                                                    </Flyout>
+                                                </Button.Flyout>
+                                            </Button>
+                                            <Button Style="{StaticResource CompactToolButtonStyle}"
+                                                    Command="{Binding NextSearchResultsPageCommand}"
+                                                    AutomationProperties.Name="{Binding NextSearchPageHint}"
+                                                    infra:AppToolTipService.ToolTip="{Binding NextSearchPageHint}">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <FontIcon Glyph="{Binding NextSearchPageGlyph}" FontSize="11" />
+                                                    <TextBlock x:Uid="SearchNewest" Text="Latest"
+                                                               Visibility="{x:Bind _viewModel.OnNewestSearchPage, Mode=OneWay}" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
                                     </Grid>
                                 </Grid>
                             </Border>
-
-                            <Border Grid.Row="1"
-                                    Style="{StaticResource InspectorTabBodyBorderStyle}">
+                            <Grid Grid.Row="1">
                                 <ListView x:Name="SearchResultsListView"
-                                      MinWidth="0"
-                                      HorizontalAlignment="Stretch"
-                                      HorizontalContentAlignment="Stretch"
-                                      ItemsSource="{Binding SearchResults}"
-                                      SelectedItem="{Binding SelectedSearchResult, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                      SelectionMode="Single"
-                                      DoubleTapped="SearchResultsListView_DoubleTapped"
-                                      KeyDown="SearchResultsListView_KeyDown"
-                                      ScrollViewer.HorizontalScrollMode="Disabled"
-                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                      ScrollViewer.IsHorizontalRailEnabled="False"
-                                      ScrollViewer.VerticalScrollBarVisibility="Auto">
-                                <ListView.ItemContainerStyle>
-                                    <Style TargetType="ListViewItem"
-                                           BasedOn="{StaticResource CompactListViewItemStyle}" />
-                                </ListView.ItemContainerStyle>
-                                <ListView.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid ColumnSpacing="4"
-                                              MinHeight="24"
-                                              HorizontalAlignment="Stretch"
-                                              ColumnDefinitions="76,42,*">
-                                            <TextBlock Text="{Binding TimeText}"
-                                                       FontFamily="Consolas"
-                                                       Style="{StaticResource CompactCellTextStyle}" />
-                                            <TextBlock Grid.Column="1"
-                                                       Text="{Binding DirectionText}"
-                                                       FontFamily="Consolas"
-                                                       Style="{StaticResource CompactCellTextStyle}" />
-                                            <TextBlock Grid.Column="2"
-                                                       Text="{Binding MessagePreview}"
-                                                       infra:SearchTextHighlightBehavior.Segments="{Binding MessageSegments}"
-                                                       FontFamily="Consolas"
-                                                       Style="{StaticResource CompactCellTextStyle}"
-                                                       infra:AppToolTipService.ToolTip="{Binding MessageText}"
-                                                       AutomationProperties.Name="{Binding MessageText}" />
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
+                                          HorizontalContentAlignment="Stretch"
+                                          ItemsSource="{Binding SearchResults}"
+                                          SelectedItem="{Binding SelectedSearchResult, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          SelectionMode="Single" IsItemClickEnabled="False"
+                                          DoubleTapped="SearchResultsListView_DoubleTapped"
+                                          KeyDown="SearchResultsListView_KeyDown"
+                                          ScrollViewer.HorizontalScrollMode="Disabled"
+                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                          ScrollViewer.IsHorizontalRailEnabled="False"
+                                          ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                          ItemContainerStyle="{StaticResource CompactListViewItemStyle}">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:VisibleSearchResult">
+                                            <Grid ColumnDefinitions="85,35,*,Auto" Padding="9,0,12,0">
+                                                <TextBlock Text="{Binding TimeText}" FontFamily="Consolas"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                           FontSize="12" Style="{StaticResource CompactCellTextStyle}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding DirectionText}" FontSize="11"
+                                                           FontWeight="SemiBold" Foreground="{ThemeResource SearchReceiveBrush}"
+                                                           Visibility="{x:Bind IsNotTransmit}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding DirectionText}" FontSize="11"
+                                                           FontWeight="SemiBold" Foreground="{ThemeResource SearchTransmitBrush}"
+                                                           Visibility="{x:Bind IsTransmit}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Text="{Binding MessagePreview}"
+                                                           infra:SearchTextHighlightBehavior.HitBackground="{ThemeResource SearchHitBackgroundBrush}"
+                                                           infra:SearchTextHighlightBehavior.HitForeground="{ThemeResource SearchHitForegroundBrush}"
+                                                           infra:SearchTextHighlightBehavior.Segments="{Binding MessageSegments}"
+                                                           FontFamily="Consolas" FontSize="12"
+                                                           Style="{StaticResource CompactCellTextStyle}"
+                                                           infra:AppToolTipService.ToolTip="{Binding MessageText}"
+                                                           AutomationProperties.Name="{Binding MessageText}" />
+                                                <TextBlock Grid.Column="3" Text="{Binding RepeatCountText}" Margin="8,0,0,0"
+                                                           x:Uid="SearchRowCount" FontFamily="Consolas" FontSize="12"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                           Style="{StaticResource CompactCellTextStyle}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
                                 </ListView>
-                            </Border>
+                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"
+                                            VerticalAlignment="Center" Visibility="{x:Bind _viewModel.ShowSearchPrompt, Mode=OneWay}">
+                                    <TextBlock Text="{Binding SearchResultStatusText}" Style="{StaticResource FormHintTextStyle}"
+                                               VerticalAlignment="Center" MaxWidth="222" MaxLines="3" TextTrimming="CharacterEllipsis"
+                                               infra:AppToolTipService.ToolTip="{Binding SearchResultStatusText}" />
+                                    <Button x:Uid="SearchPanelEdit" Click="OpenSearch_Click" Style="{StaticResource CompactActiveToolButtonStyle}"
+                                            Content="Ctrl+F" />
+                                </StackPanel>
+                                <ProgressBar IsIndeterminate="{Binding ShowSearchProgress}" VerticalAlignment="Top"
+                                             Visibility="{x:Bind _viewModel.ShowSearchProgress, Mode=OneWay}" />
+                            </Grid>
                         </Grid>
                     </TabViewItem>
 

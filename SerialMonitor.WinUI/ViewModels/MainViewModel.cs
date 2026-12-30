@@ -3623,6 +3623,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
             {
                 OnPropertyChanged(nameof(SearchSummaryText));
                 OnPropertyChanged(nameof(SearchResultCountsText));
+                OnPropertyChanged(nameof(SearchHitPosition));
             }
         }
     }
@@ -5291,7 +5292,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private async Task NavigateSearchSnapshotAsync(
         int movement,
         long expectedSearchGeneration,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long? targetIndex = null)
     {
         var snapshot = _activeSearchSnapshot;
         if (!CanNavigateSearchSnapshot() || snapshot is null)
@@ -5305,7 +5307,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         var navigationRevision = Interlocked.Increment(ref _searchNavigationRevision);
         var currentPosition = _currentSearchPosition;
         var position = await Task.Run(
-            () => VisibleSearchNavigation.ResolveNavigationPosition(snapshot, currentPosition, movement, cancellationToken),
+            () => targetIndex is { } index ? snapshot.FindByGlobalIndex(index, cancellationToken)
+                : VisibleSearchNavigation.ResolveNavigationPosition(snapshot, currentPosition, movement, cancellationToken),
             cancellationToken);
         if (!position.HasValue ||
             expectedSearchGeneration != Interlocked.Read(ref _searchGeneration) ||
@@ -5716,13 +5719,9 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         VisibleSearchResult? restored = null;
         if (previousSelection is not null)
         {
-            restored = SearchResults.FirstOrDefault(result =>
-                    result.LineId == previousSelection.LineId)
-                ?? SearchResults.FirstOrDefault(result =>
-                    result.VisibleLineIndex == previousSelection.VisibleLineIndex &&
-                    string.Equals(result.FullText, previousSelection.FullText, StringComparison.Ordinal))
-                ?? SearchResults.FirstOrDefault(result =>
-                    string.Equals(result.FullText, previousSelection.FullText, StringComparison.Ordinal));
+            // Paging within one snapshot must never pick an identical packet on
+            // another page as the selected source. Only its line ID is unique.
+            restored = SearchResults.FirstOrDefault(result => result.LineId == previousSelection.LineId);
         }
 
         restored ??= SearchResults.FirstOrDefault(result =>
@@ -5800,6 +5799,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         OnPropertyChanged(nameof(SearchResultMatchedLineCount));
         OnPropertyChanged(nameof(SearchResultCountsText));
         OnPropertyChanged(nameof(SearchResultPageText));
+        NotifySearchPanelChanged();
         UpdateSearchResultStatus();
     }
 

@@ -7,6 +7,27 @@ public sealed class VisibleSearchNavigationTests
 {
     private const int PageSize = 1_000;
 
+    [Fact]
+    public void RankedMatch_UsesOriginalOffsetsAcrossCheckpointsAndArchivedPages()
+    {
+        var lines = Enumerable.Range(1, 2100).Select(i => new VisibleLogSearchLine(i,
+            i == 1001 ? "RX < " + string.Concat(Enumerable.Repeat("\tA5 ", 350)) : "RX < A5 x A5", 5)).ToArray();
+        var token = TestContext.Current.CancellationToken;
+        var snapshot = VisibleLogSearchEngine.Build(lines, "A5", StringComparison.OrdinalIgnoreCase, token);
+        snapshot.MatchedLines.CompactBefore(1500);
+        Assert.Null(snapshot.FindByGlobalIndex(-1, token));
+        Assert.Null(snapshot.FindByGlobalIndex(snapshot.TotalMatchCount, token));
+        Assert.True(snapshot.TryGetFirst(out var cursor));
+        for (long i = 0; i < snapshot.TotalMatchCount; i++)
+        {
+            Assert.Equal(cursor, snapshot.FindByGlobalIndex(i, token));
+            Assert.True(snapshot.TryGetNext(cursor, out cursor));
+        }
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => snapshot.FindByGlobalIndex(2222, stop.Token));
+    }
+
     [Theory]
     [InlineData(1, true, 0)]
     [InlineData(-1, true, 349)]

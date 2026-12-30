@@ -287,10 +287,27 @@ internal sealed class VisibleLogSearchSnapshot
     public VisibleLogMatchedLine GetLine(VisibleLogSearchPosition position) =>
         MatchedLines[position.MatchedLineIndex];
 
+    public VisibleLogSearchPosition? FindByGlobalIndex(long index, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        if (index < 0 || index >= TotalMatchCount) return null;
+        var low = 0;
+        var high = MatchedLines.Length - 1;
+        while (low < high)
+        {
+            var mid = low + (high - low + 1) / 2;
+            if (MatchedLines.FirstMatchIndex(mid) <= index) low = mid;
+            else high = mid - 1;
+        }
+        var occurrence = checked((int)(index - MatchedLines.FirstMatchIndex(low)));
+        return TryGetOccurrencePosition(low, occurrence, out var position, token) ? position : null;
+    }
+
     private bool TryGetOccurrencePosition(
         int matchedLineIndex,
         int occurrenceInLine,
-        out VisibleLogSearchPosition position)
+        out VisibleLogSearchPosition position,
+        CancellationToken token = default)
     {
         var line = MatchedLines[matchedLineIndex];
         if (occurrenceInLine < 0 || occurrenceInLine >= line.MatchCount)
@@ -317,6 +334,7 @@ internal sealed class VisibleLogSearchSnapshot
         var checkpoint = GetCheckpoint(line, checkpointIndex);
         while (currentOccurrence < occurrenceInLine)
         {
+            token.ThrowIfCancellationRequested();
             if (!TryAdvance(line, checkpoint, out checkpoint))
             {
                 position = default;

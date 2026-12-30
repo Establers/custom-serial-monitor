@@ -13,6 +13,14 @@ This file tracks current intentional limits and validation gaps.
 - Search Results groups repeated occurrences into one row per matching log line
   and materializes at most 1,000 lines per page. Prev/Next pages through the
   full snapshot while F3/Shift+F3 still navigates every occurrence.
+- Select the match counter to jump to an individual occurrence across all
+  pages. Select the page counter to browse a different group of lines without
+  moving the current match. The last page's forward control refreshes to the
+  newest page. The separate refresh control preserves the current match.
+- For a literal two-digit byte search, the preview can fold four or more
+  consecutive identical hits in a space-separated hex dump. For example,
+  `A5 ×17` represents one run. The count at the right totals all hits on that
+  line. The original bytes, tooltip, regex searches and match offsets are unchanged.
 - A result row builds a short preview first. Its tooltip and accessibility name
   use the full payload when the list displays that row. Changing the timestamp
   format with log timestamps hidden preserves the search and scroll position.

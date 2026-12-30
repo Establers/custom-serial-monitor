@@ -34,7 +34,7 @@ public sealed class VisibleSearchResult
         _payloadStart = payloadStart ?? 0;
         _messageText = messageText ?? (payloadStart.HasValue ? null : messagePreview);
         FullText = fullText;
-        MessageSegments = messageSegments ?? [new EventTextSegment(messagePreview, isMatch: false)];
+        MessageSegments = messageSegments ?? new[] { new EventTextSegment(messagePreview, isMatch: false) };
     }
 
     public long MatchIndex { get; }
@@ -46,6 +46,11 @@ public sealed class VisibleSearchResult
     public int PayloadOffset { get; }
 
     public int MatchCountInLine { get; }
+
+    public string RepeatCountText => MatchCountInLine > 1 ? $"×{MatchCountInLine:N0}" : string.Empty;
+
+    public bool IsTransmit => DirectionText == "TX";
+    public bool IsNotTransmit => !IsTransmit;
 
     public string TimeText { get; }
 
@@ -126,7 +131,10 @@ internal static class VisibleSearchResultParser
             LiteralComparison: comparison);
         var matcher = searchMatcher ?? (string.IsNullOrEmpty(searchText)
             ? null : new VisibleLogSearchMatcher(searchText, options));
-        var preview = SearchResultPreview.Create(message ?? fullText, matcher, cancellationToken, payloadStart ?? 0);
+        var source = message ?? fullText;
+        var start = payloadStart ?? 0;
+        var preview = SearchBytePreview.TryCreate(source.AsSpan(start), searchText, options, matchCountInLine, cancellationToken)
+            ?? SearchResultPreview.Create(source, matcher, cancellationToken, start);
 
         return new VisibleSearchResult(
             matchIndex,

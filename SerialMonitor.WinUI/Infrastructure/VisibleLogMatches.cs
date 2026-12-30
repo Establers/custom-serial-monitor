@@ -25,6 +25,10 @@ internal sealed class VisibleLogMatches : IReadOnlyList<VisibleLogMatchedLine>
     public int Count { get; private set; }
     public int Length => Count;
 
+    // Binary searches must not decode the text of every intermediate archived row.
+    public long FirstMatchIndex(int index) =>
+        _pages[index / PageSize].Data.Rows[index % PageSize].FirstGlobalMatchIndex;
+
     public VisibleLogMatchedLine this[int index]
     {
         get

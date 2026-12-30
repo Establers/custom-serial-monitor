@@ -8,6 +8,53 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class SearchResultPreviewTests
 {
     [Fact]
+    public void RepeatedBytes_FoldEachRunSeparatelyWithoutMovingSourceMatches()
+    {
+        const string prefix = "RX < ";
+        const string packet = "00 A5 A5 A5 A5 A5 7E A5 A5 A5 A5 BA A5";
+        var line = new VisibleLogSearchLine(3, prefix + packet, prefix.Length, LogDirection.Rx);
+        var token = TestContext.Current.CancellationToken;
+        var snapshot = VisibleLogSearchEngine.Build(new[] { line }, "a5", StringComparison.OrdinalIgnoreCase, token);
+        var row = VisibleSearchResultParser.Create(1, 0, 3, 3, snapshot.MatchedLines[0].MatchCount,
+            line.FullText, LogDirection.Rx, "a5", cancellationToken: token, payloadStart: prefix.Length);
+        Assert.Equal("00 A5 ×5 7E A5 ×4 BA A5", row.MessagePreview);
+        Assert.Equal("×10", row.RepeatCountText);
+        Assert.Equal(packet, row.MessageText);
+        Assert.Equal(3, row.MessageSegments.Count(s => s.IsMatch));
+        Assert.Equal(row.MessagePreview, string.Concat(row.MessageSegments.Select(s => s.Text)));
+        Assert.True(snapshot.TryGetFirst(out var pos));
+        for (var i = 0; i < 9; i++) Assert.True(snapshot.TryGetNext(pos, out pos));
+        Assert.Equal(packet.LastIndexOf("A5", StringComparison.Ordinal), pos.PayloadOffset);
+    }
+
+    [Theory]
+    [InlineData("A5 A5 A5 A5 log", false)]
+    [InlineData("A5 A5 A5 A5", true)]
+    [InlineData("A5 A5  A5 A5", false)]
+    [InlineData("A5 A5 a5 a5", false)]
+    [InlineData("A5 A5 A5 A5 G0", false)]
+    public void NonDumpOrRegex_DoesNotFold(string text, bool regex)
+    {
+        var row = VisibleSearchResultParser.Create(1, 0, 3, 0, 4, text, LogDirection.Rx,
+            "A5", searchOptions: new(UseRegularExpression: regex), cancellationToken: TestContext.Current.CancellationToken, payloadStart: 0);
+        Assert.Equal(text, row.MessagePreview);
+        Assert.Equal(4, row.MessageSegments.Count(s => s.IsMatch));
+    }
+
+    [Fact]
+    public void RepeatedByteCount_IsNotHighlightedAsPayloadAndCancellationIsObserved()
+    {
+        var data = string.Join(" ", Enumerable.Repeat("10", 10));
+        var row = VisibleSearchResultParser.Create(1, 0, 1, 0, 10, data,
+            LogDirection.Rx, "10", cancellationToken: TestContext.Current.CancellationToken, payloadStart: 0);
+        Assert.Equal("10 ×10", row.MessagePreview);
+        Assert.Equal("10", Assert.Single(row.MessageSegments, s => s.IsMatch).Text);
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => SearchBytePreview.TryCreate(data, "10", new(), 10, canceled.Token));
+    }
+
+    [Fact]
     public void LongPrefixedRows_AllocateOnlyThePreviewUntilTheBodyIsRequested()
     {
         const string prefix = "[12:34:56.789] RX < ";
@@ -34,7 +81,7 @@ public sealed class SearchResultPreviewTests
         const string prefix = "RX < ";
         const string text = "ERROR a😀 ERROR";
         var matcher = new VisibleLogSearchMatcher(@"^ERROR|(?<=😀 )ERROR$", new(UseRegularExpression: true));
-        var preview = SearchResultPreview.Create(prefix + text, matcher, default, prefix.Length);
+        var preview = SearchResultPreview.Create(prefix + text, matcher, TestContext.Current.CancellationToken, prefix.Length);
         Assert.Equal(text, preview.Text);
         Assert.Equal(2, preview.Segments.Count(s => s.IsMatch));
     }

@@ -5,7 +5,7 @@ namespace SerialMonitor.WinUI.Infrastructure;
 internal readonly record struct SearchResultPreview(string Text, IReadOnlyList<EventTextSegment> Segments)
 {
     // Keep rows bounded and put the first match near the start even in a narrow inspector.
-    private const int MaximumLength = 160;
+    internal const int MaximumLength = 160;
     private const int LeadingContextLength = 12;
     private const int MaximumHighlights = 64;
 

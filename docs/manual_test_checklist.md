@@ -831,7 +831,11 @@ The report includes list/source selection checks, buffer eviction, and narrow/wi
 - [ ] After new logs mark a multi-page result snapshot stale, move between its
   existing pages and confirm the stale indicator remains until a refresh builds
   a new snapshot.
-- [ ] On the newest results page, append more matching logs and click `Next`;
+- [ ] Select the match counter and jump to an occurrence on a different page.
+  Verify F3 continues from that occurrence, including folded runs of HEX bytes.
+- [ ] Select the page counter, try an invalid number, then jump to a valid page.
+  Check repeated identical packets cannot substitute for the selected source.
+- [ ] On the newest results page, append more matching logs and click the rightmost refresh icon;
   confirm the search refreshes and moves to the newest available page.
 - [ ] Confirm status appears in the toolbar, not as a result row.
 - [ ] Confirm there is no Auto refresh control. Search/Enter and Refresh explicitly update results; incoming logs only update the status.

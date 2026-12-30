@@ -4,6 +4,10 @@
     xmlns:infra="using:SerialMonitor.WinUI.Infrastructure">
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="SearchHitBackgroundBrush" Color="#644B27" />
+            <SolidColorBrush x:Key="SearchHitForegroundBrush" Color="#FFE1A1" />
+            <SolidColorBrush x:Key="SearchReceiveBrush" Color="#76D9C7" />
+            <SolidColorBrush x:Key="SearchTransmitBrush" Color="#9BBEFF" />
             <Thickness x:Key="CompactMenuFocusThickness">1</Thickness>
             <SolidColorBrush x:Key="CompactMenuSurfaceBrush" Color="#202122" />
             <SolidColorBrush x:Key="CompactMenuEdgeBrush" Color="#343536" />
@@ -13,6 +17,10 @@
             <SolidColorBrush x:Key="CompactMenuSelectedBrush" Color="#2C2D2E" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="SearchHitBackgroundBrush" Color="#FFE3A8" />
+            <SolidColorBrush x:Key="SearchHitForegroundBrush" Color="#572F00" />
+            <SolidColorBrush x:Key="SearchReceiveBrush" Color="#006B59" />
+            <SolidColorBrush x:Key="SearchTransmitBrush" Color="#1958A6" />
             <Thickness x:Key="CompactMenuFocusThickness">1</Thickness>
             <SolidColorBrush x:Key="CompactMenuSurfaceBrush" Color="#FAFAFD" />
             <SolidColorBrush x:Key="CompactMenuEdgeBrush" Color="#E4E5E6" />
@@ -22,6 +30,10 @@
             <SolidColorBrush x:Key="CompactMenuSelectedBrush" Color="#EFEFF2" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
+            <StaticResource x:Key="SearchHitBackgroundBrush" ResourceKey="SystemColorHighlightColorBrush" />
+            <StaticResource x:Key="SearchHitForegroundBrush" ResourceKey="SystemColorHighlightTextColorBrush" />
+            <StaticResource x:Key="SearchReceiveBrush" ResourceKey="SystemColorWindowTextColorBrush" />
+            <StaticResource x:Key="SearchTransmitBrush" ResourceKey="SystemColorWindowTextColorBrush" />
             <Thickness x:Key="CompactMenuFocusThickness">2</Thickness>
             <StaticResource x:Key="CompactMenuSurfaceBrush" ResourceKey="SystemColorWindowColorBrush" />
             <StaticResource x:Key="CompactMenuEdgeBrush" ResourceKey="SystemColorWindowTextColorBrush" />

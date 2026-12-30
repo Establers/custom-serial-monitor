@@ -9,6 +9,35 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class SearchResultStatusTests
 {
     [Fact]
+    public async Task JumpToPage_BoundsRowsAndNeverSubstitutesAnotherIdenticalPacket()
+    {
+        var model = CreateSearchState(hasPreviousResults: false);
+        var lines = Enumerable.Range(1, 2452).Select(i => new VisibleLogSearchLine(i, "A5 A5", 0)).ToArray();
+        var token = TestContext.Current.CancellationToken;
+        var snapshot = VisibleLogSearchEngine.Build(lines, "A5", StringComparison.OrdinalIgnoreCase, token);
+        SetField(model, "_searchText", "A5");
+        SetField(model, "_activeSearchSnapshot", snapshot);
+        SetField(model, "_searchMatchCount", snapshot.TotalMatchCount);
+        model.SelectedSearchResult = VisibleSearchResultParser.Create(1, 0, 1, 0, 2, "A5 A5", cancellationToken: token);
+        Assert.False(await model.BrowseSearchPageAsync(0));
+        Assert.False(await model.BrowseSearchPageAsync(4));
+        Assert.True(await model.BrowseSearchPageAsync(3));
+        Assert.Equal(452, model.SearchResultVisibleCount);
+        Assert.Equal(2001, model.SearchResults[0].LineId);
+        Assert.Null(model.SelectedSearchResult);
+        Assert.Equal("3 / 3", model.SearchPageLabel);
+        Assert.Equal("A5", model.SearchQueryLabel);
+        Assert.Equal(4904, model.SearchMatchCount);
+        Assert.True(await model.BrowseSearchPageAsync(1));
+        Assert.Equal(1000, model.SearchResultVisibleCount);
+        Assert.Equal(1, model.SearchResults[0].LineId);
+        model.SearchText = "B0";
+        Assert.False(await model.BrowseSearchPageAsync(2));
+        Assert.Equal("A5", model.SearchQueryLabel);
+        Assert.Equal(1, model.SearchResultPageNumber);
+    }
+
+    [Fact]
     public async Task PageFailure_SurvivesIncomingLogsAndIsClearedBySuccessfulPageBuild()
     {
         var model = CreateSearchState(hasPreviousResults: true);

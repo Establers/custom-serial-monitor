@@ -167,18 +167,6 @@
     <value>Review matches from the retained in-memory log. Double-click a result or press Enter to jump to it.</value>
     <comment>Static MainWindow UI text.</comment>
   </data>
-  <data name="StaticUi029.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Refresh results and keep the selected log. Changed conditions start at the first result.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
-  <data name="StaticUi030.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Show the previous 1,000 matching lines (older)</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
-  <data name="StaticUi031.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
-    <value>Show the next 1,000 matching lines (newer). On the newest page, refresh and stay at the latest results.</value>
-    <comment>Static MainWindow UI text.</comment>
-  </data>
   <data name="StaticUi032.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve">
     <value>Create and run ordered command sequences with per-step delays.</value>
     <comment>Static MainWindow UI text.</comment>
@@ -1673,6 +1661,37 @@ Review commands and Terminal/HEX mode before running.</value></data>
 <data name="ModbusMonitorResponseCrcHelp" xml:space="preserve"><value>Response CRC check failed. Check the connection and serial settings, then reconnect the port.</value></data>
 <data name="ModbusMonitorResponseMismatchHelp" xml:space="preserve"><value>The response does not match the request. Check the device ID and other senders, then reconnect the port.</value></data>
 <data name="ModbusMonitorReadRetry" xml:space="preserve"><value>Read failed · Retry interval {0} ms (after receive recovery). {1}</value></data>
+  <data name="SearchNewest.Text" xml:space="preserve"><value>Latest</value></data>
+  <data name="SearchPanelFind" xml:space="preserve"><value>Find in log</value></data>
+  <data name="SearchPanelPosition" xml:space="preserve"><value>{0:N0} / {1:N0} matches</value></data>
+  <data name="SearchPanelRange" xml:space="preserve"><value>{0:N0}–{1:N0} of {2:N0} lines</value></data>
+  <data name="SearchPanelLines" xml:space="preserve"><value>{0:N0} lines</value></data>
+  <data name="SearchPanelNext" xml:space="preserve"><value>Next page</value></data>
+  <data name="SearchPanelLatest" xml:space="preserve"><value>Refresh and show the newest page</value></data>
+  <data name="SearchPanelError" xml:space="preserve"><value>Failed</value></data>
+  <data name="SearchPanelEdited" xml:space="preserve"><value>Query changed</value></data>
+  <data name="SearchPanelStale" xml:space="preserve"><value>Log changed</value></data>
+  <data name="SearchPagePrompt" xml:space="preserve"><value>Go to page (1–{0})</value></data>
+  <data name="SearchPanelEdit.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Edit log search</value></data>
+  <data name="SearchHitPrev.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Previous match</value></data>
+  <data name="SearchHitPrev.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Previous match (Shift+F3)</value></data>
+  <data name="SearchHitNext.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Next match</value></data>
+  <data name="SearchHitNext.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Next match (F3)</value></data>
+  <data name="SearchPanelRefresh.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Refresh results</value></data>
+  <data name="SearchPanelRefresh.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Refresh and keep the current match. A changed query starts at the first match.</value></data>
+  <data name="SearchPagePrev.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Previous page</value></data>
+  <data name="SearchPagePrev.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Previous page</value></data>
+  <data name="SearchPagePicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Go to page</value></data>
+  <data name="SearchPagePicker.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Go to a page of up to 1,000 matching lines</value></data>
+  <data name="SearchHitPicker.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Go to a match by number, across all pages</value></data>
+  <data name="SearchHitPicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Go to match</value></data>
+  <data name="SearchJumpGoButton.Content" xml:space="preserve"><value>Go</value></data>
+  <data name="SearchFirstPage" xml:space="preserve"><value>First page</value></data>
+  <data name="SearchLastPage" xml:space="preserve"><value>Last page</value></data>
+  <data name="SearchFirstHit" xml:space="preserve"><value>First match</value></data>
+  <data name="SearchLastHit" xml:space="preserve"><value>Last match</value></data>
+  <data name="SearchHitPrompt" xml:space="preserve"><value>Go to match (1–{0:N0})</value></data>
+  <data name="SearchRowCount.[using:SerialMonitor.WinUI.Infrastructure]AppToolTipService.ToolTip" xml:space="preserve"><value>Matches on this line. Enter or double-click opens the original log.</value></data>
   <data name="SearchCriteriaNone" xml:space="preserve">
     <value>No search applied</value>
   </data>
@@ -1904,9 +1923,6 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="LabelEnding.Text" xml:space="preserve"><value>TX ending</value></data>
   <data name="TxEndingHexHint" xml:space="preserve"><value>HEX sends exactly the bytes you enter. Include 0D 0A if needed.</value></data>
   <data name="TxEndingTerminalHint" xml:space="preserve"><value>Appended to the next command sent in Terminal mode.</value></data>
-  <data name="StaticUi029.Content" xml:space="preserve"><value>Refresh</value></data>
-  <data name="StaticUi030.Content" xml:space="preserve"><value>Prev</value></data>
-  <data name="StaticUi031.Content" xml:space="preserve"><value>Next</value></data>
   <data name="LabelSequence.Text" xml:space="preserve"><value>Sequence</value></data>
   <data name="LabelTimes.Text" xml:space="preserve"><value>times</value></data>
   <data name="LabelRxCheck.Text" xml:space="preserve"><value>RX Check</value></data>
