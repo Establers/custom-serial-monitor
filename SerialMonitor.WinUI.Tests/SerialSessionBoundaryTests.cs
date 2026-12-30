@@ -23,6 +23,7 @@ public sealed class SerialSessionBoundaryTests
         if (inline) clock.CompletedInline();
         var boundary = clock.Confirm(noFlowControl);
         Assert.Equal(eligible, early > boundary);
+        Assert.True(early <= clock.ConfirmedAt);
     }
 
     [Fact]
@@ -85,9 +86,7 @@ public sealed class SerialSessionBoundaryTests
         await master.ConnectAsync(new() { PortName = "COM4", Handshake = SerialHandshakeMode.Rts }, new(), token);
         master.SetTransmitMode(SerialTransmitMode.DirectTest);
         await using var monitor = new ModbusRtuMonitorService(master);
-        var session = typeof(SerialService).GetField("_currentReceiveSession",
-            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(master)!;
-        var port = Assert.IsType<Win32SerialTransport>(session.GetType().GetProperty("Port")!.GetValue(session));
+        var port = GetPort(master);
         var field = typeof(Win32SerialTransport).GetField("_writePart", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var write = (Func<ReadOnlyMemory<byte>, CancellationToken, int>)field.GetValue(port)!;
         var settings = new ModbusMonitorSettings { Quantity = 1, TimeoutMs = 3000 };
@@ -131,6 +130,61 @@ public sealed class SerialSessionBoundaryTests
             Assert.Equal(new ushort[] { 42 }, monitor.GetSnapshot().Values);
             Assert.True(master.IsConnected);
         }
+    }
+
+    [Pair1Fact]
+    public async Task WriteAckAndReadbackCanFollowTheCompletionSignalWhileTheWriterIsPaused()
+    {
+        VerifyPair();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        var token = deadline.Token;
+        await using var peer = new SerialService();
+        await using var master = new SerialService();
+        await peer.ConnectAsync(new() { PortName = "COM5" }, new(), token);
+        await master.ConnectAsync(new() { PortName = "COM4" }, new(), token);
+        master.SetTransmitMode(SerialTransmitMode.DirectTest);
+        await using var monitor = new ModbusRtuMonitorService(master);
+        var port = GetPort(master);
+        var field = typeof(Win32SerialTransport).GetField("_writePart", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var write = (Func<ReadOnlyMemory<byte>, CancellationToken, int>)field.GetValue(port)!;
+        using var completed = new SemaphoreSlim(0);
+        using var resume = new SemaphoreSlim(0);
+        field.SetValue(port, new Func<ReadOnlyMemory<byte>, CancellationToken, int>((bytes, ct) =>
+        {
+            var count = write(bytes, ct);
+            completed.Release();
+            resume.Wait(token);
+            return count;
+        }));
+        var operation = monitor.WriteAsync(new() { Quantity = 1, TimeoutMs = 3000 }, 0, new ushort[] { 42 }, token);
+        try
+        {
+            foreach (var (request, response) in new[] { ("01060000002A0815", "01060000002A0815"),
+                ("010300000001840A", "010302002A399B") })
+            {
+                await completed.WaitAsync(token);
+                Assert.Equal(request, Convert.ToHexString(await ReadAsync(peer, 8, token)));
+                var reply = Convert.FromHexString(response);
+                await peer.SendBytesAsync(reply, "", token);
+                Assert.Equal(reply, await ReadAsync(master, reply.Length, token));
+                Assert.False(operation.IsCompleted);
+                resume.Release();
+            }
+            await operation.WaitAsync(token);
+            Assert.Equal(ModbusWriteState.Verified, monitor.GetSnapshot().WriteState);
+        }
+        finally
+        {
+            resume.Release(2);
+            await monitor.StopAsync();
+        }
+    }
+
+    private static Win32SerialTransport GetPort(SerialService serial)
+    {
+        var session = typeof(SerialService).GetField("_currentReceiveSession",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(serial)!;
+        return Assert.IsType<Win32SerialTransport>(session.GetType().GetProperty("Port")!.GetValue(session));
     }
 
     private static async Task<byte[]> ReadAsync(SerialService serial, int count, CancellationToken token)

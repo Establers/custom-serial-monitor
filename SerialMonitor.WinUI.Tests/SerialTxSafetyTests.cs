@@ -112,6 +112,70 @@ public sealed class SerialTxSafetyTests
         Assert.Equal(3, service.WrittenByteCount);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CanceledReopenPreservesTheIssueAndBlocksAutomaticReconnectUntilManualSuccess(bool uncertain)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        var token = deadline.Token;
+        await using var serial = new SerialService();
+        var settings = new SerialSettings { PortName = "MOCK" };
+        await serial.ConnectAsync(settings, new(), token);
+        var ledger = (SerialTxLedger)typeof(SerialService).GetField("_tx",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(serial)!;
+        var oldGeneration = serial.ReceiveSessionGeneration;
+        Exception issue = uncertain
+            ? new SerialWriteInterruptedException(0, 10, true, new IOException())
+            : new SerialWriteTimeoutException(3, 10);
+        ledger.Record(oldGeneration, new(10, issue));
+        await serial.DisconnectAsync(token);
+
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+        bool prematurelyUnblocked = false;
+        void CancelOnConnect(object? _, EventArgs args)
+        {
+            if (!serial.IsConnected) return;
+            prematurelyUnblocked |= !serial.IsTxHeld;
+            cancel.Cancel();
+        }
+        serial.StatusChanged += CancelOnConnect;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => serial.ConnectAsync(settings, new(), cancel.Token));
+        serial.StatusChanged -= CancelOnConnect;
+        Assert.False(prematurelyUnblocked);
+        Assert.True(serial.IsTxHeld);
+        Assert.Same(issue, ledger.Issue);
+        Assert.Equal(SerialConnectionState.Disconnected, serial.ConnectionState);
+        await Assert.ThrowsAsync<SerialTxBlockedException>(() => serial.ReconnectAsync(settings, new(), token));
+
+        await serial.ConnectAsync(settings, new(), token);
+        Assert.False(serial.IsTxHeld);
+        Assert.Null(ledger.Issue);
+        ledger.Record(oldGeneration, new(10, issue));
+        await serial.SendBytesAsync([42], "OK", token);
+        Assert.Equal(uncertain ? 1L : 4L, serial.WrittenByteCount);
+    }
+
+    [Fact]
+    public async Task SuccessfulStartupCannotClearAnIssueReportedByTheNewSession()
+    {
+        await using var serial = new SerialService();
+        var ledger = (SerialTxLedger)typeof(SerialService).GetField("_tx",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(serial)!;
+        var issue = new SerialWriteTimeoutException(2, 4);
+        serial.StatusChanged += (_, _) =>
+        {
+            if (serial.IsConnected) ledger.Record(serial.ReceiveSessionGeneration, new(4, issue));
+        };
+        var token = TestContext.Current.CancellationToken;
+        await serial.ConnectAsync(new() { PortName = "MOCK" }, new(), token);
+        Assert.True(serial.IsTxHeld);
+        Assert.Same(issue, ledger.Issue);
+        Assert.Equal(2, serial.WrittenByteCount);
+        await Assert.ThrowsAsync<SerialTxBlockedException>(() => serial.SendBytesAsync([1], "TX", token));
+    }
+
     [Fact]
     public void FirstReadIsAssociatedBeforeConsumptionAndGapsUseTheSamePair()
     {

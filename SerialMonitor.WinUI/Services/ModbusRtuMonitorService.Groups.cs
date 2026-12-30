@@ -200,7 +200,7 @@ public sealed partial class ModbusRtuMonitorService
                     {
                         var settings = group.Definition.Settings;
                         var result = await ExchangeAsync(lease, inbox, settings.Request.BuildPacket(), settings.TimeoutMs,
-                            settings, stop.Token, recoverableRead: true).ConfigureAwait(false);
+                            settings, stop.Token, ExchangePurpose.Poll).ConfigureAwait(false);
                         PublishGroupValues(group, result.Values, result.ElapsedMs);
                     }
                     catch (ModbusExchangeException ex) when (ex.ReadRecoveryAllowed)
@@ -306,7 +306,8 @@ public sealed partial class ModbusRtuMonitorService
             PublishPollingSnapshot();
         }
         using (var beforeTransmit = CancellationTokenSource.CreateLinkedTokenSource(stop, write.Token))
-            await ExchangeAsync(lease, inbox, write.Packet, settings.TimeoutMs, null, beforeTransmit.Token).ConfigureAwait(false);
+            await ExchangeAsync(lease, inbox, write.Packet, settings.TimeoutMs, null, beforeTransmit.Token,
+                ExchangePurpose.Write).ConfigureAwait(false);
         lock (_gate)
         {
             SetGroupSnapshot(group, group.Snapshot with { WriteState = ModbusWriteState.NotVerified, ValuesCurrent = false });
@@ -314,7 +315,8 @@ public sealed partial class ModbusRtuMonitorService
         }
         if (stop.IsCancellationRequested)
             return;
-        var read = await ExchangeAsync(lease, inbox, settings.Request.BuildPacket(), settings.TimeoutMs, settings, stop).ConfigureAwait(false);
+        var read = await ExchangeAsync(lease, inbox, settings.Request.BuildPacket(), settings.TimeoutMs, settings, stop,
+            ExchangePurpose.ReadBack).ConfigureAwait(false);
         PublishGroupValues(group, read.Values, read.ElapsedMs);
         var comparison = CompareWrite(settings, write, previous, read.Values);
         lock (_gate)

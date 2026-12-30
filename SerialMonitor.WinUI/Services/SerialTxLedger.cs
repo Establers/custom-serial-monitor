@@ -13,15 +13,19 @@ internal sealed class SerialTxLedger
     internal bool Held => Volatile.Read(ref _held);
     internal Exception? Issue => Volatile.Read(ref _issue);
 
-    // Only a successful new connection releases an incomplete transmission.
-    internal void Connected(long generation)
+    // During startup an unblocked port can already account for TX from a
+    // connection observer. Keep an existing hold until startup commits, and
+    // never clear an issue recorded by the new generation itself.
+    internal bool Connected(long generation, bool releaseHold = true)
     {
         lock (_gate)
         {
+            if (generation <= _generation || (_held && !releaseHold)) return false;
             _generation = generation;
             Volatile.Write(ref _issue, null);
             Volatile.Write(ref _held, false);
             _recovered = false;
+            return true;
         }
     }
 

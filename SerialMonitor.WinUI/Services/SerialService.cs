@@ -826,15 +826,24 @@ public sealed partial class SerialService : ISerialService
 
     private async Task EnsureConnectedAfterStartupAsync(ReceiveSession session, CancellationToken cancellationToken)
     {
+        bool ready, releasedHold;
+        lock (_stateGate)
+        {
+            // Status observers and control-line startup may have canceled
+            // the connection since the first Connected notification.
+            ready = IsCurrentReceiveSession(session) && _connectionState == SerialConnectionState.Connected &&
+                !cancellationToken.IsCancellationRequested && !session.CancellationToken.IsCancellationRequested;
+            releasedHold = ready && _tx.Connected(session.Generation);
+        }
+        if (ready)
+        {
+            if (releasedHold) RaiseStatusChanged();
+            return;
+        }
         if (cancellationToken.IsCancellationRequested)
         {
             await StopCurrentConnectionAsync(CancellationToken.None, publishDisconnected: true);
             cancellationToken.ThrowIfCancellationRequested();
-        }
-        if (IsCurrentReceiveSession(session) &&
-            ConnectionState == SerialConnectionState.Connected)
-        {
-            return;
         }
 
         var message = LastError ?? "Serial receive worker faulted during connection startup.";
@@ -896,7 +905,7 @@ public sealed partial class SerialService : ISerialService
                 !session.CancellationToken.IsCancellationRequested &&
                 _connectionState == SerialConnectionState.Connecting)
             {
-                _tx.Connected(session.Generation);
+                _tx.Connected(session.Generation, releaseHold: false);
                 _connectionState = SerialConnectionState.Connected;
                 _lastError = null;
                 changed = true;

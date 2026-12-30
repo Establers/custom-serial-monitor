@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Reflection;
+using SerialMonitor.Core.Modbus;
 using SerialMonitor.Core.Protocols;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
@@ -40,14 +41,17 @@ public sealed class ModbusMonitorBoundaryTests
         Assert.Equal(new ushort[] { 10, 20 }, snapshot.Values);
     }
 
-    [Fact]
-    public async Task AReplyBeforeTheReadbackWriteCompletesCannotVerifyAChange()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AReplyBeforeTheReadbackWriteCompletesCannotVerifyAChange(bool inline)
     {
         var (serial, device) = Device();
         device.Send = (request, _) =>
         {
             long completed = System.Diagnostics.Stopwatch.GetTimestamp() + 100;
             device.LastWriteCompletedTimestamp = completed;
+            if (inline) device.LastResponseFenceTimestamp = completed - 10;
             if (request[1] == 6)
                 device.EmitAt(request, completed + 1, completed + 2);
             else
@@ -61,6 +65,104 @@ public sealed class ModbusMonitorBoundaryTests
         Assert.Equal(ModbusWriteState.NotVerified, service.GetSnapshot().WriteState);
         Assert.False(service.GetSnapshot().ValuesCurrent);
         Assert.False(device.Connected);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OrdinaryReadsAcceptAnImmediateReplyInsideAnInlineWrite(bool polling)
+    {
+        var (serial, device) = Device();
+        device.Send = (request, _) =>
+        {
+            EmitDuringWrite(device, ReadReply(request, [42, 1]));
+            return Task.CompletedTask;
+        };
+        await using var service = new ModbusRtuMonitorService(serial);
+        var run = service.RunAsync(Settings(interval: 60000), polling, TestContext.Current.CancellationToken);
+        if (polling) await Until(() => service.GetSnapshot().SuccessCount + service.GetSnapshot().ErrorCount > 0);
+        else await run;
+        var result = service.GetSnapshot();
+        await service.StopAsync();
+        await run;
+        Assert.Equal(new ushort[] { 42, 1 }, result.Values);
+        Assert.True(result.ValuesCurrent);
+    }
+
+    [Fact]
+    public async Task GroupWriteSkipsAnOldMatchAndComparesTheActualReadback()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (serial, device) = Device();
+        bool acknowledged = false;
+        device.Send = (request, _) =>
+        {
+            if (request[1] == 6)
+            {
+                acknowledged = true;
+                device.Emit(request);
+            }
+            else if (!acknowledged) device.Emit(ReadReply(request, [1, 0]));
+            else
+            {
+                EmitDuringWrite(device, ReadReply(request, [42, 0]));
+                var after = device.LastWriteCompletedTimestamp!.Value + 10;
+                device.EmitAt(ReadReply(request, [41, 0]), after, after);
+            }
+            return Task.CompletedTask;
+        };
+        await using var service = new ModbusRtuMonitorService(serial);
+        var run = service.RunGroupsAsync(new() { SelectedGroupId = "a",
+            Groups = [new() { Id = "a", Name = "Drive", Settings = Settings(interval: 60000) }] }, token);
+        ModbusMonitorSnapshot Snapshot() => service.GetPollingSnapshot().Groups.Single().Snapshot;
+        await Until(() => Snapshot().SuccessCount == 1);
+        await Assert.ThrowsAsync<ModbusExchangeException>(() => service.WriteGroupAsync("a", 10, new ushort[] { 42 }, token));
+        Assert.Equal(ModbusWriteState.NotVerified, Snapshot().WriteState);
+        Assert.Equal(new ushort[] { 41, 0 }, Snapshot().Values);
+        Assert.Equal(new byte[] { 3, 6, 3 }, device.Sent.Select(p => p[1]));
+        await service.StopAsync();
+        await run;
+    }
+
+    [Theory]
+    [InlineData(ModbusCommandVerificationMode.AcknowledgementOnly)]
+    [InlineData(ModbusCommandVerificationMode.ReadBack)]
+    [InlineData(ModbusCommandVerificationMode.Status)]
+    public async Task CommandCannotUseAnEarlyAckOrAnEarlyMatchingValue(ModbusCommandVerificationMode mode)
+    {
+        var (serial, device) = Device();
+        device.Send = (request, _) =>
+        {
+            if (request[1] != 6) EmitDuringWrite(device, ReadReply(request, [1]));
+            else if (mode == ModbusCommandVerificationMode.AcknowledgementOnly) EmitDuringWrite(device, request);
+            else device.Emit(request);
+            return Task.CompletedTask;
+        };
+        await using var service = new ModbusRtuMonitorService(serial);
+        ModbusCommandDefinition command = new()
+        {
+            Id = "test", Name = "Check", Steps = [new()
+            {
+                Name = "Run", UnitId = 1, Function = 3, Value = "1", TimeoutMs = 200,
+                Item = new() { Address = 10, Access = ModbusItemAccess.ReadWrite },
+                Verification = new() { Mode = mode, Function = 3, Address = 20, Mask = 1,
+                    ExpectedValue = 1, TimeoutMs = 500, IntervalMs = 100 }
+            }]
+        };
+        await Assert.ThrowsAsync<ModbusExchangeException>(() =>
+            service.ExecuteCommandAsync(command, TestContext.Current.CancellationToken));
+        var step = Assert.Single(service.GetCommandSnapshot().Steps);
+        Assert.Equal(mode != ModbusCommandVerificationMode.AcknowledgementOnly, step.WriteAcknowledged);
+        Assert.NotEqual(ModbusCommandStepState.Verified, step.State);
+        Assert.Single(device.Sent, p => p[1] == 6);
+    }
+
+    private static void EmitDuringWrite(BoundarySerial device, byte[] bytes)
+    {
+        var submit = System.Diagnostics.Stopwatch.GetTimestamp() + 10;
+        device.LastResponseFenceTimestamp = submit;
+        device.LastWriteCompletedTimestamp = submit + 100;
+        device.EmitAt(bytes, submit + 1, submit + 2);
     }
 
     [Fact]
@@ -323,6 +425,7 @@ public sealed class ModbusMonitorBoundaryTests
         public SerialPortConfiguration Configuration { get; set; } = SerialPortConfiguration.FromSettings(new SerialSettings());
         public Func<byte[], CancellationToken, Task> Send { get; set; } = (_, _) => Task.CompletedTask;
         public long? LastWriteCompletedTimestamp { get; set; }
+        public long? LastResponseFenceTimestamp { get; set; }
 
         public void EmitAt(byte[] bytes, long first, long last)
         {
@@ -372,6 +475,7 @@ public sealed class ModbusMonitorBoundaryTests
         {
             public long Generation => generation;
             public long? LastWriteCompletedTimestamp => serial.LastWriteCompletedTimestamp;
+            public long? LastResponseFenceTimestamp => serial.LastResponseFenceTimestamp ?? LastWriteCompletedTimestamp;
             public async Task SendAsync(byte[] payload, CancellationToken cancellationToken)
             {
                 cancellationToken.ThrowIfCancellationRequested();

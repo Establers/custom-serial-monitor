@@ -219,7 +219,7 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
             WriteInParts(payload, Math.Clamp(BaudRate / 12, 1, 64 * 1024), _writePart!, token);
             var boundary = _writeClock.Confirm(Control.AppliedHandshake == SerialHandshakeMode.None);
             Volatile.Write(ref _lastResponseFence, boundary);
-            Volatile.Write(ref _lastWriteCompleted, Stopwatch.GetTimestamp());
+            Volatile.Write(ref _lastWriteCompleted, _writeClock.ConfirmedAt);
         }
         catch
         {

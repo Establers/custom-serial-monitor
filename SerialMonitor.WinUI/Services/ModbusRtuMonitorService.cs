@@ -206,7 +206,7 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
                     try
                     {
                         var result = await ExchangeAsync(lease, inbox, settings.Request.BuildPacket(), settings.TimeoutMs,
-                            settings, stop.Token, recoverableRead: repeat).ConfigureAwait(false);
+                            settings, stop.Token, repeat ? ExchangePurpose.Poll : ExchangePurpose.Read).ConfigureAwait(false);
                         readFailures = 0;
                         PublishValues(result.Values, result.ElapsedMs, lease.Generation);
                     }
@@ -307,7 +307,8 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
             SetSnapshot(_snapshot with { WriteState = ModbusWriteState.Writing, Comparison = null });
         }
         using (var beforeTransmit = CancellationTokenSource.CreateLinkedTokenSource(stop, write.Token))
-            await ExchangeAsync(lease, inbox, write.Packet, settings.TimeoutMs, null, beforeTransmit.Token).ConfigureAwait(false);
+            await ExchangeAsync(lease, inbox, write.Packet, settings.TimeoutMs, null, beforeTransmit.Token,
+                ExchangePurpose.Write).ConfigureAwait(false);
         // The write has been acknowledged. A stop during the following quiet
         // gap must retain the distinction between an applied and unsent write.
         lock (_gate) SetSnapshot(_snapshot with { WriteState = ModbusWriteState.NotVerified, ValuesCurrent = false });
@@ -321,7 +322,8 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
             }
             return;
         }
-        var read = await ExchangeAsync(lease, inbox, settings.Request.BuildPacket(), settings.TimeoutMs, settings, stop).ConfigureAwait(false);
+        var read = await ExchangeAsync(lease, inbox, settings.Request.BuildPacket(), settings.TimeoutMs, settings, stop,
+            ExchangePurpose.ReadBack).ConfigureAwait(false);
         PublishValues(read.Values, read.ElapsedMs, lease.Generation);
         var comparison = CompareWrite(settings, write, previous, read.Values);
         lock (_gate) SetSnapshot(_snapshot with { Comparison = comparison,
@@ -343,10 +345,13 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
             observed.AsSpan(offset, count).ToArray());
     }
 
+    private enum ExchangePurpose { Read, Poll, Write, ReadBack, CommandCheck }
+
     private async Task<(ushort[] Values, double ElapsedMs)> ExchangeAsync(ISerialExclusiveSession lease,
         ModbusReceiveInbox inbox, byte[] packet, int timeoutMs, ModbusMonitorSettings? read, CancellationToken stop,
-        bool recoverableRead = false, bool commandRead = false)
+        ExchangePurpose purpose)
     {
+        bool recoverableRead = purpose == ExchangePurpose.Poll;
         var baud = Math.Max(1, _serial.AppliedBaudRate);
         var gapMs = Math.Max(5, (int)Math.Ceiling(3.5 * 12 * 1000 / baud));
         await inbox.WaitForQuietAsync(gapMs, timeoutMs, stop).ConfigureAwait(false);
@@ -363,9 +368,12 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
         try
         {
             await lease.SendAsync(packet, deadline.Token).ConfigureAwait(false);
-            // Queue wait and flow-control stalls count toward the deadline,
-            // but data observed during them cannot be this request's reply.
-            var responseStart = Math.Max(started, lease.LastResponseFenceTimestamp ?? 0);
+            // A peer can reply inside a synchronous WriteFile. Permit that
+            // overlap only for ordinary reads. An ACK or verification must
+            // follow confirmed completion of its own final write part.
+            var boundary = purpose is ExchangePurpose.Read or ExchangePurpose.Poll
+                ? lease.LastResponseFenceTimestamp : lease.LastWriteCompletedTimestamp;
+            var responseStart = Math.Max(started, boundary ?? 0);
             _transmitted?.Invoke(packet, lease.Generation);
             sent = true;
             var expectedLength = read is null ? 8 : 5 + (read.Function <= 2 ? (read.Quantity + 7) / 8 : read.Quantity * 2);
@@ -406,7 +414,7 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
         finally
         {
             // Only completed, decoded replies have a duration. A canceled quiet wait never enters this block.
-            Telemetry.Record(lease.Generation, packet[0], elapsed, commandRead ? null : read, values);
+            Telemetry.Record(lease.Generation, packet[0], elapsed, purpose == ExchangePurpose.CommandCheck ? null : read, values);
         }
     }
 

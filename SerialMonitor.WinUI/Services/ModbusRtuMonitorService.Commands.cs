@@ -165,7 +165,8 @@ public sealed partial class ModbusRtuMonitorService
                 InvalidateCommandDevice(step.UnitId);
                 UpdateCommandStep(index, _commandSnapshot.Steps[index] with { State = ModbusCommandStepState.Writing });
             }
-            await ExchangeAsync(lease, inbox, prepared.Packet, step.TimeoutMs, null, operation.Token).ConfigureAwait(false);
+            await ExchangeAsync(lease, inbox, prepared.Packet, step.TimeoutMs, null, operation.Token,
+                ExchangePurpose.Write).ConfigureAwait(false);
             lock (_gate) UpdateCommandStep(index, _commandSnapshot.Steps[index] with
             { State = ModbusCommandStepState.Acknowledged, WriteAcknowledged = true });
             operation.Token.ThrowIfCancellationRequested();
@@ -174,7 +175,8 @@ public sealed partial class ModbusRtuMonitorService
             if (step.Verification.Mode == ModbusCommandVerificationMode.ReadBack)
             {
                 var read = CommandReadSettings(step.UnitId, step.Function, step.Item.Address, prepared.Values.Length);
-                var observed = await ExchangeAsync(lease, inbox, read.Request.BuildPacket(), step.TimeoutMs, read, operation.Token, commandRead: true).ConfigureAwait(false);
+                var observed = await ExchangeAsync(lease, inbox, read.Request.BuildPacket(), step.TimeoutMs, read,
+                    operation.Token, ExchangePurpose.CommandCheck).ConfigureAwait(false);
                 var verified = observed.Values.AsSpan().SequenceEqual(prepared.Values);
                 lock (_gate) UpdateCommandStep(index, _commandSnapshot.Steps[index] with
                 {
@@ -215,7 +217,8 @@ public sealed partial class ModbusRtuMonitorService
             }
             // An already-started exchange drains within its own bounded timeout.
             var timeout = Math.Min(step.TimeoutMs, (int)Math.Ceiling(remaining));
-            var observed = await ExchangeAsync(lease, inbox, read.Request.BuildPacket(), timeout, read, stop, commandRead: true).ConfigureAwait(false);
+            var observed = await ExchangeAsync(lease, inbox, read.Request.BuildPacket(), timeout, read, stop,
+                ExchangePurpose.CommandCheck).ConfigureAwait(false);
             if (Stopwatch.GetElapsedTime(started).TotalMilliseconds > verification.TimeoutMs)
             {
                 const string error = "The status response arrived after the configured result deadline.";

@@ -105,6 +105,7 @@ internal static unsafe class Win32SerialIo
         private long _state; // negative part ID, positive observation time, or zero when idle
         private long _submitted;
         private bool _inline;
+        internal long ConfirmedAt { get; private set; }
 
         // Called after Reset, before submitting *each* part. A delayed RX
         // observation cannot be carried over to another part or write.
@@ -137,11 +138,11 @@ internal static unsafe class Win32SerialIo
         {
             var now = Stopwatch.GetTimestamp();
             var observed = Interlocked.Exchange(ref _state, 0);
+            ConfirmedAt = observed > 0 ? Math.Min(observed, now) : now;
             // A local peer can finish its reply inside a synchronous WriteFile.
             // Only an inline, fully successful final part without flow control
             // may use the call boundary. Never backdate a pending/CTS write.
-            if (_inline && noFlowControl) return _submitted;
-            return observed > 0 ? Math.Min(observed, now) : now;
+            return _inline && noFlowControl ? _submitted : ConfirmedAt;
         }
 
         internal void Abort() => Volatile.Write(ref _state, 0);
