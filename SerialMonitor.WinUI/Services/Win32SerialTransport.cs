@@ -199,11 +199,15 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
     }
 
     public ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken) =>
-        (_tx ?? throw new InvalidOperationException("Serial port is not open.")).Enqueue(buffer, cancellationToken);
+        WriteSessionAsync(buffer, cancellationToken, default);
+
+    public ValueTask WriteSessionAsync(ReadOnlyMemory<byte> buffer, CancellationToken token, SerialWriteSources sources) =>
+        (_tx ?? throw new InvalidOperationException("Serial port is not open.")).Enqueue(buffer, token, sources);
 
     private int WritePart(ReadOnlyMemory<byte> bytes, CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _closed) != 0, this);
+        _tx!.CheckActiveCancellation();
         return Win32SerialIo.Write(Handle, bytes.Span, _writeDone, _stop, token,
             trackSubmission: true, clock: _writeClock);
     }

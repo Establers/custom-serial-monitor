@@ -65,11 +65,124 @@ public sealed class BridgeVirtualDriverSafetyTests
             Assert.Equal(ManualTransmitResult.Canceled, await manual.WaitAsync(token));
         }
         finally { gate.Release(); }
+
+        // Hold back propagation to the callback's linked token. Releasing
+        // the driver gate must still observe the original cancellation.
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await gate.WaitAsync(token);
+        var pending = bridge.QueueManualTransmitAsync(ct => serial.SendBytesAsync([0x44, 0x55], "", ct), caller.Token);
+        await UntilAsync(() => serial.TxQueue.Count == 1, token);
+        using var registration = caller.Token.Register(() =>
+        {
+            entered.TrySetResult();
+            release.Wait(token);
+        });
+        var cancel = caller.CancelAsync();
+        try
+        {
+            await entered.Task.WaitAsync(token);
+            Assert.True(caller.IsCancellationRequested);
+            Assert.Equal(0, serial.WrittenByteCount);
+            gate.Release();
+            Assert.Equal(ManualTransmitResult.Canceled, await pending.WaitAsync(token));
+        }
+        finally { release.Set(); }
+        await cancel.WaitAsync(token);
+
         Assert.Equal(ManualTransmitResult.Sent, await bridge.QueueManualTransmitAsync(
             ct => serial.SendBytesAsync([0x5A], "", ct), token).WaitAsync(token));
         Assert.Equal(new byte[] { 0x5A }, await first.Task.WaitAsync(token));
         Assert.Equal(1, serial.WrittenByteCount);
         await bridge.StopAsync(token);
+    }
+
+    [Com0comPair0Fact]
+    public async Task DirectTxRechecksCallerAndSessionEvenBeforeLinkedCancellationArrives()
+    {
+        VerifyPair();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(12));
+        var token = limit.Token;
+        await using var peer = new SerialService();
+        await peer.ConnectAsync(new() { PortName = "CNCA0" }, new(), token);
+        foreach (bool cancelSession in new[] { false, true })
+        {
+            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
+            using var caller = CancellationTokenSource.CreateLinkedTokenSource(token);
+            using var release = new ManualResetEventSlim();
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await using var serial = new SerialService();
+            await serial.ConnectAsync(new() { PortName = "CNCB0" }, new(), lifetime.Token);
+            var gate = (SemaphoreSlim)typeof(SerialService).GetField("_writeGate",
+                BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(serial)!;
+            await gate.WaitAsync(token);
+            var send = serial.SendBytesAsync([0x44, 0x55], "", caller.Token);
+            await UntilAsync(() => serial.TxQueue.Count == 1, token);
+            var source = cancelSession ? lifetime : caller;
+            using var delay = source.Token.Register(() =>
+            {
+                entered.TrySetResult();
+                release.Wait(token);
+            });
+            var cancel = source.CancelAsync();
+            try
+            {
+                await entered.Task.WaitAsync(token);
+                gate.Release();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => send.WaitAsync(token));
+                Assert.True(send.IsCanceled);
+                Assert.Equal(0, serial.WrittenByteCount);
+            }
+            finally { release.Set(); }
+            await cancel.WaitAsync(token);
+            if (cancelSession)
+            {
+                await UntilAsync(() => serial.ConnectionState == SerialConnectionState.Disconnected, token);
+                await serial.ConnectAsync(new() { PortName = "CNCB0" }, new(), token);
+            }
+            await serial.SendBytesAsync([0x5A], "", token);
+            using var received = await peer.ReceivedBytes.ReadAsync(token);
+            Assert.Equal(new byte[] { 0x5A }, received.Memory.ToArray());
+        }
+    }
+
+    [Com0comPair0Fact]
+    public async Task StopPreservesTheResultWhenThePeerHasAlreadyReceivedTheBytes()
+    {
+        VerifyPair();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(10));
+        var token = limit.Token;
+        await using var bridge = new SerialBridgeService();
+        await using var serial = new SerialService();
+        await serial.ConnectAsync(new() { PortName = "CNCB0" }, new(), token);
+        await bridge.StartAsync(new() { VirtualPortName = "CNCA0", ManualTxIdleGuardMs = 0 },
+            new(), (_, _) => Task.CompletedTask, token);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var manual = bridge.QueueManualTransmitAsync(async ct =>
+        {
+            await serial.SendBytesAsync([0x5A, 0x43], "", ct);
+            written.TrySetResult();
+            await release.Task.WaitAsync(token);
+        }, token);
+        try
+        {
+            await written.Task.WaitAsync(token);
+            // The bridge reader has accepted the actual wire bytes, while
+            // its device scheduler is still awaiting the manual callback.
+            await UntilAsync(() => bridge.PendingVirtualToDeviceByteCount == 2, token);
+            var stop = bridge.StopAsync(token);
+            Assert.False(manual.IsCompleted);
+            release.SetResult();
+            Assert.Equal(ManualTransmitResult.Sent, await manual.WaitAsync(token));
+            await stop.WaitAsync(token);
+            Assert.Equal(2, serial.WrittenByteCount);
+            Assert.Equal(2, bridge.DroppedVirtualToDeviceByteCount);
+        }
+        finally { release.TrySetResult(); }
     }
 
     [Com0comPair0Fact]

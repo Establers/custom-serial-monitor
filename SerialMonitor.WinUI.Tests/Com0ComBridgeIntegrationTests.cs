@@ -87,13 +87,15 @@ public sealed class Com0ComBridgeIntegrationTests
                 await entered.Task.WaitAsync(timeout.Token);
                 using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(() => bridge.StopAsync(stop.Token));
-                Assert.Equal(ManualTransmitResult.Canceled, await oldManual.WaitAsync(timeout.Token));
+                Assert.False(oldManual.IsCompleted);
 
                 restart = StartBridgeAsync();
                 await Task.Delay(100, timeout.Token);
                 Assert.False(restart.IsCompleted);
                 Assert.False(bridge.IsRunning);
                 release.TrySetResult();
+                Assert.Equal(lateFailure ? ManualTransmitResult.Failed : ManualTransmitResult.Sent,
+                    await oldManual.WaitAsync(timeout.Token));
                 await restart.WaitAsync(timeout.Token);
                 Assert.True(bridge.IsRunning);
 
@@ -260,6 +262,8 @@ public sealed class Com0ComBridgeIntegrationTests
         var partnerReceived = await ReadExactlyAsync(partner, deviceToVirtual.Length, timeout.Token);
         Assert.Equal(SHA256.HashData(deviceToVirtual), SHA256.HashData(partnerReceived));
 
+        // The peer can read bytes before the bridge writer updates its counters.
+        await WaitUntilAsync(() => bridge.DeviceToVirtualChunkCount == 1, timeout.Token);
         bridge.ConfigureDeviceToVirtualGrouping(25);
         var groupedWriteCountBefore = bridge.DeviceToVirtualChunkCount;
         var groupedBytes = new byte[] { 0xA0, 0xA1, 0xB0, 0xC0, 0xC1, 0xC2 };
@@ -355,8 +359,11 @@ public sealed class Com0ComBridgeIntegrationTests
 
         releaseBlockedWrite.TrySetResult();
         Assert.Equal(ManualTransmitResult.Sent, await firstManual.WaitAsync(timeout.Token));
+        Assert.Equal(new byte[] { 0xA1, 0xA2, 0xA3 },
+            await ReadChannelBytesExactlyAsync(deviceWrites.Reader, 3, timeout.Token));
         Assert.Equal(1, Volatile.Read(ref manualSendCount));
         Assert.Equal(ManualTxState.Idle, bridge.ManualTxState);
+        await WaitUntilAsync(() => manualStates.Last() == ManualTxState.Idle, timeout.Token);
         Assert.Equal(
             new[]
             {
@@ -368,6 +375,13 @@ public sealed class Com0ComBridgeIntegrationTests
         Assert.Equal(0, bridge.DroppedDeviceToVirtualByteCount);
         Assert.Equal(0, bridge.DroppedVirtualToDeviceByteCount);
 
+        // Hold F2 after the virtual read, before forwarding. Stop must count
+        // exactly the one unforwarded byte, regardless of scheduler timing.
+        blockedWriteEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        releaseBlockedWrite = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Volatile.Write(ref blockNextBridgeWrite, 1);
+        await partner.WriteAsync(new byte[] { 0xF2 }, timeout.Token);
+        await blockedWriteEntered.Task.WaitAsync(timeout.Token);
         Assert.True(bridge.TryEnqueueDeviceChunk(new BridgeRxChunk(
             new byte[] { 0xF1 },
             Stopwatch.GetTimestamp(),
@@ -381,11 +395,14 @@ public sealed class Com0ComBridgeIntegrationTests
                 return Task.CompletedTask;
             },
             timeout.Token);
-        await partner.WriteAsync(new byte[] { 0xF2 }, timeout.Token);
         await bridge.StopAsync(timeout.Token);
         Assert.Equal(ManualTransmitResult.Canceled, await canceledManual.WaitAsync(timeout.Token));
         Assert.Equal(0, Volatile.Read(ref canceledManualSendCount));
-        Assert.Equal(0, bridge.DroppedVirtualToDeviceChunkCount);
+        Assert.Equal(virtualToDevice.Length + 3, bridge.VirtualToDeviceByteCount);
+        Assert.Equal(1, bridge.DroppedVirtualToDeviceByteCount);
+        Assert.Equal(1, bridge.DroppedVirtualToDeviceChunkCount);
+        Assert.Equal(0, bridge.PendingVirtualToDeviceByteCount);
+        Assert.False(deviceWrites.Reader.TryPeek(out _));
         Assert.Equal(0, bridge.QueueOverflowCount);
         Assert.Null(bridge.LastFaultReason);
     }

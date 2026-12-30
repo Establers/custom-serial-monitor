@@ -24,6 +24,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
     private BoundedByteQueue<byte[]> _virtualToDeviceQueue;
     private CancellationTokenSource? _cancellation;
     private CancellationTokenRegistration _lifetimeRegistration;
+    private CancellationToken _lifetimeToken;
     private IBridgePort? _virtualPort;
     private Task? _readerTask;
     private Task? _writerTask;
@@ -210,6 +211,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
             {
                 _cancellation = bridgeCancellation;
                 _lifetimeRegistration = lifetime;
+                _lifetimeToken = cancellationToken;
                 _virtualPort = virtualPort;
                 _virtualPortName = virtualPortName;
                 _lastError = null;
@@ -349,7 +351,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
             }
 
             if (cancellationToken.IsCancellationRequested) return ManualTransmitResult.Canceled;
-            request = new ManualRequest(transmitAsync, _clock.GetTimestamp(), wait, cancellationToken);
+            request = new ManualRequest(transmitAsync, _clock.GetTimestamp(), wait, cancellationToken, _lifetimeToken);
             _pendingManual = request;
             stateChange = SetManualTxStateLocked(ManualTxState.WaitingForBridgeIdle);
         }
@@ -417,6 +419,10 @@ public sealed class SerialBridgeService : ISerialBridgeService
 
                 if (enqueueResult == BridgeQueueEnqueueResult.BridgeStopped)
                 {
+                    // Read completed while Stop was closing the port. These
+                    // bytes never entered a queue, so shutdown cannot drain them.
+                    Interlocked.Increment(ref _droppedVirtualToDeviceChunkCount);
+                    Interlocked.Add(ref _droppedVirtualToDeviceByteCount, bytesRead);
                     return;
                 }
 
@@ -691,18 +697,21 @@ public sealed class SerialBridgeService : ISerialBridgeService
                 {
                     var result = ManualTransmitResult.Canceled;
                     Exception? manualError = null;
+                    CancellationTokenSource? sending = null;
                     try
                     {
-                        using var sending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, manual.Caller);
                         lock (_stateGate)
                         {
                             if (!_isRunning || !ReferenceEquals(_pendingManual, manual)) continue;
+                            sending = manual.Sending = CancellationTokenSource.CreateLinkedTokenSource(
+                                cancellationToken, manual.Caller);
                         }
-                        await manual.Wait.DispatchAsync(manual.TransmitAsync, sending.Token);
+                        await manual.Wait.DispatchAsync(manual.TransmitAsync, sending.Token, manual.Caller, manual.Lifetime);
                         result = ManualTransmitResult.Sent;
                     }
-                    catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested ||
-                        (manual.Caller.IsCancellationRequested && ex.InnerException is not SerialWriteInterruptedException))
+                    catch (OperationCanceledException ex) when (ex.InnerException is not SerialWriteInterruptedException &&
+                        (cancellationToken.IsCancellationRequested || manual.Caller.IsCancellationRequested ||
+                            manual.Lifetime.IsCancellationRequested || sending?.IsCancellationRequested == true))
                     {
                         result = ManualTransmitResult.Canceled;
                     }
@@ -714,8 +723,11 @@ public sealed class SerialBridgeService : ISerialBridgeService
                     finally
                     {
                         ManualTxStateChangedEventArgs? completedStateChange = null;
+                        CancellationTokenSource? finished;
                         lock (_stateGate)
                         {
+                            finished = manual.Sending;
+                            manual.Sending = null;
                             if (manualError is SerialQueueExpiredException)
                                 manual.Completion.TrySetException(manualError);
                             else
@@ -732,6 +744,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
                             }
                         }
 
+                        finished?.Dispose();
                         RaiseManualTxStateChanged(completedStateChange);
                         SignalArbiter();
                         RaiseStatusChanged();
@@ -861,13 +874,24 @@ public sealed class SerialBridgeService : ISerialBridgeService
         if (_isRunning) _lastDuration = ElapsedSinceStart();
         _isRunning = false;
         var manual = _pendingManual;
-        _pendingManual = null;
-        stateChange = SetManualTxStateLocked(ManualTxState.Idle);
-        manual?.Completion.TrySetResult(ManualTransmitResult.Canceled);
+        // An in-flight callback may already have delivered bytes. Only the
+        // scheduler can settle it and clear Sending. Stop owns its source.
+        var sending = manual?.Sending;
+        if (sending is null)
+        {
+            _pendingManual = null;
+            stateChange = SetManualTxStateLocked(ManualTxState.Idle);
+            manual?.Completion.TrySetResult(ManualTransmitResult.Canceled);
+        }
+        else
+        {
+            manual!.Sending = null;
+        }
 
         var cancellation = _cancellation;
         var lifetime = _lifetimeRegistration;
         _lifetimeRegistration = default;
+        _lifetimeToken = default;
         var virtualPort = _virtualPort;
         var workers = new[] { _readerTask, _writerTask, _deviceWriterTask }
             .OfType<Task>().ToArray();
@@ -880,12 +904,15 @@ public sealed class SerialBridgeService : ISerialBridgeService
 
         // Publish the stop before another scheduler turn can dispatch. Run
         // potentially blocking cancellation callbacks off the state lock.
+        // Signal the active request directly. Cancellation callbacks on the
+        // bridge lifetime token can run later or wait on unrelated work.
+        var cancelManual = sending?.CancelAsync() ?? Task.CompletedTask;
         var cancel = cancellation?.CancelAsync() ?? Task.CompletedTask;
         return _shutdownTask = Task.Run(async () =>
         {
             try
             {
-                try { await cancel.ConfigureAwait(false); }
+                try { await Task.WhenAll(cancel, cancelManual).ConfigureAwait(false); }
                 catch (ObjectDisposedException) { }
                 catch (Exception ex) { ReportError($"Bridge cancellation failed: {ex.Message}"); }
                 deviceQueue.TryComplete();
@@ -911,6 +938,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
                     Interlocked.Add(ref _droppedVirtualToDeviceByteCount, pending.Length);
                 }
                 await lifetime.DisposeAsync().ConfigureAwait(false);
+                sending?.Dispose();
                 cancellation?.Dispose();
             }
         });
@@ -1014,9 +1042,11 @@ public sealed class SerialBridgeService : ISerialBridgeService
         Func<CancellationToken, Task> TransmitAsync,
         long QueuedTimestamp,
         SerialQueueWait Wait,
-        CancellationToken Caller)
+        CancellationToken Caller,
+        CancellationToken Lifetime)
     {
         public bool Ready { get; set; }
+        public CancellationTokenSource? Sending { get; set; }
         public TaskCompletionSource<ManualTransmitResult> Completion { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
     }

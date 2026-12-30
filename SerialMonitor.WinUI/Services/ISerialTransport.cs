@@ -23,6 +23,7 @@ internal interface ISerialTransport : ISerialPortIo
     int BytesToWrite { get; }
     long LastWriteCompletedTimestamp { get; }
     long LastResponseFenceTimestamp => LastWriteCompletedTimestamp;
+    ValueTask WriteSessionAsync(ReadOnlyMemory<byte> buffer, CancellationToken token, SerialWriteSources sources);
     NativeReadCompletion ReadNativeCompletion(CancellationToken cancellationToken);
     int ReadOpenPortBaudRate();
     void WriteOpenPortBaudRate(int baudRate);

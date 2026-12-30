@@ -1587,7 +1587,7 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public ManualTxState ManualTxState => _bridgeService.ManualTxState;
 
-    public bool IsManualTxBusy => IsBridgeActive && ManualTxState != ManualTxState.Idle;
+    public bool IsManualTxBusy => _bridgeService is { ManualTxState: not ManualTxState.Idle };
 
     internal bool IsShuttingDown => Volatile.Read(ref _shutdownStarted) != 0;
 
@@ -8337,9 +8337,10 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 var transmitResult = await _bridgeService.QueueManualTransmitAsync(
                     token => _serialService.SendBytesAsync(txRawBytes, txDisplayText, token),
                     cancellationToken);
-                cancellationToken.ThrowIfCancellationRequested();
                 if (transmitResult != ManualTransmitResult.Sent)
                 {
+                    if (transmitResult == ManualTransmitResult.Canceled)
+                        cancellationToken.ThrowIfCancellationRequested();
                     var message = transmitResult switch
                     {
                         ManualTransmitResult.Busy => "TX busy: another manual TX is already waiting or sending.",
@@ -8356,7 +8357,8 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 await _serialService.SendBytesAsync(txRawBytes, txDisplayText, cancellationToken);
             }
 
-            cancellationToken.ThrowIfCancellationRequested();
+            // A later cancellation stops subsequent work. It cannot undo a
+            // confirmed write or remove that write from the sending port's log.
             var txLine = LogLine.Tx(
                 txDisplayText,
                 txRawBytes,

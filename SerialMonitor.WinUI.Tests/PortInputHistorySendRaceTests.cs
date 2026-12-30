@@ -111,24 +111,16 @@ public sealed class PortInputHistorySendRaceTests
     [InlineData(true, "failure")]
     [InlineData(false, "canceled")]
     [InlineData(true, "canceled")]
-    [InlineData(false, "canceled_after_write")]
-    [InlineData(true, "canceled_after_write")]
     public async Task FailedOrCanceledTransmissionAddsNoHistoryToEitherPort(bool bridge, string outcome)
     {
         using var cancellation = new CancellationTokenSource();
         var fixture = new SendFixture(bridge);
         var sending = fixture.StartSend(cancellation.Token);
         if (outcome == "failure") fixture.Completion.TrySetException(new IOException("Injected send failure"));
-        else if (outcome == "canceled")
+        else
         {
             cancellation.Cancel();
             fixture.Completion.TrySetCanceled(cancellation.Token);
-        }
-        else
-        {
-            // The write may have completed just before cancellation is observed by the caller.
-            await fixture.CompleteWriteAndWaitForUiContinuation();
-            cancellation.Cancel();
         }
         await fixture.Context.Posted.Task.WaitAsync(TimeSpan.FromSeconds(3));
         fixture.DisconnectAndSelect("COM8");
@@ -138,6 +130,22 @@ public sealed class PortInputHistorySendRaceTests
         Assert.Empty(fixture.Model.Commands.CommandHistory);
         fixture.DisconnectAndSelect("COM7");
         Assert.Empty(fixture.Model.Commands.CommandHistory);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancellationAfterConfirmedWritePreservesSuccessAndOriginalPortHistory(bool bridge)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var fixture = new SendFixture(bridge);
+        var sending = fixture.StartSend(cancellation.Token);
+        await fixture.CompleteWriteAndWaitForUiContinuation();
+        cancellation.Cancel();
+        fixture.DisconnectAndSelect("COM8");
+        fixture.Context.Drain();
+        Assert.True(await sending.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+        fixture.AssertHistoryBelongsToCom7();
     }
 
     private sealed class SendFixture

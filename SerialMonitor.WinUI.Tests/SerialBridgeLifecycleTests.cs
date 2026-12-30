@@ -10,6 +10,80 @@ public sealed class SerialBridgeLifecycleTests
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
 
     [Fact]
+    public async Task StopCancelsDriverWaitEvenWhenLifetimeCallbacksAreStalled()
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(Deadline);
+        var token = limit.Token;
+        await using var bridge = new SerialBridgeService();
+        var lifetime = StartScheduler(bridge);
+        using var gate = new SemaphoreSlim(0, 1);
+        using var release = new ManualResetEventSlim();
+        int writes = 0;
+        using var queue = new SerialWriteQueue((_, _) => Interlocked.Increment(ref writes), gate);
+        var queued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var manual = bridge.QueueManualTransmitAsync(ct =>
+        {
+            var send = queue.Enqueue(new byte[] { 0x45 }, ct);
+            queued.SetResult();
+            return send.AsTask();
+        }, token);
+        await queued.Task.WaitAsync(token);
+        using var delay = lifetime.Token.Register(() =>
+        {
+            blocked.TrySetResult();
+            release.Wait(token);
+        });
+        var stopping = bridge.StopAsync(token);
+        try
+        {
+            await blocked.Task.WaitAsync(token);
+            Assert.Equal(ManualTransmitResult.Canceled, await manual.WaitAsync(token));
+            Assert.Equal(0, queue.PendingBytes);
+            gate.Release();
+        }
+        finally { release.Set(); }
+        await stopping.WaitAsync(token);
+        Assert.Equal(0, writes);
+    }
+
+    [Fact]
+    public async Task ReadFinishingDuringPortCloseIsCountedOnceWithoutAnOverflow()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var bridge = new SerialBridgeService();
+        var lifetime = new CancellationTokenSource();
+        var port = new LastReadPort();
+        Set(bridge, "_isRunning", true);
+        Set(bridge, "_cancellation", lifetime);
+        Set(bridge, "_virtualPort", port);
+        Set(bridge, "_readerTask", Invoke(bridge, "RunVirtualReaderAsync", port, lifetime.Token));
+        await bridge.StopAsync(token).WaitAsync(Deadline, token);
+        await bridge.StopAsync(token);
+        Assert.Equal(3, bridge.DroppedVirtualToDeviceByteCount);
+        Assert.Equal(1, bridge.DroppedVirtualToDeviceChunkCount);
+        Assert.Equal(0, bridge.VirtualToDeviceByteCount);
+        Assert.Equal(0, bridge.PendingVirtualToDeviceByteCount);
+        Assert.Equal(0, bridge.QueueOverflowCount);
+        Assert.Equal(0, bridge.ErrorCount);
+    }
+
+    private sealed class LastReadPort : IBridgePort
+    {
+        private readonly TaskCompletionSource<int> _read = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void Open() { }
+        public void Close() => _read.TrySetResult(3);
+        public void Dispose() { }
+        public ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token)
+        {
+            buffer.Span[..3].Fill(0x33);
+            return new(_read.Task);
+        }
+        public ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token) => throw new NotSupportedException();
+    }
+
+    [Fact]
     public async Task ShutdownAccountsForPendingGroupDeferredReadAndQueueTail()
     {
         var token = TestContext.Current.CancellationToken;
@@ -312,7 +386,8 @@ public sealed class SerialBridgeLifecycleTests
             await entered.Task.WaitAsync(Deadline);
             using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => bridge.StopAsync(stop.Token).WaitAsync(Deadline));
-            Assert.Equal(ManualTransmitResult.Canceled, await manual.WaitAsync(Deadline));
+            Assert.False(manual.IsCompleted);
+            Assert.Equal(ManualTxState.Sending, bridge.ManualTxState);
             Assert.Same(scheduler, Get(bridge, "_deviceWriterTask"));
             Assert.Same(cancellation, Get(bridge, "_cancellation"));
             Assert.False(scheduler.IsCompleted);
@@ -324,6 +399,8 @@ public sealed class SerialBridgeLifecycleTests
             await bridge.StopAsync(default).WaitAsync(Deadline);
         }
 
+        Assert.Equal(ManualTransmitResult.Sent, await manual.WaitAsync(Deadline, TestContext.Current.CancellationToken));
+        Assert.Equal(ManualTxState.Idle, bridge.ManualTxState);
         // Start the next isolated run after the barrier, with no physical COM port.
         StartScheduler(bridge);
         var sends = 0;

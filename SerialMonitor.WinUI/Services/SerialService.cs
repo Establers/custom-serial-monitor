@@ -488,7 +488,8 @@ public sealed partial class SerialService : ISerialService
             try
             {
                 using var writing = CancellationTokenSource.CreateLinkedTokenSource(session.CancellationToken, cancellationToken);
-                await serialPort.WriteAsync(payload, writing.Token);
+                await serialPort.WriteSessionAsync(payload, writing.Token,
+                    new(cancellationToken, session.CancellationToken, session.LifetimeToken));
             }
             catch (SerialWriteInterruptedException ex) when (ex.InnerException is OperationCanceledException)
             {
@@ -1616,6 +1617,7 @@ public sealed partial class SerialService : ISerialService
             if (!isMock) Buffers = System.Buffers.ArrayPool<byte>.Create(64 * 1024, 8);
             if (!isMock) Timing = new SerialRxTiming();
             Channel = CreateChannel(Timing);
+            LifetimeToken = lifetimeToken;
             _cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetimeToken);
             CancellationToken = _cancellation.Token;
         }
@@ -1626,6 +1628,7 @@ public sealed partial class SerialService : ISerialService
 
         public Channel<ReceivedByteChunk> Channel { get; }
 
+        public CancellationToken LifetimeToken { get; }
         public CancellationToken CancellationToken { get; }
 
         public ISerialTransport? Port { get; set; }

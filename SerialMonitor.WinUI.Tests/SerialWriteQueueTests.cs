@@ -5,6 +5,34 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class SerialWriteQueueTests
 {
     [Fact]
+    public async Task CancellationBetweenPartsPreservesThePrefixEvenIfLinkedTokenIsLate()
+    {
+        using var source = new CancellationTokenSource();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        var ledger = new SerialTxLedger();
+        ledger.Connected(1);
+        int calls = 0;
+        SerialWriteQueue? writer = null;
+        using var queue = new SerialWriteQueue((buffer, token) =>
+            Win32SerialTransport.WriteInParts(buffer, 4, (part, _) =>
+            {
+                writer!.CheckActiveCancellation();
+                calls++;
+                source.Cancel();
+                return part.Length;
+            }, token), ledger: ledger, generation: 1);
+        writer = queue;
+        var write = queue.Enqueue(new byte[8], deadline.Token, new(source.Token, default, default));
+        var error = await Assert.ThrowsAsync<SerialWriteInterruptedException>(() => write.AsTask().WaitAsync(deadline.Token));
+        Assert.IsAssignableFrom<OperationCanceledException>(error.InnerException);
+        Assert.Equal(4, error.Written);
+        Assert.Equal(4, ledger.Written);
+        Assert.True(ledger.Held);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public async Task BlockedWriterPreservesOrderAndSkipsCanceledItems()
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));

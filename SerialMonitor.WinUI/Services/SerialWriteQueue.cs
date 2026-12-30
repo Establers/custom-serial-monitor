@@ -2,30 +2,70 @@ using System.Diagnostics;
 
 namespace SerialMonitor.WinUI.Services;
 
+// A linked token wakes a blocked wait, but may lag behind its sources.
+// Recheck the sources at each dispatch, even if a callback is blocked.
+internal readonly record struct SerialWriteSources(
+    CancellationToken Caller, CancellationToken Session, CancellationToken Lifetime)
+{
+    internal void Check()
+    {
+        Caller.ThrowIfCancellationRequested();
+        Session.ThrowIfCancellationRequested();
+        Lifetime.ThrowIfCancellationRequested();
+    }
+}
+
 // A manual TX may wait in the bridge before its callback reaches the
-// physical FIFO. Pass only the time budget across that async callback,
-// never the request, payload or cancellation source.
+// physical FIFO. Carry the original deadline and cancellation signals
+// through its async callback. Never retain the payload in the context.
 internal readonly record struct SerialQueueWait(long Started, TimeSpan Limit)
 {
-    private static readonly AsyncLocal<SerialQueueWait?> Manual = new();
+    private sealed record Dispatch(SerialQueueWait Budget, SerialWriteSources Sources);
+    private sealed class Scope
+    {
+        public volatile Dispatch? Current;
+    }
+    private static readonly AsyncLocal<Scope?> Manual = new();
+    private Dispatch? Source { get; init; }
     internal static readonly TimeSpan DefaultLimit = TimeSpan.FromSeconds(30);
     internal static SerialQueueWait Begin(TimeSpan limit) => new(Stopwatch.GetTimestamp(), limit);
     internal TimeSpan Remaining => Limit - Stopwatch.GetElapsedTime(Started);
 
-    internal static SerialQueueWait ForWrite(TimeSpan limit) =>
-        Manual.Value is { } prior && prior.Remaining < limit ? prior : Begin(limit);
+    internal static SerialQueueWait ForWrite(TimeSpan limit)
+    {
+        if (Manual.Value?.Current is not { } source) return Begin(limit);
+        var wait = source.Budget.Remaining < limit ? source.Budget : Begin(limit);
+        return wait with { Source = source };
+    }
 
-    internal async Task DispatchAsync(Func<CancellationToken, Task> transmit, CancellationToken token)
+    internal void CheckCancellation(CancellationToken token)
+    {
+        // IsCancellationRequested is published before registered callbacks
+        // propagate it to linked tokens. The driver gate may open in between.
+        token.ThrowIfCancellationRequested();
+        Source?.Sources.Check();
+    }
+
+    internal async Task DispatchAsync(Func<CancellationToken, Task> transmit, CancellationToken token,
+        CancellationToken caller = default, CancellationToken bridge = default)
     {
         var previous = Manual.Value;
-        Manual.Value = this;
+        var scope = new Scope { Current = new Dispatch(this, new(caller, token, bridge)) };
+        Manual.Value = scope;
         try
         {
             token.ThrowIfCancellationRequested();
+            caller.ThrowIfCancellationRequested();
+            bridge.ThrowIfCancellationRequested();
             if (Remaining <= TimeSpan.Zero) throw new SerialQueueExpiredException();
             await transmit(token).ConfigureAwait(false);
         }
-        finally { Manual.Value = previous; }
+        finally
+        {
+            // A worker's captured ExecutionContext can outlive this request.
+            scope.Current = null;
+            Manual.Value = previous;
+        }
     }
 }
 
@@ -42,7 +82,7 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
     private Timer? _expiry;
     private Task? _worker;
     private int _count, _bytes, _peakBytes;
-    private long _activeSince;
+    private Request? _active;
     private string? _hold;
     private bool _closed;
     internal int PendingBytes => Volatile.Read(ref _bytes);
@@ -51,14 +91,15 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
     {
         lock (_pending)
         {
-            long oldest = _activeSince != 0 ? _activeSince : _pending.First?.Value.QueuedAt ?? 0;
+            long oldest = _active?.QueuedAt ?? _pending.First?.Value.QueuedAt ?? 0;
             return new(_count, _bytes, _peakBytes, oldest == 0 ? TimeSpan.Zero : Stopwatch.GetElapsedTime(oldest), _hold);
         }
     }
 
-    internal ValueTask Enqueue(ReadOnlyMemory<byte> bytes, CancellationToken token)
+    internal ValueTask Enqueue(ReadOnlyMemory<byte> bytes, CancellationToken token, SerialWriteSources sources = default)
     {
         token.ThrowIfCancellationRequested();
+        sources.Check();
         if (bytes.IsEmpty) return ValueTask.CompletedTask;
         lock (_pending)
         {
@@ -72,7 +113,7 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
             }
             _worker ??= Task.Factory.StartNew(Drain, CancellationToken.None,
                 TaskCreationOptions.LongRunning, TaskScheduler.Default);
-            var request = new Request(this, bytes, token);
+            var request = new Request(this, bytes, token, sources);
             request.Node = _pending.AddLast(request);
             _count++;
             _bytes += bytes.Length;
@@ -165,7 +206,7 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
                 request = _pending.First!.Value;
                 _pending.RemoveFirst();
                 request.Node = null;
-                _activeSince = request.QueuedAt;
+                _active = request;
                 if (_pending.Count > 0 || _expiry is not null) ScheduleExpiryLocked();
             }
             // Never wait for a cancellation callback under the queue lock.
@@ -174,16 +215,16 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
             try
             {
                 var token = request.Token;
-                token.ThrowIfCancellationRequested();
+                request.CheckCancellation();
                 var remaining = request.Wait.Remaining;
                 if (remaining <= TimeSpan.Zero || driverGate?.Wait(remaining, token) == false)
                     throw new SerialQueueExpiredException();
                 try
                 {
                     // Recheck before dispatch even if the timer was delayed.
-                    token.ThrowIfCancellationRequested();
                     if (request.Wait.Remaining <= TimeSpan.Zero)
                         throw new SerialQueueExpiredException();
+                    request.CheckCancellation();
                     write(request.Payload, token);
                 }
                 finally { driverGate?.Release(); }
@@ -194,7 +235,7 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
             {
                 _bytes -= request.Payload.Length;
                 _count--;
-                _activeSince = 0;
+                _active = null;
                 var result = new SerialWriteResult(request.Payload.Length, failure);
                 // Publish accounting in FIFO order, before asynchronous
                 // continuations can complete out of order or reconnect.
@@ -238,7 +279,11 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
         _worker?.GetAwaiter().GetResult();
     }
 
-    private sealed class Request(SerialWriteQueue owner, ReadOnlyMemory<byte> payload, CancellationToken token)
+    // Only the single writer calls this, immediately before each native part.
+    internal void CheckActiveCancellation() => _active?.CheckCancellation();
+
+    private sealed class Request(SerialWriteQueue owner, ReadOnlyMemory<byte> payload,
+        CancellationToken token, SerialWriteSources sources)
     {
         internal readonly SerialWriteQueue Owner = owner;
         internal readonly ReadOnlyMemory<byte> Payload = payload;
@@ -248,6 +293,12 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
         internal LinkedListNode<Request>? Node;
         internal CancellationTokenRegistration Registration;
         internal readonly TaskCompletionSource Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        internal void CheckCancellation()
+        {
+            Wait.CheckCancellation(Token);
+            sources.Check();
+        }
     }
 }
 
