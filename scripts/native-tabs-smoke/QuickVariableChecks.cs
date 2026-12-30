@@ -45,11 +45,21 @@ public static partial class StartupHook
         var text = "";
         for (var i = 0; i < 60; i++)
         {
-            text = await Script("hexSelectionHint.textContent");
-            if (text.Contains("I16 -256")) break;
+            text = await Script(@"hexSelectionHint.innerText.replace(/\s+/g, ' ').trim()");
+            if (text.Contains("(-256)")) break;
             await Task.Delay(50);
         }
-        Check(text.Contains("U16 255") && text.Contains("I16 -256"), "WinUI approved both byte orders: " + text);
+        Check(text == "\"2 B LE 255 BE 65280 (-256)\"", "WinUI approved both byte orders: " + text);
+        Check(await Script("hexSelectionHint.offsetHeight <= 40 && getComputedStyle(hexSelectionHint).fontWeight === '400'") == "true",
+            "HEX readout stays compact and regular");
+        Check(await Script("""
+            (() => {
+                document.dispatchEvent(new KeyboardEvent('keydown', {key:'Shift', shiftKey:true, bubbles:true}));
+                const binary = hexSelectionHint.textContent.includes('11111111 00000000');
+                document.dispatchEvent(new KeyboardEvent('keyup', {key:'Shift', bubbles:true}));
+                return binary && !hexSelectionHint.textContent.includes('11111111') && terminal.getSelection() === 'FF 00';
+            })()
+            """) == "true", "Shift reveals the bits without changing the selection");
 
         await ConnectMock(model);
         await Until(() => (bool)Get(model, "CanSendManualTx"), "MOCK ready to send");

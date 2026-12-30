@@ -43,6 +43,8 @@
       --restore-track: #363a40;
       --selection-hint-background: #25282c;
       --selection-hint-foreground: #f3f3f3;
+      --selection-hint-muted: #bbc2cc;
+      --selection-hint-accent: #96caff;
       --selection-hint-border: #555a61;
       --selection-hint-shadow: rgba(0, 0, 0, 0.35);
     }
@@ -58,6 +60,8 @@
       --restore-track: #e3e7ed;
       --selection-hint-background: #f7f7f7;
       --selection-hint-foreground: #1b1b1b;
+      --selection-hint-muted: #505967;
+      --selection-hint-accent: #175c9e;
       --selection-hint-border: #a8a8a8;
       --selection-hint-shadow: rgba(0, 0, 0, 0.18);
     }
@@ -74,6 +78,8 @@
         --restore-track: Canvas;
         --selection-hint-background: Canvas;
         --selection-hint-foreground: CanvasText;
+        --selection-hint-muted: CanvasText;
+        --selection-hint-accent: CanvasText;
         --selection-hint-border: CanvasText;
         --selection-hint-shadow: none;
       }
@@ -278,11 +284,28 @@
 
     #hexSelectionHint.inspected {
       width: max-content;
+      padding: 3px 6px;
       font-family: "JetBrains Mono Bundled", Consolas, monospace;
       font-variant-ligatures: none;
       font-size: 12px;
+      line-height: 15px;
       white-space: pre;
     }
+    .hex-readout {
+      display: grid;
+      grid-template-columns: auto auto;
+      align-items: center;
+      gap: 6px;
+    }
+    .hex-count { color: var(--selection-hint-muted); font-size: 11px; }
+    .hex-fields { padding-left: 6px; border-left: 1px solid var(--selection-hint-border); }
+    .hex-label { color: var(--selection-hint-accent); }
+    .hex-secondary { color: var(--selection-hint-muted); }
+    .hex-readout.tight { margin-inline: -2px; gap: 4px; }
+    .tight .hex-fields { padding-left: 4px; }
+    .hex-readout.stacked { display: block; }
+    .stacked .hex-fields { padding-left: 0; border: 0; }
+    .stacked .hex-secondary { display: block; white-space: normal; }
   </style>
 </head>
 <body>
@@ -774,6 +797,7 @@
     let releasedHexRange = '';
     let releasedHexViewportY = 0;
     let hexInspection = null;
+    let hexDetailsHeld = false;
     let nextHexInspectionId = 0;
     let pendingSelectionText = null;
     let pointerReleaseTimer = 0;
@@ -1448,6 +1472,7 @@
       cancelQueuedHexSelectionHintUpdate();
       releasedHexRange = '';
       hexInspection = null;
+      hexDetailsHeld = false;
       hexSelectionHint.classList.remove('inspected');
       hexSelectionHint.style.display = 'none';
       hexSelectionHint.setAttribute('aria-hidden', 'true');
@@ -1475,6 +1500,23 @@
     function invalidateHexInspection() {
       if (hexInspection || releasedHexRange) hideHexSelectionHint();
     }
+
+    function paintHexInspection() {
+      SerialMonitorHexInspection.render(hexSelectionHint, hexInspection.readout,
+        window.innerWidth - 12, window.innerHeight - 12, hexDetailsHeld);
+      positionHexSelectionHint();
+    }
+
+    function inspectionModifier(event) {
+      if (!hexInspection && !releasedHexRange) return;
+      const held = window.serialMonitorShortcuts.shiftHeld(event);
+      if (held === hexDetailsHeld) return;
+      hexDetailsHeld = held;
+      // No selection read or host request on Shift. Never consume the key.
+      if (hexInspection?.readout) paintHexInspection();
+    }
+    document.addEventListener('keydown', inspectionModifier, true);
+    document.addEventListener('keyup', inspectionModifier, true);
 
     function requestHexInspection(position, selected) {
       if (directInputSessionId || navigationReplacing || !window.chrome?.webview) return;
@@ -1506,10 +1548,8 @@
       if (getHexSelectionIdentity(position) !== request.range) return;
       const current = SerialMonitorHexInspection.candidate(terminal, navigationRows, position, request.selected);
       if (current?.lineId !== request.lineId || current.start !== request.start) return;
-      // Keep only an active marker until scroll, eviction or another gesture.
-      hexInspection = { requestId: 0 };
-      SerialMonitorHexInspection.render(hexSelectionHint, current.text, window.innerWidth - 12, window.innerHeight - 12);
-      positionHexSelectionHint();
+      hexInspection = { requestId: 0, readout: SerialMonitorHexInspection.readout(current.text) };
+      paintHexInspection();
     });
 
     function findLogicalLineIndexForBufferRow(lineStarts, targetRow) {
@@ -1587,14 +1627,11 @@
     }
 
     function buildSelectionHintText(byteCountText, deltaMilliseconds) {
-      const parts = [];
-      if (byteCountText) {
-        parts.push(`Len: ${byteCountText}`);
-      }
-      if (deltaMilliseconds !== null) {
-        parts.push(`Δt: ${formatSelectionDelta(deltaMilliseconds)}`);
-      }
-      return parts.join('\n');
+      if (!hexSelectionHintEnabled)
+        return deltaMilliseconds === null ? '' : 'Δt: ' + formatSelectionDelta(deltaMilliseconds);
+      const size = byteCountText ? byteCountText + ' B' : '';
+      if (!deltaMilliseconds) return size;
+      return (size ? size + ' · ' : '') + 'Δt ' + formatSelectionDelta(deltaMilliseconds);
     }
 
     function countHexBytesInSelectedLine(selectedLine) {
@@ -1661,12 +1698,42 @@
       return byteCount;
     }
 
+    // Beside short packets, use the adjacent blank area instead of covering
+    // the next few RX rows. Only check the visible rows under the approved hint.
+    function nearbyHexSpace(width, height, margin) {
+      const screen = terminalElement.querySelector('.xterm-screen')?.getBoundingClientRect();
+      const lines = terminal._core?._bufferService?.buffer?.lines;
+      if (!screen?.height || !screen.width || !lines) return null;
+      const cellHeight = screen.height / terminal.rows;
+      const cellWidth = screen.width / terminal.cols;
+      const top = Math.max(margin, Math.min(selectionPointerY - height / 2, window.innerHeight - height - margin));
+      const first = Math.max(0, Math.floor((top - screen.top) / cellHeight));
+      const end = Math.min(terminal.rows, Math.ceil((top + height - screen.top) / cellHeight));
+      if (end <= first || end - first > 8) return null;
+      const start = terminal.buffer.active.viewportY;
+      let left = selectionPointerX + 12;
+      for (let row = first; row < end; row++) {
+        const used = lines.get(start + row)?.getTrimmedLength?.();
+        if (used == null) return null;
+        left = Math.max(left, screen.left + used * cellWidth + 8);
+        // Stay within four more " XX" byte groups and a little breathing room.
+        if (left - selectionPointerX > 14 * cellWidth || left + width > window.innerWidth - margin) return null;
+      }
+      return { left, top };
+    }
+
     function positionHexSelectionHint() {
       const margin = 6;
       const offsetX = 12;
       const offsetY = 16;
       const width = hexSelectionHint.offsetWidth;
       const height = hexSelectionHint.offsetHeight;
+      const nearby = hexInspection?.readout && nearbyHexSpace(width, height, margin);
+      if (nearby) {
+        hexSelectionHint.style.left = Math.round(nearby.left) + 'px';
+        hexSelectionHint.style.top = Math.round(nearby.top) + 'px';
+        return;
+      }
       let left = selectionPointerX + offsetX;
       let top = selectionPointerY + offsetY;
 
@@ -2954,6 +3021,7 @@
       if (hexSelectionHintEnabled && !directInputSessionId) {
         releasedHexRange = getHexSelectionIdentity(terminal.getSelectionPosition());
         releasedHexViewportY = terminal.buffer.active.viewportY;
+        hexDetailsHeld = window.serialMonitorShortcuts.shiftHeld(event);
       }
       pointerReleaseTimer = window.setTimeout(() => {
         pointerReleaseTimer = 0;

@@ -17,7 +17,8 @@ const { chromium } = require('playwright');
     });
     await page.goto(pathToFileURL(path.resolve(__dirname, '../SerialMonitor.WinUI/Assets/xterm/index.html')).href);
     await page.waitForSelector('.xterm-screen');
-    const result = await page.evaluate(async colored => {
+    const baseline = process.argv.includes('--baseline');
+    const result = await page.evaluate(async ({ colored, baseline }) => {
       const bridge = window.chrome.webview;
       const payload = Array.from({ length: 32 }, (_, i) => i.toString(16).toUpperCase().padStart(2, '0')).join(' ');
       const count = 100000;
@@ -54,7 +55,9 @@ const { chromium } = require('playwright');
       selectionPointerX = 215;
       selectionPointerY = 150;
       const hint = () => updateHexSelectionHint(true);
-      const ready = () => hexSelectionHint.textContent.startsWith('Len: 3200000\n');
+      const counted = n => hexSelectionHint.textContent.startsWith(n + ' B') ||
+        baseline && hexSelectionHint.textContent.startsWith('Len: ' + n + '\n');
+      const ready = () => counted(3200000);
       const selection = await measure(hint, ready);
       const label = hexSelectionHint.textContent;
       const copy = await measure(() => copySelectedText('probe'), () => !!bridge.copySelection);
@@ -89,22 +92,23 @@ const { chromium } = require('playwright');
         () => terminal.cols === target && !navigationRows.isBusy());
       const rewrapped = native() === beforeResize;
       hexSelectionHint.textContent = '';
-      const wrapped = await measure(hint, () => hexSelectionHint.textContent.startsWith('Len: 3200002\n'));
+      const wrapped = await measure(hint, () => counted(3200002));
       const wrappedLabel = hexSelectionHint.textContent;
       const painted = Array.from(document.querySelectorAll('.xterm-selection > div'))
         .some(node => node.offsetHeight > 0 && node.offsetWidth > 0);
       return { selection, label, copy, correct, open, hasSelection, action, preserved,
         newest, target, resize, rewrapped, painted, wrapped, wrappedLabel, materializations };
-    }, process.argv.includes('--color'));
+    }, { colored: process.argv.includes('--color'), baseline });
     console.log(JSON.stringify(result, null, 2));
     assert.deepEqual(errors, []);
-    assert.equal(result.label, 'Len: 3200000\nΔt: 1m 39.999s');
+    const oldHint = baseline && result.label.startsWith('Len:');
+    assert.equal(result.label, oldHint ? 'Len: 3200000\nΔt: 1m 39.999s' : '3200000 B · Δt 1m 39.999s');
     assert.ok(result.correct && result.preserved && result.hasSelection);
-    assert.equal(result.newest, 'Len: 2\nΔt: 0ms');
+    assert.equal(result.newest, oldHint ? 'Len: 2\nΔt: 0ms' : '2 B');
     assert.equal(result.target, 60);
     assert.ok(result.rewrapped);
-    assert.equal(result.wrappedLabel, 'Len: 3200002\nΔt: 1m 40.000s');
-    if (!process.argv.includes('--baseline')) {
+    assert.equal(result.wrappedLabel, oldHint ? 'Len: 3200002\nΔt: 1m 40.000s' : '3200002 B · Δt 1m 40.000s');
+    if (!baseline) {
       assert.ok(result.painted, 'Selected rows must still be painted after narrowing');
       assert.equal(result.materializations, 1, 'Only the short selection needs synchronous getSelection');
       for (const key of ['selection', 'copy', 'open', 'action', 'resize', 'wrapped']) {

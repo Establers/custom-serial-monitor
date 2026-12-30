@@ -52,37 +52,62 @@
     return { lineId: anchor.id, start: offset, text: match[1] };
   }
 
-  function render(hint, text, maxWidth, maxHeight) {
+  function readout(text) {
     const bytes = Uint8Array.from(text.split(' '), token => parseInt(token, 16));
-    const { hex, ascii, binary, values } = inspectHex(bytes);
-    const bits = bytes.length * 8;
-    const unsignedWidth = Math.max(...values.map(value => value.unsigned.length)) + 2;
-    const header = hint.textContent;
-    hint.classList.add('inspected');
-    function fits(split, showBinary, showAscii) {
-      const lines = [header, 'HEX   ' + hex + (showAscii ? (split ? '\n' : '      ') + 'ASCII  ' + ascii : '')];
-      if (showBinary && binary) lines.push('BIN   ' + binary);
-      for (const { order, unsigned, signed, float } of values) {
-        const label = order ? order + '    ' : '';
-        const indent = order ? '      ' : '';
-        const first = split ? unsigned + '\n' + indent : unsigned.padEnd(unsignedWidth);
-        lines.push(label + 'U' + bits + ' ' + first + 'I' + bits + ' ' + signed);
-        if (float !== null) lines.push(indent + 'Float' + bits + ' ' + float);
-      }
-      hint.textContent = lines.join('\n');
-      return hint.offsetWidth <= maxWidth && hint.offsetHeight <= maxHeight;
+    const { ascii, binary, values } = inspectHex(bytes);
+    if (values.length === 2 && values[0].unsigned === values[1].unsigned) {
+      values.length = 1;
+      values[0].order = 'LE/BE';
     }
-
-    // Measure only after host approval, never while dragging or receiving RX.
-    if (fits(false, true, true)) return;
-    const split = hint.offsetWidth > maxWidth;
-    if (split && fits(true, true, true)) return;
-    if (binary && fits(split, false, true)) return;
-    if (fits(split, false, false)) return;
-    hint.classList.remove('inspected');
-    hint.textContent = header;
+    return { length: bytes.length, ascii: /[^·]/.test(ascii) ? ascii : '', binary, values };
   }
 
-  root.SerialMonitorHexInspection = { inspectHex, candidate, render };
+  function part(className, text) {
+    const node = document.createElement('span');
+    node.className = className;
+    node.textContent = text;
+    return node;
+  }
+
+  // Only the current, approved selection gets a readout. The drag path stays text-only.
+  function render(hint, data, maxWidth, maxHeight, details) {
+    const { length, ascii, binary, values } = data;
+    const count = length + ' B';
+    const content = document.createElement('div');
+    content.className = 'hex-readout';
+    const fields = document.createElement('div');
+    fields.className = 'hex-fields';
+    content.append(part('hex-count', count), fields);
+    const width = Math.max(...values.map(value => value.unsigned.length));
+    for (const { order, unsigned, signed, float } of values) {
+      if (fields.childNodes.length) fields.append('\n');
+      if (order) fields.append(part('hex-label', order + ' '));
+      fields.append(unsigned.padStart(width));
+      if (signed !== unsigned) fields.append(part('hex-secondary', ' (' + signed + ')'));
+      if (length === 1) {
+        fields.append(part('hex-secondary', '  ' + binary));
+        if (ascii) fields.append(part('hex-label', "  '" + ascii + "'"));
+      }
+      if (details && float !== null)
+        fields.append('\n', part('hex-label', 'F' + (length * 8) + ' '), float);
+    }
+    if (details && length > 1) {
+      if (binary) fields.append('\n', part('hex-label', 'BIN  '), binary);
+      if (ascii) fields.append('\n', part('hex-label', 'ASCII  '), ascii);
+    }
+    hint.classList.add('inspected');
+    hint.replaceChildren(content);
+    // Reduce padding before using more rows. Never truncate digits.
+    if (hint.offsetWidth > maxWidth) {
+      content.classList.add('tight');
+      if (hint.offsetWidth > maxWidth) content.classList.add('stacked');
+    }
+    if (hint.offsetWidth <= maxWidth && hint.offsetHeight <= maxHeight) return;
+    if (details) return render(hint, data, maxWidth, maxHeight, false);
+    hint.classList.remove('inspected');
+    hint.textContent = count;
+  }
+
+  root.SerialMonitorHexInspection = { inspectHex, candidate, readout, render };
   if (typeof module === 'object') module.exports = root.SerialMonitorHexInspection;
 })(globalThis);

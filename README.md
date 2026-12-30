@@ -19,7 +19,7 @@ The binaries are unsigned. Compare your download’s SHA-256 hash with the match
 
 Review logs for secrets before sharing them.
 
-In HEX mode, drag across 1–8 complete bytes within a single RX or HEX TX log entry. Release to compare signed and unsigned integers in both byte orders. Selections of 4 or 8 bytes also show Float32 or Float64. Copy still returns the original text.
+In HEX mode, select 1–8 complete bytes in one RX or HEX TX entry. Release to compare LE and BE integers. A negative signed value appears in parentheses. Hold `Shift` for details, including Float32 for 4 bytes and Float64 for 8 bytes. Copy still returns the original text.
 
 To reuse a command with different values, choose **+** next to TX and enable **Prompt for variables before sending**. Try `set fan {RPM}` in Terminal or `AA 55 {ID} 03 {DATA} FF` in HEX. Click the saved command or use its shortcut, enter the values and check the preview before sending. Repeated names share one value. The TX log contains the actual command sent. Interactive commands require the Windows app.
 

@@ -103,6 +103,8 @@
             input.flags === ALT && /^[A-Z0-9]$/.test(input.key)) return text.replace('CTRL+', 'Ctrl+').replace('ALT+', 'Alt+');
         return null;
       },
+      // Modifier state only, shared by pointer and keyboard events. This does not reserve a shortcut.
+      shiftHeld: event => !!event.shiftKey,
       reservedKeys: Object.freeze(Array.from(reserved)),
       createCatalog
     });

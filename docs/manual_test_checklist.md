@@ -364,9 +364,11 @@ LAB 부하 생성은 RTU 시험을 끝낸 다음 별도 구간에서 실행한�
   auto-scrolls; confirm the delta tooltip remains visible until mouse release.
 - [ ] Hide visible timestamps and repeat the Terminal selection; confirm the
   delta tooltip still works and copied text contains no tooltip metadata.
-- [ ] In HEX mode, drag across known bytes on two log lines and confirm the
-  tooltip uses two lines: `Len: <bytes>` followed by `Δt: <duration>`. Confirm
-  the byte count matches the previous selection-length behavior.
+- [ ] In HEX mode, drag across known bytes on two log lines with different timestamps.
+  Check the byte count and elapsed time on one line, for example `14 B · Δt 123ms`.
+- [ ] Select `FF 00` on one HEX row. Verify `LE 255` and `BE 65280 (-256)`, then hold
+  Shift to see both bytes in binary. Release Shift and copy the original selection.
+  Check that `00 00` shows one combined value and `00 00 80 3F` includes LE F32 1 on Shift.
 - [ ] In HEX mode, change the HEX group timeout and confirm it applies without
   disconnecting the COM port.
 - [ ] Confirm `RX BUSY -- · IDLE -- · PEAK -- · 1m` appears to the right of the HEX timeout

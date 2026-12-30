@@ -64,7 +64,7 @@ const { chromium } = require('playwright');
         if (drag) {
           document.dispatchEvent(new PointerEvent('pointermove', { buttons: 1 }));
           await wait(() => !hexSelectionHintUpdateFrame);
-          check(!inspect().length && hexSelectionHint.textContent === 'Len: 2\nΔt: 0ms',
+          check(!inspect().length && hexSelectionHint.textContent === '2 B',
             'drag shows the base hint immediately without a bridge round trip');
         }
         document.dispatchEvent(new PointerEvent('pointerup', { button: 0 }));
@@ -81,7 +81,7 @@ const { chromium } = require('playwright');
         check(copySelectedText(name), 'accepted ' + name);
         await wait(() => sent('copySelection') && !pendingHexCount);
         check(sent('copySelection').text === expected, 'exact copy ' + name);
-        check(hexSelectionHint.textContent.startsWith('Len: ' + bytes + '\n'), 'length ' + name);
+        check(hexSelectionHint.textContent.startsWith(bytes + ' B'), 'length ' + name);
       }
       terminal.selectAll();
       await compare('mixed text and colors');
@@ -170,14 +170,19 @@ const { chromium } = require('playwright');
       check(first?.text === 'AA' && next?.text === 'FF 00' && next.start === 8 &&
         next.lineId === '9007199254740993' && first.requestId !== next.requestId,
         'short selections use distinct requests, exact line IDs and trimmed offsets');
-      check(hexSelectionHint.textContent === 'Len: 2\nΔt: 0ms', 'base hint stays visible while waiting');
+      check(hexSelectionHint.textContent === '2 B', 'base hint stays visible while waiting');
       check(getComputedStyle(hexSelectionHint).fontWeight === '400', 'plain HEX hint uses regular weight');
       approve(next);
       approve(first);
       check(getComputedStyle(hexSelectionHint).fontWeight === '400', 'inspected HEX values stay regular');
-      check(hexSelectionHint.textContent === 'Len: 2\nΔt: 0ms\nHEX   FF 00      ASCII  ··\n' +
-        'BIN   11111111 00000000\nLE    U16 255    I16 255\nBE    U16 65280  I16 -256',
-        'late A cannot replace approved B');
+      const hintText = () => hexSelectionHint.innerText.replace(/\s+/g, ' ').trim();
+      const shift = down => document.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup',
+          { key: 'Shift', shiftKey: down, bubbles: true, cancelable: true }));
+      check(hintText() === '2 B LE 255 BE 65280 (-256)', 'late A cannot replace the two compact rows for B');
+      check(hexSelectionHint.offsetHeight <= 40 && hexSelectionHint.offsetWidth <= 164, 'two bytes fit two log lines');
+      check(shift(true) && hintText().includes('11111111 00000000'), 'Shift shows both bytes as bits');
+      check(shift(false) && hintText() === '2 B LE 255 BE 65280 (-256)' && inspect().length === 1,
+        'Shift release restores the short view without a second request');
       check(terminal.getSelection() === ' FF 00 ', 'inspection leaves original selection intact');
       copySelectedText('inspected');
       await wait(() => sent('copySelection'));
@@ -188,7 +193,24 @@ const { chromium } = require('playwright');
       const rejected = await release(() => terminal.select(5, 1, 5));
       approve(rejected, false);
       approve(rejected);
-      check(hexSelectionHint.textContent === 'Len: 2\nΔt: 0ms', 'a negative reply is final');
+      check(hexSelectionHint.textContent === '2 B', 'a negative reply is final');
+      check(shift(true) && hintText() === '2 B', 'Shift cannot expand unverified data');
+      shift(false);
+      approve(await release(() => terminal.select(5, 1, 2)));
+      check(hintText().includes('65') && hintText().includes('01000001') && hintText().includes('A') &&
+        !hintText().includes('LE') && hexSelectionHint.offsetHeight <= 24, 'one printable byte fits a single line');
+      approve(await release(() => terminal.select(5, 1, 5)));
+      shift(true);
+      check(hintText().includes('AB'), 'printable text is available in details');
+      shift(false);
+      const single = await release(() => terminal.select(8, 0, 2));
+      approve(single);
+      check(hintText() === '1 B 255 (-1) 11111111', 'single signed byte hides unprintable ASCII');
+      const pending = await release(() => terminal.select(8, 0, 5));
+      shift(true);
+      approve(pending);
+      check(hintText().includes('11111111 00000000'), 'Shift held while the response arrives');
+      shift(false);
       for (const [name, select] of [
         ['partial first byte', () => terminal.select(9, 0, 4)],
         ['partial last byte', () => terminal.select(8, 0, 4)],
@@ -250,7 +272,10 @@ const { chromium } = require('playwright');
       const stationary = await release(() => terminal.select(0, 0, 5));
       await append(1001);
       approve(stationary);
-      const approved = () => hexSelectionHint.style.display === 'block' && hexSelectionHint.textContent.includes('U16 65280');
+      const screen = terminalElement.querySelector('.xterm-screen').getBoundingClientRect();
+      check(hexSelectionHint.getBoundingClientRect().left >= screen.left + 5 * screen.width / terminal.cols,
+        'nearby whitespace keeps short RX records visible');
+      const approved = () => hexSelectionHint.style.display === 'block' && hintText() === '2 B LE 255 BE 65280 (-256)';
       check(approved(), 'RX at a fixed viewport preserves pending inspection');
       await append(1002);
       check(approved(), 'RX at a fixed viewport preserves approved inspection');
@@ -262,6 +287,36 @@ const { chromium } = require('playwright');
       terminal.scrollToTop();
       approve(scrolling);
       check(hexSelectionHint.style.display === 'none', 'manual scroll invalidates pending inspection');
+      shift(true);
+      check(hexSelectionHint.style.display === 'none', 'Shift cannot revive an expired selection');
+      shift(false);
+      window.serialMonitorClear();
+      terminal.resize(90, terminal.rows);
+      await wait(() => !navigationRows.isBusy());
+      await write('\x1b]777;401,1700000000000\x0700 00 80 3F FF FF FF FF FF FF FF FF\r\n' +
+        '\x1b]777;402,1700000000123\x0741 42\r\n');
+      approve(await release(() => terminal.select(0, 0, 5)));
+      check(hintText() === '2 B LE/BE 0' && hexSelectionHint.offsetHeight <= 24, 'identical byte orders combine');
+      approve(await release(() => terminal.select(0, 0, 11)));
+      check(hintText() === '4 B LE 1065353216 BE 32831', 'compact integer view excludes long floats');
+      shift(true);
+      check(hintText().includes('F32 1') && hintText().includes('4.600602988224807e-41'), 'both float orders keep precision');
+      shift(false);
+      approve(await release(() => terminal.select(12, 0, 23)));
+      check(hintText() === '8 B LE/BE 18446744073709551615 (-1)', '64 bit integers keep all digits');
+      shift(true);
+      check(hintText().includes('F64 NaN'), '64 bit detail includes the IEEE special value');
+      shift(false);
+      check(!await release(() => terminal.select(0, 0, terminal.cols + 5)) &&
+        hintText() === '14 B · Δt 123ms', 'a multi-record drag keeps duration on the same line');
+      const view = SerialMonitorHexInspection.readout('FF 00');
+      SerialMonitorHexInspection.render(hexSelectionHint, view, 148, 40, false);
+      check(hexSelectionHint.offsetWidth <= 148 && hexSelectionHint.offsetHeight <= 40 &&
+        hintText() === '2 B LE 255 BE 65280 (-256)', 'compact inset in a narrow pane');
+      SerialMonitorHexInspection.render(hexSelectionHint, view, 96, 120, false);
+      check(hexSelectionHint.offsetWidth <= 96 && hintText().includes('65280 (-256)'), 'wrap without splitting digits');
+      SerialMonitorHexInspection.render(hexSelectionHint, view, 60, 38, true);
+      check(hintText() === '2 B', 'a tiny pane falls back to byte count without clipping');
       return checked;
     });
     assert.deepEqual(errors, []);
