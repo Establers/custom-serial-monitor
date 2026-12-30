@@ -1307,7 +1307,8 @@ public sealed partial class SerialService : ISerialService
         if (!IsCurrentReceiveSession(session)) return;
         var chunk = ReceivedByteChunk.Rent(read.Bytes.Span, read.CompletedTimestamp,
             read.EndsAtNativeIdleBoundary, session.PublishedBytes, session.Buffers, read.Progress, read.FirstObserved, read.TxStart,
-            followsOverrun: Interlocked.Exchange(ref session.PendingOverrun, 0) != 0);
+            followsOverrun: Interlocked.Exchange(ref session.PendingOverrun, 0) != 0,
+            bufferedAt: read.BufferedAt);
         int length = chunk.Length;
         session.PublishedBytes += length;
         bool accepted = false;

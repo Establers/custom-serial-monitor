@@ -9,9 +9,31 @@ namespace SerialMonitor.WinUI.Models;
 internal sealed class NativeReadProgress
 {
     private long _started;
+    private long _buffered;
     internal long Started => Volatile.Read(ref _started);
     internal void Begin(long timestamp) => Volatile.Write(ref _started, timestamp);
-    internal void Abandon() => Volatile.Write(ref _started, 0);
+    // A full native read may leave a known suffix in the driver. Only the
+    // single RX producer sets and consumes that hint. The parser sees Started.
+    internal void ObserveBufferedTail(long observed)
+    {
+        _buffered = observed;
+        Begin(observed);
+    }
+
+    internal long TakeBufferedTail(bool stillQueued)
+    {
+        var observed = _buffered;
+        _buffered = 0;
+        if (stillQueued) return observed;
+        if (observed != 0) Abandon();
+        return 0;
+    }
+
+    internal void Abandon()
+    {
+        _buffered = 0;
+        Volatile.Write(ref _started, 0);
+    }
 
     internal bool ContinuesGroup(long lastCompletion, TimeSpan timeout)
     {
@@ -104,14 +126,16 @@ public sealed class ReceivedByteChunk : IDisposable
     internal long FirstObserved { get; private init; }
     // Only interval reads include the driver's idle wait. Keep immediate
     // Terminal/HEX switching on the original completion clock.
-    internal long GroupTimestamp => Progress is not null && FirstObserved > 0 ? FirstObserved : ReceivedTimestamp;
+    private long BufferedAt { get; init; }
+    internal long GroupTimestamp => Progress is null ? ReceivedTimestamp
+        : BufferedAt > 0 ? BufferedAt : FirstObserved > 0 ? FirstObserved : ReceivedTimestamp;
     internal bool FollowsOverrun { get; private init; }
     internal long TxStart { get; private init; }
     internal int Capacity => _rental?.Length ?? Length;
 
     internal static ReceivedByteChunk Rent(ReadOnlySpan<byte> source, long timestamp, bool idle, long offset,
         ArrayPool<byte>? pool = null, NativeReadProgress? progress = null, long firstObserved = 0, long txStart = 0,
-        bool followsOverrun = false)
+        bool followsOverrun = false, long bufferedAt = 0)
     {
         pool ??= ArrayPool<byte>.Shared;
         var buffer = pool.Rent(source.Length);
@@ -123,6 +147,7 @@ public sealed class ReceivedByteChunk : IDisposable
             _pool = pool,
             Progress = progress,
             FirstObserved = firstObserved,
+            BufferedAt = bufferedAt,
             FollowsOverrun = followsOverrun,
             TxStart = txStart,
             Length = source.Length

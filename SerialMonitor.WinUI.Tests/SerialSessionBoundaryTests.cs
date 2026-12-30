@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using Microsoft.Win32;
+using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
 
@@ -8,6 +10,95 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class SerialSessionBoundaryTests
 {
+    [Fact]
+    public void BufferedObservationIsUsedOnlyOnceAndCanBeAbandoned()
+    {
+        var progress = new NativeReadProgress();
+        progress.ObserveBufferedTail(1001);
+        Assert.True(progress.ContinuesGroup(1000, TimeSpan.FromSeconds(1)));
+        Assert.Equal(1001, progress.TakeBufferedTail(stillQueued: true));
+        Assert.Equal(0, progress.TakeBufferedTail(stillQueued: true));
+
+        progress.ObserveBufferedTail(2001);
+        Assert.Equal(0, progress.TakeBufferedTail(stillQueued: false));
+        Assert.Equal(0, progress.Started);
+        progress.ObserveBufferedTail(3001);
+        progress.Abandon();
+        Assert.Equal(0, progress.Started);
+        Assert.Equal(0, progress.TakeBufferedTail(stillQueued: true));
+    }
+
+    [Fact]
+    public void BufferedTailIsOnlyUsedForGroupingAndNeverForResponseVerification()
+    {
+        var progress = new NativeReadProgress();
+        using var chunk = ReceivedByteChunk.Rent([1, 2], 400, true, 288,
+            progress: progress, firstObserved: 350, bufferedAt: 100);
+        Assert.Equal(100, chunk.GroupTimestamp);
+        using var capture = chunk.Snapshot(backlogSince: 200);
+        Assert.Equal(350, capture.FirstObserved);
+        Assert.Equal(200, capture.BacklogSince);
+        Assert.Equal(400, capture.ReceivedTimestamp);
+        using var immediate = ReceivedByteChunk.Rent([1], 400, false, 0, firstObserved: 350, bufferedAt: 100);
+        Assert.Equal(400, immediate.GroupTimestamp);
+    }
+
+    [Pair1Fact]
+    public async Task FullReadRemembersBytesAlreadyQueuedBeforeTheReaderIsDelayed()
+    {
+        VerifyPair();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        var token = timeout.Token;
+        const int baud = 460800;
+        using var sender = new SerialMonitor.Tools.Win32Peer("COM5", baud);
+        using var port = new Win32SerialTransport(new() { PortName = "COM4", BaudRate = baud },
+            new() { UseNativeIdleTimeout = true, IdleTimeoutMs = 15 });
+        port.Open();
+        sender.Open();
+        var handle = (Microsoft.Win32.SafeHandles.SafeFileHandle)typeof(Win32SerialTransport)
+            .GetField("_handle", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(port)!;
+        var limit = Win32SerialTransport.ReadLimit(15, baud, 65536);
+        var frame = Enumerable.Range(0, limit + 27).Select(i => (byte)i).ToArray();
+        sender.Write(frame, token);
+        // Verify all bytes have arrived before starting the first read.
+        while (Win32SerialIo.Status(handle, out _).InQueue < frame.Length)
+            await Task.Delay(1, token);
+        var first = port.ReadNativeCompletion(token);
+        Assert.Equal(frame[..limit], first.Bytes.ToArray());
+        Assert.False(first.EndsAtNativeIdleBoundary);
+        Assert.Equal(27u, Win32SerialIo.Status(handle, out _).InQueue);
+        using var head = ToChunk(first, 0);
+        var observed = first.Progress!.Started;
+        Assert.True(observed >= first.CompletedTimestamp);
+        await Task.Delay(60, token);
+        var last = port.ReadNativeCompletion(token);
+        Assert.Equal(frame[limit..], last.Bytes.ToArray());
+        Assert.Equal(observed, last.BufferedAt);
+        Assert.True(last.FirstObserved > observed);
+        Assert.True(last.EndsAtNativeIdleBoundary);
+        using var tail = ToChunk(last, limit);
+        var input = Channel.CreateBounded<ReceivedByteChunk>(2);
+        Assert.True(input.Writer.TryWrite(head));
+        Assert.True(input.Writer.TryWrite(tail));
+        input.Writer.Complete();
+
+        var pipeline = new LogPipeline(new EncodingDecoder(), new LineParser());
+        pipeline.ConfigureRxDisplay(RxDisplayMode.Hex, 15);
+        await pipeline.StartAsync(input.Reader, new() { Encoding = RxEncodingMode.Hex }, token);
+        await pipeline.DrainAsync(token);
+        var actual = new List<byte>();
+        await foreach (var line in pipeline.Logs.ReadAllAsync(token))
+            if (line.RawBytes is { } raw) actual.AddRange(raw);
+        Assert.Equal(frame, actual);
+        Assert.Equal(1, pipeline.HexGroupFlushCount);
+
+        static ReceivedByteChunk ToChunk(NativeReadCompletion read, int offset) =>
+            ReceivedByteChunk.Rent(read.Bytes.Span, read.CompletedTimestamp,
+                read.EndsAtNativeIdleBoundary, offset, progress: read.Progress,
+                firstObserved: read.FirstObserved, bufferedAt: read.BufferedAt);
+    }
+
     [Theory]
     [InlineData(true, true, true)]
     [InlineData(true, false, false)]

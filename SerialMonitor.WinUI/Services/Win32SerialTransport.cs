@@ -101,6 +101,16 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
 
     private NativeReadCompletion Read(Memory<byte> buffer, CancellationToken token)
     {
+        try { return ReadCore(buffer, token); }
+        catch
+        {
+            _progress?.Abandon();
+            throw;
+        }
+    }
+
+    private NativeReadCompletion ReadCore(Memory<byte> buffer, CancellationToken token)
+    {
         if (_readWaits is null || _readToken != token)
         {
             _readToken = token;
@@ -115,6 +125,7 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
             // Terminal mode uses immediate reads, so an idle port must not spin.
             var emptyVersion = ResponseBoundary.Version;
             bool buffered = ReadStatus().InQueue != 0;
+            var bufferedAt = _progress?.TakeBufferedTail(buffered) ?? 0;
             if (!buffered)
             {
                 if (_poll)
@@ -141,7 +152,7 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
             }
             // A live baud change can happen while WaitCommEvent is pending.
             var firstObserved = _writeClock.BeginRead(_writeDone);
-            _progress?.Begin(firstObserved);
+            _progress?.Begin(bufferedAt > 0 ? bufferedAt : firstObserved);
             int requested = ReadLimit(_options.UseNativeIdleTimeout ? _options.IdleTimeoutMs : 0, BaudRate, buffer.Length);
             // The lease can begin while WaitCommEvent is pending. Never use
             // the time the worker woke up as proof of an empty driver queue.
@@ -162,17 +173,23 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
             var txStart = timing?.CaptureTxStart(timestamp) ?? 0;
             // RX and CE_* can wake the same wait. Report loss before any
             // observer can consume the bytes, including in immediate mode.
-            if (_options.UseNativeIdleTimeout || LineError is not null) ReadStatus();
+            if (_options.UseNativeIdleTimeout || LineError is not null)
+                ReadStatus(observeTail: count == requested && _progress is not null);
             var error = Interlocked.Exchange(ref _lineError, 0) != 0;
             return NativeReadCompletion.FromRead(buffer[..requested], count, timestamp,
                 _options.UseNativeIdleTimeout, error, _progress, txStart, firstObserved,
-                backlogSince);
+                backlogSince, bufferedAt);
         }
     }
 
-    private Win32SerialIo.CommStatus ReadStatus()
+    private Win32SerialIo.CommStatus ReadStatus(bool observeTail = false)
     {
         var status = Win32SerialIo.Status(Handle, out var errors);
+        // Record positive driver evidence before observers or publication
+        // can delay the next read. This is a grouping hint only. Modbus still
+        // checks the actual read observation and TX backlog independently.
+        if (observeTail && status.InQueue != 0)
+            _progress!.ObserveBufferedTail(Stopwatch.GetTimestamp());
         ObserveStatus(status, errors);
         return status;
     }

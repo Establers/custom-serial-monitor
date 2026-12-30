@@ -51,14 +51,15 @@ internal readonly record struct NativeReadCompletion(
     NativeReadProgress? Progress = null,
     long FirstObserved = 0,
     long TxStart = 0,
-    long BacklogSince = 0)
+    long BacklogSince = 0,
+    long BufferedAt = 0)
 {
     internal static NativeReadCompletion FromRead(ReadOnlyMemory<byte> buffer, int count, long timestamp,
         bool interval, bool lineError, NativeReadProgress? progress = null, long txStart = 0, long firstObserved = 0,
-        long backlogSince = 0)
+        long backlogSince = 0, long bufferedAt = 0)
     {
         var shortRead = interval && count < buffer.Length;
         return new(buffer[..count], timestamp, shortRead && !lineError, shortRead && lineError,
-            progress, firstObserved > 0 ? firstObserved : progress?.Started ?? 0, txStart, backlogSince);
+            progress, firstObserved > 0 ? firstObserved : progress?.Started ?? 0, txStart, backlogSince, bufferedAt);
     }
 }
