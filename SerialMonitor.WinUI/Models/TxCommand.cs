@@ -14,11 +14,29 @@ public sealed class TxCommand
         CommandText = commandText;
     }
 
+    // Legacy profiles used CommandText for both kinds. A newer template must
+    // stay interactive regardless of JSON field order or a stale false flag.
+    [JsonConstructor]
+    internal TxCommand(string? literalText, string? commandTemplate, bool useVariables)
+    {
+        CommandText = commandTemplate ?? literalText ?? string.Empty;
+        UseVariables = commandTemplate is not null || useVariables;
+    }
+
     public Guid LibraryId { get; set; } = Guid.NewGuid();
 
     public string Name { get; set; } = string.Empty;
 
+    [JsonIgnore]
     public string CommandText { get; set; } = string.Empty;
+
+    // An app predating variables ignores unfamiliar properties and removes
+    // commands without CommandText instead of transmitting the template.
+    [JsonInclude, JsonPropertyName(nameof(CommandText)), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal string? LiteralText => UseVariables ? null : CommandText;
+
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal string? CommandTemplate => UseVariables ? CommandText : null;
 
     // Literal braces in existing commands (JSON, shell arguments) must keep their meaning.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

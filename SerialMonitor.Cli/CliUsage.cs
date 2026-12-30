@@ -28,7 +28,8 @@ internal static class CliUsage
     serialctl quick apply --file changes.json [--dry-run]
     serialctl quick run (--id ID|--name NAME) --revision REVISION --port PORT --generation N --request-id UNIQUE [--duration-ms 2000] [--format text|hex] [--preview-bytes 4096]
     All quick commands support --instance INSTANCE_ID and --revision from quick list (required to run).
-    Commands marked requiresInput need interactive entry in the Windows app. Quick run sends nothing for these commands.
+    If requiresInput is true, command is empty and template is for display only. Enter values in the Windows app.
+    Quick run returns command_requires_input before TX. Never pass a template to send or request.
     Shared edits support --dry-run. Only run transmits, once, with RX capture. Use --shortcut= or --group= to clear.
     Text preserves whitespace and defaults to the tab's ending. HEX sends literal bytes with no ending. Global follows the tab mode.
     quick apply takes a UTF-8 array, 1..200 changes up to 96 KiB. Pair command with txMode text|hex.

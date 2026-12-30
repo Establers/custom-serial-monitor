@@ -10,6 +10,74 @@ namespace SerialMonitor.WinUI.Tests;
 
 public sealed class QuickVariableTests
 {
+    private sealed class LegacyCommand
+    {
+        public string CommandText { get; set; } = "";
+    }
+
+    [Theory]
+    [InlineData("set fan {RPM}", TxSendMode.Terminal)]
+    [InlineData("AA {ID} FF", TxSendMode.Hex)]
+    public void OlderReadersNeverSeeAnInteractiveCommandAsSendableText(string text, TxSendMode mode)
+    {
+        var id = Guid.NewGuid();
+        var old = JsonSerializer.Serialize(new { LibraryId = id, Name = "Fan", CommandText = text,
+            UseVariables = true, TxMode = mode, Group = "Bench", OptionalShortcut = "Ctrl+1" });
+        var command = JsonSerializer.Deserialize<TxCommand>(old)!;
+        Assert.True(command.UseVariables);
+        Assert.Equal(text, command.CommandText);
+        var json = JsonSerializer.Serialize(command);
+        Assert.Empty(JsonSerializer.Deserialize<LegacyCommand>(json)!.CommandText);
+        var restored = JsonSerializer.Deserialize<TxCommand>(json)!;
+        Assert.Equal(id, restored.LibraryId);
+        Assert.True(AutomationQuickCommands.Same(command, restored));
+        Assert.Equal(text, JsonSerializer.Deserialize<LegacyCommand>(
+            JsonSerializer.Serialize(new TxCommand("literal", text)))!.CommandText);
+    }
+
+    [Fact]
+    public void TemplateFieldCannotBeDowngradedByAnExplicitFalseFlagOrASecondPayload()
+    {
+        foreach (var json in new[] {
+            """{"CommandTemplate":"fan {RPM}","UseVariables":false,"CommandText":"other"}""",
+            """{"CommandText":"other","UseVariables":false,"CommandTemplate":"fan {RPM}"}""" })
+        {
+            var item = JsonSerializer.Deserialize<TxCommand>(json)!;
+            Assert.True(item.UseVariables);
+            Assert.Equal("fan {RPM}", item.CommandText);
+        }
+    }
+
+    [Fact]
+    public void QuickListKeepsTemplatesOutOfReplayFieldsAndTracksTemplateEdits()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var item = new TxCommand("fan", "set fan {rpm}") { UseVariables = true };
+        var fixedCommand = new TxCommand("json", "  {literal} ");
+        var library = new AutomationQuickCommands([item, fixedCommand], TxSendMode.Terminal, TxLineEndingMode.Crlf);
+        var args = JsonSerializer.SerializeToElement(new { });
+        var page = library.Page(args, token);
+        var entries = JsonSerializer.SerializeToElement(page, AutomationJson.Options).GetProperty("commands");
+        Assert.True(entries[0].GetProperty("requiresInput").GetBoolean());
+        Assert.Equal("", entries[0].String("command"));
+        Assert.Equal(item.CommandText, entries[0].String("template"));
+        Assert.Equal(fixedCommand.CommandText, entries[1].String("command"));
+        Assert.False(entries[1].TryGetProperty("template", out _));
+        Assert.False(entries[1].TryGetProperty("requiresInput", out _));
+        var replay = JsonSerializer.SerializeToElement(new {
+            command = entries[0].String("command"), txMode = "text", lineEnding = "crlf" });
+        Assert.Throws<AutomationException>(() => AutomationArguments.Validate("send_and_capture", replay));
+        var edit = JsonSerializer.SerializeToElement(new { revision = page.Revision, dryRun = true,
+            changes = new[] { new { op = "update", id = item.LibraryId, rename = "PWM" } } });
+        var plan = library.Prepare(edit, token);
+        Assert.True(plan.Commands[0].UseVariables);
+        var result = JsonSerializer.SerializeToElement(plan.Reply(), AutomationJson.Options);
+        Assert.True(result.GetProperty("results")[0].GetProperty("requiresInput").GetBoolean());
+        item.CommandText = "set fan {speed}";
+        Assert.NotEqual(page.Revision, library.Page(args, token).Revision);
+        Assert.Equal("command_conflict", Assert.Throws<AutomationException>(() => library.Prepare(edit, token)).Code);
+    }
+
     private static QuickCommandTemplate Parse(string text, TxSendMode mode = TxSendMode.Terminal)
     {
         Assert.True(QuickCommandTemplate.TryParse(text, mode, out var template, out var error), error.ToString());
@@ -92,6 +160,11 @@ public sealed class QuickVariableTests
             var profile = await service.LoadAsync(path, token);
             profile.SavedCommands = [original, literal];
             await service.SaveLibraryChangeAsync(path, profile, token);
+            using var disk = JsonDocument.Parse(await File.ReadAllTextAsync(path, token));
+            var rows = disk.RootElement.GetProperty("SavedCommands");
+            Assert.Equal(original.CommandText, rows[0].GetProperty("CommandTemplate").GetString());
+            Assert.False(rows[0].TryGetProperty("CommandText", out _));
+            Assert.Equal(literal.CommandText, rows[1].GetProperty("CommandText").GetString());
             var commands = (await service.LoadExistingAsync(path, token)).SavedCommands;
             Assert.True(commands[0].UseVariables);
             Assert.Equal(original.CommandText, commands[0].CommandText);

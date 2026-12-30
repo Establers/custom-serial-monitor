@@ -91,7 +91,9 @@ Linux에서는 먼저 `status`로 탭·포트·연결 번호를 확인한 후 �
 Windows와 Linux의 `quick list`, 로컬·SSH MCP의 `serial_list_commands`에서 `requiresInput: true`이면
 Windows 앱에서 값을 입력하고 미리보기를 확인해야 한다. `quick run`과 `serial_command_run`은
 이 항목에 대해 송신 전에 `command_requires_input`을 반환한다. 템플릿을 원문으로 전송하지 않는다.
-변수 사용 여부도 `revision`에 반영한다. 고정 명령의 응답 형식과 권한은 유지한다.
+목록의 변수 항목은 `command`가 빈 문자열이며 표시용 원문은 `template`으로 반환한다.
+원문은 페이지 크기와 `revision` 계산에 포함된다. 변경 미리보기와 저장 결과에도 해당 항목은
+`requiresInput: true`로 표시된다. 고정 명령의 응답 형식과 권한은 유지한다.
 
 ## 기능을 추가하거나 변경할 때
 

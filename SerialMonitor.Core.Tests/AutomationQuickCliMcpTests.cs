@@ -8,6 +8,55 @@ namespace SerialMonitor.Core.Tests;
 public sealed partial class AutomationCliMcpTests
 {
     [Fact]
+    public async Task InteractiveListIsSafeForLegacyReplayAcrossCliAndSharedMcp()
+    {
+        await using var gui = await SimulatedGui.StartAsync();
+        var instanceId = gui.InstanceId;
+        var (exit, response) = await RunCliAsync("quick", "list", "--instance", instanceId, "--name", "Interactive");
+        Assert.Equal(0, exit);
+        var page = response.GetProperty("data");
+        var entry = Assert.Single(page.GetProperty("commands").EnumerateArray());
+        Assert.Equal("", entry.String("command"));
+        Assert.True(entry.GetProperty("requiresInput").GetBoolean());
+        Assert.Equal("set fan {RPM}", entry.String("template"));
+
+        await using var local = await McpSession.StartAsync(instanceId);
+        await using var remote = await McpSession.StartAsync(instanceId, share: new(instanceId, "COM7", 1, true));
+        await using var full = await McpSession.StartAsync(instanceId, share: new(instanceId, "", 0, true, true));
+        foreach (var mcp in new[] { local, remote, full })
+        {
+            object filter = mcp == local ? new { name = "Interactive" }
+                : new { instanceId, port = "COM7", sessionGeneration = 1, name = "Interactive" };
+            var listed = await mcp.CallAsync("serial_list_commands", filter);
+            var data = listed.GetProperty("structuredContent").GetProperty("data");
+            Assert.Equal(page.GetRawText(), data.GetRawText());
+            var denied = await mcp.CallAsync("serial_command_run", new { instanceId, port = "COM7",
+                sessionGeneration = 1, name = "Interactive", revision = data.String("revision"),
+                requestId = Guid.NewGuid().ToString("N"), durationMs = 10 });
+            var error = denied.GetProperty("structuredContent").GetProperty("error");
+            Assert.Equal("command_requires_input", error.String("code"));
+            Assert.Contains("Nothing was sent", error.String("message"));
+        }
+        Assert.Equal(0, gui.Device.SendCount);
+        Assert.False(gui.Device.Reserved);
+    }
+
+    [Fact]
+    public void InteractiveTemplatesCountTowardWireAndPageLimits()
+    {
+        var args = JsonSerializer.SerializeToElement(new { });
+        var text = new string('\u0001', 16384);
+        var first = AutomationCommandPaging.Create(2, _ =>
+            new AutomationSavedCommand("Example", text, "text", "none") { RequiresInput = true }, args);
+        Assert.Empty(Assert.Single(first.Commands).Command);
+        Assert.True(first.HasMore);
+        Assert.Equal(1, first.NextOffset);
+        Assert.Equal("definition_too_large", Assert.Throws<AutomationException>(() =>
+            AutomationCommandPaging.Create(1, _ => new AutomationSavedCommand("Example", text + "x", "text", "none")
+                { RequiresInput = true }, args)).Code);
+    }
+
+    [Fact]
     public async Task QuickRunCannotSendInteractiveTemplatesEvenWhenAnAdapterReturnsOne()
     {
         await using var gui = await SimulatedGui.StartAsync();

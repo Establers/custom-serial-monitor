@@ -60,9 +60,12 @@ Modbus 읽기도 장치로 요청을 보내므로 전체 제어가 필요하다.
 
 ## 빠른 명령 등록·수정·삭제
 
-`quick list` 또는 `serial_list_commands`에서 `requiresInput: true`인 명령은 Windows 앱에서
-변수 값을 입력하세요. 이 항목을 `quick run`이나 `serial_command_run`으로 실행하면
-`command_requires_input`으로 중단되고 송신하지 않습니다. 템플릿을 그대로 전송하지 마세요.
+`quick list`, `commands`, `serial_list_commands`에서 `requiresInput: true`인 명령은 Windows 앱에서
+변수 값을 입력하세요. 목록은 표시용 원문을 `template`에 넣고 `command`는 빈 문자열로 반환합니다.
+예전 버전이 `command`에 원문을 반환해도 두 필드를 `send`나 `request`에 복사하지 마세요.
+`quick run`과 `serial_command_run`은 `command_requires_input`으로 중단되며 송신하거나 캡처를 만들지 않습니다.
+기존 변수 명령을 편집하면 변수 사용 여부가 유지되고 변경 결과에도 `requiresInput: true`가 표시됩니다.
+자동화로 새로 추가한 명령은 중괄호를 그대로 사용합니다. 변수 기능은 Windows 앱의 편집기에서 켜세요.
 
 Windows GUI와 CLI 모두 `quick-commands`를 지원해야 합니다. 원하는 탭의 **Plugin**에서
 `instanceId`를 복사합니다. 등록·수정·삭제는 창 안의 모든 탭에 반영되며 장치에 전송하지 않습니다.
@@ -344,9 +347,9 @@ baud로 이미 연결되어 있으면 교체하지 않고 `already_connected`를
 `send`는 쓰기 완료만 확인합니다. 응답을 판단하려면 `request`(`send-and-capture` 별칭)를
 사용합니다. 명령 없는 추가 관찰은 `capture`입니다. text TX는 UTF-8이고 공백을 보존합니다.
 HEX TX는 지정 바이트만 보내며 줄 끝을 붙이지 않습니다.
-`serial_list_commands` / `commands`의 `txMode`와 `lineEnding`은 조회 당시 GUI에서
-그 저장 명령을 보낼 때의 설정입니다. HEX이면 `txMode: "hex"`, `lineEnding: "none"`을
-반환하므로 재사용할 때 두 필드를 함께 전달하세요.
+`serial_list_commands` / `commands`의 `txMode`와 `lineEnding`은 조회 당시의 전송 설정입니다.
+HEX는 `txMode: "hex"`, `lineEnding: "none"`입니다. 저장된 고정 명령은 목록의 ID와
+`revision`으로 [한 번 실행](#저장된-명령-한-번-실행하기)하세요. `requiresInput: true`이면 Windows 앱에서 실행하세요.
 
 `--text-file`은 UTF-8 명령 파일을 데이터로 읽어 따옴표·줄바꿈을 그대로 보존합니다.
 UTF-8 BOM은 허용하지만 UTF-16/32 파일과 잘못된 인코딩 입력은 전송 전에 거부합니다.

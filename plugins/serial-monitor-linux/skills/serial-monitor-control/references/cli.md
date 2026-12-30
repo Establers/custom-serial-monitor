@@ -91,7 +91,12 @@ explicitly when known. HEX never appends an ending. Check `storedTxMode`
 and `storedLineEnding` for inherited settings, `txMode` and `lineEnding` for
 effective values. Global commands can have different effective bytes on each tab.
 
-For authorized TX only, inspect the payload, ID and revision in a fresh list,
+For entries with `requiresInput: true`, use the Windows app. The list keeps
+the display-only `template` separate and returns an empty `command`. Do not
+replay either field, even if an older app populated `command`. Command edits
+preserve the existing variable setting. New CLI entries are literal.
+
+For authorized fixed commands only, inspect the payload, ID and revision in a fresh list,
 then use `quick run --instance ID --id COMMAND_ID --revision REV --port PORT
 --generation N --request-id UNIQUE`. This sends once and captures RX using
 the same options and recovery rules as request. Recheck the list on conflict.

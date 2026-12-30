@@ -55,7 +55,13 @@ public sealed record SharedSerialSession(string InstanceId, string Port, long Ge
     {
         const string detail = "Check Serial Monitor on Windows for details. Do not retry uncertain TX.";
         if (response.Error is { } error)
-            response = response with { Error = error with { Message = detail } };
+        {
+            // Keep Windows paths out of both representations. A refused command
+            // never reached TX, so an uncertain-delivery warning would mislead.
+            var message = operation == "command_run" && error.Code == "command_requires_input"
+                ? AutomationSavedCommand.InputRequiredMessage : detail;
+            response = response with { Error = error with { Message = message } };
+        }
         if (response.Data.ValueKind != JsonValueKind.Object || JsonObject.Create(response.Data) is not { } data)
             return response;
         if (operation == "status")

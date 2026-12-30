@@ -192,7 +192,9 @@ python3 -I "$agent" --target "$TARGET" events stats --mode hex --last-minutes 10
 
 파일은 Linux에서 읽습니다. [룰](rule_batch_example.json)과 [빠른 명령](quick_commands_example.json) 예시를 편집하세요.
 최대 200건, UTF-8 96 KiB입니다. 확인 후 `--dry-run` 대신 `--revision "$REVISION"`으로 적용합니다.
-`quick run --id "$ID" --revision "$REVISION"`은 실제로 송신합니다. 대상과 바이트를 먼저 확인하세요.
+고정 명령의 `quick run --id "$ID" --revision "$REVISION"`은 실제로 송신합니다. 대상과 바이트를 먼저 확인하세요.
+`requiresInput: true`이면 Windows 앱에서 값을 입력하세요. `command`는 비어 있으며 `template`은 표시용입니다.
+`command_requires_input`은 전송 전에 중단됐다는 뜻입니다. 변수 원문을 직접 보내지 마세요.
 통계는 현재 연결의 일치 횟수 `matchedTotal`과 `partial`, `historyTruncated`를 확인합니다.
 다른 연결을 포함한 누적 이력은 Windows에서 조회하세요.
 

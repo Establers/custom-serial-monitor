@@ -68,6 +68,29 @@ public static partial class StartupHook
             Check(stats.GetProperty("matchedTotal").GetInt64() == (hex ? 2 : 1), "Event matches for " + mode);
         }
         await request("set_mode", new { mode = "terminal" }, null);
+        const string template = "set fan {RPM}";
+        var type = a.GetType().Assembly.GetType("SerialMonitor.WinUI.Models.TxCommand")!;
+        var variable = Activator.CreateInstance(type, "Fan input", template)!;
+        Set(variable, "UseVariables", true);
+        Check((bool)Call(a, "AddSavedCommand", variable)!, "GUI created a variable command");
+        var inputId = (Guid)Get(Commands(a)[Commands(a).Count - 1]!, "LibraryId");
+        var prompt = await request("list_commands", new { instanceId, port = "MOCK", sessionGeneration, id = inputId }, null);
+        var entry = prompt.GetProperty("commands").EnumerateArray().Single();
+        Check(entry.GetProperty("requiresInput").GetBoolean() && entry.GetProperty("command").GetString() == "" &&
+            entry.GetProperty("template").GetString() == template, "Template is separate from replayable text on the GUI pipe");
+        var requestId = Guid.NewGuid().ToString("N");
+        var sentBefore = Convert.ToInt64(Get(a, "SentCommandCount"));
+        await request("command_run", new { instanceId, port = "MOCK", sessionGeneration, requestId, id = inputId,
+            revision = prompt.GetProperty("revision").GetString(), durationMs = 10 }, "command_requires_input");
+        var records = await request("list_captures", new { requestId }, null);
+        Check(records.GetProperty("totalCount").GetInt32() == 0 && Convert.ToInt64(Get(a, "SentCommandCount")) == sentBefore,
+            "Interactive command refused before capture and TX");
+        var rename = await request("command_apply", new { changes = new[] {
+            new { op = "update", id = inputId, rename = "Speed input" } } }, null);
+        Check(rename.GetProperty("results")[0].GetProperty("requiresInput").GetBoolean() &&
+            (bool)Get(Commands(b).Cast<object>().Single(c => (Guid)Get(c, "LibraryId") == inputId), "UseVariables"),
+            "Shared rename keeps GUI input required");
+        await request("command_apply", new { changes = new[] { new { op = "delete", id = inputId } } }, null);
         await request("disconnect", selected, null);
         var offline = await request("status", new { }, null);
         Check(!offline.GetProperty("connected").GetBoolean(), "Explicit disconnect releases the mock connection");

@@ -192,6 +192,8 @@ def library_options(sub, kind, list_tool, edit_tool):
     listing.add_argument("--revision")
     page(listing)
     if kind == "quick":
+        listing.description = ("Interactive commands have requiresInput=true, an empty command and a display-only "
+                               "template. Enter values in the Windows app. Never send the template.")
         listing.add_argument("--group")
         run = verbs.add_parser("run", description="Run a reviewed fixed command. Commands marked requiresInput in quick list need interactive entry in the Windows app.")
         run.set_defaults(tool="serial_command_run")

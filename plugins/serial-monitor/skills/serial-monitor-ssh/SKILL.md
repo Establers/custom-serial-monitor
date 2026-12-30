@@ -256,8 +256,10 @@ select by ID and preview edits with `--dry-run` before applying the reviewed
 update or delete operations. Rules use mode and keyword. Quick commands use
 name, txMode and command. Saving never sends. Review mode and endings before
 running. Never arm triggers from RX.
-When quick list returns `requiresInput: true`, use the Windows app to enter
-the variables. Never send the template or retry `command_requires_input` as raw TX.
+If quick list returns `requiresInput: true`, the user enters values in the
+Windows app. The list returns an empty `command` and a display-only `template`.
+Older apps may put the template in `command`. Never send either field for
+that entry or retry `command_requires_input` as raw TX.
 
 For direction=rx, rxSource=device means device only and rxSource=external
 means external program only. Missing rxSource covers both. Omit direction

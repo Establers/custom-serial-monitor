@@ -486,6 +486,10 @@ public sealed partial class AutomationCliMcpTests
                     if (SharedInstanceId is not null) _connected = false;
                     break;
                 case "list_commands":
+                    if (arguments.String("name") == "Interactive")
+                        return Task.FromResult<object>(AutomationCommandPaging.Create(1,
+                            _ => new AutomationSavedCommand("Interactive", "set fan {RPM}", "text", "none")
+                                { RequiresInput = true }, arguments) with { Revision = new string('a', 64) });
                     return Task.FromResult<object>(AutomationCommandPaging.Create(SavedCommandCount,
                         index => new("Command " + index, new string('\u0001', 16384), "text", "none"), arguments));
                 case "reserve":

@@ -86,6 +86,16 @@ def linux_peer():
             assert invoke(*pin, "sequence", "delete", "--name", "probe")["deleted"]
             assert invoke(*pin, "rule", "test", "--mode", "hex", "--sample", "AA 55")["arguments"]["sample"] == "AA 55"
             assert invoke(*pin, "quick", "list", "--mode", "hex")["commands"] == []
+            interactive = invoke(*pin, "quick", "list", "--name", "Interactive")
+            entry, = interactive["commands"]
+            assert entry["requiresInput"] and entry["command"] == "" and entry["template"] == "set fan {RPM}"
+            denied = subprocess.run([*cli, *pin, "quick", "run", "--name", "Interactive", "--revision",
+                                     interactive["revision"], "--request-id", "prompt-blocked", "--duration-ms", "10"],
+                                    env=env, cwd=home, capture_output=True, timeout=15)
+            assert denied.returncode, denied.stdout
+            error = json.loads(denied.stdout)["error"]
+            assert error["code"] == "command_requires_input" and "Nothing was sent" in error["message"], error
+            assert not invoke(*pin, "captures", "--request-id", "prompt-blocked")["captures"]
             assert invoke(*pin, "events", "stats", "--last-minutes", "10")["arguments"]["lastMinutes"] == 10
             for kind, example in (("rule", "rule_batch_example.json"), ("quick", "quick_commands_example.json")):
                 payload = (ROOT / "docs" / example).read_bytes()

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using SerialMonitor.Core.Automation;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.ViewModels;
@@ -10,7 +11,11 @@ namespace SerialMonitor.WinUI.Infrastructure;
 internal sealed class AutomationQuickCommands(TxCommand[] commands, TxSendMode mode, TxLineEndingMode ending)
 {
     internal sealed record Change(string Op, Guid Id, string Name, string TxMode, string LineEnding,
-        string? Group, string? Shortcut, bool Changed);
+        string? Group, string? Shortcut, bool Changed)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool RequiresInput { get; init; }
+    }
     internal sealed record Plan(List<TxCommand> Commands, List<Change> Results, string Revision, bool DryRun)
     {
         internal bool Save => !DryRun && Results.Any(r => r.Changed);
@@ -102,7 +107,7 @@ internal sealed class AutomationQuickCommands(TxCommand[] commands, TxSendMode m
                 }
                 var effective = Describe(command);
                 changes.Add(new(op, command.LibraryId, command.Name, effective.TxMode, effective.LineEnding,
-                    command.Group, command.OptionalShortcut, changed));
+                    command.Group, command.OptionalShortcut, changed) { RequiresInput = effective.RequiresInput });
             }
             catch (AutomationException ex) { throw new AutomationException(ex.Code, $"Change {changes.Count + 1}: {ex.Message}"); }
         }

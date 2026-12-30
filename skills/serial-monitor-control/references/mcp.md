@@ -51,9 +51,9 @@ values fails with `unsupported_sequence_feature`. Use the GUI or a new name.
 | `reservation` | `serial_reservation_status` | Inspect by tab and port. The private ID is omitted. |
 | `release` | `serial_release` | Original tab, primary port and `reservationId`. |
 | `ports` | `serial_list_ports` | `instanceId` |
-| `quick list` or `commands` | `serial_list_commands` | `instanceId`, optional `id`, `name`, `group`, `mode`, `revision`, `offset`, `limit` |
+| `quick list` or `commands` | `serial_list_commands` | `instanceId`, optional `id`, `name`, `group`, `mode`, `revision`, `offset`, `limit`. For `requiresInput: true`, never send `template` or `command`. |
 | `quick apply` | `serial_command_apply` | `instanceId`, `changes` array, optional `dryRun` and `revision`. See [quick commands](cli.md#quick-commands). |
-| `quick run` | `serial_command_run` | `instanceId`, `id` or unique `name`, `revision`, `port`, `sessionGeneration`, `requestId`. Optional `durationMs`, `format`, `previewBytes`. Sends once. |
+| `quick run` | `serial_command_run` | `instanceId`, `id` or unique `name`, `revision`, `port`, `sessionGeneration`, `requestId`. Optional `durationMs`, `format`, `previewBytes`. Fixed commands only. `command_requires_input` means no TX. |
 | `events stats` | `serial_event_stats` | `instanceId`, optional `name`, `mode`, `port`, `lastMinutes`, `snapshotId`, `offset`, `limit`. See [event statistics](cli.md#event-statistics). |
 | `rule list` | `serial_rule_list` | `instanceId`, optional `id`, `name`, `mode`, `enabled`, `offset`, `limit`, `revision` |
 | `rule test` | `serial_rule_list` | `instanceId`, `mode`, `sample`, optional `direction` (rx/tx). Matches enabled rules without TX or actions. |
