@@ -67,6 +67,14 @@ public static partial class StartupHook
             else
             {
                 var strip = Get(bar, "Strip");
+                // The default style also reports Hidden after loading, too late
+                // to prevent registration of the strip-wide accelerator tooltip.
+                var placement = Xaml("UIElement").GetProperty("KeyboardAcceleratorPlacementModeProperty")!.GetValue(null)!;
+                Check(Call(strip, "ReadLocalValue", placement)?.ToString() == "Hidden",
+                    "Tab strip suppresses its shortcut tooltip independently of the loaded style");
+                Check(((IEnumerable)Get(strip, "KeyboardAccelerators")).Cast<object>().Any(key =>
+                        Get(key, "Key").ToString() == "F4" && Get(key, "Modifiers").ToString() == "Control" &&
+                        (bool)Get(key, "IsEnabled")), "Ctrl+F4 remains enabled");
                 var items = ((IEnumerable)Get(strip, "TabItems")).Cast<object>().ToArray();
                 if (allTabs) Check(items.Length == 5, "Five tabs remain after merging");
                 foreach (var item in items)

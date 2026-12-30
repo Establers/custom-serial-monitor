@@ -76,7 +76,9 @@ internal sealed partial class SerialTabWindow
     {
         var row = (Grid)((DataTemplate)Application.Current.Resources["ConnectionTabRowTemplate"]).LoadContent();
         var actions = (StackPanel)row.FindName("ConnectionTabActions");
-        var strip = new TabView();
+        // WinUI can register a Ctrl+F4 tooltip across the empty caption
+        // before the default TabView style hides accelerator hints.
+        var strip = new TabView { KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden };
         strip.Padding = default;
         strip.TabWidthMode = TabViewWidthMode.Equal;
         strip.CanReorderTabs = strip.CanDragTabs = strip.AllowDrop = false;
