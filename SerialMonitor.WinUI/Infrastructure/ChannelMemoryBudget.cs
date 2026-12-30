@@ -25,7 +25,8 @@ internal sealed class ChannelMemoryBudget<T>(long capacity, Func<T, long> estima
 }
 
 // Base ReadAsync and ReadAllAsync both go through TryRead.
-internal sealed class ReleasingChannelReader<T>(ChannelReader<T> reader, Action<T> release) : ChannelReader<T>
+internal sealed class ReleasingChannelReader<T>(ChannelReader<T> reader, Action<T> release,
+    ReceiveWakeup<T>? wakeup = null) : ChannelReader<T>
 {
     public override Task Completion => reader.Completion;
     public override bool CanCount => reader.CanCount;
@@ -41,5 +42,5 @@ internal sealed class ReleasingChannelReader<T>(ChannelReader<T> reader, Action<
     }
 
     public override ValueTask<bool> WaitToReadAsync(CancellationToken cancellationToken = default) =>
-        reader.WaitToReadAsync(cancellationToken);
+        wakeup?.WaitAsync(cancellationToken) ?? reader.WaitToReadAsync(cancellationToken);
 }

@@ -1276,9 +1276,16 @@ public sealed partial class SerialService : ISerialService
             }
         var observers = CaptureBytesReceived;
         if (observers is null) return;
+        ReceivedByteChunk.CaptureBuffer? shared = null;
+        if (!observers.HasSingleTarget)
+        {
+            int count = 0;
+            foreach (var _ in Delegate.EnumerateInvocationList(observers)) count++;
+            shared = new ReceivedByteChunk.CaptureBuffer(chunk.Memory, count);
+        }
         foreach (var observer in Delegate.EnumerateInvocationList(observers))
         {
-            try { observer(session.Generation, chunk.Snapshot(backlogSince)); }
+            try { observer(session.Generation, chunk.Snapshot(backlogSince, shared)); }
             catch (Exception ex) { ReportError($"Capture RX observer failed: {ex.Message}", countConnectionError: false); }
         }
     }
@@ -1592,7 +1599,7 @@ public sealed partial class SerialService : ISerialService
 
     private static Channel<ReceivedByteChunk> CreateChannel(SerialRxTiming? timing = null) =>
         new ByteBoundedChannel<ReceivedByteChunk>(4096, 16L * 1024 * 1024, chunk => chunk.Capacity,
-            timing is null ? null : timing.Dequeued);
+            timing is null ? null : timing.Dequeued, dedicatedReadWakeup: timing is not null);
 
     private static Channel<ReceivedByteChunk> CreateCompletedChannel()
     {
@@ -1673,6 +1680,7 @@ public sealed partial class SerialService : ISerialService
                 return;
             }
 
+            Channel.Writer.TryComplete();
             _cancellation.Dispose();
         }
     }

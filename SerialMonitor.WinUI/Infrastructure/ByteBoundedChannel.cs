@@ -6,7 +6,8 @@ namespace SerialMonitor.WinUI.Infrastructure;
 // item's byte charge and one channel slot. TryWrite is used by bridge priority.
 internal sealed class ByteBoundedChannel<T> : Channel<T>
 {
-    public ByteBoundedChannel(int maxItems, long maxBytes, Func<T, long> estimate, Action<T>? onRead = null)
+    public ByteBoundedChannel(int maxItems, long maxBytes, Func<T, long> estimate, Action<T>? onRead = null,
+        bool dedicatedReadWakeup = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxBytes);
         var channel = Channel.CreateBounded<T>(new BoundedChannelOptions(maxItems)
@@ -14,19 +15,20 @@ internal sealed class ByteBoundedChannel<T> : Channel<T>
             FullMode = BoundedChannelFullMode.Wait,
             SingleReader = true
         });
-        var writer = new BudgetWriter(channel, maxItems, maxBytes, estimate);
+        var wakeup = dedicatedReadWakeup ? new ReceiveWakeup<T>(channel.Reader) : null;
+        var writer = new BudgetWriter(channel, maxItems, maxBytes, estimate, wakeup);
         Writer = writer;
         Reader = new ReleasingChannelReader<T>(channel.Reader, onRead is null ? writer.Release : item =>
         {
             writer.Release(item);
             onRead(item);
-        });
+        }, wakeup);
     }
 
-    private sealed class BudgetWriter(Channel<T> channel, int maxItems, long maxBytes, Func<T, long> estimate)
-        : ChannelWriter<T>
+    private sealed class BudgetWriter(Channel<T> channel, int maxItems, long maxBytes, Func<T, long> estimate,
+        ReceiveWakeup<T>? wakeup) : ChannelWriter<T>
     {
-        private readonly object _gate = new();
+        private readonly object _gate = wakeup?.Gate ?? new();
         private long _bytes;
         private bool _closed;
         private Exception? _error;
@@ -42,6 +44,7 @@ internal sealed class ByteBoundedChannel<T> : Channel<T>
         {
             if (size > maxBytes - _bytes || !channel.Writer.TryWrite(item)) return false;
             _bytes += size;
+            wakeup?.SignalData();
             return true;
         }
 
@@ -87,6 +90,7 @@ internal sealed class ByteBoundedChannel<T> : Channel<T>
                 if (!channel.Writer.TryComplete(error)) return false;
                 _closed = true;
                 _error = error;
+                wakeup?.Complete(error);
                 SignalCapacityChanged();
                 return true;
             }

@@ -34,7 +34,9 @@ internal sealed record BridgeLogChunk(
 public sealed class ReceivedByteChunk : IDisposable
 {
     internal const int MaxParserChunkBytes = 1024 * 1024;
-    private byte[]? _owned;
+    // Either a private byte array or an unexposed, stable capture buffer.
+    // A parser rental initially has neither.
+    private object? _owned;
     private byte[]? _rental;
     private ArrayPool<byte>? _pool;
 
@@ -61,8 +63,22 @@ public sealed class ReceivedByteChunk : IDisposable
     // snapshot for observers that retain it across asynchronous work.
     public int Length { get; private init; }
     public ReadOnlyMemory<byte> Memory =>
-        (_rental ?? _owned ?? throw new ObjectDisposedException(nameof(ReceivedByteChunk))).AsMemory(0, Length);
-    public byte[] Bytes => _owned ??= Memory.ToArray();
+        (_rental ?? Bytes).AsMemory(0, Length);
+
+    public byte[] Bytes => Volatile.Read(ref _owned) switch
+    {
+        byte[] bytes => bytes,
+        CaptureBuffer shared => shared.Materialize(this),
+        _ => CopyRental()
+    };
+
+    private byte[] CopyRental()
+    {
+        var rental = _rental ?? throw new ObjectDisposedException(nameof(ReceivedByteChunk));
+        var copy = rental.AsSpan(0, Length).ToArray();
+        return (byte[]?)Interlocked.CompareExchange(ref _owned, copy, null) ?? copy;
+    }
+
     // Ordered log input only. This record is never a device observation,
     // protocol capture, or part of the physical transport's stream offsets.
     internal BridgeLogChunk? External { get; init; }
@@ -95,12 +111,33 @@ public sealed class ReceivedByteChunk : IDisposable
         };
     }
 
-    // Public capture subscribers may retain or edit their byte arrays.
-    // Never share them with forwarding, the parser, or another subscriber.
-    internal long BacklogSince { get; private init; }
-    internal ReceivedByteChunk Snapshot(long backlogSince = 0) =>
-        new(Memory.ToArray(), ReceivedTimestamp, EndsAtNativeIdleBoundary, receivedAt: ReceivedAt)
+    // Retained captures must survive parser disposal. Multicast observers
+    // share one private copy only until they request bytes. Even ReadOnlyMemory
+    // can expose its array, so detach on either accessor, never on metadata.
+    internal sealed class CaptureBuffer(ReadOnlyMemory<byte> source, int remaining)
+    {
+        private readonly byte[] _data = source.ToArray();
+
+        internal byte[] Materialize(ReceivedByteChunk snapshot)
         {
+            lock (this)
+            {
+                if (snapshot._owned is byte[] existing) return existing;
+                // Finish copying before the last caller can mutate the original.
+                var owned = --remaining == 0 ? _data : _data.AsSpan().ToArray();
+                Volatile.Write(ref snapshot._owned, owned);
+                return owned;
+            }
+        }
+    }
+
+    internal long BacklogSince { get; private init; }
+    internal ReceivedByteChunk Snapshot(long backlogSince = 0, CaptureBuffer? shared = null) =>
+        new(Array.Empty<byte>(), ReceivedTimestamp,
+            EndsAtNativeIdleBoundary, receivedAt: ReceivedAt)
+        {
+            _owned = shared ?? (object)Memory.ToArray(),
+            Length = Length,
             FirstObserved = FirstObserved,
             BacklogSince = backlogSince,
             FollowsOverrun = FollowsOverrun
