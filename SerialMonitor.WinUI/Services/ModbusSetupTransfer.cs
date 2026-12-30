@@ -14,7 +14,7 @@ internal static class ModbusSetupTransfer
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,
-        Encoder = JavaScriptEncoder.Create(UnicodeRanges.BasicLatin, UnicodeRanges.HangulSyllables),
+        Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
         IgnoreReadOnlyProperties = true,
         RespectRequiredConstructorParameters = true,
         AllowDuplicateProperties = false,
@@ -31,6 +31,10 @@ internal static class ModbusSetupTransfer
         try
         {
             using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
+            if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                (document.RootElement.TryGetProperty("Products", out var products) &&
+                 (products.ValueKind != JsonValueKind.Array || products.GetArrayLength() > 247)))
+                throw new JsonException();
             var setup = document.RootElement.Deserialize<ModbusSetup>(Options) ?? throw new JsonException();
             setup.Validate();
             // Profile converters tolerate missing fields for older versions. A shared

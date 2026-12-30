@@ -49,13 +49,31 @@
         </Grid>
         <Border Style="{StaticResource InspectorTabHeaderBorderStyle}">
             <Grid RowDefinitions="Auto,Auto">
-                <Grid x:Name="ProtocolToolbar" ColumnDefinitions="270,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10">
+                <Grid x:Name="ProtocolToolbar" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
                     <views:ProtocolViewSelector x:Name="PresentationSelector" ItemsSource="{Binding PresentationOptions}" DisplayMemberPath="Label"
                               SelectedIndex="{Binding SelectedPresentationIndex, Mode=TwoWay}"
                               HorizontalAlignment="Stretch" MinWidth="0" MinHeight="24" Height="24"
                               Padding="5,0,28,0" FontSize="12" AutomationProperties.Name="{Binding ViewSelectionLabel}"
                               ToolTipService.ToolTip="{Binding RoleHelp}" AutomationProperties.HelpText="{Binding RoleHelp}"
                               Style="{StaticResource CompactComboBoxStyle}" />
+                    <Button x:Name="SetupButton" Grid.Column="1" Margin="6,0,0,0" Style="{StaticResource ToolbarButton}"
+                            Visibility="{Binding ModbusModeSelectorVisibility}" IsEnabled="{Binding IsProtocolSelectionEnabled}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock x:Uid="ModbusShare" FontSize="12" />
+                            <FontIcon Glyph="&#xE70D;" FontSize="9" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <Flyout x:Name="SetupMenu" Placement="BottomEdgeAlignedRight" FlyoutPresenterStyle="{StaticResource CompactFlyoutPresenterStyle}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock x:Uid="ModbusShareTitle" Style="{StaticResource ModbusHintStyle}" />
+                                    <Button x:Name="ImportSetup" x:Uid="ModbusSetupImport" Click="Setup_Click" HorizontalAlignment="Stretch" Style="{StaticResource ToolbarButton}" />
+                                    <Button x:Name="ExportSetup" x:Uid="ModbusSetupExport" Click="Setup_Click" HorizontalAlignment="Stretch" Style="{StaticResource ToolbarButton}" />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    </Grid>
                     <TextBlock x:Name="ProtocolWorkspaceHeader" Grid.Column="1" Text="{Binding WorkspaceHeader}" Style="{StaticResource CellText}"
                                ToolTipService.ToolTip="{Binding WorkspaceHeaderHelp}" />
                     <StackPanel x:Name="ProtocolToolbarActions" Grid.Column="2" Orientation="Horizontal" Spacing="6">
@@ -158,7 +176,7 @@
         </Border>
 
         <Grid Grid.Row="1" Visibility="{Binding RegisterMonitorVisibility}" MinHeight="0">
-            <views:ModbusRtuView DataContext="{Binding Modbus}" />
+            <views:ModbusRtuView x:Name="MonitorView" DataContext="{Binding Modbus}" />
         </Grid>
 
         <Grid x:Name="PacketWorkspace" Grid.Row="1" MinHeight="0" MinWidth="0" Visibility="{Binding PacketAnalysisVisibility}">

@@ -48,6 +48,7 @@ public sealed partial class ProtocolViewModel
 
     public void RestoreMonitorProducts(IReadOnlyDictionary<int, string>? products)
     {
+        LinkRevision++;
         _monitorProducts.Clear();
         if (products is not null)
             foreach (var (unitId, productId) in products)
@@ -67,12 +68,15 @@ public sealed partial class ProtocolViewModel
         ArgumentOutOfRangeException.ThrowIfGreaterThan(unitId, 247);
         if (!_deviceCatalog.ContainsKey(product.Id)) throw new InvalidOperationException("The product is no longer in the library.");
         _monitorProducts[unitId] = product.Id;
+        LinkRevision++;
         MonitorProductsChanged();
     }
 
     public void RemoveMonitorProduct(int unitId)
     {
-        if (_monitorProducts.Remove(unitId)) MonitorProductsChanged();
+        if (!_monitorProducts.Remove(unitId)) return;
+        LinkRevision++;
+        MonitorProductsChanged();
     }
 
     public async Task<ModbusDeviceLibraryResult> LoadMonitorCatalogAsync()

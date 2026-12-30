@@ -65,7 +65,7 @@ public sealed partial class ModbusRtuView : UserControl
     private async void ImportSetup_Click(object sender, RoutedEventArgs args) => await TransferSetupAsync(importing: true);
     private async void ExportSetup_Click(object sender, RoutedEventArgs args) => await TransferSetupAsync(importing: false);
 
-    private async Task TransferSetupAsync(bool importing)
+    internal async Task TransferSetupAsync(bool importing)
     {
         if (_setupTransfer is not null || _itemDialogOpen || _groupDialogOpen || _commandDialogOpen ||
             Model is not { IsSettingsEnabled: true } model || XamlRoot is not { } root) return;
@@ -81,19 +81,20 @@ public sealed partial class ModbusRtuView : UserControl
             var revision = model.SetupRevision;
             var path = importing ? await PickSetupFileAsync(handle, true) : null;
             if (!Current() || (importing && path is null)) return;
-            var setup = importing ? await ModbusSetupTransfer.ReadAsync(path!, transfer.Token) : model.CreateSetupSnapshot();
+            var setup = importing ? await ModbusSetupTransfer.ReadAsync(path!, transfer.Token)
+                : await model.CaptureSetupAsync(revision, transfer.Token);
             if (!Current()) return;
             var dialog = new ModbusSetupDialog(model, setup, Path.GetFileName(path))
                 { XamlRoot = root, RequestedTheme = ActualTheme };
             if (await dialog.ShowAsync() != ContentDialogResult.Primary || !Current()) return;
             if (importing)
             {
-                model.ApplySetup(setup, revision, dialog.UseCommands, dialog.UseLine);
+                await model.ApplySetupAsync(dialog.Result, revision, transfer.Token);
                 return;
             }
+            setup = dialog.Result;
             path = await PickSetupFileAsync(handle, false);
             if (path is null || !Current()) return;
-            if (!dialog.UseCommands) setup = setup with { Commands = null };
             await ModbusSetupTransfer.WriteAsync(path, setup, transfer.Token);
             if (Current()) model.ReportSetupSaved(importing: false);
         }
@@ -104,8 +105,22 @@ public sealed partial class ModbusRtuView : UserControl
             var reason = ex is ArgumentException
                 ? model.ReadInputError ?? UiText.Get("TabTemplateInvalid", "Check the read settings and commands before copying.")
                 : ex.Message;
-            model.ReportItemEditorError(UiText.Format(importing ? "ModbusSetupImportFailed" : "ModbusSetupExportFailed",
-                importing ? "Import failed · {0}" : "Export failed · {0}", reason));
+            var title = importing ? UiText.Get("ModbusSetupImportFailed", "Import failed")
+                : UiText.Get("ModbusSetupExportFailed", "Export failed");
+            try
+            {
+                await new ContentDialog
+                {
+                    XamlRoot = root, RequestedTheme = ActualTheme, Title = title, Content = reason,
+                    CloseButtonText = UiText.Get("DialogClose", "Close"),
+                    Style = (Style)Application.Current.Resources["CompactContentDialogStyle"]
+                }.ShowAsync();
+            }
+            catch (Exception displayError)
+            {
+                RuntimeDiagnostics.RecordError("Modbus.SetupError", displayError);
+                model.ReportItemEditorError($"{title} · {reason}");
+            }
         }
         finally
         {

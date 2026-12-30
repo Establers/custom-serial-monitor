@@ -30,8 +30,10 @@ public sealed class ModbusDeviceLibrary(string directory, string examplePath) : 
     {
         Encoder = JavaScriptEncoder.Create(UnicodeRanges.All)
     };
-    private static readonly JsonSerializerOptions CompactOptions = new(JsonOptions) { WriteIndented = false };
-    public static string DefaultDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SerialMonitor", "modbus-devices");
+    internal static readonly JsonSerializerOptions CompactOptions = new(JsonOptions) { WriteIndented = false };
+    public static string DefaultDirectory => AppContext.TryGetSwitch("SerialMonitor.UseTemporaryRuntimeStorage", out var temporary) && temporary
+        ? Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests", "modbus-devices")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SerialMonitor", "modbus-devices");
     public static IModbusDeviceLibrary CreateDefault() => new ModbusDeviceLibrary(DefaultDirectory,
         Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_ee071.json"));
     private string CatalogPath => Path.Combine(directory, "catalog");

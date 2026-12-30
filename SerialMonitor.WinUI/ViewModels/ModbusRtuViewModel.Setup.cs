@@ -5,51 +5,101 @@ namespace SerialMonitor.WinUI.ViewModels;
 
 internal interface IModbusSetupHost
 {
+    ProtocolViewModel Protocol { get; }
     ModbusLineSettings Line { get; }
     bool CanImport { get; }
     bool CanChangeLine { get; }
     void ApplyLine(ModbusLineSettings line);
+    void ShowSetupStatus(string text);
 }
 
-internal readonly record struct ModbusSetupRevision(long Reads, long Commands, string? Selection, ModbusLineSettings? Line);
+internal readonly record struct ModbusSetupRevision(long Reads, long Commands, string? Selection, ModbusLineSettings? Line,
+    long Links, int Role);
 
 public sealed partial class ModbusRtuViewModel
 {
-    public string ImportSetupHelp => UiText.Get("ModbusSetupImportHelp", "Preview a device test JSON file before applying it to this tab.");
-    public string ExportSetupHelp => UiText.Get("ModbusSetupExportHelp", "Share read ranges, item definitions and optional write commands in one JSON file.");
+    public string ImportSetupHelp => UiText.Get("ModbusSetupImportHelp", "Choose which Modbus settings to apply to this tab.");
+    public string ExportSetupHelp => UiText.Get("ModbusSetupExportHelp", "Share read groups, commands and linked products in one file.");
     internal IModbusSetupHost? SetupHost { get; init; }
     internal ModbusSetupRevision SetupRevision => new(SettingsRevision, CommandSettingsRevision,
-        SelectedCommand?.Id, SetupHost?.Line);
+        SelectedCommand?.Id, SetupHost?.Line, SetupHost?.Protocol.LinkRevision ?? 0, SetupHost?.Protocol.SelectedViewIndex ?? 0);
 
-    internal ModbusSetup CreateSetupSnapshot()
+    internal ModbusSetup CreateSetupSnapshot(ModbusSetupProduct[]? products = null)
     {
         if (!IsSettingsEnabled) throw new InvalidOperationException(T("StopBeforeSettings", "Stop Modbus before loading settings."));
         var template = CreateTabTemplate();
         var setup = new ModbusSetup(ModbusSetup.CurrentFormat, _pollingSettings is null, template.Groups!,
-            template.Commands, SetupHost?.Line is { DataBits: 8 } line ? line : null);
+            template.Commands, SetupHost?.Line is { DataBits: 8 } line ? line : null) { Products = products ?? [] };
         setup.Validate();
         return setup;
     }
 
-    internal void ApplySetup(ModbusSetup setup, ModbusSetupRevision expected, bool includeCommands, bool includeLine)
+    internal async Task<ModbusSetup> CaptureSetupAsync(ModbusSetupRevision expected, CancellationToken token)
+    {
+        var products = SetupHost is null ? [] : await SetupHost.Protocol.CaptureSetupProductsAsync(token);
+        CheckSetupRevision(expected, false);
+        return CreateSetupSnapshot(products);
+    }
+
+    private void CheckSetupRevision(ModbusSetupRevision expected, bool changeLine)
     {
         if (!IsSettingsEnabled || SetupHost?.CanImport == false || expected != SetupRevision ||
-            (includeLine && (setup.Line is null || SetupHost?.CanChangeLine != true)))
+            (changeLine && SetupHost?.CanChangeLine != true))
             throw new InvalidOperationException(UiText.Get("ModbusSetupChanged",
                 "The tab changed or is busy. Stop the current operation and reopen the file."));
+    }
 
-        // Validate all sections before changing any part of this tab.
+    internal async Task ApplySetupAsync(ModbusSetup setup, ModbusSetupRevision expected, CancellationToken token)
+    {
+        CheckSetupRevision(expected, setup.Line is not null);
         setup.Validate();
-        if (includeLine) SetupHost!.ApplyLine(setup.Line!);
-        if (setup.SingleRange) ApplySettings(setup.Reads.Groups[0].Settings);
-        else if (setup.Reads.Groups.Count > 0)
+        var reads = setup.Reads.Groups.Count == 0 ? null : setup.Reads.Clone();
+        var single = setup.SingleRange && PollingGroups.Count == 0;
+        if (reads is not null && !single && _pollingSettings is not null)
         {
-            ApplySavedPollingSettings(setup.Reads);
-            WriteValuesText = "";
+            var current = CreateTabTemplate().Groups!;
+            reads.Groups = Merge(current.Groups, reads.Groups, g => g.Id);
+            reads.Validate();
         }
-        if (includeCommands && setup.Commands?.Commands.Count > 0)
-            ApplySavedCommandSettings(setup.Commands);
-        ReportSetupSaved(importing: true);
+        var commands = setup.Commands?.Commands.Count > 0 ? setup.Commands.Clone() : null;
+        if (commands is not null && _commandSettings is not null)
+        {
+            commands.Commands = Merge(_commandSettings.Clone().Commands, commands.Commands, c => c.Id);
+            commands.Validate();
+        }
+
+        void Commit()
+        {
+            token.ThrowIfCancellationRequested();
+            CheckSetupRevision(expected, setup.Line is not null);
+            if (setup.Line is { } line) SetupHost!.ApplyLine(line);
+            if (single) ApplySettings(reads!.Groups[0].Settings);
+            else if (reads is not null)
+            {
+                ApplySavedPollingSettings(reads);
+                WriteValuesText = "";
+            }
+            if (commands is not null) ApplySavedCommandSettings(commands);
+            ReportSetupSaved(importing: true);
+        }
+
+        if (setup.Products is { Length: > 0 } products)
+        {
+            var protocol = SetupHost?.Protocol ?? throw new InvalidOperationException();
+            await protocol.ImportSetupProductsAsync(products, Commit, token);
+        }
+        else Commit();
+    }
+
+    private static List<TItem> Merge<TItem>(List<TItem> current, List<TItem> incoming, Func<TItem, string> id)
+    {
+        foreach (var item in incoming)
+        {
+            var index = current.FindIndex(existing => id(existing) == id(item));
+            if (index < 0) current.Add(item);
+            else current[index] = item;
+        }
+        return current;
     }
 
     internal void ReportSetupSaved(bool importing)
@@ -58,5 +108,6 @@ public sealed partial class ModbusRtuViewModel
         ReleaseCommandHeader();
         Status = importing ? UiText.Get("ModbusSetupApplied", "Settings applied · not started")
             : UiText.Get("ModbusSetupExported", "Settings exported");
+        SetupHost?.ShowSetupStatus(Status);
     }
 }

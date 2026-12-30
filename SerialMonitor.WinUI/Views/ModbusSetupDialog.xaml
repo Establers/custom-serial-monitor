@@ -4,35 +4,43 @@
     Style="{StaticResource CompactContentDialogStyle}" TitleTemplate="{StaticResource ModbusDialogTitleTemplate}"
     DefaultButton="Close" FontSize="12">
     <ContentDialog.Resources>
-        <x:Double x:Key="ContentDialogMaxWidth">520</x:Double>
-        <DataTemplate x:Key="TargetRow">
-            <StackPanel Spacing="2" Padding="0,2">
-                <TextBlock Text="{Binding Target}" FontSize="12" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding Details}" Style="{StaticResource ModbusHintStyle}" />
+        <x:Double x:Key="ContentDialogMaxWidth">588</x:Double>
+        <DataTemplate x:Key="ChoiceTemplate">
+            <Grid ColumnDefinitions="202,*,Auto" ColumnSpacing="8" Padding="24,1,8,1"
+                  ToolTipService.ToolTip="{Binding Description}">
+                <CheckBox Style="{StaticResource CompactCheckBoxStyle}" IsEnabled="{Binding Enabled}"
+                          IsChecked="{Binding Selected, Mode=TwoWay}" AutomationProperties.Name="{Binding Description}">
+                    <TextBlock Text="{Binding Name}" MaxWidth="180" TextTrimming="CharacterEllipsis" FontSize="12" />
+                </CheckBox>
+                <TextBlock Grid.Column="1" Text="{Binding Detail}" TextWrapping="Wrap" VerticalAlignment="Center"
+                           IsTextSelectionEnabled="True" FontSize="12" />
+                <TextBlock Grid.Column="2" Text="{Binding Action}" Style="{StaticResource ModbusHintStyle}" VerticalAlignment="Center" />
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="SectionTemplate">
+            <StackPanel Spacing="2" Margin="0,0,0,8">
+                <Grid ColumnDefinitions="*,Auto" Style="{StaticResource ModbusPreviewHeaderStyle}" Padding="8,2">
+                    <CheckBox Content="{Binding Name}" IsThreeState="True" Loaded="Section_Loaded" Tag="{Binding Key}"
+                              Click="Section_Click" IsEnabled="{Binding Enabled}" Style="{StaticResource CompactCheckBoxStyle}"
+                              FontWeight="SemiBold" />
+                    <TextBlock Grid.Column="1" Text="{Binding Counter}" Style="{StaticResource ModbusHintStyle}"
+                               VerticalAlignment="Center" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource ChoiceTemplate}" />
             </StackPanel>
         </DataTemplate>
     </ContentDialog.Resources>
-    <ScrollViewer Style="{StaticResource ModbusProductDialogScrollStyle}">
-        <StackPanel Style="{StaticResource ModbusProductDialogBodyStyle}">
-            <TextBlock x:Name="Scope" TextWrapping="Wrap" />
-            <StackPanel Spacing="4">
-                <Grid Style="{StaticResource ModbusPreviewHeaderStyle}">
-                    <TextBlock x:Name="ReadHeading" TextWrapping="Wrap" />
-                </Grid>
-                <ListView x:Name="ReadTargets" SelectionMode="None" MaxHeight="136" Padding="0"
-                          ItemContainerStyle="{StaticResource ModbusPreviewListItemStyle}" ItemTemplate="{StaticResource TargetRow}" />
-            </StackPanel>
-            <StackPanel Spacing="4">
-                <CheckBox x:Name="IncludeCommands" IsChecked="True" Style="{StaticResource CompactCheckBoxStyle}" />
-                <TextBlock x:Name="NoCommands" Style="{StaticResource ModbusHintStyle}" Visibility="Collapsed" />
-                <ListView x:Name="WriteTargets" SelectionMode="None" MaxHeight="100" Padding="0"
-                          ItemContainerStyle="{StaticResource ModbusPreviewListItemStyle}" ItemTemplate="{StaticResource TargetRow}" />
-            </StackPanel>
-            <StackPanel Spacing="4">
-                <TextBlock x:Name="LineSummary" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                <CheckBox x:Name="IncludeLine" Style="{StaticResource CompactCheckBoxStyle}" Visibility="Collapsed" />
-                <TextBlock x:Name="Hint" Style="{StaticResource ModbusHintStyle}" />
-            </StackPanel>
-        </StackPanel>
-    </ScrollViewer>
+    <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+            <FontIcon Glyph="&#xE8A5;" FontSize="14" VerticalAlignment="Center" />
+            <TextBlock x:Name="Scope" Grid.Column="1" TextTrimming="CharacterEllipsis" MaxLines="1"
+                       VerticalAlignment="Center" />
+            <Button x:Name="ToggleAll" Grid.Column="2" Style="{StaticResource ModbusActionButtonStyle}" Click="ToggleAll_Click" />
+            <Button x:Name="ClearAll" Grid.Column="3" Style="{StaticResource ModbusActionButtonStyle}" Click="ToggleAll_Click" />
+        </Grid>
+        <ScrollViewer Grid.Row="1" Style="{StaticResource ModbusProductDialogScrollStyle}" MaxHeight="320">
+            <ItemsControl x:Name="Sections" Width="562" Margin="0,0,14,0" ItemTemplate="{StaticResource SectionTemplate}" />
+        </ScrollViewer>
+        <TextBlock x:Name="Hint" Grid.Row="2" Style="{StaticResource ModbusHintStyle}" AutomationProperties.LiveSetting="Polite" />
+    </Grid>
 </ContentDialog>

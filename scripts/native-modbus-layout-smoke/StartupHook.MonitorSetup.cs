@@ -6,7 +6,26 @@ public static partial class StartupHook
 {
     private static async Task CheckMonitorSetup(object main, string suffix)
     {
-        S(P(main, "Protocol")!, "SelectedViewIndex", 2);
+        var protocol = P(main, "Protocol")!;
+        S(protocol, "SelectedViewIndex", 1);
+        var panel = New("SerialMonitor.WinUI.Views.ProtocolView");
+        await View(panel, "setup-monitor" + suffix, protocol);
+        var toolbar = Field(panel, "ProtocolToolbar");
+        for (var i = 0; i < 80 && N(toolbar, "ActualWidth") < 1; i++) await Settle(panel);
+        if (!Visible(toolbar)) throw new InvalidOperationException("Monitoring toolbar did not load.");
+        if (Environment.GetEnvironmentVariable("SERIAL_DIALOG_SCREENSHOTS") == "1")
+        {
+            var header = P(toolbar, "Parent")!;
+            S(header, "Background", New("Microsoft.UI.Xaml.Media.SolidColorBrush", Windows.UI.Color.FromArgb(255, 32, 32, 32)));
+            await Settle(header);
+            await CaptureElement(header, "setup-toolbar" + suffix);
+        }
+        var load = (Task)Call(protocol, "LoadMonitorCatalogAsync")!;
+        await load;
+        var product = ((IEnumerable)P(P(load, "Result")!, "Items")!).Cast<object>().First(p => P(p, "Id") as string == "ee071");
+        Call(protocol, "AssignMonitorProduct", 7, product);
+        Call(protocol, "AssignMonitorProduct", 12, product);
+        S(protocol, "SelectedViewIndex", 2);
         var monitor = P(main, "Modbus")!;
         var polling = PollingSettings();
         var groups = (IList)P(polling, "Groups")!;
@@ -35,8 +54,9 @@ public static partial class StartupHook
         S(commands, "SelectedCommandId", P(list[0]!, "Id"));
         Call(monitor, "ApplySavedCommandSettings", commands);
         S(main, "SelectedBaudRate", 19200);
-        var view = New("SerialMonitor.WinUI.Views.ModbusRtuView");
-        await View(view, "setup-groups" + suffix, monitor);
+        await Settle(panel);
+        var view = Tree(panel).First(e => e.GetType().Name == "ModbusRtuView");
+        await Probe(view, "setup-groups" + suffix);
         var flyout = Field(view, "SettingsFlyout");
         Call(flyout, "ShowAt", Field(view, "SettingsButton"));
         await Task.Delay(400);
@@ -59,6 +79,12 @@ public static partial class StartupHook
         await ReviewSetup("setup-export" + suffix, apply: true);
         for (var i = 0; i < 100 && !File.Exists(file); i++) await Task.Delay(30);
         if (!File.Exists(file)) throw new InvalidOperationException("The export did not create the setup file.");
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(file));
+        if (!document.RootElement.TryGetProperty("Products", out var products) || products.GetArrayLength() != 1 ||
+            products[0].GetProperty("UnitIds").GetArrayLength() != 2)
+            throw new InvalidOperationException("The exported setup does not carry the product and both device IDs.");
+        Call(protocol, "RemoveMonitorProduct", 7);
+        Call(protocol, "RemoveMonitorProduct", 12);
         Call(monitor, "ApplySettings", New("SerialMonitor.WinUI.Models.ModbusMonitorSettings"));
         Call(monitor, "ApplySavedCommandSettings", New("SerialMonitor.WinUI.Models.ModbusCommandSettings"));
         S(main, "SelectedBaudRate", 115200);
@@ -69,16 +95,43 @@ public static partial class StartupHook
         await ReviewSetup("setup-cancel" + suffix, apply: false);
         if (P(monitor, "UnitText") as string != "1" || N(main, "SelectedBaudRate") != 115200)
             Issue("cancel changed the device or connection settings");
-        InvokeDefinitionButton(import);
+        // The disposable views share a test model. Detach the old bindings before
+        // using it on a fresh monitoring surface, including the independent flyout.
+        S(Field(view, "SettingsEditorRoot"), "DataContext", null);
+        S(panel, "DataContext", null);
+        await Settle(panel);
+        S(protocol, "SelectedViewIndex", 1);
+        panel = New("SerialMonitor.WinUI.Views.ProtocolView");
+        await View(panel, "setup-new-monitor" + suffix, protocol);
+        view = Field(panel, "MonitorView");
+        view.GetType().GetProperty("PickSetupFileAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(view, pick);
+        var share = Field(panel, "SetupButton");
+        if (!Visible(share)) Issue("no shared settings entry in monitoring");
+        InvokeDefinitionButton(share);
+        await Task.Delay(350);
+        await CaptureFlyoutSurface(P(Field(panel, "SetupMenu"), "Content")!, "setup-menu" + suffix);
+        InvokeDefinitionButton(Field(panel, "ImportSetup"));
+        await ReviewSetup("setup-one-device" + suffix, apply: true, deviceOnly: true);
+        var links = (IDictionary?)Call(protocol, "GetMonitorProducts");
+        if (links?.Count != 1 || !links.Contains(7) || N(protocol, "SelectedViewIndex") != 1 ||
+            P(monitor, "UnitText") as string != "1" || N(P(monitor, "CommandChoices")!, "Count") != 0 ||
+            N(main, "SelectedBaudRate") != 115200)
+            Issue("selecting one device changed another part of the tab");
+        S(protocol, "SelectedViewIndex", 2);
+        await Settle(view);
+        InvokeDefinitionButton(Field(view, "EmptyImportButton"));
         await ReviewSetup("setup-import" + suffix, apply: true, includeLine: true);
         if (P(monitor, "UnitText") as string != "7" || N(monitor, "EnabledGroupCount") != 1 ||
             N(P(monitor, "PollingGroups")!, "Count") != 2 || N(P(monitor, "CommandChoices")!, "Count") != 1 ||
+            ((IDictionary?)Call(protocol, "GetMonitorProducts"))?.Count != 2 ||
             N(main, "SelectedBaudRate") != 19200 || P(main, "IsConnected") is true)
             Issue("applying the preview failed to restore the offline setup");
         await Probe(view, "setup-applied" + suffix);
+        S(panel, "DataContext", null);
+        await Settle(panel);
     }
 
-    private static async Task ReviewSetup(string name, bool apply, bool includeLine = false)
+    private static async Task ReviewSetup(string name, bool apply, bool includeLine = false, bool deviceOnly = false)
     {
         var popups = FindType("Microsoft.UI.Xaml.Media.VisualTreeHelper").GetMethod("GetOpenPopupsForXamlRoot")!;
         object? surface = null;
@@ -88,16 +141,38 @@ public static partial class StartupHook
             var open = (IEnumerable)popups.Invoke(null, [P(Root, "XamlRoot")])!;
             surface = open.Cast<object>().Select(p => P(p, "Child")).OfType<object>().SelectMany(Tree)
                 .FirstOrDefault(e => P(e, "Name") as string == "BackgroundElement" &&
-                    Tree(e).Any(c => P(c, "Name") as string == "IncludeCommands"));
+                    Tree(e).Any(c => P(c, "Name") as string == "ToggleAll"));
         }
         if (surface is null) throw new InvalidOperationException("Missing setup preview " + name);
         await Settle(surface);
         object Named(string id) => Tree(surface).Single(e => P(e, "Name") as string == id);
-        if (includeLine)
+        object Section(string key) => Tree(surface).Single(e => e.GetType().Name == "CheckBox" && P(e, "Tag") as string == key);
+        void Toggle(object box) => Call(New("Microsoft.UI.Xaml.Automation.Peers.CheckBoxAutomationPeer", box), "Toggle");
+        if (includeLine || deviceOnly)
         {
-            var line = Named("IncludeLine");
-            if (!Visible(line) || P(line, "IsChecked") is true) Issue("serial changes must be opt-in");
-            S(line, "IsChecked", true);
+            if (P(Section("Line"), "IsChecked") is true || P(Section("Commands"), "IsChecked") is true)
+                Issue("serial changes and writes must be opt-in");
+            if (!deviceOnly)
+            {
+                InvokeDefinitionButton(Named("ToggleAll"));
+                await Settle(surface);
+            }
+            if (deviceOnly)
+            {
+                InvokeDefinitionButton(Named("ClearAll"));
+                await Settle(surface);
+                if (P(Named("PrimaryButton"), "IsEnabled") is true) Issue("empty selection must disable Apply");
+                Toggle(Tree(surface).Single(e => e.GetType().Name == "CheckBox" &&
+                    P(e, "DataContext") is { } row && P(row, "Key") as string == "7"));
+                await Settle(surface);
+                if (P(Section("Products"), "IsChecked") is not null) Issue("partial product selection not shown");
+                Toggle(Section("Reads"));
+                await Settle(surface);
+                if (P(Section("Reads"), "IsChecked") is not true) Issue("section did not select all its rows");
+                Toggle(Section("Reads"));
+                await Settle(surface);
+                if (P(Section("Reads"), "IsChecked") is not false) Issue("section did not clear its rows");
+            }
         }
         await Probe(surface, name);
         var text = string.Join(" ", Tree(surface).Where(Visible).Select(e => P(e, "Text") as string));

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using SerialMonitor.Core.Modbus;
+using SerialMonitor.Core.Protocols;
 using SerialMonitor.WinUI.Models;
 using SerialMonitor.WinUI.Services;
 using SerialMonitor.WinUI.ViewModels;
@@ -12,6 +13,181 @@ namespace SerialMonitor.WinUI.Tests;
 // or pretending that an offline test has verified a physical device response.
 public sealed class ModbusUserJourneyTests
 {
+    private sealed class SetupHost(ProtocolViewModel protocol) : IModbusSetupHost
+    {
+        public ProtocolViewModel Protocol => protocol;
+        public ModbusLineSettings Line { get; private set; } = new(9600, 8, SerialParityMode.Even, SerialStopBitsMode.One);
+        public bool CanImport => true;
+        public string Message { get; private set; } = "";
+        public void ShowSetupStatus(string text) => Message = text;
+        public bool CanChangeLine { get; set; } = true;
+        public void ApplyLine(ModbusLineSettings line) => Line = line;
+    }
+
+    [Fact]
+    public async Task PortableSetupCarriesOneProductForTwoIdsAndImportsOnlySelectedLinks()
+    {
+        using var journey = new Journey();
+        var token = TestContext.Current.CancellationToken;
+        var root = Path.GetDirectoryName(journey.Path)!;
+        var example = Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_ee071.json");
+        var library = new ModbusDeviceLibrary(Path.Combine(root, "local"), example);
+        await using var analyzer = new ProtocolAnalyzer();
+        var protocol = new ProtocolViewModel(analyzer, library) { SelectedViewIndex = 1 };
+        var host = new SetupHost(protocol);
+        var model = new ModbusRtuViewModel(journey.Service, () => true, () => Task.CompletedTask, () => { }) { SetupHost = host };
+        var original = Assert.Single((await protocol.LoadMonitorCatalogAsync()).Items);
+        protocol.AssignMonitorProduct(7, original);
+        protocol.AssignMonitorProduct(12, original);
+        model.ApplyCommandSettings(Seed());
+        var outgoing = await model.CaptureSetupAsync(model.SetupRevision, token);
+        await ModbusSetupTransfer.WriteAsync(journey.Path, outgoing, token);
+        var incoming = await ModbusSetupTransfer.ReadAsync(journey.Path, token);
+        var device = Assert.Single(incoming.Products!);
+        Assert.Equal(new[] { 7, 12 }, device.UnitIds);
+        Assert.Equal(247, device.Product.UnitId);
+        Assert.Equal(12, device.Product.Points.Count);
+        protocol.RemoveMonitorProduct(7);
+        protocol.RemoveMonitorProduct(12);
+        protocol.AssignMonitorProduct(24, original);
+        model.UnitText = "42";
+        model.WriteValuesText = "77";
+        model.ApplyCommandSettings(new());
+        host.ApplyLine(new(115200, 8, SerialParityMode.None, SerialStopBitsMode.One));
+        host.CanChangeLine = false;
+        var selection = new ModbusSetupSelection(model, incoming, true);
+        Assert.False(selection.Sections.Single(s => s.Key == "Line").Enabled);
+        Assert.Equal(0, selection.Sections.Single(s => s.Key == "Commands").Count);
+        foreach (var section in selection.Sections) section.Select(false);
+        Assert.Throws<InvalidOperationException>(() => selection.SelectedSetup());
+        var products = selection.Sections.Single(s => s.Key == "Products");
+        products.Rows.Single(r => r.Key == "7").Selected = true;
+        var justOne = selection.SelectedSetup();
+        Assert.Empty(justOne.Reads.Groups);
+        Assert.Null(justOne.Line);
+        Assert.Null(justOne.Commands);
+        Assert.Equal(7, Assert.Single(Assert.Single(justOne.Products!).UnitIds));
+        var revision = model.SetupRevision;
+        protocol.AssignMonitorProduct(33, original);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => model.ApplySetupAsync(justOne, revision, token));
+        Assert.DoesNotContain(7, protocol.GetMonitorProducts()!.Keys);
+        await model.ApplySetupAsync(justOne, model.SetupRevision, token);
+        Assert.Equal(new[] { 7, 24, 33 }, protocol.GetMonitorProducts()!.Keys.Order());
+        Assert.Single((await library.LoadAsync(token)).Items);
+        Assert.Equal("42", model.UnitText);
+        Assert.Equal("77", model.WriteValuesText);
+        Assert.Empty(model.CommandChoices);
+        Assert.Equal(115200, host.Line.BaudRate);
+        Assert.Equal(1, protocol.SelectedViewIndex);
+        Assert.NotEmpty(host.Message);
+        Assert.Empty(journey.Service.Commands);
+        Assert.Equal(0, journey.Service.NonCommandCalls);
+    }
+
+    [Fact]
+    public async Task SelectingOneRangeAndOneCommandOmitsOtherDataAndRestoresCorrectTargets()
+    {
+        using var journey = new Journey();
+        var model = journey.Model;
+        model.ApplyPollingSettings(new() { SelectedGroupId = "a", Groups = [
+            new() { Id = "a", Settings = new() { UnitId = 8 } },
+            new() { Id = "b", Enabled = false, Settings = new() { UnitId = 23, Quantity = 5 } }] });
+        model.ApplyCommandSettings(Seed());
+        var source = model.CreateSetupSnapshot();
+        var selection = new ModbusSetupSelection(model, source, importing: false);
+        selection.Sections.Single(s => s.Key == "Reads").Rows[0].Selected = false;
+        selection.Sections.Single(s => s.Key == "Commands").Rows[0].Selected = false;
+        var token = TestContext.Current.CancellationToken;
+        await ModbusSetupTransfer.WriteAsync(journey.Path, selection.SelectedSetup(), token);
+        var selected = await ModbusSetupTransfer.ReadAsync(journey.Path, token);
+        Assert.Equal(23, Assert.Single(selected.Reads.Groups).Settings.UnitId);
+        Assert.Equal("b", selected.Reads.SelectedGroupId);
+        Assert.False(selected.Reads.Groups[0].Enabled);
+        Assert.Equal("stop", Assert.Single(selected.Commands!.Commands).Id);
+        Assert.Null(selected.Commands.SelectedCommandId);
+        Assert.Equal(2, source.Reads.Groups.Count);
+        Assert.Equal(2, source.Commands!.Commands.Count);
+    }
+
+    [Fact]
+    public async Task ProductNameCollisionAddsOneReusableCopyAndRejectedCommitCleansUp()
+    {
+        using var journey = new Journey();
+        var token = TestContext.Current.CancellationToken;
+        var example = Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_ee071.json");
+        var library = new ModbusDeviceLibrary(Path.Combine(Path.GetDirectoryName(journey.Path)!, "products"), example);
+        await using var analyzer = new ProtocolAnalyzer();
+        var protocol = new ProtocolViewModel(analyzer, library);
+        var original = Assert.Single((await protocol.LoadMonitorCatalogAsync()).Items);
+        protocol.AssignMonitorProduct(4, original);
+        var updated = ModbusSensorDefinition.Parse(original.Json);
+        updated.ResponseDelayMs = 42;
+        var product = new ModbusSetupProduct([4, 11], JsonSerializer.SerializeToElement(updated, ModbusDeviceLibrary.JsonOptions));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => protocol.ImportSetupProductsAsync(
+            [product], () => throw new InvalidOperationException(), token));
+        Assert.Single((await library.LoadAsync(token)).Items);
+        Assert.Equal("ee071", protocol.GetMonitorProducts()![4]);
+        await protocol.ImportSetupProductsAsync([product], () => { }, token);
+        var imported = protocol.GetMonitorProducts()![4];
+        Assert.NotEqual("ee071", imported);
+        Assert.Equal(imported, protocol.GetMonitorProducts()![11]);
+        await protocol.ImportSetupProductsAsync([product], () => { }, token);
+        var all = (await library.LoadAsync(token)).Items;
+        Assert.Equal(2, all.Count);
+        Assert.Equal(imported, protocol.GetMonitorProducts()![4]);
+        Assert.Equal(42, all.Single(p => p.Id == imported).Definition.ResponseDelayMs);
+        Assert.Equal(0, all.Single(p => p.IsBuiltIn).Definition.ResponseDelayMs);
+    }
+
+    [Fact]
+    public async Task ImportingOneCommandFromLegacyFileLeavesReadSettingsAlone()
+    {
+        using var journey = new Journey();
+        var model = journey.Model;
+        var token = TestContext.Current.CancellationToken;
+        model.ApplySettings(new() { UnitId = 2 });
+        model.ApplyCommandSettings(Seed());
+        var legacy = model.CreateSetupSnapshot() with { Format = "SerialMonitor.ModbusRTU.v1", Products = null };
+        await ModbusSetupTransfer.WriteAsync(journey.Path, legacy, token);
+        var incoming = await ModbusSetupTransfer.ReadAsync(journey.Path, token);
+        Assert.Null(incoming.Products);
+        model.ApplySettings(new() { UnitId = 20 });
+        model.ApplyCommandSettings(new());
+        var choices = new ModbusSetupSelection(model, incoming, true);
+        choices.Sections.Single(s => s.Key == "Reads").Select(false);
+        choices.Sections.Single(s => s.Key == "Commands").Rows[1].Selected = true;
+        await model.ApplySetupAsync(choices.SelectedSetup(), model.SetupRevision, token);
+        Assert.Equal("20", model.UnitText);
+        Assert.Equal("stop", Assert.Single(model.CommandChoices).Id);
+        Assert.Null(model.SelectedCommand);
+        Assert.Empty(journey.Service.Commands);
+    }
+
+    [Fact]
+    public async Task ImportUpdatesMatchingIdsAndKeepsOtherNamedGroupsAndCommands()
+    {
+        using var journey = new Journey();
+        var model = journey.Model;
+        model.ApplyPollingSettings(new() { SelectedGroupId = "a", Groups = [
+            new() { Id = "a", Name = "Local", Settings = new() { UnitId = 10 } },
+            new() { Id = "b", Name = "Old", Settings = new() { UnitId = 11 } }] });
+        model.ApplyCommandSettings(Seed());
+        var incoming = model.CreateSetupSnapshot();
+        incoming.Reads.Groups.RemoveAt(0);
+        incoming.Reads.SelectedGroupId = "b";
+        incoming.Reads.Groups[0].Settings.UnitId = 15;
+        incoming.Commands!.Commands.RemoveAt(0);
+        incoming.Commands.SelectedCommandId = "stop";
+        incoming.Commands.Commands[0].Steps[0].Value = "37";
+        await model.ApplySetupAsync(incoming, model.SetupRevision, TestContext.Current.CancellationToken);
+        await model.ApplySetupAsync(incoming, model.SetupRevision, TestContext.Current.CancellationToken);
+        Assert.Equal(new[] { 10, 15 }, model.CreatePollingEditorSettings().Groups.Select(g => g.Settings.UnitId));
+        Assert.Equal(new[] { "6", "37" }, model.CreateCommandEditorSettings().Commands.Select(c => c.Steps[0].Value));
+        Assert.Equal("b", model.SelectedPollingGroup!.Id);
+        Assert.Empty(journey.Service.Commands);
+        Assert.Equal(0, journey.Service.NonCommandCalls);
+    }
+
     [Fact]
     public async Task SetupFileRestoresEditedGroupsAndIndependentWritesWithoutSendingOrSaving()
     {
@@ -46,7 +222,7 @@ public sealed class ModbusUserJourneyTests
         var revision = receiver.Model.SetupRevision;
         var incoming = await ModbusSetupTransfer.ReadAsync(sender.Path, token);
         Assert.Equal("15", receiver.Model.UnitText);
-        receiver.Model.ApplySetup(incoming, revision, includeCommands: true, includeLine: false);
+        await receiver.Model.ApplySetupAsync(incoming, revision, token);
         incoming.Reads.Groups[1].Settings.Items.Clear();
         Assert.Empty(receiver.Model.WriteValuesText);
         Assert.Equal(0, receiver.Saves);
@@ -89,7 +265,8 @@ public sealed class ModbusUserJourneyTests
         var local = Seed();
         local.Commands[0].Steps[0].Value = "123";
         receiver.Model.ApplyCommandSettings(local);
-        receiver.Model.ApplySetup(incoming, receiver.Model.SetupRevision, includeCommands: omitAtSource, includeLine: false);
+        var selection = new ModbusSetupSelection(receiver.Model, incoming, importing: true);
+        await receiver.Model.ApplySetupAsync(selection.SelectedSetup(), receiver.Model.SetupRevision, token);
         Assert.Null(receiver.Model.CreatePersistablePollingSettingsSnapshot());
         Assert.Equal("300", receiver.Model.AddressText);
         Assert.Equal("123", receiver.Model.CreateCommandEditorSettings().Commands[0].Steps[0].Value);
@@ -97,7 +274,7 @@ public sealed class ModbusUserJourneyTests
     }
 
     [Fact]
-    public void InvalidOrOutdatedSetupCannotReplaceAnyPartOfTheTab()
+    public async Task InvalidOrOutdatedSetupCannotReplaceAnyPartOfTheTab()
     {
         using var journey = new Journey();
         var model = journey.Model;
@@ -107,14 +284,15 @@ public sealed class ModbusUserJourneyTests
         var revision = model.SetupRevision;
         model.AddressText = "70000";
         Assert.Throws<ArgumentException>(() => model.CreateSetupSnapshot());
-        Assert.Throws<InvalidOperationException>(() => model.ApplySetup(setup, revision, true, false));
+        var token = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => model.ApplySetupAsync(setup, revision, token));
         Assert.Equal("70000", model.AddressText);
         model.AddressText = "50";
         revision = model.SetupRevision;
         model.SelectedCommand = model.CommandChoices[1];
-        Assert.Throws<InvalidOperationException>(() => model.ApplySetup(setup, revision, true, false));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => model.ApplySetupAsync(setup, revision, token));
         setup.Commands!.Commands[0].Steps[0].UnitId = 0;
-        Assert.ThrowsAny<ArgumentException>(() => model.ApplySetup(setup, model.SetupRevision, true, false));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => model.ApplySetupAsync(setup, model.SetupRevision, token));
         Assert.Equal("50", model.AddressText);
         Assert.Equal("stop", model.SelectedCommand!.Id);
     }

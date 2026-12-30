@@ -41,9 +41,10 @@ public sealed partial class ProtocolView : UserControl
     {
         // Side docks need a second toolbar row so the selector, packet actions
         // and shared Stop remain reachable at the minimum panel width.
-        var compactToolbar = args.NewSize.Width < 620;
+        var compactToolbar = args.NewSize.Width < 720;
         ProtocolToolbar.ColumnDefinitions[0].Width = compactToolbar
-            ? new GridLength(1, GridUnitType.Star) : new GridLength(270);
+            ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        PresentationSelector.Width = compactToolbar ? double.NaN : 270;
         ProtocolToolbar.ColumnDefinitions[1].Width = compactToolbar
             ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         ProtocolToolbar.ColumnDefinitions[2].Width = compactToolbar ? new GridLength(0) : GridLength.Auto;
@@ -52,7 +53,7 @@ public sealed partial class ProtocolView : UserControl
         Grid.SetRow(ProtocolToolbarActions, compactToolbar ? 1 : 0);
         Grid.SetColumn(ProtocolToolbarActions, compactToolbar ? 0 : 2);
         // Less frequent packet actions remain available in the overflow.
-        var overflow = args.NewSize.Width < 940;
+        var overflow = args.NewSize.Width < 1030;
         PacketBuilderSlot.Visibility = overflow ? Visibility.Collapsed : Visibility.Visible;
         DeviceDefinitionsSlot.Visibility = overflow ? Visibility.Collapsed : Visibility.Visible;
         PacketUtilityActions.Visibility = overflow ? Visibility.Collapsed : Visibility.Visible;
@@ -71,6 +72,12 @@ public sealed partial class ProtocolView : UserControl
         DetailsPanel.BorderThickness = narrow ? new Thickness(0, 1, 0, 0) : new Thickness(1, 0, 0, 0);
         Grid.SetColumn(DetailsPanel, narrow ? 0 : 1);
         Grid.SetRow(DetailsPanel, narrow ? 1 : 0);
+    }
+
+    private async void Setup_Click(object sender, RoutedEventArgs args)
+    {
+        SetupMenu.Hide();
+        await MonitorView.TransferSetupAsync(ReferenceEquals(sender, ImportSetup));
     }
 
     private void View_Loaded(object sender, RoutedEventArgs args)
