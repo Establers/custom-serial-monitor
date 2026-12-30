@@ -367,19 +367,20 @@ public sealed partial class ModbusRtuMonitorService : IModbusRtuGroupMonitorServ
         ushort[]? values = null;
         try
         {
+            bool verification = purpose is not (ExchangePurpose.Read or ExchangePurpose.Poll);
+            if (lease is ISerialResponseTracking tracking) tracking.PrepareResponse(verification);
             await lease.SendAsync(packet, deadline.Token).ConfigureAwait(false);
+            _transmitted?.Invoke(packet, lease.Generation);
+            sent = true;
             // A peer can reply inside a synchronous WriteFile. Permit that
             // overlap only for ordinary reads. An ACK or verification must
             // follow confirmed completion of its own final write part.
-            bool verification = purpose is not (ExchangePurpose.Read or ExchangePurpose.Poll);
             var boundary = verification ? lease.LastWriteCompletedTimestamp : lease.LastResponseFenceTimestamp;
             var responseStart = Math.Max(started, boundary ?? 0);
-            _transmitted?.Invoke(packet, lease.Generation);
-            sent = true;
             var expectedLength = read is null ? 8 : 5 + (read.Function <= 2 ? (read.Quantity + 7) / 8 : read.Quantity * 2);
             var frame = recoverableRead
                 ? await inbox.ReadPollingFrameAsync(packet[0], responseStart, deadline.Token).ConfigureAwait(false)
-                : await inbox.ReadFrameAsync(expectedLength, responseStart, deadline.Token, verification).ConfigureAwait(false);
+                : await inbox.ReadFrameAsync(expectedLength, responseStart, deadline.Token).ConfigureAwait(false);
             if (LineErrors != errorCount) throw new ModbusExchangeException("Serial line errors occurred during the request.", true);
             var decoded = read is null ? ModbusResponseDecoder.DecodeWrite(packet, frame)
                 : ModbusResponseDecoder.DecodeRead(read.Request, frame);

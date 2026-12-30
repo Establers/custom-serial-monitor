@@ -185,7 +185,7 @@ public sealed class SerialSessionBoundaryTests
     {
         VerifyPair();
         foreach (bool idle in new[] { false, true })
-        foreach (bool fresh in new[] { false, true })
+        foreach (var fresh in new[] { "none", "separate", "contiguous" })
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
@@ -228,9 +228,23 @@ public sealed class SerialSessionBoundaryTests
                 await peer.SetControlLineAsync(SerialControlLine.Rts, true, peer.ReceiveSessionGeneration, token);
                 Assert.Equal(read, await ReadAsync(peer, read.Length, token));
                 while (port.LastWriteCompletedTimestamp <= completed) await Task.Delay(2, token);
+                if (fresh == "contiguous")
+                {
+                    // Keep the RX worker paused until both the old frame and
+                    // the actual reply are waiting, without an empty queue.
+                    await peer.SendBytesAsync(reply, "", token);
+                    while (Win32SerialIo.Status(handle, out _).InQueue < 2 * reply.Length) await Task.Delay(2, token);
+                }
             }
             finally { resume.Set(); }
-            if (fresh)
+            if (fresh == "contiguous")
+            {
+                await operation.WaitAsync(token);
+                Assert.Equal(ModbusWriteState.Verified, monitor.GetSnapshot().WriteState);
+                Assert.Equal(write.Concat(reply).Concat(reply),
+                    await ReadAsync(master, write.Length + 2 * reply.Length, token));
+            }
+            else if (fresh == "separate")
             {
                 // Ensure the older bytes reached normal recording before
                 // sending a separate, valid reply to the actual readback.

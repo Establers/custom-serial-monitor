@@ -114,7 +114,11 @@ public sealed partial class SerialService
     // the physical write gate. Async continuations never execute under this lock.
     private void ReleaseExclusiveSession(ExclusiveSession exclusive)
     {
-        if (ReferenceEquals(_exclusiveSession, exclusive)) _exclusiveSession = null;
+        if (ReferenceEquals(_exclusiveSession, exclusive))
+        {
+            exclusive.EndResponseTracking();
+            _exclusiveSession = null;
+        }
         exclusive.Closed.TrySetResult();
     }
 
@@ -125,15 +129,27 @@ public sealed partial class SerialService
     }
 
     private sealed class ExclusiveSession(SerialService service, string owner, long generation, ISerialTransport? port)
-        : ISerialExclusiveSession
+        : ISerialExclusiveSession, ISerialResponseTracking
     {
         public string Owner { get; } = owner;
         public long Generation { get; } = generation;
-        public long? LastWriteCompletedTimestamp => port?.LastWriteCompletedTimestamp;
-        public long? LastResponseFenceTimestamp => port?.LastResponseFenceTimestamp;
+        public long? LastWriteCompletedTimestamp => CheckedPort?.LastWriteCompletedTimestamp;
+        public long? LastResponseFenceTimestamp => CheckedPort?.LastResponseFenceTimestamp;
+        private ISerialTransport? CheckedPort => _response?.Failure is { } failure
+            ? throw new IOException("Could not check the receive queue after TX.", failure) : port;
         public bool Closing { get; set; }
         public int ActiveOperations { get; set; }
         public TaskCompletionSource Closed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private SerialResponseBoundary? _response;
+
+        public void PrepareResponse(bool verification)
+        {
+            if (port is not Win32SerialTransport native) return;
+            _response = native.ResponseBoundary;
+            _response.Prepare(verification);
+        }
+
+        public void EndResponseTracking() => _response?.End();
 
         public Task SendAsync(byte[] payload, CancellationToken cancellationToken)
         {

@@ -117,6 +117,7 @@ internal static unsafe class Win32SerialIo
         }
 
         internal void CompletedInline() => _inline = true;
+        internal bool Inline => _inline;
 
         internal long BeginRead(ManualResetEvent done)
         {

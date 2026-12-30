@@ -28,9 +28,7 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
     private long _lastWarning;
     private long _lastWriteCompleted;
     private long _lastResponseFence;
-    // RX worker only. Windows reports queue depth, not arrival times.
-    // Keep the start of an uninterrupted backlog across all its reads.
-    private long _backlogSince = Stopwatch.GetTimestamp();
+    internal SerialResponseBoundary ResponseBoundary { get; } = new();
     internal bool UsesPolling => _poll;
     private SafeFileHandle? _handle;
     private WindowsSerialControlLines? _control;
@@ -112,12 +110,12 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _closed) != 0, this);
             // Drain already queued bytes before waiting for the next RX edge.
             // Terminal mode uses immediate reads, so an idle port must not spin.
+            var emptyVersion = ResponseBoundary.Version;
             bool buffered = ReadStatus().InQueue != 0;
             if (!buffered)
             {
                 if (_poll)
                 {
-                    _backlogSince = Stopwatch.GetTimestamp();
                     // Some USB drivers reject overlapped WaitCommEvent.
                     // Poll only those ports and check status on every wake.
                     if (_stop.WaitOne(delay)) throw new IOException("Serial port closed during RX.");
@@ -140,11 +138,19 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
             }
             // A live baud change can happen while WaitCommEvent is pending.
             var firstObserved = _writeClock.BeginRead(_writeDone);
-            if (!buffered) _backlogSince = firstObserved;
             _progress?.Begin(firstObserved);
             int requested = ReadLimit(_options.UseNativeIdleTimeout ? _options.IdleTimeoutMs : 0, BaudRate, buffer.Length);
-            int count = Win32SerialIo.Read(Handle, buffer.Span[..requested], _readDone, _stop, token, _readWaits);
-            var timestamp = Stopwatch.GetTimestamp();
+            // The lease can begin while WaitCommEvent is pending. Never use
+            // the time the worker woke up as proof of an empty driver queue.
+            long backlogSince = ResponseBoundary.BeginRead(buffered ? -1 : emptyVersion, ref requested);
+            int count = 0;
+            long timestamp;
+            try
+            {
+                count = Win32SerialIo.Read(Handle, buffer.Span[..requested], _readDone, _stop, token, _readWaits);
+                timestamp = Stopwatch.GetTimestamp();
+            }
+            finally { ResponseBoundary.FinishRead(count); }
             if (count == 0)
             {
                 _progress?.Abandon();
@@ -157,17 +163,42 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
             var error = Interlocked.Exchange(ref _lineError, 0) != 0;
             return NativeReadCompletion.FromRead(buffer[..requested], count, timestamp,
                 _options.UseNativeIdleTimeout, error, _progress, txStart, firstObserved,
-                buffered ? _backlogSince : 0);
+                backlogSince);
         }
     }
 
     private Win32SerialIo.CommStatus ReadStatus()
     {
         var status = Win32SerialIo.Status(Handle, out var errors);
+        ObserveStatus(status, errors);
+        return status;
+    }
+
+    private void SampleResponseQueue(SerialResponseBoundary response, bool completed, CancellationToken token)
+    {
+        Win32SerialIo.CommStatus status = default;
+        uint errors = 0;
+        try
+        {
+            lock (response)
+            {
+                status = Win32SerialIo.Status(Handle, out errors);
+                if (response.WaitForRead(status.InQueue, token))
+                {
+                    status = Win32SerialIo.Status(Handle, out var nextErrors);
+                    errors |= nextErrors;
+                }
+                response.Mark(status.InQueue, completed);
+            }
+        }
+        finally { ObserveStatus(status, errors); }
+    }
+
+    private void ObserveStatus(Win32SerialIo.CommStatus status, uint errors)
+    {
         timing?.ObserveDriverQueue(status.InQueue, _receiveCapacity);
         if (UnderPressure(status.InQueue, _receiveCapacity)) ReportPressure();
         if (errors != 0) Report(DecodeErrors(errors));
-        return status;
     }
 
     internal static bool UnderPressure(uint queued, uint capacity) =>
@@ -214,9 +245,20 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
     private int WritePart(ReadOnlyMemory<byte> bytes, CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _closed) != 0, this);
+        var response = ResponseBoundary;
+        if (response.Tracking) SampleResponseQueue(response, completed: false, token);
         _tx!.CheckActiveCancellation();
-        return Win32SerialIo.Write(Handle, bytes.Span, _writeDone, _stop, token,
+        var written = Win32SerialIo.Write(Handle, bytes.Span, _writeDone, _stop, token,
             trackSubmission: true, clock: _writeClock);
+        if (response.Tracking && written == bytes.Length &&
+            (response.Verification || !_writeClock.Inline || Control.AppliedHandshake != SerialHandshakeMode.None))
+        {
+            // Preserve the successful write even if the independent check of
+            // response freshness fails. The exchange must then fail closed.
+            try { SampleResponseQueue(response, completed: true, token); }
+            catch (Exception ex) when (ex is Win32Exception or OperationCanceledException) { response.Invalidate(ex); }
+        }
+        return written;
     }
 
     private void Write(ReadOnlyMemory<byte> payload, CancellationToken token)
@@ -228,9 +270,12 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
         try
         {
             WriteInParts(payload, Math.Clamp(BaudRate / 12, 1, 64 * 1024), _writePart!, token);
-            var boundary = _writeClock.Confirm(Control.AppliedHandshake == SerialHandshakeMode.None);
-            Volatile.Write(ref _lastResponseFence, boundary);
-            Volatile.Write(ref _lastWriteCompleted, _writeClock.ConfirmedAt);
+            var noFlow = Control.AppliedHandshake == SerialHandshakeMode.None;
+            var boundary = _writeClock.Confirm(noFlow);
+            var completion = ResponseBoundary.Tracking
+                ? ResponseBoundary.CompletionBoundary(_writeClock.ConfirmedAt, noFlow && _writeClock.Inline) : 0;
+            Volatile.Write(ref _lastResponseFence, completion != 0 ? completion : boundary);
+            Volatile.Write(ref _lastWriteCompleted, completion != 0 ? completion : _writeClock.ConfirmedAt);
         }
         catch
         {
