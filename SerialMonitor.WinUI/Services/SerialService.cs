@@ -1259,7 +1259,7 @@ public sealed partial class SerialService : ISerialService
         RaiseStatusChanged();
     }
 
-    private void NotifyObservers(ReceiveSession session, ReceivedByteChunk chunk)
+    private void NotifyObservers(ReceiveSession session, ReceivedByteChunk chunk, long backlogSince = 0)
     {
         var borrowed = BorrowedBytesReceived;
         if (borrowed is not null)
@@ -1270,10 +1270,9 @@ public sealed partial class SerialService : ISerialService
             }
         var observers = CaptureBytesReceived;
         if (observers is null) return;
-        var snapshot = chunk.Snapshot();
         foreach (var observer in Delegate.EnumerateInvocationList(observers))
         {
-            try { observer(session.Generation, snapshot); }
+            try { observer(session.Generation, chunk.Snapshot(backlogSince)); }
             catch (Exception ex) { ReportError($"Capture RX observer failed: {ex.Message}", countConnectionError: false); }
         }
     }
@@ -1292,7 +1291,7 @@ public sealed partial class SerialService : ISerialService
         bool accepted = false;
         try
         {
-            NotifyObservers(session, chunk);
+            NotifyObservers(session, chunk, read.BacklogSince);
             var bridge = IsRawBridgePriorityEnabled;
             if (bridge)
                 PublishRawBytesReceived(new BridgeRxChunk(chunk.Bytes, read.CompletedTimestamp,

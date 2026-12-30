@@ -80,10 +80,14 @@ public sealed class ReceivedByteChunk : IDisposable
         };
     }
 
-    internal ReceivedByteChunk Snapshot() => _rental is null ? this :
-        new(Bytes, ReceivedTimestamp, EndsAtNativeIdleBoundary, receivedAt: ReceivedAt)
+    // Public capture subscribers may retain or edit their byte arrays.
+    // Never share them with forwarding, the parser, or another subscriber.
+    internal long BacklogSince { get; private init; }
+    internal ReceivedByteChunk Snapshot(long backlogSince = 0) =>
+        new(Memory.ToArray(), ReceivedTimestamp, EndsAtNativeIdleBoundary, receivedAt: ReceivedAt)
         {
             FirstObserved = FirstObserved,
+            BacklogSince = backlogSince,
             FollowsOverrun = FollowsOverrun
         };
 

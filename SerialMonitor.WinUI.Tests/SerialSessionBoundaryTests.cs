@@ -180,6 +180,105 @@ public sealed class SerialSessionBoundaryTests
         }
     }
 
+    [Pair1Fact]
+    public async Task MatchingBytesBufferedDuringCtsStallCannotVerifyReadback()
+    {
+        VerifyPair();
+        foreach (bool idle in new[] { false, true })
+        foreach (bool fresh in new[] { false, true })
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            var token = timeout.Token;
+            await using var peer = new SerialService();
+            await using var master = new SerialService();
+            await peer.ConnectAsync(new() { PortName = "COM5", RtsEnable = true }, new(), token);
+            await master.ConnectAsync(new() { PortName = "COM4", Handshake = SerialHandshakeMode.Rts },
+                new() { UseNativeIdleTimeout = idle, IdleTimeoutMs = 8 }, token);
+            master.SetTransmitMode(SerialTransmitMode.DirectTest);
+            await using var monitor = new ModbusRtuMonitorService(master);
+            var port = GetPort(master);
+            var handle = (Microsoft.Win32.SafeHandles.SafeFileHandle)typeof(Win32SerialTransport)
+                .GetField("_handle", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(port)!;
+            var lines = port.CreateControlLinePort();
+            var write = Convert.FromHexString("01060000002A0815");
+            var read = Convert.FromHexString("010300000001840A");
+            var reply = Convert.FromHexString("010302002A399B");
+            using var resume = new ManualResetEventSlim();
+            var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var operation = monitor.WriteAsync(new() { Quantity = 1, TimeoutMs = 1500 }, 0, new ushort[] { 42 }, token);
+            Assert.Equal(write, await ReadAsync(peer, write.Length, token));
+            await peer.SetControlLineAsync(SerialControlLine.Rts, false, peer.ReceiveSessionGeneration, token);
+            while (lines.ReadInputs().Cts) await Task.Delay(2, token);
+            var completed = port.LastWriteCompletedTimestamp;
+            master.CaptureBytesReceived += (_, chunk) =>
+            {
+                if (!chunk.Memory.Span.SequenceEqual(write)) return;
+                blocked.TrySetResult();
+                resume.Wait(token);
+            };
+            try
+            {
+                await peer.SendBytesAsync(write, "", token);
+                await blocked.Task.WaitAsync(token);
+                while (port.PendingBytes == 0) await Task.Delay(2, token);
+                await peer.SendBytesAsync(reply, "", token);
+                while (Win32SerialIo.Status(handle, out _).InQueue < reply.Length) await Task.Delay(2, token);
+                Assert.Equal(write.Length, peer.ReceivedByteCount);
+                await peer.SetControlLineAsync(SerialControlLine.Rts, true, peer.ReceiveSessionGeneration, token);
+                Assert.Equal(read, await ReadAsync(peer, read.Length, token));
+                while (port.LastWriteCompletedTimestamp <= completed) await Task.Delay(2, token);
+            }
+            finally { resume.Set(); }
+            if (fresh)
+            {
+                // Ensure the older bytes reached normal recording before
+                // sending a separate, valid reply to the actual readback.
+                Assert.Equal(write.Concat(reply), await ReadAsync(master, write.Length + reply.Length, token));
+                Assert.False(operation.IsCompleted);
+                await Task.Delay(30, token);
+                await peer.SendBytesAsync(reply, "", token);
+                await operation.WaitAsync(token);
+                Assert.Equal(ModbusWriteState.Verified, monitor.GetSnapshot().WriteState);
+            }
+            else
+            {
+                await Assert.ThrowsAsync<ModbusExchangeException>(() => operation.WaitAsync(token));
+                Assert.Equal(ModbusWriteState.NotVerified, monitor.GetSnapshot().WriteState);
+                Assert.False(monitor.GetSnapshot().ValuesCurrent);
+            }
+        }
+    }
+
+    [Pair1Fact]
+    public async Task CaptureSubscriberCannotModifyAnotherCaptureOrForwardedBytes()
+    {
+        VerifyPair();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var token = timeout.Token;
+        await using var peer = new SerialService();
+        await using var master = new SerialService();
+        await peer.ConnectAsync(new() { PortName = "COM5" }, new(), token);
+        await master.ConnectAsync(new() { PortName = "COM4" }, new(), token);
+        master.SetRawBridgePriorityEnabled(true);
+        byte[] input = [0x41, 0x42, 0x43];
+        var captured = new List<byte>();
+        var forwarded = new List<byte>();
+        var complete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        master.CaptureBytesReceived += (_, chunk) => chunk.Bytes[0] = 0xFF;
+        master.CaptureBytesReceived += (_, chunk) => captured.AddRange(chunk.Bytes);
+        master.RawBytesReceived += chunk =>
+        {
+            forwarded.AddRange(chunk.Bytes);
+            if (forwarded.Count >= input.Length) complete.TrySetResult();
+        };
+        await peer.SendBytesAsync(input, "", token);
+        Assert.Equal(input, await ReadAsync(master, input.Length, token));
+        await complete.Task.WaitAsync(token);
+        Assert.Equal(input, captured);
+        Assert.Equal(input, forwarded);
+    }
+
     private static Win32SerialTransport GetPort(SerialService serial)
     {
         var session = typeof(SerialService).GetField("_currentReceiveSession",

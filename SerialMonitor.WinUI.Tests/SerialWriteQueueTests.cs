@@ -5,6 +5,26 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class SerialWriteQueueTests
 {
     [Fact]
+    public async Task OldestIncludesTimeSpentInTheBridgeBeforePhysicalAdmission()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var start = System.Diagnostics.Stopwatch.GetTimestamp() - 5 * System.Diagnostics.Stopwatch.Frequency;
+        var wait = new SerialQueueWait(start, TimeSpan.FromSeconds(30));
+        using var gate = new SemaphoreSlim(0, 1);
+        using var queue = new SerialWriteQueue((_, _) => { }, gate);
+        var first = queue.Enqueue(new byte[] { 1 }, token).AsTask();
+        var second = wait.DispatchAsync(ct => queue.Enqueue(new byte[] { 2 }, ct).AsTask(), token);
+        try
+        {
+            Assert.Equal(2, queue.Snapshot().Count);
+            Assert.True(queue.Snapshot().Oldest >= TimeSpan.FromSeconds(5));
+        }
+        finally { gate.Release(); }
+        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(5), token);
+        Assert.Equal(TimeSpan.Zero, queue.Snapshot().Oldest);
+    }
+
+    [Fact]
     public async Task CancellationBetweenPartsPreservesThePrefixEvenIfLinkedTokenIsLate()
     {
         using var source = new CancellationTokenSource();

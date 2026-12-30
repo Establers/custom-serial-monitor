@@ -86,7 +86,8 @@ internal sealed class ModbusReceiveInbox : IDisposable
         EnsureConnection();
     }
 
-    private async ValueTask<ReceivedByteChunk> ReadResponseChunkAsync(long responseStart, CancellationToken token)
+    private async ValueTask<ReceivedByteChunk> ReadResponseChunkAsync(long responseStart, CancellationToken token,
+        bool requireFreshInput = false)
     {
         while (true)
         {
@@ -96,6 +97,10 @@ internal sealed class ModbusReceiveInbox : IDisposable
             // An interval read can begin before TX and complete after it.
             // Do not scan such a read for an apparently valid suffix.
             var observed = chunk.FirstObserved > 0 ? chunk.FirstObserved : chunk.ReceivedTimestamp;
+            // A delayed worker can find a matching reply already waiting
+            // in the driver. It cannot prove the bytes arrived after TX.
+            if (requireFreshInput && chunk.BacklogSince > 0 && chunk.BacklogSince <= responseStart)
+                continue;
             if (observed > responseStart) return chunk;
         }
     }
@@ -148,14 +153,15 @@ internal sealed class ModbusReceiveInbox : IDisposable
         }
     }
 
-    public async Task<byte[]> ReadFrameAsync(int normalLength, long responseStart, CancellationToken cancellationToken)
+    public async Task<byte[]> ReadFrameAsync(int normalLength, long responseStart, CancellationToken cancellationToken,
+        bool requireFreshInput = false)
     {
         var frame = new byte[256];
         var count = 0;
         var expected = normalLength;
         while (true)
         {
-            var chunk = await ReadResponseChunkAsync(responseStart, cancellationToken).ConfigureAwait(false);
+            var chunk = await ReadResponseChunkAsync(responseStart, cancellationToken, requireFreshInput).ConfigureAwait(false);
             foreach (var value in chunk.Bytes)
             {
                 if (count >= frame.Length) throw new ModbusExchangeException("Modbus response is too long.", true);

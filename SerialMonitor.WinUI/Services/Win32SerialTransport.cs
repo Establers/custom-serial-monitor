@@ -28,6 +28,9 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
     private long _lastWarning;
     private long _lastWriteCompleted;
     private long _lastResponseFence;
+    // RX worker only. Windows reports queue depth, not arrival times.
+    // Keep the start of an uninterrupted backlog across all its reads.
+    private long _backlogSince = Stopwatch.GetTimestamp();
     internal bool UsesPolling => _poll;
     private SafeFileHandle? _handle;
     private WindowsSerialControlLines? _control;
@@ -109,10 +112,12 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _closed) != 0, this);
             // Drain already queued bytes before waiting for the next RX edge.
             // Terminal mode uses immediate reads, so an idle port must not spin.
-            if (ReadStatus().InQueue == 0)
+            bool buffered = ReadStatus().InQueue != 0;
+            if (!buffered)
             {
                 if (_poll)
                 {
+                    _backlogSince = Stopwatch.GetTimestamp();
                     // Some USB drivers reject overlapped WaitCommEvent.
                     // Poll only those ports and check status on every wake.
                     if (_stop.WaitOne(delay)) throw new IOException("Serial port closed during RX.");
@@ -135,6 +140,7 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
             }
             // A live baud change can happen while WaitCommEvent is pending.
             var firstObserved = _writeClock.BeginRead(_writeDone);
+            if (!buffered) _backlogSince = firstObserved;
             _progress?.Begin(firstObserved);
             int requested = ReadLimit(_options.UseNativeIdleTimeout ? _options.IdleTimeoutMs : 0, BaudRate, buffer.Length);
             int count = Win32SerialIo.Read(Handle, buffer.Span[..requested], _readDone, _stop, token, _readWaits);
@@ -150,7 +156,8 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
             if (_options.UseNativeIdleTimeout || LineError is not null) ReadStatus();
             var error = Interlocked.Exchange(ref _lineError, 0) != 0;
             return NativeReadCompletion.FromRead(buffer[..requested], count, timestamp,
-                _options.UseNativeIdleTimeout, error, _progress, txStart, firstObserved);
+                _options.UseNativeIdleTimeout, error, _progress, txStart, firstObserved,
+                buffered ? _backlogSince : 0);
         }
     }
 

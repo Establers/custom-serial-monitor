@@ -91,7 +91,11 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
     {
         lock (_pending)
         {
-            long oldest = _active?.QueuedAt ?? _pending.First?.Value.QueuedAt ?? 0;
+            // A later manual request can include time spent waiting for the
+            // bridge before it joined this FIFO. At most 128 requests.
+            long oldest = _active?.QueuedAt ?? 0;
+            foreach (var item in _pending)
+                if (oldest == 0 || item.QueuedAt < oldest) oldest = item.QueuedAt;
             return new(_count, _bytes, _peakBytes, oldest == 0 ? TimeSpan.Zero : Stopwatch.GetElapsedTime(oldest), _hold);
         }
     }

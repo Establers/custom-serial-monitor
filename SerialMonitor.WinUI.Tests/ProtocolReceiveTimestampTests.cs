@@ -51,7 +51,7 @@ public sealed class ProtocolReceiveTimestampTests
     }
 
     [Fact]
-    public async Task ParserRouting_PreservesRawObserversExactTimestamp()
+    public async Task ParserRouting_PreservesRawObserversExactTimestampAndIsolatesTheBytes()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         await using var serial = new SerialService();
@@ -61,10 +61,14 @@ public sealed class ProtocolReceiveTimestampTests
         try
         {
             var raw = await observed.Task.WaitAsync(timeout.Token);
-            var parser = await serial.ReceivedBytes.ReadAsync(timeout.Token);
-            Assert.Same(raw.Bytes, parser.Bytes);
+            using var parser = await serial.ReceivedBytes.ReadAsync(timeout.Token);
+            Assert.NotSame(raw.Bytes, parser.Bytes);
+            Assert.Equal(raw.Bytes, parser.Bytes);
             Assert.Equal(raw.ReceivedTimestamp, parser.ReceivedTimestamp);
             Assert.Equal(raw.ReceivedAt, parser.ReceivedAt);
+            var original = parser.Bytes[0];
+            raw.Bytes[0] ^= 0xFF;
+            Assert.Equal(original, parser.Bytes[0]);
         }
         finally { await serial.DisconnectAsync(timeout.Token); }
     }
