@@ -52,11 +52,12 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
         var pipeline = new LogPipeline(new EncodingDecoder(), new LineParser());
         pipeline.ConfigureRxDisplay(RxDisplayMode.Hex, idleTimeoutMs);
         await pipeline.StartAsync(receiver.ReceivedBytes, new() { Encoding = RxEncodingMode.Hex }, timeout.Token);
-        var reads = new List<(int Length, bool Idle, long Timestamp)>();
+        var reads = new List<HexTestRead>(groupCount * 2);
         receiver.BorrowedBytesReceived += (_, chunk) =>
-            reads.Add((chunk.Length, chunk.EndsAtNativeIdleBoundary, chunk.ReceivedTimestamp));
+            reads.Add(new(chunk.Length, chunk.EndsAtNativeIdleBoundary, chunk.ReceivedTimestamp, chunk.BoundaryRisk));
         var timing = new GroupTiming[groupCount];
-        var expectedGroups = SendDeterministicGroups(sender, timing, timeout.Token);
+        var writes = new List<HexTestWrite>(groupCount * 8);
+        var expectedGroups = SendDeterministicGroups(sender, timing, writes, timeout.Token);
         var expectedBytes = expectedGroups.SelectMany(group => group).ToArray();
         Assert.True(receiver.UsesNativeReceiveIdleTimeout);
         Assert.Equal(idleTimeoutMs, receiver.AppliedReceiveIdleTimeoutMs);
@@ -80,7 +81,12 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
             else pending.AddRange(Assert.IsType<byte[]>(line.RawBytes));
         }
         Assert.Empty(pending);
-        Assert.Equal(expectedBytes, actualGroups.SelectMany(group => group).ToArray());
+        var actualBytes = actualGroups.SelectMany(group => group).ToArray();
+        var audit = HexTimingAudit.Compare(expectedGroups, writes, reads, actualGroups, idleTimeoutMs);
+        output.WriteLine($"HEX bytes expected={expectedBytes.Length} actual={actualBytes.Length} " +
+            $"ordered={expectedBytes.AsSpan().SequenceEqual(actualBytes)}");
+        foreach (var line in audit.Report) output.WriteLine(line);
+        Assert.Equal(expectedBytes, actualBytes);
         output.WriteLine($"All {expectedBytes.Length} bytes matched in order. {reads.Count} reads, {actualGroups.Count} HEX groups.");
         var limit = Win32SerialTransport.ReadLimit(idleTimeoutMs, baudRate, 65536);
         Assert.All(reads, read => Assert.Equal(read.Length < limit, read.Idle));
@@ -106,6 +112,12 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
         Assert.Equal(0, receiver.SerialParityErrorCount);
         Assert.Equal(0, receiver.SerialOverrunErrorCount);
         Assert.Equal(0, receiver.SerialRxOverErrorCount);
+        // Timing violations remain failures, even when the bytes happened
+        // to form 80 groups. Never substitute observed boundaries for the plan.
+        Assert.True(audit.SenderValid, "The sender crossed the configured idle threshold. See HEX diagnostics.");
+        Assert.Equal(audit.Planned, audit.Native);
+        Assert.Equal(audit.Native, audit.Displayed);
+        Assert.DoesNotContain(reads, read => read.Risk != HexBoundaryRisk.None);
     }
 
     [Fact]
@@ -288,7 +300,7 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
     private readonly record struct GroupTiming(long Start, long LastWrite, double MaxInnerMs, int Queued);
 
     private void ReportTiming(GroupTiming[] timing, IReadOnlyList<byte[]> expected, List<byte[]> actual,
-        List<(int Length, bool Idle, long Timestamp)> reads)
+        List<HexTestRead> reads)
     {
         // Compare cumulative offsets so a single merge does not shift every
         // later match. Write returns after admission, not necessarily delivery.
@@ -299,7 +311,7 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
             completions[bytes += read.Length] = read.Timestamp;
         bytes = 0;
         foreach (var group in actual)
-            boundaries[bytes += group.Length] = completions[bytes];
+            boundaries[bytes += group.Length] = completions.GetValueOrDefault(bytes);
         bytes = 0;
         var shortest = double.MaxValue;
         for (int i = 0; i < timing.Length; i++)
@@ -323,12 +335,14 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
     private static IReadOnlyList<byte[]> SendDeterministicGroups(
         Win32Peer sender,
         GroupTiming[] timing,
+        List<HexTestWrite> writes,
         CancellationToken cancellationToken)
     {
         var groupCount = timing.Length;
         var random = new Random(384_009_600);
         var groups = new List<byte[]>(groupCount);
         var sequence = 0;
+        var offset = 0;
 
         for (var group = 0; group < groupCount; group++)
         {
@@ -344,6 +358,8 @@ public sealed class Com0ComNativeIdleStressTests(ITestOutputHelper output)
                 else maxInner = Math.Max(maxInner, Stopwatch.GetElapsedTime(last, now).TotalMilliseconds);
                 sender.Write(packet, cancellationToken);
                 last = Stopwatch.GetTimestamp();
+                offset += packet.Length;
+                writes.Add(new(group, packetIndex, offset, now, last));
                 expectedGroup.Write(packet);
 
                 if (packetIndex + 1 < packetCount)

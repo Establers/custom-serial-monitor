@@ -1323,7 +1323,9 @@ public sealed partial class SerialService : ISerialService
         var chunk = ReceivedByteChunk.Rent(read.Bytes.Span, read.CompletedTimestamp,
             read.EndsAtNativeIdleBoundary, session.PublishedBytes, session.Buffers, read.Progress, read.FirstObserved, read.TxStart,
             followsOverrun: Interlocked.Exchange(ref session.PendingOverrun, 0) != 0,
-            bufferedAt: read.BufferedAt);
+            bufferedAt: read.BufferedAt, boundaryRisk: read.BoundaryRisk);
+        if (read.BoundaryRisk != HexBoundaryRisk.None)
+            session.Timing?.NoteHexRisk(read.BoundaryRisk, session.PublishedBytes, read.Bytes.Length);
         int length = chunk.Length;
         session.PublishedBytes += length;
         bool accepted = false;

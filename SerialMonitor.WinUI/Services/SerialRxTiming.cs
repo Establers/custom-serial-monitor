@@ -29,6 +29,38 @@ internal sealed class SerialRxTiming
     private long _txStart, _previousRead, _previousDelay, _firstDelay = -1;
     private SerialDeliveryGap _maximum;
     private uint _driverPeak, _driverCapacity;
+    private long _possibleSplits, _possibleMerges, _lastRiskOffset;
+    private int _lastRiskLength;
+    private HexBoundaryRisk _lastRisk;
+
+    // One bounded summary per receive session. Only format it when status
+    // is copied. An uncertain boundary does not imply omitted RX bytes.
+    internal void NoteHexRisk(HexBoundaryRisk risk, long offset, int length)
+    {
+        lock (_delays)
+        {
+            if ((risk & HexBoundaryRisk.PossibleSplit) != 0) _possibleSplits++;
+            if ((risk & HexBoundaryRisk.PossibleMerge) != 0) _possibleMerges++;
+            _lastRisk = risk;
+            _lastRiskOffset = offset;
+            _lastRiskLength = length;
+        }
+    }
+
+    internal string HexBoundarySummary()
+    {
+        long splits, merges, offset;
+        int length;
+        HexBoundaryRisk last;
+        lock (_delays)
+        {
+            if (_lastRisk == HexBoundaryRisk.None) return "";
+            (splits, merges, offset, length, last) =
+                (_possibleSplits, _possibleMerges, _lastRiskOffset, _lastRiskLength, _lastRisk);
+        }
+        return $"HEX grouping uncertain after delayed reads. Possible splits {splits}, possible merges {merges}. " +
+            $"Last {last} at RX offset {offset}, {length} B.{Environment.NewLine}";
+    }
 
     internal (uint Peak, uint Capacity) DriverQueue =>
         (Volatile.Read(ref _driverPeak), Volatile.Read(ref _driverCapacity));

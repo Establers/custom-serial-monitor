@@ -20,6 +20,7 @@ public sealed class LogLine
     private static long _streamCounter;
     internal static long NewStreamId() => Interlocked.Increment(ref _streamCounter);
     public bool IsExternalInput { get; private set; }
+    public HexBoundaryRisk BoundaryRisk { get; private init; }
     internal long RxStreamId { get; private set; }
     internal RuleReceipt? Receipt { get; private set; }
     // Two bits per indexed engine (unknown / miss / hit). No matcher,
@@ -82,12 +83,13 @@ public sealed class LogLine
     internal long HexReadStorageBytes => HexReads is null ? 0 : 24L + HexReads.LongLength * Unsafe.SizeOf<HexRead>();
 
     internal static LogLine HexSegment(string decoded, byte[] bytes, long sequence, DateTimeOffset? timestamp,
-        HexRead[]? reads = null) =>
+        HexRead[]? reads = null, HexBoundaryRisk boundaryRisk = HexBoundaryRisk.None) =>
         new(timestamp ?? DateTimeOffset.Now, LogDirection.Rx, decoded, bytes, sequence,
             isPartialRxSegment: true, displayText: HexFormatter.Format(bytes), contentMode: LogRuleMatchMode.Hex)
         {
             HasExactHexDisplay = true,
-            HexReads = reads
+            HexReads = reads,
+            BoundaryRisk = boundaryRisk
         };
 
     // File output can retain the complete payload while the UI shows a preview.

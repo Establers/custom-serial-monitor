@@ -139,6 +139,30 @@ public sealed class NativeReceiveContinuityTests
         while (serial.ReceivedBytes.TryRead(out var chunk)) chunk.Dispose();
     }
 
+    [Fact]
+    public async Task BoundaryWarningsReachCaptureAndSessionDiagnosticsWithoutMarkingLoss()
+    {
+        await using var serial = new SerialService();
+        using var source = new NativeSource(serial);
+        var captures = new List<ReceivedByteChunk>();
+        serial.CaptureBytesReceived += (_, chunk) => captures.Add(chunk);
+        foreach (var risk in new[] { HexBoundaryRisk.PossibleSplit, HexBoundaryRisk.PossibleMerge })
+        {
+            source.Publish([1, 2], idle: true, risk: risk);
+            Assert.True(serial.ReceivedBytes.TryRead(out var next));
+            using (next)
+            {
+                Assert.Equal(risk, next.BoundaryRisk);
+                Assert.Equal(risk, captures[^1].BoundaryRisk);
+                Assert.True(next.EndsAtNativeIdleBoundary);
+                Assert.False(next.FollowsOverrun);
+            }
+        }
+        Assert.Contains("splits 1, possible merges 1", serial.RxTiming!.HexBoundarySummary());
+        Assert.Equal(0, serial.SerialOverrunErrorCount);
+        Assert.Equal(4, serial.ReceivedByteCount);
+    }
+
     // Drive the same publication path as the native worker without opening a
     // device or depending on Windows scheduling to produce a particular error.
     private sealed class NativeSource : IDisposable
@@ -160,10 +184,11 @@ public sealed class NativeReceiveContinuityTests
         public void Report(SerialLineError error) =>
             typeof(SerialService).GetMethod("OnSerialErrorReceived", Flags)!.Invoke(_serial, [_port, error]);
 
-        public void Publish(byte[] bytes, bool idle = false, NativeReadProgress? progress = null, long? timestamp = null)
+        public void Publish(byte[] bytes, bool idle = false, NativeReadProgress? progress = null, long? timestamp = null,
+            HexBoundaryRisk risk = HexBoundaryRisk.None)
         {
             var read = new NativeReadCompletion(bytes, timestamp ?? Stopwatch.GetTimestamp(), idle, false,
-                progress, progress?.Started ?? 0);
+                progress, progress?.Started ?? 0, BoundaryRisk: risk);
             typeof(SerialService).GetMethod("PublishNative", Flags)!.Invoke(_serial, [_session, read, CancellationToken.None]);
         }
 

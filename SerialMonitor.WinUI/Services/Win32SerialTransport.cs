@@ -124,8 +124,10 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
             // Drain already queued bytes before waiting for the next RX edge.
             // Terminal mode uses immediate reads, so an idle port must not spin.
             var emptyVersion = ResponseBoundary.Version;
-            bool buffered = ReadStatus().InQueue != 0;
-            var bufferedAt = _progress?.TakeBufferedTail(buffered) ?? 0;
+            uint queued = ReadStatus().InQueue;
+            bool buffered = queued != 0;
+            var previous = _progress?.TakeFullRead(buffered) ?? default;
+            var bufferedAt = previous.BufferedAt;
             if (!buffered)
             {
                 if (_poll)
@@ -174,22 +176,23 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
             // RX and CE_* can wake the same wait. Report loss before any
             // observer can consume the bytes, including in immediate mode.
             if (_options.UseNativeIdleTimeout || LineError is not null)
-                ReadStatus(observeTail: count == requested && _progress is not null);
+                ReadStatus(fullReadAt: count == requested && _progress is not null ? timestamp : 0);
             var error = Interlocked.Exchange(ref _lineError, 0) != 0;
+            var risk = previous.Classify(firstObserved, queued, count, _options.IdleTimeoutMs);
             return NativeReadCompletion.FromRead(buffer[..requested], count, timestamp,
                 _options.UseNativeIdleTimeout, error, _progress, txStart, firstObserved,
-                backlogSince, bufferedAt);
+                backlogSince, bufferedAt, risk);
         }
     }
 
-    private Win32SerialIo.CommStatus ReadStatus(bool observeTail = false)
+    private Win32SerialIo.CommStatus ReadStatus(long fullReadAt = 0)
     {
         var status = Win32SerialIo.Status(Handle, out var errors);
-        // Record positive driver evidence before observers or publication
-        // can delay the next read. This is a grouping hint only. Modbus still
+        // Record the driver sample before observers or publication can delay
+        // the next read. This is a grouping hint only. Modbus still
         // checks the actual read observation and TX backlog independently.
-        if (observeTail && status.InQueue != 0)
-            _progress!.ObserveBufferedTail(Stopwatch.GetTimestamp());
+        if (fullReadAt != 0)
+            _progress!.ObserveFullRead(fullReadAt, Stopwatch.GetTimestamp(), status.InQueue);
         ObserveStatus(status, errors);
         return status;
     }

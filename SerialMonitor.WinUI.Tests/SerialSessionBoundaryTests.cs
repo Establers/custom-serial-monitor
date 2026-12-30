@@ -14,18 +14,18 @@ public sealed class SerialSessionBoundaryTests
     public void BufferedObservationIsUsedOnlyOnceAndCanBeAbandoned()
     {
         var progress = new NativeReadProgress();
-        progress.ObserveBufferedTail(1001);
+        progress.ObserveFullRead(1000, 1001, 27);
         Assert.True(progress.ContinuesGroup(1000, TimeSpan.FromSeconds(1)));
-        Assert.Equal(1001, progress.TakeBufferedTail(stillQueued: true));
-        Assert.Equal(0, progress.TakeBufferedTail(stillQueued: true));
+        Assert.Equal(1001, progress.TakeFullRead(stillQueued: true).BufferedAt);
+        Assert.Equal(0, progress.TakeFullRead(stillQueued: true).BufferedAt);
 
-        progress.ObserveBufferedTail(2001);
-        Assert.Equal(0, progress.TakeBufferedTail(stillQueued: false));
+        progress.ObserveFullRead(2000, 2001, 27);
+        Assert.Equal(0, progress.TakeFullRead(stillQueued: false).BufferedAt);
         Assert.Equal(0, progress.Started);
-        progress.ObserveBufferedTail(3001);
+        progress.ObserveFullRead(3000, 3001, 27);
         progress.Abandon();
         Assert.Equal(0, progress.Started);
-        Assert.Equal(0, progress.TakeBufferedTail(stillQueued: true));
+        Assert.Equal(0, progress.TakeFullRead(stillQueued: true).BufferedAt);
     }
 
     [Fact]
@@ -75,6 +75,7 @@ public sealed class SerialSessionBoundaryTests
         var last = port.ReadNativeCompletion(token);
         Assert.Equal(frame[limit..], last.Bytes.ToArray());
         Assert.Equal(observed, last.BufferedAt);
+        Assert.Equal(HexBoundaryRisk.None, last.BoundaryRisk);
         Assert.True(last.FirstObserved > observed);
         Assert.True(last.EndsAtNativeIdleBoundary);
         using var tail = ToChunk(last, limit);
@@ -96,7 +97,7 @@ public sealed class SerialSessionBoundaryTests
         static ReceivedByteChunk ToChunk(NativeReadCompletion read, int offset) =>
             ReceivedByteChunk.Rent(read.Bytes.Span, read.CompletedTimestamp,
                 read.EndsAtNativeIdleBoundary, offset, progress: read.Progress,
-                firstObserved: read.FirstObserved, bufferedAt: read.BufferedAt);
+                firstObserved: read.FirstObserved, bufferedAt: read.BufferedAt, boundaryRisk: read.BoundaryRisk);
     }
 
     [Theory]
@@ -402,7 +403,7 @@ public sealed class SerialSessionBoundaryTests
         return bytes.ToArray();
     }
 
-    private static void VerifyPair()
+    internal static void VerifyPair()
     {
         using var names = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DEVICEMAP\SERIALCOMM");
         foreach (var (id, port, device) in new[] { ("CNCA1", "COM4", "11"), ("CNCB1", "COM5", "21") })

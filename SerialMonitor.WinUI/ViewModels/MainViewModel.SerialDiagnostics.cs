@@ -56,6 +56,7 @@ public sealed partial class MainViewModel
         var (peak, capacity) = timing.DriverQueue;
         tx += $"Driver RX queue sampled peak {peak:N0} B / " +
             (capacity == 0 ? "n/a" : $"{capacity:N0} B") + newline;
+        tx += timing.HexBoundarySummary();
 
         static string Ms(long ticks) => ticks < 0 ? "n/a" : $"{ticks * 1000d / Stopwatch.Frequency:F3} ms";
         var (firstRead, delays, max) = timing.Snapshot();

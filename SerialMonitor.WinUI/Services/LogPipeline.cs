@@ -77,6 +77,7 @@ public sealed class LogPipeline : ILogPipeline
     private int _hexGroupTimeoutMs = 10;
     private int _hexPendingByteCount;
     private int _hexCurrentGroupByteCount;
+    private HexBoundaryRisk _hexGroupRisk;
     private int _lastHexGroupByteCount;
     private int _hexGroupOpen;
     private long _hexGroupFlushCount;
@@ -189,6 +190,7 @@ public sealed class LogPipeline : ILogPipeline
             _hexGroupReceivedAt = null;
             Volatile.Write(ref _hexPendingByteCount, 0);
             Volatile.Write(ref _hexCurrentGroupByteCount, 0);
+            _hexGroupRisk = HexBoundaryRisk.None;
             Volatile.Write(ref _lastHexGroupByteCount, 0);
             Volatile.Write(ref _hexGroupOpen, 0);
             Interlocked.Exchange(ref _hexGroupFlushCount, 0);
@@ -648,6 +650,9 @@ public sealed class LogPipeline : ILogPipeline
                 await FlushHexGroupAsync(settings, cancellationToken);
             }
 
+            // Preserve the original bytes and existing boundary decision.
+            // Mark this group when the driver could not time all of its input.
+            _hexGroupRisk |= chunk.BoundaryRisk;
             _hexGroupReceivedAt ??= chunk.ReceivedAt;
             Interlocked.Add(ref _processedRxByteCount, bytes.Length);
             Interlocked.Add(ref _hexAcceptedByteCount, bytes.Length);
@@ -709,7 +714,7 @@ public sealed class LogPipeline : ILogPipeline
         var sequenceNumber = Interlocked.Increment(ref _sequenceNumber);
         var text = DecodeHexTextSafely(bytes, settings.Encoding);
         await _logs.Writer.WriteAsync(
-            LogLine.HexSegment(text, bytes, sequenceNumber, _hexGroupReceivedAt, reads).OnStream(_streamId, _receipt),
+            LogLine.HexSegment(text, bytes, sequenceNumber, _hexGroupReceivedAt, reads, _hexGroupRisk).OnStream(_streamId, _receipt),
             cancellationToken);
         Interlocked.Add(ref _hexEmittedByteCount, bytes.Length);
         AddParsedLine();
@@ -732,6 +737,7 @@ public sealed class LogPipeline : ILogPipeline
         Volatile.Write(ref _lastHexGroupByteCount, Volatile.Read(ref _hexCurrentGroupByteCount));
         Volatile.Write(ref _hexCurrentGroupByteCount, 0);
         Volatile.Write(ref _hexGroupOpen, 0);
+        _hexGroupRisk = HexBoundaryRisk.None;
         _hexGroupReceivedAt = null;
         Interlocked.Increment(ref _hexGroupFlushCount);
         Interlocked.Exchange(
