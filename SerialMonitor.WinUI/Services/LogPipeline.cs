@@ -28,6 +28,7 @@ public sealed class LogPipeline : ILogPipeline
     private long _displayConfigurationVersion;
     private Channel<LogLine> _logs = CreateLogChannel();
     private BridgeLogProcessor? _bridgeLogs;
+    private BridgeLogProcessor.DirectionFlush? _directionFlush;
     private bool _externalPending;
 
     internal void AttachBridgeLogs(BridgeLogProcessor logs) => _bridgeLogs = logs;
@@ -35,11 +36,10 @@ public sealed class LogPipeline : ILogPipeline
     // Only the parser waits on the formatter, once per direction change.
     // Both raw writers keep draining independently. The next device record
     // cannot pass a request whose idle timer has not fired yet.
-    private async ValueTask FinishExternalAsync(CancellationToken token)
+    private ValueTask FinishExternalAsync(CancellationToken token)
     {
-        if (!_externalPending) return;
-        await _bridgeLogs!.FlushAsync(interleaved: true, token);
         _externalPending = false;
+        return (_directionFlush ??= new BridgeLogProcessor.DirectionFlush(_bridgeLogs!, token)).WaitAsync();
     }
     private CancellationTokenSource? _pipelineCancellation;
     private Task? _pipelineTask;
@@ -539,6 +539,8 @@ public sealed class LogPipeline : ILogPipeline
         }
         finally
         {
+            _directionFlush?.Dispose();
+            _directionFlush = null;
             _bridgeLogs?.StopOrdering();
             // Cancellation must not carry an old session's decoder bytes into
             // the next session. Do not block shutdown behind a full log queue.

@@ -7,7 +7,7 @@ using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI.Services;
 
-public sealed class BridgeLogProcessor : IBridgeLogProcessor
+public sealed partial class BridgeLogProcessor : IBridgeLogProcessor
 {
     private const int InputQueueCapacity = 512;
     private const int OutputQueueCapacity = 2_048;
@@ -18,7 +18,8 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
     private static readonly TimeSpan MaxLogLatency = TimeSpan.FromMilliseconds(50);
     private static readonly TimeSpan FlushTimeout = TimeSpan.FromSeconds(5);
 
-    private readonly Channel<BridgeLogChunk> _input;
+    private readonly record struct Input(BridgeLogChunk? Chunk, DirectionFlush? Direction = null);
+    private readonly Channel<Input> _input;
     private readonly Channel<LogLine> _output;
     private readonly CancellationTokenSource _cancellation = new();
     private readonly TimeSpan _logIdleTimeout;
@@ -65,7 +66,7 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         _logIdleTimeout = terminalIdleTimeout is { } timeout && timeout > TimeSpan.Zero
             ? timeout
             : DefaultLogIdleTimeout;
-        _input = Channel.CreateBounded<BridgeLogChunk>(new BoundedChannelOptions(inputQueueCapacity)
+        _input = Channel.CreateBounded<Input>(new BoundedChannelOptions(inputQueueCapacity)
         {
             FullMode = BoundedChannelFullMode.Wait,
             SingleReader = true,
@@ -123,7 +124,7 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
             // At stop, the last virtual read may still be behind device RX in
             // the parser queue. Only lifecycle code waits for that admission.
             if (!interleaved) await Volatile.Read(ref _lastAdmission).WaitAsync(deadline.Token).ConfigureAwait(false);
-            await _input.Writer.WriteAsync(request, deadline.Token).ConfigureAwait(false);
+            await _input.Writer.WriteAsync(new(request), deadline.Token).ConfigureAwait(false);
             return await completion.Task.WaitAsync(deadline.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -154,7 +155,7 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         Interlocked.Increment(ref _pendingInputChunkCount);
         if (order is null)
         {
-            if (_input.Writer.TryWrite(chunk)) return true;
+            if (_input.Writer.TryWrite(new(chunk))) return true;
         }
         else
         {
@@ -215,7 +216,7 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         }
         try
         {
-            await _input.Writer.WriteAsync(chunk, token).ConfigureAwait(false);
+            await _input.Writer.WriteAsync(new(chunk), token).ConfigureAwait(false);
         }
         catch
         {
@@ -274,27 +275,30 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
         {
             while (await _input.Reader.WaitToReadAsync(cancellationToken))
             {
-                while (_input.Reader.TryRead(out var chunk))
+                while (_input.Reader.TryRead(out var input))
                 {
-                    if (chunk.FlushCompletion is { } completion)
+                    var chunk = input.Chunk;
+                    if (chunk is null || chunk.FlushCompletion is not null)
                     {
                         try
                         {
+                            var interleaved = input.Direction is not null || chunk!.Interleaved;
                             DiscardStaleGroups(ref pendingTerminal, ref pendingHex);
                             // Expose bytes now without inventing a frame boundary
                             // merely because the other side also sent data.
-                            FlushTerminalGroup(ref pendingTerminal, endStream: !chunk.Interleaved,
-                                continues: chunk.Interleaved);
-                            FlushHexGroup(ref pendingHex, continues: chunk.Interleaved);
-                            if (!chunk.Interleaved) FinishContinuation();
-                            completion.TrySetResult(Interlocked.Read(ref _emittedLineCount));
+                            FlushTerminalGroup(ref pendingTerminal, endStream: !interleaved, continues: interleaved);
+                            FlushHexGroup(ref pendingHex, continues: interleaved);
+                            if (!interleaved) FinishContinuation();
+                            input.Direction?.Complete(null);
+                            chunk?.FlushCompletion?.TrySetResult(Interlocked.Read(ref _emittedLineCount));
                         }
                         catch (Exception ex)
                         {
-                            completion.TrySetException(ex);
                             pendingTerminal = null;
                             pendingHex = null;
                             ResetStream();
+                            input.Direction?.Complete(ex);
+                            chunk?.FlushCompletion?.TrySetException(ex);
                             ReportError($"Bridge log flush failed: {ex.Message}");
                         }
                         continue;
@@ -360,9 +364,13 @@ public sealed class BridgeLogProcessor : IBridgeLogProcessor
             }
 
             _input.Writer.TryComplete();
-            while (_input.Reader.TryRead(out var remaining))
+            while (_input.Reader.TryRead(out var input))
             {
-                if (remaining.FlushCompletion is { } completion)
+                if (input.Chunk is not { } remaining)
+                {
+                    input.Direction!.Complete(new InvalidOperationException("Bridge log processor stopped before flushing."));
+                }
+                else if (remaining.FlushCompletion is { } completion)
                 {
                     completion.TrySetException(new InvalidOperationException("Bridge log processor stopped before flushing."));
                 }
