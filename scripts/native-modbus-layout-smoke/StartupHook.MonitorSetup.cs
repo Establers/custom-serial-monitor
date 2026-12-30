@@ -6,6 +6,12 @@ public static partial class StartupHook
 {
     private static async Task CheckMonitorSetup(object main, string suffix)
     {
+        // View copies the host dimensions once. Wait for the first real layout
+        // instead of pinning a new control to 0 × 0 during cold startup.
+        for (var i = 0; i < 80 && (N(Root, "ActualWidth") < 1 || N(Root, "ActualHeight") < 1); i++)
+            await Settle(Root);
+        if (N(Root, "ActualWidth") < 1 || N(Root, "ActualHeight") < 1)
+            throw new InvalidOperationException("No usable host viewport for Modbus settings.");
         var protocol = P(main, "Protocol")!;
         S(protocol, "SelectedViewIndex", 1);
         var panel = New("SerialMonitor.WinUI.Views.ProtocolView");
@@ -25,6 +31,11 @@ public static partial class StartupHook
         var product = ((IEnumerable)P(P(load, "Result")!, "Items")!).Cast<object>().First(p => P(p, "Id") as string == "ee071");
         Call(protocol, "AssignMonitorProduct", 7, product);
         Call(protocol, "AssignMonitorProduct", 12, product);
+        var sensor = P(main, "Sensor")!;
+        await (Task)Call(sensor, "InitializeLibraryAsync")!;
+        await (Task)Call(sensor, "LoadExampleAsync")!;
+        S(sensor, "TestModeIndex", 0);
+        S(sensor, "TestDelayText", "350");
         S(protocol, "SelectedViewIndex", 2);
         var monitor = P(main, "Modbus")!;
         var polling = PollingSettings();
@@ -83,6 +94,11 @@ public static partial class StartupHook
         if (!document.RootElement.TryGetProperty("Products", out var products) || products.GetArrayLength() != 1 ||
             products[0].GetProperty("UnitIds").GetArrayLength() != 2)
             throw new InvalidOperationException("The exported setup does not carry the product and both device IDs.");
+        if (!products[0].TryGetProperty("Simulator", out var simulation) ||
+            simulation.GetProperty("ExtraDelayMs").GetInt32() != 350)
+            throw new InvalidOperationException("The shared product lost the simulator role and response test.");
+        S(sensor, "SelectedProduct", null);
+        S(sensor, "TestModeIndex", 2);
         Call(protocol, "RemoveMonitorProduct", 7);
         Call(protocol, "RemoveMonitorProduct", 12);
         Call(monitor, "ApplySettings", New("SerialMonitor.WinUI.Models.ModbusMonitorSettings"));
@@ -113,10 +129,23 @@ public static partial class StartupHook
         InvokeDefinitionButton(Field(panel, "ImportSetup"));
         await ReviewSetup("setup-one-device" + suffix, apply: true, deviceOnly: true);
         var links = (IDictionary?)Call(protocol, "GetMonitorProducts");
-        if (links?.Count != 1 || !links.Contains(7) || N(protocol, "SelectedViewIndex") != 1 ||
+        if (P(sensor, "SelectedProduct") is not null || N(sensor, "TestModeIndex") != 2 ||
+            links?.Count != 1 || !links.Contains(7) || N(protocol, "SelectedViewIndex") != 1 ||
             P(monitor, "UnitText") as string != "1" || N(P(monitor, "CommandChoices")!, "Count") != 0 ||
             N(main, "SelectedBaudRate") != 115200)
             Issue("selecting one device changed another part of the tab");
+        S(protocol, "SelectedViewIndex", 4);
+        await Settle(panel);
+        InvokeDefinitionButton(share);
+        await Task.Delay(350);
+        InvokeDefinitionButton(Field(panel, "ImportSetup"));
+        await ReviewSetup("setup-simulator" + suffix, apply: true);
+        if (P(sensor, "SelectedProduct") is not { } selected || P(selected, "Id") as string != "ee071" ||
+            N(sensor, "TestModeIndex") != 0 || P(sensor, "TestDelayText") as string != "350" ||
+            P(sensor, "IsBusy") is true || P(sensor, "LiveSession") is not null || P(sensor, "CanCancelTest") is true ||
+            N(protocol, "SelectedViewIndex") != 4 || ((IDictionary?)Call(protocol, "GetMonitorProducts"))?.Count != 1 ||
+            P(monitor, "UnitText") as string != "1" || N(main, "SelectedBaudRate") != 115200)
+            Issue("simulator-only import changed another role or armed a response");
         S(protocol, "SelectedViewIndex", 2);
         await Settle(view);
         InvokeDefinitionButton(Field(view, "EmptyImportButton"));
@@ -127,6 +156,31 @@ public static partial class StartupHook
             N(main, "SelectedBaudRate") != 19200 || P(main, "IsConnected") is true)
             Issue("applying the preview failed to restore the offline setup");
         await Probe(view, "setup-applied" + suffix);
+        // A stopped, purely in-memory simulator with one changed measurement.
+        S(protocol, "SelectedViewIndex", 4);
+        var engine = New("SerialMonitor.Core.Modbus.ModbusSensorEngine", P(P(sensor, "SelectedProduct")!, "Definition"));
+        Call(engine, "SetPointValue", 0, "35");
+        var session = New("SerialMonitor.WinUI.Services.ModbusSensorSession");
+        const BindingFlags privateInstance = BindingFlags.NonPublic | BindingFlags.Instance;
+        session.GetType().GetMethod("Start", privateInstance)!.Invoke(session, [Call(engine, "GetSnapshot")]);
+        session.GetType().GetMethod("Complete", privateInstance)!.Invoke(session, null);
+        sensor.GetType().GetField("_liveSession", privateInstance)!.SetValue(sensor, session);
+        sensor.GetType().GetField("_hasRun", privateInstance)!.SetValue(sensor, true);
+        Call(sensor, "Refresh");
+        await Settle(panel);
+        file = Path.Combine(Path.GetDirectoryName(Output)!, "stopped-values" + suffix + ".json");
+        InvokeDefinitionButton(share);
+        await Task.Delay(350);
+        InvokeDefinitionButton(Field(panel, "ExportSetup"));
+        await ReviewSetup("setup-stopped" + suffix, apply: true);
+        for (var i = 0; i < 100 && !File.Exists(file); i++) await Task.Delay(30);
+        using var copied = JsonDocument.Parse(await File.ReadAllTextAsync(file));
+        var copies = copied.RootElement.GetProperty("Products").EnumerateArray().ToArray();
+        var fixture = copies.Single(p => p.TryGetProperty("Simulator", out _));
+        if (fixture.GetProperty("Definition").GetProperty("points")[0].GetProperty("initialValue").GetString() != "35" ||
+            fixture.GetProperty("UnitIds").GetArrayLength() != 0 ||
+            copies.Single(p => !p.TryGetProperty("Simulator", out _)).GetProperty("Definition").GetProperty("points")[0].GetProperty("initialValue").GetString() != "25.5")
+            Issue("stopped values changed the linked product or were not used for the simulator copy");
         S(panel, "DataContext", null);
         await Settle(panel);
     }
@@ -174,6 +228,16 @@ public static partial class StartupHook
                 if (P(Section("Reads"), "IsChecked") is not false) Issue("section did not clear its rows");
             }
         }
+        if (name.StartsWith("setup-stopped"))
+        {
+            var option = Named("UseLastValues");
+            if (!Visible(option) || P(option, "IsChecked") is true) Issue("last-value export must be visible and opt-in");
+            Toggle(option);
+            await Settle(surface);
+        }
+        if (name.StartsWith("setup-simulator") && (P(Section("Simulator"), "IsChecked") is not true ||
+            P(Section("Products"), "IsChecked") is not false || P(Section("Reads"), "IsChecked") is not false))
+            Issue("simulator role should default to its own setup only");
         await Probe(surface, name);
         var text = string.Join(" ", Tree(surface).Where(Visible).Select(e => P(e, "Text") as string));
         if (!text.Contains("ID 7") || !text.Contains("32–33") || !text.Contains("4096"))

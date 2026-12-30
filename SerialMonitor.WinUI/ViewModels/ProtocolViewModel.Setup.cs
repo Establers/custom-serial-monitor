@@ -12,17 +12,31 @@ public sealed partial class ProtocolViewModel
 
     internal async Task<ModbusSetupProduct[]> CaptureSetupProductsAsync(CancellationToken token)
     {
-        if (_monitorProducts.Count == 0) return [];
-        var links = _monitorProducts.OrderBy(p => p.Key).GroupBy(p => p.Value).ToArray();
+        var simulatorId = Sensor?.ProfileProductId;
+        if (_monitorProducts.Count == 0 && simulatorId is null) return [];
+        var simulator = simulatorId is null ? null : Sensor!.CaptureSimulator();
+        var active = Sensor?.SelectedProduct;
+        var stopped = Sensor?.LiveSession is { IsRunning: false, Snapshot.Revision: > 0 } session ? session.Snapshot : null;
+        var links = _monitorProducts.OrderBy(p => p.Key).GroupBy(p => p.Value)
+            .ToDictionary(g => g.Key, g => g.Select(p => p.Key).ToArray());
+        if (simulatorId is not null) links.TryAdd(simulatorId, []);
         var catalog = (await _deviceLibrary.LoadAsync(token)).Items.ToDictionary(p => p.Id);
         return await Task.Run(() => links.Select(group =>
         {
             token.ThrowIfCancellationRequested();
-            if (!catalog.TryGetValue(group.Key, out var preset))
-                throw new InvalidDataException(UiText.Format("ModbusSetupMissingDevice",
-                    "Product missing for ID {0}. Relink it or unlink it in Device definitions.", group.First().Key));
-            return new ModbusSetupProduct(group.Select(p => p.Key).ToArray(),
-                JsonSerializer.SerializeToElement(preset.Definition, ModbusDeviceLibrary.JsonOptions));
+            var isSimulator = simulatorId == group.Key;
+            var preset = isSimulator && active?.Id == group.Key ? active : catalog.GetValueOrDefault(group.Key);
+            if (preset is null)
+                throw new InvalidDataException(isSimulator
+                    ? UiText.Get("ModbusSetupMissingSimulator", "Select a product in the simulator before exporting.")
+                    : UiText.Format("ModbusSetupMissingDevice",
+                        "Product missing for ID {0}. Relink it or unlink it in Device definitions.", group.Value[0]));
+            var snapshot = new ModbusSetupProduct(group.Value,
+                JsonSerializer.SerializeToElement(preset.Definition, ModbusDeviceLibrary.JsonOptions))
+                { Simulator = isSimulator ? simulator : null };
+            return isSimulator && stopped is not null
+                ? snapshot with { WithLastValues = ModbusSensorViewModel.CopyWithLastValues(snapshot, stopped) }
+                : snapshot;
         }).ToArray(), token);
     }
 
@@ -34,6 +48,10 @@ public sealed partial class ProtocolViewModel
         var catalog = (await _deviceLibrary.LoadAsync(token)).Items.ToDictionary(p => p.Id);
         var created = new List<ModbusDevicePreset>();
         var links = new Dictionary<int, string>();
+        ModbusDevicePreset? simulatorProduct = null;
+        var simulator = products.SingleOrDefault(p => p.Simulator is not null)?.Simulator;
+        if (simulator is not null && Sensor is not { CanManage: true })
+            throw new InvalidOperationException(UiText.Get("ModbusSetupStopSensor", "Stop the simulator before importing."));
         try
         {
             foreach (var product in products)
@@ -48,6 +66,7 @@ public sealed partial class ProtocolViewModel
                     catalog.Add(local.Id, local);
                 }
                 foreach (var id in product.UnitIds) links.Add(id, local.Id);
+                if (product.Simulator is not null) simulatorProduct = local;
             }
             token.ThrowIfCancellationRequested();
             applyTab();
@@ -62,15 +81,21 @@ public sealed partial class ProtocolViewModel
             throw;
         }
 
-        _deviceCatalog = catalog;
-        _catalogLoaded = true;
-        foreach (var (id, key) in links) _monitorProducts[id] = key;
-        LinkRevision++;
-        MonitorProductsChanged();
-        // Do not reset the simulator's selection or last values when adding products.
+        if (links.Count > 0)
+        {
+            _deviceCatalog = catalog;
+            _catalogLoaded = true;
+            foreach (var (id, key) in links) _monitorProducts[id] = key;
+            LinkRevision++;
+            MonitorProductsChanged();
+        }
         if (Sensor is { CanManage: true } sensor)
+        {
             foreach (var item in created)
                 if (sensor.Products.All(p => p.Id != item.Id)) sensor.Products.Add(item);
+            if (simulatorProduct is not null && simulator is not null)
+                sensor.ApplySimulator(simulatorProduct, simulator);
+        }
     }
 
     private static (ModbusDevicePreset? Existing, string Json) FindOrNameProduct(

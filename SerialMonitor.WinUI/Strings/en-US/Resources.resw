@@ -1390,7 +1390,7 @@ Review commands and Terminal/HEX mode before running.</value></data>
 <data name="ModbusMonitorGuideWriteTitle" xml:space="preserve"><value>Change a device value</value></data>
 <data name="ModbusMonitorGuideWriteHelp" xml:space="preserve"><value>Select a row → Write values → check the address and value → Write to device and verify. Raw numbers are before scaling. Only 01 Coils and 03 Holding registers support writes.</value></data>
 <data name="ModbusMonitorGuideConnectionTitle" xml:space="preserve"><value>Sequences and other senders</value></data>
-<data name="ModbusMonitorGuideSaveHelp" xml:space="preserve"><value>Use Share setup next to the role selector to send read settings, linked products, commands and serial settings in one file. Recipients choose which items to apply. Use Save settings for next time for a local copy.</value></data>
+<data name="ModbusMonitorGuideSaveHelp" xml:space="preserve"><value>Use Share setup to send read settings, linked products, simulator settings, commands and serial settings in one file. Recipients choose what to apply.</value></data>
 <data name="ModbusMonitorWrite" xml:space="preserve"><value>Write to device and verify</value></data>
 <data name="ModbusMonitorWriteAddress" xml:space="preserve"><value>Write address (base 0)</value></data>
 <data name="ModbusMonitorWriteCoils" xml:space="preserve"><value>Values to write (0=OFF / 1=ON)</value></data>
@@ -2662,8 +2662,8 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="ModbusShare.Text" xml:space="preserve"><value>Share setup</value></data>
   <data name="ModbusShareTitle.Text" xml:space="preserve"><value>Modbus settings file</value></data>
   <data name="DialogClose" xml:space="preserve"><value>Close</value></data>
-  <data name="ModbusSetupImportHelp" xml:space="preserve"><value>Choose read groups, linked products, write commands or serial settings.</value></data>
-  <data name="ModbusSetupExportHelp" xml:space="preserve"><value>Share read groups, linked products, write commands and serial settings in one file.</value></data>
+  <data name="ModbusSetupImportHelp" xml:space="preserve"><value>Choose read settings, linked products, simulator settings, commands or serial settings.</value></data>
+  <data name="ModbusSetupExportHelp" xml:space="preserve"><value>Share the simulator, linked products, device tests and serial settings in one file.</value></data>
   <data name="ModbusSetupImportTitle" xml:space="preserve"><value>Import Modbus settings</value></data>
   <data name="ModbusSetupExportTitle" xml:space="preserve"><value>Export Modbus settings</value></data>
   <data name="ModbusSetupExportScope" xml:space="preserve"><value>Choose what to share in one JSON file.</value></data>
@@ -2677,6 +2677,18 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="ModbusSetupReadSection" xml:space="preserve"><value>Device test · Read settings</value></data>
   <data name="ModbusSetupProductSection" xml:space="preserve"><value>Monitoring · Device definitions</value></data>
   <data name="ModbusSetupWriteSection" xml:space="preserve"><value>Device test · Write commands</value></data>
+  <data name="ModbusSetupUseLast.Content" xml:space="preserve"><value>Use the simulator’s last values as initial values in the copy</value></data>
+  <data name="ModbusSetupLastCopy" xml:space="preserve"><value>Only the simulator copy gets the new initial values. The original and monitoring links stay unchanged.</value></data>
+  <data name="ModbusSetupSimulatorSection" xml:space="preserve"><value>Device simulator</value></data>
+  <data name="ModbusSetupTestDelay" xml:space="preserve"><value>Extra delay {0} ms</value></data>
+  <data name="ModbusSetupSimulatorDetail" xml:space="preserve"><value>ID {0} · {1} points · Base delay {2} ms · {3}</value></data>
+  <data name="ModbusSetupSelectProduct" xml:space="preserve"><value>Select product</value></data>
+  <data name="ModbusSetupMissingSimulator" xml:space="preserve"><value>The simulator product is missing. Select another product before exporting.</value></data>
+  <data name="ModbusSetupStopSensor" xml:space="preserve"><value>Stop the simulator before importing.</value></data>
+  <data name="ModbusSetupBadDelay" xml:space="preserve"><value>In Simulator → Response test, enter an extra delay of 1–{0} ms.</value></data>
+  <data name="ModbusSetupSimulatorReady" xml:space="preserve"><value>ID {0} ready. Check the initial values before starting responses.</value></data>
+  <data name="ModbusSetupSimulatorImportHint" xml:space="preserve"><value>Applies initial values and test settings. Start responses and arm tests manually.</value></data>
+  <data name="ModbusSetupSimulatorExportHint" xml:space="preserve"><value>Includes initial values and test settings. Last values and armed tests are excluded.</value></data>
   <data name="ModbusSetupLineSection" xml:space="preserve"><value>Serial settings</value></data>
   <data name="ModbusSetupLinked" xml:space="preserve"><value>ID {0} · {1} points</value></data>
   <data name="ModbusSetupFraming" xml:space="preserve"><value>Baud rate and frame</value></data>

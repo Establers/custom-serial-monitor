@@ -1,4 +1,6 @@
+using Microsoft.UI.Xaml;
 using SerialMonitor.WinUI.Infrastructure;
+using SerialMonitor.WinUI.Services;
 using SerialMonitor.WinUI.Models;
 
 namespace SerialMonitor.WinUI.ViewModels;
@@ -30,6 +32,11 @@ internal sealed class ModbusSetupSection : ViewModelBase
     public string Key { get; }
     public string Name { get; }
     public List<ModbusSetupChoice> Rows { get; }
+    public ModbusSetupChoice? Single => Rows.Count == 1 ? Rows[0] : null;
+    public Visibility SingleVisibility => Single is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility ListVisibility => Single is null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NameVisibility => Single is not null && Key != "Line" ? Visibility.Visible : Visibility.Collapsed;
+    public List<ModbusSetupChoice>? Children => Single is null ? Rows : null;
     public int Count => Rows.Count(r => r.Selected);
     public string Counter => $"{Count} / {Rows.Count}";
     public bool Enabled => Rows.Any(r => r.Enabled);
@@ -60,7 +67,10 @@ internal sealed class ModbusSetupSection : ViewModelBase
 internal sealed class ModbusSetupSelection
 {
     private readonly ModbusSetup _source;
-    private readonly ModbusSetupSection _reads, _commands, _products, _line;
+    private readonly ModbusSetupSection _reads, _commands, _products, _simulator, _line;
+    private readonly ModbusSetupProduct? _lastValues;
+    public bool IncludesSimulator => _simulator.Count != 0;
+    public bool CanUseLastValues => IncludesSimulator && _lastValues is not null;
     public List<ModbusSetupSection> Sections { get; }
     public int Count => Sections.Sum(s => s.Count);
     public bool AllSelected => Sections.Where(s => s.Enabled).All(s => s.Checked == true);
@@ -73,6 +83,10 @@ internal sealed class ModbusSetupSelection
         _source = source;
         var host = tab.SetupHost;
         var links = host?.Protocol.GetMonitorProducts();
+        var device = source.Products?.SingleOrDefault(p => p.Simulator is not null);
+        _lastValues = importing ? null : device?.WithLastValues;
+        var simulatorFirst = device is not null && host?.Protocol.IsSensorSelected == true;
+        var simulatorOnly = simulatorFirst && importing;
         var add = Text("Add", "Add");
         var update = Text("Update", "Update");
         var replace = Text("Change", "Replace");
@@ -85,18 +99,34 @@ internal sealed class ModbusSetupSelection
             var name = source.SingleRange ? Text("Single", "Single range") : g.Name;
             return new ModbusSetupChoice(g.Id, string.IsNullOrWhiteSpace(name) ? $"ID {s.UnitId}" : name,
                 $"ID {s.UnitId} · FC{s.Function:00} · {s.Address}–{s.Address + s.Quantity - 1} · {interval}",
-                importing ? action : Format("Items", "{0} items", s.Items.Count), true);
+                importing ? action : Format("Items", "{0} items", s.Items.Count), !simulatorOnly);
         }));
         _products = new("Products", Text("ProductSection", "Monitoring · linked products"),
             (source.Products ?? []).SelectMany(p => p.UnitIds.Select(id =>
                 new ModbusSetupChoice(id.ToString(), p.Product.Name,
                     Format("Linked", "ID {0} · {1} points", id, p.Product.Points.Count),
-                    importing ? links?.ContainsKey(id) == true ? replace : Text("Link", "Link") : "", true))));
+                    importing ? links?.ContainsKey(id) == true ? replace : Text("Link", "Link") : "", !simulatorOnly))));
         _commands = new("Commands", Text("WriteSection", "Write commands"),
             (source.Commands?.Commands ?? []).Select(command =>
                 new ModbusSetupChoice(command.Id, string.IsNullOrWhiteSpace(command.Name) ? "—" : command.Name,
                     string.Join("\n", command.Steps.Select(Step)),
                     importing ? tab.CommandChoices.Any(c => c.Id == command.Id) ? update : add : "", !importing)));
+
+        var simulatorRows = new List<ModbusSetupChoice>();
+        if (device?.Simulator is { } simulation)
+        {
+            var product = device.Product;
+            var test = simulation.TestMode == ModbusResponseTestMode.Delay
+                ? Format("TestDelay", "Extra delay {0} ms", simulation.ExtraDelayMs)
+                : host?.Protocol.Sensor?.TestModes[(int)simulation.TestMode] ?? simulation.TestMode.ToString();
+            var detail = Format("SimulatorDetail", "ID {0} · {1} points · Base delay {2} ms · {3}",
+                product.UnitId, product.Points.Count, product.ResponseDelayMs, test);
+            var only = _reads.Rows.Count + _commands.Rows.Count + _products.Rows.Count == 0;
+            var selected = !importing || simulatorFirst || only;
+            simulatorRows.Add(new("Simulator", product.Name, detail,
+                importing ? Text("SelectProduct", "Select product") : "", selected));
+        }
+        _simulator = new("Simulator", Text("SimulatorSection", "Device simulator"), simulatorRows);
 
         var local = host?.Line;
         var line = source.Line;
@@ -107,7 +137,8 @@ internal sealed class ModbusSetupSelection
                 importing && local is not null && !same ? $"{local.Summary}  →  {line.Summary}" : line.Summary,
                 !importing ? "" : same ? Text("Same", "Matches") : enabled ? replace : Text("Locked", "Disconnect first"),
                 !importing, enabled) });
-        Sections = new[] { _reads, _products, _commands, _line }.Where(s => s.Rows.Count > 0).ToList();
+        Sections = new[] { _reads, _products, _simulator, _commands, _line }
+            .Where(s => s.Rows.Count > 0).OrderByDescending(s => simulatorFirst && s == _simulator).ToList();
     }
 
     private static string Step(ModbusCommandStep step)
@@ -124,7 +155,7 @@ internal sealed class ModbusSetupSelection
         return $"ID {step.UnitId} · FC{step.BuildPacket()[1]:00} · {address} ← {step.Value} {item.Unit}".TrimEnd() + " · " + verification;
     }
 
-    public ModbusSetup SelectedSetup()
+    public ModbusSetup SelectedSetup(bool useLastValues = false)
     {
         if (Count == 0) throw new InvalidOperationException(Text("Choose", "Select at least one item."));
         var groups = _reads.SelectedKeys();
@@ -140,10 +171,15 @@ internal sealed class ModbusSetupSelection
             writes.Commands.RemoveAll(c => !commands.Contains(c.Id));
             if (writes.SelectedCommandId is { } selected && !commands.Contains(selected)) writes.SelectedCommandId = null;
         }
-        var products = (_source.Products ?? []).Select(p =>
-            p with { UnitIds = p.UnitIds.Where(unit => devices.Contains(unit.ToString())).ToArray() })
-            .Where(p => p.UnitIds.Length > 0).ToArray();
-        return new(ModbusSetup.CurrentFormat, _source.SingleRange && groups.Count != 0, reads, writes,
+        var copy = useLastValues && CanUseLastValues ? _lastValues : null;
+        var products = (_source.Products ?? []).Select(p => p with
+        {
+            UnitIds = p.UnitIds.Where(unit => devices.Contains(unit.ToString())).ToArray(),
+            Simulator = IncludesSimulator && copy is null ? p.Simulator : null,
+            WithLastValues = null
+        }).Where(p => p.UnitIds.Length > 0 || p.Simulator is not null).ToArray();
+        if (copy is not null) products = [.. products, copy];
+        return new(ModbusSetup.FormatFor(products), _source.SingleRange && groups.Count != 0, reads, writes,
             _line.Count > 0 ? _source.Line : null) { Products = products };
     }
 }

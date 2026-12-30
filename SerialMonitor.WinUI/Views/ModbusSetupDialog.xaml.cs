@@ -11,7 +11,7 @@ public sealed partial class ModbusSetupDialog : ContentDialog
     private readonly ModbusSetupSelection _selection;
     private readonly bool _importing;
     private readonly Dictionary<ModbusSetupSection, CheckBox> _headers = new();
-    internal ModbusSetup Result => _selection.SelectedSetup();
+    internal ModbusSetup Result => _selection.SelectedSetup(UseLastValues.IsChecked == true);
 
     internal ModbusSetupDialog(ModbusRtuViewModel model, ModbusSetup setup, string? fileName)
     {
@@ -59,9 +59,13 @@ public sealed partial class ModbusSetupDialog : ContentDialog
         foreach (var section in _selection.Sections) section.Select(select);
     }
 
+    private void UseLastValues_Click(object sender, RoutedEventArgs args) => UpdateActions();
+
     private void UpdateActions()
     {
         foreach (var (section, box) in _headers) box.IsChecked = section.Checked;
+        UseLastValues.Visibility = _selection.CanUseLastValues ? Visibility.Visible : Visibility.Collapsed;
+        if (!_selection.CanUseLastValues) UseLastValues.IsChecked = false;
         var count = _selection.Count;
         IsPrimaryButtonEnabled = count > 0;
         ToggleAll.IsEnabled = !_selection.AllSelected;
@@ -71,6 +75,11 @@ public sealed partial class ModbusSetupDialog : ContentDialog
             : UiText.Format("ModbusSetupSaveCount", "Save selected ({0})…", count);
         Hint.Text = !ToggleAll.IsEnabled && count == 0 ? UiText.Get("ModbusSetupUnavailable", "No changes available. Disconnect before changing serial settings.")
             : count == 0 ? UiText.Get("ModbusSetupChoose", "Select at least one item.")
+            : UseLastValues.IsChecked == true ? UiText.Get("ModbusSetupLastCopy",
+                "Only the simulator copy gets the new initial values. The original and monitoring links stay unchanged.")
+            : _selection.IncludesSimulator ? (_importing
+                ? UiText.Get("ModbusSetupSimulatorImportHint", "Applies initial values and test settings. Start responses and arm tests manually.")
+                : UiText.Get("ModbusSetupSimulatorExportHint", "Includes initial values and test settings. Last values and armed tests are excluded."))
             : _importing ? UiText.Get("ModbusSetupImportHint", "Only checked items change. The port stays the same. Nothing is sent.")
             : UiText.Get("ModbusSetupExportHint", "COM port, logs and live values are excluded.");
     }

@@ -1,5 +1,5 @@
 {
-  "Format": "SerialMonitor.ModbusRTU.v2",
+  "Format": "SerialMonitor.ModbusRTU.v3",
   "SingleRange": false,
   "Reads": {
     "Groups": [
@@ -122,6 +122,10 @@
       "UnitIds": [
         247
       ],
+      "Simulator": {
+        "TestMode": "Delay",
+        "ExtraDelayMs": 350
+      },
       "Definition": {
         "schemaVersion": 1,
         "name": "E\u002BE EE071 · 온습도 읽기 예제",

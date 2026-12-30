@@ -18,15 +18,25 @@
             </Grid>
         </DataTemplate>
         <DataTemplate x:Key="SectionTemplate">
-            <StackPanel Spacing="2" Margin="0,0,0,8">
-                <Grid ColumnDefinitions="*,Auto" Style="{StaticResource ModbusPreviewHeaderStyle}" Padding="8,2">
+            <StackPanel Spacing="2" Margin="0,0,0,5">
+                <Grid ColumnDefinitions="170,*,Auto" Style="{StaticResource ModbusPreviewHeaderStyle}" Padding="8,3">
                     <CheckBox Content="{Binding Name}" IsThreeState="True" Loaded="Section_Loaded" Tag="{Binding Key}"
                               Click="Section_Click" IsEnabled="{Binding Enabled}" Style="{StaticResource CompactCheckBoxStyle}"
                               FontWeight="SemiBold" />
-                    <TextBlock Grid.Column="1" Text="{Binding Counter}" Style="{StaticResource ModbusHintStyle}"
-                               VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Visibility="{Binding SingleVisibility}"
+                                ToolTipService.ToolTip="{Binding Single.Description}">
+                        <TextBlock Text="{Binding Single.Name}" Visibility="{Binding NameVisibility}" FontSize="12"
+                                   TextTrimming="CharacterEllipsis" MaxLines="1" />
+                        <TextBlock Text="{Binding Single.Detail}" FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" IsTextSelectionEnabled="True" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="{Binding Single.Action}" Style="{StaticResource ModbusHintStyle}"
+                               Visibility="{Binding SingleVisibility}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding Counter}" Style="{StaticResource ModbusHintStyle}"
+                               Visibility="{Binding ListVisibility}" VerticalAlignment="Center" />
                 </Grid>
-                <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource ChoiceTemplate}" />
+                <ItemsControl ItemsSource="{Binding Children}" Visibility="{Binding ListVisibility}"
+                              ItemTemplate="{StaticResource ChoiceTemplate}" />
             </StackPanel>
         </DataTemplate>
     </ContentDialog.Resources>
@@ -41,6 +51,10 @@
         <ScrollViewer Grid.Row="1" Style="{StaticResource ModbusProductDialogScrollStyle}" MaxHeight="320">
             <ItemsControl x:Name="Sections" Width="562" Margin="0,0,14,0" ItemTemplate="{StaticResource SectionTemplate}" />
         </ScrollViewer>
-        <TextBlock x:Name="Hint" Grid.Row="2" Style="{StaticResource ModbusHintStyle}" AutomationProperties.LiveSetting="Polite" />
+        <StackPanel Grid.Row="2" Spacing="4">
+            <CheckBox x:Name="UseLastValues" x:Uid="ModbusSetupUseLast" Visibility="Collapsed"
+                      Style="{StaticResource CompactCheckBoxStyle}" Click="UseLastValues_Click" />
+            <TextBlock x:Name="Hint" Style="{StaticResource ModbusHintStyle}" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
     </Grid>
 </ContentDialog>

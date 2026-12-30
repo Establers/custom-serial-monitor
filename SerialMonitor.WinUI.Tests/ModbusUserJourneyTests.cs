@@ -24,6 +24,214 @@ public sealed class ModbusUserJourneyTests
         public void ApplyLine(ModbusLineSettings line) => Line = line;
     }
 
+    private static ModbusSensorViewModel Simulator(ModbusDeviceLibrary library)
+    {
+        var serial = System.Reflection.DispatchProxy.Create<ISerialService, ModbusRtuMonitorServiceTests.TestSerial>();
+        return new(new(serial, (_, _) => { }), () => true, () => { }, library: library);
+    }
+
+    private const string SimulatorProduct = """
+        {"schemaVersion":1,"name":"Valve rig","unitId":29,"responseDelayMs":37,"points":[
+          {"name":"Setpoint","area":3,"address":100,"scale":0.1,"unit":"°C","initialValue":"23.4","writable":true},
+          {"name":"Status","area":4,"address":201,"initialValue":"2","writable":false}
+        ]}
+        """;
+
+    [Theory]
+    [InlineData(0, "375")]
+    [InlineData(1, "")]
+    [InlineData(2, "")]
+    [InlineData(3, "")]
+    [InlineData(4, "")]
+    public async Task SimulatorOnlyProductTravelsToANewLibraryWithoutStartingOrArming(int mode, string delay)
+    {
+        using var journey = new Journey();
+        var token = TestContext.Current.CancellationToken;
+        var root = Path.GetDirectoryName(journey.Path)!;
+        var example = Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_ee071.json");
+        var from = new ModbusDeviceLibrary(Path.Combine(root, "sender"), example);
+        var to = new ModbusDeviceLibrary(Path.Combine(root, "receiver"), example);
+        await using var senderAnalyzer = new ProtocolAnalyzer();
+        await using var receiverAnalyzer = new ProtocolAnalyzer();
+        var source = Simulator(from);
+        await source.InitializeLibraryAsync();
+        await source.SaveProductAsync(SimulatorProduct);
+        source.TestModeIndex = mode;
+        if (mode == 0) source.TestDelayText = delay;
+        var sender = new ProtocolViewModel(senderAnalyzer, from) { Sensor = source, SelectedViewIndex = 4 };
+        var sendingTab = new ModbusRtuViewModel(journey.Service, () => true, () => Task.CompletedTask, () => { })
+            { SetupHost = new SetupHost(sender) };
+        var setup = await sendingTab.CaptureSetupAsync(sendingTab.SetupRevision, token);
+        var export = new ModbusSetupSelection(sendingTab, setup, false);
+        foreach (var section in export.Sections) section.Select(section.Key == "Simulator");
+        Assert.Equal(1, export.Count);
+        await ModbusSetupTransfer.WriteAsync(journey.Path, export.SelectedSetup(), token);
+        var incoming = await ModbusSetupTransfer.ReadAsync(journey.Path, token);
+        Assert.Empty(Assert.Single(incoming.Products!).UnitIds);
+        var target = Simulator(to);
+        await target.InitializeLibraryAsync();
+        var receiver = new ProtocolViewModel(receiverAnalyzer, to) { Sensor = target, SelectedViewIndex = 1 };
+        var receivingTab = new ModbusRtuViewModel(journey.Service, () => true, () => Task.CompletedTask, () => { })
+            { SetupHost = new SetupHost(receiver) };
+        receivingTab.UnitText = "17";
+        var selection = new ModbusSetupSelection(receivingTab, incoming, true);
+        Assert.Single((await to.LoadAsync(token)).Items);
+        Assert.True(target.SelectedProduct!.IsBuiltIn);
+        await receivingTab.ApplySetupAsync(selection.SelectedSetup(), receivingTab.SetupRevision, token);
+        Assert.Equal("Valve rig", target.SelectedProduct!.Definition.Name);
+        Assert.NotEqual(source.SelectedProduct!.Id, target.SelectedProduct.Id);
+        Assert.Equal(target.SelectedProduct.Id, target.ProfileProductId);
+        Assert.Equal(29, target.SelectedProduct.Definition.UnitId);
+        Assert.Equal(37, target.SelectedProduct.Definition.ResponseDelayMs);
+        Assert.Equal("23.4 °C", target.Points[0].CurrentValue);
+        Assert.True(target.SelectedProduct.Definition.Points[0].Writable);
+        Assert.False(target.SelectedProduct.Definition.Points[1].Writable);
+        Assert.Equal(mode, target.TestModeIndex);
+        Assert.Equal(delay, target.TestDelayText);
+        Assert.Null(target.LiveSession);
+        Assert.False(target.IsBusy);
+        Assert.False(target.CanCancelTest);
+        Assert.Equal(1, receiver.SelectedViewIndex);
+        Assert.Null(receiver.GetMonitorProducts());
+        Assert.Equal("17", receivingTab.UnitText);
+        Assert.Equal(0, journey.Service.NonCommandCalls);
+        Assert.Empty(journey.Service.Commands);
+    }
+
+    [Fact]
+    public async Task ChangingTheSimulatorDoesNotChangeTheSharedProductUnlessExportingNewInitialValues()
+    {
+        using var journey = new Journey();
+        var token = TestContext.Current.CancellationToken;
+        var library = new ModbusDeviceLibrary(Path.Combine(Path.GetDirectoryName(journey.Path)!, "products"),
+            Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_ee071.json"));
+        var sensor = Simulator(library);
+        await sensor.InitializeLibraryAsync();
+        await sensor.SaveProductAsync(SimulatorProduct);
+        await using var analyzer = new ProtocolAnalyzer();
+        var protocol = new ProtocolViewModel(analyzer, library) { Sensor = sensor, SelectedViewIndex = 4 };
+        await protocol.LoadMonitorCatalogAsync();
+        protocol.AssignMonitorProduct(12, sensor.SelectedProduct!);
+        var tab = new ModbusRtuViewModel(journey.Service, () => true, () => Task.CompletedTask, () => { })
+            { SetupHost = new SetupHost(protocol) };
+        var run = sensor.StartAsync();
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(5));
+            while (sensor.LiveSession?.IsRunning != true) await Task.Delay(5, deadline.Token);
+            sensor.Refresh();
+            await sensor.ChangeValueAsync(sensor.LiveSession, sensor.Points[0], "35.5");
+            sensor.ArmResponseTest();
+            Assert.True(sensor.CanCancelTest);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => tab.CaptureSetupAsync(tab.SetupRevision, token));
+        }
+        finally { await sensor.StopAsync(); await run; }
+        var setup = await tab.CaptureSetupAsync(tab.SetupRevision, token);
+        var export = new ModbusSetupSelection(tab, setup, false);
+        Assert.True(export.CanUseLastValues);
+        Assert.Equal("23.4", Assert.Single(export.SelectedSetup().Products!).Product.Points[0].InitialValue);
+        var withChanges = export.SelectedSetup(useLastValues: true);
+        await ModbusSetupTransfer.WriteAsync(journey.Path, withChanges, token);
+        var restored = await ModbusSetupTransfer.ReadAsync(journey.Path, token);
+        var simulation = restored.Products!.Single(p => p.Simulator is not null);
+        Assert.Empty(simulation.UnitIds);
+        Assert.Equal("35.5", simulation.Product.Points[0].InitialValue);
+        Assert.Equal("2", simulation.Product.Points[1].InitialValue);
+        var linked = restored.Products!.Single(p => p.Simulator is null);
+        Assert.Equal(12, Assert.Single(linked.UnitIds));
+        Assert.Equal("23.4", linked.Product.Points[0].InitialValue);
+        Assert.Equal("23.4", sensor.SelectedProduct!.Definition.Points[0].InitialValue);
+        Assert.Equal("35.5 °C", sensor.Points[0].CurrentValue);
+        Assert.DoesNotContain("ArmedAt", await File.ReadAllTextAsync(journey.Path, token));
+        await tab.ApplySetupAsync(restored, tab.SetupRevision, token);
+        Assert.Equal("35.5 °C", sensor.Points[0].CurrentValue);
+        Assert.Null(sensor.LiveSession);
+        Assert.False(sensor.CanCancelTest);
+        Assert.False(sensor.IsBusy);
+        Assert.Equal("초기값", sensor.ValueColumnHeader);
+    }
+
+    [Fact]
+    public async Task SwitchingToDirectTestKeepsTheSelectedExampleAndRejectsAmbiguousResponseTests()
+    {
+        using var journey = new Journey();
+        var token = TestContext.Current.CancellationToken;
+        var library = new ModbusDeviceLibrary(Path.Combine(Path.GetDirectoryName(journey.Path)!, "products"),
+            Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_ee071.json"));
+        var sensor = Simulator(library);
+        await using var analyzer = new ProtocolAnalyzer();
+        var protocol = new ProtocolViewModel(analyzer, library) { Sensor = sensor, SelectedViewIndex = 4 };
+        await sensor.LoadExampleAsync();
+        protocol.SelectedViewIndex = 2;
+        var tab = new ModbusRtuViewModel(journey.Service, () => true, () => Task.CompletedTask, () => { })
+            { SetupHost = new SetupHost(protocol) };
+        var draft = await tab.CaptureSetupAsync(tab.SetupRevision, token);
+        var export = new ModbusSetupSelection(tab, draft, false);
+        Assert.True(export.IncludesSimulator);
+        await ModbusSetupTransfer.WriteAsync(journey.Path, export.SelectedSetup(), token);
+        var json = await File.ReadAllTextAsync(journey.Path, token);
+        foreach (var invalid in new[] { 0, 5001 })
+        {
+            var file = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+            file["Products"]![0]!["Simulator"]!["ExtraDelayMs"] = invalid;
+            await File.WriteAllTextAsync(journey.Path, file.ToJsonString(), token);
+            await Assert.ThrowsAsync<InvalidDataException>(() => ModbusSetupTransfer.ReadAsync(journey.Path, token));
+        }
+        var twice = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+        var products = twice["Products"]!.AsArray();
+        products.Add(products[0]!.DeepClone());
+        await File.WriteAllTextAsync(journey.Path, twice.ToJsonString(), token);
+        await Assert.ThrowsAsync<InvalidDataException>(() => ModbusSetupTransfer.ReadAsync(journey.Path, token));
+        Assert.Equal(2, protocol.SelectedViewIndex);
+        Assert.Null(sensor.LiveSession);
+    }
+
+    [Fact]
+    public async Task SharedDefinitionCanBeUsedForEitherRoleWithoutCouplingItsIdsOrChangingOtherSettings()
+    {
+        using var journey = new Journey();
+        var token = TestContext.Current.CancellationToken;
+        var library = new ModbusDeviceLibrary(Path.Combine(Path.GetDirectoryName(journey.Path)!, "products"),
+            Path.Combine(AppContext.BaseDirectory, "docs", "modbus_sensor_ee071.json"));
+        var saved = await library.SaveAsync(SimulatorProduct, null, token);
+        var simulator = Simulator(library);
+        simulator.InitialProductId = saved.Id; // Saved tab, simulator has not been opened yet.
+        await using var analyzer = new ProtocolAnalyzer();
+        var protocol = new ProtocolViewModel(analyzer, library) { Sensor = simulator, SelectedViewIndex = 2 };
+        await protocol.LoadMonitorCatalogAsync();
+        protocol.AssignMonitorProduct(7, saved);
+        protocol.AssignMonitorProduct(12, saved);
+        var tab = new ModbusRtuViewModel(journey.Service, () => true, () => Task.CompletedTask, () => { })
+            { SetupHost = new SetupHost(protocol) };
+        var setup = await tab.CaptureSetupAsync(tab.SetupRevision, token);
+        var product = Assert.Single(setup.Products!);
+        Assert.Equal(29, product.Product.UnitId);
+        Assert.Equal(new[] { 7, 12 }, product.UnitIds);
+        Assert.NotNull(product.Simulator);
+        Assert.Null(simulator.SelectedProduct);
+        var choices = new ModbusSetupSelection(tab, setup, false);
+        Assert.True(choices.IncludesSimulator);
+        choices.Sections.Single(s => s.Key == "Simulator").Select(false);
+        var monitoring = choices.SelectedSetup();
+        Assert.Equal("SerialMonitor.ModbusRTU.v2", monitoring.Format);
+        Assert.Null(Assert.Single(monitoring.Products!).Simulator);
+        await ModbusSetupTransfer.WriteAsync(journey.Path, monitoring, token);
+        var oldFile = await ModbusSetupTransfer.ReadAsync(journey.Path, token);
+        await simulator.InitializeLibraryAsync();
+        simulator.SelectedProduct = simulator.Products.Single(p => p.IsBuiltIn);
+        simulator.TestModeIndex = 4;
+        await tab.ApplySetupAsync(oldFile, tab.SetupRevision, token);
+        Assert.True(simulator.SelectedProduct!.IsBuiltIn);
+        Assert.Equal(4, simulator.TestModeIndex);
+        var revision = tab.SetupRevision;
+        simulator.TestModeIndex = 2;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => tab.ApplySetupAsync(setup, revision, token));
+        Assert.True(simulator.SelectedProduct.IsBuiltIn);
+        Assert.Equal(2, simulator.TestModeIndex);
+        Assert.Equal(0, journey.Service.NonCommandCalls);
+    }
+
     [Fact]
     public async Task PortableSetupCarriesOneProductForTwoIdsAndImportsOnlySelectedLinks()
     {

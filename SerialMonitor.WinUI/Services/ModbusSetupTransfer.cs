@@ -33,7 +33,7 @@ internal static class ModbusSetupTransfer
             using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
             if (document.RootElement.ValueKind != JsonValueKind.Object ||
                 (document.RootElement.TryGetProperty("Products", out var products) &&
-                 (products.ValueKind != JsonValueKind.Array || products.GetArrayLength() > 247)))
+                 (products.ValueKind != JsonValueKind.Array || products.GetArrayLength() > 248)))
                 throw new JsonException();
             var setup = document.RootElement.Deserialize<ModbusSetup>(Options) ?? throw new JsonException();
             setup.Validate();

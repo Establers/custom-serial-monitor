@@ -14,7 +14,7 @@ internal interface IModbusSetupHost
 }
 
 internal readonly record struct ModbusSetupRevision(long Reads, long Commands, string? Selection, ModbusLineSettings? Line,
-    long Links, int Role);
+    long Links, int Role, SimulatorRevision? Simulator);
 
 public sealed partial class ModbusRtuViewModel
 {
@@ -22,20 +22,23 @@ public sealed partial class ModbusRtuViewModel
     public string ExportSetupHelp => UiText.Get("ModbusSetupExportHelp", "Share read groups, commands and linked products in one file.");
     internal IModbusSetupHost? SetupHost { get; init; }
     internal ModbusSetupRevision SetupRevision => new(SettingsRevision, CommandSettingsRevision,
-        SelectedCommand?.Id, SetupHost?.Line, SetupHost?.Protocol.LinkRevision ?? 0, SetupHost?.Protocol.SelectedViewIndex ?? 0);
+        SelectedCommand?.Id, SetupHost?.Line, SetupHost?.Protocol.LinkRevision ?? 0, SetupHost?.Protocol.SelectedViewIndex ?? 0,
+        SetupHost?.Protocol.Sensor?.SetupRevision);
 
     internal ModbusSetup CreateSetupSnapshot(ModbusSetupProduct[]? products = null)
     {
         if (!IsSettingsEnabled) throw new InvalidOperationException(T("StopBeforeSettings", "Stop Modbus before loading settings."));
         var template = CreateTabTemplate();
-        var setup = new ModbusSetup(ModbusSetup.CurrentFormat, _pollingSettings is null, template.Groups!,
-            template.Commands, SetupHost?.Line is { DataBits: 8 } line ? line : null) { Products = products ?? [] };
+        products ??= [];
+        var setup = new ModbusSetup(ModbusSetup.FormatFor(products), _pollingSettings is null, template.Groups!,
+            template.Commands, SetupHost?.Line is { DataBits: 8 } line ? line : null) { Products = products };
         setup.Validate();
         return setup;
     }
 
     internal async Task<ModbusSetup> CaptureSetupAsync(ModbusSetupRevision expected, CancellationToken token)
     {
+        CheckSetupRevision(expected, false);
         var products = SetupHost is null ? [] : await SetupHost.Protocol.CaptureSetupProductsAsync(token);
         CheckSetupRevision(expected, false);
         return CreateSetupSnapshot(products);
@@ -43,7 +46,8 @@ public sealed partial class ModbusRtuViewModel
 
     private void CheckSetupRevision(ModbusSetupRevision expected, bool changeLine)
     {
-        if (!IsSettingsEnabled || SetupHost?.CanImport == false || expected != SetupRevision ||
+        if (!IsSettingsEnabled || SetupHost?.CanImport == false || SetupHost?.Protocol.Sensor is { CanManage: false } ||
+            expected != SetupRevision ||
             (changeLine && SetupHost?.CanChangeLine != true))
             throw new InvalidOperationException(UiText.Get("ModbusSetupChanged",
                 "The tab changed or is busy. Stop the current operation and reopen the file."));
