@@ -443,6 +443,12 @@ public sealed partial class SerialService : ISerialService
         return SendPayloadAsync(payload, "", cancellationToken, expectedSessionGeneration, echo: MockEcho.Terminal);
     }
 
+    internal static void CompileBridgeAdmission()
+    {
+        BridgeCodePreparation.Compile(typeof(SerialService).GetMethod(nameof(SendPayloadAsync), BridgeCodePreparation.Instance));
+        BridgeCodePreparation.Compile(typeof(SerialService).GetMethod(nameof(AdmitSerialOperation), BridgeCodePreparation.Instance));
+    }
+
     internal Func<byte[], CancellationToken, Task>? PrepareBridgeWriter()
     {
         var session = Volatile.Read(ref _currentReceiveSession);

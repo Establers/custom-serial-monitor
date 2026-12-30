@@ -104,16 +104,16 @@ public static partial class StartupHook
 
     private static long Number(object value, string name) => Convert.ToInt64(Get(value, name));
 
-    private static async Task RunHexSoakAsync(object model, object window, Win32Peer device, Win32Peer external, int minutes)
+    private const int HexHistoryCapacity = 10_000;
+    private static async Task<string> StartHexSessionAsync(object model, object window)
     {
         // Use one of the app's normal scrollback options. Opening the settings
         // UI or changing the limit mid-run would invalidate a memory comparison.
-        const int capacity = 10_000;
         Call(Get(window, "AppWindow"), "Hide");
         var root = Path.GetDirectoryName(Output)!;
         var folder = Directory.CreateDirectory(Path.Combine(root, "logs")).FullName;
         await InvokeAsync(model, "SetLogSaveDirectoryFromPickerAsync", folder);
-        Set(model, "MaxVisibleLogLines", capacity);
+        Set(model, "MaxVisibleLogLines", HexHistoryCapacity);
         SetEnum(model, "SelectedRxDisplayMode", "Hex");
         Set(model, "HexGroupTimeoutMs", 10);
         var rules = (System.Collections.IList)Get(model, "LogRules");
@@ -142,6 +142,13 @@ public static partial class StartupHook
         Set(model, "SelectedBridgePort", Environment.GetEnvironmentVariable("SERIAL_BRIDGE_TEST_APP")!);
         await InvokeAsync(model, "StartBridgeAsync");
         Check((bool)Get(model, "IsBridgeActive") && (bool)Get(model, "IsRawBridgePriorityEnabled"), "Bridge active");
+        return folder;
+    }
+
+    private static async Task RunHexSoakAsync(object model, object window, Win32Peer device, Win32Peer external, int minutes)
+    {
+        var folder = await StartHexSessionAsync(model, window);
+        var root = Path.GetDirectoryName(Output)!;
         var core = Get(Field(window, "XtermLogWebView"), "CoreWebView2");
         var detector = Field(model, "_eventDetector");
         var stats = Get(detector, "Statistics");
@@ -182,7 +189,7 @@ public static partial class StartupHook
                 durable = Number(writer, "DurableLineCount"), accepted = Number(writer, "AcceptedLineCount")
             };
             await File.AppendAllTextAsync(Path.Combine(root, "samples.jsonl"), JsonSerializer.Serialize(sample) + "\n", token);
-            if (sample.cap != capacity || sample.retainedLines > capacity || sample.retained > Number(log, "RetainedMemoryByteLimit"))
+            if (sample.cap != HexHistoryCapacity || sample.retainedLines > HexHistoryCapacity || sample.retained > Number(log, "RetainedMemoryByteLimit"))
                 throw new InvalidOperationException("Log retention limit changed or exceeded during HEX soak.");
         }
 
@@ -239,7 +246,7 @@ public static partial class StartupHook
         Observe(writer, "DroppedLineCount", "UncertainLineCount", "AbandonedLineCount", "FileErrorCount");
         long accepted = Number(writer, "AcceptedLineCount"), durable = Number(writer, "DurableLineCount");
         var (records, regressions) = await Task.Run(() => VerifySavedStream(folder, bursts));
-        var report = new { minutes, bursts, rx, tx, results, capacity, highlighted, xtermBatches,
+        var report = new { minutes, bursts, rx, tx, results, capacity = HexHistoryCapacity, highlighted, xtermBatches,
             records, regressions, accepted, durable, errors };
         await File.WriteAllTextAsync(Path.Combine(root, "soak.json"),
             JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));

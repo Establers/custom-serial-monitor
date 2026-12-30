@@ -6,9 +6,12 @@ param(
     [string]$BridgePort = 'COM4',
     [string]$ExternalPort = 'COM5',
     [ValidateRange(0,1440)][int]$HexSoakMinutes = 0,
-    [string]$OutputDirectory
+    [string]$OutputDirectory,
+    [ValidateRange(0,10000)][int]$HexLatencySamples = 0,
+    [ValidateSet(8,260)][int]$HexCommandBytes = 260
 )
 $ErrorActionPreference = 'Stop'
+if ($HexSoakMinutes -and $HexLatencySamples) { throw 'Choose either -HexSoakMinutes or -HexLatencySamples.' }
 $app = (Resolve-Path -LiteralPath $AppPath).Path
 if (@($DevicePort, $DevicePeerPort, $BridgePort, $ExternalPort | Sort-Object -Unique).Count -ne 4) {
     throw 'Specify two distinct virtual COM pairs; never use a physical device.'
@@ -36,15 +39,19 @@ $start.Environment['SERIAL_BRIDGE_TEST_DEVICE_PEER'] = $DevicePeerPort
 $start.Environment['SERIAL_BRIDGE_TEST_APP'] = $BridgePort
 $start.Environment['SERIAL_BRIDGE_TEST_EXTERNAL'] = $ExternalPort
 $start.Environment['SERIAL_BRIDGE_HEX_MINUTES'] = [string]$HexSoakMinutes
+$start.Environment['SERIAL_BRIDGE_LATENCY_SAMPLES'] = [string]$HexLatencySamples
+$start.Environment['SERIAL_BRIDGE_COMMAND_BYTES'] = [string]$HexCommandBytes
 $process = $null
 try {
     $process = [Diagnostics.Process]::Start($start)
-    if (-not $process.WaitForExit(60000 + $HexSoakMinutes * 66000)) { throw "Native bridge test timed out: $result" }
+    if (-not $process.WaitForExit(60000 + $HexSoakMinutes * 66000 + $HexLatencySamples * 400)) { throw "Native bridge test timed out: $result" }
     if (-not (Test-Path -LiteralPath $result)) { throw "No bridge test report (exit $($process.ExitCode))." }
     $report = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
     if ($profileHash -and (Get-FileHash -LiteralPath $profile).Hash -ne $profileHash) { throw 'Shared profile changed during the test.' }
     if ($report.error) { throw "$($report.error)`nReport: $result" }
-    $completed = if ($HexSoakMinutes) { $report.checks -contains 'HEX soak complete' } else { $report.checks.Count -ge 38 }
+    $completed = if ($HexLatencySamples) { $report.checks -contains 'HEX latency complete' }
+        elseif ($HexSoakMinutes) { $report.checks -contains 'HEX soak complete' }
+        else { $report.checks.Count -ge 38 }
     if ($process.ExitCode -ne 0 -or !$completed) { throw 'Native bridge checks incomplete.' }
     Write-Output "PASS: $($report.checks.Count) native bridge checks. Report: $result"
 } finally {

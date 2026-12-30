@@ -44,28 +44,32 @@ internal sealed class Win32Peer(string port, int baud) : IDisposable
     }
 
     internal ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token) =>
-        new(Task.Run(() =>
+        new(Task.Run(() => Read(buffer, token), token));
+
+    // Latency measurements use a continuously armed, dedicated peer reader.
+    // Never charge thread-pool dispatch and continuation time to the bridge.
+    internal int Read(Memory<byte> buffer, CancellationToken token)
+    {
+        lock (_rx)
         {
-            lock (_rx)
+            while (true)
             {
-                while (true)
+                token.ThrowIfCancellationRequested();
+                if (Win32SerialIo.Status(Handle, out _).InQueue > 0)
                 {
-                    token.ThrowIfCancellationRequested();
-                    if (Win32SerialIo.Status(Handle, out _).InQueue > 0)
-                    {
-                        int count = Win32SerialIo.Read(Handle, buffer.Span, _rx, _stop, token);
-                        if (count > 0) return count;
-                    }
-                    if (!_events)
-                    {
-                        if (_stop.WaitOne(5)) throw new IOException("Port closed.");
-                        continue;
-                    }
-                    try { Win32SerialIo.WaitForData(Handle, _rx, _stop, token); }
-                    catch (Win32Exception ex) when (Win32SerialIo.Unsupported(ex.NativeErrorCode)) { _events = false; }
+                    int count = Win32SerialIo.Read(Handle, buffer.Span, _rx, _stop, token);
+                    if (count > 0) return count;
                 }
+                if (!_events)
+                {
+                    if (_stop.WaitOne(5)) throw new IOException("Port closed.");
+                    continue;
+                }
+                try { Win32SerialIo.WaitForData(Handle, _rx, _stop, token); }
+                catch (Win32Exception ex) when (Win32SerialIo.Unsupported(ex.NativeErrorCode)) { _events = false; }
             }
-        }, token));
+        }
+    }
 
     internal ValueTask WriteAsync(ReadOnlyMemory<byte> bytes, CancellationToken token) =>
         new(Task.Run(() => Write(bytes.Span, token), token));

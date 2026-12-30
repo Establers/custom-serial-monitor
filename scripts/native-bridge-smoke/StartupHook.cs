@@ -10,7 +10,9 @@ public static partial class StartupHook
 {
     private static int SoakMinutes => int.TryParse(Environment.GetEnvironmentVariable("SERIAL_BRIDGE_HEX_MINUTES"),
         out var minutes) ? minutes : 0;
-    private static int Baud => SoakMinutes > 0 ? 921600 : 115200;
+    private static int LatencySamples => int.TryParse(Environment.GetEnvironmentVariable("SERIAL_BRIDGE_LATENCY_SAMPLES"),
+        out var samples) ? samples : 0;
+    private static int Baud => SoakMinutes > 0 || LatencySamples > 0 ? 921600 : 115200;
     private static string Output => Environment.GetEnvironmentVariable("SERIAL_BRIDGE_TEST_RESULT")!;
     private static readonly List<string> Checks = new();
     private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -140,6 +142,11 @@ public static partial class StartupHook
             Set(model, "SelectedDataBits", 8);
             using var device = Open("SERIAL_BRIDGE_TEST_DEVICE_PEER");
             using var external = Open("SERIAL_BRIDGE_TEST_EXTERNAL");
+            if (LatencySamples > 0)
+            {
+                await RunHexLatencyAsync(model, window, device, external, LatencySamples);
+                return;
+            }
             if (SoakMinutes > 0)
             {
                 await RunHexSoakAsync(model, window, device, external, SoakMinutes);
