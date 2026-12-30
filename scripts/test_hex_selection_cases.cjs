@@ -171,8 +171,10 @@ const { chromium } = require('playwright');
         next.lineId === '9007199254740993' && first.requestId !== next.requestId,
         'short selections use distinct requests, exact line IDs and trimmed offsets');
       check(hexSelectionHint.textContent === 'Len: 2\nΔt: 0ms', 'base hint stays visible while waiting');
+      check(getComputedStyle(hexSelectionHint).fontWeight === '400', 'plain HEX hint uses regular weight');
       approve(next);
       approve(first);
+      check(getComputedStyle(hexSelectionHint).fontWeight === '400', 'inspected HEX values stay regular');
       check(hexSelectionHint.textContent === 'Len: 2\nΔt: 0ms\nHEX   FF 00      ASCII  ··\n' +
         'BIN   11111111 00000000\nLE    U16 255    I16 255\nBE    U16 65280  I16 -256',
         'late A cannot replace approved B');
