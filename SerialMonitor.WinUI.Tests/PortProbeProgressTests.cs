@@ -80,6 +80,22 @@ public sealed class PortProbeProgressTests
     }
 
     [Fact]
+    public void ReasonPrefixAloneDoesNotAuthorizeFreeTextInDiagnosticFiles()
+    {
+        var probe = new PortOwnerProbeReport(1, "CNCA0", PortOwnerProbeStatus.Found,
+            new[] { new PortOwnerProcess(12345, "SecretApp") }, Detail:
+            "reason=matched owner=SecretApp pid=12345 workerMs=100 visited=4 visited=99 reason=SecretApp " +
+            "stalled=-1 snapshotUnavailable=NotANumber truncated=2 queries=9");
+        var line = SerialConnectFailureDiagnostics.FormatProbe(probe, TimeSpan.FromMilliseconds(105));
+        Assert.Equal("port=CNCA0 status=Found clientMs=105 skipped=0 reason=matched workerMs=100 visited=4 queries=9", line);
+        foreach (var invalid in new[] { "reason=SecretApp", "reason=matched\nSecretApp", "reason=matched\textra" })
+        {
+            var text = SerialConnectFailureDiagnostics.FormatProbe(probe with { Detail = invalid }, TimeSpan.Zero);
+            Assert.EndsWith("reason=unspecified", text);
+        }
+    }
+
+    [Fact]
     public async Task LatestFileRecordsLimitsAndNeverCopiesFreeTextOrInvalidPortNames()
     {
         var old = PortOwnerProbeReport.Empty("fixture-invalid", PortOwnerProbeStatus.Unavailable, "untrusted\nextra");

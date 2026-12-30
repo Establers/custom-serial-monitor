@@ -43,13 +43,41 @@ public sealed class SerialConnectFailureDiagnostics(IPortOwnerProbe? ownerProbe 
 
     internal static string FormatProbe(PortOwnerProbeReport report, TimeSpan elapsed)
     {
-        // Persist counters only. Earlier v1 workers may return free text.
-        var detail = report.Detail is { Length: <= 1024 } text &&
-            text.StartsWith("reason=", StringComparison.Ordinal) &&
-            text.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '=' or ' ')
-            ? text : "reason=unspecified";
         var port = PortOwnerProbeProtocol.NormalizePort(report.PortName) ?? "unknown";
-        return FormattableString.Invariant($"port={port} status={report.Status} clientMs={(long)elapsed.TotalMilliseconds} skipped={report.SkippedProcesses} {detail}");
+        return FormattableString.Invariant($"port={port} status={report.Status} clientMs={(long)elapsed.TotalMilliseconds} skipped={report.SkippedProcesses} {CounterSummary(report.Detail)}");
+    }
+
+    // Detail is a v1 free-text field. Reconstruct just the known reason and
+    // numeric metrics, never an owner name, PID, path or arbitrary message.
+    private static string CounterSummary(string? detail)
+    {
+        const string unknown = "reason=unspecified";
+        if (detail is not { Length: > 7 and <= 1024 } || !detail.StartsWith("reason=", StringComparison.Ordinal))
+            return unknown;
+        var fields = detail.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (fields[0][7..] is not ("matched" or "no-match" or "scan-deadline" or "handle-limit" or
+            "process-limit" or "stall-limit" or "process-list-full" or "query-timeout" or
+            "snapshot-limit" or "snapshot-unavailable" or "access-denied" or "process-unavailable" or
+            "unsupported-platform" or "port-not-present" or "mapping-unavailable" or "invalid-mapping" or
+            "unsupported-layout" or "enumeration-unavailable" or "invalid-enumeration" or "probe-error" or
+            "client-deadline" or "invalid-port" or "worker-missing" or "worker-busy" or "start-failed" or
+            "worker-watchdog" or "worker-exit" or "invalid-reply" or "worker-error"))
+            return unknown;
+
+        var summary = new StringBuilder(fields[0]);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var field in fields.AsSpan(1))
+        {
+            var split = field.IndexOf('=');
+            if (split <= 0) continue;
+            var key = field[..split];
+            if (key is not ("workerMs" or "visited" or "examined" or "queries" or "stalled" or "accessDenied" or
+                "processUnavailable" or "snapshotUnavailable" or "oversized" or "truncated")) continue;
+            if (!int.TryParse(field.AsSpan(split + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var count) ||
+                (key == "truncated" && count > 1) || !seen.Add(key)) continue;
+            summary.Append(' ').Append(key).Append('=').Append(count.ToString(CultureInfo.InvariantCulture));
+        }
+        return summary.ToString();
     }
 }
 
