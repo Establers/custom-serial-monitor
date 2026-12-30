@@ -52,6 +52,35 @@ For a device on `COM1` and a virtual pair `COM4 <-> COM5`, Serial Monitor opens
   `COM4`, or the already occupied `COM5`. This bridge has one external endpoint,
   not a multi-client broadcast feature.
 
+### Repeat the 60-case regression suite
+
+Use PowerShell 7 on Windows x64. Follow the [build workspace instructions](development-workflow.md)
+and run these commands in the prepared source copy. Both com0com pairs must
+map to `CNCA0 ↔ CNCB0` and `COM4 ↔ COM5`. Close other programs using those ports.
+
+```powershell
+dotnet build SerialMonitor.WinUI/SerialMonitor.WinUI.sln -c Release
+./scripts/test_com0com_suite.ps1
+```
+
+The script runs the [fixed test list](../scripts/serial-peer/com0com-60.txt)
+once per invocation. It enables both pairs, routing, bridge, stress and soak
+checks, including the 36-second continuous receive test. The WinUI test
+assembly holds the shared com0com lease. New diagnostics run separately so
+the 60 names remain comparable across builds.
+
+Each invocation creates a new directory under `artifacts/com0com` containing
+the test list, assembly hashes and flags in `run.json`, the console log and
+`com0com.trx`. Use `-TestAssembly` for a different Release test DLL and
+`-ResultsDirectory` to select a different output parent in the build workspace.
+Keep the complete output directory for each attempt. A skipped, missing,
+extra, duplicated or failed case, or an incomplete soak, fails verification.
+
+To check a saved TRX without opening ports, pass its path to
+`./scripts/test_com0com_suite.ps1 -VerifyTrx <path>`. This checks the recorded
+cases, outcomes and soak duration. Use the accompanying `run.json` to confirm
+the binary identity and enabled switches.
+
 ### Automated Bridge Routing Check
 
 Close applications using the test ports. With both `CNCA0 <-> CNCB0` and
