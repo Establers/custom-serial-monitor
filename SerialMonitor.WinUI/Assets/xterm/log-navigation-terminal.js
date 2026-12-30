@@ -36,6 +36,7 @@
       trackedLines = lines;
       trimSubscription = lines.onTrim(count => {
         trimmedRows += count;
+        options.onTrim?.();
         notify();
       });
     }
@@ -177,6 +178,17 @@
       return Number.isSafeInteger(time) ? time : null;
     }
 
+    function anchorAtRow(row) {
+      if (busy || disposed || !Number.isInteger(row) || row < 0 || row >= terminal.buffer.active.length) return null;
+      const index = indexAtRow(row);
+      const firstRow = rowAt(index);
+      // Navigation clamps a trimmed prefix to the nearest live ID. Inspection
+      // needs the real first cell and must reject that partially retained row.
+      if (firstRow === null || firstRow > row ||
+          (firstRow !== row && !terminal.buffer.active.getLine(row)?.isWrapped)) return null;
+      return { id: rawSource.at(sourceStart() + index).id, firstRow };
+    }
+
     function currentIndex() {
       return indexAtRow(terminal.buffer.active.viewportY + Math.floor(terminal.rows / 2));
     }
@@ -282,7 +294,7 @@
       anchoredColumns = terminal.cols;
       rebuild();
     });
-    return { recordRow, reset, sourceStart, currentIndex, viewportRange, rowAt, timestampAtRow, indexById, rowsById, trimBefore,
+    return { recordRow, reset, sourceStart, currentIndex, viewportRange, rowAt, timestampAtRow, anchorAtRow, indexById, rowsById, trimBefore,
       get trimmedRows() { return trimmedRows; },
       isBusy: () => busy, dispose };
   }

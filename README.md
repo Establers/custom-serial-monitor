@@ -19,6 +19,8 @@ The binaries are unsigned. Compare your download’s SHA-256 hash with the match
 
 Review logs for secrets before sharing them.
 
+In HEX mode, drag across 1–8 complete bytes within a single RX or HEX TX log entry. Release to compare signed and unsigned integers in both byte orders. Selections of 4 or 8 bytes also show Float32 or Float64. Copy still returns the original text.
+
 <a id="ai-skill-install"></a>
 <a id="ai-plugin-install"></a>
 

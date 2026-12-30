@@ -275,6 +275,14 @@
       user-select: none;
       white-space: pre-line;
     }
+
+    #hexSelectionHint.inspected {
+      width: max-content;
+      font-family: "JetBrains Mono Bundled", Consolas, monospace;
+      font-variant-ligatures: none;
+      font-size: 12px;
+      white-space: pre;
+    }
   </style>
 </head>
 <body>
@@ -304,6 +312,7 @@
   <script src="./snapshot-history.js"></script>
   <script src="./terminal-background.js"></script>
   <script src="./hex-selection.js"></script>
+  <script src="./hex-inspection.js"></script>
   <script>
     const darkTerminalTheme = {
       background: '#121314',
@@ -593,6 +602,7 @@
       if (enabled && (!Number.isSafeInteger(sessionId) || sessionId <= 0 || !window.chrome?.webview)) return false;
       if (settings !== undefined && !consoleInput.configure(settings)) return false;
       if (directInputSessionId !== (enabled ? sessionId : 0)) {
+        hideHexSelectionHint();
         if (hexReflow.cancel()) queueFit();
         consoleInput.resetReceive();
         resetDirectEchoRange();
@@ -761,6 +771,10 @@
     let hexSelectionHintUpdateFrame = 0;
     let forcePendingHexSelectionHintUpdate = false;
     let pendingHexCount = null;
+    let releasedHexRange = '';
+    let releasedHexViewportY = 0;
+    let hexInspection = null;
+    let nextHexInspectionId = 0;
     let pendingSelectionText = null;
     let pointerReleaseTimer = 0;
     const contextMenu = { id: 0, selection: '' };
@@ -970,6 +984,7 @@
     async function applyPendingRetention() {
       const id = pendingRetentionId;
       if (id === null) return;
+      if (hexInspection || releasedHexRange) hideHexSelectionHint();
       if (await navigationRows.trimBefore(id) === false || pendingRetentionId !== id) return;
       // Release metadata alongside cells, including fully hidden histories.
       while (parsedLogLineIdCount && compareDecimalIds(parsedLogLineIds[parsedLogLineIdHead], id) < 0) {
@@ -1430,6 +1445,9 @@
 
     function hideHexSelectionHint() {
       cancelQueuedHexSelectionHintUpdate();
+      releasedHexRange = '';
+      hexInspection = null;
+      hexSelectionHint.classList.remove('inspected');
       hexSelectionHint.style.display = 'none';
       hexSelectionHint.setAttribute('aria-hidden', 'true');
     }
@@ -1452,6 +1470,46 @@
     function getHexSelectionIdentity(position) {
       return position ? JSON.stringify(position) : '';
     }
+
+    function invalidateHexInspection() {
+      if (hexInspection || releasedHexRange) hideHexSelectionHint();
+    }
+
+    function requestHexInspection(position, selected) {
+      if (directInputSessionId || navigationReplacing || !window.chrome?.webview) return;
+      const candidate = SerialMonitorHexInspection.candidate(terminal, navigationRows, position, selected);
+      if (!candidate) return;
+      const requestId = ++nextHexInspectionId;
+      hexInspection = { requestId, range: hexSelectionHintIdentity, lineId: candidate.lineId, start: candidate.start, selected };
+      try {
+        window.chrome.webview.postMessage({ type: 'inspectHexSelection', requestId, ...candidate });
+      } catch (error) {
+        hexInspection = null;
+        console.error('HEX inspection unavailable', error);
+      }
+    }
+
+    window.chrome?.webview?.addEventListener?.('message', ({ data }) => {
+      if (data?.type === 'cancelHexSelection') {
+        pointerSelectionGesture = false;
+        hideHexSelectionHint();
+        return;
+      }
+      if (data?.type !== 'hexSelectionResult' || !hexInspection?.requestId ||
+          data.requestId !== hexInspection.requestId) return;
+      const request = hexInspection;
+      hexInspection = null;
+      if (data.matched !== true || !hexSelectionHintEnabled || directInputSessionId ||
+          navigationReplacing || document.hidden) return;
+      const position = terminal.getSelectionPosition();
+      if (getHexSelectionIdentity(position) !== request.range) return;
+      const current = SerialMonitorHexInspection.candidate(terminal, navigationRows, position, request.selected);
+      if (current?.lineId !== request.lineId || current.start !== request.start) return;
+      // Keep only an active marker until scroll, eviction or another gesture.
+      hexInspection = { requestId: 0 };
+      SerialMonitorHexInspection.render(hexSelectionHint, current.text, window.innerWidth - 12, window.innerHeight - 12);
+      positionHexSelectionHint();
+    });
 
     function findLogicalLineIndexForBufferRow(lineStarts, targetRow) {
       let low = 0;
@@ -1644,10 +1702,12 @@
       pendingHexCount = null;
       const selectionPosition = terminal.getSelectionPosition();
       hexSelectionHintIdentity = getHexSelectionIdentity(selectionPosition);
-      if (!selectionPosition) {
+      const released = forceUpdate && !pointerSelectionGesture && !!releasedHexRange;
+      if (!selectionPosition || (released && releasedHexRange !== hexSelectionHintIdentity)) {
         hideHexSelectionHint();
         return;
       }
+      if (released) releasedHexRange = '';
 
       const deltaMilliseconds = getSelectionDeltaMilliseconds(selectionPosition);
       if (hexSelectionHintEnabled && !directInputSessionId && SerialMonitorHexSelection.large(terminal, selectionPosition)) {
@@ -1669,8 +1729,9 @@
         });
         return;
       }
-      displaySelectionHint(hexSelectionHintEnabled ? countHexBytesInSelection(terminal.getSelection()) : 0,
-        deltaMilliseconds);
+      const selected = hexSelectionHintEnabled ? terminal.getSelection() : '';
+      displaySelectionHint(selected ? countHexBytesInSelection(selected) : 0, deltaMilliseconds);
+      if (released && selected) requestHexInspection(selectionPosition, selected);
     }
 
     function queueHexSelectionHintUpdate(forceUpdate = false) {
@@ -1994,7 +2055,7 @@
 
       hexSelectionHintEnabled = nextEnabled;
       if (!nextEnabled && hexReflow.cancel()) queueFit();
-      // This flag now controls only the HEX length row. Terminal selections
+      // This flag controls the HEX length and interpretation. Terminal selections
       // still use the same overlay for Δt, so an asynchronously completed mode
       // sync must not cancel a drag that has already started.
       if (pointerSelectionGesture) {
@@ -2645,6 +2706,7 @@
 
     navigationRows = SerialMonitorLogNavigationTerminal.create(terminal, navigationRawSource, {
       isLastLineOpen: () => lastParsedLogLineIsOpen,
+      onTrim: invalidateHexInspection,
       onChange() { navigationRevision++; },
       onError(error) { window.chrome?.webview?.postMessage({ type: 'navigationError', error: String(error) }); }
     });
@@ -2818,10 +2880,22 @@
     document.addEventListener('contextmenu', showContextMenu, true);
 
     terminal.onResize(() => {
+      invalidateHexInspection();
       if (pendingHexCount) hideHexSelectionHint();
       // A rewrapped selection can retain its text while its painted range
       // still refers to the old viewport. Refresh without changing the range.
       if (!directInputSessionId && terminal.hasSelection()) terminal._core._selectionService.refresh();
+    });
+    // The bundled xterm also emits scroll events on RX while the reader is
+    // stationary in scrollback. Row eviction is handled separately by onTrim.
+    terminal.onScroll(row => {
+      if (row !== releasedHexViewportY) invalidateHexInspection();
+    });
+    window.addEventListener('resize', invalidateHexInspection);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) return;
+      pointerSelectionGesture = false;
+      hideHexSelectionHint();
     });
     disposeOnPageExit({ dispose() {
       pendingSelectionText?.abort();
@@ -2874,6 +2948,12 @@
 
       selectionPointerX = event.clientX;
       selectionPointerY = event.clientY;
+      // Capture the released coordinates before a programmatic selection
+      // (e.g. search) can replace them while waiting for the next frame.
+      if (hexSelectionHintEnabled && !directInputSessionId) {
+        releasedHexRange = getHexSelectionIdentity(terminal.getSelectionPosition());
+        releasedHexViewportY = terminal.buffer.active.viewportY;
+      }
       pointerReleaseTimer = window.setTimeout(() => {
         pointerReleaseTimer = 0;
         pointerSelectionGesture = false;
@@ -2887,12 +2967,9 @@
     }, true);
 
     document.addEventListener('scroll', () => {
-      // Live appends and drag auto-scroll can raise captured scroll events.
-      // Keep an active selection hint alive and recalculate its endpoints;
-      // preserve the previous hide-on-scroll behavior after the drag ends.
       if (pointerSelectionGesture) {
         queueHexSelectionHintUpdate();
-      } else {
+      } else if ((!hexInspection && !releasedHexRange) || terminal.buffer.active.viewportY !== releasedHexViewportY) {
         hideHexSelectionHint();
       }
     }, true);

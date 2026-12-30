@@ -5,6 +5,22 @@ namespace SerialMonitor.WinUI.ViewModels;
 
 public sealed partial class LogViewModel
 {
+    internal bool MatchesHexSelection(long lineId, int start, string text)
+    {
+        // Consult only published text. A pointer release must not freeze or
+        // materialize a growing RX line, nor capture the whole search history.
+        if (lineId <= 0 || start < 0 || text is not { Length: >= 2 and <= 23 } || text.Length % 3 != 2 ||
+            !_visibleLines.TryGetById(lineId, out var line) || !line.IsHexPayload ||
+            start < line.PayloadStart || (start - line.PayloadStart) % 3 != 0 ||
+            start > line.SearchText.Length - text.Length)
+            return false;
+
+        for (var i = 0; i < text.Length; i++)
+            if (i % 3 == 2 ? text[i] != ' ' : !char.IsAsciiHexDigit(text[i])) return false;
+
+        return line.SearchText.AsSpan(start, text.Length).SequenceEqual(text);
+    }
+
     // The UI owns this FIFO. A search borrows complete pages and freezes the
     // open tail, instead of copying every visible string and ID on the UI thread.
     private sealed class VisibleHistory : IReadOnlyCollection<VisibleLine>
@@ -63,6 +79,33 @@ public sealed partial class LogViewModel
             {
                 line = head.Lines[head.Start];
                 return true;
+            }
+            line = default;
+            return false;
+        }
+
+        public bool TryGetById(long id, out VisibleLine line)
+        {
+            // Filtering leaves gaps, but page ranges and IDs remain ordered.
+            foreach (var page in _pages)
+            {
+                var low = page.Start;
+                var high = page.End - 1;
+                if (id < page.Lines[low].Id) break;
+                if (id > page.Lines[high].Id) continue;
+                while (low <= high)
+                {
+                    var middle = (low + high) / 2;
+                    ref readonly var candidate = ref page.Lines[middle];
+                    if (id == candidate.Id)
+                    {
+                        line = candidate;
+                        return true;
+                    }
+                    if (id < candidate.Id) high = middle - 1;
+                    else low = middle + 1;
+                }
+                break;
             }
             line = default;
             return false;

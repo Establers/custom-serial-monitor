@@ -81,9 +81,24 @@ test('width and height resize rebuild anchors from retained logical starts', asy
     for (const [cols, rows] of [[45, 7], [14, 4], [60, 10], [20, 5]]) {
       f.terminal.resize(cols, rows);
       assert.equal(f.adapter.isBusy(), true);
+      assert.equal(f.adapter.anchorAtRow(2), null, 'reflow is still rebuilding row positions');
       await f.ready();
       f.checkRows();
     }
+  } finally { f.close(); }
+});
+
+test('wrapped rows resolve to their first row only while the original anchor survives', async () => {
+  const f = fixture({ cols: 10, rows: 3, scrollback: 1 });
+  try {
+    await f.write('\x1b]777;9007199254740993\x07AA BB CC DD EE FF 00\r\n');
+    assert.deepEqual(f.adapter.anchorAtRow(1), { id: '9007199254740993', firstRow: 0 });
+    await f.write('\x1b]777;9007199254740994\x07AA BB CC DD EE FF 00\r\n');
+    assert.equal(f.terminal.buffer.active.getLine(0).isWrapped, true);
+    assert.equal(f.adapter.anchorAtRow(0), null, 'the original first row has been evicted');
+    assert.deepEqual(f.adapter.anchorAtRow(2), { id: '9007199254740994', firstRow: 1 });
+    assert.equal(f.adapter.anchorAtRow(-1), null);
+    assert.equal(f.adapter.anchorAtRow(4), null);
   } finally { f.close(); }
 });
 

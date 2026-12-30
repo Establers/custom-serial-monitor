@@ -240,6 +240,7 @@ public sealed partial class MainWindow : UserControl
         {
             _logCopy.Cancel();
             _logMenu?.Hide();
+            CancelHexSelection();
         }
         if (ProtocolTabViewItem.Content is Views.ProtocolView protocol) protocol.SetPageActive(active && !_isWindowMinimized);
         UpdateEventStatisticsVisibility();
@@ -2804,6 +2805,12 @@ public sealed partial class MainWindow : UserControl
             }
 
             var messageType = typeElement.GetString();
+            if (messageType == "inspectHexSelection")
+            {
+                if (args.Source.StartsWith(XtermDocumentPrefix, StringComparison.OrdinalIgnoreCase))
+                    HandleHexSelectionRequest(sender, root);
+                return;
+            }
             if (_backgroundTab && messageType is "terminalInput" or "shortcut" or "markerShortcut" or
                 "serialTab" or "openLogNavigation" or "copySelection" or "contextMenuRequested" or "contextMenuAction") return;
 

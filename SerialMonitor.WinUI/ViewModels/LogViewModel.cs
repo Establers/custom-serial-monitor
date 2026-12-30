@@ -84,6 +84,7 @@ public sealed partial class LogViewModel : ViewModelBase
         public readonly int PayloadStart = payloadStart;
         public int Length = displayText.Length + (hasLineEnding ? Environment.NewLine.Length : 0);
         public bool HasLineEnding = hasLineEnding;
+        public bool IsHexPayload;
         public byte IdentityLength;
         public readonly long Id = id;
         public readonly long Timestamp = timestamp;
@@ -438,8 +439,7 @@ public sealed partial class LogViewModel : ViewModelBase
                         formattedPartial.DisplayLine,
                         formattedPartial.SearchableLine,
                         retainedLine.LineId,
-                        line.Timestamp,
-                        line.Direction,
+                        prepared.Line,
                         builder);
                     Interlocked.Increment(ref _partialRxAppendInPlaceCount);
                     visibleContribution = -1;
@@ -451,8 +451,7 @@ public sealed partial class LogViewModel : ViewModelBase
                         formattedPartial.SearchableLine,
                         formattedPartial.PayloadStart,
                         retainedLine.LineId,
-                        line.Timestamp,
-                        line.Direction,
+                        prepared.Line,
                         appendedText: builder);
                     BeginActivePartialRxVisualLine();
                     _partialRxVisualLength = formattedPartial.RawTextLength;
@@ -482,8 +481,7 @@ public sealed partial class LogViewModel : ViewModelBase
                 formatted.SearchableLine,
                 formatted.PayloadStart,
                 retainedLine.LineId,
-                line.Timestamp,
-                line.Direction,
+                prepared.Line,
                 hasLineEnding: true,
                 appendedText: builder);
             appendedVisibleLineCount++;
@@ -764,8 +762,7 @@ public sealed partial class LogViewModel : ViewModelBase
                         formattedPartial.DisplayLine,
                         formattedPartial.SearchableLine,
                         retainedLine.LineId,
-                        line.Timestamp,
-                        line.Direction);
+                        prepared.Line);
                     visibleContribution = -1;
                 }
                 else
@@ -775,8 +772,7 @@ public sealed partial class LogViewModel : ViewModelBase
                         formattedPartial.SearchableLine,
                         formattedPartial.PayloadStart,
                         retainedLine.LineId,
-                        line.Timestamp,
-                        line.Direction);
+                        prepared.Line);
                     BeginActivePartialRxVisualLine();
                     _partialRxVisualLineActive = true;
                     _partialRxVisualLength = formattedPartial.RawTextLength;
@@ -800,8 +796,7 @@ public sealed partial class LogViewModel : ViewModelBase
                 formatted.SearchableLine,
                 formatted.PayloadStart,
                 retainedLine.LineId,
-                line.Timestamp,
-                line.Direction,
+                prepared.Line,
                 hasLineEnding: true);
             _retainedVisibleLineContributions.Enqueue(LineContribution(prepared.Line, line));
         }
@@ -937,18 +932,25 @@ public sealed partial class LogViewModel : ViewModelBase
         OnPropertyChanged(nameof(PartialRxAppendInPlaceCount));
     }
 
+    private bool IsHexPayload(LogLine source) => _rxDisplayMode == RxDisplayMode.Hex && source.Direction switch
+    {
+        LogDirection.Rx => source.RawBytes is { Length: > 0 } bytes && bytes.Length <= _memoryPolicy.HexPreviewBytes,
+        LogDirection.Tx => source.ContentMode == LogRuleMatchMode.Hex && source.Text.Length <= _memoryPolicy.PreviewCharacters,
+        _ => false
+    };
+
     private void AddVisibleLine(
         string displayLine,
         string searchableLine,
         int payloadStart,
         long lineId,
-        DateTimeOffset timestamp,
-        LogDirection direction,
+        LogLine source,
         bool hasLineEnding = false,
         StringBuilder? appendedText = null)
     {
-        var timestampUnixMilliseconds = timestamp.ToUnixTimeMilliseconds();
-        var line = new VisibleLine(displayLine, searchableLine, payloadStart, lineId, timestampUnixMilliseconds, direction, hasLineEnding);
+        var timestampUnixMilliseconds = source.Timestamp.ToUnixTimeMilliseconds();
+        var line = new VisibleLine(displayLine, searchableLine, payloadStart, lineId, timestampUnixMilliseconds,
+            source.Direction, hasLineEnding) { IsHexPayload = IsHexPayload(source) };
         // Reuse the exact tag length when we already have a live delta.
         // Hidden rows need only its size, never a second copy of the text.
         if (appendedText is not null)
@@ -966,7 +968,7 @@ public sealed partial class LogViewModel : ViewModelBase
         }
         _visibleLines.Enqueue(line);
         _visibleCharacterCount += line.Length;
-        if (direction == LogDirection.Rx) _lastRx!.Lines.Enqueue(_visibleLines.Last);
+        if (source.Direction == LogDirection.Rx) _lastRx!.Lines.Enqueue(_visibleLines.Last);
     }
 
     private static void AppendXtermLineIdentity(StringBuilder builder, long lineId, long timestamp) =>
@@ -1031,13 +1033,12 @@ public sealed partial class LogViewModel : ViewModelBase
         string displayText,
         string searchableText,
         long lineId,
-        DateTimeOffset timestamp,
-        LogDirection direction,
+        LogLine source,
         StringBuilder? appendedText = null)
     {
         if (_visibleLines.Count == 0)
         {
-            AddVisibleLine(displayText, searchableText, 0, lineId, timestamp, direction, appendedText: appendedText);
+            AddVisibleLine(displayText, searchableText, 0, lineId, source, appendedText: appendedText);
             BeginActivePartialRxVisualLine();
             _partialRxVisualLength = searchableText.Length;
             return;
@@ -1045,6 +1046,7 @@ public sealed partial class LogViewModel : ViewModelBase
 
         EnsureActivePartialRxBuilders();
         ref var last = ref _visibleLines.Last.Edit();
+        last.IsHexPayload &= IsHexPayload(source);
         if (_partialRxDisplayBuilder is not null && _partialRxSearchableBuilder is not null)
         {
             // Color/bracket formatting can make the display diverge midway
