@@ -77,6 +77,9 @@ internal sealed class Win32SerialTransport(SerialSettings settings, SerialReceiv
         }
     }
 
+    internal void PrepareWriter() =>
+        (_tx ?? throw new InvalidOperationException("Serial port is not open.")).PrepareWorker();
+
     public ISerialControlLinePort CreateControlLinePort() => Control;
     public int ReadOpenPortBaudRate() => Control.ReadBaudRate();
     public void WriteOpenPortBaudRate(int baudRate) => Control.WriteBaudRate(baudRate);

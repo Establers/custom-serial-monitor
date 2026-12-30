@@ -81,6 +81,9 @@ public sealed class SerialBridgeService : ISerialBridgeService
     // scheduler can send it and cause an immediate device reply.
     internal Action<byte[], DateTimeOffset>? ObserveExternalInput { get; set; }
     internal Action? PrepareDeviceReception { get; set; }
+    // Opt in only for a non-blocking native FIFO submission. Arbitrary
+    // transport callbacks and manual operations stay on the scheduler.
+    internal Func<byte[], CancellationToken, Task>? SubmitDeviceWrite { get; set; }
 
     public event EventHandler<string>? Error;
 
@@ -202,7 +205,11 @@ public sealed class SerialBridgeService : ISerialBridgeService
             lock (_stateGate) _virtualPort = virtualPort;
             try
             {
-                await Task.Run(virtualPort.Open, cancellationToken).ConfigureAwait(false);
+                await Task.Run(() =>
+                {
+                    virtualPort.Open();
+                    if (virtualPort is Win32SerialTransport native) native.PrepareWriter();
+                }, cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
             }
             catch
@@ -239,7 +246,8 @@ public sealed class SerialBridgeService : ISerialBridgeService
                 _readerTask = Task.Factory.StartNew(() => RunVirtualReaderAsync(virtualPort, bridgeCancellation.Token),
                     CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
                 _writerTask = Task.Run(() => RunVirtualWriterAsync(virtualPort, bridgeCancellation.Token));
-                _deviceWriterTask = Task.Run(() => RunDeviceSchedulerAsync(writeToDeviceAsync, bridgeCancellation.Token));
+                var writer = SubmitDeviceWrite ?? writeToDeviceAsync;
+                _deviceWriterTask = Task.Run(() => RunDeviceSchedulerAsync(writer, bridgeCancellation.Token));
             }
 
             // Cancellation can race the registration before we publish the run.
@@ -327,7 +335,6 @@ public sealed class SerialBridgeService : ISerialBridgeService
             if (_deviceToVirtualQueue.TryEnqueue(queuedChunk, queuedChunk.Bytes.Length))
             {
                 MarkBridgeActivityLocked();
-                SignalArbiter();
                 return true;
             }
         }
@@ -402,6 +409,8 @@ public sealed class SerialBridgeService : ISerialBridgeService
     private async Task RunVirtualReaderAsync(IBridgePort virtualPort, CancellationToken cancellationToken)
     {
         var buffer = new byte[8192];
+        var submit = SubmitDeviceWrite;
+        Task inFlight = Task.CompletedTask;
         try
         {
             while (!cancellationToken.IsCancellationRequested)
@@ -415,17 +424,37 @@ public sealed class SerialBridgeService : ISerialBridgeService
                 var receivedAt = DateTimeOffset.Now;
                 var chunk = buffer.AsSpan(0, bytesRead).ToArray();
                 ObserveExternalInput?.Invoke(chunk, receivedAt);
+                bool direct;
                 BridgeQueueEnqueueResult enqueueResult;
                 lock (_stateGate)
                 {
-                    enqueueResult = TryEnqueueVirtualToDevice(
-                        _isRunning,
-                        _virtualToDeviceQueue,
-                        chunk);
-                    if (enqueueResult == BridgeQueueEnqueueResult.Enqueued)
+                    // Reserve the same slot used by manual TX and the backlog
+                    // reader. Never pass a queued byte or an in-flight write.
+                    direct = submit is not null && _isRunning &&
+                        !_virtualToDeviceWriteActive && _virtualToDeviceQueue.Count == 0;
+                    if (direct)
                     {
-                        MarkBridgeActivityLocked();
+                        _virtualToDeviceWriteActive = true;
+                        enqueueResult = BridgeQueueEnqueueResult.Enqueued;
                     }
+                    else
+                    {
+                        enqueueResult = TryEnqueueVirtualToDevice(_isRunning, _virtualToDeviceQueue, chunk);
+                        // An active writer drains or signals the backlog on
+                        // completion. Only wake a parked scheduler once.
+                        if (enqueueResult == BridgeQueueEnqueueResult.Enqueued &&
+                            !_virtualToDeviceWriteActive && _virtualToDeviceQueue.Count == 1)
+                            SignalArbiter();
+                    }
+                    if (enqueueResult == BridgeQueueEnqueueResult.Enqueued) MarkBridgeActivityLocked();
+                }
+
+                if (direct)
+                {
+                    // Only admission runs on this thread. The physical worker
+                    // owns the write; continue reading while it is in progress.
+                    inFlight = WriteExternalAsync(chunk, submit!, wakeScheduler: true, cancellationToken);
+                    continue;
                 }
 
                 if (enqueueResult == BridgeQueueEnqueueResult.BridgeStopped)
@@ -445,8 +474,6 @@ public sealed class SerialBridgeService : ISerialBridgeService
                     FaultBridge("Bridge stopped: physical COM consumer too slow");
                     return;
                 }
-
-                SignalArbiter();
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
@@ -454,6 +481,11 @@ public sealed class SerialBridgeService : ISerialBridgeService
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             FaultBridge($"Bridge virtual-to-device failed: {ex.Message}");
+        }
+        finally
+        {
+            // Stop joins the reader before counting untouched queue entries.
+            await inFlight.ConfigureAwait(false);
         }
     }
 
@@ -567,9 +599,10 @@ public sealed class SerialBridgeService : ISerialBridgeService
                     lock (_stateGate)
                     {
                         _deviceToVirtualWriteActive = false;
+                        if (_manualTxState == ManualTxState.WaitingForBridgeIdle &&
+                            _pendingManual is { Ready: true } && _deviceToVirtualQueue.Count == 0)
+                            SignalArbiter();
                     }
-
-                    SignalArbiter();
                 }
             }
         }
@@ -640,6 +673,38 @@ public sealed class SerialBridgeService : ISerialBridgeService
         RaiseStatusChangedPeriodically(count);
     }
 
+    private async Task WriteExternalAsync(byte[] bytes, Func<byte[], CancellationToken, Task> writer,
+        bool wakeScheduler, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await writer(bytes, cancellationToken).ConfigureAwait(false);
+            Interlocked.Add(ref _virtualToDeviceByteCount, bytes.Length);
+            var count = Interlocked.Increment(ref _virtualToDeviceChunkCount);
+            lock (_stateGate) MarkBridgeActivityLocked();
+            RaiseStatusChangedPeriodically(count);
+        }
+        catch (Exception ex)
+        {
+            int confirmed = new SerialWriteResult(bytes.Length, ex).Confirmed;
+            Interlocked.Add(ref _virtualToDeviceByteCount, confirmed);
+            Interlocked.Increment(ref _droppedVirtualToDeviceChunkCount);
+            Interlocked.Add(ref _droppedVirtualToDeviceByteCount, bytes.Length - confirmed);
+            // Stop admission before releasing the shared slot on a fault.
+            if (!cancellationToken.IsCancellationRequested)
+                FaultBridge($"Bridge physical write scheduler failed: {ex.Message}");
+        }
+        finally
+        {
+            lock (_stateGate)
+            {
+                _virtualToDeviceWriteActive = false;
+                if (wakeScheduler && (_virtualToDeviceQueue.Count != 0 || _pendingManual is { Ready: true }))
+                    SignalArbiter();
+            }
+        }
+    }
+
     private async Task RunDeviceSchedulerAsync(
         Func<byte[], CancellationToken, Task> writeToDeviceAsync,
         CancellationToken cancellationToken)
@@ -655,7 +720,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
                 lock (_stateGate)
                 {
                     if (!_isRunning) return;
-                    if (_virtualToDeviceQueue.TryDequeue(out bridgeBytes) && bridgeBytes is not null)
+                    if (!_virtualToDeviceWriteActive && _virtualToDeviceQueue.TryDequeue(out bridgeBytes) && bridgeBytes is not null)
                     {
                         _virtualToDeviceWriteActive = true;
                     }
@@ -683,28 +748,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
 
                 if (bridgeBytes is not null)
                 {
-                    try
-                    {
-                        await writeToDeviceAsync(bridgeBytes, cancellationToken);
-                        Interlocked.Add(ref _virtualToDeviceByteCount, bridgeBytes.Length);
-                        var count = Interlocked.Increment(ref _virtualToDeviceChunkCount);
-                        lock (_stateGate) MarkBridgeActivityLocked();
-                        RaiseStatusChangedPeriodically(count);
-                    }
-                    catch (Exception ex)
-                    {
-                        int confirmed = new SerialWriteResult(bridgeBytes.Length, ex).Confirmed;
-                        Interlocked.Add(ref _virtualToDeviceByteCount, confirmed);
-                        Interlocked.Increment(ref _droppedVirtualToDeviceChunkCount);
-                        Interlocked.Add(ref _droppedVirtualToDeviceByteCount, bridgeBytes.Length - confirmed);
-                        throw;
-                    }
-                    finally
-                    {
-                        lock (_stateGate) _virtualToDeviceWriteActive = false;
-                        SignalArbiter();
-                    }
-
+                    await WriteExternalAsync(bridgeBytes, writeToDeviceAsync, wakeScheduler: false, cancellationToken);
                     continue;
                 }
 
@@ -761,7 +805,6 @@ public sealed class SerialBridgeService : ISerialBridgeService
 
                         finished?.Dispose();
                         RaiseManualTxStateChanged(completedStateChange);
-                        SignalArbiter();
                         RaiseStatusChanged();
                     }
 
@@ -979,6 +1022,7 @@ public sealed class SerialBridgeService : ISerialBridgeService
 
     private void SignalArbiter()
     {
+        if (_arbiterSignal.CurrentCount != 0) return;
         try { _arbiterSignal.Release(); }
         catch (SemaphoreFullException) { }
         catch (ObjectDisposedException) { }

@@ -443,6 +443,15 @@ public sealed partial class SerialService : ISerialService
         return SendPayloadAsync(payload, "", cancellationToken, expectedSessionGeneration, echo: MockEcho.Terminal);
     }
 
+    internal Func<byte[], CancellationToken, Task>? PrepareBridgeWriter()
+    {
+        var session = Volatile.Read(ref _currentReceiveSession);
+        if (session?.Port is not Win32SerialTransport native) return null;
+        var generation = session.Generation;
+        native.PrepareWriter();
+        return (bytes, token) => SendPayloadAsync(bytes, "", token, generation, echo: MockEcho.Bridge);
+    }
+
     internal Task SendBridgeBytesAsync(byte[] payload, CancellationToken cancellationToken) =>
         SendPayloadAsync(payload, "", cancellationToken, echo: MockEcho.Bridge);
 

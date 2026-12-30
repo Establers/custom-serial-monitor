@@ -6,8 +6,11 @@ using Windows.Foundation;
 
 // Runs the real WinUI bridge and renderer against two explicitly selected virtual
 // COM pairs. Never saves the shared profile or connects to a hardware device.
-public static class StartupHook
+public static partial class StartupHook
 {
+    private static int SoakMinutes => int.TryParse(Environment.GetEnvironmentVariable("SERIAL_BRIDGE_HEX_MINUTES"),
+        out var minutes) ? minutes : 0;
+    private static int Baud => SoakMinutes > 0 ? 921600 : 115200;
     private static string Output => Environment.GetEnvironmentVariable("SERIAL_BRIDGE_TEST_RESULT")!;
     private static readonly List<string> Checks = new();
     private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -93,7 +96,7 @@ public static class StartupHook
     private static Win32Peer Open(string environmentName)
     {
         var name = Environment.GetEnvironmentVariable(environmentName) ?? throw new InvalidOperationException(environmentName);
-        var port = new Win32Peer(name, 115200);
+        var port = new Win32Peer(name, Baud);
         try { port.Open(); return port; }
         catch { port.Dispose(); throw; }
     }
@@ -129,7 +132,7 @@ public static class StartupHook
             Call(Get(model, "Log"), "SetViewFilter", new object?[] { null });
             Set(Get(model, "Protocol"), "SelectedViewIndex", 0);
             Set(model, "SelectedPort", Environment.GetEnvironmentVariable("SERIAL_BRIDGE_TEST_DEVICE")!);
-            Set(model, "SelectedBaudRate", 115200);
+            Set(model, "SelectedBaudRate", Baud);
             SetEnum(model, "SelectedHandshake", "None");
             SetEnum(model, "SelectedParity", "None");
             SetEnum(model, "SelectedStopBits", "One");
@@ -137,6 +140,11 @@ public static class StartupHook
             Set(model, "SelectedDataBits", 8);
             using var device = Open("SERIAL_BRIDGE_TEST_DEVICE_PEER");
             using var external = Open("SERIAL_BRIDGE_TEST_EXTERNAL");
+            if (SoakMinutes > 0)
+            {
+                await RunHexSoakAsync(model, window, device, external, SoakMinutes);
+                return;
+            }
             await InvokeAsync(model, "ConnectAsync");
             Check((bool)Get(model, "IsConnected"), "Connected virtual device endpoint");
             Set(model, "SelectedBridgePort", Environment.GetEnvironmentVariable("SERIAL_BRIDGE_TEST_APP")!);
@@ -246,7 +254,7 @@ public static class StartupHook
                 try { await InvokeAsync(model, "DisconnectAsync"); }
                 catch (Exception error) { failure ??= error; }
             }
+            Finish(failure);
         }
-        Finish(failure);
     }
 }

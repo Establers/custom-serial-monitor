@@ -10,6 +10,161 @@ public sealed class SerialBridgeLifecycleTests
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
 
     [Fact]
+    public async Task PreparingAWriterTwiceStartsOneWorkerAndSendsNothing()
+    {
+        var writes = new List<byte>();
+        using var queue = new SerialWriteQueue((bytes, _) => writes.AddRange(bytes.Span));
+        queue.PrepareWorker();
+        var worker = Assert.IsAssignableFrom<Task>(Get(queue, "_worker"));
+        queue.PrepareWorker();
+        Assert.Same(worker, Get(queue, "_worker"));
+        Assert.Equal(0, queue.PendingBytes);
+        await queue.Enqueue(new byte[] { 0, 0x11, 0x13, 0xff }, TestContext.Current.CancellationToken);
+        Assert.Equal(new byte[] { 0, 0x11, 0x13, 0xff }, writes);
+    }
+
+    [Fact]
+    public async Task AManualWriteAlreadyInProgressOwnsTheSlotUntilCompletion()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(Deadline);
+        await using var bridge = new SerialBridgeService();
+        var life = new CancellationTokenSource();
+        var manualStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var drained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writes = new System.Collections.Concurrent.ConcurrentQueue<byte>();
+        Func<byte[], CancellationToken, Task> submit = (bytes, _) =>
+        {
+            writes.Enqueue(bytes[0]);
+            if (bytes[0] == 3) drained.TrySetResult();
+            return Task.CompletedTask;
+        };
+        Set(bridge, "_isRunning", true);
+        Set(bridge, "_cancellation", life);
+        Set(bridge, "_manualTxIdleGuardMs", 0);
+        bridge.SubmitDeviceWrite = submit;
+        Set(bridge, "_deviceWriterTask", Invoke(bridge, "RunDeviceSchedulerAsync", submit, life.Token));
+        var manual = bridge.QueueManualTransmitAsync(async token =>
+        {
+            manualStarted.SetResult();
+            await release.Task.WaitAsync(token);
+            writes.Enqueue(0);
+        }, timeout.Token);
+        try
+        {
+            await manualStarted.Task.WaitAsync(timeout.Token);
+            Set(bridge, "_readerTask", Invoke(bridge, "RunVirtualReaderAsync", new BurstPort(3), life.Token));
+            Assert.Equal(3, bridge.PendingVirtualToDeviceByteCount);
+            Assert.Empty(writes);
+        }
+        finally { release.TrySetResult(); }
+        Assert.Equal(ManualTransmitResult.Sent, await manual.WaitAsync(timeout.Token));
+        await drained.Task.WaitAsync(timeout.Token);
+        Assert.Equal(new byte[] { 0, 1, 2, 3 }, writes);
+    }
+
+    [Fact]
+    public async Task DeviceSamplesDoNotWakeAnIdleReverseScheduler()
+    {
+        await using var bridge = new SerialBridgeService();
+        Set(bridge, "_isRunning", true);
+        Set(bridge, "_cancellation", new CancellationTokenSource());
+        for (var i = 0; i < 128; i++)
+            Assert.True(bridge.TryEnqueueDeviceChunk(new([(byte)i], i, false, 0)));
+        Assert.Equal(0, ((SemaphoreSlim)Get(bridge, "_arbiterSignal")!).CurrentCount);
+    }
+
+    [Fact]
+    public async Task IdleReaderSubmitsBeforeAnotherReadAndBusyTrafficRemainsOrdered()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(Deadline);
+        await using var bridge = new SerialBridgeService();
+        var life = new CancellationTokenSource();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var events = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var reader = new BurstPort(3);
+        Set(bridge, "_isRunning", true);
+        Set(bridge, "_cancellation", life);
+        Set(bridge, "_manualTxIdleGuardMs", 0);
+        bridge.ObserveExternalInput = (payload, _) => events.Enqueue($"log {payload[0]}");
+        Func<byte[], CancellationToken, Task> submit = (payload, _) =>
+        {
+            events.Enqueue($"tx {payload[0]}");
+            return payload[0] == 1 ? gate.Task : Task.CompletedTask;
+        };
+        bridge.SubmitDeviceWrite = submit;
+        Set(bridge, "_readerTask", Invoke(bridge, "RunVirtualReaderAsync", reader, life.Token));
+        try
+        {
+            Assert.Equal(new[] { "log 1", "tx 1", "log 2", "log 3" }, events);
+            Assert.Equal(2, bridge.PendingVirtualToDeviceByteCount);
+            Set(bridge, "_deviceWriterTask", Invoke(bridge, "RunDeviceSchedulerAsync", submit, life.Token));
+            var manual = bridge.QueueManualTransmitAsync(_ =>
+            {
+                events.Enqueue("manual");
+                return Task.CompletedTask;
+            }, timeout.Token);
+            Assert.False(manual.IsCompleted);
+            Assert.Equal(2, bridge.PendingVirtualToDeviceByteCount);
+            gate.SetResult();
+            Assert.Equal(ManualTransmitResult.Sent, await manual.WaitAsync(timeout.Token));
+            Assert.Equal(new[] { "log 1", "tx 1", "log 2", "log 3", "tx 2", "tx 3", "manual" }, events);
+            Assert.Equal(3, bridge.VirtualToDeviceByteCount);
+            Assert.Equal(0, bridge.DroppedVirtualToDeviceByteCount);
+        }
+        finally { gate.TrySetResult(); }
+    }
+
+    [Fact]
+    public async Task StoppingWaitsForDirectWriteAndAccountsForItsPartialResultOnlyOnce()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var bridge = new SerialBridgeService();
+        var life = new CancellationTokenSource();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Set(bridge, "_isRunning", true);
+        Set(bridge, "_cancellation", life);
+        Func<byte[], CancellationToken, Task> submit = (_, _) => gate.Task;
+        bridge.SubmitDeviceWrite = submit;
+        Set(bridge, "_readerTask", Invoke(bridge, "RunVirtualReaderAsync", new BurstPort(3, 4), life.Token));
+        var stopping = bridge.StopAsync(token);
+        try
+        {
+            Assert.Equal(8, bridge.PendingVirtualToDeviceByteCount);
+            Assert.False(stopping.IsCompleted);
+        }
+        finally { gate.TrySetException(new SerialWriteInterruptedException(2, 4, false, new OperationCanceledException())); }
+        await stopping.WaitAsync(Deadline, token);
+        await bridge.StopAsync(token);
+        Assert.Equal(2, bridge.VirtualToDeviceByteCount);
+        Assert.Equal(10, bridge.DroppedVirtualToDeviceByteCount);
+        Assert.Equal(3, bridge.DroppedVirtualToDeviceChunkCount);
+        Assert.Equal(0, bridge.ErrorCount);
+    }
+
+    private sealed class BurstPort(int count, int size = 1) : IBridgePort
+    {
+        private int _reads;
+        public void Open() { }
+        public void Close() { }
+        public void Dispose() { }
+        public ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token)
+        {
+            if (_reads == count) return new(WaitForStopAsync(token));
+            buffer.Span[..size].Fill((byte)++_reads);
+            return new(size);
+        }
+        private static async Task<int> WaitForStopAsync(CancellationToken token)
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            return 0;
+        }
+        public ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token) => throw new NotSupportedException();
+    }
+
+    [Fact]
     public async Task StopCancelsDriverWaitEvenWhenLifetimeCallbacksAreStalled()
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);

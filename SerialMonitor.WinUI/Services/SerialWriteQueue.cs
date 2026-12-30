@@ -105,6 +105,27 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
         }
     }
 
+    // Bridge start can pay the thread startup cost before the first
+    // command. Preparing an empty queue never transmits anything.
+    internal void PrepareWorker()
+    {
+        lock (_pending)
+        {
+            ObjectDisposedException.ThrowIf(_closed, this);
+            StartWorkerLocked();
+        }
+    }
+
+    private void StartWorkerLocked()
+    {
+        if (_worker is not null) return;
+        // This worker lives for the port lifetime. Never root the
+        // first sender's AsyncLocal state or reuse it on later sends.
+        using var flow = ExecutionContext.SuppressFlow();
+        _worker = Task.Factory.StartNew(Drain, CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+    }
+
     internal ValueTask Enqueue(ReadOnlyMemory<byte> bytes, CancellationToken token, SerialWriteSources sources = default)
     {
         token.ThrowIfCancellationRequested();
@@ -120,14 +141,7 @@ internal sealed class SerialWriteQueue(Action<ReadOnlyMemory<byte>, Cancellation
                 ledger?.Record(generation, new(bytes.Length, error));
                 throw error;
             }
-            if (_worker is null)
-            {
-                // This worker lives for the port lifetime. Never root the
-                // first sender's AsyncLocal state or reuse it on later sends.
-                using var flow = ExecutionContext.SuppressFlow();
-                _worker = Task.Factory.StartNew(Drain, CancellationToken.None,
-                    TaskCreationOptions.LongRunning, TaskScheduler.Default);
-            }
+            StartWorkerLocked();
             var request = new Request(this, bytes, token, sources);
             request.Previous = _last;
             if (_last is null) _first = request;

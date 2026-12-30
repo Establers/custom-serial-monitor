@@ -5,6 +5,7 @@ param(
     [string]$DevicePeerPort = 'CNCB0',
     [string]$BridgePort = 'COM4',
     [string]$ExternalPort = 'COM5',
+    [ValidateRange(0,1440)][int]$HexSoakMinutes = 0,
     [string]$OutputDirectory
 )
 $ErrorActionPreference = 'Stop'
@@ -34,15 +35,17 @@ $start.Environment['SERIAL_BRIDGE_TEST_DEVICE'] = $DevicePort
 $start.Environment['SERIAL_BRIDGE_TEST_DEVICE_PEER'] = $DevicePeerPort
 $start.Environment['SERIAL_BRIDGE_TEST_APP'] = $BridgePort
 $start.Environment['SERIAL_BRIDGE_TEST_EXTERNAL'] = $ExternalPort
+$start.Environment['SERIAL_BRIDGE_HEX_MINUTES'] = [string]$HexSoakMinutes
 $process = $null
 try {
     $process = [Diagnostics.Process]::Start($start)
-    if (-not $process.WaitForExit(60000)) { throw "Native bridge test timed out: $result" }
+    if (-not $process.WaitForExit(60000 + $HexSoakMinutes * 66000)) { throw "Native bridge test timed out: $result" }
     if (-not (Test-Path -LiteralPath $result)) { throw "No bridge test report (exit $($process.ExitCode))." }
     $report = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
     if ($profileHash -and (Get-FileHash -LiteralPath $profile).Hash -ne $profileHash) { throw 'Shared profile changed during the test.' }
     if ($report.error) { throw "$($report.error)`nReport: $result" }
-    if ($process.ExitCode -ne 0 -or $report.checks.Count -lt 38) { throw 'Native bridge checks incomplete.' }
+    $completed = if ($HexSoakMinutes) { $report.checks -contains 'HEX soak complete' } else { $report.checks.Count -ge 38 }
+    if ($process.ExitCode -ne 0 -or !$completed) { throw 'Native bridge checks incomplete.' }
     Write-Output "PASS: $($report.checks.Count) native bridge checks. Report: $result"
 } finally {
     if ($process -and -not $process.HasExited) { Stop-Process -InputObject $process -Force }

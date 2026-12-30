@@ -9,6 +9,30 @@ namespace SerialMonitor.WinUI.Tests;
 public sealed class NativeReceiveContinuityTests
 {
     [Fact]
+    public void PreemptionBetweenClockSamplesCannotBackdateDeviceInput()
+    {
+        var clock = new PausedClock();
+        // This completion was already 4 ms old. The first wall time
+        // observation is followed by a 92 ms scheduling pause.
+        var stamp = ReceivedByteChunk.ResolveReceiptTime(96, clock);
+        Assert.Equal(DateTimeOffset.UnixEpoch.AddMilliseconds(96), stamp);
+    }
+
+    private sealed class PausedClock : TimeProvider
+    {
+        private long _ms = 100;
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() => _ms;
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+        public override DateTimeOffset GetUtcNow()
+        {
+            var now = DateTimeOffset.UnixEpoch.AddMilliseconds(_ms);
+            _ms = 192;
+            return now;
+        }
+    }
+
+    [Fact]
     public async Task ImmediateDecoderReplyCannotPassItsDeviceInputOrEchoBackToTheBridge()
     {
         var token = TestContext.Current.CancellationToken;

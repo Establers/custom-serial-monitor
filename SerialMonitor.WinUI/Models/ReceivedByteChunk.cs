@@ -52,11 +52,29 @@ public sealed class ReceivedByteChunk : IDisposable
         ReceivedTimestamp = receivedTimestamp;
         // Convert once so raw observers and the delayed log pipeline use the
         // exact same wall-clock observation time, including queued native RX.
-        ReceivedAt = receivedAt ?? (receivedTimestamp > 0
-            ? DateTimeOffset.Now - Stopwatch.GetElapsedTime(receivedTimestamp)
-            : DateTimeOffset.Now);
+        ReceivedAt = receivedAt ?? ResolveReceiptTime(receivedTimestamp, TimeProvider.System);
         EndsAtNativeIdleBoundary = endsAtNativeIdleBoundary;
         StreamOffset = streamOffset;
+    }
+
+    internal static DateTimeOffset ResolveReceiptTime(long timestamp, TimeProvider clock)
+    {
+        if (timestamp <= 0) return clock.GetLocalNow();
+        // A pause between reading wall time and sampling elapsed time would
+        // otherwise subtract that pause from an already completed read.
+        // Pair the clocks tightly, with a bounded retry on preemption.
+        var before = clock.GetTimestamp();
+        var wall = clock.GetLocalNow();
+        var after = clock.GetTimestamp();
+        for (int i = 0; i < 2 && after - before > clock.TimestampFrequency / 10_000; i++)
+        {
+            var start = clock.GetTimestamp();
+            var now = clock.GetLocalNow();
+            var end = clock.GetTimestamp();
+            if (end - start >= after - before) continue;
+            (before, wall, after) = (start, now, end);
+        }
+        return wall - clock.GetElapsedTime(timestamp, before + (after - before) / 2);
     }
 
     // Only the parser owns a rental. Bytes materializes a stable, exact-length

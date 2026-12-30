@@ -948,7 +948,11 @@ public sealed partial class MainViewModel : ViewModelBase, IAsyncDisposable
         if (bridgeService is SerialBridgeService bridge)
         {
             bridge.ObserveExternalInput = ObserveExternalInput;
-            bridge.PrepareDeviceReception = () => _serialService.SetRawBridgePriorityEnabled(true);
+            bridge.PrepareDeviceReception = () =>
+            {
+                _serialService.SetRawBridgePriorityEnabled(true);
+                bridge.SubmitDeviceWrite = (_serialService as SerialService)?.PrepareBridgeWriter();
+            };
         }
 
         _statusTimer = dispatcherQueue.CreateTimer();
