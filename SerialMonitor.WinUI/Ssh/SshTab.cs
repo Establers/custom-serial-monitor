@@ -12,6 +12,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     private readonly Microsoft.UI.Dispatching.DispatcherQueue _queue;
     private readonly SshProfileStore _store;
     private readonly DialogGate _dialogs;
+    private readonly SshDiagnosticLog.Tab _trace = RuntimeDiagnostics.Ssh.CreateTab();
     private readonly TextBlock _address = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _status = new()
     {
@@ -105,7 +106,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             "NextTab" => "next", "PreviousTab" => "previous", "NewSerialTab" => "new",
             "ReopenSerialTab" => "reopen", _ => null
         });
-    }, Paste, ReportError, Fail);
+    }, Paste, ReportError, Fail, _trace);
 
     private async Task InitializeTerminalAsync()
     {
@@ -128,7 +129,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
 
     // Cancellation precedes toolbar updates and teardown of the separate SFTP client.
     [MemberNotNullWhen(true, nameof(_session))]
-    internal bool CanBrowseFiles => !_closed && _session is not null && _connection is { IsCancellationRequested: false };
+    internal bool CanBrowseFiles => !_closed && _session is { AcceptingInput: true } && _connection is { IsCancellationRequested: false };
     internal bool CanFocusFiles => CanBrowseFiles && _terminal.Active && !HasDialog && !CommandsOpen &&
         _browser?.Panel.Visibility == Visibility.Visible;
 
@@ -333,6 +334,8 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     {
         var secret = login.Secret;
         var savePassword = login.Save;
+        var failureStage = SshStage.ConnectFailed;
+        _trace.Record(SshStage.Connecting);
         try
         {
             _hint.Visibility = Visibility.Collapsed;
@@ -343,8 +346,9 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             if (login.UseSaved)
             {
                 try { (secret, savedPin) = await Task.Run(() => _store.ReadPasswordAsync(profile, token), token); }
-                catch (Exception) when (!token.IsCancellationRequested)
+                catch (Exception ex) when (!token.IsCancellationRequested)
                 {
+                    _trace.Record(SshStage.ConnectFailed, ex);
                     _failure = UiText.Get("SshPasswordReadFailed", "Cannot use the saved password. Enter it again.");
                     return;
                 }
@@ -359,7 +363,9 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
                 try
                 {
                     token.ThrowIfCancellationRequested();
+                    failureStage = SshStage.SessionFailed;
                     _terminal.Start(_session);
+                    _trace.Record(SshStage.Connected);
                     Update();
                     _ = RememberConnectionAsync(_session, savePassword ? secret : null);
                     savePassword = false;
@@ -367,6 +373,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
                     catch (Exception ex) when (SshSession.IsNetworkError(ex) && !token.IsCancellationRequested)
                     {
                         if (!_host.SshSettings.Reconnect) throw;
+                        _trace.Record(SshStage.SessionFailed, ex);
                         lost = true;
                     }
                     // A normal shell exit leaves the SSH transport open.
@@ -376,6 +383,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
                 if (!lost || !_host.SshSettings.Reconnect || token.IsCancellationRequested) break;
 
                 using var retry = CancellationTokenSource.CreateLinkedTokenSource(token);
+                failureStage = SshStage.ConnectFailed;
                 _retry = retry;
                 retry.CancelAfter(TimeSpan.FromMinutes(2));
                 Update();
@@ -386,9 +394,10 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
                         var seconds = _host.SshSettings.RetrySeconds;
                         SetStatus(UiText.Format("SshRetryWait", "Reconnecting in {0} s…", seconds));
                         await Task.Delay(TimeSpan.FromSeconds(seconds), retry.Token);
+                        _trace.Record(SshStage.Retrying);
                         SetStatus(UiText.Get("SshConnecting", "Connecting…"));
                         try { _session = await OpenAsync(pin, retry.Token); }
-                        catch (Exception ex) when (SshSession.IsNetworkError(ex)) { }
+                        catch (Exception ex) when (SshSession.IsNetworkError(ex)) { _trace.Record(SshStage.ConnectFailed, ex); }
                     }
                 }
                 catch (OperationCanceledException) when (retry.IsCancellationRequested)
@@ -408,10 +417,12 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             }
         }
         catch (Exception) when (token.IsCancellationRequested) { }
-        catch (Exception ex) { _failure = ex.Message; }
+        catch (Exception ex) { _trace.Record(failureStage, ex); _failure = ex.Message; }
         finally
         {
             secret = "";
+            if (token.IsCancellationRequested) _trace.Record(SshStage.Cancelled);
+            _trace.Record(SshStage.Ended);
             await StopLogAsync();
             _connection?.Dispose();
             _connection = null;
@@ -478,13 +489,17 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
 
     private void Fail(Exception ex)
     {
+        _trace.Record(SshStage.TerminalFailed, ex);
         _failure = ex.Message;
         _connection?.Cancel();
         Update();
     }
 
-    private Task<bool> ConfirmKeyAsync(HostKeyPrompt prompt, CancellationToken token) =>
-        SshUi.ConfirmHostAsync(_queue, this, prompt, token, () => !_closed && _terminal.Active);
+    private Task<bool> ConfirmKeyAsync(HostKeyPrompt prompt, CancellationToken token)
+    {
+        _trace.Record(SshStage.ConfirmingHost);
+        return SshUi.ConfirmHostAsync(_queue, this, prompt, token, () => !_closed && _terminal.Active);
+    }
 
     public async Task ShutdownTabAsync()
     {

@@ -239,6 +239,14 @@ async def main(project, serial_rounds, native_commands, app, explorer, editor_sa
                     else:
                         connection.close()
                     return
+                if data == b'pause-reader':
+                    (root / 'reader-paused').touch()
+                    # Stop advancing the receive window until the client disconnects.
+                    await process.wait_closed()
+                    return
+                if data == b'final-output':
+                    process.stdout.write(b'last line before exit\r\n')
+                    break
                 if data == b'flood':
                     process.stdout.write(b'x' * (2 * 1024 * 1024))
                 else:

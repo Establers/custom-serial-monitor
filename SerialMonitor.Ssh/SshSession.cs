@@ -26,11 +26,14 @@ public sealed partial class SshSession : IDisposable
     private PendingResize? _tailResize;
     private readonly Channel<bool> _available = Channel.CreateBounded<bool>(1);
     private readonly ManualResetEventSlim _drained = new(true);
+    private readonly TaskCompletionSource _shellEnded = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile bool _stopping;
 
     public SshProfile Profile => _profile;
     public string HostFingerprint => _fingerprint;
     public bool TransportConnected => _client.IsConnected;
+    public Task ShellEnded => _shellEnded.Task;
+    public bool AcceptingInput => !_stopping && !ShellEnded.IsCompleted && _shell.CanWrite;
 
     public static bool IsNetworkError(Exception error) =>
         error is System.Net.Sockets.SocketException or SshConnectionException or SshOperationTimeoutException
@@ -40,9 +43,18 @@ public sealed partial class SshSession : IDisposable
     {
         (_connection, _shell, _profile) = (connection, shell, profile);
         shell.DataReceived += OnData;
-        shell.Closed += (_, _) => _available.Writer.TryComplete();
-        _client.ErrorOccurred += (_, e) => _available.Writer.TryComplete(e.Exception);
+        shell.Closed += (_, _) => EndShell();
+        _client.ErrorOccurred += (_, e) => EndShell(e.Exception);
         _available.Writer.TryWrite(true); // Include bytes received while requesting the PTY.
+        if (!shell.CanWrite) EndShell();
+    }
+
+    // A channel can close with its transport still connected. Seal input
+    // immediately, but let the reader drain the bytes that preceded EOF.
+    private void EndShell(Exception? error = null)
+    {
+        _shellEnded.TrySetResult();
+        _available.Writer.TryComplete(error);
     }
 
     private static ConnectionInfo Connection(SshProfile profile, AuthenticationMethod auth) =>
@@ -53,7 +65,7 @@ public sealed partial class SshSession : IDisposable
     public static async Task<SshSession> ConnectAsync(SshProfile profile, string secret, SshProfileStore store,
         Func<HostKeyPrompt, CancellationToken, Task<bool>> confirm, int columns, int rows, CancellationToken token, string? reconnectPin = null)
     {
-        var connection = await AuthenticateAsync(profile, secret, store, confirm, token, reconnectPin).ConfigureAwait(false);
+        var connection = await ConnectTerminalAsync(profile, secret, store, confirm, token, reconnectPin).ConfigureAwait(false);
         try
         {
             var shell = await OpenShellAsync(connection.Client, columns, rows, token).ConfigureAwait(false);
@@ -108,6 +120,7 @@ public sealed partial class SshSession : IDisposable
                 client.HostKeyReceived += (_, args) =>
                 {
                     args.CanTrust = false;
+                    if (token.IsCancellationRequested) return;
                     var offered = Fingerprint(args);
                     if (offered == pin) args.CanTrust = true;
                     else rejected = offered;
@@ -115,6 +128,7 @@ public sealed partial class SshSession : IDisposable
                 try
                 {
                     await client.ConnectAsync(token).ConfigureAwait(false);
+                    token.ThrowIfCancellationRequested();
                     return new(client, pin!, key, auth);
                 }
                 catch
@@ -174,7 +188,7 @@ public sealed partial class SshSession : IDisposable
     {
         lock (_inputGate)
         {
-            if (_stopping) return false;
+            if (!AcceptingInput) return false;
             if (_tailResize is null)
             {
                 var pending = new PendingResize();
@@ -190,7 +204,7 @@ public sealed partial class SshSession : IDisposable
     {
         lock (_inputGate)
         {
-            if (_stopping || !_input.Writer.TryWrite((data, null))) return false;
+            if (!AcceptingInput || !_input.Writer.TryWrite((data, null))) return false;
             _tailResize = null;
             return true;
         }
@@ -203,7 +217,7 @@ public sealed partial class SshSession : IDisposable
     public bool TryPaste(string data)
     {
         if (data.Length <= MaxInputLength) return TrySend(data);
-        if (_stopping || PasteLength(data) > MaxPasteLength ||
+        if (!AcceptingInput || PasteLength(data) > MaxPasteLength ||
             Interlocked.CompareExchange(ref _largePastePending, 1, 0) != 0) return false;
         if (QueueText(data)) return true;
         Volatile.Write(ref _largePastePending, 0);
@@ -232,13 +246,16 @@ public sealed partial class SshSession : IDisposable
         _stopping = true;
         _drained.Set();
         _input.Writer.TryComplete();
+        _shellEnded.TrySetResult();
     }
 
     public async Task RunAsync(Func<ReadOnlyMemory<byte>, CancellationToken, Task> render, CancellationToken token)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var receive = ReceiveAsync(render, stop.Token);
-        var send = SendAsync(stop.Token);
+        // A prefilled input queue can reach synchronous Flush before the
+        // first await. Keep the coordinator free to cancel a blocked writer.
+        var send = Task.Run(() => SendAsync(stop.Token), stop.Token);
         var completed = await Task.WhenAny(receive, send).ConfigureAwait(false);
         // Cancellation callbacks can complete both tasks inline before an
         // earlier registration has run. Close admission here, unconditionally.
@@ -247,10 +264,20 @@ public sealed partial class SshSession : IDisposable
         // Release a synchronous PTY flush and stop incoming data even when
         // the separate SFTP client still needs time to clean up a partial file.
         // An inline cancellation continuation may be on the UI thread.
-        try { await Task.Run(_shell.Dispose).ConfigureAwait(false); }
+        try
+        {
+            await Task.Run(() =>
+            {
+                // Closing the channel alone cannot interrupt a wait for the
+                // peer's send window. Disconnect only this terminal's client.
+                try { if (token.IsCancellationRequested && !send.IsCompleted) _client.Disconnect(); }
+                finally { _shell.Dispose(); }
+            }).ConfigureAwait(false);
+        }
         finally
         {
             try { await Task.WhenAll(receive, send).ConfigureAwait(false); }
+            catch (Exception) when (token.IsCancellationRequested) { token.ThrowIfCancellationRequested(); }
             catch (OperationCanceledException) when (!token.IsCancellationRequested && completed.IsCompletedSuccessfully) { }
         }
     }
@@ -277,6 +304,7 @@ public sealed partial class SshSession : IDisposable
         await foreach (var input in _input.Reader.ReadAllAsync(token).ConfigureAwait(false))
         {
             token.ThrowIfCancellationRequested();
+            if (!AcceptingInput) continue;
             if (input.Text is null)
             {
                 // Freeze the queued size before doing any blocking SSH work.

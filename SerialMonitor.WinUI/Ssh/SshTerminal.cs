@@ -11,7 +11,8 @@ using SerialMonitor.WinUI.ViewModels;
 namespace SerialMonitor.WinUI;
 
 internal sealed class SshTerminal(SerialTabWindow host,
-    Action<string> shortcut, Action<SshSession, string> paste, Action<string> report, Action<Exception> fail)
+    Action<string> shortcut, Action<SshSession, string> paste, Action<string> report, Action<Exception> fail,
+    SshDiagnosticLog.Tab trace)
 {
     private const string Url = "https://ssh.serialmonitor.local/ssh.html";
     internal static readonly IReadOnlyList<XtermFontOption> Fonts = MainViewModel.CreateXtermFontOptions();
@@ -79,6 +80,8 @@ internal sealed class SshTerminal(SerialTabWindow host,
 
     private void HandleProcessFailure(CoreWebView2ProcessFailedKind kind)
     {
+        if (CanReuse && kind == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
+            trace.Record(SshStage.RendererUnresponsive);
         if (!CanReuse || !SshUi.LostWebViewDocument(kind)) return;
         _menu.Cancel();
         _startup.Retire();
@@ -109,7 +112,7 @@ internal sealed class SshTerminal(SerialTabWindow host,
                     _session?.Resize(Columns, Rows);
                     break;
                 case "rendered" when data.GetProperty("sequence").GetInt32() == _sequence:
-                    _ack?.TrySetResult();
+                    if (_ack?.TrySetResult() == true) trace.Rendered();
                     break;
                 case "copy" when Active:
                     _ = CopyAsync(data.GetProperty("data").GetString()!);
@@ -122,7 +125,7 @@ internal sealed class SshTerminal(SerialTabWindow host,
                     break;
                 case "reply" when _session is not null:
                 case "input" when Active && _session is not null:
-                    if (!_session.TrySend(data.GetProperty("data").GetString()!))
+                    if (!_session.TrySend(data.GetProperty("data").GetString()!) && _session.AcceptingInput)
                         fail(new IOException(UiText.Get("SshQueueFull", "Input limit reached. Connection stopped.")));
                     break;
                 case "shortcut" when Active:
@@ -218,14 +221,24 @@ internal sealed class SshTerminal(SerialTabWindow host,
         _copy.Cancel();
         _session = session;
         Post(new { type = "start", session = ++_generation });
+        _ = ReleaseLastFrameAsync(session);
     }
 
-    // Exactly one outstanding message. A slow renderer cannot accumulate an
-    // unbounded DispatcherQueue or WebView2 message backlog.
+    // Resume on the owning UI thread. Only release the matching shell's
+    // already posted frame; a late close cannot acknowledge a new session.
+    private async Task ReleaseLastFrameAsync(SshSession session)
+    {
+        await session.ShellEnded;
+        if (_session == session) _ack?.TrySetResult();
+    }
+
+    // Live output waits for one render at a time. After EOF, the remaining
+    // buffered bytes must still be posted in order before the stop message.
     internal Task RenderAsync(ReadOnlyMemory<byte> bytes, CancellationToken token)
     {
         var ack = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var encoded = Convert.ToBase64String(bytes.Span);
+        trace.Queued();
         if (!_queue.TryEnqueue(DispatcherQueuePriority.Low, () =>
         {
             if (!CanReuse || token.IsCancellationRequested) { ack.TrySetCanceled(); return; }
@@ -233,6 +246,8 @@ internal sealed class SshTerminal(SerialTabWindow host,
             {
                 _ack = ack;
                 Post(new { type = "output", session = _generation, sequence = ++_sequence, bytes = encoded });
+                trace.Posted();
+                if (_session?.ShellEnded.IsCompleted == true) ack.TrySetResult();
             }
             catch (Exception ex) { ack.TrySetException(ex); }
         })) ack.TrySetCanceled();

@@ -66,6 +66,12 @@ public static partial class StartupHook
                 await Until(() => Field(tab, "_connection") is null && Field(tab, "_failure") is not null,
                     "Failed first connection completed before correcting the endpoint");
                 Check(Field(tab, "_session") is null && !(bool)Get(tab, "HasDialog"), "No stale session or dialog");
+                var diagnostics = tab.GetType().Assembly.GetType("SerialMonitor.WinUI.Infrastructure.RuntimeDiagnostics")!;
+                var trace = Path.Combine((string)diagnostics.GetProperty("DirectoryPath")!.GetValue(null)!, "last_ssh.txt");
+                await Until(() => File.Exists(trace) && File.ReadAllText(trace).Contains("ConnectFailed"),
+                    "A failed connection leaves a persistent SSH diagnostic");
+                Check(!File.ReadAllText(trace).Contains("127.0.0.1"), "SSH diagnostics omit the connection address");
+                await CheckCancelledHostPromptAsync(host, serial, tab);
             }
             var connecting = InvokeAsync(tab, "ShowConnectionAsync");
             await Task.Delay(450);
@@ -654,8 +660,7 @@ public static partial class StartupHook
         await Until(() => Field(host, "_active") != tab, "New SSH tab opened");
         tab = Field(host, "_active");
         await Until(() => Field(tab, "_session") is not null, "Original saved password authenticates in a new tab");
-        Press(Field(tab, "_disconnect"));
-        await Until(() => Field(tab, "_connection") is null, "Disconnected after saved login");
+        await CheckClosingShellAsync(tab);
         var editing = InvokeAsync(tab, "ShowConnectionAsync");
         await Task.Delay(450);
         setup = Dialog(serial);
@@ -666,5 +671,43 @@ public static partial class StartupHook
             !(bool)Call(store, "HasPassword", profile)!, "Forget removes the password without connecting");
         Call(setup, "Hide");
         await editing;
+    }
+
+    private static async Task CheckCancelledHostPromptAsync(object host, object serial, object tab)
+    {
+        var type = Get(tab, "Profile").GetType().Assembly.GetType("SerialMonitor.Ssh.HostKeyPrompt")!;
+        var prompt = Activator.CreateInstance(type, "127.0.0.1:2222", "Test host key", null)!;
+        using var cancel = new CancellationTokenSource();
+        var pending = (Task<bool>)Call(tab, "ConfirmKeyAsync", prompt, cancel.Token)!;
+        await Until(() => (bool)Get(tab, "HasDialog"), "Host confirmation shown");
+        await Task.Delay(400);
+        await cancel.CancelAsync();
+        try { Check(!await pending, "A cancelled prompt cannot approve the key"); }
+        catch (OperationCanceledException) { }
+        await Until(() => !(bool)Get(host, "Blocked"), "Cancelling the connection releases the host confirmation");
+        Call(host, "Cycle", false);
+        Check(Field(host, "_active") == serial, "Tab switch works after a cancelled host confirmation");
+        Call(host, "Select", tab);
+    }
+
+    private static async Task CheckClosingShellAsync(object tab)
+    {
+        var session = Field(tab, "_session");
+        var web = Get(Get(Field(tab, "_terminal"), "View"), "CoreWebView2");
+        async Task<string> Script(string js) =>
+            await (Windows.Foundation.IAsyncOperation<string>)Call(web, "ExecuteScriptAsync", js)!;
+        var directory = Path.Combine(Environment.GetEnvironmentVariable("SM_TEST_SSH_ROOT")!, "closing-shell");
+        await InvokeAsync(tab, "StartLogAsync", session, directory);
+        // Keep displaying bytes but withhold xterm's completion callback.
+        await Script("const write = terminal.write.bind(terminal); terminal.write = bytes => write(bytes); true");
+        Check((bool)Call(session, "TrySend", "final-output")!, "Request final bytes and remote shell close");
+        await Until(() => Field(tab, "_connection") is null, "Remote exit does not wait for the missing frame acknowledgement");
+        Check(Field(tab, "_failure") is null && !(bool)Call(session, "TrySend", "late")!,
+            "Remote exit closes input without a display timeout");
+        var path = Directory.GetFiles(directory, "*.log").Single();
+        Check(CanOpenExclusively(path) && File.ReadAllText(path).Contains("last line before exit"),
+            "Final SSH output is durable even with a missing acknowledgement");
+        Check(await Script("Array.from({length:terminal.buffer.active.length},(_,i)=>terminal.buffer.active.getLine(i).translateToString(true)).join(' ').includes('last line before exit')") == "true",
+            "Last output still reached xterm before disconnect");
     }
 }

@@ -17,8 +17,13 @@ public static class RuntimeDiagnostics
 
     public static string LastUiDelayPath => Path.Combine(DirectoryPath, "last_ui_delay.txt");
 
-    internal static void RecordUiDelay(UiDelay delay) =>
+    internal static SshDiagnosticLog Ssh { get; } = new(text => Writer.Enqueue(DiagnosticFile.Ssh, text));
+
+    internal static void RecordUiDelay(UiDelay delay)
+    {
         Writer.Enqueue(DiagnosticFile.UiDelay, $"{DateTimeOffset.UtcNow:O} {delay}{Environment.NewLine}");
+        if (delay.Pending) Ssh.CaptureStall(delay.DispatchMs);
+    }
 
     internal static void RecordUiWork(string text) => Writer.Enqueue(DiagnosticFile.UiWork, text);
 
@@ -111,6 +116,7 @@ public static class RuntimeDiagnostics
             DiagnosticFile.UiWork => Path.Combine(DirectoryPath, "last_ui_work.txt"),
             DiagnosticFile.UiStackRequest => Path.Combine(DirectoryPath, "ui_stack_request.txt"),
             DiagnosticFile.UiDispatch => Path.Combine(DirectoryPath, "last_ui_dispatch.txt"),
+            DiagnosticFile.Ssh => Path.Combine(DirectoryPath, "last_ssh.txt"),
             DiagnosticFile.PortOwnerProbe => Path.Combine(DirectoryPath, "last_port_owner_probe.txt"),
             _ => throw new ArgumentOutOfRangeException(nameof(file))
         };

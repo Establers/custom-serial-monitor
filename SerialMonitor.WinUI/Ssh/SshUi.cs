@@ -156,7 +156,17 @@ internal static class SshUi
                     UiText.Get("SshVerify", "Verify SSH host key"),
                     new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
                     changed ? UiText.Get("SshReplace", "Replace verified key") : UiText.Get("SshTrust", "Trust and connect"));
-                answer.TrySetResult(await tab.ShowDialogAsync(dialog) == ContentDialogResult.Primary);
+                var shown = tab.ShowDialogAsync(dialog);
+                // Cancelling WaitAsync alone would leave the modal dialog
+                // holding the entire window's tab/close gate.
+                using var registration = token.Register(() => queue.TryEnqueue(() =>
+                {
+                    if (shown.IsCompleted) return;
+                    try { dialog.Hide(); }
+                    catch (Exception ex) { RuntimeDiagnostics.RecordError("SSH.DismissHostPrompt", ex); }
+                }));
+                var result = await shown;
+                answer.TrySetResult(!token.IsCancellationRequested && available() && result == ContentDialogResult.Primary);
             }
             catch (Exception ex) { answer.TrySetException(ex); }
         })) answer.TrySetResult(false);

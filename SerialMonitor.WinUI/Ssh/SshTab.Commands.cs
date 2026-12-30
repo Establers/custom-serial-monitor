@@ -15,7 +15,8 @@ internal sealed partial class SshTab
 
     private bool CanSendInput(SshSession session) =>
         !_closed && !_changingProfile && !HasDialog && _terminal.Active &&
-        _connection is { IsCancellationRequested: false } && _session == session && Profile.Address == session.Profile.Address;
+        _connection is { IsCancellationRequested: false } && _session == session && session.AcceptingInput &&
+        Profile.Address == session.Profile.Address;
 
     private void UpdateCommandTool()
     {
@@ -81,7 +82,7 @@ internal sealed partial class SshTab
     private void Paste(SshSession session, string data)
     {
         if (!CanSendInput(session) || data.Length == 0) return;
-        if (!session.TryPaste(data))
+        if (!session.TryPaste(data) && session.AcceptingInput)
             ReportError(UiText.Get("SshPasteBusy", "Paste skipped. Wait for the previous input to finish."));
     }
 }
