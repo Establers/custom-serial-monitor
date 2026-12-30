@@ -55,7 +55,8 @@ internal sealed partial class SerialTabWindow : Window
         AppWindow.Closing += WindowClosing;
         _layout.PreviewKeyDown += OnShortcut;
         RegisterNotifications();
-        Responsiveness = UiResponsivenessMonitor.Start(DispatcherQueue);
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        Responsiveness = UiResponsivenessMonitor.Start(DispatcherQueue, stamp => RequestWindowWake(handle, stamp));
         Closed += (_, _) => Responsiveness.Dispose();
     }
 
@@ -471,24 +472,42 @@ internal sealed partial class SerialTabWindow : Window
         await ShutdownWindowAsync();
     }
 
-    private async Task ShutdownWindowAsync()
+    private Task ShutdownWindowAsync()
     {
-        if (Blocked) return;
+        if (Blocked || _allowClose) return Task.CompletedTask;
+        if (!Responsiveness.DispatchStalled || _procedure is null) return ShutdownCoreAsync(false);
+        _exitContext ??= new(WinRT.Interop.WindowNative.GetWindowHandle(this), DispatcherQueue);
+        return _exitContext.Start(() => ShutdownCoreAsync(true));
+    }
+
+    private async Task ShutdownCoreAsync(bool native)
+    {
         _closing = true;
         try
         {
-            if (!await ConfirmCloseAsync(_items.Keys)) return;
+            if (native)
+            {
+                if (!ConfirmStalledClose()) return;
+            }
+            else if (!await ConfirmCloseAsync(_items.Keys)) return;
             UpdateOrder();
             _group.BeginExit();
             _layout.IsHitTestVisible = false;
             AppWindow.Hide();
             await Task.WhenAll(_items.Keys.Select(t => t.ShutdownTabAsync()));
-            if (_group.ExitSaveError is not null) await ResolveExitSaveFailureAsync();
+            if (_group.ExitSaveError is not null)
+            {
+                if (native) await ResolveStalledSaveAsync();
+                else await ResolveExitSaveFailureAsync();
+            }
             await ReleaseEnvironmentAsync();
             foreach (var view in _items.Keys) view.ReleaseHeader();
+            // Leave the original close notification before calling Close again.
+            if (native) await Task.Yield();
             _allowClose = true;
             UnregisterNotifications();
-            DispatcherQueue.TryEnqueue(Close);
+            if (native) Close();
+            else DispatcherQueue.TryEnqueue(Close);
         }
         catch (Exception ex) { Report(ex); }
         finally { _closing = false; }

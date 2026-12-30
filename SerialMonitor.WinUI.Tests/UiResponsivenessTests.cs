@@ -92,6 +92,95 @@ public sealed class UiResponsivenessTests
     }
 
     [Fact]
+    public void ALongPendingDispatchImmediatelyLimitsBackgroundUiWorkUntilItReallyRecovers()
+    {
+        var clock = new Clock();
+        var callbacks = new Queue<Action>();
+        using var monitor = new UiResponsivenessMonitor(
+            action => { callbacks.Enqueue(action); return true; }, clock, () => 2, () => TimeSpan.Zero, _ => { });
+        monitor.Pulse();
+        clock.Now = 1100;
+        monitor.Pulse();
+        Assert.True(monitor.UnderPressure);
+        Assert.False(new UiBatchLimits(40, 400, 80).CanWake(1, 0, false, monitor.UnderPressure));
+        callbacks.Dequeue()();
+        Assert.True(monitor.UnderPressure);
+        for (var i = 0; i < 20; i++)
+        {
+            clock.Now += 100;
+            monitor.Pulse();
+            callbacks.Dequeue()();
+        }
+        Assert.False(monitor.UnderPressure);
+    }
+
+    [Fact]
+    public void OnlyTheFirstNormalReplyCanRecoverTheStalledGeneration()
+    {
+        var clock = new Clock();
+        var callbacks = new Queue<Action>();
+        var wakes = new List<long>();
+        var reports = new List<UiDelay>();
+        using var monitor = new UiResponsivenessMonitor(
+            action => { callbacks.Enqueue(action); return true; }, clock, () => 2, () => TimeSpan.Zero, reports.Add,
+            wake: wakes.Add);
+        monitor.Pulse();
+        var late = callbacks.Dequeue();
+        clock.Now = 1900;
+        monitor.Pulse();
+        Assert.Empty(wakes);
+        clock.Now = 2100;
+        monitor.Pulse();
+        var stamp = Assert.Single(wakes);
+        Assert.False(monitor.DispatchStalled);
+        Assert.False(monitor.RetryDispatch(stamp));
+        Assert.False(monitor.WindowResponded(stamp + 1));
+        Assert.True(monitor.WindowResponded(stamp));
+        Assert.False(monitor.WindowResponded(stamp));
+        Assert.True(monitor.RetryDispatch(stamp));
+        Assert.False(monitor.RetryDispatch(stamp));
+        clock.Now = 6000;
+        for (var i = 0; i < 100; i++) monitor.Pulse();
+        Assert.True(monitor.DispatchStalled);
+        Assert.Single(wakes);
+        Assert.Single(callbacks);
+        callbacks.Dequeue()();
+        Assert.False(monitor.DispatchStalled);
+        Assert.False(reports[^1].Pending);
+
+        monitor.Pulse();
+        late();
+        clock.Now += 6000;
+        monitor.Pulse();
+        Assert.True(monitor.DispatchStalled);
+        Assert.Equal(2, wakes.Count);
+        Assert.False(monitor.WindowResponded(stamp));
+        monitor.Dispose();
+        Assert.False(monitor.WindowResponded(wakes[^1]));
+        Assert.False(monitor.DispatchStalled);
+    }
+
+    [Fact]
+    public void ARecoveredProbeDoesNotWakeTheNextDispatch()
+    {
+        var clock = new Clock();
+        Action? reply = null;
+        var wakes = new List<long>();
+        using var monitor = new UiResponsivenessMonitor(
+            action => { reply = action; return true; }, clock, () => 4, () => TimeSpan.Zero, _ => { },
+            wake: wakes.Add);
+        monitor.Pulse();
+        clock.Now = 3000;
+        monitor.Pulse();
+        var stamp = Assert.Single(wakes);
+        Assert.True(monitor.WindowResponded(stamp));
+        reply!();
+        monitor.Pulse();
+        Assert.False(monitor.RetryDispatch(stamp));
+        Assert.False(monitor.DispatchStalled);
+    }
+
+    [Fact]
     public void AnUnresponsiveWindowHasOnlyOnePendingCallbackAndOneIncident()
     {
         var clock = new Clock();

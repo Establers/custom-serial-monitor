@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using SerialMonitor.WinUI.Infrastructure;
 using SerialMonitor.WinUI.Services;
 
 namespace SerialMonitor.WinUI;
@@ -9,6 +10,33 @@ internal sealed partial class SerialTabWindow
 {
     private delegate nint SubclassProc(nint hwnd, uint message, nuint wParam, nint lParam, nuint id, nuint data);
     private SubclassProc? _procedure;
+    private const uint WakeMessage = 0x8000 + 0x51;
+
+    [DllImport("user32.dll", EntryPoint = "PostMessageW", SetLastError = true)]
+    private static extern bool PostWindowMessage(nint hwnd, uint message, nuint wParam, nint lParam);
+
+    private static void RequestWindowWake(nint hwnd, long stamp)
+    {
+        RuntimeDiagnostics.RecordDispatch(stamp, "waiting for window");
+        if (!PostWindowMessage(hwnd, WakeMessage, (nuint)stamp, 0))
+            RuntimeDiagnostics.RecordDispatch(stamp, $"window post failed {Marshal.GetLastWin32Error()}");
+    }
+
+    private void WakeDispatcher(long stamp)
+    {
+        if (!Responsiveness.WindowResponded(stamp)) return;
+        RuntimeDiagnostics.RecordDispatch(stamp, "window responded, waiting for priority");
+        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () =>
+        {
+            try
+            {
+                if (!Responsiveness.RetryDispatch(stamp)) return;
+                RuntimeDiagnostics.RecordDispatch(stamp, "priority responded, checking normal dispatch");
+                if (!_closing && !_allowClose) _layout.InvalidateMeasure();
+            }
+            catch (Exception ex) { RuntimeDiagnostics.RecordError("Window.DispatchRetry", ex); }
+        })) RuntimeDiagnostics.RecordDispatch(stamp, "priority request rejected");
+    }
 
     [DllImport("comctl32.dll")]
     private static extern bool SetWindowSubclass(nint hwnd, SubclassProc callback, nuint id, nuint data);
@@ -24,7 +52,8 @@ internal sealed partial class SerialTabWindow
         AppWindow.Changed += OnWindowChanged;
         Activated += OnWindowActivated;
         _procedure = OnWindowMessage;
-        SetWindowSubclass(WinRT.Interop.WindowNative.GetWindowHandle(this), _procedure, 1, 0);
+        if (!SetWindowSubclass(WinRT.Interop.WindowNative.GetWindowHandle(this), _procedure, 1, 0))
+            _procedure = null;
     }
 
     private void UnregisterNotifications()
@@ -51,6 +80,23 @@ internal sealed partial class SerialTabWindow
 
     private nint OnWindowMessage(nint hwnd, uint message, nuint wParam, nint lParam, nuint id, nuint data)
     {
+        if (message == ExitContinuation)
+        {
+            _exitContext?.Resume();
+            return 0;
+        }
+        if (message == 0x0010 && !_allowClose && Responsiveness?.DispatchStalled == true) // WM_CLOSE
+        {
+            try { _ = ShutdownWindowAsync(); }
+            catch (Exception ex) { RuntimeDiagnostics.RecordError("Window.StalledClose", ex); }
+            return 0;
+        }
+        if (message == WakeMessage)
+        {
+            try { WakeDispatcher((long)wParam); }
+            catch (Exception ex) { RuntimeDiagnostics.RecordError("Window.Wake", ex); }
+            return 0;
+        }
         if (DeferWindowMove(hwnd, message, lParam)) return 0;
         if (message == WindowsTrayNotifier.CallbackMessage && (lParam & 0xffff) == 0x405) // NIN_BALLOONUSERCLICK
         {

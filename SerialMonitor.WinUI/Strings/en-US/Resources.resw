@@ -2228,6 +2228,9 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="TabPreviewAddress.Text" xml:space="preserve"><value>Address</value></data>
   <data name="TabTemplateRange" xml:space="preserve"><value>ID {0} · Addresses {1}–{2} · {3}</value></data>
   <data name="TabExitFailed" xml:space="preserve"><value>Couldn’t save tab settings</value></data>
+  <data name="TabStalledClose" xml:space="preserve"><value>The window is not responding. Stop active tasks and close connections? Logs will finish saving.</value></data>
+  <data name="TabStalledEditors" xml:space="preserve"><value>Unsaved edits will be lost.</value></data>
+  <data name="TabStalledSave" xml:space="preserve"><value>Exit without saving changes? Choose No to retry.</value></data>
   <data name="TabExitMessage" xml:space="preserve"><value>Connections are closed. Exiting now will discard changes since the last save.</value></data>
   <data name="TabExitRetry" xml:space="preserve"><value>Retry save</value></data>
   <data name="TabExitDiscard" xml:space="preserve"><value>Exit without saving</value></data>

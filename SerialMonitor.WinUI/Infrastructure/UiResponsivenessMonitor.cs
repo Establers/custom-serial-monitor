@@ -27,11 +27,12 @@ internal readonly record struct UiDelay(bool Pending, long DispatchMs, long Prob
 }
 
 // One monitor per window, independent of the number of visible and hidden tabs.
-// No device data or controls are read by the worker. At most one probe can
-// wait in the UI queue, including during a prolonged stall.
+// No device data or controls are read by the worker. One outstanding probe,
+// with a single independent window wake-up if dispatch stops.
 internal sealed class UiResponsivenessMonitor(
     Func<Action, bool> post, TimeProvider clock, Func<int> sampleCpu,
-    Func<TimeSpan> readPause, Action<UiDelay> report, Action<UiStackRequest>? trace = null) : IDisposable
+    Func<TimeSpan> readPause, Action<UiDelay> report, Action<UiStackRequest>? trace = null,
+    Action<long>? wake = null) : IDisposable
 {
     private const int IntervalMs = 100;
     private const int RecoverySamples = 20;
@@ -41,6 +42,7 @@ internal sealed class UiResponsivenessMonitor(
     private ITimer? _timer;
     private int _sampling;
     private bool _disposed, _waiting, _reported;
+    private bool _wakeRequested, _windowResponded, _retryPosted;
     private readonly int _threadId = Environment.CurrentManagedThreadId;
     private UiStackRequest? _traceRequest;
     private long _posted;
@@ -79,12 +81,12 @@ internal sealed class UiResponsivenessMonitor(
     internal string Summary => string.Create(CultureInfo.InvariantCulture,
         $"UI delays >=250ms: {StallCount}, >=1s: {LongDelayCount}, max: {Interlocked.Read(ref _maximum)}ms, reduced refresh: {UnderPressure}");
 
-    internal static UiResponsivenessMonitor Start(DispatcherQueue dispatcher)
+    internal static UiResponsivenessMonitor Start(DispatcherQueue dispatcher, Action<long> wake)
     {
         var cpu = new SystemCpuSampler();
         var monitor = new UiResponsivenessMonitor(new UiThreadDispatcher(dispatcher).TryEnqueue,
             TimeProvider.System, cpu.Sample, GC.GetTotalPauseDuration, RuntimeDiagnostics.RecordUiDelay,
-            RuntimeDiagnostics.RecordStackRequest);
+            RuntimeDiagnostics.RecordStackRequest, wake);
         var interval = TimeSpan.FromMilliseconds(IntervalMs);
         monitor._timer = TimeProvider.System.CreateTimer(static state =>
             ((UiResponsivenessMonitor)state!).Pulse(), monitor, interval, interval);
@@ -112,7 +114,18 @@ internal sealed class UiResponsivenessMonitor(
                         _traceRequest = request;
                         NotifyObserver(request);
                     }
-                    if (!_reported && delay >= 1000) Record(delay, pending: true);
+                    if (!_reported && delay >= 1000)
+                    {
+                        _underPressure = true;
+                        _healthySamples = 0;
+                        Record(delay, pending: true);
+                    }
+                    if (!_wakeRequested && delay >= 2000 && wake is not null)
+                    {
+                        _wakeRequested = true;
+                        // Only post a message. Never synchronously call the UI under _gate.
+                        wake(_posted);
+                    }
                     return;
                 }
                 _probeGap = _previousPulse is long before
@@ -124,10 +137,12 @@ internal sealed class UiResponsivenessMonitor(
                 _gc = _probeGap >= 250 ? _previousPause : pause;
                 _previousPause = pause;
                 _reported = false;
+                _wakeRequested = _windowResponded = _retryPosted = false;
                 _sampled = _active;
                 _waiting = true;
             }
-            if (!post(Respond)) Dispose();
+            var stamp = _posted;
+            if (!post(() => Respond(stamp))) Dispose();
         }
         catch (Exception error)
         {
@@ -137,9 +152,39 @@ internal sealed class UiResponsivenessMonitor(
         finally { Volatile.Write(ref _sampling, 0); }
     }
 
-    private void Respond()
+    internal bool WindowResponded(long stamp)
     {
-        try { ObserveResponse(); }
+        lock (_gate)
+        {
+            if (_disposed || !_waiting || !_wakeRequested || _windowResponded || stamp != _posted) return false;
+            _windowResponded = true;
+            return true;
+        }
+    }
+
+    internal bool RetryDispatch(long stamp)
+    {
+        lock (_gate)
+        {
+            if (_disposed || !_waiting || !_windowResponded || _retryPosted || stamp != _posted) return false;
+            _retryPosted = true;
+        }
+        // A high-priority callback alone cannot prove that normal work is running.
+        return post(() => Respond(stamp));
+    }
+
+    internal bool DispatchStalled
+    {
+        get
+        {
+            lock (_gate)
+                return !_disposed && _waiting && _wakeRequested && clock.GetElapsedTime(_posted).TotalSeconds >= 5;
+        }
+    }
+
+    private void Respond(long stamp)
+    {
+        try { ObserveResponse(stamp); }
         catch (Exception error)
         {
             // A diagnostic failure cannot escape a WinRT dispatcher callback.
@@ -148,11 +193,11 @@ internal sealed class UiResponsivenessMonitor(
         }
     }
 
-    private void ObserveResponse()
+    private void ObserveResponse(long stamp)
     {
         lock (_gate)
         {
-            if (_disposed || !_waiting) return;
+            if (_disposed || !_waiting || stamp != _posted) return;
             _waiting = false;
             EndTrace();
             var now = clock.GetTimestamp();

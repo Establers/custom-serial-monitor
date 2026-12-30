@@ -487,7 +487,14 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
     {
         _closed = true;
         _connection?.Cancel();
-        await StopLogAsync();
+        // The UI observer was registered on the original dispatcher. A stalled
+        // dispatcher must not keep shutdown waiting after the writer drained.
+        if (_outputLog is { } log)
+        {
+            log.Stop();
+            try { await log.Completion.WaitAsync(TimeSpan.FromSeconds(6)); }
+            catch (Exception ex) { RuntimeDiagnostics.RecordError("SSH.ShutdownLog", ex); }
+        }
         try { await _running.WaitAsync(TimeSpan.FromSeconds(5)); }
         catch (TimeoutException) { /* Cleanup continues on the connection worker. */ }
         _terminal.Close();

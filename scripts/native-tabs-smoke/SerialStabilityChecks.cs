@@ -166,7 +166,66 @@ public static partial class StartupHook
             await Script("terminal.options.scrollback") == "20000", "Restored hidden settings without traffic");
         await CheckLogRestoreOverlayAsync(host, page, vm);
         await CheckDirectVisibilityAsync(host, page, vm);
-        await InvokeAsync(host, "ShutdownWindowAsync");
+        await CheckStalledLogAsync(host, folder);
+        await CheckStalledWindowExitAsync(host, monitor, Path.GetDirectoryName(path)!);
         Check((bool)Field(host, "_allowClose"), "Closed cleanly");
+    }
+
+    private sealed class StalledContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) { }
+    }
+
+    private static async Task CheckStalledLogAsync(object host, string folder)
+    {
+        var store = Field(host, "_sshProfiles");
+        var library = store.GetType().Assembly;
+        var profile = Activator.CreateInstance(library.GetType("SerialMonitor.Ssh.SshProfile")!,
+            "Log test", "board.invalid", 22, "test", null)!;
+        var tab = Activator.CreateInstance(host.GetType().Assembly.GetType("SerialMonitor.WinUI.SshTab")!,
+            Members, null, [host, store, profile], null)!;
+        var start = (Task)library.GetType("SerialMonitor.Ssh.SshOutputLog")!.GetMethod("StartAsync")!
+            .Invoke(null, [folder, profile, CancellationToken.None])!;
+        await start;
+        var log = Get(start, "Result");
+        tab.GetType().GetField("_outputLog", Members)!.SetValue(tab, log);
+        // The presentation task cannot resume on the original dispatcher.
+        tab.GetType().GetField("_logClosed", Members)!.SetValue(tab, new TaskCompletionSource().Task);
+        Check((bool)Call(log, "TryWrite", new ReadOnlyMemory<byte>("final sample"u8.ToArray()))!, "SSH output accepted");
+        await InvokeAsync(tab, "ShutdownTabAsync").WaitAsync(TimeSpan.FromSeconds(8));
+        var path = (string)Get(log, "FilePath");
+        Check(CanOpenExclusively(path) && File.ReadAllText(path) == "final sample",
+            "SSH writer drained without waiting for the UI observer");
+    }
+
+    // Hold the ordinary response in this disposable app only. Leave the native
+    // window pump running, as when Windows can resize an unresponsive XAML view.
+    private static async Task CheckStalledWindowExitAsync(object host, object monitor, string directory)
+    {
+        var poster = monitor.GetType().GetFields(Members).Single(f => f.FieldType == typeof(Func<Action, bool>));
+        var original = poster.GetValue(monitor);
+        var posts = 0;
+        poster.SetValue(monitor, new Func<Action, bool>(_ => { Interlocked.Increment(ref posts); return true; }));
+        try
+        {
+            await Until(() => Volatile.Read(ref posts) > 0, "Held the normal dispatcher response");
+            await Task.Delay(5500);
+            var context = SynchronizationContext.Current;
+            Task closing;
+            try
+            {
+                // Even continuations captured by the close request must be
+                // able to finish without the unresponsive synchronization context.
+                SynchronizationContext.SetSynchronizationContext(new StalledContext());
+                closing = InvokeAsync(host, "ShutdownWindowAsync");
+            }
+            finally { SynchronizationContext.SetSynchronizationContext(context); }
+            await closing.WaitAsync(TimeSpan.FromSeconds(15));
+            Check(Volatile.Read(ref posts) == 2, "Bounded recovery via the window and high priority queue");
+            var path = Path.Combine(directory, "last_ui_dispatch.txt");
+            Check(File.Exists(path) && File.ReadAllText(path).Contains("priority responded"),
+                "Window and priority response recorded independently of normal dispatch");
+        }
+        finally { poster.SetValue(monitor, original); }
     }
 }
