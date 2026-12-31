@@ -1,15 +1,21 @@
 # v1.10.0 변경 사항
 
-> **Windows·Linux 통합 플러그인 (2026-12-31)**
+> **v1.10.0 배포 파일 갱신 · 2026-12-31**
 >
-> 두 환경 모두 `serial-monitor@serial-monitor-tools` 하나를 설치하세요. 실행 환경을 자동으로 구분하며, Codex에서 SSH 안내문이 잘리던 문제를 해결한 두 스킬과 작업별 문서가 들어 있습니다. [통합 플러그인 소스](https://github.com/Establers/custom-serial-monitor/tree/36f0b10f3fdaa4bc8fd8b8a18ce81e6a832b499e/plugins/serial-monitor)
+> 설치형·포터블·플러그인·스킬을 같은 버전으로 다시 배포했습니다. 이전 v1.10.0을 사용 중이라면 아래 파일과 체크섬을 다시 받으세요. 앱과 플러그인의 버전 번호는 그대로입니다.
 >
-> - **통합 플러그인** [SerialMonitorPlugin.zip](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorPlugin.zip) · [SHA-256](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorPlugin.zip.sha256)
-> - **Windows 단독 스킬** [SerialMonitorSkills.zip](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorSkills.zip) · [SHA-256](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorSkills.zip.sha256)
+> - [Windows 설치형](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorSetup.exe) · [SHA-256](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorSetup.exe.sha256)
+> - [Windows 포터블](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorPortable.zip) · [SHA-256](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorPortable.zip.sha256)
+> - [Windows·Linux 통합 플러그인](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorPlugin.zip) · [SHA-256](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorPlugin.zip.sha256)
+> - [Windows 단독 스킬](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorSkills.zip) · [SHA-256](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorSkills.zip.sha256)
 >
-> **Python 확인** — 통합 플러그인은 Windows와 Linux 모두 AI 실행 환경에서 `python3 --version`이 동작해야 합니다. Windows 앱과 `serialctl.exe` 직접 실행에는 Python이 필요 없습니다. Linux에서 시리얼이나 터미널을 공유하려면 해당 Linux 계정에 Python 3이 필요합니다.
+> **Windows**에서는 Python 없이 기본 CLI를 사용합니다. MCP는 선택 사항이며 기존 수동 등록과 사용자 권한은 유지됩니다. 앱 폴더의 PowerShell에서 `.\tools\serialctl.exe describe --json`을 실행해 `features`에 `read-only-cli`가 있으면 갱신된 빌드입니다.
 >
-> **기존 사용자** — 앱은 다시 설치할 필요가 없습니다. 설치형·포터블에 내장된 플러그인은 통합 전 구성입니다. 이전 ZIP을 받았다면 수정된 ZIP과 체크섬을 다시 받으세요. 압축을 푼 `SerialMonitorPlugin` 폴더를 마켓플레이스로 등록하고 새 세션을 시작하세요. 기존 `serial-monitor-linux` 사용자는 [전환 안내](https://github.com/Establers/custom-serial-monitor/blob/main/docs/ssh-serial-agent.md#기존-linux-전용-플러그인에서-전환)를 참고하세요.
+> **Linux**에서는 첫 SSH 공유 시 기존 Python 3을 사용합니다. 없으면 [계정 전용 Python 3.15.3](https://github.com/Establers/custom-serial-monitor/blob/main/docs/ssh-serial-agent.md#python-자동-준비)을 다운로드해 SHA-256을 검증하고 재사용합니다. 최초 다운로드에 인터넷 연결이 필요합니다.
+>
+> **AI 플러그인**은 양쪽 모두 `serial-monitor@serial-monitor-tools` 하나입니다. Git으로 설치했다면 [플러그인 업데이트](https://github.com/Establers/custom-serial-monitor/blob/main/docs/agent_plugins.md#업데이트) 후 새 세션을 시작하세요. 기존 Linux 전용 플러그인은 [전환 안내](https://github.com/Establers/custom-serial-monitor/blob/main/docs/ssh-serial-agent.md#기존-linux-전용-플러그인에서-전환)를 따르세요.
+>
+> 기존 태그와 GitHub의 자동 생성 소스 압축본은 최초 공개 시점을 가리킵니다. [갱신된 앱 코드](https://github.com/Establers/custom-serial-monitor/tree/54d96500199ddf877e490a04e3cb6086cc8daf07)를 확인하세요.
 
 시리얼 로그를 보면서 같은 창에서 펌웨어를 빌드할 수 있습니다. 저장해 둔 로그는 장치를 다시 연결하지 않고 별도 탭에서 분석할 수 있습니다.
 

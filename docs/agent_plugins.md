@@ -15,8 +15,10 @@ Windows 플러그인의 진입점은 `scripts/Invoke-SerialCtl.ps1`입니다. �
 새 읽기 전용 CLI를 지원하지 않는 구버전에서는 권한을 낮추지 않고 중단합니다. 앱을 업데이트하거나
 아래 읽기 전용 MCP를 사용하세요. GUI의 창별 권한과 터미널 별도 승인은 그대로 적용됩니다.
 
-Linux에서 [Python 자동 준비](ssh-serial-agent.md#python-자동-준비)는 이 소스로 빌드한 앱에서 지원합니다.
-v1.10.0 앱과 릴리즈 ZIP은 이전 구성입니다. Git 플러그인만 업데이트해도 설치된 앱의 SSH 동작은 바뀌지 않습니다.
+읽기 전용 CLI와 Linux [Python 자동 준비](ssh-serial-agent.md#python-자동-준비)는 갱신된 v1.10.0 앱에서 지원합니다.
+이전 v1.10.0을 설치했다면 [설치형 또는 포터블](https://github.com/Establers/custom-serial-monitor/releases/tag/v1.10.0)을 다시 받으세요.
+앱 폴더에서 `.\tools\serialctl.exe describe --json`을 실행해 `features`에 `read-only-cli`가 있는지 확인할 수 있습니다.
+Git 플러그인 업데이트만으로 설치된 앱의 SSH 동작은 바뀌지 않습니다.
 이전 Linux 전용 플러그인을 사용한다면 [전환 절차](ssh-serial-agent.md#기존-linux-전용-플러그인에서-전환)를 먼저 따르세요.
 
 ## 선택 사항 MCP

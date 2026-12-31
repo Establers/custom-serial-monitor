@@ -52,7 +52,9 @@ The binaries are unsigned. Verify the [SHA-256 checksum](https://github.com/Esta
 
 Install **`serial-monitor`** where the agent runs. Windows PowerShell and Linux shells use the same Git commands. The plugin uses the CLI by default. **Windows needs no Python.** MCP is optional.
 
-On Linux, the updated Windows app reuses Python 3 or [downloads a private copy](docs/ssh-serial-agent.md#python-자동-준비) when you first share a tab. Installing the plugin alone does not change the system. The v1.10.0 release predates this automatic setup.
+On the first SSH share, the Windows app reuses Python 3 on Linux or [downloads a private copy](docs/ssh-serial-agent.md#python-자동-준비) for that account.
+
+**Already on v1.10.0?** Download the [refreshed installer or portable ZIP](https://github.com/Establers/custom-serial-monitor/releases/tag/v1.10.0) for CLI inspection mode and automatic Python setup. The version number is unchanged. Update Git-installed plugins separately.
 
 **Install for Codex**
 

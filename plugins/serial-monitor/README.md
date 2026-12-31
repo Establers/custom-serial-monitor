@@ -8,7 +8,7 @@ The plugin uses the CLI by default and includes both skills. It starts no MCP se
   read-only policy. An older CLI without read-only support fails closed when restricted.
 - **Linux, WSL and Remote-SSH** use `serial-monitor-ssh`. The updated Windows
   app prepares a private CPython 3.15.3 on first share if Linux lacks Python.
-  The original v1.10.0 app still requires an existing python3 in the SSH session.
+  For this feature, download the refreshed v1.10.0 app. Its CLI advertises `read-only-cli`.
   An explicitly connected SSH MCP owns its share. Never launch a second client.
 
 For a running CLI, choose **Plugin permissions** at the terminal shield. Local access applies across tabs until changed. Linux requires separate sharing for the chosen tab and account.

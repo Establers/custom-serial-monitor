@@ -4,7 +4,7 @@
 
 ## Python 자동 준비
 
-플러그인 설치 단계에서는 컴퓨터를 변경하지 않습니다. 이 소스로 빌드한 Windows 앱에서 시리얼·터미널 공유를 시작하거나
+플러그인 설치 단계에서는 Python을 설치하지 않습니다. 갱신된 v1.10.0 Windows 앱에서 시리얼·터미널 공유를 시작하거나
 SSH 스킬만 설치할 때 Linux 계정의 `python3`를 먼저 사용합니다. 없으면 계정 전용 디렉터리
 `~/.cache/serial-monitor-runtime/python`에 [CPython 3.15.3](https://www.python.org/downloads/release/python-3153/)을 준비합니다.
 [Astral 배포본](https://github.com/astral-sh/python-build-standalone/releases/tag/20261215)의 SHA-256을 내장 값으로 확인한 뒤
@@ -12,7 +12,7 @@ SSH 스킬만 설치할 때 Linux 계정의 `python3`를 먼저 사용합니다.
 
 자동 다운로드는 Linux x86_64·aarch64의 glibc·musl 환경에서 지원합니다. GitHub HTTPS 접속, 홈 디렉터리 쓰기와 실행 권한,
 일반 셸 도구, `curl` 또는 `wget`, `tar`, `gzip`, `sha256sum`이 필요합니다. 다운로드나 검증에 실패하면 공유를 시작하지 않습니다.
-필요하면 관리자에게 해당 계정의 `python3` 제공을 요청하세요. v1.10.0 앱에서는 공유 전에 이미 `python3`가 있어야 합니다.
+이전 v1.10.0 앱은 기존 `python3`가 필요합니다. 자동 준비를 사용하려면 [갱신된 앱](https://github.com/Establers/custom-serial-monitor/releases/tag/v1.10.0)을 다시 설치하세요.
 
 ## 연결 원리
 

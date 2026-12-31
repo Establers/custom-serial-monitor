@@ -166,7 +166,9 @@ Windows 10/11 **x64**에서 실행합니다. 터미널을 표시하려면 Micros
 AI가 실행되는 컴퓨터에 **`serial-monitor`** 하나를 설치하세요. Windows PowerShell과 Linux 터미널에서 같은 Git 명령을 사용합니다. WSL 또는 VS Code Remote-SSH라면 해당 Linux 터미널에서 실행하세요.
 
 **기본은 CLI이며 Windows에는 Python이 필요 없습니다.** MCP는 필요할 때만 등록하세요.
-Linux에서는 이 소스로 빌드한 앱이 처음 공유할 때 기존 Python 3을 사용하거나 [계정 전용 Python을 자동으로 준비](docs/ssh-serial-agent.md#python-자동-준비)합니다. 플러그인 설치만으로 시스템을 변경하지 않습니다. v1.10.0 배포본에는 자동 준비 기능이 없습니다.
+Linux에서는 처음 SSH 공유를 시작할 때 기존 Python 3을 사용하거나 [계정 전용 Python을 자동으로 준비](docs/ssh-serial-agent.md#python-자동-준비)합니다.
+
+**기존 v1.10.0 사용자**는 읽기 전용 CLI와 Python 자동 준비를 사용하려면 [설치형 또는 포터블](https://github.com/Establers/custom-serial-monitor/releases/tag/v1.10.0)을 다시 받으세요. 버전 번호는 동일합니다. Git으로 설치한 플러그인은 별도로 업데이트하세요.
 
 **Codex 설치**
 
