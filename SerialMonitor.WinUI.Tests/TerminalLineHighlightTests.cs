@@ -154,18 +154,25 @@ public sealed class TerminalLineHighlightTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AsyncFilterPublish_PreservesRejectedRecordColorsAndBoundaries(bool receiveGap)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void AsyncFilterPublish_PreservesRejectedRecordColorsAndBoundaries(bool receiveGap, bool publishFirst)
     {
+        using var ui = new FilterUiContext();
         var log = new LogViewModel(100, new LogViewMemoryPolicy(RetainedBytes: 2048));
         log.SetShowTimestampInLogView(false);
         log.SetShowRxTxDirectionPrefixInLogView(false);
         log.SetHighlightRules([Rule("WARN", "Yellow"), Rule("ERROR", priority: 10)]);
         log.AddRange([Rx("WARN prefix ", 1)]);
         var pending = log.SetViewFiltersAsync([]);
+        Assert.False(pending.IsCompleted);
+        // WinUI serializes live appends and filter publication on one thread.
+        // Exercise both dispatch orders without racing the model on a worker.
+        if (publishFirst) Assert.True(ui.Complete(pending));
         log.AddRange([Rx("ERROR" + new string('x', 3000), receiveGap ? 10 : 2)]);
-        Assert.True(await pending);
+        if (!publishFirst) Assert.True(ui.Complete(pending));
         Assert.DoesNotContain("ERROR", Plain(log.GetVisibleTextSnapshot()));
         AssertColor(log.GetVisibleTextSnapshot(), receiveGap ? "33" : Red);
         log.AddRange([Rx("tail", receiveGap ? 11 : 3)]);
