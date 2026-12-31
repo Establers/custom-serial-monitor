@@ -76,8 +76,11 @@ internal sealed class RecordedPackets : IDisposable
     }
 
     internal IProtocolFrame Read(long id, SavedLog.Cursor cursor, CancellationToken token)
+        => Read(id, cursor, token, At(id));
+
+    internal IProtocolFrame Read(long id, SavedLog.Cursor cursor, CancellationToken token, PacketLocation entry)
     {
-        var entry = At(id);
+        token.ThrowIfCancellationRequested();
         var data = new byte[entry.Length];
         var direction = entry.Direction == ProtocolDirection.Rx ? LogDirection.Rx : LogDirection.Tx;
         int written = 0;
@@ -115,7 +118,7 @@ internal sealed class RecordedPackets : IDisposable
             token.ThrowIfCancellationRequested();
             var location = At(i);
             if (location.Segment != anchor.Session) break;
-            if (!location.Echo) frames.Add(Read(i, cursor, token));
+            if (!location.Echo) frames.Add(Read(i, cursor, token, location));
         }
         frames.Reverse();
         return ModbusRequestActivity.Summarize(frames, anchor.Timestamp);

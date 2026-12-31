@@ -1,16 +1,38 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Win32.SafeHandles;
 
 namespace SerialMonitor.WinUI.Services.LogAnalysis;
 
 internal sealed record SavedLogSource(string Path, long Length, string Group, int Part, string Preview,
-    bool SuggestRxHex, bool SuggestTxHex, ulong PreviewSignature, bool Continues = false)
+    bool SuggestRxHex, bool SuggestTxHex, ulong PreviewSignature, DateTime LastWriteUtc, long ChangeTime, bool Continues = false)
 {
     internal string Name => System.IO.Path.GetFileName(Path);
 
-    internal static FileStream Open(string path) => new(path, FileMode.Open, FileAccess.Read,
-        FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan | FileOptions.Asynchronous);
+    // FILE_BASIC_INFO also has a change timestamp independent of LastWriteTime.
+    // When the filesystem does not supply it, stick to full source checks.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BasicInfo
+    {
+        public long Created, Accessed, Written, Changed;
+        public uint Attributes;
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int infoClass,
+        out BasicInfo info, uint size);
+
+    private static long Changed(SafeFileHandle file) =>
+        GetFileInformationByHandleEx(file, 0, out var info, (uint)Marshal.SizeOf<BasicInfo>()) ? info.Changed : 0;
+
+    internal bool SameVersion(SafeFileHandle file) => ChangeTime != 0 && Changed(file) == ChangeTime &&
+        File.GetLastWriteTimeUtc(file) == LastWriteUtc;
+
+    internal static FileStream Open(string path, bool randomAccess = false) => new(path, FileMode.Open, FileAccess.Read,
+        FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.Asynchronous |
+        (randomAccess ? FileOptions.RandomAccess : FileOptions.SequentialScan));
 
     // Only the analysis worker owns the stream. Preserve the sequential
     // parser's single buffer while letting Windows cancel an in-flight read.
@@ -32,6 +54,7 @@ internal sealed record SavedLogSource(string Path, long Length, string Group, in
             token.ThrowIfCancellationRequested();
             using var file = Open(path);
             long length = file.Length;
+            var lastWrite = File.GetLastWriteTimeUtc(file.SafeFileHandle);
             int bytes = (int)Math.Min(length, sample.Length);
             ReadBlock(file, sample.AsMemory(0, bytes), token);
             var data = sample.AsSpan(0, bytes);
@@ -45,7 +68,7 @@ internal sealed record SavedLogSource(string Path, long Length, string Group, in
                 if (!SavedRecord.TryHeader(row, out _, out var direction, out _, out var start)) continue;
                 preview ??= Encoding.UTF8.GetString(row[..Math.Min(row.Length, 180)]);
                 bool clipped = bytes < length && range.End.GetOffset(data.Length) == data.Length;
-                if (clipped && row.Length - start < 2) continue;
+                if (clipped && (row.Length == start || row.Length == start + 1 && char.IsAsciiHexDigit((char)row[start]))) continue;
                 if (direction == Models.LogDirection.Rx && row.Length > start) { rx++; if (SavedRecord.IsHexSample(row[start..], clipped)) hexRx++; }
                 if (direction == Models.LogDirection.Tx) { tx++; if (SavedRecord.IsHexSample(row[start..], clipped)) hexTx++; }
                 if (rx + tx >= 64) break;
@@ -53,7 +76,7 @@ internal sealed record SavedLogSource(string Path, long Length, string Group, in
             if (preview is null) throw new InvalidDataException(System.IO.Path.GetFileName(path));
 
             files.Add(new(path, length, path, 0, preview, rx > 0 && rx == hexRx, tx > 0 && tx == hexTx,
-                SavedLog.Signature(sample.AsSpan(0, bytes))));
+                SavedLog.Signature(sample.AsSpan(0, bytes)), lastWrite, Changed(file.SafeFileHandle)));
         }
         var selected = files.Select(file => file.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < files.Count; i++)

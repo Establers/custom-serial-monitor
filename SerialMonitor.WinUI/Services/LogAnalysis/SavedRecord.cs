@@ -6,6 +6,10 @@ namespace SerialMonitor.WinUI.Services.LogAnalysis;
 
 internal enum RecordIssue { None, Invalid, InvalidHex, Incomplete, TooLong }
 
+// The viewport must never retain the decoded bytes of a multi-MiB record.
+internal readonly record struct RecordPreview(long Number, int File, long LineNumber, DateTimeOffset? At,
+    string Direction, string Body, RecordIssue Issue);
+
 internal sealed record LogInterpretation(bool RxHex, bool TxHex, long From = 1, long Through = long.MaxValue)
 {
     internal bool AsHex(long row, LogDirection direction) =>
@@ -17,6 +21,10 @@ internal readonly record struct SavedRecord(long Number, int File, long LineNumb
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
     internal const int MaxRecordBytes = 8 * 1024 * 1024;
+    private const int PreviewCharacters = 512;
+    // BOM, longest header, up to three UTF-8 bytes per UTF-16 code unit,
+    // and room to detect truncation, even beside a surrogate pair.
+    internal const int PreviewBytes = 64 + PreviewCharacters * 3;
     internal bool IsData => Line?.Direction is LogDirection.Rx or LogDirection.Tx && Line.RawBytes is not { Length: 0 };
     internal bool BreaksStream => Issue != RecordIssue.None || (Line?.Direction == LogDirection.System &&
         (Body.StartsWith("RX data gap:", StringComparison.OrdinalIgnoreCase) ||
@@ -50,6 +58,39 @@ internal readonly record struct SavedRecord(long Number, int File, long LineNumb
         // No time zone is recorded. Keep wall clock values independent of the analysis machine.
         return DateTimeOffset.TryParseExact(stamp, "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal, out time);
+    }
+
+    internal static RecordPreview Preview(long row, int file, long line, ReadOnlySpan<byte> raw,
+        LogInterpretation mode, RecordIssue issue, bool validated)
+    {
+        if (line == 1 && raw.StartsWith(Encoding.UTF8.Preamble)) raw = raw[3..];
+        if (raw.EndsWith("\r"u8)) raw = raw[..^1];
+        if (issue != RecordIssue.None || !TryHeader(raw, out var time, out var direction, out _, out var start))
+            return new(row, file, line, null, "—", Prefix(raw), issue == RecordIssue.None ? RecordIssue.Invalid : issue);
+
+        var payload = raw[start..];
+        // A block with no issues was completely validated during indexing
+        // and its signature was verified again by Cursor.Load. For mixed
+        // blocks, preserve the verdict even if the bad byte is offscreen.
+        if (!validated)
+        {
+            try { _ = Utf8.GetCharCount(payload); }
+            catch (DecoderFallbackException) { return new(row, file, line, null, "—", Prefix(raw), RecordIssue.Invalid); }
+            if (mode.AsHex(row, direction) && !(direction == LogDirection.Rx && payload.IsEmpty) &&
+                !IsHexSample(payload, clipped: false)) issue = RecordIssue.InvalidHex;
+        }
+        return new(row, file, line, time, Encoding.ASCII.GetString(raw[26..(start - 1)]), Prefix(payload), issue);
+    }
+
+    private static string Prefix(ReadOnlySpan<byte> utf8)
+    {
+        // Decode only enough UTF-8 to fill the display, plus a truncation
+        // indicator. No string allocation proportional to source row size.
+        const int limit = PreviewCharacters;
+        if (utf8.Length <= limit) return Encoding.UTF8.GetString(utf8);
+        Span<char> chars = stackalloc char[limit];
+        System.Text.Unicode.Utf8.ToUtf16(utf8, chars, out int consumed, out int used);
+        return consumed == utf8.Length ? new string(chars[..used]) : string.Concat(chars[..used], " …");
     }
 
     internal static SavedRecord Parse(long row, int file, long line, ReadOnlySpan<byte> raw, LogInterpretation mode,

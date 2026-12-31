@@ -1,32 +1,52 @@
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Security.Cryptography;
 
 namespace SerialMonitor.WinUI.Services.LogAnalysis;
 
 internal readonly record struct ScanProgress(long Bytes, long Total, long Rows, long Events, long Packets);
 internal readonly record struct LogBlock(int File, long Offset, long Line, long First, int Rows, int Length,
-    long MinTime, long MaxTime, ulong Signature, RecordIssue Issue)
+    long MinTime, long MaxTime, ulong Signature, long PreviewSlot, RecordIssue Issue, bool Validated)
 {
     internal long Last => First + Rows - 1;
 }
 
-// Checkpoints refer to the original UTF-8 bytes. Scratch files contain positions,
-// never a second copy of the complete decoded log.
+// Checkpoints refer to the original UTF-8 bytes. Only the scrolling projection
+// of long records is indexed separately, never the complete decoded log.
 internal sealed class SavedLog(SavedLogSource[] sources, LogInterpretation mode, AnalysisStorage storage) : IDisposable
 {
     internal SavedLog(SavedLogSource[] sources, LogInterpretation mode) : this(sources, mode, new()) { }
     internal const int Chunk = 128 * 1024;
     internal AnalysisStorage Storage { get; } = storage;
     private readonly AnalysisIndex<LogBlock> _blocks = new(storage);
+    private WidePreviews? _previews;
     private long _rows;
     internal SavedLogSource[] Files => sources;
     internal LogInterpretation Mode => mode;
     internal long Rows => Volatile.Read(ref _rows);
     internal long Length { get; } = sources.Sum(s => s.Length);
-    internal long IndexBytes => _blocks.Size;
+    internal long IndexBytes => _blocks.Size + (_previews?.Size ?? 0);
     internal long[] FileStarts { get; } = new long[sources.Length];
     internal Cursor OpenCursor(CancellationToken token) => new(this, token);
-    public void Dispose() => _blocks.Dispose();
+
+    // Readers move between thread-pool threads. A process-wide array pool
+    // otherwise holds on to one large raw buffer per thread and size class.
+    // Keep at most one spare per opened log, and release it with that log.
+    private sealed class Scratch
+    {
+        internal byte[] Data = [];
+        internal int[] Starts = [];
+    }
+
+    private Scratch? _spare;
+
+    public void Dispose()
+    {
+        _previews?.Dispose();
+        _previews = null;
+        _blocks.Dispose();
+        _spare = null;
+    }
 
     internal long FileRow(string name, long line)
     {
@@ -108,6 +128,7 @@ internal sealed class SavedLog(SavedLogSource[] sources, LogInterpretation mode,
                 var bytes = buffer.AsSpan(0, length);
                 long min = long.MaxValue, max = long.MinValue;
                 int count = 0;
+                bool validated = true;
                 long first = Rows + 1;
                 int start = 0;
                 while (start < length)
@@ -116,6 +137,7 @@ internal sealed class SavedLog(SavedLogSource[] sources, LogInterpretation mode,
                     int n = bytes[start..].IndexOf((byte)10);
                     if (n < 0) n = length - start;
                     var record = SavedRecord.Parse(first + count, f, line + count, bytes.Slice(start, n), mode, issue);
+                    validated &= record.Issue == RecordIssue.None;
                     if (record.Line is { } parsed)
                     {
                         min = Math.Min(min, parsed.Timestamp.Ticks);
@@ -125,7 +147,9 @@ internal sealed class SavedLog(SavedLogSource[] sources, LogInterpretation mode,
                     count++;
                     start += n + 1;
                 }
-                _blocks.Add(new(f, offset, line, first, count, length, min, max, Signature(bytes), issue));
+                long prefix = validated && length >= Chunk / 2 && count <= 16 && input.ChangeTime != 0
+                    ? (_previews ??= new(Storage)).Add(first, bytes) : 0;
+                _blocks.Add(new(f, offset, line, first, count, length, min, max, Signature(bytes), prefix, issue, validated));
                 line += count;
                 offset += advance;
                 Volatile.Write(ref _rows, first + count - 1);
@@ -141,46 +165,92 @@ internal sealed class SavedLog(SavedLogSource[] sources, LogInterpretation mode,
     {
         private FileStream? _stream;
         private int _file = -1;
-        private byte[] _data = new byte[Chunk];
-        private int[] _starts = new int[4096];
+        private Scratch? _scratch = Interlocked.Exchange(ref source._spare, null) ?? new();
+        private byte[] Data => _scratch!.Data;
+        private int[] Starts => _scratch!.Starts;
         private LogBlock _current;
+        private long _blockIndex = -1;
+        private bool _prefixOnly;
         private SavedRecord _last;
 
-        private void Load(LogBlock block)
+        private void Load(LogBlock block, long index = -1, bool scrolling = false)
         {
             cancellation.ThrowIfCancellationRequested();
+            // Neither a failed read nor a checked prefix can validate a
+            // previously decoded record after switching blocks.
+            _current = default;
+            _last = default;
+            _blockIndex = -1;
             if (_file != block.File)
             {
                 _stream?.Dispose();
+                _file = -1;
+                // A viewport jumps in both directions. SequentialScan can
+                // evict the pages we are about to revisit on a reversal.
+                _stream = SavedLogSource.Open(source.Files[block.File].Path, randomAccess: scrolling);
                 _file = block.File;
-                _stream = SavedLogSource.Open(source.Files[_file].Path);
             }
-            if (_stream!.Length < source.Files[_file].Length) throw new IOException("Log file truncated.");
-            if (_data.Length < block.Length) _data = new byte[block.Length];
-            var bytes = _data.AsSpan(0, block.Length);
-            _stream.Position = block.Offset;
-            SavedLogSource.ReadBlock(_stream, _data.AsMemory(0, block.Length), cancellation);
-            if (Signature(bytes) != block.Signature) throw new IOException("Log file changed. Reload the file.");
-            if (_starts.Length < block.Rows + 1) _starts = new int[block.Rows + 1];
+            var input = source.Files[_file];
+            long size = _stream!.Length;
+            if (size < input.Length) throw new IOException("Log file truncated.");
+            // Only the scrolling projection may use a cached prefix. When
+            // metadata changes (including append) verify the full block.
+            bool prefix = scrolling && block.PreviewSlot > 0 && size == input.Length &&
+                input.SameVersion(_stream.SafeFileHandle);
+            int length = prefix ? WidePreviews.BlockSize : block.Length;
+            if (Data.Length < length)
+                _scratch!.Data = new byte[BitOperations.RoundUpToPowerOf2((uint)length)];
+            var bytes = Data.AsSpan(0, length);
+            if (prefix)
+            {
+                source._previews!.Read(block.PreviewSlot, block.First, bytes);
+            }
+            else
+            {
+                _stream.Position = block.Offset;
+                SavedLogSource.ReadBlock(_stream, Data.AsMemory(0, length), cancellation);
+                if (Signature(bytes) != block.Signature) throw new IOException("Log file changed. Reload the file.");
+            }
+            if (Starts.Length < block.Rows + 1)
+                _scratch!.Starts = new int[BitOperations.RoundUpToPowerOf2((uint)block.Rows + 1)];
             int p = 0;
             for (int i = 0; i < block.Rows; i++)
             {
-                _starts[i] = p;
+                Starts[i] = p;
                 int n = bytes[p..].IndexOf((byte)10);
                 p = n == -1 ? bytes.Length + 1 : p + n + 1;
             }
-            _starts[block.Rows] = p;
+            Starts[block.Rows] = p;
             _current = block;
+            _blockIndex = index;
+            _prefixOnly = prefix;
+        }
+
+        private int Locate(long row, bool scrolling = false)
+        {
+            if (row < 1 || row > source.Rows) throw new ArgumentOutOfRangeException(nameof(row));
+            if (row < _current.First || row > _current.Last)
+            {
+                long index = _blockIndex >= 0 && row == _current.Last + 1
+                    ? _blockIndex + 1 : source._blocks.LowerBound(b => b.Last < row);
+                Load(source._blocks[index], index, scrolling);
+            }
+            else if (_prefixOnly && !scrolling) Load(_current, _blockIndex);
+            return checked((int)(row - _current.First));
+        }
+
+        internal RecordPreview Preview(long row, bool scrolling = false)
+        {
+            int i = Locate(row, scrolling);
+            return SavedRecord.Preview(row, _file, _current.Line + i,
+                Data.AsSpan(Starts[i], Starts[i + 1] - Starts[i] - 1), source.Mode, _current.Issue, _current.Validated);
         }
 
         internal SavedRecord Read(long row)
         {
-            if (row < 1 || row > source.Rows) throw new ArgumentOutOfRangeException(nameof(row));
-            if (_last.Number == row) return _last;
-            if (row < _current.First || row > _current.Last)
-                Load(source._blocks[source._blocks.LowerBound(b => b.Last < row)]);
-            int i = checked((int)(row - _current.First));
-            return _last = SavedRecord.Parse(row, _file, _current.Line + i, _data.AsSpan(_starts[i], _starts[i + 1] - _starts[i] - 1),
+            if (row > 0 && _last.Number == row) return _last;
+            int i = Locate(row);
+            return _last = SavedRecord.Parse(row, _file, _current.Line + i, Data.AsSpan(Starts[i], Starts[i + 1] - Starts[i] - 1),
                 source.Mode, _current.Issue);
         }
 
@@ -188,11 +258,9 @@ internal sealed class SavedLog(SavedLogSource[] sources, LogInterpretation mode,
         // loading another block to avoid a payload allocation for every row.
         internal ReadOnlyMemory<byte> ExportRow(long row)
         {
-            if (row < _current.First || row > _current.Last)
-                Load(source._blocks[source._blocks.LowerBound(b => b.Last < row)]);
+            int i = Locate(row);
             if (_current.Issue != RecordIssue.None) throw new IOException("Incomplete or oversized record.");
-            int i = checked((int)(row - _current.First));
-            return _data.AsMemory(_starts[i], _starts[i + 1] - _starts[i]);
+            return Data.AsMemory(Starts[i], Starts[i + 1] - Starts[i]);
         }
 
         internal void Scan(Action<SavedRecord> visit, CancellationToken token, Action<long>? progress = null)
@@ -234,6 +302,14 @@ internal sealed class SavedLog(SavedLogSource[] sources, LogInterpretation mode,
             return bestRow;
         }
 
-        public void Dispose() => _stream?.Dispose();
+        public void Dispose()
+        {
+            if (_scratch == null) return;
+            Array.Clear(Data);
+            Interlocked.CompareExchange(ref source._spare, _scratch, null);
+            _scratch = null;
+            _last = default;
+            _stream?.Dispose();
+        }
     }
 }

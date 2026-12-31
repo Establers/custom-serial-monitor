@@ -275,7 +275,7 @@ public sealed partial class LogAnalysisTab
         PanelHint.Text = $"{Get("MatchLabel")} {count:N0}";
         EmptyState.Text = _search == null ? Get("SearchGuide") : count == 0 ? Get("NotFound") : "";
         _results.Bind(count, start, page, -1, async (first, length, ct) =>
-            await Task.Run(() => ReadRows(run, results, first, ct, true, null, length), ct));
+            await Task.Run(() => ReadRows(run, results, first, ct, true, null, length, scrolling: true), ct));
     }
 
     private async Task EditRulesAsync(Control action, CancellationToken token)
@@ -318,9 +318,9 @@ public sealed partial class LogAnalysisTab
         if (_closed || _work != null || _run == null || _results.Changing) return;
         _results.SelectCurrent();
         UpdateSelectionActions();
-        if (Result is DisplayRow row) _ = Execute(token => RevealAsync(row.Id, token));
+        if (Result is DisplayRow row) _ = Execute(token => RevealAsync(row.Id, token), resultNavigation: true);
         else if (Result is RuleResult r) _ = Execute(token => JumpToEventAsync(HitFirst, r, token));
-        else if (Result is IProtocolFrame packet) _ = Execute(token => ShowPacketAsync(packet, token));
+        else if (Result is IProtocolFrame packet) _ = Execute(token => ShowPacketAsync(packet, token), resultNavigation: true);
     }
 
     private async Task JumpToEventAsync(Control action, RuleResult rule, CancellationToken token)
@@ -369,7 +369,8 @@ public sealed partial class LogAnalysisTab
         {
             token.ThrowIfCancellationRequested();
             long id = ids?[i] ?? offset + i + 1;
-            list[i] = new(packets.Read(id, cursor, token), packets.At(id));
+            var location = packets.At(id);
+            list[i] = new(packets.Read(id, cursor, token, location), location);
         }
         return list;
     }
@@ -380,8 +381,13 @@ public sealed partial class LogAnalysisTab
         var packets = run.Packets;
         bool errors = OnlyErrors.IsChecked == true;
         long count = packets == null ? 0 : errors ? packets.Errors.Count : packets.Count;
-        offset = _results.Bounds(count).Clamp(offset);
-        frames ??= await LoadPacketsAsync(run, packets, offset, errors, token);
+        // Supplied frames already have an exact rank. A resize during their
+        // read may change the viewport, never where those frames came from.
+        if (frames == null)
+        {
+            offset = _results.Bounds(count).Clamp(offset);
+            frames = await LoadPacketsAsync(run, packets, offset, errors, token);
+        }
         token.ThrowIfCancellationRequested();
         _packetOffset = offset;
         Linked.IsEnabled = false;

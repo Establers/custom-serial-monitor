@@ -120,6 +120,7 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
             return true;
         }
         if (_work is not { IsCancellationRequested: false } work || _publishing && !_closed) return false;
+        _results.CancelDeferredSelection();
         _canceling = work.CancelAsync();
         if (!_closed)
         {
@@ -179,14 +180,15 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
         _ = Execute(token => BuildAsync(_files, mode, protocol, token), true);
     }
 
-    private Task Execute(Func<CancellationToken, Task> action, bool scan = false)
+    private Task Execute(Func<CancellationToken, Task> action, bool scan = false, bool resultNavigation = false)
     {
         if (_closed || _work != null || HasDialog) return Task.CompletedTask;
         _work = new();
-        return _operation = RunAsync(action, scan, _work);
+        return _operation = RunAsync(action, scan, _work, resultNavigation);
     }
 
-    private async Task RunAsync(Func<CancellationToken, Task> action, bool scan, CancellationTokenSource work)
+    private async Task RunAsync(Func<CancellationToken, Task> action, bool scan, CancellationTokenSource work,
+        bool resultNavigation)
     {
         var timer = DispatcherQueue.CreateTimer();
         try
@@ -195,7 +197,7 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
             _publishing = false;
             _canceling = Task.CompletedTask;
             Stop.IsEnabled = true;
-            SetScanControls(false);
+            SetScanControls(false, resultNavigation);
             timer.Interval = TimeSpan.FromMilliseconds(scan ? 150 : 300);
             timer.Tick += (_, _) =>
             {
@@ -223,7 +225,7 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
                 ShowProgress();
             }
             // No index can be retired while a previous viewport still reads it.
-            await Task.WhenAll(_raw.Suspend(), _results.Suspend());
+            await Task.WhenAll(_raw.Suspend(), _results.Suspend(resultNavigation));
             work.Token.ThrowIfCancellationRequested();
             await action(work.Token);
         }
@@ -268,11 +270,15 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
         }
     }
 
-    private void SetScanControls(bool enabled)
+    private void SetScanControls(bool enabled, bool resultNavigation = false)
     {
         // Conflicting selection changes must not be accepted and silently
         // dropped while a slow page or packet read is running.
-        ToolTabs.IsEnabled = Results.IsEnabled = Filter.IsEnabled = enabled;
+        ToolTabs.IsEnabled = Filter.IsEnabled = enabled;
+        // Disabling the focused list sends subsequent arrow keys elsewhere.
+        // During a linked source lookup, defer navigation in its viewport.
+        Results.IsEnabled = enabled || resultNavigation;
+        Results.IsHitTestVisible = enabled;
         foreach (var control in new Control[] { Setup, Refresh, RunSearch, Marker, All, ReturnToResults,
             PreviousTx, PacketAt, FirstIssue, Export, Find, DetailButton, AnalyzePackets,
             Protocol, OnlyErrors, Recheck, LoadRules, AddRule, EditRule, DeleteRule, Requests })

@@ -19,7 +19,8 @@ public sealed partial class LogAnalysisTab
         public Brush? Fill { get; set; }
         public FontFamily? Face { get; set; }
         public double Size { get; set; }
-        public string Display => Prefix + Body;
+        private string? _display;
+        public string Display => _display ??= Prefix + Body;
         public string Time => At?.ToString("MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) ?? "—";
     }
 
@@ -33,8 +34,8 @@ public sealed partial class LogAnalysisTab
 
     private void ShowRange(long top, int visible, long total)
     {
-        First.IsEnabled = top > 0;
-        Last.IsEnabled = top + visible < total;
+        First.IsEnabled = total > 0 && (top > 0 || _raw.SelectedRank != 0);
+        Last.IsEnabled = total > 0 && (top + visible < total || _raw.SelectedRank != total - 1);
         RangeText.Text = total == 0 ? Get("NotFound") : Range(top, visible, total);
     }
 
@@ -79,7 +80,7 @@ public sealed partial class LogAnalysisTab
     }
 
     private static DisplayRow[] ReadRows(SavedLogAnalysis run, MatchedRows? selection, long offset,
-        CancellationToken token, bool preview, RecordedRules? rules, int take)
+        CancellationToken token, bool preview, RecordedRules? rules, int take, bool scrolling = false)
     {
         token.ThrowIfCancellationRequested();
         int n = (int)Math.Clamp((selection?.Count ?? run.Source.Rows) - offset, 0, take);
@@ -90,12 +91,11 @@ public sealed partial class LogAnalysisTab
         for (int i = 0; i < rows.Length; i++)
         {
             token.ThrowIfCancellationRequested();
-            var r = cursor.Read(ids?[i] ?? offset + i + 1);
-            var prefix = r.Line == null ? "" : $"[{r.Line.Timestamp:yyyy-MM-dd HH:mm:ss.fff}] {r.Line.DirectionText} ";
+            var r = cursor.Preview(ids?[i] ?? offset + i + 1, scrolling);
+            var prefix = r.At is { } time ? $"[{time:yyyy-MM-dd HH:mm:ss.fff}] {r.Direction} " : "";
             rows[i] = new(r.Number, $"{r.Number:N0}", prefix,
-                (r.Issue == RecordIssue.None ? "" : "⚠ ") + Printable(r.Body),
-                highlight?.Invoke(r.Number), r.File, r.LineNumber, r.Line?.Timestamp, r.Issue,
-                r.Line?.DirectionText ?? "—");
+                (r.Issue == RecordIssue.None ? "" : "⚠ ") + Printable(r.Body, int.MaxValue),
+                highlight?.Invoke(r.Number), r.File, r.LineNumber, r.At, r.Issue, r.Direction);
         }
         return rows;
     }
@@ -130,7 +130,7 @@ public sealed partial class LogAnalysisTab
         int selected = target == -1 ? rows.Length - 1 : Array.FindIndex(rows, r => r.Id == target);
         if (selected < 0 && rows.Length > 0) selected = 0;
         _raw.Bind(total, offset, rows, selected, async (start, count, token) =>
-            await Task.Run(() => ReadRows(run, selection, start, token, preview != null, null, count), token),
+            await Task.Run(() => ReadRows(run, selection, start, token, preview != null, null, count, scrolling: true), token),
             savedRank, savedItem);
         UpdateLocation();
         Within.IsEnabled = All.IsEnabled = selection != null;

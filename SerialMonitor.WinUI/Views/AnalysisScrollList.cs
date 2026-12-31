@@ -47,7 +47,7 @@ internal sealed class AnalysisScrollList
     private int _visible = 1;
     private double _rowHeight, _wheel, _touch;
     private readonly PointerEventHandler _wheelHandler;
-    private bool _changing, _suspended, _measurePending, _renderPending, _attached, _paused, _closed;
+    private bool _changing, _suspended, _measurePending, _renderPending, _attached, _paused, _closed, _deferKeys;
     private Task _read = Task.CompletedTask;
     private CancellationTokenSource? _reading;
     private Task _cancellation = Task.CompletedTask;
@@ -80,7 +80,7 @@ internal sealed class AnalysisScrollList
         _busyChanged = busyChanged;
         _frame = list.DispatcherQueue.CreateTimer();
         _frame.IsRepeating = false;
-        _frame.Interval = TimeSpan.FromMilliseconds(16);
+        _frame.Interval = TimeSpan.FromMilliseconds(8);
         _frame.Tick += FrameTick;
         _delay = list.DispatcherQueue.CreateTimer();
         _delay.IsRepeating = false;
@@ -134,7 +134,7 @@ internal sealed class AnalysisScrollList
             MeasureHeight();
             _wanted = Top = View.Clamp(start);
             if (!restore && _selected >= 0) _wanted = Top = View.Reveal(Top, _selected);
-            Render();
+            Render(Top);
         }
         finally { _changing = false; }
         QueueMeasure();
@@ -189,6 +189,7 @@ internal sealed class AnalysisScrollList
         Selected = slot.Record;
         _pendingSelection = -1;
         _selected = Top + _list.SelectedIndex;
+        _range(Top, _slots.Length, _total);
     }
 
     internal void Repaint()
@@ -213,9 +214,7 @@ internal sealed class AnalysisScrollList
         int before = _visible;
         MeasureHeight();
         if (before == _visible) return;
-        _wanted = View.Clamp(_wanted);
-        if (_selected >= Top && _selected - Top < before)
-            _wanted = View.Reveal(_wanted, _selected);
+        _wanted = View.Resize(Top, _wanted, _selected, _pendingSelection, before);
         SyncBar();
         Schedule();
     }
@@ -270,8 +269,9 @@ internal sealed class AnalysisScrollList
 
     private void KeyDown(object sender, KeyRoutedEventArgs args)
     {
-        if (!Active || _suspended || _total == 0 || args.Handled ||
+        if (!Active || _total == 0 || args.Handled ||
             !AppShortcuts.Matches(AppShortcutAction.TextNavigation, args.Key)) return;
+        if (_suspended && !_deferKeys) { args.Handled = true; return; }
         long at = _pendingSelection >= 0 ? _pendingSelection : _selected;
         if (at < _wanted || at - _wanted >= _visible) at = _wanted;
         int step = Math.Max(1, _visible - 1);
@@ -287,6 +287,13 @@ internal sealed class AnalysisScrollList
         };
         if (next < 0) return;
         args.Handled = true;
+        if (_deferKeys)
+        {
+            _pendingSelection = next;
+            _wanted = View.Reveal(_wanted, next);
+            _renderPending = true;
+            return;
+        }
         Move(View.Reveal(_wanted, next), next);
     }
 
@@ -297,7 +304,9 @@ internal sealed class AnalysisScrollList
         _wanted = View.Clamp(top);
         _pendingSelection = selection;
         SyncBar();
-        if (_reading != null && !View.Covers(_wanted, _loadingStart, _loadingCount)) CancelRead();
+        // A normal read is allowed to finish. Canceling every 8 ms during a
+        // drag can prevent even a single window from reaching the display.
+        if (Slow && _reading != null && !View.Covers(_wanted, _loadingStart, _loadingCount)) CancelRead();
         Schedule();
     }
 
@@ -307,10 +316,10 @@ internal sealed class AnalysisScrollList
         if (Active && !_paused && !_suspended && !_frame.IsRunning) _frame.Start();
     }
 
-    private void Render()
+    private void Render(long top)
     {
-        int n = View.Length(_wanted);
-        if (!View.Covers(_wanted, _start, _cache.Length))
+        int n = View.Length(top);
+        if (!View.Covers(top, _start, _cache.Length))
         {
             // A large resize during binding can require a wider cache.
             // Never leave rows from the previous data source interactive.
@@ -320,7 +329,7 @@ internal sealed class AnalysisScrollList
             Schedule();
             return;
         }
-        int first = (int)(_wanted - _start);
+        int first = (int)(top - _start);
         bool replace = _slots.Length != n || !_attached;
         if (replace) _slots = Enumerable.Range(0, n).Select(_ => new Slot()).ToArray();
         for (int i = 0; i < n; i++)
@@ -330,11 +339,24 @@ internal sealed class AnalysisScrollList
             _slots[i].Record = item;
         }
         if (replace) { _list.ItemsSource = _slots; _attached = true; }
-        Top = _wanted;
+        Top = top;
         _list.SelectedIndex = _selected >= Top && _selected - Top < n ? (int)(_selected - Top) : -1;
         SyncBar();
         _range(Top, n, _total);
         if (replace) QueueMeasure();
+    }
+
+    private void Present(long top)
+    {
+        _changing = true;
+        try { Render(top); }
+        finally { _changing = false; }
+        if (top == _wanted && _pendingSelection >= Top && _pendingSelection - Top < _slots.Length)
+        {
+            int index = (int)(_pendingSelection - Top);
+            _pendingSelection = -1;
+            _list.SelectedIndex = index;
+        }
     }
 
     private void Paint()
@@ -345,18 +367,7 @@ internal sealed class AnalysisScrollList
         {
             _wanted = View.Clamp(_wanted);
             bool hit = View.Covers(_wanted, _start, _cache.Length);
-            if (hit)
-            {
-                _changing = true;
-                try { Render(); }
-                finally { _changing = false; }
-                if (_pendingSelection >= Top && _pendingSelection - Top < _slots.Length)
-                {
-                    int index = (int)(_pendingSelection - Top);
-                    _pendingSelection = -1;
-                    _list.SelectedIndex = index;
-                }
-            }
+            if (hit) Present(_wanted);
             if (_suspended) return;
             if (_reading != null)
             {
@@ -364,30 +375,54 @@ internal sealed class AnalysisScrollList
                 return;
             }
             if (hit && !View.NearEdge(Top, _start, _cache.Length)) return;
-            var (start, count) = View.Window(_wanted);
+            // Seek straight to the visible records on long jumps. Adjacent
+            // movement still uses the larger read-ahead window.
+            bool distant = !hit && Math.Abs(_wanted - Top) >= _visible;
+            var (start, count) = distant ? (_wanted, View.Length(_wanted)) : View.Window(_wanted);
             _loadingStart = start;
             _loadingCount = count;
             _reading = new();
             _cancellation = Task.CompletedTask;
             _delay.Start();
-            _read = FetchAsync(_reader!, start, count, _reading);
+            _read = FetchAsync(_reader!, _wanted, start, count, _reading);
         }
         catch (Exception ex) { Fail(ex); }
     }
 
-    private async Task FetchAsync(Reader reader, long start, int count, CancellationTokenSource read)
+    private async Task FetchAsync(Reader reader, long requested, long start, int count, CancellationTokenSource read)
     {
         try
         {
             var rows = await reader(start, count, read.Token);
             if (_suspended || read.IsCancellationRequested || !ReferenceEquals(reader, _reader)) return;
             if (rows.Length != count) throw new EndOfStreamException();
-            _cache = rows;
-            _start = start;
-            Schedule();
+            var top = View.Presentation(Top, _wanted, requested, start, count);
+            if (top.HasValue)
+            {
+                _cache = rows;
+                _start = start;
+                // Already on the dispatcher. Waiting for another timer tick
+                // here used to lose every frame of a sustained thumb drag.
+                _frame.Stop();
+                _renderPending = false;
+                Present(top.Value);
+            }
+            if (Top != _wanted || _pendingSelection >= 0 || _slots.Length != View.Length(_wanted)) Schedule();
         }
         catch (OperationCanceledException) when (read.IsCancellationRequested) { }
-        catch (Exception ex) { if (!read.IsCancellationRequested) Fail(ex); }
+        catch (Exception ex)
+        {
+            if (!read.IsCancellationRequested)
+            {
+                // An obsolete, unreadable split must not reset the new jump.
+                if (requested != _wanted && !View.Covers(_wanted, start, count))
+                {
+                    _error(ex.Message);
+                    Schedule();
+                }
+                else Fail(ex);
+            }
+        }
         finally
         {
             try { await _cancellation; }
@@ -424,8 +459,16 @@ internal sealed class AnalysisScrollList
         SyncBar();
     }
 
-    internal Task Suspend()
+    internal void CancelDeferredSelection()
     {
+        if (!_deferKeys) return;
+        _deferKeys = false;
+        CancelScroll();
+    }
+
+    internal Task Suspend(bool deferKeys = false)
+    {
+        _deferKeys = deferKeys;
         _suspended = true;
         _bar.IsEnabled = false;
         CancelScroll();
@@ -435,6 +478,7 @@ internal sealed class AnalysisScrollList
     internal void Resume()
     {
         if (_closed) return;
+        _deferKeys = false;
         _suspended = false;
         _bar.IsEnabled = true;
         if (Active && (!_attached || _renderPending || _wanted != Top || _slots.Length != View.Length(Top))) Schedule();

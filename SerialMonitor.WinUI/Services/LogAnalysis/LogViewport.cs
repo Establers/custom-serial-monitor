@@ -15,6 +15,23 @@ internal readonly record struct LogViewport(long Count, int Visible)
     internal long Reveal(long top, long rank) => rank < top ? Clamp(rank) :
         rank - top >= Visible ? Clamp(rank - Visible + 1) : Clamp(top);
 
+    internal long Resize(long top, long wanted, long selected, long pending, int previousVisible)
+    {
+        var first = Clamp(wanted);
+        if (pending >= 0) return Reveal(first, pending);
+        return wanted == top && selected >= top && selected - top < previousVisible
+            ? Reveal(first, selected) : first;
+    }
+
+    // A thumb can move again before a disk read finishes. Show an intermediate
+    // window only if it still advances toward the current destination.
+    internal long? Presentation(long top, long wanted, long requested, long start, int length)
+    {
+        if (Covers(wanted, start, length)) return wanted;
+        if (requested != Clamp(requested) || !Covers(requested, start, length)) return null;
+        return top < requested && requested < wanted || top > requested && requested > wanted ? requested : null;
+    }
+
     internal (long Start, int Length) Window(long top)
     {
         int length = (int)Math.Min(Count, Math.Max(InitialRead, Visible + 96));
