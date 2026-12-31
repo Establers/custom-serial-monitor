@@ -50,9 +50,9 @@ The binaries are unsigned. Verify the [SHA-256 checksum](https://github.com/Esta
 
 ## AI plugin and skills
 
-Install **`serial-monitor`** on the machine running the agent. The same commands work in Windows PowerShell and Linux shells, including WSL and VS Code Remote-SSH. Git and `python3` must be on the agent’s PATH.
+Install **`serial-monitor`** on the machine running the agent. The same Git commands work in Windows PowerShell and Linux shells, including WSL and VS Code Remote-SSH. Check that `python3 --version` works there. The plugin needs Python 3 on both platforms. The Windows app and direct CLI work without it.
 
-Use the Git commands below for the unified plugin. The v1.10.0 app and ZIP still use separate plugin names.
+Use Git or the [updated plugin ZIP](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorPlugin.zip). The v1.10.0 installer and portable app still bundle the earlier plugins.
 
 **Install for Codex**
 

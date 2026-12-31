@@ -3,7 +3,9 @@
 Windows와 Linux 모두 [마켓플레이스](https://github.com/Establers/custom-serial-monitor)에서
 `serial-monitor@serial-monitor-tools` 하나를 설치하세요. 두 스킬과 CLI·MCP 참고 문서를 함께 제공합니다.
 AI를 실행하는 계정에서 `python3 --version`으로 Python 3을 확인하세요. 별도 Python 패키지는 필요 없습니다.
-Windows에서 `python3`가 없다면 Python 3을 PATH에 등록하거나 [직접 MCP 등록](ai_control.md#수동-mcp-등록-호환-경로)을 사용하세요.
+통합 플러그인은 Windows에서도 `python3`로 로컬 MCP를 시작합니다. 명령을 찾지 못하면 Python 3을 설치하거나
+기존 Python 3을 `python3`로 실행할 수 있도록 PATH를 확인하고 AI 도구를 다시 시작하세요.
+Windows 앱과 `serialctl.exe`는 Python 없이도 실행할 수 있습니다. [직접 MCP 등록](ai_control.md#수동-mcp-등록-호환-경로)도 가능합니다.
 
 | 에이전트 실행 위치 | 스킬 | 연결 방식 |
 | --- | --- | --- |
@@ -15,7 +17,8 @@ Windows에서 `python3`가 없다면 Python 3을 PATH에 등록하거나 [직접
 한 번에 한 클라이언트만 연결할 수 있어 앱의 공유 소켓을 자동으로 열지 않습니다.
 공유 MCP를 별도로 등록했다면 그 연결을 사용하고 같은 공유에 CLI를 동시에 실행하지 마세요.
 
-v1.10.0 설치형·포터블과 해당 릴리즈 ZIP에는 통합 전 구성이 들어 있습니다. 통합본은 Git으로 설치하세요.
+v1.10.0 설치형·포터블의 내장 플러그인은 통합 전 구성입니다. 통합본은 Git 또는 별도로 갱신된
+[`SerialMonitorPlugin.zip`](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorPlugin.zip)으로 설치하세요.
 이전 Linux 전용 플러그인을 사용한다면 [전환 절차](ssh-serial-agent.md#기존-linux-전용-플러그인에서-전환)를 먼저 따르세요.
 
 ## Windows와 Linux 빠른 설치

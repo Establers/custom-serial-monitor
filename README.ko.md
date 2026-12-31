@@ -163,9 +163,11 @@ Windows 10/11 **x64**에서 실행합니다. 터미널을 표시하려면 Micros
 
 ## AI 플러그인과 스킬
 
-AI가 실행되는 컴퓨터에 **`serial-monitor`** 하나를 설치하세요. Windows PowerShell과 Linux 터미널에서 같은 명령을 사용합니다. WSL 또는 VS Code Remote-SSH라면 해당 Linux 터미널에서 실행하세요. AI가 실행되는 환경의 PATH에 Git과 `python3`가 필요합니다.
+AI가 실행되는 컴퓨터에 **`serial-monitor`** 하나를 설치하세요. Windows PowerShell과 Linux 터미널에서 같은 Git 명령을 사용합니다. WSL 또는 VS Code Remote-SSH라면 해당 Linux 터미널에서 실행하세요.
 
-v1.10.0 앱과 ZIP에는 통합 전 플러그인이 들어 있습니다. 통합본은 아래 Git 명령으로 설치하세요.
+통합 플러그인은 두 환경 모두 `python3 --version`이 동작해야 합니다. Windows 앱과 CLI 직접 실행에는 Python이 필요 없습니다.
+
+아래 Git 명령이나 [갱신된 플러그인 ZIP](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorPlugin.zip)을 사용하세요. v1.10.0 설치형과 포터블에 내장된 플러그인은 통합 전 구성입니다.
 
 **Codex 설치**
 

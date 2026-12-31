@@ -1,5 +1,16 @@
 # v1.10.0 변경 사항
 
+> **Windows·Linux 통합 플러그인 (2026-12-31)**
+>
+> 두 환경 모두 `serial-monitor@serial-monitor-tools` 하나를 설치하세요. 실행 환경을 자동으로 구분하며, Codex에서 SSH 안내문이 잘리던 문제를 해결한 두 스킬과 작업별 문서가 들어 있습니다. [통합 플러그인 소스](https://github.com/Establers/custom-serial-monitor/tree/36f0b10f3fdaa4bc8fd8b8a18ce81e6a832b499e/plugins/serial-monitor)
+>
+> - **통합 플러그인** [SerialMonitorPlugin.zip](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorPlugin.zip) · [SHA-256](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorPlugin.zip.sha256)
+> - **Windows 단독 스킬** [SerialMonitorSkills.zip](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorSkills.zip) · [SHA-256](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorSkills.zip.sha256)
+>
+> **Python 확인** — 통합 플러그인은 Windows와 Linux 모두 AI 실행 환경에서 `python3 --version`이 동작해야 합니다. Windows 앱과 `serialctl.exe` 직접 실행에는 Python이 필요 없습니다. Linux에서 시리얼이나 터미널을 공유하려면 해당 Linux 계정에 Python 3이 필요합니다.
+>
+> **기존 사용자** — 앱은 다시 설치할 필요가 없습니다. 설치형·포터블에 내장된 플러그인은 통합 전 구성입니다. 이전 ZIP을 받았다면 수정된 ZIP과 체크섬을 다시 받으세요. 압축을 푼 `SerialMonitorPlugin` 폴더를 마켓플레이스로 등록하고 새 세션을 시작하세요. 기존 `serial-monitor-linux` 사용자는 [전환 안내](https://github.com/Establers/custom-serial-monitor/blob/main/docs/ssh-serial-agent.md#기존-linux-전용-플러그인에서-전환)를 참고하세요.
+
 시리얼 로그를 보면서 같은 창에서 펌웨어를 빌드할 수 있습니다. 저장해 둔 로그는 장치를 다시 연결하지 않고 별도 탭에서 분석할 수 있습니다.
 
 ## 로컬 터미널과 플러그인
