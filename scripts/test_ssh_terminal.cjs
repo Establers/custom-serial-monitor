@@ -396,6 +396,20 @@ const { chromium } = require('playwright');
     assert.equal(palette.fg, rgb.fg);
     assert.notEqual(palette.fgMode, rgb.fgMode);
     assert.notEqual(palette.bgMode, rgb.bgMode);
+    // ConPTY gets the entire viewport. Only the scrollbar and a partial cell may remain.
+    for (const [width, height] of [[720, 190], [305, 147], [997, 463]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(() => {
+        const size = fit.proposeDimensions();
+        return terminal.rows === size.rows && terminal.cols === size.cols;
+      });
+      const box = await page.locator('#terminal').boundingBox();
+      assert.deepEqual(box, { x: 0, y: 0, width, height });
+      const grid = await page.locator('.xterm-screen').boundingBox();
+      const { rows, cols } = await page.evaluate(() => ({ rows: terminal.rows, cols: terminal.cols }));
+      assert.ok(grid.y === 0 && grid.height <= height && height - grid.height < grid.height / rows);
+      assert.ok(grid.x === 0 && grid.width <= width && width - grid.width < 14 + grid.width / cols);
+    }
     assert.deepEqual(errors, []);
     console.log('PASS SSH input, clipboard shortcuts, paste framing and limits, tabs, UTF-8, resize, theme, reconnect and search counts');
   } finally { await browser.close(); }

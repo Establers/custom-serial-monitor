@@ -688,7 +688,7 @@
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Padding" Value="9,7" />
+        <Setter Property="Padding" Value="6,4" />
         <Setter Property="CornerRadius" Value="6" />
     </Style>
     <Style x:Key="CompactSelectedChoiceRowStyle" TargetType="Button" BasedOn="{StaticResource CompactChoiceRowStyle}">
@@ -988,8 +988,15 @@
     <Style x:Key="CompactRequestCardStyle" TargetType="Border" BasedOn="{StaticResource CompactToolbarBorderStyle}">
         <Setter Property="Background" Value="{ThemeResource CompactMenuSurfaceBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource CompactMenuEdgeBrush}" />
-        <Setter Property="Padding" Value="12" />
+        <Setter Property="Padding" Value="10" />
         <Setter Property="CornerRadius" Value="{StaticResource CompactMenuCornerRadius}" />
+    </Style>
+    <Style x:Key="CompactCardTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="CompactCardHeadingStyle" TargetType="TextBlock" BasedOn="{StaticResource CompactCardTextStyle}">
+        <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <CornerRadius x:Key="CompactMenuRowRadius">6</CornerRadius>
     <Thickness x:Key="CompactMenuRowMargin">4,0</Thickness>

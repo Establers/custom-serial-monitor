@@ -55,6 +55,7 @@ surface.addEventListener('wheel', event => {
 }, { capture: true, passive: false });
 function configure() {
   const { fontFamily, light } = settings;
+  surface.classList.toggle('local', !!settings.conptyBuild);
   const fontSize = zoom ?? settings.fontSize;
   const theme = light ?
     { background: '#ffffff', foreground: '#1b1b1b', cursor: '#1b1b1b', selectionBackground: '#add6ff',

@@ -62,12 +62,13 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
             Update(UiText.Get("LocalRunning", "Running"), "SerialTabConnectedStyle");
             _terminal.FocusConsole();
         };
-        var layout = new Grid { Padding = new Thickness(4), RowSpacing = 4 };
+        var layout = new Grid();
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition());
         layout.Children.Add(new Border
         {
-            Style = SshUi.Style("CompactToolbarBorderStyle"), Child = WithActions(_status, NewTerminalTools(), _find, _resume, _action, ControlButton())
+            Style = SshUi.Style("CompactToolbarBorderStyle"), Margin = new Thickness(4),
+            Child = WithActions(_status, NewTerminalTools(), _find, _resume, _action, ControlButton())
         });
         Grid.SetRow(_body, 1);
         _body.Children.Add(_terminal.View);

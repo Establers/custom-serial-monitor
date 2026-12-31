@@ -2,7 +2,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using SerialMonitor.WinUI.Infrastructure;
-using Microsoft.UI.Text;
 
 namespace SerialMonitor.WinUI;
 
@@ -17,12 +16,12 @@ internal sealed partial class LocalTerminalTab
 
     private static TextBlock Note(string text) => new()
     {
-        Text = text, FontSize = 12, Opacity = .78, TextWrapping = TextWrapping.Wrap
+        Text = text, Style = SshUi.Style("CompactCardTextStyle"), Opacity = .78
     };
 
     private static TextBlock Heading(string text) => new()
     {
-        Text = text, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap
+        Text = text, Style = SshUi.Style("CompactCardHeadingStyle")
     };
 
     private static Button DecisionButton(string id, string text, bool primary = false) => new()
@@ -38,7 +37,7 @@ internal sealed partial class LocalTerminalTab
 
     private Border PermissionPanel()
     {
-        var panel = new StackPanel { Width = 274, Spacing = 6, Name = "TerminalPermissionPanel" };
+        var panel = new StackPanel { Width = 248, Spacing = 6, Name = "TerminalPermissionPanel" };
         var title = Heading(UiText.Get("TerminalAccessTitle", "Plugin permissions"));
         var scope = Note(UiText.Get("TerminalScope", "All terminals on this PC"));
         scope.VerticalAlignment = VerticalAlignment.Center;
@@ -61,16 +60,16 @@ internal sealed partial class LocalTerminalTab
         Add(TerminalPermission.ReadWrite, "TerminalAllowInput", "\uE70F", UiText.Get("TerminalAllowInput", "Read the screen and execute commands."));
         void Add(TerminalPermission mode, string name, string glyph, string detail)
         {
-            var icon = new FontIcon { Glyph = glyph, FontSize = 17, VerticalAlignment = VerticalAlignment.Center };
+            var icon = new FontIcon { Glyph = glyph, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
             var text = new StackPanel { Spacing = 2 };
-            text.Children.Add(new TextBlock { Text = PermissionName(mode), FontSize = 13, FontWeight = FontWeights.SemiBold });
+            text.Children.Add(Heading(PermissionName(mode)));
             text.Children.Add(Note(detail));
-            var check = new FontIcon { Glyph = "\uE73E", FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+            var check = new FontIcon { Glyph = "\uE73E", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
             var row = SshUi.WithActions(icon, text, check);
-            row.ColumnDefinitions[0].Width = new GridLength(21);
+            row.ColumnDefinitions[0].Width = new GridLength(16);
             row.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
-            row.ColumnDefinitions[2].Width = new GridLength(16);
-            row.ColumnSpacing = 8;
+            row.ColumnDefinitions[2].Width = new GridLength(12);
+            row.ColumnSpacing = 6;
             var button = new Button { Name = name, Content = row, IsEnabled = Access.Permitted(mode) };
             AutomationProperties.SetName(button, PermissionName(mode) + " · " + detail);
             button.Click += (_, _) => { selected = mode; Refresh(); };

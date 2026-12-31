@@ -72,6 +72,10 @@ public static partial class StartupHook
         static string Prompt(string path) => $"{screen}.split('\\n').join('').includes({JsonSerializer.Serialize(Path.TrimEndingDirectorySeparator(path) + ">")})";
         await ExpectAsync($"session > 0 && {Prompt(project)}", "Command Prompt shows the selected working folder");
         await ExpectAsync("terminal.options.windowsPty.backend === 'conpty'", "Local grid uses the ConPTY layout");
+        var origin = (Point)Call(Call(view, "TransformToVisual", tab)!, "TransformPoint", new Point())!;
+        Check(Math.Abs(origin.X) < 1 && Math.Abs((double)Get(view, "ActualWidth") - (double)Get(tab, "ActualWidth")) < 1 &&
+            Math.Abs(origin.Y + (double)Get(view, "ActualHeight") - (double)Get(tab, "ActualHeight")) < 1,
+            "Terminal fills the tab below its toolbar");
         if (Environment.GetEnvironmentVariable("SERIAL_TABS_PROGRAMS") == "1")
         {
             await CheckTerminalProgramsAsync(host, serial, tab, view, web);
@@ -83,6 +87,8 @@ public static partial class StartupHook
         Set(view, "Width", 720d);
         Set(view, "Height", 190d);
         await Until(() => (int)Get(terminal, "Columns") != firstColumns, "Terminal publishes resized grid");
+        await ExpectAsync("surface.offsetLeft === 0 && surface.offsetTop === 0 && surface.clientWidth === innerWidth && surface.clientHeight === innerHeight",
+            "Terminal grid uses the entire resized WebView");
         await Task.Delay(250);
         await Js("terminal.input('cls\\rver\\recho %BOARD% ready\\recho 한글 입력 확인\\r',true)");
         await ExpectAsync($"{screen}.includes('STM32 ready') && {screen}.includes('한글 입력 확인')", "UTF-8 output after resize");

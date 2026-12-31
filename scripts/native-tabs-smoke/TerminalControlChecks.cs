@@ -24,6 +24,13 @@ public static partial class StartupHook
         {
             var previous = Field(tab, "_local");
             var panel = await OpenAccess();
+            if (action == "TerminalAsk")
+            {
+                var labels = Tree(panel).Where(t => t.GetType().Name == "TextBlock" &&
+                    ((string)Get(t, "Text")).Length > 1).ToArray();
+                Check(labels.Length >= 8 && labels.All(t => (double)Get(t, "FontSize") == 12),
+                    "Permission titles, choices and descriptions use the same compact text size");
+            }
             Press(Named(panel, action));
             if (action != "TerminalRevoke")
             {

@@ -46,7 +46,7 @@ internal sealed partial class LocalTerminalTab
                     {
                         Text = request.Key is { } key ? UiText.Format("TerminalKey", "Key · {0}", key) : request.Text,
                         FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
-                        FontSize = 13, TextWrapping = TextWrapping.Wrap, FlowDirection = FlowDirection.LeftToRight
+                        Style = SshUi.Style("CompactCardTextStyle"), FlowDirection = FlowDirection.LeftToRight
                     };
                     content.Children.Add(new Border
                     {
