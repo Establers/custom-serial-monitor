@@ -1,37 +1,63 @@
-# Serial Monitor
+<div align="center">
+  <h1>Serial Monitor</h1>
+  <p>Watch UART output while you build firmware locally or reboot a board over SSH.</p>
+  <p>
+    <a href="https://github.com/Establers/custom-serial-monitor/releases/latest"><img src="https://img.shields.io/github/v/release/Establers/custom-serial-monitor?display_name=tag&amp;style=flat-square" alt="Latest release" /></a>
+    <a href="https://github.com/Establers/custom-serial-monitor/actions/workflows/ci.yml"><img src="https://github.com/Establers/custom-serial-monitor/actions/workflows/ci.yml/badge.svg?branch=main" alt="Build and test status" /></a>
+  </p>
+  <p>
+    <strong><a href="https://github.com/Establers/custom-serial-monitor/releases/latest/download/SerialMonitorSetup.exe">Download installer</a></strong> ·
+    <strong><a href="https://github.com/Establers/custom-serial-monitor/releases/latest/download/SerialMonitorPortable.zip">Portable ZIP</a></strong> ·
+    <a href="https://github.com/Establers/custom-serial-monitor/releases/latest">Release notes</a> ·
+    <a href="README.ko.md">한국어</a>
+  </p>
+</div>
 
-Capture UART logs, inspect HEX data, and test Modbus RTU devices on Windows. Open an SSH shell beside a serial console to watch boot messages during a remote reboot.
+## Quick start
 
-## Download
+Requires **Windows 10 or 11 (x64)** and Microsoft Edge WebView2 Runtime.
+The binaries are unsigned. Verify the [SHA-256 checksum](https://github.com/Establers/custom-serial-monitor/releases/latest), then run the installer or extract the entire ZIP and launch `SerialMonitor.WinUI.exe`.
 
-Windows 10 or 11 (x64) with Microsoft Edge WebView2 Runtime.
+1. Select a COM port, match the device’s baud rate and choose **Terminal** or **HEX**.
+2. To capture the first boot message, choose a folder under **Log** and select **Start Logging** before connecting.
+3. Click **Connect** to see received (RX) and sent (TX) data. Press `Ctrl+T` to open another tab and drag it to an edge to split the view.
 
-- [Installer](https://github.com/Establers/custom-serial-monitor/releases/latest/download/SerialMonitorSetup.exe) — Run the installer and open **Serial Monitor** from the Start menu.
-- [Portable ZIP](https://github.com/Establers/custom-serial-monitor/releases/latest/download/SerialMonitorPortable.zip) — Extract the entire archive and run `SerialMonitor.WinUI.exe`.
+## Features
 
-The binaries are unsigned. Compare your download’s SHA-256 hash with the matching `.sha256` file on the [release page](https://github.com/Establers/custom-serial-monitor/releases/latest).
+| Task | What you can do |
+| --- | --- |
+| [Serial consoles](docs/serial-tabs.md) | Watch multiple COM ports in up to four panes. Type directly into a device shell and reconnect automatically. |
+| [Serial diagnostics](docs/serial-control-lines.md) | Control DTR and RTS, check [RX bus utilization](docs/bus_utilization.md) or inspect another app’s traffic through a [COM bridge](docs/bridge-log-verification.md). |
+| [Local terminals](docs/serial-tabs.md#터미널) | Open PowerShell, Command Prompt, Git Bash or WSL in your project folder. Set a default shell. |
+| [SSH and SFTP](docs/ssh-sftp.md) | Record shell output, reuse commands, transfer folders, change permissions and edit remote files in Monaco. |
+| [Live logs](docs/logging.md) | Rotate log files by size, export retained history and check **Health** for overloads or write errors. |
+| [Saved logs](docs/log-reanalysis.md) | Choose **Analyze saved logs…** under **Log** to search split files in a read-only tab. Jump to a timestamp with `Ctrl+G`. |
+| [HEX inspection](docs/hex_selection_inspection_plan.md) | Select 1–8 bytes to compare byte orders. Hold `Shift` for binary, ASCII and floating-point values. Select across entries to measure elapsed time. |
+| [Search and alerts](docs/rules-sharing-and-regex.md) | Find matches with `Ctrl+F`, filter traffic and highlight text, regex or HEX patterns. Track event counts and intervals by port. |
+| [Commands and sequences](docs/sequence_authoring.md) | Fill in variables like `{RPM}` in a saved command and preview the result. Repeat TX steps, verify replies with **RX Check** and reuse profiles. |
 
-## First connection
+## Protocols
 
-Use the shield in the terminal toolbar to allow a plugin to operate a running CLI. **Ask every time**, **Read only** and **Read and type** apply to all terminals for this Windows account until changed. To share one tab with a connected Linux account, choose **Share via SSH** separately. Turn access off before entering secrets. See [terminal control](skills/serial-monitor-control/references/terminal.md).
-
-1. Select the COM port, set the baud rate, and choose **Terminal** or **HEX**.
-2. To capture the first byte, choose a folder in **Log** and start logging before connecting.
-3. Connect and watch **RX** (received) and **TX** (sent). Use `Ctrl+F` to search or `Ctrl+T` to open another tab.
-
-To build firmware alongside the UART output, choose **+ → Terminal**, select a terminal type and project folder, then click **Open**. Leave the folder blank to start in the Serial Monitor application directory. The tab name defaults to the selected terminal type. The app detects PowerShell 7, Windows PowerShell, Command Prompt, Git Bash and WSL. On the terminal toolbar, **+** opens the default terminal. The arrow beside it lets you open another terminal or change the default for Serial Monitor. Closing a running tab stops its attached console programs.
-
-Review logs for secrets before sharing them.
-
-In HEX mode, select 1–8 complete bytes in one RX or HEX TX entry. Release to compare LE and BE integers. A negative signed value appears in parentheses. Hold `Shift` for details, including Float32 for 4 bytes and Float64 for 8 bytes. Copy still returns the original text.
-
-Drag across multiple HEX log entries to see the byte count and the time difference (Δt) between the first and last entries. Equal timestamps show 0ms. A single wrapped entry shows no Δt.
-
-To reuse a command with different values, choose **+** next to TX and enable **Prompt for variables before sending**. Try `set fan {RPM}` in Terminal or `AA 55 {ID} 03 {DATA} FF` in HEX. Click the saved command or use its shortcut, enter the values and check the preview before sending. Repeated names share one value. The TX log contains the actual command sent. Interactive commands require the Windows app.
+- **[Modbus RTU monitoring](docs/modbus-rtu-analysis.md)** — Match requests to replies, check CRCs and timing, and track register and bit changes.
+- **[Modbus RTU testing](docs/modbus-rtu-monitor.md)** — Read a group once, poll multiple groups or write values. Export device definitions, read groups, commands and settings to one JSON file with **Share setup**.
+- **[Modbus RTU simulation](docs/modbus-roles-and-sensor-simulator.md)** — Test how a master handles delays, missing replies, CRC errors and exceptions.
+- **BACnet MS/TP** — Inspect packets in live traffic or saved HEX logs.
 
 <a id="ai-skill-install"></a>
 <a id="ai-plugin-install"></a>
 
-For an agent running on Linux or VS Code Remote-SSH, choose **Plugin → Linux plugin** in the Windows app. Install `serial-monitor-linux` once on that agent host with Codex CLI, Claude Code or Copilot CLI. Both skills are included. Choose **Share serial over SSH** when you need the board, then ask “Check the firmware version of the board shared through Serial Monitor.” Linux needs Python 3. [Serial sharing guide (Korean)](docs/ssh-serial-agent.md)
+## CLI and AI plugins
 
-[Full guide (Korean)](README.ko.md) · [SSH & SFTP](docs/ssh-sftp.md) · [CLI & AI plugins](docs/agent_plugins.md) · [Build and test](docs/development-workflow.md) · [MIT license](LICENSE)
+Use [serialctl and MCP](docs/ai_control.md) to capture RX, run sequences and check device responses through the Windows app. Run this in the app folder to list capabilities without sending data to a device.
+
+```powershell
+.\tools\serialctl.exe describe --json
+```
+
+Open **Plugin** for [Codex, Claude Code and GitHub Copilot setup](docs/agent_plugins.md). On Linux or VS Code Remote-SSH, install the Linux plugin on the agent host with Python 3, then choose [Share serial over SSH](docs/ssh-serial-agent.md) in Windows.
+
+**[Terminal access](skills/serial-monitor-control/references/terminal.md) is off by default.** The shield sets permissions for all local terminals under your Windows account until changed. Share individual terminals over SSH separately. Turn access off before entering secrets.
+
+---
+
+[Build and test](docs/development-workflow.md) · [Troubleshooting](docs/known_limitations.md) · [MIT license](LICENSE)
