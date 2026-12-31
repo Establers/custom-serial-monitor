@@ -121,6 +121,13 @@ internal sealed class WindowsPseudoConsole : IDisposable
 
     internal void Close() => _console.Dispose();
 
+    internal void StopUnresponsiveClient()
+    {
+        if (_process.WaitOne(0) || TerminateProcess(_process.SafeWaitHandle, 1)) return;
+        var error = Marshal.GetLastPInvokeError();
+        if (!_process.WaitOne(0)) throw new Win32Exception(error);
+    }
+
     public void Dispose()
     {
         Close();
@@ -185,4 +192,6 @@ internal sealed class WindowsPseudoConsole : IDisposable
         ref StartupInfoEx startup, out ProcessInformation child);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetExitCodeProcess(SafeWaitHandle process, out int code);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool TerminateProcess(SafeWaitHandle process, uint exitCode);
 }

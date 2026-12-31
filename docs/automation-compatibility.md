@@ -8,13 +8,16 @@ Linux에서는 먼저 `status`로 탭·포트·연결 번호를 확인한 후 �
 - **읽기 전용** 열의 O는 Windows MCP에서 `--read-only`로 사용할 수 있는 도구입니다.
 - **SSH 최소 권한**은 기본 조회, 송수신 허용, 항목 공유, 항목 공유와 송수신 허용, 탭 전체 제어로 구분합니다.
   항목 공유는 **룰·빠른 명령·이벤트 통계 공유**를 뜻합니다. 추가 옵션은 기본으로 꺼져 있습니다.
-- **탭 전체 제어**는 다른 COM 포트로 연결할 수 있고 모든 도구를 제공합니다. GUI의 전체 제어 권한과
+- **탭 전체 제어**는 다른 COM 포트로 연결할 수 있고 모든 시리얼 도구를 제공합니다. GUI의 전체 제어 권한과
   공유 창의 명시적 허용이 모두 필요합니다. 다른 탭을 지정할 수 없습니다. 공유 중지 전까지 COM을 끊어도 유지됩니다.
 - Linux CLI는 파일을 Linux에서 읽고 씁니다. Windows 경로를 전달하지 않습니다.
   실행·취소·오류 복구는 [SSH 공유 안내](ssh-serial-agent.md)와 [명령 안내](ai_control.md)를 참고하세요.
 
 | MCP 도구 | Windows CLI | Linux CLI | 읽기 전용 | SSH 최소 권한 |
 |---|---|---|---|---|
+| `serial_terminal_list` | `terminal list` | 미지원 | O | 공유 불가 |
+| `serial_terminal_read` | `terminal read` | 미지원 | O | 공유 불가 |
+| `serial_terminal_input` | `terminal input` | 미지원 | X | 공유 불가 |
 | `serial_get_capabilities` | `describe` | `describe` | O | 기본 |
 | `serial_doctor` | `doctor` | `doctor` | O | 기본 |
 | `serial_list_instances` | `instances` | `instances` | O | 기본 |
@@ -54,6 +57,11 @@ Linux에서는 먼저 `status`로 탭·포트·연결 번호를 확인한 후 �
 | `serial_modbus_decode` | `modbus decode` | `modbus decode` | O | 전체 |
 | `serial_modbus_read` | `modbus read` | `modbus read` | X | 전체 |
 | `serial_modbus_write` | `modbus write` | `modbus write` | X | 전체 |
+
+[터미널 제어](ai_control.md#실행-중인-터미널의-cli-제어)는 Windows 로컬 전용이다. 허용한 세션마다 별도의
+`terminalId`를 발급하며 COM의 `instanceId`나 SSH 전체 제어를 사용할 수 없다. 공유 MCP에서는 세 도구를
+열거하지 않고 직접 호출도 거부한다. `scripts/test_tabs_native.ps1 -AppPath <빌드한 EXE> -TerminalControl`로
+임시 터미널, 실제 콘솔 프로그램과 격리된 Windows CLI·MCP 사이의 권한과 입력을 검사한다.
 
 룰 목록과 이벤트 통계 응답은 두 CLI와 MCP에서 같은 출처를 표시한다.
 `direction=rx`인 룰의 `rxSource`가 `device`이면 장치 전용, `external`이면 외부 프로그램 전용이다.

@@ -4,7 +4,7 @@ using System.Threading.Channels;
 namespace SerialMonitor.WinUI;
 
 // A session is single-use. Only the input worker writes to or resizes the console.
-internal sealed class LocalTerminalSession : ITerminalSession
+internal sealed partial class LocalTerminalSession : ITerminalSession
 {
     private const int MaxQueuedChars = 1024 * 1024 + 12; // One large paste plus bracketed-paste markers.
     private const int ChunkSize = 16 * 1024;
@@ -12,6 +12,7 @@ internal sealed class LocalTerminalSession : ITerminalSession
     private readonly Channel<Input> _input = Channel.CreateBounded<Input>(256);
     private readonly object _gate = new();
     private readonly TaskCompletionSource<int> _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _firstOutput = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Input? _lastResize;
     private int _queuedChars;
     private int _running;
@@ -21,6 +22,7 @@ internal sealed class LocalTerminalSession : ITerminalSession
     private sealed class Input(string? text)
     {
         public string? Text { get; } = text;
+        public AgentWrite? Agent { get; init; }
         public (int Columns, int Rows) Size { get; set; }
     }
 
@@ -34,6 +36,7 @@ internal sealed class LocalTerminalSession : ITerminalSession
             if (!AcceptingInput || data.Length > MaxQueuedChars - _queuedChars ||
                 !_input.Writer.TryWrite(new(data))) return false;
             _queuedChars += data.Length;
+            Changed();
             _lastResize = null;
             return true;
         }
@@ -51,6 +54,7 @@ internal sealed class LocalTerminalSession : ITerminalSession
                 _lastResize = request;
             }
             _lastResize.Size = (columns, rows);
+            Changed();
             return true;
         }
     }
@@ -66,12 +70,14 @@ internal sealed class LocalTerminalSession : ITerminalSession
             try
             {
                 using var pty = WindowsPseudoConsole.Open(profile, columns, rows, token);
+                lock (_gate) Changed();
                 _started.SetResult(pty.ProcessId);
                 return await PumpAsync(pty, render, token).ConfigureAwait(false);
             }
             finally
             {
                 _stopped = true;
+                EndAgentWrite();
                 _started.TrySetCanceled();
             }
         });
@@ -80,6 +86,7 @@ internal sealed class LocalTerminalSession : ITerminalSession
     private async Task<int> PumpAsync(WindowsPseudoConsole pty,
         Func<ReadOnlyMemory<byte>, CancellationToken, Task> render, CancellationToken token)
     {
+        var opened = System.Diagnostics.Stopwatch.GetTimestamp();
         using var outputLifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         using var inputLifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         var output = Channel.CreateBounded<byte[]>(8);
@@ -101,12 +108,30 @@ internal sealed class LocalTerminalSession : ITerminalSession
             _stopped = true;
             inputLifetime.Cancel();
             _input.Writer.TryComplete();
+            // CreateProcess can return before the client attaches to the pseudoconsole.
+            // Closing in that gap may strand the client in a Windows startup error dialog.
+            // Keep draining the pipe during this bounded grace period for silent shells.
+            if (!_firstOutput.Task.IsCompleted && !exit.IsCompleted)
+                await Task.WhenAny(_firstOutput.Task, exit, Task.Delay(TimeSpan.FromSeconds(1))).ConfigureAwait(false);
+            // A VT initialization sequence can originate from conhost itself before
+            // cmd.exe attaches. Do not treat that first write as a ready prompt.
+            var grace = TimeSpan.FromMilliseconds(250) - System.Diagnostics.Stopwatch.GetElapsedTime(opened);
+            if (grace > TimeSpan.Zero && !exit.IsCompleted)
+                await Task.WhenAny(exit, Task.Delay(grace)).ConfigureAwait(false);
             // Start the deadline before Close: older Windows builds wait for the last frame.
             // The reader keeps draining native bytes even after delivery to WebView2 stops.
             outputLifetime.CancelAfter(FinalFrameLimit);
             // A cancellation can originate on the XAML thread. Never run the blocking
             // native close inline on that thread, including during application shutdown.
-            await Task.Run(pty.Close).ConfigureAwait(false);
+            var close = Task.Run(pty.Close);
+            if (token.IsCancellationRequested && !exit.IsCompleted)
+            {
+                await Task.WhenAny(exit, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false);
+                // An early close can leave a client waiting in Windows initialization.
+                // Only on session cancellation, use the original owned process handle.
+                if (!exit.IsCompleted) pty.StopUnresponsiveClient();
+            }
+            await close.ConfigureAwait(false);
             try { await Task.WhenAll(reader, writer, renderer, exit).ConfigureAwait(false); }
             catch (OperationCanceledException) when (!token.IsCancellationRequested && renderer.IsCanceled)
             {
@@ -124,7 +149,7 @@ internal sealed class LocalTerminalSession : ITerminalSession
         }
     }
 
-    private static void Read(Stream stream, ChannelWriter<byte[]> output, CancellationToken token)
+    private void Read(Stream stream, ChannelWriter<byte[]> output, CancellationToken token)
     {
         var buffer = new byte[ChunkSize];
         try
@@ -132,8 +157,10 @@ internal sealed class LocalTerminalSession : ITerminalSession
             int count;
             while ((count = stream.Read(buffer)) > 0)
             {
+                _firstOutput.TrySetResult();
                 // Even on cancellation keep draining until ClosePseudoConsole breaks the pipe.
                 if (token.IsCancellationRequested) continue;
+                lock (_gate) { Changed(); _pendingChunks++; }
                 try { output.WriteAsync(buffer[..count], token).AsTask().GetAwaiter().GetResult(); }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             }
@@ -146,19 +173,22 @@ internal sealed class LocalTerminalSession : ITerminalSession
         }
     }
 
-    private static async Task RenderAsync(ChannelReader<byte[]> output,
+    private async Task RenderAsync(ChannelReader<byte[]> output,
         Func<ReadOnlyMemory<byte>, CancellationToken, Task> render, CancellationToken token)
     {
         var batch = new byte[4 * ChunkSize];
         while (await output.WaitToReadAsync(token).ConfigureAwait(false))
         {
             var used = 0;
+            var chunks = 0;
             while (used <= batch.Length - ChunkSize && output.TryRead(out var chunk))
             {
                 chunk.CopyTo(batch, used);
                 used += chunk.Length;
+                chunks++;
             }
             if (used > 0) await render(batch.AsMemory(0, used), token).WaitAsync(token).ConfigureAwait(false);
+            lock (_gate) { _pendingChunks -= chunks; Changed(); }
         }
     }
 
@@ -173,12 +203,17 @@ internal sealed class LocalTerminalSession : ITerminalSession
                 if (request.Text is { } text)
                 {
                     var bytes = Encoding.UTF8.GetBytes(text);
+                    if (request.Agent is { } pending)
+                    {
+                        WriteAgent(pty.Input, pending, bytes);
+                        continue;
+                    }
                     for (var offset = 0; offset < bytes.Length; offset += ChunkSize)
                     {
                         token.ThrowIfCancellationRequested();
                         pty.Input.Write(bytes, offset, Math.Min(ChunkSize, bytes.Length - offset));
                     }
-                    lock (_gate) _queuedChars -= text.Length;
+                    lock (_gate) { _queuedChars -= text.Length; Changed(); }
                 }
                 else
                 {

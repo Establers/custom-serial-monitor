@@ -339,7 +339,8 @@ def full_control_options(sub):
 
 
 def parse():
-    parser = Parser(description="Control the serial port shared with this Linux account.")
+    parser = Parser(description="Control the serial port shared with this Linux account. "
+                    "Windows terminal control is local only, including when full serial control is enabled.")
     parser.add_argument("--reservation-id", dest="reservationId", help="ID from reserve for changes, capture, TX, renewal or release.")
     parser.add_argument("--target", help="Pin data.target from status before the verb.")
     sub = parser.add_subparsers(dest="action")

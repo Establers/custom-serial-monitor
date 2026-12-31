@@ -7,6 +7,9 @@ variants include the same instructions. No separate skill install is needed.
 Install the Serial Monitor application separately (1.6.0 or later for local control).
 Keep the GUI running while using its serial tools.
 
+For a CLI already running in a Windows terminal tab, grant **AI access** in that tab.
+Check for `local-terminal-control` in `describe` and follow the [terminal workflow](skills/serial-monitor-control/references/terminal.md).
+
 For remote Linux agents, share a serial tab over SSH and follow the bundled
 `serial-monitor-ssh` skill. Full tab control requires separate permission.
 Check the [support matrix](https://github.com/Establers/custom-serial-monitor/blob/main/docs/automation-compatibility.md).

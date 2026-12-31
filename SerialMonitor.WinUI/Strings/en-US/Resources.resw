@@ -2436,6 +2436,20 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshPasteLimit" xml:space="preserve"><value>Paste up to {0:N0} characters at a time.</value></data>
   <data name="TabSerial" xml:space="preserve"><value>Serial</value></data>
   <data name="TabLocal" xml:space="preserve"><value>Terminal</value></data>
+  <data name="TerminalAccess" xml:space="preserve"><value>AI access</value></data>
+  <data name="TerminalAccessRead" xml:space="preserve"><value>AI read</value></data>
+  <data name="TerminalAccessWrite" xml:space="preserve"><value>AI input</value></data>
+  <data name="TerminalAllowRead" xml:space="preserve"><value>Allow screen reading</value></data>
+  <data name="TerminalAllowInput" xml:space="preserve"><value>Allow screen reading and input</value></data>
+  <data name="TerminalRevoke" xml:space="preserve"><value>Stop sharing</value></data>
+  <data name="TerminalAccessBlocked" xml:space="preserve"><value>Check Plugin permissions</value></data>
+  <data name="TerminalAccessFull" xml:space="preserve"><value>Full control required in Plugin</value></data>
+  <data name="TerminalConfirmInput" xml:space="preserve"><value>Allow AI to read and type here?</value></data>
+  <data name="TerminalConfirmRead" xml:space="preserve"><value>Allow AI to read this terminal?</value></data>
+  <data name="TerminalShareWarning" xml:space="preserve"><value>Local tools running as this Windows user can read the live screen, including sensitive text. Access ends when this terminal stops.</value></data>
+  <data name="TerminalInputWarning" xml:space="preserve"><value>Input can execute commands. After a CLI exits, input can reach the command prompt. Stop sharing before entering secrets.</value></data>
+  <data name="TerminalGrant" xml:space="preserve"><value>Allow for this session</value></data>
+  <data name="TerminalShareFailed" xml:space="preserve"><value>Terminal sharing stopped. Try again.</value></data>
   <data name="TerminalCommandPrompt" xml:space="preserve"><value>Command Prompt</value></data>
   <data name="TerminalUseDefault" xml:space="preserve"><value>Use as default terminal</value></data>
   <data name="TerminalDetecting" xml:space="preserve"><value>Finding terminals…</value></data>

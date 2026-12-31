@@ -37,6 +37,14 @@ class SerialAgentTests(unittest.TestCase):
         self.addCleanup(close)
         return process
 
+    def test_windows_terminal_control_is_not_a_linux_command(self):
+        command = [sys.executable, "-IB", str(SOURCE / "client.py")]
+        help_text = subprocess.run(command + ["--help"], capture_output=True, timeout=5, check=True)
+        self.assertIn(b"Windows terminal control is local only", b" ".join(help_text.stdout.split()))
+        denied = subprocess.run(command + ["terminal", "list"], capture_output=True, timeout=5)
+        self.assertNotEqual(0, denied.returncode)
+        self.assertFalse(self.address.exists())
+
     def test_private_owner_single_listener_and_clean_restart(self):
         relay = self.start()
         self.assertEqual(relay.stdout.read(1), b"R")
@@ -97,6 +105,7 @@ class SerialAgentTests(unittest.TestCase):
         self.launcher.chmod(0o600)
         digest = hashlib.sha256(old).hexdigest()
         scope = runpy.run_path(str(SOURCE / "relay.py"))
+        self.assertIn("0364d7779b865e7fa85fc9470d4ec13bbe2e84e1feb0b914231909ed664a5c88", scope["PREVIOUS_CLIENTS"])
         self.assertIn("1261560a6bf09f22ed10b5cfbb543c6bab4c5f4794240c8fc0b28f087f72dd1b", scope["PREVIOUS_CLIENTS"])
         scope["PREVIOUS_CLIENTS"].add(digest)
         previous = Path.cwd()

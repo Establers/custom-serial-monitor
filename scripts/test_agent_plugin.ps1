@@ -342,6 +342,8 @@ $rpcErrors = @($responses | Where-Object { $_.error })
 Assert-True ($rpcErrors.Count -eq 0) ('MCP launcher returned JSON-RPC errors: ' + ($rpcErrors | ConvertTo-Json -Depth 6 -Compress))
 $tools = @($responses | Where-Object id -eq 3)[0].result.tools
 Assert-True (@($tools | Where-Object name -eq 'serial_get_capabilities').Count -eq 1) 'Live discovery tool is missing from MCP.'
+Assert-True ('serial_terminal_list' -in $tools.name -and 'serial_terminal_read' -in $tools.name -and
+    'serial_terminal_input' -in $tools.name) 'Local terminal tools missing from MCP.'
 Assert-True ('serial_rule_list' -in $tools.name -and 'serial_rule_apply' -in $tools.name) 'Rule tools missing from MCP.'
 Assert-True ('serial_reserve' -in $tools.name -and 'serial_release' -in $tools.name -and
     'serial_reservation_status' -in $tools.name) 'Reservation tools missing from MCP.'
@@ -369,6 +371,8 @@ $result = Run-Launcher $pluginRoot '' 'mcp' $inputText $settingsEnv
 Assert-True ($result.ExitCode -eq 0 -and !$result.Error) ('Inspection launch failed: ' + $result.Error)
 $restricted = @($result.Output -split '\r?\n' | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object id -eq 3)[0].result.tools
 Assert-True ('serial_modbus_build' -in $restricted.name -and 'serial_modbus_read' -notin $restricted.name -and
+    'serial_terminal_list' -in $restricted.name -and 'serial_terminal_read' -in $restricted.name -and
+    'serial_terminal_input' -notin $restricted.name -and
     'serial_rule_list' -in $restricted.name -and 'serial_rule_apply' -notin $restricted.name -and
     'serial_list_commands' -in $restricted.name -and 'serial_event_stats' -in $restricted.name -and
     'serial_reserve' -notin $restricted.name -and 'serial_release' -notin $restricted.name -and

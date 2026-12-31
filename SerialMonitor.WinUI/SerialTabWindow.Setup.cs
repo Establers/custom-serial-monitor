@@ -14,6 +14,7 @@ internal sealed partial class SerialTabWindow
 {
     private SshProfileStore _sshProfiles = null!;
     internal TerminalShells Shells { get; private set; } = null!;
+    internal WindowAutomationPolicy TerminalPolicy => _group.AutomationPolicy;
     internal SshProfileStore SshProfiles => _sshProfiles;
     private readonly record struct ClosedTab(SerialTabSettings? Serial, SshProfile? Ssh, LocalProfile? Local);
 

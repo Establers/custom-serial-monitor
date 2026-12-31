@@ -1,5 +1,8 @@
 # CLI contract
 
+For a running Windows terminal use [terminal list, read and input](terminal.md).
+The serial port verbs below apply to separate serial tabs.
+
 ## Device reservations
 
 Use these as individual argv examples in the agent's development cycle. Bind

@@ -14,6 +14,7 @@ import tempfile
 # Only unmodified clients shipped with earlier builds can be upgraded in place.
 # Keep the v2 path stable for existing MCP registrations and editor prompts.
 PREVIOUS_CLIENTS = {
+    "0364d7779b865e7fa85fc9470d4ec13bbe2e84e1feb0b914231909ed664a5c88",  # before terminal scope notice
     "fa2e4521be1de305632348f43c168cd3727893a0f8134fab88ddcaea2d188ac1",  # before safe template listing
     "97af3ce792ef4c4387c7336f9d0f1c5ba1c46760db20bf2c3dd83dcf41234e47",  # before interactive quick command help
     "272e9bed652148ed92cba2d1a443edccc109af9d82f074f6bd629bb778f17067",  # before device reservations

@@ -29,6 +29,7 @@ internal sealed class RuntimeInstanceStorage
     public string EventContextRoot { get; }
     public string AutomationRoot { get; }
     public string AutomationInstancesDirectory => Path.Combine(AutomationRoot, "instances");
+    public string TerminalInstancesDirectory => Path.Combine(AutomationRoot, "terminals");
 
     public Task PrepareWebViewDirectoryAsync(CancellationToken cancellationToken) => Task.Run(() =>
     {

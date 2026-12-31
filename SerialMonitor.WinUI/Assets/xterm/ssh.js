@@ -9,6 +9,7 @@ let fit;
 let tools;
 let settings;
 let pasting = false;
+let composing = false;
 const post = (type, fields) => host.postMessage({ type, session, ...fields });
 
 // This WebView owns the console and its find box. Monaco handles the same
@@ -73,6 +74,7 @@ function create(id) {
   tools?.dispose(id !== 0 && tools.editing());
   terminal?.dispose();
   session = id;
+  composing = false;
   terminal = new Terminal({
     ...(settings.conptyBuild ? { windowsPty: { backend: 'conpty', buildNumber: settings.conptyBuild } } : {}),
     fontFamily: settings.fontFamily, fontSize: settings.fontSize,
@@ -84,6 +86,22 @@ function create(id) {
   terminal.open(surface);
   tools = sshSearch(terminal);
   terminal.onResize(({ cols, rows }) => post('resize', { cols, rows }));
+  if (settings.conptyBuild && id) {
+    let scrolled = false;
+    for (const type of ['compositionstart', 'compositionend']) {
+      terminal.textarea.addEventListener(type, () => {
+        if (session !== id) return;
+        composing = type === 'compositionstart';
+        post('viewChanged');
+      });
+    }
+    terminal.onScroll(() => {
+      if (session !== id) return;
+      const buffer = terminal.buffer.active;
+      const next = buffer.viewportY !== buffer.baseY;
+      if (next !== scrolled) { scrolled = next; post('viewChanged'); }
+    });
+  }
   // Bundled xterm fires onUserInput synchronously just before onData for
   // keyboard, IME, paste and mouse input. Replies have no such signal.
   // If the internal hook disappears, keep all input behind the active-tab gate.
@@ -178,5 +196,43 @@ host.addEventListener('message', ({ data }) => {
     }
   }
 });
+
+// Called on demand by the local WebView host. Only inspect the live grid, never scrollback.
+function terminalScreen(expected) {
+  if (!settings?.conptyBuild || !session || session !== expected) return null;
+  const { rows, cols, buffer, modes } = terminal;
+  const active = buffer.active;
+  const width = Math.min(cols, 512);
+  const firstRow = Math.max(0, rows - Math.floor(24576 / width));
+  let truncated = firstRow !== 0 || width !== cols, characters = 0;
+  const lines = [], styles = [];
+  const cell = buffer.active.getNullCell();
+  for (let row = firstRow; row < rows; row++) {
+    const line = active.getLine(active.baseY + row);
+    let text = '', range;
+    for (let x = 0; line && x < width; x++) {
+      if (!line.getCell(x, cell) || !cell.getWidth()) continue;
+      const size = cell.getWidth();
+      const chars = cell.isInvisible() ? ' '.repeat(size) : cell.getChars() || ' ';
+      if (characters + chars.length > 32768) { truncated = true; break; }
+      characters += chars.length;
+      text += chars;
+      const fg = cell.getFgColor(), bg = cell.getBgColor();
+      const inverse = !!cell.isInverse(), bold = !!cell.isBold(), underline = !!cell.isUnderline();
+      if (fg < 0 && bg < 0 && !inverse && !bold && !underline) { range = null; continue; }
+      if (range && range.end === x && range.fg === fg && range.bg === bg &&
+          range.inverse === inverse && range.bold === bold && range.underline === underline) {
+        range.end += size;
+      } else if (styles.length < 512) {
+        range = { row, start:x, end:x+size, fg, bg, inverse, bold, underline };
+        styles.push(range);
+      } else { range = null; truncated = true; }
+    }
+    lines.push(text.trimEnd());
+  }
+  return { rows, cols, firstRow, lines, styles, truncated, composing,
+    cursor: { x:active.cursorX, y:active.cursorY }, alternate:active.type === 'alternate',
+    scrolled:active.viewportY !== active.baseY, applicationCursor:!!modes.applicationCursorKeysMode };
+}
 
 post('requestSettings');

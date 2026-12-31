@@ -22,7 +22,8 @@ internal static class ControlCapabilities
         cliVersion = CliVersion,
         minimumPluginVersion = MinimumPluginVersion,
         features = AutomationContract.Features.Where(f => share is null || share.ExposesFeature(f))
-            .Concat(new[] { "doctor", "read-only-mcp" }).ToArray(),
+            .Concat(new[] { "doctor", "read-only-mcp" })
+            .Concat(share is null ? new[] { "local-terminal-control" } : Array.Empty<string>()).ToArray(),
         readOnly, shareLibrary = share?.IncludeLibrary, fullControl = share?.FullControl,
         toolNames = summary ? StdioMcpServer.ToolNames(readOnly, share) : null,
         tools = summary ? null : StdioMcpServer.DescribeTools(readOnly, share),

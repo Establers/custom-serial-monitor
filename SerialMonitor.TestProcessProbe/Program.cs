@@ -17,6 +17,7 @@ internal static class Program
         Console.OutputEncoding = new UTF8Encoding(false);
         try
         {
+            if (args[0] == "terminal-demo") return TerminalDemo.Run();
             if (args[0] == "hold-stdio") { Console.OpenStandardInput().ReadByte(); return 0; }
             if (args[0] == "prepared-cli")
             {

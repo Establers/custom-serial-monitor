@@ -9,6 +9,13 @@ public static class AutomationToolRouter
         CancellationToken cancellationToken, bool readOnly = false, SharedSerialSession? share = null)
     {
         AutomationArguments.Validate(operation, args, allowReadScope: share?.RequiresTarget(operation) == true);
+        if (TerminalProtocol.IsTerminal(operation))
+        {
+            if (share is not null)
+                throw new AutomationException("permission_denied", "A serial share cannot access Windows terminals.");
+            if (readOnly && operation == "terminal_input")
+                throw new AutomationException("read_only", "Terminal input is disabled for this client.");
+        }
         if (share is not null)
         {
             args = share.Bind(operation, args);
@@ -26,6 +33,8 @@ public static class AutomationToolRouter
         var directory = AppContext.TryGetSwitch("SerialMonitor.UseTemporaryRuntimeStorage", out var temporary) && temporary
             ? Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests", "automation", "instances")
             : null;
+        if (TerminalProtocol.IsTerminal(operation))
+            return await CliTerminal.CallAsync(operation, args, directory, readOnly, cancellationToken).ConfigureAwait(false);
         var instances = AutomationDiscovery.List(directory, lookup);
         if (operation == "list_instances")
             return await AutomationTabDiscovery.ListAsync(instances, cancellationToken, share).ConfigureAwait(false);

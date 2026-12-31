@@ -16,6 +16,11 @@ public static class AutomationArguments
 
     public static void Validate(string operation, JsonElement args, bool allowReadScope = false)
     {
+        if (TerminalProtocol.IsTerminal(operation))
+        {
+            TerminalProtocol.Validate(operation, args);
+            return;
+        }
         if ((DeviceReservations.Protects(operation) || DeviceReservations.Manages(operation)) &&
             args.ValueKind == JsonValueKind.Object && args.TryGetProperty("reservationId", out var reservation) &&
             (reservation.ValueKind != JsonValueKind.String || !Guid.TryParseExact(reservation.GetString(), "N", out _)))

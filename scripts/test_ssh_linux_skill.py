@@ -90,6 +90,7 @@ class LinuxSkillTests(unittest.TestCase):
         self.assertIn("a9c4e59c373ed8b5f361b1e7d7eceeab7f1ab0929f8d4fdbe5f358a53ee8a3fe",
                       installer["PREVIOUS_UI"])
         self.assertTrue({
+            "005b07b09305d3bf2673292bbdef8c90d20e55cd7006b2895beeaa7844aa4d45",
             "2dd3d47415d4faead5b7855e2825fc590dc25f21d91d1733682834361614ab7d",
             "46ce1ebe8651bc6e9161c22a008a923510a537c4d9300a6067e1925c773d1416",
             "41bdc1298189546010cc951b59f2f5b5dd7d24cdeba57dce3032982cf19e055e",
@@ -287,7 +288,13 @@ class LinuxSkillTests(unittest.TestCase):
         for line in table.splitlines():
             if not line.startswith("| `serial_"):
                 continue
-            _, name, _, command, _, _, _ = [part.strip().strip("`") for part in line.split("|")]
+            _, name, windows, command, _, scope, _ = [part.strip().strip("`") for part in line.split("|")]
+            if name in {"serial_terminal_list", "serial_terminal_read", "serial_terminal_input"}:
+                self.assertEqual(("미지원", "공유 불가"), (command, scope))
+                with patch.object(sys, "argv", ["client-v2.py", *shlex.split(windows)]), \
+                        contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    parse()
+                continue
             with self.subTest(name=name), patch.object(sys, "argv", [
                     "client-v2.py", "--target", "instance-test:7", *shlex.split(command), *extra.get(command, [])]):
                 tool, args, target = parse()

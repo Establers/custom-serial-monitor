@@ -1,5 +1,8 @@
 # Local MCP supplied by the plugin
 
+Use [terminal control](terminal.md) for `serial_terminal_list`, `serial_terminal_read`
+and `serial_terminal_input`. These tools are local to Windows and never part of a serial share.
+
 For Linux use `serial-monitor-ssh` and the shared server's own schema. Full
 tab control exposes all tools for that tab and requires explicit port and
 generation pins for device operations. Never infer permission from local tools.

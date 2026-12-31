@@ -13,6 +13,7 @@ internal sealed class SerialTabGroup(ProfileService profiles, AppProfile library
 {
     private bool _publishing;
     private readonly WindowAutomationPolicy _automationPolicy = new(AutomationScopeStore.Default);
+    internal WindowAutomationPolicy AutomationPolicy => _automationPolicy;
     private readonly TaskCompletionSource _exitSave = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _remaining;
     private readonly Queue<string> _failedShutdownRecords = new();

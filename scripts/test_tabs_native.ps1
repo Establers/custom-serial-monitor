@@ -5,6 +5,7 @@ param(
     [switch]$StabilityChecks,
     [switch]$ConsoleChecks,
     [switch]$LocalTerminal,
+    [switch]$TerminalControl,
     [switch]$ReconnectChecks,
     [switch]$LiveChecks,
     [switch]$CommandChecks,
@@ -23,7 +24,8 @@ param(
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts/tabs-native')
 )
 $ErrorActionPreference = 'Stop'
-if ($LocalTerminal -and ($PSBoundParameters.Keys | Where-Object { $_ -notin 'LocalTerminal','AppPath','OutputDirectory' })) {
+if ($TerminalControl) { $LocalTerminal = $true }
+if ($LocalTerminal -and ($PSBoundParameters.Keys | Where-Object { $_ -notin 'LocalTerminal','TerminalControl','AppPath','OutputDirectory' })) {
     throw 'Run the local terminal checks separately.'
 }
 if ($ConsoleChecks -and ($PSBoundParameters.Keys | Where-Object { $_ -notin 'ConsoleChecks','AppPath','OutputDirectory' })) {
@@ -81,6 +83,21 @@ $start.Environment['SERIAL_TABS_TEST_RESULT'] = $result
 $start.Environment['SERIAL_TABS_STABILITY'] = [int]$StabilityChecks.IsPresent
 $start.Environment['SERIAL_TABS_CONSOLE'] = [int]$ConsoleChecks.IsPresent
 $start.Environment['SERIAL_TABS_LOCAL'] = [int]$LocalTerminal.IsPresent
+$start.Environment.Remove('SERIAL_TABS_CONTROL_CLI') | Out-Null
+if ($TerminalControl) {
+    $repo = Split-Path -Parent $PSScriptRoot
+    $bin = Join-Path $repo 'SerialMonitor.Cli/bin/Release/net11.0'
+    $isolated = (New-Item -ItemType Directory -Path (Join-Path $directory 'cli')).FullName
+    foreach ($file in 'serialctl.exe','serialctl.dll','serialctl.runtimeconfig.json','serialctl.deps.json','SerialMonitor.Core.dll') {
+        Copy-Item -LiteralPath (Join-Path $bin $file) -Destination $isolated
+    }
+    $configPath = Join-Path $isolated 'serialctl.runtimeconfig.json'
+    $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+    $config.runtimeOptions.configProperties | Add-Member -NotePropertyName 'SerialMonitor.UseTemporaryRuntimeStorage' -NotePropertyValue $true -Force
+    $config | ConvertTo-Json -Depth 15 | Set-Content -LiteralPath $configPath -Encoding utf8
+    $start.Environment['SERIAL_TABS_CONTROL_CLI'] = Join-Path $isolated 'serialctl.exe'
+    $start.Environment['SERIAL_TABS_CONTROL_PROBE'] = (Resolve-Path (Join-Path $repo 'SerialMonitor.TestProcessProbe/bin/Release/net11.0/SerialMonitor.TestProcessProbe.exe')).Path
+}
 $start.Environment['SERIAL_TABS_LIVE'] = [int]$LiveChecks.IsPresent
 $start.Environment['SERIAL_TABS_COMMANDS'] = [int]$CommandChecks.IsPresent
 $start.Environment['SERIAL_TABS_GROUPS'] = [int]$GroupChecks.IsPresent
@@ -156,6 +173,7 @@ try {
     if ($StabilityChecks -or $LiveChecks -or $ConsoleChecks) { $minimum = 20 }
     if ($CommandChecks) { $minimum = 20 }
     if ($LocalTerminal) { $minimum = 20 }
+    if ($TerminalControl) { $minimum = 65 }
     if ($LiveChecks -and !(Test-Path -LiteralPath (Join-Path $directory 'single.json'))) {
         throw "Missing live RX report: $directory"
     }

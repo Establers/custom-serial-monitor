@@ -9,6 +9,7 @@ public static partial class StartupHook
     {
         // Use cmd.exe's default prompt in this disposable process, even if the test runner has a custom one.
         Environment.SetEnvironmentVariable("PROMPT", null);
+        Environment.SetEnvironmentVariable("DOTNET_STARTUP_HOOKS", null);
         var group = Get(model, "TabGroup");
         var tabs = (IList)Get(group, "Tabs");
         var count = tabs.Count;
@@ -90,6 +91,8 @@ public static partial class StartupHook
         Set(toolbar, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
         Set(toolbar, "Width", 540d);
         await CaptureElementAsync(toolbar, "terminal-toolbar.png");
+        if (Environment.GetEnvironmentVariable("SERIAL_TABS_CONTROL_CLI") is { Length: > 0 } client)
+            await CheckTerminalControlAsync(host, serial, tab, toolbar, web, client);
         var choose = Named(toolbar, "TerminalChoose");
         Press(choose);
         var menu = await WaitForMenuAsync(choose, "Shell menu opened");

@@ -137,6 +137,9 @@ def linux_peer():
                 rpc("initialize", {"protocolVersion": "2025-06-18"}, 1)
                 rpc("notifications/initialized", {})
                 assert tools == [t["name"] for t in rpc("tools/list", {}, 2)["tools"]]
+                assert not any(tool.startswith("serial_terminal_") for tool in tools)
+                denied = rpc("tools/call", dict(name="serial_terminal_list", arguments={}), 91)
+                assert denied["isError"] and not denied["structuredContent"]["success"]
                 args = {k: state[k] for k in ("instanceId", "port", "sessionGeneration")}
                 stats = rpc("tools/call", dict(name="serial_event_stats", arguments=args), 3)
                 assert stats["structuredContent"]["success"]

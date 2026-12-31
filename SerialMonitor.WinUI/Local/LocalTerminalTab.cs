@@ -54,7 +54,7 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
         layout.RowDefinitions.Add(new RowDefinition());
         layout.Children.Add(new Border
         {
-            Style = SshUi.Style("CompactToolbarBorderStyle"), Child = WithActions(_status, NewTerminalTools(), _find, _action)
+            Style = SshUi.Style("CompactToolbarBorderStyle"), Child = WithActions(_status, NewTerminalTools(), _find, ControlButton(), _action)
         });
         Grid.SetRow(_body, 1);
         _body.Children.Add(_terminal.View);
@@ -78,6 +78,7 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
     internal void Rename(string name)
     {
         Profile = Profile with { Name = name };
+        _grant?.Rename(TabLabel);
         RefreshHeader();
     }
 
@@ -139,6 +140,7 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
         _status.Text = $"{Profile.Shell.Name} · {message}";
         AppToolTipService.SetToolTip(_status, $"{Status}\n{Profile.Shell.Executable}\n{Profile.WorkingDirectory}");
         _find.IsEnabled = _hasOutput && _terminal.CanReuse;
+        UpdateAccess();
         _action.IsEnabled = _lifetime?.IsCancellationRequested != true;
         var action = running ? StopLabel : UiText.Get("LocalStart", "Start terminal");
         SshTool.Set(_action, running ? SshTool.Stop : SshTool.Commands, action, action);
@@ -152,6 +154,7 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
 
     private void Fail(Exception exception)
     {
+        Revoke();
         _failure = exception.Message;
         _lifetime?.Cancel();
         ReportError(_failure);
@@ -160,6 +163,7 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
     private void Stop()
     {
         if (_lifetime is null) return;
+        Revoke();
         _lifetime.Cancel();
         Update(UiText.Get("LocalStopping", "Stopping…"), "SerialTabWaitingStyle");
     }
@@ -225,6 +229,8 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
         catch (Exception ex) { _failure ??= ex.Message; }
         finally
         {
+            _live = null;
+            Revoke();
             try { _terminal.Stop(); }
             catch (Exception ex) { _failure ??= ex.Message; }
             _lifetime?.Dispose();
@@ -254,6 +260,7 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
             {
                 // Do not enable xterm input before the native pipes accept it.
                 surface.Start(session);
+                _live = session;
                 attached.SetResult();
                 session.Resize(surface.Columns, surface.Rows);
                 _hasOutput = true;
@@ -291,8 +298,9 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
     public async Task ShutdownTabAsync()
     {
         _closed = true;
+        Revoke();
         _lifetime?.Cancel();
-        try { await _running.WaitAsync(TimeSpan.FromSeconds(5)); }
+        try { await Task.WhenAll(_running, _withdrawn).WaitAsync(TimeSpan.FromSeconds(5)); }
         catch (Exception ex) { RuntimeDiagnostics.RecordError("LocalTerminal.Shutdown", ex); }
         _terminal.Close();
     }

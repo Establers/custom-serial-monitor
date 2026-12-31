@@ -39,6 +39,8 @@ public partial class App : Application
         {
             await Task.Run(() => AutomationDiscovery.CleanupStale(
                 RuntimeInstanceStorage.Current.AutomationInstancesDirectory, CancellationToken.None));
+            await Task.Run(() => AutomationDiscovery.CleanupStale(
+                RuntimeInstanceStorage.Current.TerminalInstancesDirectory, CancellationToken.None));
         }
         catch (Exception ex) { RuntimeDiagnostics.RecordError("Automation.DiscoveryCleanup", ex); }
     }

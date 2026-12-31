@@ -42,7 +42,7 @@ public static class CliOptions
             if (!name.StartsWith("--") || !allowed.Contains(name[2..]))
                 throw new ArgumentException("Unsupported option for " + command + ": " + name);
             string value;
-            if (name is "--read-only" or "--dry-run" or "--share-library" or "--share-full" && equal < 0) value = "true";
+            if (name is "--read-only" or "--dry-run" or "--share-library" or "--share-full" or "--enter" && equal < 0) value = "true";
             else if (equal >= 0) value = option[(equal + 1)..];
             else
             {

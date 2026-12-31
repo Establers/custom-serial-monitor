@@ -118,6 +118,9 @@ internal sealed class TerminalSurface(SerialTabWindow host, TerminalKind kind, A
             if (data.GetProperty("session").GetInt32() != (_session is null ? 0 : _generation)) return;
             switch (type)
             {
+                case "viewChanged" when _session is LocalTerminalSession local:
+                    local.ViewChanged();
+                    break;
                 case "resize":
                     Columns = data.GetProperty("cols").GetInt32();
                     Rows = data.GetProperty("rows").GetInt32();
@@ -239,6 +242,32 @@ internal sealed class TerminalSurface(SerialTabWindow host, TerminalKind kind, A
         _session = session;
         Post(new { type = "start", session = ++_generation });
         if (session.ShellEnded is { } ended) _ = ReleaseLastFrameAsync(session, ended);
+    }
+
+    private readonly TerminalScreenReader _screens = new();
+
+    internal Task<string> ReadScreenAsync(LocalTerminalSession session, CancellationToken token) =>
+        _screens.ReadAsync(() => QueueScreenRead(session, token), token);
+
+    private Task<string> QueueScreenRead(LocalTerminalSession session, CancellationToken token)
+    {
+        var result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!_queue.TryEnqueue(async () =>
+        {
+            if (token.IsCancellationRequested || _session != session || !_startup.Ready || _core is null)
+            {
+                result.TrySetCanceled();
+                return;
+            }
+            try
+            {
+                var raw = await _core.ExecuteScriptAsync($"terminalScreen({_generation})");
+                if (token.IsCancellationRequested || _session != session || !_startup.Ready) result.TrySetCanceled();
+                else result.TrySetResult(raw);
+            }
+            catch (Exception ex) { result.TrySetException(ex); }
+        })) result.TrySetCanceled();
+        return result.Task;
     }
 
     // Resume on the owning UI thread. Only release the matching shell's

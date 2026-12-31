@@ -53,7 +53,9 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
         ["serial_command_apply"] = "command_apply", ["serial_command_run"] = "command_run",
         ["serial_reserve"] = "reserve_device", ["serial_release"] = "release_device",
         ["serial_reservation_status"] = "reservation_status",
-        ["serial_event_stats"] = "event_stats"
+        ["serial_event_stats"] = "event_stats",
+        ["serial_terminal_list"] = "terminal_list", ["serial_terminal_read"] = "terminal_read",
+        ["serial_terminal_input"] = "terminal_input"
     };
 
     public async Task RunAsync(TextReader input, TextWriter output, CancellationToken cancellationToken)
@@ -337,6 +339,7 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
 
     // Explicit allowlist: new tools cannot accidentally transmit in inspection mode.
     private static bool IsReadOnly(string operation) => operation is "capabilities" or "doctor" or
+        "terminal_list" or "terminal_read" or
         "reservation_status" or "list_instances" or "status" or "ports" or "list_commands" or "get_control_lines" or
         "sequence_list" or "sequence_get" or "sequence_status" or "read_capture" or "read_live" or
         "list_captures" or "report" or "modbus_build" or "modbus_decode" or "rule_list" or "event_stats";
@@ -352,6 +355,7 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
     {
         if (pair.Value.StartsWith("modbus_", StringComparison.Ordinal))
             return CliModbusInput.Tool(pair.Key, pair.Value, share?.FullControl == true);
+        if (TerminalProtocol.IsTerminal(pair.Value)) return CliTerminal.Tool(pair.Key, pair.Value);
         var properties = new Dictionary<string, object>();
         var required = new List<string>();
         void Property(string name, string type, string description, bool mandatory = false, int? minimum = null, int? maximum = null)

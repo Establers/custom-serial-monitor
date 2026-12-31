@@ -32,7 +32,7 @@ try
         await CliOutput.WriteLineAsync(CliUsage.Text, stop.Token);
         return 0;
     }
-    var grouped = command is "sequence" or "modbus" or "rule" or "rules" or "quick";
+    var grouped = command is "sequence" or "modbus" or "rule" or "rules" or "quick" or "terminal";
     var flags = grouped ? new Dictionary<string, string>() : CliOptions.Parse(command, args.Skip(1).ToArray());
     if (flags.ContainsKey("set") && command != "mode")
         throw new ArgumentException("--set is only supported by serialctl mode.");
@@ -116,6 +116,7 @@ try
     Add("capture", "captureId"); Add("offset", "offset", true); Add("limit", "limit", true); Add("format", "format");
     CliCommandInput.AddArguments(flags, arguments);
     var request = command == "sequence" ? CliSequenceInput.Parse(args.Skip(1).ToArray()) :
+        command == "terminal" ? CliTerminal.Parse(args[1..]) :
         command == "quick" ? CliQuickInput.Parse(args[1..]) :
         command is "rule" or "rules" ? CliRuleInput.Parse(args[1..]) :
         command == "modbus" ? CliModbusInput.Parse(args.Skip(1).ToArray()) :
