@@ -229,8 +229,8 @@ public sealed class PluginGuideViewModel : ViewModelBase
     private PluginGuideSnippet[] LinuxSteps() =>
     [
         new(UiText.Get("LinuxSkillGuideInstall", "1. Install in the Linux terminal"),
-            PluginClientConfiguration.InstallCommands(LinuxClient, linux: true),
-            UiText.Get("LinuxSkillGuideAccount", "Install once under the agent’s account. If already registered, refresh the marketplace and run line 2 only."),
+            PluginClientConfiguration.InstallCommands(LinuxClient),
+            UiText.Get("LinuxSkillGuideAccount", "Run in the agent account with python3 on PATH. If the marketplace is registered, update it and run line 2."),
             UiText.Get("SshAgentCopy", "Copy command")),
         new(SharedPortReadOnly is null
                 ? UiText.Get("LinuxSkillGuideShare", "2. Share over SSH and open a new chat")
@@ -253,7 +253,7 @@ public sealed class PluginGuideViewModel : ViewModelBase
         UiText.Get("LinuxCopyRule", "Copy rule"));
 
     public PluginGuideSnippet LinuxUpdate => new(UiText.Get("LinuxUpdateCommands", "Linux terminal"),
-        PluginClientConfiguration.UpdateCommands(LinuxClient, linux: true),
+        PluginClientConfiguration.UpdateCommands(LinuxClient),
         UiText.Get("LinuxSkillGuideRecheck", "Start a new chat after updating. Share again after reconnecting the board."),
         UiText.Get("SshAgentCopy", "Copy command"));
 
@@ -263,7 +263,7 @@ public sealed class PluginGuideViewModel : ViewModelBase
         {
             PluginClient.CopilotVsCode => "chat.plugins.enabled를 켜고 Copilot 대화에서 한 줄씩 실행하세요.",
             PluginClient.ClaudeVsCode => "Claude Code 확장 대화에서 한 줄씩 실행하세요.",
-            _ => "Windows PowerShell에서 두 줄을 차례로 실행하세요."
+            _ => "python3를 사용할 수 있는 PowerShell에서 두 줄을 차례로 실행하세요."
         };
         return
         [
@@ -358,7 +358,7 @@ public sealed class PluginGuideViewModel : ViewModelBase
          new("한 페이지", "기본 16 KiB · 최대 64 KiB. 모든 페이지를 읽으면 AI 처리량도 증가"),
          new("실행별 보관", "최대 32개 구간, 다음 수집 시작 시 오래된 파일부터 512 MiB 기준 정리. 진행 중이거나 사용 중인 파일 때문에 일시 초과 가능"),
          new("원본 위치", "%LOCALAPPDATA%\\SerialMonitor\\automation\\captures\\instance-* · .bin 원본 / .txt 디코딩 텍스트. 종료된 실행 폴더는 남음")]),
-        PluginGuideSection.Text("실행 환경과 제어 범위", "GUI를 먼저 실행하세요. 같은 Windows 사용자로 실행한 로컬 클라이언트만 지원합니다. WSL·SSH·컨테이너·클라우드에서 Windows Named Pipe로 직접 연결할 수 없습니다.\n한 창에서 제어 작업은 하나만 실행됩니다. 수동 TX·시퀀스·Bridge·재연결·연결 변경·모드 변경과 충돌하면 busy를 반환합니다. AI 수집 중에도 로그 확인과 검색은 가능합니다.\n모드 전환은 serial_set_mode를 사용하세요. 임의 화면 조작, 룰·프로필 편집, 제품 명령 자동 검색, 이전 화면 로그 전체 조회는 지원하지 않습니다. 새 RX를 수집해 파일과 페이지로 읽으세요. TX는 UTF-8, RX는 수집 시작 시 GUI 인코딩을 사용합니다."),
+        PluginGuideSection.Text("실행 환경과 제어 범위", "Windows에서는 같은 계정으로 앱과 AI를 실행하세요. Linux·WSL에서는 Windows 앱에서 SSH로 공유한 연결을 사용하세요.\n한 창에서 제어 작업은 하나만 실행됩니다. 수동 TX·시퀀스·Bridge·재연결·연결 변경·모드 변경과 충돌하면 busy를 반환합니다. AI 수집 중에도 로그 확인과 검색은 가능합니다.\n모드 전환은 serial_set_mode를 사용하세요. 임의 화면 조작, 룰·프로필 편집, 제품 명령 자동 검색, 이전 화면 로그 전체 조회는 지원하지 않습니다. 새 RX를 수집해 파일과 페이지로 읽으세요. TX는 UTF-8, RX는 수집 시작 시 GUI 인코딩을 사용합니다."),
         new("문제가 생겼을 때", "먼저 도구가 반환한 오류 코드를 확인하세요.", [],
         [new("서버 시작 실패 / 도구가 안 보임", "플러그인 활성화·설치 원본과 CLI 설치 위치 확인. serial_get_capabilities로 버전 조회 후 AI 앱 재시작·새 세션에서 도구 목록 확인"),
          new("gui_not_running", "MCP 지원 버전으로 GUI를 다시 실행하세요."),

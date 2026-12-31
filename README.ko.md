@@ -163,23 +163,50 @@ Windows 10/11 **x64**에서 실행합니다. 터미널을 표시하려면 Micros
 
 ## AI 플러그인과 스킬
 
-**Codex, Claude Code, GitHub Copilot**을 실행하는 곳에 맞춰 플러그인 하나를 설치하세요. 어느 쪽을 설치해도 아래 두 스킬과 작업별 안내서가 함께 제공됩니다.
+AI가 실행되는 컴퓨터에 **`serial-monitor`** 하나를 설치하세요. Windows PowerShell과 Linux 터미널에서 같은 명령을 사용합니다. WSL 또는 VS Code Remote-SSH라면 해당 Linux 터미널에서 실행하세요. AI가 실행되는 환경의 PATH에 Git과 `python3`가 필요합니다.
 
-| AI 실행 위치 | 플러그인 | 사용할 스킬 |
-| --- | --- | --- |
-| Windows | `serial-monitor` | [`serial-monitor-control`](skills/serial-monitor-control/SKILL.md)로 로컬 COM 포트와 공유한 터미널 제어 |
-| Linux 또는 VS Code Remote-SSH | `serial-monitor-linux` | [`serial-monitor-ssh`](skills/serial-monitor-ssh/SKILL.md)로 Windows에서 공유한 장치 사용 |
+v1.10.0 앱과 ZIP에는 통합 전 플러그인이 들어 있습니다. 통합본은 아래 Git 명령으로 설치하세요.
 
-> **v1.10.0에서 Codex를 사용한다면** [Git 마켓플레이스](docs/agent_plugins.md)에서 최신 SSH 스킬을 설치하세요. v1.10.0에 포함된 SSH 스킬은 Codex 0.177.1에서 안내문 끝부분이 잘립니다.
+**Codex 설치**
 
-**터미널 제어는 기본적으로 꺼져 있습니다.** 터미널 오른쪽 위 방패에서 **매번 묻기**, **읽기 전용**, **읽기 및 입력** 중 하나를 선택하면 같은 Windows 계정의 모든 터미널에 적용됩니다. 권한은 바꿀 때까지 유지됩니다. Linux에서 접근할 탭은 **SSH 공유**로 따로 지정하세요. [터미널 권한과 명령 예제](docs/ai_control.md#실행-중인-터미널의-cli-제어)
+```sh
+codex plugin marketplace add https://github.com/Establers/custom-serial-monitor.git
+codex plugin add serial-monitor@serial-monitor-tools
+```
 
-**Windows**에서는 앱과 AI 도구를 같은 계정으로 실행하세요. **Linux**에서는 Windows 앱의 **Plugin → 리눅스 플러그인**에서 설치 명령을 확인하고 [SSH로 시리얼 공유](docs/ssh-serial-agent.md)를 켜세요. 기본 권한으로 연결 상태와 저장된 캡처를 조회할 수 있습니다. 새 RX 수집과 명령 송신은 별도 허용이 필요합니다.
+**Git으로 설치한 플러그인 업데이트**
 
-1. 앱(v1.6.0 이상)의 **Plugin** 탭에서 사용할 도구의 [설치 명령](docs/agent_plugins.md)을 복사해 실행합니다. 앱과 플러그인은 각각 업데이트합니다.
-2. 새 AI 세션에서 먼저 연결 상태만 확인하세요. 탭이나 창이 여러 개라면 대상 탭의 인스턴스 ID와 포트를 확인합니다.
+```sh
+codex plugin marketplace upgrade serial-monitor-tools
+codex plugin list
+```
 
-> Serial Monitor에서 실행 중인 창과 연결된 포트를 보여 줘. 연결을 바꾸거나 장치에 데이터를 보내지 마.
+Codex 데스크톱을 다시 실행하거나 CLI에서 새 세션을 시작하세요. 두 스킬이 함께 설치되고 플러그인이 실행 환경을 자동으로 구분합니다.
+
+| AI 실행 위치 | 동작 방식 |
+| --- | --- |
+| Windows | [`serial-monitor-control`](skills/serial-monitor-control/SKILL.md)로 같은 Windows 계정에서 실행 중인 앱의 로컬 MCP를 사용합니다. |
+| Linux 또는 WSL | Windows 앱에서 [SSH로 시리얼 공유](docs/ssh-serial-agent.md)를 켜세요. [`serial-monitor-ssh`](skills/serial-monitor-ssh/SKILL.md)로 Linux CLI 또는 직접 연결한 공유 MCP를 사용합니다. |
+
+<details>
+<summary>기존 Linux 전용 플러그인에서 전환하기 (최초 1회)</summary>
+
+`codex plugin list`의 설치 목록에 `serial-monitor-linux`가 있을 때만 아래 명령을 Linux에서 실행하세요.
+
+```sh
+codex plugin remove serial-monitor-linux@serial-monitor-tools
+codex plugin marketplace upgrade serial-monitor-tools
+codex plugin add serial-monitor@serial-monitor-tools
+```
+
+</details>
+
+기본 SSH 공유에서는 연결 상태와 저장된 캡처를 조회할 수 있습니다. 새 RX 수집과 명령 송신은 별도 허용이 필요합니다.
+[터미널 제어](docs/ai_control.md#실행-중인-터미널의-cli-제어)는 기본적으로 꺼져 있습니다. 방패에서 허용한 권한은 같은 Windows 계정의 모든 터미널에 적용되며 바꿀 때까지 유지됩니다. Linux에서 접근할 탭은 **SSH 공유**로 따로 지정하세요.
+
+> Serial Monitor의 연결 상태와 최근 저장된 RX를 확인해 줘. 장치에 데이터를 보내거나 연결을 바꾸지 마.
+
+[Claude Code·GitHub Copilot 설치](docs/agent_plugins.md) · [Windows 단독 스킬](docs/agent_skills.md)
 
 <a id="cli-mcp"></a>
 

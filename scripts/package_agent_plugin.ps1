@@ -10,7 +10,6 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 $pluginRoot = Join-Path $repoRoot 'plugins\serial-monitor'
 $pluginsRoot = Join-Path $repoRoot 'plugins'
-$pluginNames = @('serial-monitor', 'serial-monitor-linux')
 $skillNames = @('serial-monitor-control', 'serial-monitor-ssh')
 $marketplaceSource = Join-Path $repoRoot '.claude-plugin\marketplace.json'
 $codexMarketplaceSource = Join-Path $repoRoot '.agents\plugins\marketplace.json'
@@ -89,44 +88,36 @@ $codexMarketplace = [IO.File]::ReadAllText($codexMarketplaceSource) | ConvertFro
 $compatibility = [IO.File]::ReadAllText((Join-Path $pluginRoot 'compatibility.json')) | ConvertFrom-Json
 $version = $compatibility.pluginVersion
 if ($marketplace.name -ne 'serial-monitor-tools' -or $codexMarketplace.name -ne $marketplace.name -or
-    @($marketplace.plugins).Count -ne $pluginNames.Count -or @($codexMarketplace.plugins).Count -ne $pluginNames.Count) {
+    @($marketplace.plugins).Count -ne 1 -or @($codexMarketplace.plugins).Count -ne 1) {
     throw 'Unexpected plugin marketplace identity or plugin count.'
 }
-$pluginFiles = @()
-foreach ($name in $pluginNames) {
-    $root = Join-Path $pluginsRoot $name
-    $path = "./plugins/$name"
-    $entry = @($marketplace.plugins | Where-Object { $_.name -eq $name })
-    $native = @($codexMarketplace.plugins | Where-Object { $_.name -eq $name })
-    if ($entry.Count -ne 1 -or $entry[0].source -ne $path -or $entry[0].version -ne $version -or
-        $native.Count -ne 1 -or $native[0].source.source -ne 'local' -or $native[0].source.path -ne $path) {
-        throw "Inconsistent marketplace entry for $name."
-    }
-    foreach ($dir in @($root, (Join-Path $root 'skills'))) {
-        if ((Test-Path -LiteralPath $dir) -and ((Get-Item -LiteralPath $dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-            throw "Plugin paths must not contain symbolic links: $dir"
-        }
-    }
-    foreach ($relative in @('plugin.json', '.codex-plugin\plugin.json', '.claude-plugin\plugin.json')) {
-        $overlay = [IO.File]::ReadAllText((Join-Path $root $relative)) | ConvertFrom-Json
-        if ($overlay.name -ne $name -or $overlay.version -ne $version) { throw "Plugin identity/version mismatch: $path/$relative" }
-        if ($name -eq 'serial-monitor-linux' -and $overlay.mcpServers) { throw 'Linux must not auto-start a local MCP.' }
-    }
-    foreach ($skill in $skillNames) { Sync-PluginSkill $root $skill }
-    foreach ($dir in @(Get-ChildItem -LiteralPath (Join-Path $root 'skills') -Directory -Force)) {
-        if ($dir.Name -notin $skillNames) { throw "Unexpected plugin skill: $($dir.FullName)" }
-    }
-    $licenseDestination = Join-Path $root 'LICENSE'
-    if (-not (Test-SameFile (Join-Path $repoRoot 'LICENSE') $licenseDestination)) {
-        if ($Check) { throw "The $name LICENSE is out of date." }
-        Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination $licenseDestination -Force
-    }
-    $files = @(Get-PackageFiles $root)
-    if ($name -eq 'serial-monitor-linux' -and @($files | Where-Object { $_.Name -match '^\.?mcp(\..*)?\.json$|^Start-SerialMonitorMcp\.ps1$' }).Count) {
-        throw 'The Linux plugin cannot include an MCP launcher.'
-    }
-    $pluginFiles += $files
+$name = 'serial-monitor'
+$path = "./plugins/$name"
+$entry = @($marketplace.plugins | Where-Object { $_.name -eq $name })
+$native = @($codexMarketplace.plugins | Where-Object { $_.name -eq $name })
+if ($entry.Count -ne 1 -or $entry[0].source -ne $path -or $entry[0].version -ne $version -or
+    $native.Count -ne 1 -or $native[0].source.source -ne 'local' -or $native[0].source.path -ne $path) {
+    throw "Inconsistent marketplace entry for $name."
 }
+foreach ($dir in @($pluginRoot, (Join-Path $pluginRoot 'skills'))) {
+    if ((Test-Path -LiteralPath $dir) -and ((Get-Item -LiteralPath $dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "Plugin paths must not contain symbolic links: $dir"
+    }
+}
+foreach ($relative in @('plugin.json', '.codex-plugin\plugin.json', '.claude-plugin\plugin.json')) {
+    $overlay = [IO.File]::ReadAllText((Join-Path $pluginRoot $relative)) | ConvertFrom-Json
+    if ($overlay.name -ne $name -or $overlay.version -ne $version) { throw "Plugin identity/version mismatch: $path/$relative" }
+}
+foreach ($skill in $skillNames) { Sync-PluginSkill $pluginRoot $skill }
+foreach ($dir in @(Get-ChildItem -LiteralPath (Join-Path $pluginRoot 'skills') -Directory -Force)) {
+    if ($dir.Name -notin $skillNames) { throw "Unexpected plugin skill: $($dir.FullName)" }
+}
+$licenseDestination = Join-Path $pluginRoot 'LICENSE'
+if (-not (Test-SameFile (Join-Path $repoRoot 'LICENSE') $licenseDestination)) {
+    if ($Check) { throw "The $name LICENSE is out of date." }
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination $licenseDestination -Force
+}
+$pluginFiles = @(Get-PackageFiles $pluginRoot)
 if ($Check -or $SyncOnly) {
     return [PSCustomObject]@{ PluginRoot = $pluginRoot; Version = $version; Files = $pluginFiles.Count; Checked = [bool]$Check }
 }
@@ -192,9 +183,9 @@ For agents running on Linux, see docs/ssh-serial-agent.md. Serial sharing
 requires a Windows app and bundled CLI that both support the feature.
 
 Local marketplace name: serial-monitor-tools
-Install one plugin on the agent host. Both include the control and SSH skills.
-Windows: serial-monitor with local MCP
-Linux: serial-monitor-linux using the shared CLI or an already connected MCP
+Install serial-monitor@serial-monitor-tools on the agent host. Both skills are included.
+The launcher requires python3 on PATH. Windows starts local MCP. Linux uses the
+shared CLI or an explicitly connected SSH MCP without occupying a share at startup.
 Marketplace root: this directory (the parent of .agents, .claude-plugin and plugins).
 
 The application installer carries the same source under its agent-plugin folder.

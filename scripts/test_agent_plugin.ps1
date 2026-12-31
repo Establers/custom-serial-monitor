@@ -14,7 +14,7 @@ function Assert-True([bool]$Condition, [string]$Message) {
     if (-not $Condition) { throw $Message }
 }
 function Read-Json([string]$Path) { return [IO.File]::ReadAllText($Path) | ConvertFrom-Json }
-function Run-Launcher([string]$Root, [string]$Executable, [string]$Mode, [string]$InputText = '', [hashtable]$Environment = @{}) {
+function Run-Launcher([string]$Root, [string]$Executable, [string]$Mode, [string]$InputText = '', [hashtable]$Environment = @{}, [switch]$ViaPlugin) {
     $launcher = Join-Path $Root 'scripts\Start-SerialMonitorMcp.ps1'
     foreach ($value in @($launcher, $Executable)) {
         if ($value.Contains('"')) { throw 'Test paths must not contain double quotes.' }
@@ -24,7 +24,13 @@ function Run-Launcher([string]$Root, [string]$Executable, [string]$Mode, [string
     if (!$Executable) {
         $arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $launcher + '" -Mode ' + $Mode
     }
-    $start = [Diagnostics.ProcessStartInfo]::new($powershell, $arguments)
+    if ($ViaPlugin) {
+        $server = (Read-Json (Join-Path $Root 'mcp.json')).mcpServers.'serial-monitor'
+        $scriptPath = $server.args[1].Replace('${PLUGIN_ROOT}', $Root)
+        $start = [Diagnostics.ProcessStartInfo]::new($server.command, ($server.args[0] + ' "' + $scriptPath + '"'))
+    } else {
+        $start = [Diagnostics.ProcessStartInfo]::new($powershell, $arguments)
+    }
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $start.RedirectStandardInput = $true
@@ -78,10 +84,10 @@ Assert-True ($marketplace.plugins[0].source -eq './plugins/serial-monitor') 'Mar
 foreach ($relative in @('mcp.json', 'mcp.codex.json', '.mcp.json')) {
     $config = Read-Json (Join-Path $pluginRoot $relative)
     $server = $config.mcpServers.'serial-monitor'
-    Assert-True ($server.type -eq 'stdio' -and $server.command -eq 'powershell.exe') 'MCP launch transport is not local stdio.'
+    Assert-True ($server.type -eq 'stdio' -and $server.command -eq 'python3') 'MCP launch transport is not local stdio.'
     $expectedVariable = if ($relative -eq '.mcp.json') { '${CLAUDE_PLUGIN_ROOT}' } else { '${PLUGIN_ROOT}' }
-    Assert-True ($server.args[-1] -eq ($expectedVariable + '/scripts/Start-SerialMonitorMcp.ps1')) 'Wrong client root expansion in MCP launch arguments.'
-    Assert-True ($server.args -contains '-NoProfile' -and $server.args -contains '-NonInteractive') 'MCP launcher can load interactive user profiles.'
+    Assert-True ($server.args[-1] -eq ($expectedVariable + '/scripts/start_mcp.py')) 'Wrong client root expansion in MCP launch arguments.'
+    Assert-True ($server.args.Count -eq 2 -and $server.args[0] -ceq '-IB') 'Expected isolated Python without bytecode writes.'
 }
 $passed++
 
@@ -96,14 +102,13 @@ try {
         'plugins/serial-monitor/scripts/Start-SerialMonitorMcp.ps1',
         'plugins/serial-monitor/skills/serial-monitor-control/SKILL.md',
         'plugins/serial-monitor/skills/serial-monitor-ssh/SKILL.md',
-        'plugins/serial-monitor-linux/plugin.json', 'plugins/serial-monitor-linux/.claude-plugin/plugin.json',
-        'plugins/serial-monitor-linux/.codex-plugin/plugin.json', 'plugins/serial-monitor-linux/LICENSE',
-        'plugins/serial-monitor-linux/skills/serial-monitor-control/references/cli.md',
-        'plugins/serial-monitor-linux/skills/serial-monitor-control/references/mcp.md',
-        'plugins/serial-monitor-linux/skills/serial-monitor-control/SKILL.md',
-        'plugins/serial-monitor-linux/skills/serial-monitor-ssh/SKILL.md')) {
+        'plugins/serial-monitor/scripts/start_mcp.py',
+        'plugins/serial-monitor/skills/serial-monitor-control/references/cli.md',
+        'plugins/serial-monitor/skills/serial-monitor-control/references/mcp.md',
+        'plugins/serial-monitor/skills/serial-monitor-ssh/references/terminal.md')) {
         Assert-True ($entries -contains ('SerialMonitorPlugin/' + $required)) "ZIP is missing a required/hidden file: $required"
     }
+    Assert-True (-not ($entries -like 'SerialMonitorPlugin/plugins/serial-monitor-linux/*')) 'ZIP contains the retired Linux plugin.'
     Assert-True (@($entries | Where-Object { $_ -match '\.(exe|dll|pdb|bin)$|serial-monitor\.local\.json|\.serial-monitor-skill\.json' }).Count -eq 0) 'Plugin ZIP contains app binaries or machine-specific settings.'
     Assert-True (@($entries | Where-Object { $_ -match '(^|/)\.\./|^[A-Za-z]:|^/' }).Count -eq 0) 'ZIP contains an escaping path.'
 }
@@ -367,7 +372,7 @@ Assert-True ($diagnosis.resolution -eq 'plugin-settings' -and $diagnosis.cliPath
     $diagnosis.cliToolCount -eq $tools.Count -and $diagnosis.missingFeatures.Count -eq 0 -and
     $diagnosis.skillVersion -eq $manifest.version -and $diagnosis.readOnly -and !$diagnosis.updateRecommended) 'Incorrect plugin diagnosis.'
 $passed++
-$result = Run-Launcher $pluginRoot '' 'mcp' $inputText $settingsEnv
+$result = Run-Launcher $pluginRoot '' 'mcp' $inputText $settingsEnv -ViaPlugin
 Assert-True ($result.ExitCode -eq 0 -and !$result.Error) ('Inspection launch failed: ' + $result.Error)
 $restricted = @($result.Output -split '\r?\n' | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object id -eq 3)[0].result.tools
 Assert-True ('serial_modbus_build' -in $restricted.name -and 'serial_modbus_read' -notin $restricted.name -and
@@ -456,7 +461,8 @@ $checked = & $checker -PortableDirectory $payload
 Assert-True ($checked.Checked -and $checked.Version -eq $appVersion) 'Valid release payload was rejected.'
 $passed++
 foreach ($relative in @('tools\serialctl.exe', 'agent-plugin\plugins\serial-monitor\skills\serial-monitor-control\SKILL.md',
-    'agent-plugin\plugins\serial-monitor-linux\skills\serial-monitor-ssh\SKILL.md',
+    'agent-plugin\plugins\serial-monitor\skills\serial-monitor-ssh\SKILL.md',
+    'agent-plugin\plugins\serial-monitor\scripts\start_mcp.py',
     'agent-plugin\.agents\plugins\marketplace.json', 'docs\ssh-serial-agent.md', 'docs\rule_batch_example.json', 'docs\quick_commands_example.json')) {
     $path = Join-Path $payload $relative
     $backup = $path + '.original'

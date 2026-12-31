@@ -24,17 +24,19 @@ public sealed class PluginClientConfigurationTests
         Assert.Equal(Visibility.Collapsed, model.SetupVisibility);
         Assert.Equal(Visibility.Collapsed, model.ToolPathVisibility);
         Assert.Empty(model.Sections);
+        var client = index switch { 0 => PluginClient.Codex, 1 => PluginClient.ClaudeCode, _ => PluginClient.CopilotCli };
         var snippets = model.SetupSteps;
         Assert.Equal(2, snippets.Count);
         Assert.All(snippets, step => Assert.False(string.IsNullOrWhiteSpace(step.Hint)));
         Assert.StartsWith($"{tool} plugin marketplace add https://", snippets[0].Text);
-        Assert.Contains($"\n{tool} plugin {(index == 0 ? "add" : "install")} serial-monitor-linux@serial-monitor-tools", snippets[0].Text);
+        Assert.Contains($"\n{tool} plugin {(index == 0 ? "add" : "install")} serial-monitor@serial-monitor-tools", snippets[0].Text);
+        Assert.Equal(PluginClientConfiguration.InstallCommands(client), snippets[0].Text);
         Assert.DoesNotContain("$serial-monitor", snippets[1].Text);
         Assert.Contains("Serial Monitor", snippets[1].Text);
         Assert.Equal(index switch { 0 => "AGENTS.md", 1 => "CLAUDE.md", _ => ".github/copilot-instructions.md" }, model.LinuxRule.Title);
         Assert.Contains("serial-monitor-ssh", model.LinuxRule.Text);
         Assert.StartsWith($"{tool} plugin ", model.LinuxUpdate.Text);
-        Assert.DoesNotContain("serial-monitor@serial-monitor-tools", model.LinuxUpdate.Text);
+        Assert.Equal(PluginClientConfiguration.UpdateCommands(client), model.LinuxUpdate.Text);
         Assert.Equal(destination, model.LinuxDestination);
         var notified = new List<string?>();
         model.PropertyChanged += (_, args) => notified.Add(args.PropertyName);
@@ -152,7 +154,7 @@ public sealed class PluginClientConfigurationTests
     {
         Assert.Equal("codex plugin marketplace upgrade serial-monitor-tools\ncodex plugin list",
             PluginClientConfiguration.UpdateCommands(PluginClient.Codex));
-        Assert.Equal("claude plugin update serial-monitor@serial-monitor-tools",
+        Assert.Equal("claude plugin marketplace update serial-monitor-tools\nclaude plugin update serial-monitor@serial-monitor-tools",
             PluginClientConfiguration.UpdateCommands(PluginClient.ClaudeCode));
         Assert.Equal("copilot plugin marketplace update serial-monitor-tools\ncopilot plugin update serial-monitor@serial-monitor-tools",
             PluginClientConfiguration.UpdateCommands(PluginClient.CopilotCli));

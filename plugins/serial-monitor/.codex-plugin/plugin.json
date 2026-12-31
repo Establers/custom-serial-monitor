@@ -1,12 +1,12 @@
 {
   "name": "serial-monitor",
   "version": "1.4.0",
-  "description": "Windows Serial Monitor with local MCP and both local and Remote-SSH board skills.",
+  "description": "Serial Monitor for Windows and Linux. Use local MCP on Windows or SSH sharing from Linux.",
   "skills": "./skills/",
   "mcpServers": "./mcp.codex.json",
   "requires_local_executor": true,
   "interface": {
     "displayName": "Serial Monitor",
-    "shortDescription": "Control local serial devices and inspect actual UART RX"
+    "shortDescription": "Inspect UART on Windows or over SSH from Linux"
   }
 }

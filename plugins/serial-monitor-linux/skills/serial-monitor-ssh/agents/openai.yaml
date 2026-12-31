@@ -1,7 +1,0 @@
-interface:
-  display_name: "Serial Monitor SSH"
-  short_description: "Reserve a shared board and verify UART from Linux over SSH"
-  default_prompt: "Use $serial-monitor-ssh to run the approved project firmware cycle from Linux, check the shared UART and release the reservation."
-
-policy:
-  allow_implicit_invocation: true

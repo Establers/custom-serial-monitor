@@ -1,6 +1,6 @@
 # 기존 단독 Agent Skill 설치 (호환 경로)
 
-새 설치는 skill과 로컬 MCP 연결을 함께 제공하는 **Serial Monitor Plugin**을 사용하세요.
+새 설치는 Windows와 Linux 실행 환경을 자동으로 구분하는 **Serial Monitor Plugin**을 사용하세요.
 [플러그인 설치·업데이트 가이드](https://github.com/Establers/custom-serial-monitor/blob/main/docs/agent_plugins.md)와
 GUI의 **Plugin** 탭에서 Codex·Claude Code·Copilot별 설치 명령을 확인할 수 있습니다.
 아래 내용은 플러그인 지원이 없는 환경이나 CLI만 사용하는 기존 설치를 위한 안내입니다.

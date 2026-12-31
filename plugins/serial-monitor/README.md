@@ -1,11 +1,14 @@
 # Serial Monitor plugin
 
-Version 1.4.0 includes both `serial-monitor-control` and `serial-monitor-ssh` plus
-the local Windows MCP launcher. Install this variant on Windows. If your agent
-runs on Linux, choose **serial-monitor-linux** on that host instead. Both
-variants include the same instructions. No separate skill install is needed.
-Install the Serial Monitor application separately (1.6.0 or later for local control).
-Keep the GUI running while using its serial tools.
+Install `serial-monitor@serial-monitor-tools` on the machine running the agent.
+The launcher uses `python3` on PATH to detect Windows or Linux. It needs only
+the standard library. Both skills are included.
+
+- **Windows** starts the PowerShell MCP launcher. Use `serial-monitor-control`
+  with the running Windows app (1.6.0 or later).
+- **Linux, WSL and Remote-SSH** use `serial-monitor-ssh`. The plugin provides
+  the SSH guide as a resource. Device tools come from the shared Linux CLI
+  or an explicitly connected SSH MCP. Startup leaves both shares available.
 
 For a running CLI, choose **Plugin permissions** at the terminal shield. Local access applies across tabs until changed. Linux requires separate sharing for the chosen tab and account.
 Check for `local-terminal-control` in `describe` and follow the [terminal workflow](skills/serial-monitor-control/references/terminal.md).
@@ -75,7 +78,7 @@ within the active AI host's timeout, or change that host's supported timeout set
 
 The canonical skills live under `skills/` in the source repository. Run
 `scripts/package_agent_plugin.ps1 -SyncOnly` after editing them and commit the
-generated copies for both variants. CI checks that the copies are in sync.
+generated copies of both skills. CI checks that the copies are in sync.
 
 See the [plugin guide](https://github.com/Establers/custom-serial-monitor/blob/main/docs/agent_plugins.md)
 for installation, updates, migration from standalone skills/MCP, and troubleshooting.

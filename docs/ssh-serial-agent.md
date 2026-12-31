@@ -45,33 +45,45 @@ SSH가 끊겨도 만료 전까지 예약이 유지됩니다. 공유를 재시작
 
 ## 리눅스 플러그인 설치
 
-Windows 앱의 **Plugin → 리눅스 플러그인**에서 사용하는 AI를 선택하세요. 리눅스 에이전트를 실행하는
-계정의 터미널에서 아래 한 쌍만 실행합니다. VS Code Remote-SSH라면 원격 터미널에서 실행하세요.
-`serial-monitor-linux` v1.2.0부터 시리얼 제어와 SSH 스킬, CLI·MCP 명령 참고 자료가 함께 들어 있습니다.
-Windows용 `serial-monitor`와 스킬을 따로 설치할 필요가 없습니다.
+Windows와 같은 `serial-monitor` 플러그인을 사용합니다. Linux, WSL, VS Code Remote-SSH에서는 에이전트를 실행할 계정의 Linux 터미널에서 아래 한 쌍만 실행하세요. Git과 `python3`가 필요합니다. 두 스킬이 포함되므로 따로 설치할 필요가 없습니다.
+기존 `serial-monitor-linux` 사용자는 [전환 절차](#기존-linux-전용-플러그인에서-전환)를 따르세요.
 
 ```bash
 # Codex CLI
 codex plugin marketplace add https://github.com/Establers/custom-serial-monitor.git
-codex plugin add serial-monitor-linux@serial-monitor-tools
+codex plugin add serial-monitor@serial-monitor-tools
 
 # Claude Code
 claude plugin marketplace add https://github.com/Establers/custom-serial-monitor.git
-claude plugin install serial-monitor-linux@serial-monitor-tools --scope user
+claude plugin install serial-monitor@serial-monitor-tools --scope user
 
 # GitHub Copilot CLI
 copilot plugin marketplace add https://github.com/Establers/custom-serial-monitor.git
-copilot plugin install serial-monitor-linux@serial-monitor-tools
+copilot plugin install serial-monitor@serial-monitor-tools
 ```
 
 이미 마켓플레이스가 있으면 우선 갱신하고 설치 명령만 실행하세요. 오프라인 패키지는 첫 줄의
 Git URL 대신 압축을 푼 `SerialMonitorPlugin` 폴더의 절대 경로를 씁니다. 일부 클라이언트는
 원본을 직접 읽으므로 그 폴더를 유지하세요. 새 세션에서 각 도구의 `plugin list`로 설치와 활성 상태를 확인합니다.
-리눅스용은 Windows PowerShell이나 상시 MCP를 시작하지 않습니다. 한 번에 한 클라이언트만 쓸 수 있어
-기본은 필요할 때 실행하는 CLI입니다. 공유 MCP가 이미 연결됐다면 그 도구를 사용합니다.
+Linux에서는 플러그인 시작 시 SSH 안내 자료만 제공하고 Windows 도구나 공유 소켓을 열지 않습니다.
+실제 장치 제어에는 필요할 때 Linux CLI를 실행합니다. 공유 MCP가 이미 연결됐다면 그 도구를 사용합니다.
+한 공유에 한 클라이언트만 연결할 수 있습니다.
+
+### 기존 Linux 전용 플러그인에서 전환
+
+Git으로 설치한 `serial-monitor-linux`가 설치 목록에 있을 때만 기존 플러그인을 제거하고 통합본을 추가합니다.
+Codex CLI에서는 아래 명령을 한 번 실행하고 새 세션을 시작하세요.
+
+```bash
+codex plugin remove serial-monitor-linux@serial-monitor-tools
+codex plugin marketplace upgrade serial-monitor-tools
+codex plugin add serial-monitor@serial-monitor-tools
+```
+
+Claude Code와 Copilot은 해당 클라이언트의 플러그인 관리 화면에서 이전 Linux 전용 항목만 제거한 뒤 마켓플레이스를 갱신하고 위의 통합 플러그인을 설치하세요. 기존 공유 설정과 사용자 메모는 그대로 사용할 수 있습니다.
 
 VS Code 확장이 로컬에서 동작하는지, 리눅스에서 동작하는지와 스킬 목록을 확인하세요. 터미널 CLI와
-확장이 설치 정보를 항상 공유하지는 않습니다. 윈도우에서 실행하는 AI에는 [Windows 설치 방법](agent_plugins.md)을 사용하세요.
+확장이 설치 정보를 항상 공유하지는 않습니다. 다른 환경의 설정은 [설치 안내](agent_plugins.md)를 확인하세요.
 플러그인을 지원하지 않고 개인 스킬을 읽는 환경에서는 아래의 **SSH 스킬만 설치**를 사용합니다.
 
 ### 매번 스킬 이름을 써야 하나요?
@@ -83,8 +95,8 @@ VS Code 확장이 로컬에서 동작하는지, 리눅스에서 동작하는지�
 처음에는 “공유된 시리얼 포트 상태만 확인해 줘. 보드에 송신하지 마.”로 연결을 확인하는 것도 좋습니다.
 
 자동 선택이 안 되면 AI의 스킬 목록에서 `serial-monitor-ssh`를 선택하세요. 리눅스 플러그인 기준
-Codex CLI에서는 `$serial-monitor-linux:serial-monitor-ssh`, Claude Code에서는
-`/serial-monitor-linux:serial-monitor-ssh`입니다. 단독 설치한 Codex 스킬만 `$serial-monitor-ssh`로 표시됩니다.
+Codex CLI에서는 `$serial-monitor:serial-monitor-ssh`, Claude Code에서는
+`/serial-monitor:serial-monitor-ssh`입니다. 단독 설치한 Codex 스킬만 `$serial-monitor-ssh`로 표시됩니다.
 프로젝트 초기 설정을 요청하면 에이전트가 빌드·퓨징 스크립트와 명령 처리 코드를 읽어
 Linux 사용자 홈의 `~/.serial-monitor/skills/docs/` 아래에 [프로젝트별 전용 노트](agent_plugins.md#프로젝트별-전용-노트)를 작성합니다.
 초기 설정은 프로젝트 파일과 공용 지침을 수정하지 않으며, 보드 연결이나 송신이 필요 없습니다.
@@ -109,11 +121,11 @@ codex plugin list
 
 # Claude Code
 claude plugin marketplace update serial-monitor-tools
-claude plugin update serial-monitor-linux@serial-monitor-tools
+claude plugin update serial-monitor@serial-monitor-tools
 
 # GitHub Copilot CLI
 copilot plugin marketplace update serial-monitor-tools
-copilot plugin update serial-monitor-linux@serial-monitor-tools
+copilot plugin update serial-monitor@serial-monitor-tools
 ```
 
 사용한 클라이언트에서만 실행하고 새 세션에서 버전을 확인합니다. 단독 스킬에서 전환했다면 플러그인의 두 스킬을 확인하고,

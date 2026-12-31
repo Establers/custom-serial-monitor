@@ -1,4 +1,4 @@
-// Windows: build SerialMonitor.Cli in Release, then run
+// On Windows build SerialMonitor.Cli in Release first. On either host run
 // node scripts/test_codex_plugin.mjs [path-to-codex.exe]
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn } from 'node:child_process';
@@ -14,9 +14,9 @@ import { waitForPluginServer } from './codex_plugin_status.mjs';
 const repo = realpathSync(new URL('../', import.meta.url));
 const artifacts = join(repo, 'artifacts');
 const cliBuild = join(repo, 'SerialMonitor.Cli/bin/Release/net11.0');
-const codex = process.argv[2] ? resolve(process.argv[2]) : 'codex.exe';
+const linux = process.platform === 'linux';
+const codex = process.argv[2] ? resolve(process.argv[2]) : (linux ? 'codex' : 'codex.exe');
 const pluginId = 'serial-monitor@serial-monitor-tools';
-const linuxPluginId = 'serial-monitor-linux@serial-monitor-tools';
 mkdirSync(artifacts, { recursive: true });
 assert.equal(realpathSync(artifacts), artifacts);
 const scratch = mkdtempSync(join(artifacts, 'codex-plugin-'));
@@ -25,9 +25,10 @@ const cwd = join(scratch, 'workspace');
 const marketplace = join(scratch, 'marketplace');
 const tools = join(scratch, 'tools');
 
-// Pass only the Windows runtime environment. Never inherit client credentials,
+// Pass only the host runtime environment. Never inherit client credentials,
 // the developer's plugin registrations, or a SERIAL_MONITOR_CLI override.
 const env = {
+  ...(linux ? { HOME: home } : {}),
   CODEX_HOME: home,
   LOCALAPPDATA: join(scratch, 'local'),
   CODEX_SQLITE_HOME: join(scratch, 'sqlite'),
@@ -66,6 +67,7 @@ function prepareFixture() {
   });
   // Codex filters the MCP environment. Place tools beside CODEX_HOME so
   // the cached plugin finds this build before other local installations.
+  if (linux) return;
   for (const file of readdirSync(cliBuild, { withFileTypes: true })) {
     if (file.isFile()) copyFileSync(join(cliBuild, file.name), join(tools, file.name));
   }
@@ -124,7 +126,7 @@ async function checkAgentPrompt(expected, plugin, skillName) {
     const { stdout, stderr } = await runClient;
     assert.ok(observed, 'No request reached the local fixture');
     const namespace = observed.tools.find(t => t.name === 'mcp__serial_monitor');
-    if (plugin === 'serial-monitor-linux') {
+    if (linux) {
       assert.ok(!observed.tools.some(t => t.name?.startsWith('mcp__serial_monitor')),
         'The Linux plugin must not register a Windows MCP server');
     }
@@ -168,7 +170,6 @@ async function checkHost(expected) {
     }
   }
 
-  let code;
   try {
     const init = await request('initialize', {
       clientInfo: { name: 'serial_monitor_ci', version: '1.0' }, capabilities: { experimentalApi: true },
@@ -186,7 +187,7 @@ async function checkHost(expected) {
     const threadId = thread.id;
     const server = await waitForPluginServer(
       () => request('mcpServerStatus/list', { threadId, detail: 'toolsAndAuthOnly' }), pluginId);
-    assert.equal(server.serverInfo.version, expected.cliVersion);
+    assert.equal(server.serverInfo.version, linux ? expected.pluginVersion : expected.cliVersion);
     assert.deepEqual(Object.keys(server.tools).sort(), expected.tools.map(t => t.name).sort());
 
     async function call(tool, args = {}) {
@@ -194,6 +195,11 @@ async function checkHost(expected) {
       assert.equal(result.isError, false, tool);
       assert.equal(result.structuredContent?.success, true, tool);
       return result.structuredContent.data;
+    }
+    if (linux) {
+      // Only the explicitly connected SSH session can advertise device tools.
+      assert.equal(server.serverInfo.name, 'serial-monitor');
+      return;
     }
     assert.deepEqual(await call('serial_get_capabilities'), expected);
     const summary = await call('serial_get_capabilities', { summary: true });
@@ -217,15 +223,13 @@ async function checkHost(expected) {
     throw error;
   } finally {
     host.stdin.end();
-    code = await closed;
+    const code = await closed;
+    if (!host.killed) assert.equal(code, 0, 'Codex failed to shut down cleanly: ' + diagnostics);
   }
-  assert.equal(code, 0, 'Codex failed to shut down cleanly: ' + diagnostics);
 }
 
 try {
   prepareFixture();
-  const description = JSON.parse(run(join(tools, 'serialctl.exe'), 'describe', '--json'));
-  assert.equal(description.success, true);
   const { pluginVersion } = JSON.parse(readFileSync(join(marketplace, 'plugins/serial-monitor/compatibility.json')));
   console.log(run(codex, '--version'));
   run(codex, 'plugin', 'marketplace', 'add', marketplace);
@@ -234,13 +238,15 @@ try {
   const plugin = installed.find(p => p.pluginId === pluginId);
   assert.ok(plugin?.enabled && plugin.installed, 'Codex did not enable the local plugin');
   assert.equal(plugin.version, pluginVersion);
-  await checkHost(description.data);
-  await checkAgentPrompt(description.data, 'serial-monitor', 'serial-monitor-control');
-  run(codex, 'plugin', 'remove', pluginId);
-  run(codex, 'plugin', 'add', linuxPluginId);
-  await checkAgentPrompt({ tools: [] }, 'serial-monitor-linux', 'serial-monitor-ssh');
-  console.log('Codex loaded plugin %s and skill, CLI %s, %d tools. Capabilities and instance listing passed.',
-    pluginVersion, description.data.cliVersion, description.data.tools.length);
+  let expected = { tools: [], pluginVersion };
+  if (!linux) {
+    const description = JSON.parse(run(join(tools, 'serialctl.exe'), 'describe', '--json'));
+    assert.equal(description.success, true);
+    expected = description.data;
+  }
+  await checkHost(expected);
+  await checkAgentPrompt(expected, 'serial-monitor', linux ? 'serial-monitor-ssh' : 'serial-monitor-control');
+  console.log('Verified %s on %s with %d local tools.', pluginId, process.platform, expected.tools.length);
 } finally {
   assert.equal(dirname(realpathSync(scratch)), artifacts);
   rmSync(scratch, { recursive: true, maxRetries: 5 });

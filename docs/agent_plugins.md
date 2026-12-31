@@ -1,23 +1,27 @@
 # Serial Monitor Plugin 설치와 업데이트
 
-에이전트가 실행되는 곳에 맞게 [마켓플레이스](https://github.com/Establers/custom-serial-monitor)에서 **하나만** 설치하세요.
-두 플러그인 모두 `serial-monitor-control`, `serial-monitor-ssh`와 CLI·MCP 참고 자료를 포함합니다.
-스킬을 따로 설치할 필요가 없습니다.
+Windows와 Linux 모두 [마켓플레이스](https://github.com/Establers/custom-serial-monitor)에서
+`serial-monitor@serial-monitor-tools` 하나를 설치하세요. 두 스킬과 CLI·MCP 참고 문서를 함께 제공합니다.
+AI를 실행하는 계정에서 `python3 --version`으로 Python 3을 확인하세요. 별도 Python 패키지는 필요 없습니다.
+Windows에서 `python3`가 없다면 Python 3을 PATH에 등록하거나 [직접 MCP 등록](ai_control.md#수동-mcp-등록-호환-경로)을 사용하세요.
 
-| 에이전트 실행 위치 | 플러그인 | 보드 연결 |
+| 에이전트 실행 위치 | 스킬 | 연결 방식 |
 | --- | --- | --- |
-| Windows 로컬 | `serial-monitor@serial-monitor-tools` | 같은 PC에서 실행 중인 Serial Monitor와 로컬 MCP |
-| 리눅스 서버, 원격 터미널에서 실행한 AI | `serial-monitor-linux@serial-monitor-tools` | Windows 앱의 **SSH로 시리얼 공유**, 리눅스 Python 3 |
+| Windows 로컬 | `serial-monitor-control` | Windows PowerShell로 로컬 MCP를 시작합니다. 앱과 같은 Windows 계정을 사용하세요. |
+| Linux, WSL, Remote-SSH | `serial-monitor-ssh` | [Windows 앱에서 공유한 포트](ssh-serial-agent.md#리눅스-플러그인-설치)에 Linux CLI 또는 명시적으로 연결한 공유 MCP를 사용합니다. |
 
-리눅스에서는 **Plugin → 리눅스 플러그인**에서 AI를 선택해 [리눅스 설치 명령과 사용법](ssh-serial-agent.md#리눅스-플러그인-설치)을 확인하세요.
-Windows에 설치한 플러그인은 서버에 자동 등록되지 않습니다. 플러그인 업데이트로 앱에 SSH 공유 메뉴가 생기지는 않습니다.
-해당 메뉴가 있는 앱과 함께 배포된 `tools\serialctl.exe`를 사용하세요.
+실행 환경은 플러그인을 시작한 프로세스의 운영체제로 결정됩니다. Linux에서 플러그인의 기본 MCP는
+`serial-monitor://linux/ssh` 안내 자료만 제공하며 장치 도구가 0개로 표시됩니다.
+한 번에 한 클라이언트만 연결할 수 있어 앱의 공유 소켓을 자동으로 열지 않습니다.
+공유 MCP를 별도로 등록했다면 그 연결을 사용하고 같은 공유에 CLI를 동시에 실행하지 마세요.
 
-## Windows 빠른 설치
+v1.10.0 설치형·포터블과 해당 릴리즈 ZIP에는 통합 전 구성이 들어 있습니다. 통합본은 Git으로 설치하세요.
+이전 Linux 전용 플러그인을 사용한다면 [전환 절차](ssh-serial-agent.md#기존-linux-전용-플러그인에서-전환)를 먼저 따르세요.
 
-Windows용은 프로그램 v1.6.0 이상을 설치하고 GUI를 실행한 뒤 같은 PC의 AI 도구에 등록합니다.
+## Windows와 Linux 빠른 설치
 
-사용할 도구의 명령만 실행합니다. GUI의 **Plugin** 탭에서도 복사할 수 있습니다.
+AI가 실행되는 컴퓨터의 터미널에서 해당 클라이언트의 명령만 실행하세요.
+Windows 로컬 제어는 Serial Monitor v1.6.0 이상이 필요합니다.
 
 ### Codex 데스크톱·CLI
 
@@ -201,9 +205,11 @@ codex plugin marketplace upgrade serial-monitor-tools
 codex plugin list
 
 # Claude Code: 갱신 후 /reload-plugins 또는 새 세션
+claude plugin marketplace update serial-monitor-tools
 claude plugin update serial-monitor@serial-monitor-tools
 
 # Copilot CLI: 갱신 후 /restart 또는 새 세션
+copilot plugin marketplace update serial-monitor-tools
 copilot plugin update serial-monitor@serial-monitor-tools
 ```
 

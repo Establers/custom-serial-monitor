@@ -50,11 +50,12 @@ $null = & (Join-Path $PSScriptRoot 'package_agent_plugin.ps1') -Check
 foreach ($relative in @('.agents\plugins\marketplace.json', '.claude-plugin\marketplace.json',
     'docs\agent_plugins.md', 'docs\ai_control.md', 'docs\automation-compatibility.md', 'docs\rule_batch_example.json', 'docs\quick_commands_example.json', 'docs\automation-modbus.md', 'docs\automation-rx-check.md',
     'docs\ssh-serial-agent.md')) { Assert-SameFile $relative }
-foreach ($name in @('serial-monitor', 'serial-monitor-linux')) {
-    foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $repoRoot "plugins\$name") -Recurse -Force -File)) {
-        if ($file.Name -in @('serial-monitor.local.json', '.serial-monitor-skill.json')) { continue }
-        Assert-SameFile $file.FullName.Substring($repoRoot.TrimEnd('\', '/').Length + 1)
-    }
+if (Test-Path -LiteralPath (Join-Path $payloadRoot 'agent-plugin\plugins\serial-monitor-linux\plugin.json')) {
+    throw 'The release contains the retired Linux plugin. Refresh the portable package.'
+}
+foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'plugins\serial-monitor') -Recurse -Force -File)) {
+    if ($file.Name -in @('serial-monitor.local.json', '.serial-monitor-skill.json')) { continue }
+    Assert-SameFile $file.FullName.Substring($repoRoot.TrimEnd('\', '/').Length + 1)
 }
 
 $launcher = Join-Path $payloadRoot 'agent-plugin\plugins\serial-monitor\scripts\Start-SerialMonitorMcp.ps1'

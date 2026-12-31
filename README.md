@@ -48,24 +48,51 @@ The binaries are unsigned. Verify the [SHA-256 checksum](https://github.com/Esta
 <a id="ai-skill-install"></a>
 <a id="ai-plugin-install"></a>
 
-## AI plugins and skills
+## AI plugin and skills
 
-Open **Plugin** in the Windows app for [Codex, Claude Code or GitHub Copilot setup](docs/agent_plugins.md). Install **one plugin** where your agent runs. Each includes both skills and their task guides.
+Install **`serial-monitor`** on the machine running the agent. The same commands work in Windows PowerShell and Linux shells, including WSL and VS Code Remote-SSH. Git and `python3` must be on the agent’s PATH.
 
-| Agent runs on | Plugin | Skill to use |
-| --- | --- | --- |
-| Windows | `serial-monitor` | [`serial-monitor-control`](skills/serial-monitor-control/SKILL.md) works with local COM ports and explicitly shared terminals. |
-| Linux or VS Code Remote-SSH | `serial-monitor-linux` | [`serial-monitor-ssh`](skills/serial-monitor-ssh/SKILL.md) uses a board [shared from Windows over SSH](docs/ssh-serial-agent.md). Requires Python 3 on Linux. |
+Use the Git commands below for the unified plugin. The v1.10.0 app and ZIP still use separate plugin names.
 
-For Linux, enable **Share serial over SSH** in Windows. The default share allows status and saved capture queries. Sending commands or taking new captures requires extra permission.
+**Install for Codex**
+
+```sh
+codex plugin marketplace add https://github.com/Establers/custom-serial-monitor.git
+codex plugin add serial-monitor@serial-monitor-tools
+```
+
+**Update an existing Git installation**
+
+```sh
+codex plugin marketplace upgrade serial-monitor-tools
+codex plugin list
+```
+
+Restart Codex Desktop or start a new CLI session. The plugin detects the host OS and includes both skills.
+
+| Agent host | Active workflow |
+| --- | --- |
+| Windows | [`serial-monitor-control`](skills/serial-monitor-control/SKILL.md) uses the local MCP server. Run Serial Monitor under the same Windows account. |
+| Linux or WSL | [`serial-monitor-ssh`](skills/serial-monitor-ssh/SKILL.md) uses the shared CLI or an explicitly connected SSH MCP server. Enable [Share serial over SSH](docs/ssh-serial-agent.md) in the Windows app. |
+
+<details>
+<summary>Switch from the old Linux plugin (once)</summary>
+
+Run these commands on the Linux host if `codex plugin list` shows `serial-monitor-linux` under installed plugins.
+
+```sh
+codex plugin remove serial-monitor-linux@serial-monitor-tools
+codex plugin marketplace upgrade serial-monitor-tools
+codex plugin add serial-monitor@serial-monitor-tools
+```
+
+</details>
+
+The default SSH share allows status and saved capture queries. [Terminal access](skills/serial-monitor-control/references/terminal.md) is separate and off by default. Try this first.
 
 > Show the connection status and summarize the latest saved RX capture. Don’t send anything to the board.
 
-**[Terminal access](skills/serial-monitor-control/references/terminal.md) is off by default.** The shield sets permissions for all local terminals under your Windows account until changed. Share individual terminals over SSH separately. Turn access off before entering secrets.
-
-> **Codex users on v1.10.0** — Use the [Git marketplace](docs/agent_plugins.md) for the updated SSH skill. Codex 0.177.1 truncates the SSH instructions bundled with that release.
-
-[Plugin ZIP](https://github.com/Establers/custom-serial-monitor/releases/latest/download/SerialMonitorPlugin.zip) · [Standalone Windows skill](docs/agent_skills.md)
+[Claude Code and GitHub Copilot](docs/agent_plugins.md) · [Standalone Windows skill](docs/agent_skills.md)
 
 ## CLI and MCP
 

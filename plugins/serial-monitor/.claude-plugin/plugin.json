@@ -1,7 +1,7 @@
 {
   "name": "serial-monitor",
   "version": "1.4.0",
-  "description": "Windows Serial Monitor with local MCP and both local and Remote-SSH board skills.",
+  "description": "Serial Monitor for Windows and Linux. Use local MCP on Windows or SSH sharing from Linux.",
   "author": {
     "name": "Serial Monitor"
   },

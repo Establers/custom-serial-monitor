@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import runpy
 import shlex
+import socket
 import subprocess
 import sys
 import tempfile
@@ -63,6 +64,49 @@ class LinuxSkillTests(unittest.TestCase):
         self.install("current")
         self.assertEqual(original.st_ino, (self.folder / "SKILL.md").stat().st_ino)
         self.assertEqual(original.st_mtime_ns, (self.folder / "SKILL.md").stat().st_mtime_ns)
+
+    def test_unified_plugin_provides_the_ssh_guide_without_claiming_a_share(self):
+        plugin = ROOT / "plugins/serial-monitor"
+        # A listener on each single-client endpoint makes even a brief attempt
+        # to take a share observable after the launcher exits.
+        listeners = []
+        for folder in ("serial-monitor-ssh", "serial-monitor-terminal"):
+            directory = self.home / ".cache" / folder
+            directory.mkdir(parents=True, mode=0o700)
+            listener = socket.socket(socket.AF_UNIX)
+            self.addCleanup(listener.close)
+            listener.bind(str(directory / "control.sock"))
+            listener.listen()
+            listener.setblocking(False)
+            listeners.append(listener)
+
+        def message(seq, method, **params):
+            return json.dumps(dict(jsonrpc="2.0", id=seq, method=method, params=params)) + "\n"
+
+        uri = "serial-monitor://linux/ssh"
+        request = (message(1, "initialize", protocolVersion="2025-06-18") +
+                   '{"jsonrpc":"2.0","method":"notifications/initialized"}\n' +
+                   message(2, "tools/list") + message(3, "resources/list") +
+                   message(4, "resources/read", uri=uri) + message(5, "tools/call", name="serial_send") +
+                   message(6, "resources/read", uri="file:///unrelated"))
+        for name in ("mcp.json", "mcp.codex.json", ".mcp.json"):
+            config = json.loads((plugin / name).read_text(encoding="utf-8"))["mcpServers"]["serial-monitor"]
+            variable = "${CLAUDE_PLUGIN_ROOT}" if name == ".mcp.json" else "${PLUGIN_ROOT}"
+            argv = [config["command"]] + [arg.replace(variable, str(plugin)) for arg in config["args"]]
+            result = subprocess.run(argv, cwd=self.home, env=dict(os.environ, HOME=str(self.home)),
+                                    input=request, capture_output=True, text=True, timeout=5, check=True)
+            self.assertEqual(result.stderr, "")
+            replies = [json.loads(line) for line in result.stdout.splitlines()]
+            self.assertEqual([r["id"] for r in replies], list(range(1, 7)))
+            self.assertEqual(replies[0]["result"]["capabilities"], {"resources": {}})
+            self.assertEqual(replies[1]["result"]["tools"], [])
+            self.assertEqual(replies[2]["result"]["resources"][0]["uri"], uri)
+            self.assertEqual(replies[3]["result"]["contents"][0]["text"], self.data["skill"])
+            for reply in replies[4:]:
+                self.assertIn("error", reply)
+            for listener in listeners:
+                with self.assertRaises(BlockingIOError):
+                    listener.accept()
 
     def test_unknown_skill_and_extra_files_are_preserved(self):
         self.install("installed")

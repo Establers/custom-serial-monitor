@@ -2,15 +2,10 @@
   "mcpServers": {
     "serial-monitor": {
       "type": "stdio",
-      "command": "powershell.exe",
+      "command": "python3",
       "args": [
-        "-NoLogo",
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        "${CLAUDE_PLUGIN_ROOT}/scripts/Start-SerialMonitorMcp.ps1"
+        "-IB",
+        "${CLAUDE_PLUGIN_ROOT}/scripts/start_mcp.py"
       ]
     }
   }

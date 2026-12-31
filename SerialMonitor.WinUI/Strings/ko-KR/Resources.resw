@@ -2852,7 +2852,7 @@
   <data name="LinuxSkillPage" xml:space="preserve"><value>리눅스 플러그인</value></data>
   <data name="LinuxSkillIntro" xml:space="preserve"><value>시리얼 제어·SSH 스킬 포함</value></data>
   <data name="LinuxSkillGuideInstall" xml:space="preserve"><value>1. 리눅스 터미널에서 설치</value></data>
-  <data name="LinuxSkillGuideAccount" xml:space="preserve"><value>AI를 쓰는 계정에서 한 번만 설치하세요. 마켓플레이스 갱신 후엔 둘째 줄만 실행하세요.</value></data>
+  <data name="LinuxSkillGuideAccount" xml:space="preserve"><value>AI를 쓰는 계정에서 python3를 확인하세요. 마켓플레이스 갱신 후엔 둘째 줄만 실행하세요.</value></data>
   <data name="LinuxSkillGuideShare" xml:space="preserve"><value>2. SSH로 공유하고 새 대화에서 요청</value></data>
   <data name="LinuxSkillGuideTest" xml:space="preserve"><value>같은 계정으로 공유하세요. 보드에 명령을 보내려면 송신을 허용하세요.</value></data>
   <data name="LinuxRule" xml:space="preserve"><value>실제 보드 버전·UART 응답·보드 셸 요청에는 serial-monitor-ssh 스킬을 먼저 사용한다. 소스 확인이나 빌드만 요청하면 송신하지 않는다.</value></data>

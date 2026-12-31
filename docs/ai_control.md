@@ -3,7 +3,7 @@
 Linux 또는 Remote-SSH에서는 [SSH 공유 권한과 사용법](ssh-serial-agent.md)과
 [Windows·Linux 명령 대응표](automation-compatibility.md)를 확인하세요.
 
-새 설치는 skill과 로컬 MCP 연결을 함께 제공하는
+새 설치는 Windows와 Linux 실행 환경을 자동으로 구분하는
 [Serial Monitor Plugin](https://github.com/Establers/custom-serial-monitor/blob/main/docs/agent_plugins.md)을 사용합니다. GUI의 **Plugin** 탭에서
 Codex·Claude Code·Copilot별 설치·업데이트 명령을 복사할 수 있습니다.
 플러그인 지원이 없는 환경에서는 [단독 skill](https://github.com/Establers/custom-serial-monitor/blob/main/docs/agent_skills.md)이나 아래 직접 CLI/MCP

@@ -22,6 +22,10 @@ jobs:
       - uses: actions/checkout@v7
       - run: python3 -IB scripts/test_ssh_serial_agent.py
       - run: python3 -IB scripts/test_ssh_linux_skill.py
+      - name: Install the unified plugin in Linux Codex and verify SSH skill selection
+        run: |
+          npm install --prefix artifacts/codex-host --no-save --ignore-scripts --no-audit --no-fund '@openai/codex@0.177.1'
+          node scripts/test_codex_plugin.mjs artifacts/codex-host/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex
 
   build-and-test:
     name: Build and test (${{ matrix.configuration }})
@@ -59,6 +63,17 @@ jobs:
         run: |
           .\scripts\test_agent_skill.ps1
           .\scripts\test_skill_paths.ps1
+      - name: Prepare python3 for the cross-platform plugin launcher
+        if: matrix.configuration == 'Release'
+        shell: pwsh
+        run: |
+          if (!(Get-Command python3.exe -ErrorAction SilentlyContinue)) {
+            $venv = Join-Path $env:RUNNER_TEMP 'plugin-python'
+            python -m venv --without-pip $venv
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            Copy-Item "$venv\Scripts\python.exe" "$venv\Scripts\python3.exe"
+            "$venv\Scripts" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
       - name: Validate plugin packages, shared skill and local MCP launch
         if: matrix.configuration == 'Release'
         shell: powershell

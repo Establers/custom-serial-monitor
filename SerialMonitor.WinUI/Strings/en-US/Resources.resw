@@ -2849,7 +2849,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="LinuxSkillPage" xml:space="preserve"><value>Linux plugin</value></data>
   <data name="LinuxSkillIntro" xml:space="preserve"><value>Includes serial control and SSH skills</value></data>
   <data name="LinuxSkillGuideInstall" xml:space="preserve"><value>1. Install in the Linux terminal</value></data>
-  <data name="LinuxSkillGuideAccount" xml:space="preserve"><value>Install once under the agent’s account. If already registered, refresh the marketplace and run line 2 only.</value></data>
+  <data name="LinuxSkillGuideAccount" xml:space="preserve"><value>Run in the agent account with python3 on PATH. If the marketplace is registered, update it and run line 2.</value></data>
   <data name="LinuxSkillGuideShare" xml:space="preserve"><value>2. Share over SSH and open a new chat</value></data>
   <data name="LinuxSkillGuideTest" xml:space="preserve"><value>Share to the same account. Sending commands requires permission.</value></data>
   <data name="LinuxRule" xml:space="preserve"><value>Use serial-monitor-ssh for board versions, UART RX and board shell requests. Do not send for source checks or builds alone.</value></data>

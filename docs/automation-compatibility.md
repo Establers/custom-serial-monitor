@@ -148,7 +148,9 @@ Windows 앱에서 값을 입력하고 미리보기를 확인해야 한다. `quic
    새 시리얼 전송 경로에 자동 재시도를 추가하지 않습니다.
 4. 두 스킬의 `SKILL.md`에는 작업 선택과 필수 주의사항을 두고, 상세 절차와 예제는 `references/`에서 관리합니다.
    Codex 0.177.1에서 안내문이 잘리지 않도록 패키징 시 머리말과 CRLF를 포함한 UTF-8 크기를 8,000바이트까지 허용합니다.
-   `scripts/package_agent_plugin.ps1 -SyncOnly`로 두 플러그인을 동기화합니다.
+   `scripts/package_agent_plugin.ps1 -SyncOnly`로 통합 플러그인에 두 스킬의 원본을 동기화합니다.
+   같은 `serial-monitor`를 양쪽에 설치해 Windows에서는 로컬 MCP 도구를, Linux에서는 SSH 스킬과 안내 자료를 확인합니다.
+   Linux에서 플러그인 시작만으로 시리얼·터미널 공유 소켓을 점유하면 안 됩니다.
    Linux 도우미, 스킬이나 참고 문서를 교체하면 기존 배포본의 LF 기준 해시를 먼저 등록합니다.
    SSH 단독 설치의 문서 목록과 파일별 해시는 `SerialMonitor.Ssh/Agent/install_skill.py`에서 관리합니다. 사용자 수정본은 보존합니다.
    플러그인 버전 변경과 공개 배포는 별도로 진행합니다.

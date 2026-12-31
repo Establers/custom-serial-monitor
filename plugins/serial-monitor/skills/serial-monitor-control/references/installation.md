@@ -1,20 +1,20 @@
 # Plugin and standalone skill installation
 
-Choose one plugin for the machine running the agent. Both 1.4.0 variants include
-`serial-monitor-control`, `serial-monitor-ssh` and their references. Installing on
-Windows does not register a plugin on a Linux server.
+Install `serial-monitor@serial-monitor-tools` once on each agent host. The
+launcher needs `python3` on PATH and detects the host OS. Both skills and their
+task guides are bundled. Installing on Windows does not register a plugin on Linux.
 
-## Linux and VS Code Remote-SSH
+## Linux, WSL and VS Code Remote-SSH
 
-Use the marketplace below in the **Linux terminal**, substituting
-`serial-monitor-linux@serial-monitor-tools` for the Windows plugin ID in the
-install and update commands. Keep only one copy of each skill enabled. Use
-**Plugin → Linux plugin** for the exact commands for your client. Without plugin
-support, use **Install SSH skill only** for the selected account instead.
-With the board connected, **Share serial over SSH** to that same Linux account.
-Linux needs Python 3. The Linux plugin starts no MCP server automatically.
-Use the `serial-monitor-ssh` workflow for the shared port. The local Windows
-setup, commands and paths below apply only when the agent runs on Windows.
+Run the same install and update commands below inside the Linux terminal.
+If migrating from the retired Linux plugin, remove its registration first,
+refresh the marketplace and install the unified plugin. Keep only one copy
+of each skill enabled. Without plugins, use **Install SSH skill only**.
+
+In the Windows app, use **Share serial over SSH** for the same Linux account.
+Follow `serial-monitor-ssh` using the shared Python CLI or an explicitly
+connected SSH MCP. The plugin itself serves a local guide and exposes no
+Windows tools on Linux. It never occupies the share during startup.
 
 ## Windows local control
 
