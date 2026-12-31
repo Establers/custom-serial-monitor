@@ -146,8 +146,11 @@ Windows 앱에서 값을 입력하고 미리보기를 확인해야 한다. `quic
    도구 목록에만 추가하거나 실행 경로에서만 허용하면 안 됩니다. 오프라인 연산과 조회·송신을 구분합니다.
 3. 탭·포트·연결 번호, 재연결, 권한 축소, 이전 연결의 캡처·실행 기록 차단, Windows 파일 경로 제거를 검증합니다.
    새 시리얼 전송 경로에 자동 재시도를 추가하지 않습니다.
-4. 두 스킬 원본과 사용 예제를 갱신하고 `scripts/package_agent_plugin.ps1 -SyncOnly`로 두 플러그인을 동기화합니다.
-   Linux 도우미나 스킬을 교체하면 기존 배포본의 LF 기준 해시를 먼저 등록합니다. 사용자 수정본은 보존합니다.
+4. 두 스킬의 `SKILL.md`에는 작업 선택과 필수 주의사항을 두고, 상세 절차와 예제는 `references/`에서 관리합니다.
+   Codex 0.177.1에서 안내문이 잘리지 않도록 패키징 시 머리말과 CRLF를 포함한 UTF-8 크기를 8,000바이트까지 허용합니다.
+   `scripts/package_agent_plugin.ps1 -SyncOnly`로 두 플러그인을 동기화합니다.
+   Linux 도우미, 스킬이나 참고 문서를 교체하면 기존 배포본의 LF 기준 해시를 먼저 등록합니다.
+   SSH 단독 설치의 문서 목록과 파일별 해시는 `SerialMonitor.Ssh/Agent/install_skill.py`에서 관리합니다. 사용자 수정본은 보존합니다.
    플러그인 버전 변경과 공개 배포는 별도로 진행합니다.
 5. 빌드 작업 폴더에서 솔루션 테스트와 `scripts/test_agent_plugin.ps1`, Linux의
    `python3 -IB scripts/test_ssh_linux_skill.py`, `python3 -IB scripts/test_ssh_serial_agent.py`를 실행합니다.

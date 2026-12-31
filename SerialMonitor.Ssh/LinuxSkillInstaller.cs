@@ -13,6 +13,10 @@ internal static class LinuxSkillInstaller
     // part of the skill or interpolated into the fixed Linux command.
     internal static byte[] Payload(LinuxSkillDestination destination)
     {
+        const string prefix = "SerialMonitor.Ssh.Agent.references.";
+        var references = typeof(LinuxSkillInstaller).Assembly.GetManifestResourceNames()
+            .Where(name => name.StartsWith(prefix, StringComparison.Ordinal))
+            .ToDictionary(name => name[prefix.Length..], name => SerialAgent.Resource("references." + name[prefix.Length..]));
         var json = JsonSerializer.Serialize(new
         {
             destination = destination switch
@@ -22,7 +26,8 @@ internal static class LinuxSkillInstaller
                 _ => throw new ArgumentOutOfRangeException(nameof(destination))
             },
             skill = SerialAgent.Resource("SKILL.md"),
-            ui = SerialAgent.Resource("openai.yaml")
+            ui = SerialAgent.Resource("openai.yaml"),
+            references
         });
         var bytes = Encoding.UTF8.GetBytes(json + "\n");
         if (bytes.Length > 65536) throw new InvalidDataException("Linux skill payload too large.");

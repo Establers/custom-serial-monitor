@@ -31,6 +31,9 @@ class LinuxSkillTests(unittest.TestCase):
         self.home = Path(tmp.name)
         self.folder = self.home / ".agents/skills/serial-monitor-ssh"
         self.data = {key: (SKILL / name).read_text(encoding="utf-8") for key, name in FILES.items()}
+        self.data["references"] = {p.name: p.read_text(encoding="utf-8")
+                                  for p in (SKILL / "references").glob("*.md")}
+        self.guides = {name: text.encode() for name, text in self.data["references"].items()}
         self.payload = json.dumps(self.data).encode() + b"\n"
 
     def install(self, expected):
@@ -44,6 +47,14 @@ class LinuxSkillTests(unittest.TestCase):
         self.install("installed")
         self.assertEqual(set(self.home.iterdir()), {self.home / ".agents"})
         self.assertEqual(self.folder.stat().st_mode & 0o777, 0o700)
+        refs = self.folder / "references"
+        self.assertEqual(refs.stat().st_mode & 0o777, 0o700)
+        self.assertEqual({p.name for p in refs.iterdir()}, self.guides.keys())
+        for name, contents in self.guides.items():
+            guide = refs / name
+            self.assertEqual(guide.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(guide.read_bytes(), contents)
+            self.assertIn(f"(references/{name})", self.data["skill"])
         for key, name in FILES.items():
             file = self.folder / name
             self.assertEqual(file.stat().st_mode & 0o777, 0o600)
@@ -72,6 +83,7 @@ class LinuxSkillTests(unittest.TestCase):
         self.install("current")
         claude = self.home / ".claude/skills/serial-monitor-ssh/SKILL.md"
         self.assertEqual(claude.read_text(encoding="utf-8"), self.data["skill"])
+        self.assertEqual((claude.parent / "references/terminal.md").read_bytes(), self.guides["terminal.md"])
         self.assertFalse(self.folder.exists())
         claude.write_bytes(b"my command notes")
         self.install("conflict")
@@ -90,6 +102,7 @@ class LinuxSkillTests(unittest.TestCase):
         self.assertIn("a9c4e59c373ed8b5f361b1e7d7eceeab7f1ab0929f8d4fdbe5f358a53ee8a3fe",
                       installer["PREVIOUS_UI"])
         self.assertTrue({
+            "55bbf918c933581d8bd4fa15cc120b2acef8dc77bd739b7fc6bbc24568b1f363",
             "97fcf81f7d660fe8d4f0d0c738d2033adcf34f693909323df31cc5d951de7fe1",
             "005b07b09305d3bf2673292bbdef8c90d20e55cd7006b2895beeaa7844aa4d45",
             "2dd3d47415d4faead5b7855e2825fc590dc25f21d91d1733682834361614ab7d",
@@ -108,7 +121,7 @@ class LinuxSkillTests(unittest.TestCase):
         skill = self.folder / FILES["skill"]
         ui = self.folder / FILES["ui"]
         old_skill, old_ui = b"previous skill\n", b"previous UI\n"
-        args = self.data["skill"].encode(), self.data["ui"].encode()
+        args = self.data["skill"].encode(), self.data["ui"].encode(), self.guides
         replace = os.replace
 
         def interrupt_ui(source, target):
@@ -130,8 +143,56 @@ class LinuxSkillTests(unittest.TestCase):
                 install(*args)
             self.assertEqual((skill.read_bytes(), ui.read_bytes()), (args[0], old_ui))
             self.assertEqual(install(*args), "updated")
-            self.assertEqual((skill.read_bytes(), ui.read_bytes()), args)
+            self.assertEqual((skill.read_bytes(), ui.read_bytes()), args[:2])
             self.install("current")
+
+    def test_legacy_upgrade_publishes_guides_first_and_resumes_without_overwriting_edits(self):
+        install = runpy.run_path(str(INSTALLER))["install"]
+        skill = self.folder / "SKILL.md"
+        ui = self.folder / "agents/openai.yaml"
+        ui.parent.mkdir(parents=True)
+        ui.write_bytes(self.data["ui"].encode())
+        old = b"legacy skill\n"
+        skill.write_bytes(b"user edits")
+        self.install("conflict")
+        refs = self.folder / "references"
+        self.assertFalse(refs.exists())
+        skill.write_bytes(old)
+        args = self.data["skill"].encode(), ui.read_bytes(), self.guides
+        with patch.dict(os.environ, HOME=str(self.home)), patch.dict(
+                install.__globals__, PREVIOUS={hashlib.sha256(old).hexdigest()}):
+            with patch("os.replace", side_effect=OSError("interrupted")), self.assertRaises(OSError):
+                install(*args)
+            self.assertEqual(skill.read_bytes(), old)
+            self.assertEqual({p.name: p.read_bytes() for p in refs.iterdir()}, self.guides)
+            terminal = refs / "terminal.md"
+            terminal.write_bytes(b"custom")
+            self.assertEqual(install(*args), "conflict")
+            self.assertEqual(terminal.read_bytes(), b"custom")
+            self.assertEqual(skill.read_bytes(), old)
+            terminal.write_bytes(self.guides["terminal.md"])
+            self.assertEqual(install(*args), "updated")
+        self.install("current")
+        (refs / "extra.md").write_bytes(b"mine")
+        self.install("conflict")
+        self.assertEqual((refs / "extra.md").read_bytes(), b"mine")
+
+    def test_unexpected_guide_names_and_links_are_rejected(self):
+        for name in ("../outside.md", "extra.md"):
+            guides = dict(self.data["references"])
+            guides[name] = guides.pop("serial.md")
+            result = subprocess.run([sys.executable, "-I", str(INSTALLER)],
+                                    input=json.dumps(dict(self.data, references=guides)).encode() + b"\n",
+                                    env=dict(os.environ, HOME=str(self.home)), capture_output=True, timeout=5)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(self.folder.exists())
+        self.install("installed")
+        folder = self.folder / "references"
+        outside = self.home / "outside"
+        folder.rename(outside)
+        folder.symlink_to(outside, target_is_directory=True)
+        self.install("unsafe")
+        self.assertTrue(folder.is_symlink())
 
     def test_unsafe_parent_and_links_are_rejected(self):
         outside = self.home / "outside"
@@ -177,7 +238,7 @@ class LinuxSkillTests(unittest.TestCase):
         self.install("conflict")
         install = runpy.run_path(str(INSTALLER))["install"]
         approved = {hashlib.sha256(old).hexdigest()}
-        args = (self.data["skill"].encode(), self.data["ui"].encode())
+        args = (self.data["skill"].encode(), self.data["ui"].encode(), self.guides)
         def fail_publish(source, destination):
             self.assertNotIn(self.folder, source.parents)
             self.assertEqual(destination, skill)
@@ -193,7 +254,7 @@ class LinuxSkillTests(unittest.TestCase):
 
     def test_installed_note_lookup_is_stable_private_and_has_no_side_effects(self):
         self.install("installed")
-        body = (self.folder / "SKILL.md").read_text(encoding="utf-8")
+        body = (self.folder / "references/firmware-notes.md").read_text(encoding="utf-8")
         lookup = body.split("```python\n", 1)[1].split("\n```", 1)[0]
         root = self.home / "projects"
         first, second = [root / name / "board [test]" for name in ("A", "B")]
@@ -230,7 +291,10 @@ class LinuxSkillTests(unittest.TestCase):
                   "$PORT": "COM7", "$RID": rid, "$BOOT_ID": "boot", "$TEXT_ID": "text", "$HEX_ID": "hex",
                   "$TARGET": "instance-demo:3", "$CAPTURE_ID": "record", "$REQUEST_ID": "req", "$HEX": "00 FF"}
         calls = []
-        for line in self.data["skill"].splitlines():
+        self.install("installed")
+        examples = "\n".join((self.folder / "references" / name).read_text(encoding="utf-8")
+                             for name in ("firmware.md", "serial.md"))
+        for line in examples.splitlines():
             if not line.startswith("python3 "):
                 continue
             args = shlex.split(line)
@@ -258,6 +322,26 @@ class LinuxSkillTests(unittest.TestCase):
         self.assertEqual(by_mode["text"]["lineEnding"], "crlf")
         self.assertEqual((by_mode["hex"]["command"], by_mode["hex"]["lineEnding"]), ("00 FF", "none"))
         self.assertIn(("serial_release", {"port": "COM7", "reservationId": rid}, "instance-demo:3"), calls)
+
+    def test_installed_terminal_examples_use_the_separate_client(self):
+        self.install("installed")
+        parse = runpy.run_path(str(AGENT / "client.py"))["parse"]
+        guide = (self.folder / "references/terminal.md").read_text(encoding="utf-8")
+        calls = []
+        for line in guide.splitlines():
+            if not line.startswith("terminal "):
+                continue
+            with patch.object(sys, "argv", ["client-v2.py", *shlex.split(line)]):
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    parse()
+                with patch.dict(parse.__globals__, TERMINAL_ONLY=True):
+                    tool, params, target = parse()
+                    self.assertIsNone(target)
+                    calls.append((tool, params))
+        self.assertEqual([name for name, _ in calls], [
+            "serial_terminal_list", "serial_terminal_read", "serial_terminal_input", "serial_terminal_read"])
+        self.assertEqual(calls[2][1], {"terminalId": "ID", "revision": "REV", "requestId": "NEW_ID", "key": "Down"})
+        self.assertEqual(calls[3][1]["after"], calls[2][1]["revision"])
 
     def test_every_documented_linux_verb_reaches_its_mcp_operation(self):
         parse = runpy.run_path(str(AGENT / "client.py"))["parse"]
@@ -303,7 +387,7 @@ class LinuxSkillTests(unittest.TestCase):
                     tool, _, target = parse()
                     self.assertEqual(name, tool)
                     self.assertIsNone(target)
-                    self.assertIn(name, self.data["skill"])
+                    self.assertIn(name, self.data["references"]["terminal.md"])
                     covered.add(name)
                 continue
             with self.subTest(name=name), patch.object(sys, "argv", [
@@ -311,7 +395,7 @@ class LinuxSkillTests(unittest.TestCase):
                 tool, args, target = parse()
                 self.assertEqual(name, tool)
                 self.assertEqual("instance-test:7", target)
-                self.assertIn(name, self.data["skill"])
+                self.assertIn(name, self.data["references"]["automation.md"])
                 covered.add(name)
         self.assertTrue(covered)
 

@@ -58,6 +58,7 @@ function Sync-PluginSkill([string]$Root, [string]$Name) {
         $expectedSkillFiles[$relative] = $file.FullName
     }
     if (-not $expectedSkillFiles.ContainsKey('SKILL.md')) { throw 'The canonical skill is missing SKILL.md.' }
+    & (Join-Path $PSScriptRoot 'check_skill_prompt.ps1') -SkillRoot $skillSource
 
     # Only this generated, repository-owned skill subtree is synchronized. Never touch
     # a user's discovered skill directories or the AI client's installed plugin cache.

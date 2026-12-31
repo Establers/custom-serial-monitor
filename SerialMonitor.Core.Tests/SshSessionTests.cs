@@ -120,10 +120,18 @@ public sealed partial class SshSessionTests : IDisposable
         Assert.InRange(bytes.Length, 1, 65536);
         Assert.Equal((byte)'\n', bytes[^1]);
         using var payload = JsonDocument.Parse(bytes);
-        Assert.Equal(3, payload.RootElement.EnumerateObject().Count());
+        Assert.Equal(4, payload.RootElement.EnumerateObject().Count());
         Assert.Equal(selector, payload.RootElement.GetProperty("destination").GetString());
         Assert.StartsWith("---\nname: serial-monitor-ssh\n", payload.RootElement.GetProperty("skill").GetString());
         Assert.StartsWith("interface:\n", payload.RootElement.GetProperty("ui").GetString());
+        var references = payload.RootElement.GetProperty("references");
+        Assert.Equal(["automation.md", "firmware-notes.md", "firmware.md", "serial.md", "terminal.md"],
+            references.EnumerateObject().Select(item => item.Name).Order(StringComparer.Ordinal).ToArray());
+        foreach (var guide in references.EnumerateObject())
+        {
+            Assert.Contains($"(references/{guide.Name})", payload.RootElement.GetProperty("skill").GetString());
+            Assert.StartsWith("# ", guide.Value.GetString());
+        }
     }
 
     [Fact(Skip = Skip, SkipUnless = nameof(Loopback))]

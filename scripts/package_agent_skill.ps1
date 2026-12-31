@@ -27,6 +27,7 @@ foreach ($relative in $files) {
     }
 }
 if ($files -notcontains 'skills\serial-monitor-control\SKILL.md') { throw 'SKILL.md is missing.' }
+& (Join-Path $PSScriptRoot 'check_skill_prompt.ps1') -SkillRoot $skillRoot
 
 # Keep the ZIP's first page in sync with the maintained Korean guide.
 $readme = [IO.File]::ReadAllText((Join-Path $repo 'docs\agent_skills.md'), [Text.Encoding]::UTF8)

@@ -18,6 +18,17 @@ function Expect-Failure([scriptblock]$Action) {
     Assert-True $failed 'Expected operation to fail.'
 }
 
+# A checkout with LF alone can hide a prompt that truncates in a Windows ZIP.
+$limitCheck = Join-Path $PSScriptRoot 'check_skill_prompt.ps1'
+$testPrompt = Join-Path $scratch 'SKILL.md'
+$utf8 = [Text.UTF8Encoding]::new($false)
+$boundary = ('a' * 7995) + "`n" + [char]0xD55C
+[IO.File]::WriteAllText($testPrompt, $boundary, $utf8)
+& $limitCheck -SkillRoot $scratch
+[IO.File]::AppendAllText($testPrompt, '!', $utf8)
+Expect-Failure { & $limitCheck -SkillRoot $scratch }
+$passed++
+
 & $installer -Client All -Scope Project -RootDirectory $project -CliPath $cli -WhatIf | Out-Null
 Assert-True (-not (Test-Path -LiteralPath $project)) '-WhatIf created files.'
 $passed++

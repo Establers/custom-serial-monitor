@@ -122,7 +122,9 @@ copilot plugin update serial-monitor-linux@serial-monitor-tools
 ### 대안 · SSH 스킬만 설치
 
 플러그인이나 Git을 사용할 수 없다면 **Plugin → 리눅스 플러그인**에서 AI를 고르고 **SSH 스킬만 설치**를 누르세요.
-플러그인과 중복해서 설치하지 마세요. 플러그인의 SSH 스킬과 동일한 `SKILL.md`와 `agents/openai.yaml`을 저장합니다.
+플러그인과 중복해서 설치하지 마세요. 플러그인과 같은 `SKILL.md`, `agents/openai.yaml`과
+`references/`의 작업별 안내서를 함께 설치합니다. 펌웨어 메모, 보드 검증, 시리얼 송수신,
+자동화, 터미널 제어 중 필요한 안내서만 열어 볼 수 있습니다.
 
 | 선택한 도구 | 리눅스 사용자 경로 |
 | --- | --- |
