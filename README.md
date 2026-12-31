@@ -8,6 +8,7 @@
   <p>
     <strong><a href="https://github.com/Establers/custom-serial-monitor/releases/latest/download/SerialMonitorSetup.exe">Download installer</a></strong> ·
     <strong><a href="https://github.com/Establers/custom-serial-monitor/releases/latest/download/SerialMonitorPortable.zip">Portable ZIP</a></strong> ·
+    <a href="#ai-plugin-install">AI plugins &amp; skills</a> ·
     <a href="https://github.com/Establers/custom-serial-monitor/releases/latest">Release notes</a> ·
     <a href="README.ko.md">한국어</a>
   </p>
@@ -46,17 +47,30 @@ The binaries are unsigned. Verify the [SHA-256 checksum](https://github.com/Esta
 <a id="ai-skill-install"></a>
 <a id="ai-plugin-install"></a>
 
-## CLI and AI plugins
+## AI plugins and skills
+
+Open **Plugin** in the Windows app for [Codex, Claude Code or GitHub Copilot setup](docs/agent_plugins.md). Install **one plugin** where your agent runs. Each includes both skills.
+
+| Agent runs on | Plugin | Skill to use |
+| --- | --- | --- |
+| Windows | `serial-monitor` | [`serial-monitor-control`](skills/serial-monitor-control/SKILL.md) works with local COM ports and explicitly shared terminals. |
+| Linux or VS Code Remote-SSH | `serial-monitor-linux` | [`serial-monitor-ssh`](skills/serial-monitor-ssh/SKILL.md) uses a board [shared from Windows over SSH](docs/ssh-serial-agent.md). Requires Python 3 on Linux. |
+
+For Linux, enable **Share serial over SSH** in Windows. The default share allows status and saved capture queries. Try this read-only prompt.
+
+> Show the connection status and summarize the latest saved RX capture. Don’t send anything to the board.
+
+**[Terminal access](skills/serial-monitor-control/references/terminal.md) is off by default.** The shield sets permissions for all local terminals under your Windows account until changed. Share individual terminals over SSH separately. Turn access off before entering secrets.
+
+The [plugin ZIP](https://github.com/Establers/custom-serial-monitor/releases/latest/download/SerialMonitorPlugin.zip) bundles both plugins. For Windows clients without plugin support, [install](docs/agent_skills.md) the [standalone Windows skill](https://github.com/Establers/custom-serial-monitor/releases/latest/download/SerialMonitorSkills.zip).
+
+## CLI and MCP
 
 Use [serialctl and MCP](docs/ai_control.md) to capture RX, run sequences and check device responses through the Windows app. Run this in the app folder to list capabilities without sending data to a device.
 
 ```powershell
 .\tools\serialctl.exe describe --json
 ```
-
-Open **Plugin** for [Codex, Claude Code and GitHub Copilot setup](docs/agent_plugins.md). On Linux or VS Code Remote-SSH, install the Linux plugin on the agent host with Python 3, then choose [Share serial over SSH](docs/ssh-serial-agent.md) in Windows.
-
-**[Terminal access](skills/serial-monitor-control/references/terminal.md) is off by default.** The shield sets permissions for all local terminals under your Windows account until changed. Share individual terminals over SSH separately. Turn access off before entering secrets.
 
 ---
 
