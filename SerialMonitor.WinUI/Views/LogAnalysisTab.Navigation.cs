@@ -46,8 +46,7 @@ public sealed partial class LogAnalysisTab
     {
         if (_closed || _work != null) return;
         bool busy = _raw.Slow || _results.Slow;
-        Stop.Visibility = Progress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        Progress.IsIndeterminate = busy;
+        ShowActivity(busy);
         if (busy) { Stop.IsEnabled = true; Summary.Text = Get("Reading"); }
         else UpdateSummary();
     }

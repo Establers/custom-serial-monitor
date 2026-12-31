@@ -41,12 +41,13 @@ public static partial class StartupHook
         var overlay = Field(page, "LogRestoreOverlay");
         var bar = Field(page, "LogRestoreProgressBar");
         var pending = Field(page, "LogRestorePending");
-        var spin = Field(page, "LogRestoreSpin");
+        var ring = Field(page, "LogRestoreSpin");
+        var spin = Field(ring, "Spin");
         var slide = Field(page, "LogRestoreSlide");
         await Until(() => Get(overlay, "Visibility").ToString() == "Visible" &&
             (double)Get(bar, "ActualWidth") > 0 && Get(pending, "Visibility").ToString() == "Visible",
             "Delta shows the moving bar before its first acknowledgement");
-        Check((double)Get(Field(page, "LogRestoreArc"), "ActualWidth") > 0 &&
+        Check((double)Get(Field(ring, "Arc"), "ActualWidth") > 0 &&
             Tree(overlay).Count(el => el.GetType().Name == "ProgressBar") == 1 &&
             !Tree(overlay).Any(el => el.GetType().Name is "TextBlock" or "Image"),
             "Restore shows only the spinner and progress bar");

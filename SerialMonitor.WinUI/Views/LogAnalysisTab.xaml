@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:infra="using:SerialMonitor.WinUI.Infrastructure"
+    xmlns:views="using:SerialMonitor.WinUI.Views"
     Background="{ThemeResource WorkbenchBaseBrush}" KeyDown="Tab_KeyDown">
     <UserControl.Resources>
         <Style TargetType="Button" BasedOn="{StaticResource CompactActionButtonStyle}" />
@@ -70,6 +71,10 @@
                     <TextBlock x:Name="FormatLabel" Style="{StaticResource SmallText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
+                    <Viewbox Width="16" VerticalAlignment="Center" Margin="0,0,4,0"
+                             Visibility="{Binding Visibility, ElementName=Stop}" IsHitTestVisible="False">
+                        <views:LogActivityRing x:Name="ActivityRing" />
+                    </Viewbox>
                     <Button x:Name="Stop" x:Uid="ReviewStop" Visibility="Collapsed" Click="Action_Click" />
                     <Button x:Name="Export" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Save results" >
                         <FontIcon Glyph="&#xE898;" FontSize="{StaticResource WorkbenchIconSize}" />
@@ -88,18 +93,15 @@
                 </StackPanel>
             </Grid>
         </Border>
-        <Grid Grid.Row="1" RowDefinitions="Auto,Auto">
-            <Border x:Name="GoBar" Style="{StaticResource WorkbenchRowStyle}" Visibility="Collapsed">
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                    <TextBox x:Name="Target" x:Uid="ReviewTarget" KeyDown="Input_KeyDown" />
-                    <Button x:Name="Go" Grid.Column="1" x:Uid="ReviewGo" Click="Action_Click" />
-                    <Button x:Name="CloseGo" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Close" Grid.Column="2">
-                        <FontIcon Glyph="&#xE711;" FontSize="{StaticResource WorkbenchIconSize}" />
-                    </Button>
-                </Grid>
-            </Border>
-            <ProgressBar x:Name="Progress" Grid.Row="1" Visibility="Collapsed" />
-        </Grid>
+        <Border x:Name="GoBar" Grid.Row="1" Style="{StaticResource WorkbenchRowStyle}" Visibility="Collapsed">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                <TextBox x:Name="Target" x:Uid="ReviewTarget" KeyDown="Input_KeyDown" />
+                <Button x:Name="Go" Grid.Column="1" x:Uid="ReviewGo" Click="Action_Click" />
+                <Button x:Name="CloseGo" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Close" Grid.Column="2">
+                    <FontIcon Glyph="&#xE711;" FontSize="{StaticResource WorkbenchIconSize}" />
+                </Button>
+            </Grid>
+        </Border>
         <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Background="{ThemeResource XtermSurfaceBrush}">
             <ListView x:Name="RawRows" Background="{ThemeResource XtermSurfaceBrush}"
                       SelectionMode="Single" ItemContainerStyle="{StaticResource LogRecordItemStyle}" SelectionChanged="Raw_Changed"

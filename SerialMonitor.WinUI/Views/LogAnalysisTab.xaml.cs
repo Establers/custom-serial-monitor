@@ -46,7 +46,25 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
     public Action RefreshHeader { get; set; } = static () => { };
     public Action ReleaseHeader { get; set; } = static () => { };
     public IReadOnlyList<string> ActiveJobs() => Array.Empty<string>();
-    public void SetTabState(bool visible, bool active) => Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+    public void SetTabState(bool visible, bool active)
+    {
+        Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        UpdateActivityRing();
+    }
+
+    private void ShowActivity(bool busy)
+    {
+        Stop.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        UpdateActivityRing();
+    }
+
+    private void UpdateActivityRing()
+    {
+        if (!_closed && Visibility == Visibility.Visible && Stop.Visibility == Visibility.Visible)
+            ActivityRing.Begin();
+        else ActivityRing.Stop();
+    }
+
     public void ReportError(string message)
     {
         Notice.Text = message;
@@ -100,6 +118,7 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
     public async Task ShutdownTabAsync()
     {
         _closed = true;
+        ActivityRing.Stop();
         TryCancelWork();
         var pending = Task.WhenAll(_operation, _raw.Close(), _results.Close());
         await AnalysisWorkQueue.CloseAsync(pending, () =>
@@ -134,7 +153,7 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
     {
         token.ThrowIfCancellationRequested();
         _publishing = true;
-        Stop.Visibility = Visibility.Collapsed;
+        ShowActivity(false);
     }
 
     private void Retire(IDisposable? index)
@@ -208,8 +227,7 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
                 }
                 else
                 {
-                    Stop.Visibility = Progress.Visibility = Visibility.Visible;
-                    Progress.IsIndeterminate = true;
+                    ShowActivity(true);
                     Summary.Text = Get("Reading");
                 }
             };
@@ -217,8 +235,7 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
             if (scan)
             {
                 SetProgress(default);
-                Stop.Visibility = Progress.Visibility = Visibility.Visible;
-                Progress.IsIndeterminate = true;
+                ShowActivity(true);
                 Summary.Text = Get("Waiting");
                 _lease = await _host.AnalysisSlot.EnterAsync(work.Token);
                 work.Token.ThrowIfCancellationRequested();
@@ -261,7 +278,7 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
             _work = null;
             if (!_closed)
             {
-                Stop.Visibility = Progress.Visibility = Visibility.Collapsed;
+                ShowActivity(false);
                 SetScanControls(true);
                 _raw.Resume();
                 _results.Resume();
@@ -300,9 +317,8 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
         if (_closed) return;
         ScanProgress p;
         lock (_progressGate) p = _progress;
-        Progress.IsIndeterminate = p.Total == 0;
-        Progress.Value = Math.Min(99, 100d * p.Bytes / Math.Max(1, p.Total));
-        Summary.Text = $"{Get("Progress")} {Progress.Value:N0}%    ·    {p.Rows:N0}    ·    Events {p.Events:N0}    ·    Protocol {p.Packets:N0}";
+        var percent = Math.Min(99, 100d * p.Bytes / Math.Max(1, p.Total));
+        Summary.Text = $"{Get("Progress")} {percent:N0}%    ·    {p.Rows:N0}    ·    Events {p.Events:N0}    ·    Protocol {p.Packets:N0}";
         if (_preview != null) _raw.Extend(p.Rows);
     }
 

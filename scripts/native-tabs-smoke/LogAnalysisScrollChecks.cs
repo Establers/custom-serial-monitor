@@ -151,19 +151,24 @@ public static partial class StartupHook
     {
         var bar = Field(tab, "RawScroll");
         var stop = Field(tab, "Stop");
-        var progress = Field(tab, "Progress");
-        double minHeight = (double)Get(progress, "MinHeight");
+        var ring = Field(tab, "ActivityRing");
+        var list = Field(tab, "RawRows");
+        var workspace = Field(tab, "Workspace");
+        double maxHeight = (double)Get(list, "MaxHeight");
+        double TopOf(object element) => ((Windows.Foundation.Point)Call(
+            Call(element, "TransformToVisual", workspace)!, "TransformPoint", new Windows.Foundation.Point(0, 0))!).Y;
+        (double First, double Height, double Inspector, int Rows) Layout() =>
+            (TopOf(Call(list, "ContainerFromIndex", 0)!), (double)Get(list, "ActualHeight"),
+             TopOf(Field(tab, "Inspector")), (int)Field(view, "_visible"));
         var reader = view.GetType().GetField("_reader", Members)!;
         var original = reader.GetValue(view);
-        // Force the same row boundary at every scaling factor. The real
-        // progress control can normally cost a row at some window heights.
-        Set(progress, "MinHeight", 64d);
+        Check(!Tree(workspace).Any(node => node.GetType().Name == "ProgressBar"), "No analysis progress bar");
         try
         {
             foreach (bool fail in new[] { false, true })
             {
                 long top = (long)Get(view, "Top");
-                int visible = (int)Field(view, "_visible");
+                var before = Layout();
                 int attempts = 0;
                 var pending = new TaskCompletionSource<object[]>(TaskCreationOptions.RunContinuationsAsynchronously);
                 Func<long, int, CancellationToken, Task<object[]>> delay = (_, _, token) =>
@@ -175,10 +180,19 @@ public static partial class StartupHook
                 long destination = fail ? count / 4 : count / 2;
                 Set(bar, "Value", (double)destination);
                 await Until(() => Get(stop, "Visibility").ToString() == "Visible" &&
-                    (int)Field(view, "_visible") < visible, "Progress reduces the visible row count");
+                    (double)Get(Field(ring, "Arc"), "ActualWidth") > 0, "Inline activity ring shown");
+                await Task.Delay(120);
+                Check(Layout() == before, "Showing activity keeps the first line and both panes in place");
+                // Exercise resize during an outstanding read independently
+                // of the indicator, which no longer changes the viewport.
+                Set(list, "MaxHeight", before.Height - 64);
+                await Until(() => (int)Field(view, "_visible") < before.Rows, "Smaller viewport during read");
                 if (fail) pending.SetException(new IOException("Simulated scroll failure"));
                 else Press(stop);
-                await Until(() => (int)Field(view, "_visible") == visible, "Original viewport height restored");
+                await Until(() => Get(stop, "Visibility").ToString() == "Collapsed" &&
+                    Call(Field(ring, "Spin"), "GetCurrentState")!.ToString() == "Stopped", "Activity ring stopped");
+                Set(list, "MaxHeight", maxHeight);
+                await Until(() => Layout() == before, "Original viewport restored");
                 await Task.Delay(400);
                 Check(attempts == 1 && Field(view, "_reading") == null && (long)Get(view, "Top") == top &&
                     Get(stop, "Visibility").ToString() == "Collapsed",
@@ -192,7 +206,7 @@ public static partial class StartupHook
         finally
         {
             reader.SetValue(view, original);
-            Set(progress, "MinHeight", minHeight);
+            Set(list, "MaxHeight", maxHeight);
         }
     }
 

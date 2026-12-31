@@ -1,0 +1,31 @@
+<UserControl
+    x:Class="SerialMonitor.WinUI.Views.LogActivityRing"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False" IsHitTestVisible="False">
+    <UserControl.Resources>
+        <Storyboard x:Name="Spin" RepeatBehavior="Forever">
+            <!-- The 22 DIP circle measures 24.5 stroke widths. Reveal 10% to 85% of it. -->
+            <DoubleAnimation Storyboard.TargetName="Arc" Storyboard.TargetProperty="StrokeDashOffset"
+                             From="22.05" To="3.675" Duration="0:0:0.75" AutoReverse="True"
+                             EnableDependentAnimation="True">
+                <DoubleAnimation.EasingFunction>
+                    <SineEase EasingMode="EaseInOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+            <!-- The tail catches up by 270 degrees as the arc shortens. -->
+            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="ArcRotation" Storyboard.TargetProperty="Angle">
+                <LinearDoubleKeyFrame KeyTime="0:0:0" Value="-90" />
+                <LinearDoubleKeyFrame KeyTime="0:0:0.75" Value="135" />
+                <SplineDoubleKeyFrame KeyTime="0:0:1.5" Value="630" KeySpline="0.42,0.19 0.58,0.81" />
+            </DoubleAnimationUsingKeyFrames>
+        </Storyboard>
+    </UserControl.Resources>
+    <Ellipse x:Name="Arc" Width="22" Height="22" HorizontalAlignment="Center"
+             Stroke="{ThemeResource LogRestoreAccentBrush}" StrokeThickness="2.5"
+             StrokeDashCap="Round" StrokeDashArray="24.5,24.5" StrokeDashOffset="19">
+        <Ellipse.RenderTransform>
+            <RotateTransform x:Name="ArcRotation" CenterX="11" CenterY="11" Angle="-90" />
+        </Ellipse.RenderTransform>
+    </Ellipse>
+</UserControl>
