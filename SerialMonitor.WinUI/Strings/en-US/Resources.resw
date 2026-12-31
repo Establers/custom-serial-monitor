@@ -989,10 +989,8 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="ReviewExceptions" xml:space="preserve"><value>Exceptions</value></data>
   <data name="ReviewClose" xml:space="preserve"><value>Close</value></data>
   <data name="ReviewSave" xml:space="preserve"><value>Save as new file</value></data>
-  <data name="ReviewFirstPage" xml:space="preserve"><value>First page</value></data>
-  <data name="ReviewPrevPage" xml:space="preserve"><value>Previous page</value></data>
-  <data name="ReviewNextPage" xml:space="preserve"><value>Next page</value></data>
-  <data name="ReviewLastPage" xml:space="preserve"><value>Last page</value></data>
+  <data name="ReviewFirstRecord" xml:space="preserve"><value>First record</value></data>
+  <data name="ReviewLastRecord" xml:space="preserve"><value>Last record</value></data>
   <data name="ReviewFiles" xml:space="preserve"><value>Files</value></data>
   <data name="ReviewBoundary" xml:space="preserve"><value>Gap or unrelated file · new segment</value></data>
   <data name="ReviewHexHint" xml:space="preserve"><value>Select only directions recorded as HEX. Other directions use text rules.</value></data>

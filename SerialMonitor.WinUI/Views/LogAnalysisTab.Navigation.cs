@@ -23,40 +23,66 @@ public sealed partial class LogAnalysisTab
         public string Time => At?.ToString("MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) ?? "—";
     }
 
-    private long _offset;
-    private long Row => (RawRows.SelectedItem as DisplayRow)?.Id ?? 0;
+    private readonly AnalysisScrollList _raw;
+    private readonly AnalysisScrollList _results;
+    private DisplayRow? SelectedRecord => _raw.Selected as DisplayRow;
+    private long Row => SelectedRecord?.Id ?? 0;
     private long Available => _selection?.Count ?? _run?.Source.Rows ?? 0;
     private RuleResult[] _filters = [];
-    private (MatchedRows Rows, long Offset, long Selected, int FilterIndex)? _returnTo;
+    private (MatchedRows Rows, long Offset, long Rank, DisplayRow? Item, int FilterIndex)? _returnTo;
 
-    private async Task PreviewPageAsync(SavedLogAnalysis run, Control action, CancellationToken token)
+    private void ShowRange(long top, int visible, long total)
+    {
+        First.IsEnabled = top > 0;
+        Last.IsEnabled = top + visible < total;
+        RangeText.Text = total == 0 ? Get("NotFound") : Range(top, visible, total);
+    }
+
+    private static string Range(long top, int visible, long total) => total == 0 ? "0" :
+        $"{top + 1:N0}–{top + visible:N0} / {total:N0}";
+
+    private void ScrollBusyChanged()
+    {
+        if (_closed || _work != null) return;
+        bool busy = _raw.Slow || _results.Slow;
+        Stop.Visibility = Progress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        Progress.IsIndeterminate = busy;
+        if (busy) { Stop.IsEnabled = true; Summary.Text = Get("Reading"); }
+        else UpdateSummary();
+    }
+
+    private async Task PreviewAsync(SavedLogAnalysis run, long row, CancellationToken token)
     {
         try
         {
-            long rows = run.Source.Rows;
-            if (rows == 0) return;
-            long offset = action == First ? 0 : action == Last ? (rows - 1) / PageSize * PageSize :
-                action == Next ? _offset + PageSize : _offset - PageSize;
-            long target = 0;
-            if (action == Go)
-            {
-                if (!long.TryParse(Target.Text, out target) || target < 1 || target > rows)
-                { Notice.Text = Get("PreviewLimit"); return; }
-                offset = target - 1;
-            }
-            offset = Math.Clamp(offset, 0, rows - 1);
-            var page = await Task.Run(() => ReadPage(run, null, offset, token, true), token);
-            if (!_closed && !token.IsCancellationRequested && _preview == run)
-                DisplayPage(page, offset, run.Source.Rows, target);
+            long count = run.Source.Rows;
+            if (count == 0) return;
+            long offset = _raw.Bounds(count).Anchor(row - 1);
+            var data = await LoadRowsAsync(run, null, offset, token, preview: true);
+            if (_closed || token.IsCancellationRequested || _preview != run) return;
+            await _raw.Suspend();
+            if (_closed || token.IsCancellationRequested || _preview != run) return;
+            DisplayRows(data, offset, run.Source.Rows, row, run);
+            _raw.Resume();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) { if (!_closed) ReportError(ex.Message); }
     }
 
-    private static DisplayRow[] ReadPage(SavedLogAnalysis run, MatchedRows? selection, long offset,
+    private Task<DisplayRow[]> LoadRowsAsync(SavedLogAnalysis run, MatchedRows? selection, long offset,
         CancellationToken token, bool preview = false, RecordedRules? rules = null)
     {
-        int n = (int)Math.Clamp((selection?.Count ?? run.Source.Rows) - offset, 0, PageSize);
+        // Capture the current size on the dispatcher, including tall windows
+        // that can show more than a single initial read.
+        int take = _raw.ReadSize;
+        return Task.Run(() => ReadRows(run, selection, offset, token, preview, rules, take), token);
+    }
+
+    private static DisplayRow[] ReadRows(SavedLogAnalysis run, MatchedRows? selection, long offset,
+        CancellationToken token, bool preview, RecordedRules? rules, int take)
+    {
+        token.ThrowIfCancellationRequested();
+        int n = (int)Math.Clamp((selection?.Count ?? run.Source.Rows) - offset, 0, take);
         var ids = selection?.Page(offset, n);
         var rows = new DisplayRow[n];
         using var cursor = run.Source.OpenCursor(token);
@@ -74,72 +100,85 @@ public sealed partial class LogAnalysisTab
         return rows;
     }
 
-    private void DisplayPage(DisplayRow[] rows, long offset, long total, long target)
+    private readonly Dictionary<(string Foreground, string Background, bool Light), (Brush Ink, Brush Fill)> _brushes = new();
+
+    private void PrepareRow(object item)
     {
+        var record = (DisplayRow)item;
+        var rule = record.Rule;
+        string text = RuleColors.Key(rule?.ForegroundColor, false);
+        string fill = RuleColors.Key(rule?.BackgroundColor, true);
         bool light = ActualTheme == ElementTheme.Light;
-        var normal = new SolidColorBrush(RuleColors.Resolve(RuleColors.Default, light, false));
-        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        foreach (var item in rows)
+        if (!_brushes.TryGetValue((text, fill, light), out var brushes))
         {
-            item.Ink = normal;
-            item.Face = _font;
-            item.Size = _fontSize;
-            item.Fill = clear;
-            if (item.Rule is not { } rule) continue;
-            var bg = RuleColors.Key(rule.BackgroundColor, true);
-            var pair = RuleColors.Preview(RuleColors.Key(rule.ForegroundColor, false), bg, light);
-            item.Ink = new SolidColorBrush(pair.Foreground);
-            if (bg != RuleColors.None) item.Fill = new SolidColorBrush(pair.Background);
+            var pair = RuleColors.Preview(text, fill, light);
+            brushes = (new SolidColorBrush(pair.Foreground),
+                new SolidColorBrush(fill == RuleColors.None ? Microsoft.UI.Colors.Transparent : pair.Background));
+            _brushes[(text, fill, light)] = brushes;
         }
-        _offset = offset;
-        RawRows.ItemsSource = rows;
-        var selected = rows.FirstOrDefault(r => r.Id == target) ?? rows.FirstOrDefault();
-        RawRows.SelectedItem = selected;
-        if (selected != null) RawRows.ScrollIntoView(selected);
-        else Location.Text = "";
-        First.IsEnabled = Prev.IsEnabled = offset > 0;
-        Next.IsEnabled = Last.IsEnabled = offset + rows.Length < total;
-        RangeText.Text = total == 0 ? Get("NotFound") : $"{offset + 1:N0}–{offset + rows.Length:N0} / {total:N0}";
-        Within.IsEnabled = All.IsEnabled = _selection != null;
-        All.Visibility = _selection != null ? Visibility.Visible : Visibility.Collapsed;
-        if (_selection == null) Within.IsChecked = false;
+        record.Ink = brushes.Ink;
+        record.Fill = brushes.Fill;
+        record.Face = _font;
+        record.Size = _fontSize;
     }
 
-    private async Task ShowPageAsync(long offset, long target, CancellationToken token)
+    private void DisplayRows(DisplayRow[] rows, long offset, long total, long target, SavedLogAnalysis? preview = null,
+        long savedRank = -1, DisplayRow? savedItem = null)
+    {
+        var run = preview ?? _run!;
+        var selection = preview == null ? _selection : null;
+        int selected = target == -1 ? rows.Length - 1 : Array.FindIndex(rows, r => r.Id == target);
+        if (selected < 0 && rows.Length > 0) selected = 0;
+        _raw.Bind(total, offset, rows, selected, async (start, count, token) =>
+            await Task.Run(() => ReadRows(run, selection, start, token, preview != null, null, count), token),
+            savedRank, savedItem);
+        UpdateLocation();
+        Within.IsEnabled = All.IsEnabled = selection != null;
+        All.Visibility = selection != null ? Visibility.Visible : Visibility.Collapsed;
+        if (selection == null) Within.IsChecked = false;
+    }
+
+    private async Task ShowRowsAsync(long offset, long target, CancellationToken token)
     {
         var run = _run!;
         long count = Available;
-        offset = Math.Clamp(offset, 0, Math.Max(0, count - 1));
+        offset = _raw.Bounds(count).Clamp(offset);
         var selection = _selection;
-        var rows = await Task.Run(() => ReadPage(run, selection, offset, token), token);
+        var rows = await LoadRowsAsync(run, selection, offset, token);
         token.ThrowIfCancellationRequested();
-        DisplayPage(rows, offset, count, target);
+        DisplayRows(rows, offset, count, target);
     }
 
     private async Task RevealAsync(long id, CancellationToken token)
     {
         if (id < 1 || id > _run!.Source.Rows) { Notice.Text = Get("NotFound"); return; }
-        var offset = Math.Max(0, id - PageSize / 3);
+        var offset = _raw.Bounds(_run.Source.Rows).Anchor(id - 1);
         var run = _run;
-        var page = await Task.Run(() => ReadPage(run, null, offset, token), token);
+        var page = await LoadRowsAsync(run, null, offset, token);
         token.ThrowIfCancellationRequested();
         if (_selection != null)
         {
-            // The combo already contains the new value when its event fires.
             int filterIndex = Array.FindIndex(_filters, f => ReferenceEquals(f.Rows, _selection)) + 1;
-            _returnTo = (_selection, _offset, Row, filterIndex);
+            _returnTo = (_selection, _raw.Top, _raw.SelectedRank, SelectedRecord, filterIndex);
             ReturnToResults.Visibility = Visibility.Visible;
             _selection = null;
             _binding = true;
             Filter.SelectedIndex = 0;
             _binding = false;
         }
-        DisplayPage(page, offset, run.Source.Rows, id);
+        DisplayRows(page, offset, run.Source.Rows, id);
     }
 
     private void Raw_Changed(object sender, SelectionChangedEventArgs args)
     {
-        if (RawRows.SelectedItem is not DisplayRow row) return;
+        if (_raw == null || _raw.Changing) return;
+        _raw.SelectCurrent();
+        UpdateLocation();
+    }
+
+    private void UpdateLocation()
+    {
+        if (SelectedRecord is not { } row) { Location.Text = ""; return; }
         var warning = row.Issue == RecordIssue.None ? "" : "  ·  " + Get(row.Issue.ToString());
         Location.Text = $"{Get("Selection")}  #{row.Id:N0}" +
             (_files.Length == 1 ? "" : $"   ·   {_files[row.File].Name} #{row.Line:N0}") + warning;
@@ -198,12 +237,12 @@ public sealed partial class LogAnalysisTab
                 if (selected <= 0) { await RevealAsync(Math.Max(1, Row), token); return; }
                 var filter = _filters[selected - 1].Rows;
                 var run = _run;
-                var page = await Task.Run(() => ReadPage(run, filter, 0, token), token);
+                var page = await LoadRowsAsync(run, filter, 0, token);
                 token.ThrowIfCancellationRequested();
                 _returnTo = null;
                 ReturnToResults.Visibility = Visibility.Collapsed;
                 _selection = filter;
-                DisplayPage(page, 0, filter.Count, 0);
+                DisplayRows(page, 0, filter.Count, 0);
             }
             finally
             {
@@ -228,13 +267,13 @@ public sealed partial class LogAnalysisTab
         DisplayRow[] first;
         try
         {
-            first = await Task.Run(() => ReadPage(run, results, 0, token), token);
+            first = await LoadRowsAsync(run, results, 0, token);
             Publish(token);
         }
         catch { Retire(results); throw; }
         ResetSelection();
         _selection = _search = results;
-        DisplayPage(first, 0, results.Count, 0);
+        DisplayRows(first, 0, results.Count, 0);
         _searchOffset = 0;
         ToolTabs.SelectedItem = SearchMode;
         await ShowPanelAsync(token, searchPage: first);

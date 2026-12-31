@@ -25,21 +25,21 @@
         </DataTemplate>
         <DataTemplate x:Key="PacketsRows">
             <Grid ColumnDefinitions="78,34,32,32,82,90,*" ColumnSpacing="6" Padding="6,0">
-                <TextBlock Grid.Column="0" Text="{Binding Time}" infra:AppToolTipService.ToolTip="{Binding Time}" Style="{StaticResource CompactCellTextStyle}" />
-                <TextBlock Grid.Column="1" Text="{Binding Direction}" infra:AppToolTipService.ToolTip="{Binding Direction}" Style="{StaticResource CompactCellTextStyle}" />
-                <TextBlock Grid.Column="2" Text="{Binding Address}" infra:AppToolTipService.ToolTip="{Binding Address}" Style="{StaticResource CompactCellTextStyle}" />
-                <TextBlock Grid.Column="3" Text="{Binding Code}" infra:AppToolTipService.ToolTip="{Binding Code}" Style="{StaticResource CompactCellTextStyle}" />
-                <TextBlock Grid.Column="4" Text="{Binding Status}" infra:AppToolTipService.ToolTip="{Binding Status}" Style="{StaticResource CompactCellTextStyle}" />
-                <TextBlock Grid.Column="5" Text="{Binding Link}" infra:AppToolTipService.ToolTip="{Binding Link}" Style="{StaticResource CompactCellTextStyle}" />
-                <TextBlock Grid.Column="6" Text="{Binding Function}" infra:AppToolTipService.ToolTip="{Binding Function}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="0" Text="{Binding Record.Time}" infra:AppToolTipService.ToolTip="{Binding Record.Time}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="1" Text="{Binding Record.Direction}" infra:AppToolTipService.ToolTip="{Binding Record.Direction}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="2" Text="{Binding Record.Address}" infra:AppToolTipService.ToolTip="{Binding Record.Address}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="3" Text="{Binding Record.Code}" infra:AppToolTipService.ToolTip="{Binding Record.Code}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="4" Text="{Binding Record.Status}" infra:AppToolTipService.ToolTip="{Binding Record.Status}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="5" Text="{Binding Record.Link}" infra:AppToolTipService.ToolTip="{Binding Record.Link}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="6" Text="{Binding Record.Function}" infra:AppToolTipService.ToolTip="{Binding Record.Function}" Style="{StaticResource CompactCellTextStyle}" />
             </Grid>
         </DataTemplate>
         <DataTemplate x:Key="SearchRows">
             <Grid ColumnDefinitions="72,130,58,*" ColumnSpacing="6" Padding="6,0">
-                <TextBlock Grid.Column="0" Text="{Binding Number}" infra:AppToolTipService.ToolTip="{Binding Number}" Style="{StaticResource CompactCellTextStyle}" />
-                <TextBlock Grid.Column="1" Text="{Binding Time}" infra:AppToolTipService.ToolTip="{Binding Prefix}" Style="{StaticResource CompactCellTextStyle}" />
-                <TextBlock Grid.Column="2" Text="{Binding Direction}" Style="{StaticResource CompactCellTextStyle}" />
-                <TextBlock Grid.Column="3" Text="{Binding Body}" infra:AppToolTipService.ToolTip="{Binding Body}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="0" Text="{Binding Record.Number}" infra:AppToolTipService.ToolTip="{Binding Record.Number}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="1" Text="{Binding Record.Time}" infra:AppToolTipService.ToolTip="{Binding Record.Prefix}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="2" Text="{Binding Record.Direction}" Style="{StaticResource CompactCellTextStyle}" />
+                <TextBlock Grid.Column="3" Text="{Binding Record.Body}" infra:AppToolTipService.ToolTip="{Binding Record.Body}" Style="{StaticResource CompactCellTextStyle}" />
             </Grid>
         </DataTemplate>
         <DataTemplate x:Key="RulesRows">
@@ -100,32 +100,31 @@
             </Border>
             <ProgressBar x:Name="Progress" Grid.Row="1" Visibility="Collapsed" />
         </Grid>
-        <ListView x:Name="RawRows" Grid.Row="2" Background="{ThemeResource XtermSurfaceBrush}"
-                  SelectionMode="Single" ItemContainerStyle="{StaticResource LogRecordItemStyle}" SelectionChanged="Raw_Changed"
-                  DoubleTapped="Raw_DoubleTapped" Padding="0,2" AutomationProperties.Name="Log">
-            <ListView.ItemTemplate>
-                <DataTemplate>
-                    <Grid Background="{Binding Fill}">
-                        <TextBlock FontFamily="{Binding Face}" FontSize="{Binding Size}" Foreground="{Binding Ink}"
-                                   Text="{Binding Display}" FontWeight="Normal" TextTrimming="CharacterEllipsis" MaxLines="1" />
-                    </Grid>
-                </DataTemplate>
-            </ListView.ItemTemplate>
-        </ListView>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Background="{ThemeResource XtermSurfaceBrush}">
+            <ListView x:Name="RawRows" Background="{ThemeResource XtermSurfaceBrush}"
+                      SelectionMode="Single" ItemContainerStyle="{StaticResource LogRecordItemStyle}" SelectionChanged="Raw_Changed"
+                      DoubleTapped="Raw_DoubleTapped" Padding="0,2" AutomationProperties.Name="Log">
+                <ListView.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Background="{Binding Record.Fill}">
+                            <TextBlock FontFamily="{Binding Record.Face}" FontSize="{Binding Record.Size}" Foreground="{Binding Record.Ink}"
+                                       Text="{Binding Record.Display}" FontWeight="Normal" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <ScrollBar x:Name="RawScroll" Grid.Column="1" Orientation="Vertical" SmallChange="1" IndicatorMode="MouseIndicator"
+                       Visibility="Collapsed" AutomationProperties.Name="Log" />
+        </Grid>
         <Border Grid.Row="3" Style="{StaticResource WorkbenchCommandsStyle}">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                 <StackPanel Orientation="Horizontal" Spacing="1">
-                    <Button x:Name="First" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="First page" >
+                    <Button x:Name="First" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="First record" >
                         <FontIcon Glyph="&#xE892;" FontSize="{StaticResource WorkbenchIconSize}" />
                     </Button>
-                    <Button x:Name="Prev" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Previous page" >
-                        <FontIcon Glyph="&#xE76B;" FontSize="{StaticResource WorkbenchIconSize}" />
-                    </Button>
-                    <TextBlock x:Name="RangeText" Style="{StaticResource SmallText}" />
-                    <Button x:Name="Next" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Next page" >
-                        <FontIcon Glyph="&#xE76C;" FontSize="{StaticResource WorkbenchIconSize}" />
-                    </Button>
-                    <Button x:Name="Last" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Last page" >
+                    <TextBlock x:Name="RangeText" Margin="4,0" Style="{StaticResource SmallText}" />
+
+                    <Button x:Name="Last" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Last record" >
                         <FontIcon Glyph="&#xE893;" FontSize="{StaticResource WorkbenchIconSize}" />
                     </Button>
                 </StackPanel>
@@ -187,25 +186,17 @@
                                 <CheckBox x:Name="Case" x:Uid="ReviewCase" />
                                 <CheckBox x:Name="Within" x:Uid="ReviewWithin" />
                                 <Button x:Name="Marker" x:Uid="ReviewMarker" Click="Action_Click" />
-                                <Button x:Name="SearchPrev" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Previous results" >
-                        <FontIcon Glyph="&#xE76B;" FontSize="{StaticResource WorkbenchIconSize}" />
-                    </Button>
+
                                 <TextBlock x:Name="SearchRange" Style="{StaticResource SmallText}" />
-                                <Button x:Name="SearchNext" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Next results" >
-                        <FontIcon Glyph="&#xE76C;" FontSize="{StaticResource WorkbenchIconSize}" />
-                    </Button>
+
                             </StackPanel>
                             <StackPanel x:Name="PacketActions" Orientation="Horizontal" Spacing="4" Visibility="Collapsed">
                                 <ComboBox x:Name="Protocol" Width="142" />
                                 <Button x:Name="AnalyzePackets" x:Uid="ReviewAnalyzePackets" Click="Action_Click" />
                                 <CheckBox x:Name="OnlyErrors" x:Uid="ReviewOnlyErrors" Click="Action_Click" />
-                                <Button x:Name="PacketPrev" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Previous packets" >
-                        <FontIcon Glyph="&#xE76B;" FontSize="{StaticResource WorkbenchIconSize}" />
-                    </Button>
+
                                 <TextBlock x:Name="PacketRange" Style="{StaticResource SmallText}" />
-                                <Button x:Name="PacketNext" Style="{StaticResource NavigationIconButtonStyle}" Click="Action_Click" AutomationProperties.Name="Next packets" >
-                        <FontIcon Glyph="&#xE76C;" FontSize="{StaticResource WorkbenchIconSize}" />
-                    </Button>
+
                                 <Button x:Name="Linked" x:Uid="ReviewLinked" Click="Action_Click" />
                                 <Button x:Name="Requests" x:Uid="ReviewRequests" Click="Action_Click" />
                             </StackPanel>
@@ -213,7 +204,7 @@
                     </ScrollViewer>
                 </Grid>
             </Border>
-            <Grid Grid.Row="2" x:Name="Inspector" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
+            <Grid Grid.Row="2" x:Name="Inspector" ColumnDefinitions="*,Auto,Auto" RowDefinitions="*,Auto">
                 <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
                               VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled"
                               HorizontalContentAlignment="Stretch" infra:HorizontalScrollInset.Enabled="True">
@@ -257,7 +248,9 @@
                         <TextBlock Grid.Row="1" x:Name="EmptyState" Style="{StaticResource SmallText}" HorizontalAlignment="Center" />
                     </Grid>
                 </ScrollViewer>
-                <Border x:Name="PacketPane" Grid.Column="1" Visibility="Collapsed"
+                <ScrollBar x:Name="ResultScroll" Grid.Column="1" Orientation="Vertical" SmallChange="1" IndicatorMode="MouseIndicator"
+                           Visibility="Collapsed" AutomationProperties.Name="Search / Protocol" />
+                <Border x:Name="PacketPane" Grid.Column="2" Visibility="Collapsed"
                         BorderThickness="1,0,0,0" BorderBrush="{ThemeResource WorkbenchLineBrush}" Padding="8,4">
                     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                         <TextBlock x:Name="PacketDetail" IsTextSelectionEnabled="True" TextWrapping="Wrap" FontSize="12" />

@@ -988,10 +988,8 @@
   <data name="ReviewExceptions" xml:space="preserve"><value>예외</value></data>
   <data name="ReviewClose" xml:space="preserve"><value>닫기</value></data>
   <data name="ReviewSave" xml:space="preserve"><value>새 파일로 저장</value></data>
-  <data name="ReviewFirstPage" xml:space="preserve"><value>처음</value></data>
-  <data name="ReviewPrevPage" xml:space="preserve"><value>이전 페이지</value></data>
-  <data name="ReviewNextPage" xml:space="preserve"><value>다음 페이지</value></data>
-  <data name="ReviewLastPage" xml:space="preserve"><value>마지막</value></data>
+  <data name="ReviewFirstRecord" xml:space="preserve"><value>첫 기록</value></data>
+  <data name="ReviewLastRecord" xml:space="preserve"><value>마지막 기록</value></data>
   <data name="ReviewFiles" xml:space="preserve"><value>파일</value></data>
   <data name="ReviewBoundary" xml:space="preserve"><value>연속성 확인 불가 · 새 구간</value></data>
   <data name="ReviewHexHint" xml:space="preserve"><value>16진수로 저장한 방향만 선택하세요. 선택하지 않은 방향은 문자로 분석합니다.</value></data>

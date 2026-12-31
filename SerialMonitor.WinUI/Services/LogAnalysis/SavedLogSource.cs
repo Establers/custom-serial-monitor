@@ -44,8 +44,10 @@ internal sealed record SavedLogSource(string Path, long Length, string Group, in
                 if (row.EndsWith("\r"u8)) row = row[..^1];
                 if (!SavedRecord.TryHeader(row, out _, out var direction, out _, out var start)) continue;
                 preview ??= Encoding.UTF8.GetString(row[..Math.Min(row.Length, 180)]);
-                if (direction == Models.LogDirection.Rx && row.Length > start) { rx++; if (SavedRecord.TryHex(row[start..], out _)) hexRx++; }
-                if (direction == Models.LogDirection.Tx) { tx++; if (SavedRecord.TryHex(row[start..], out _)) hexTx++; }
+                bool clipped = bytes < length && range.End.GetOffset(data.Length) == data.Length;
+                if (clipped && row.Length - start < 2) continue;
+                if (direction == Models.LogDirection.Rx && row.Length > start) { rx++; if (SavedRecord.IsHexSample(row[start..], clipped)) hexRx++; }
+                if (direction == Models.LogDirection.Tx) { tx++; if (SavedRecord.IsHexSample(row[start..], clipped)) hexTx++; }
                 if (rx + tx >= 64) break;
             }
             if (preview is null) throw new InvalidDataException(System.IO.Path.GetFileName(path));

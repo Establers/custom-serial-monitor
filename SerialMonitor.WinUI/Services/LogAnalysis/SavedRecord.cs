@@ -75,6 +75,16 @@ internal readonly record struct SavedRecord(long Number, int File, long LineNumb
         return new(row, file, line, record, text, issue);
     }
 
+    // The sample can end in the middle of a byte or after its separator.
+    // Only the format suggestion may accept a prefix. Decoding stays strict.
+    internal static bool IsHexSample(ReadOnlySpan<byte> body, bool clipped)
+    {
+        if (body.Length < 2 || !clipped && body.Length % 3 != 2) return false;
+        for (int i = 0; i < body.Length; i++)
+            if (i % 3 == 2 ? body[i] != ' ' : Digit(body[i]) < 0) return false;
+        return true;
+    }
+
     internal static bool TryHex(ReadOnlySpan<byte> body, out byte[]? bytes)
     {
         bytes = null;
@@ -89,8 +99,8 @@ internal readonly record struct SavedRecord(long Number, int File, long LineNumb
         }
         bytes = data;
         return true;
-
-        static int Digit(int c) => c is >= '0' and <= '9' ? c - '0' :
-            (c | 32) is >= 'a' and <= 'f' ? (c | 32) - 'a' + 10 : -1;
     }
+
+    private static int Digit(int c) => c is >= '0' and <= '9' ? c - '0' :
+        (c | 32) is >= 'a' and <= 'f' ? (c | 32) - 'a' + 10 : -1;
 }

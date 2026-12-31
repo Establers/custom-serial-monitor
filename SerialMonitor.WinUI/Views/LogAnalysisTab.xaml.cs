@@ -39,7 +39,6 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
     private bool _closed, _binding, _dirty;
     private readonly object _progressGate = new();
     private ScanProgress _progress;
-    private const int PageSize = 128;
 
     public FrameworkElement Page => this;
     public string TabLabel { get; }
@@ -68,6 +67,8 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
         _dialogs = new(ex => ReportError(ex.Message));
         TabLabel = $"[{Get("Tab")}] {files[0].Name}";
         InitializeComponent();
+        _raw = new(RawRows, RawScroll, _fontSize + 3, ShowRange, ReportError, ScrollBusyChanged, PrepareRow);
+        _results = new(Results, ResultScroll, 24, ShowResultRange, ReportError, ScrollBusyChanged);
         Protocol.ItemsSource = Protocols;
         ReadOnlyLabel.Text = Get("ReadMode");
         Heading.Text = files[0].Name + (files.Length == 1 ? "" : $"  +{files.Length - 1}");
@@ -76,25 +77,16 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
         AppToolTipService.SetToolTip(Case, UiText.Get("RuleCaseToolTip", "Case sensitive"));
         AppToolTipService.SetToolTip(PanelHint, Get("ChangeHint"));
         AppToolTipService.SetToolTip(Stop, Get("CancelHint"));
-        AppToolTipService.SetToolTip(First, Get("FirstPage"));
-        AppToolTipService.SetToolTip(Prev, Get("PrevPage"));
-        AppToolTipService.SetToolTip(Next, Get("NextPage"));
-        AppToolTipService.SetToolTip(Last, Get("LastPage"));
         foreach (var (button, key) in new (Button, string)[]
         {
             (Find, "Find"), (Navigate, "Navigate"), (Setup, "FileActions"), (DetailButton, "ShowDetail"),
-            (CloseGo, "Close"), (SearchPrev, "PrevPage"), (SearchNext, "NextPage"),
-            (PacketPrev, "PrevPage"), (PacketNext, "NextPage"), (Refresh, "Reload"), (Export, "Save")
+            (CloseGo, "Close"), (First, "FirstRecord"), (Last, "LastRecord"), (Refresh, "Reload"), (Export, "Save")
         })
         {
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, Get(key));
             AppToolTipService.SetToolTip(button, Get(key));
         }
-        ActualThemeChanged += (_, _) =>
-        {
-            if (_run != null && _work == null && !_closed)
-                _ = Execute(token => ShowPageAsync(_offset, Row, token));
-        };
+        ActualThemeChanged += (_, _) => { if (!_closed) _raw.Repaint(); };
     }
 
     public Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog) => _closed || _work?.IsCancellationRequested == true
@@ -109,7 +101,8 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
     {
         _closed = true;
         TryCancelWork();
-        await AnalysisWorkQueue.CloseAsync(_operation, () =>
+        var pending = Task.WhenAll(_operation, _raw.Close(), _results.Close());
+        await AnalysisWorkQueue.CloseAsync(pending, () =>
         {
             _search?.Dispose();
             _run?.Dispose();
@@ -119,6 +112,13 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
 
     internal bool TryCancelWork()
     {
+        if (_work == null && (_raw.Slow || _results.Slow))
+        {
+            _raw.CancelScroll();
+            _results.CancelScroll();
+            Notice.Text = Get("Canceled");
+            return true;
+        }
         if (_work is not { IsCancellationRequested: false } work || _publishing && !_closed) return false;
         _canceling = work.CancelAsync();
         if (!_closed)
@@ -158,7 +158,8 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
     private void ArrangePacketPane()
     {
         bool side = Workspace.ActualWidth >= 900;
-        Grid.SetColumn(PacketPane, side ? 1 : 0);
+        Grid.SetColumn(PacketPane, side ? 2 : 0);
+        Grid.SetColumnSpan(PacketPane, side ? 1 : 2);
         Grid.SetRow(PacketPane, side ? 0 : 1);
         PacketPane.Width = side ? Workspace.ActualWidth * .38 : double.NaN;
         PacketPane.MaxHeight = side ? double.PositiveInfinity : Math.Max(48, Workspace.ActualHeight * .08);
@@ -221,6 +222,9 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
                 work.Token.ThrowIfCancellationRequested();
                 ShowProgress();
             }
+            // No index can be retired while a previous viewport still reads it.
+            await Task.WhenAll(_raw.Suspend(), _results.Suspend());
+            work.Token.ThrowIfCancellationRequested();
             await action(work.Token);
         }
         catch (OperationCanceledException) when (work.IsCancellationRequested) { if (!_closed) Notice.Text = Get("Canceled"); }
@@ -257,6 +261,8 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
             {
                 Stop.Visibility = Progress.Visibility = Visibility.Collapsed;
                 SetScanControls(true);
+                _raw.Resume();
+                _results.Resume();
                 UpdateSummary();
             }
         }
@@ -291,7 +297,7 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
         Progress.IsIndeterminate = p.Total == 0;
         Progress.Value = Math.Min(99, 100d * p.Bytes / Math.Max(1, p.Total));
         Summary.Text = $"{Get("Progress")} {Progress.Value:N0}%    ·    {p.Rows:N0}    ·    Events {p.Events:N0}    ·    Protocol {p.Packets:N0}";
-        if (_preview != null && p.Rows > _offset + PageSize) Last.IsEnabled = Next.IsEnabled = true;
+        if (_preview != null) _raw.Extend(p.Rows);
     }
 
     private void UpdateSummary()
@@ -334,7 +340,8 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
         DisplayRow[] page;
         PacketSnapshot[]? packets = null;
         long row, offset;
-        bool preview = _run == null;
+        bool firstPass = _run == null;
+        bool preview = firstPass;
         if (preview) _preview = run;
         try
         {
@@ -348,7 +355,7 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
                     DispatcherQueue.TryEnqueue(() =>
                     {
                         if (!_closed && _preview == run && _previewRead.IsCompleted && !token.IsCancellationRequested)
-                            _previewRead = PreviewPageAsync(run, First, token);
+                            _previewRead = PreviewAsync(run, 1, token);
                     });
                 }, token), token);
             }
@@ -356,14 +363,15 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
             {
                 _preview = null;
                 await _previewRead;
+                await _raw.Suspend();
             }
             token.ThrowIfCancellationRequested();
             row = Math.Clamp(Row, 1, Math.Max(1, run.Source.Rows));
-            offset = Math.Min(_offset, row - 1);
+            offset = _raw.Bounds(run.Source.Rows).Clamp(_raw.Top);
             bool showPackets = ReferenceEquals(ToolTabs.SelectedItem, PacketMode);
-            page = await Task.Run(() => ReadPage(run, null, offset, token), token);
+            page = await LoadRowsAsync(run, null, offset, token);
             if (showPackets)
-                packets = await Task.Run(() => ReadPackets(run, run.Packets, 0, false, token), token);
+                packets = await LoadPacketsAsync(run, run.Packets, 0, false, token);
             Publish(token);
         }
         catch (Exception ex) when (!_closed && _run == null && run.Source.Rows > 0 &&
@@ -377,12 +385,11 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
             _files = sources;
             Protocol.SelectedIndex = protocol switch { ProtocolKind.ModbusRtu => 1, ProtocolKind.BacnetMstp => 2, _ => 0 };
             RefreshFilters();
-            if (RawRows.ItemsSource is DisplayRow[] shown) DisplayPage(shown, _offset, run.Source.Rows, Row);
+            if (_raw.Active) _raw.Freeze(run.Source.Rows);
             else
             {
                 RangeText.Text = $"0 / {run.Source.Rows:N0}";
                 First.IsEnabled = Last.IsEnabled = true;
-                Prev.IsEnabled = Next.IsEnabled = false;
             }
             Results.ItemsSource = null;
             EmptyState.Text = Get("PartialHint");
@@ -393,7 +400,7 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
             Retire(run);
             if (_run == null && !_closed)
             {
-                RawRows.ItemsSource = null;
+                _raw.Unbind();
                 Location.Text = RangeText.Text = "";
             }
             throw;
@@ -410,7 +417,8 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
         Protocol.SelectedIndex = ProtocolIndex;
         OnlyErrors.IsChecked = false;
         RefreshFilters();
-        DisplayPage(page, offset, run.Source.Rows, row);
+        DisplayRows(page, offset, run.Source.Rows, row,
+            savedRank: firstPass ? _raw.SelectedRank : -1, savedItem: firstPass ? SelectedRecord : null);
         await ShowPanelAsync(token, packetPage: packets);
     }
 
@@ -448,9 +456,14 @@ public sealed partial class LogAnalysisTab : UserControl, IConnectionTab
         }
         if (_work != null)
         {
-            if (_preview is { } preview && _previewRead.IsCompleted &&
-                (sender == First || sender == Prev || sender == Next || sender == Last || sender == Go))
-                _previewRead = PreviewPageAsync(preview, sender, _work.Token);
+            if (_preview is { } preview && _previewRead.IsCompleted && preview.Source.Rows > 0 &&
+                (sender == First || sender == Last || sender == Go))
+            {
+                long row = sender == First ? 1 : preview.Source.Rows;
+                if (sender == Go && (!long.TryParse(Target.Text, out row) || row < 1 || row > preview.Source.Rows))
+                { Notice.Text = Get("PreviewLimit"); return; }
+                _previewRead = PreviewAsync(preview, row, _work.Token);
+            }
             return;
         }
         if (sender == Setup) { _ = ShowTabSettingsAsync(); return; }

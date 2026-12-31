@@ -105,8 +105,10 @@ the order and the directions recorded as HEX. Select Modbus RTU or BACnet MS/TP
 when byte data is available. The read-only tab does not open a port, transmit,
 run sequences, send notifications, or modify the source tab's rules.
 
-The file stays on disk. A temporary index supports whole-file search, events
-and packet navigation beyond live scrollback. Select an event or packet to see
+The file stays on disk. Scroll through the entire log, filtered matches, search
+results and packets. Drag the scrollbar to jump across the indexed range or
+use Home and End to reach the first and last entries. Only the visible rows
+and a small surrounding buffer are loaded. Select an event or packet to see
 its original row. Use **Rules → Reanalyze** after editing the local copy.
 See [the analysis guide and format limits](log-reanalysis.md).
 
