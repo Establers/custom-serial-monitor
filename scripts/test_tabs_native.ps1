@@ -144,7 +144,8 @@ try {
         $observer = [Diagnostics.Process]::Start($watch)
     }
     # The full SSH run also opens the editor, input, and file menus and renders their screenshots.
-    $timeout = if ($SoakSeconds) { ($SoakSeconds + 240) * 1000 }
+    $timeout = if ($LocalTerminal -and $env:SERIAL_TABS_PROGRAMS -eq '1') { 180000 }
+        elseif ($SoakSeconds) { ($SoakSeconds + 240) * 1000 }
         elseif ($TerminalControl -and $env:SM_TEST_TERMINAL_PORT) { 170000 }
         elseif ($GroupChecks -or $WorkbenchChecks -or $FocusChecks -or $SshCommands -in 'After','Retry') { 150000 }
         else { 90000 }

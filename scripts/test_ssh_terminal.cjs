@@ -378,6 +378,24 @@ const { chromium } = require('playwright');
       ], 'The IME can still commit once, and plain Tab still belongs to the shell');
     }
     await cdp.detach();
+    await send({ ...standard, conptyBuild: 26100 });
+    await send({ type: 'start', session: 12 });
+    const menu = sgr => page.evaluate(async style => {
+      await new Promise(resolve => terminal.write('\x1b[H\x1b[0;' + style + 'mChoose\x1b[0m', resolve));
+      return terminalScreen(12);
+    }, sgr);
+    const normal = await menu('0');
+    const dim = await menu('2');
+    assert.deepEqual(dim.lines, normal.lines);
+    assert.equal(dim.styles[0].dim, true);
+    assert.equal(dim.styles[0].end, 6);
+    const styled = await menu('3;9');
+    assert.ok(styled.styles[0].italic && styled.styles[0].strike);
+    const palette = (await menu('38;5;1;48;5;2')).styles[0];
+    const rgb = (await menu('38;2;0;0;1;48;2;0;0;2')).styles[0];
+    assert.equal(palette.fg, rgb.fg);
+    assert.notEqual(palette.fgMode, rgb.fgMode);
+    assert.notEqual(palette.bgMode, rgb.bgMode);
     assert.deepEqual(errors, []);
     console.log('PASS SSH input, clipboard shortcuts, paste framing and limits, tabs, UTF-8, resize, theme, reconnect and search counts');
   } finally { await browser.close(); }

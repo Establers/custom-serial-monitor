@@ -65,6 +65,13 @@ Linux에서는 먼저 `status`로 탭·포트·연결 번호를 확인한 후 �
 터미널 전용 MCP는 터미널 도구와 기능 조회만 지원한다. 매번 묻기는 화면 읽기·입력 각각 승인이 필요하다.
 읽기 전용은 입력을 거부한다. `scripts/test_tabs_native.ps1 -AppPath <빌드한 EXE> -TerminalControl`로
 로컬 권한을 검사하고 `python -B scripts/test_ssh_terminal.py <빌드한 EXE>`로 임시 SSH 서버와 WSL에서 실제 CLI·MCP를 검사한다.
+권한을 바꾸면 기존 ID가 폐기된다. 승인 대기 중 바뀐 화면은 전송하지 않는다. 터미널 전용 MCP의 초기 안내와
+기능 조회에는 시리얼 캡처 복구 명령이 없어야 한다. 읽기 전용 MCP는 입력 도구를 안내하거나 노출하지 않는다.
+
+실제 대화형 프로그램 검사는 별도의 빌드 작업 공간에서 `python -B scripts/test_terminal_programs.py <빌드한 EXE>`로 실행한다.
+Windows PATH에 Codex CLI, Python, Node.js, PowerShell 7, Git for Windows(Bash와 Vim 포함)가 필요하다.
+임시 폴더에서 Codex CLI를 `--no-daemon`으로 실행하고 로컬 HTTP 서버가 고정 응답을 보낸다. 로그인이나 외부 모델은 검사하지 않는다.
+키 입력과 화면 갱신, 한글, 탭 전환, 크기 변경, 종료 후 프롬프트 복귀, Vim 파일 저장을 확인한다.
 
 룰 목록과 이벤트 통계 응답은 두 CLI와 MCP에서 같은 출처를 표시한다.
 `direction=rx`인 룰의 `rxSource`가 `device`이면 장치 전용, `external`이면 외부 프로그램 전용이다.

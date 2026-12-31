@@ -458,7 +458,7 @@ internal sealed partial class SshTab : UserControl, IConnectionTab
             try { await browser.StopAsync(); }
             catch (Exception ex) { _failure ??= ex.Message; }
         }
-        try { if (session is not null) await Task.Run(session.Dispose); }
+        try { if (session is not null) await Task.Run(async () => await session.DisposeAsync()); }
         catch (Exception ex) { _failure ??= ex.Message; }
     }
 

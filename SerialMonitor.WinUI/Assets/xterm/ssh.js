@@ -219,12 +219,19 @@ function terminalScreen(expected) {
       text += chars;
       const fg = cell.getFgColor(), bg = cell.getBgColor();
       const inverse = !!cell.isInverse(), bold = !!cell.isBold(), underline = !!cell.isUnderline();
-      if (fg < 0 && bg < 0 && !inverse && !bold && !underline) { range = null; continue; }
+      const dim = !!cell.isDim(), italic = !!cell.isItalic(), strike = !!cell.isStrikethrough();
+      if (fg < 0 && bg < 0 && !inverse && !bold && !underline && !dim && !italic && !strike) {
+        range = null;
+        continue;
+      }
+      const fgMode = cell.getFgColorMode(), bgMode = cell.getBgColorMode();
       if (range && range.end === x && range.fg === fg && range.bg === bg &&
+          range.fgMode === fgMode && range.bgMode === bgMode &&
+          range.dim === dim && range.italic === italic && range.strike === strike &&
           range.inverse === inverse && range.bold === bold && range.underline === underline) {
         range.end += size;
       } else if (styles.length < 512) {
-        range = { row, start:x, end:x+size, fg, bg, inverse, bold, underline };
+        range = { row, start:x, end:x+size, fg, bg, fgMode, bgMode, inverse, bold, underline, dim, italic, strike };
         styles.push(range);
       } else { range = null; truncated = true; }
     }

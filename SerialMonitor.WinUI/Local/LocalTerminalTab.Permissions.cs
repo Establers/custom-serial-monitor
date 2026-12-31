@@ -86,10 +86,15 @@ internal sealed partial class LocalTerminalTab
                 AutomationProperties.SetItemStatus(row.Button, selected == mode ? UiText.Get("TerminalSelected", "Selected") : "");
             }
             var active = Access.Mode is not null;
-            off.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+            off.Visibility = active || Access.SaveFailed ? Visibility.Visible : Visibility.Collapsed;
+            if (Access.SaveFailed)
+            {
+                off.Content = UiText.Get("TerminalRetryOff", "Retry turning off");
+                off.Style = SshUi.Style(selected is null ? "CompactDialogPrimaryButtonStyle" : "CompactDialogButtonStyle");
+            }
             apply.Content = active ? UiText.Get("SerialTabApply", "Apply") : UiText.Get("TerminalGrant", "Allow");
             apply.IsEnabled = selected is { } modeToApply && Access.Permitted(modeToApply) && selected != Access.Mode;
-            apply.Visibility = active && selected == Access.Mode ? Visibility.Collapsed : Visibility.Visible;
+            apply.Visibility = (active || Access.SaveFailed) && selected == Access.Mode ? Visibility.Collapsed : Visibility.Visible;
             ssh.Visibility = active && selected == Access.Mode ? Visibility.Visible : Visibility.Collapsed;
             ssh.IsEnabled = active && selected == Access.Mode && _live?.AcceptingInput == true;
             if (_remote is not null) ssh.Content = UiText.Get("TerminalSshManage", "SSH sharing");
@@ -97,6 +102,8 @@ internal sealed partial class LocalTerminalTab
                 !Access.Permitted(TerminalPermission.ReadWrite) ? UiText.Get("TerminalAccessFull", "Input requires full control in Plugin.") :
                 selected == TerminalPermission.ReadWrite ? UiText.Get("TerminalInputWarning", "Commands can run after a CLI exits. Applies until changed.") :
                 UiText.Get("TerminalShareWarning", "For local tools on this account. Saved until changed.");
+            if (Access.SaveFailed) info.Text = UiText.Get("TerminalSaveWarning",
+                "Access stopped in this window. Retry saving before restarting the app.");
         }
         ssh.Click += (_, _) =>
         {

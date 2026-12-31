@@ -28,6 +28,10 @@ public sealed partial class AutomationCliMcpTests
         var caps = (await server.CallAsync("serial_get_capabilities", new { summary = true }))
             .GetProperty("structuredContent").GetProperty("data");
         var expected = new List<string> { "serial_get_capabilities", "serial_terminal_list", "serial_terminal_read" };
+        Assert.Equal(server.Instructions, caps.String("guidance"));
+        Assert.Contains("serial_terminal_read", server.Instructions);
+        Assert.DoesNotContain("serial_list_captures", server.Instructions);
+        Assert.Equal(!readOnly, server.Instructions.Contains("serial_terminal_input", StringComparison.Ordinal));
         if (!readOnly) expected.Add("serial_terminal_input");
         Assert.Equal(expected, caps.GetProperty("toolNames").EnumerateArray().Select(value => value.GetString()));
         Assert.Contains("ssh-terminal-control", caps.GetProperty("features").EnumerateArray().Select(x => x.GetString()));

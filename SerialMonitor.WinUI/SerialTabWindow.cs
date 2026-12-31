@@ -57,7 +57,11 @@ internal sealed partial class SerialTabWindow : Window
         RegisterNotifications();
         var handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
         Responsiveness = UiResponsivenessMonitor.Start(DispatcherQueue, stamp => RequestWindowWake(handle, stamp));
-        Closed += (_, _) => Responsiveness.Dispose();
+        Closed += (_, _) =>
+        {
+            TerminalAccess?.Dispose();
+            Responsiveness.Dispose();
+        };
     }
 
     internal async Task OpenAsync()
@@ -70,7 +74,6 @@ internal sealed partial class SerialTabWindow : Window
         _sshProfiles = new(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(service.DefaultProfilePath)!, "ssh"));
         Shells = new(System.IO.Path.GetDirectoryName(service.DefaultProfilePath)!);
         TerminalAccess = new(TerminalPolicy, RuntimeInstanceStorage.Current.AutomationRoot);
-        TerminalAccess.Failed += ex => Report(ex);
         if (profile.SerialTabs is not { Count: > 0 } tabs)
         {
             var first = SerialTabSettings.Capture(profile);
@@ -504,13 +507,12 @@ internal sealed partial class SerialTabWindow : Window
                 if (!ConfirmStalledClose()) return;
             }
             else if (!await ConfirmCloseAsync(_items.Keys)) return;
+            if (!await FinishTerminalSaveAsync(native)) return;
             UpdateOrder();
             _group.BeginExit();
             _layout.IsHitTestVisible = false;
             AppWindow.Hide();
             await Task.WhenAll(_items.Keys.Select(t => t.ShutdownTabAsync()));
-            try { await TerminalAccess.Pending.WaitAsync(TimeSpan.FromSeconds(5)); }
-            catch (TimeoutException ex) { RuntimeDiagnostics.RecordError("Terminal.SaveAccess", ex); }
             if (_group.ExitSaveError is not null)
             {
                 if (native) await ResolveStalledSaveAsync();
@@ -527,6 +529,23 @@ internal sealed partial class SerialTabWindow : Window
         }
         catch (Exception ex) { Report(ex); }
         finally { _closing = false; }
+    }
+
+    private async Task<bool> FinishTerminalSaveAsync(bool native)
+    {
+        if (TerminalAccess is null) return true;
+        try { await TerminalAccess.Pending.WaitAsync(TimeSpan.FromSeconds(5)); }
+        catch (TimeoutException ex) { RuntimeDiagnostics.RecordError("Terminal.SaveAccess", ex); }
+        if (native || TerminalAccess.Pending.IsCompletedSuccessfully && !TerminalAccess.SaveFailed) return true;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = _layout.XamlRoot, RequestedTheme = _layout.RequestedTheme,
+            Title = UiText.Get("TerminalSaveFailed", "Permission save failed"),
+            Content = UiText.Get("TerminalSaveExit", "Closing now may restore the previous permissions on restart."),
+            PrimaryButtonText = UiText.Get("TabExitDiscard", "Exit without saving"),
+            CloseButtonText = UiText.Get("ReviewCancel", "Cancel"), DefaultButton = ContentDialogButton.Close
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
     private async Task ResolveExitSaveFailureAsync()

@@ -5,12 +5,13 @@ using Renci.SshNet.Common;
 
 namespace SerialMonitor.Ssh;
 
-public sealed partial class SshSession : IDisposable
+public sealed partial class SshSession : IDisposable, IAsyncDisposable
 {
     private const int MaxInputLength = 65536;
     public const int MaxPasteLength = 1024 * 1024;
     private int _largePastePending;
     private readonly AuthenticatedConnection _connection;
+    private readonly SecondaryLogins _logins = new();
     private SshClient _client => _connection.Client;
     private readonly ShellStream _shell;
     private readonly SshProfile _profile;
@@ -53,12 +54,31 @@ public sealed partial class SshSession : IDisposable
     // immediately, but let the reader drain the bytes that preceded EOF.
     private void EndShell(Exception? error = null)
     {
+        _logins.Stop();
         _shellEnded.TrySetResult();
         _available.Writer.TryComplete(error);
     }
 
     private static ConnectionInfo Connection(SshProfile profile, AuthenticationMethod auth) =>
         new(profile.Host, profile.Port, profile.User, auth) { Timeout = TimeSpan.FromSeconds(15) };
+
+    private Task<T> ConnectSecondaryAsync<T>(Func<ConnectionInfo, T> create, CancellationToken token) where T : BaseClient =>
+        _logins.ConnectAsync(async ct =>
+        {
+            var client = create(Connection(_profile, _auth));
+            try
+            {
+                client.HostKeyReceived += (_, e) => e.CanTrust = Fingerprint(e) == _fingerprint;
+                await client.ConnectAsync(ct).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                return client;
+            }
+            catch
+            {
+                client.Dispose();
+                throw;
+            }
+        }, token);
 
     private static string Fingerprint(HostKeyEventArgs key) => $"{key.HostKeyName} SHA256:{key.FingerPrintSHA256}";
 
@@ -244,6 +264,7 @@ public sealed partial class SshSession : IDisposable
     private void Stop()
     {
         _stopping = true;
+        _logins.Stop();
         _drained.Set();
         _input.Writer.TryComplete();
         _shellEnded.TrySetResult();
@@ -338,11 +359,17 @@ public sealed partial class SshSession : IDisposable
         }
     }
 
-    public void Dispose()
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+    public async ValueTask DisposeAsync()
     {
         Stop();
         _shell.DataReceived -= OnData;
         try { _shell.Dispose(); }
-        finally { _connection.Dispose(); }
+        finally
+        {
+            try { await _logins.DrainAsync().ConfigureAwait(false); }
+            finally { _connection.Dispose(); }
+        }
     }
 }

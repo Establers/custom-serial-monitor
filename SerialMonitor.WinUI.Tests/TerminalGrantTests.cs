@@ -127,6 +127,69 @@ public sealed class TerminalGrantTests
     });
 
     [Fact]
+    public Task ApprovalIsForTheRequestedFrameOnly() => InSession(async (session, token) =>
+    {
+        var approved = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var snapshots = 0;
+        var grant = new TerminalGrant(session, new(), TerminalPermission.Ask, "A", "CMD",
+            _ => { snapshots++; return Task.FromResult(Grid); }, (_, _) =>
+            {
+                if (++calls == 1) return Task.FromResult(true);
+                asked.TrySetResult();
+                return approved.Task;
+            });
+        var first = await grant.HandleAsync(Call("terminal_read", new { terminalId = grant.Id }), token);
+        var after = first.Data.String("revision");
+        var read = grant.HandleAsync(Call("terminal_read", new { terminalId = grant.Id, after, waitMs = 5000 }), token);
+        Assert.False(asked.Task.IsCompleted);
+        session.ViewChanged();
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
+        session.ViewChanged();
+        approved.SetResult(true);
+        Assert.Equal("terminal_changed", (await read).Error?.Code);
+        Assert.Equal(1, snapshots);
+        grant.Revoke();
+    });
+
+    [Fact]
+    public Task WriterRechecksRevocationWithoutHoldingTheInputLock() => InSession(async (session, token) =>
+    {
+        var checkedAtWriter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        var send = session.SendAgentAsync("must-not-be-written", session.Activity.Version, () => true, token, () =>
+        {
+            checkedAtWriter.TrySetResult();
+            release.Wait(token);
+            return false;
+        });
+        await checkedAtWriter.Task.WaitAsync(token);
+        try { Assert.False(session.Activity.Idle); }
+        finally { release.Set(); }
+        Assert.False(await send);
+        Assert.True(session.Activity.Idle);
+    });
+
+    [Fact]
+    public Task OverloadRequiresExplicitResumeBeforeEnterOrPluginInput() => InSession(async (session, token) =>
+    {
+        Assert.False(session.TrySend(new string('x', 65537)));
+        Assert.True(session.InputPaused);
+        Assert.False(session.TrySend("\r"));
+        Assert.False(await session.SendAgentAsync("\r", session.Activity.Version, () => true, token));
+        Assert.False(session.Activity.Idle);
+        var grant = new TerminalGrant(session, new(), TerminalPermission.ReadWrite, "A", "CMD", _ => Task.FromResult(Grid));
+        var read = await grant.HandleAsync(Call("terminal_read", new { terminalId = grant.Id }), token);
+        Assert.True(read.Data.GetProperty("inputPaused").GetBoolean());
+        Assert.False(read.Data.GetProperty("canInput").GetBoolean());
+        grant.Revoke();
+        Assert.True(session.ResumeInput());
+        Assert.False(session.InputPaused);
+        Assert.True(session.TrySend("a"));
+    });
+
+    [Fact]
     public Task WaitIsCancelledWhenPermissionIsRevoked() => InSession(async (session, token) =>
     {
         var grant = new TerminalGrant(session, new(), TerminalPermission.ReadOnly, "A", "CMD", _ => Task.FromResult(Grid));

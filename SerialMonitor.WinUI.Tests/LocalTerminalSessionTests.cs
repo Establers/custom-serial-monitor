@@ -73,6 +73,40 @@ public sealed class LocalTerminalSessionTests
     }
 
     [Fact]
+    public async Task FullBracketedPasteLeavesRoomForKeysAndInterrupt()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var timeout = new CancellationTokenSource(Cleanup);
+        var session = new LocalTerminalSession();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var profile = Cmd();
+        // No command prompt consumes the pasted bytes. The only child is this sleeping test process.
+        var sleeper = new LocalShell(ShellKind.WindowsPowerShell,
+            Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+            "-NoLogo -NoProfile -Command \"Write-Output 'TestReady'; Start-Sleep -Seconds 30\"");
+        var run = session.RunAsync(profile with { Shell = sleeper }, 100, 30, (bytes, _) =>
+        {
+            if (Encoding.UTF8.GetString(bytes.Span).Contains("TestReady")) started.TrySetResult();
+            return Task.CompletedTask;
+        }, timeout.Token);
+        try
+        {
+            await started.Task.WaitAsync(Limit, token);
+            var paste = "\x1b[200~" + new string(' ', 1024 * 1024) + "\x1b[201~";
+            Assert.True(session.TryPaste(paste));
+            Assert.True(session.TrySend("x"));
+            Assert.True(session.TrySend("\x03"));
+            Assert.True(session.AcceptingInput);
+        }
+        finally
+        {
+            timeout.Cancel();
+            try { await run.WaitAsync(Limit, token); }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested) { }
+        }
+    }
+
+    [Fact]
     public async Task EmptyWorkingDirectoryStartsCmdInTheExecutableFolder()
     {
         using var timeout = new CancellationTokenSource(Cleanup);

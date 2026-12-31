@@ -548,6 +548,7 @@ public sealed partial class AutomationCliMcpTests
         private readonly RpcOutput _output = new();
         private readonly Task _run;
         private int _requestId = 1;
+        public string Instructions { get; private set; } = "";
 
         private McpSession(string instanceId, bool fullToolContent, bool readOnly, SharedSerialSession? share) =>
             _run = new StdioMcpServer(instanceId, fullToolContent, readOnly) { Share = share }.RunAsync(_input, _output, default);
@@ -557,7 +558,8 @@ public sealed partial class AutomationCliMcpTests
         {
             var session = new McpSession(instanceId, fullToolContent, readOnly, share);
             session._input.Send(new { jsonrpc = "2.0", id = 1, method = "initialize", @params = new { protocolVersion } });
-            await session._output.NextAsync();
+            var hello = (await session._output.NextAsync()).GetProperty("result");
+            session.Instructions = hello.GetProperty("instructions").GetString()!;
             session._input.Send(new { jsonrpc = "2.0", method = "notifications/initialized" });
             return session;
         }

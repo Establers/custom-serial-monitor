@@ -229,7 +229,32 @@ public static partial class StartupHook
             Confirm(Dialog(serial));
             await close;
             Check(Field(host, "_active") == tab, "Original session kept after restart test");
-            await ChooseAsync("TerminalRevoke");
+            var settings = Get(host, "TerminalAccess");
+            var path = Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests", "automation", "terminal-access.txt");
+            Check((string)Field(settings, "_path") == path, "Permission failure fixture uses isolated app data");
+            var lastId = (string)Get(Get(Field(tab, "_local"), "Grant"), "Id");
+            using (File.OpenRead(path))
+            {
+                await ChooseAsync("TerminalRevoke");
+                await Until(() => (bool)Get(settings, "SaveFailed"), "Locked file shows permission save failure");
+                Check(Field(tab, "_local") is null && File.Exists(path + ".off"), "Revoke survives failed replacement");
+                Check(!(await Tool("read", new { terminalId = lastId })).GetProperty("success").GetBoolean(),
+                    "Failed disk update cannot keep a live grant");
+            }
+            var recovery = await OpenAccess();
+            await CaptureElementAsync(recovery, "permission-retry.png");
+            Press(Named(recovery, "TerminalRevoke"));
+            await Until(() => Get(flyout, "Content") is null && ((Task)Get(settings, "Pending")).IsCompletedSuccessfully &&
+                !(bool)Get(settings, "SaveFailed") && !File.Exists(path + ".off"), "Retry persists disabled access");
+            // Simulate another running window saving an explicit permission and then revoking it.
+            await File.WriteAllTextAsync(path, "ReadOnly:" + Guid.NewGuid().ToString("N"));
+            await Until(() => Field(tab, "_local") is { } endpoint && (bool)Get(endpoint, "Ready"),
+                "Another window's permission takes effect without restarting");
+            var otherId = (string)Get(Get(Field(tab, "_local"), "Grant"), "Id");
+            await File.WriteAllTextAsync(path, "Off:" + Guid.NewGuid().ToString("N"));
+            Check(!(await Tool("read", new { terminalId = otherId })).GetProperty("success").GetBoolean(),
+                "External revoke denies reads without waiting for the toolbar");
+            await Until(() => Field(tab, "_local") is null, "External revoke updates the toolbar");
         }
         finally
         {

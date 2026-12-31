@@ -39,6 +39,8 @@ def connect():
         sock.close()
         # Admission only. Never reconnect or replay after accepting a request.
         if time.monotonic() >= end:
+            if globals().get("TERMINAL_ONLY"):
+                raise SystemExit("Terminal offline or busy. Check SSH sharing in the Windows terminal tab. One client at a time.")
             raise SystemExit("Serial Monitor is offline or busy. Start serial sharing in Plugin or SSH. One client at a time.")
         time.sleep(0.1)
 
@@ -74,6 +76,8 @@ def call(sock, name, args, target):
         if message_id is not None:
             line = stream.readline(4 * 1024 * 1024)
             if not line.endswith(b"\n"):
+                if globals().get("TERMINAL_ONLY"):
+                    raise SystemExit("Incomplete terminal response. Read the current screen. Do not repeat input.")
                 raise SystemExit("Incomplete response. Check captures by request ID before any further TX.")
             response = json.loads(line)
             if response.get("id") != message_id or "error" in response:
@@ -339,7 +343,8 @@ def full_control_options(sub):
 
 
 def parse_terminal():
-    parser = Parser(description="Use the one Windows terminal explicitly shared with this Linux account.")
+    parser = Parser(description="Use the one Windows terminal explicitly shared with this Linux account. "
+                    "Run terminal list, then terminal read. Check canInput and revision before input. Never replay uncertain input.")
     sub = parser.add_subparsers(dest="action")
     sub.add_parser("mcp")
     sub.add_parser("describe").set_defaults(tool="serial_get_capabilities")
@@ -506,4 +511,6 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except (OSError, ValueError, RecursionError) as error:
+        if globals().get("TERMINAL_ONLY"):
+            sys.exit("Terminal connection failed. Read the current screen. Do not repeat input. " + str(error))
         sys.exit("Serial Monitor SSH: " + str(error) + ". Do not retry uncertain TX.")

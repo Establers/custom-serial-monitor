@@ -136,16 +136,27 @@ internal sealed class TerminalSurface(SerialTabWindow host, TerminalKind kind, A
                     report(UiText.Format("SshPasteLimit", "Paste up to {0:N0} characters at a time.", SshSession.MaxPasteLength));
                     break;
                 case "paste" when Active && _session is not null:
+                    if (_session is LocalTerminalSession { InputPaused: true }) break;
                     var text = data.GetProperty("data").GetString()!;
                     if (text.Length != 0 && !_session.TryPaste(text) && _session.AcceptingInput)
-                        report(UiText.Get("SshPasteBusy", "Paste skipped. Wait for the previous input to finish."));
+                        report(_session is LocalTerminalSession ? InputWarning() :
+                            UiText.Get("SshPasteBusy", "Paste skipped. Wait for the previous input to finish."));
                     break;
                 case "reply" when _session is not null:
                 case "input" when Active && _session is not null:
-                    var queued = _session.TrySend(data.GetProperty("data").GetString()!);
+                    // Holding a key while paused must not rebuild the toolbar on every repeat.
+                    if (type == "input" && _session is LocalTerminalSession { InputPaused: true }) break;
+                    var bytes = data.GetProperty("data").GetString()!;
+                    var queued = type == "reply" && _session is LocalTerminalSession localSession
+                        ? localSession.TryReply(bytes) : _session.TrySend(bytes);
                     if (type == "input") trace?.Input(queued);
                     if (!queued && _session.AcceptingInput)
-                        fail(new IOException(UiText.Get("SshQueueFull", "Input limit reached. Connection stopped.")));
+                    {
+                        if (_session is LocalTerminalSession localTerminal)
+                            report(localTerminal.InputPaused ? InputWarning() :
+                                UiText.Get("TerminalReplyBusy", "Terminal response skipped. Input queue full."));
+                        else fail(new IOException(UiText.Get("SshQueueFull", "Input limit reached. Connection stopped.")));
+                    }
                     break;
                 case "shortcut" when Active:
                     shortcut(data.GetProperty("action").GetString()!);
@@ -154,6 +165,9 @@ internal sealed class TerminalSurface(SerialTabWindow host, TerminalKind kind, A
         }
         catch (Exception ex) { fail(ex); }
     }
+
+    private static string InputWarning() =>
+        UiText.Get("TerminalInputPaused", "Input paused. Check the incomplete line before resuming.");
 
     private async Task CopyAsync(string text)
     {

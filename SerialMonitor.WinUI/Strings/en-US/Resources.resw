@@ -2452,6 +2452,15 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="TerminalConfirmRead" xml:space="preserve"><value>Allow the plugin to read this screen?</value></data>
   <data name="TerminalShareWarning" xml:space="preserve"><value>For local tools on this account. Saved until changed.</value></data>
   <data name="TerminalInputWarning" xml:space="preserve"><value>Commands can run after a CLI exits. Applies until changed.</value></data>
+  <data name="TerminalSaveFailed" xml:space="preserve"><value>Permission save failed</value></data>
+  <data name="TerminalRetryOff" xml:space="preserve"><value>Retry turning off</value></data>
+  <data name="TerminalSaveWarning" xml:space="preserve"><value>Sharing stopped in this window. Retry turning it off before closing the app.</value></data>
+  <data name="TerminalSaveExit" xml:space="preserve"><value>Couldn’t save terminal permissions. Closing now may restore the previous permissions on restart.</value></data>
+  <data name="TerminalResumeInput" xml:space="preserve"><value>Resume input</value></data>
+  <data name="TerminalInputPaused" xml:space="preserve"><value>Check incomplete input</value></data>
+  <data name="TerminalResumeHint" xml:space="preserve"><value>Check the incomplete command before resuming.</value></data>
+  <data name="TerminalInputWaiting" xml:space="preserve"><value>Wait for pending input to finish, then try again.</value></data>
+  <data name="TerminalReplyBusy" xml:space="preserve"><value>Terminal response skipped. Input queue full.</value></data>
   <data name="TerminalGrant" xml:space="preserve"><value>Allow</value></data>
   <data name="TerminalShareFailed" xml:space="preserve"><value>Terminal sharing stopped. Try again.</value></data>
   <data name="TerminalSelected" xml:space="preserve"><value>Selected</value></data>

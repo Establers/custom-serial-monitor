@@ -51,9 +51,8 @@ public sealed partial class SshSession
         Action<SerialAgentState> changed, CancellationToken token)
     {
         SerialAgent.CheckWorker(executable);
-        using var client = new SshClient(Connection(_profile, _auth)) { KeepAliveInterval = TimeSpan.FromSeconds(15) };
-        client.HostKeyReceived += (_, e) => e.CanTrust = Fingerprint(e) == _fingerprint;
-        await client.ConnectAsync(token).ConfigureAwait(false);
+        using var client = await ConnectSecondaryAsync(info =>
+            new SshClient(info) { KeepAliveInterval = TimeSpan.FromSeconds(15) }, token).ConfigureAwait(false);
         await SerialAgent.RunAsync(client, executable, target, changed, token).ConfigureAwait(false);
     }
 }

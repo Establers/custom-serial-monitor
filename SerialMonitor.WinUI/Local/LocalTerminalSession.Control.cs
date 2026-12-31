@@ -18,7 +18,7 @@ internal sealed partial class LocalTerminalSession
         }
     }
 
-    private bool Idle => AcceptingInput && _queuedChars == 0 && _lastResize is null &&
+    private bool Idle => AcceptingInput && !_paused && _queuedChars == 0 && _lastResize is null &&
         _agentWrite is null && _pendingChunks == 0 &&
         Stopwatch.GetElapsedTime(_lastActivity) >= TimeSpan.FromMilliseconds(100);
 
@@ -35,18 +35,19 @@ internal sealed partial class LocalTerminalSession
         lock (_gate) Changed();
     }
 
-    private sealed record AgentWrite(long Version, Func<bool> Allowed, CancellationToken Token)
+    private sealed record AgentWrite(long Version, Func<bool> Allowed, CancellationToken Token, Func<bool>? PermissionCurrent)
     {
         internal readonly TaskCompletionSource<bool> Result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    internal Task<bool> SendAgentAsync(string text, long version, Func<bool> allowed, CancellationToken token)
+    internal Task<bool> SendAgentAsync(string text, long version, Func<bool> allowed, CancellationToken token,
+        Func<bool>? permissionCurrent = null)
     {
         lock (_gate)
         {
             token.ThrowIfCancellationRequested();
             if (!Idle || _activity != version || !allowed()) return Task.FromResult(false);
-            var pending = new AgentWrite(version, allowed, token);
+            var pending = new AgentWrite(version, allowed, token, permissionCurrent);
             if (!_input.Writer.TryWrite(new Input(text) { Agent = pending })) return Task.FromResult(false);
             _agentWrite = pending;
             return pending.Result.Task.WaitAsync(token);
@@ -57,9 +58,10 @@ internal sealed partial class LocalTerminalSession
     {
         // Commit at the writer, not at enqueue. A manual edit, new output or permission
         // change wins until this point. Never hold the session lock across native I/O.
+        var current = pending.PermissionCurrent?.Invoke() ?? true;
         lock (_gate)
         {
-            if (_agentWrite != pending || _activity != pending.Version || !AcceptingInput ||
+            if (!current || _agentWrite != pending || _activity != pending.Version || !AcceptingInput ||
                 pending.Token.IsCancellationRequested || !pending.Allowed())
             {
                 _agentWrite = null;

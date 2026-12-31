@@ -52,7 +52,8 @@ def linux_peer():
                     if seq:
                         return json.loads(peer.stdout.readline())["result"]
 
-                rpc("initialize", {"protocolVersion": "2025-06-18"}, 1)
+                instructions = rpc("initialize", {"protocolVersion": "2025-06-18"}, 1)["instructions"]
+                assert "serial_terminal_read" in instructions and "serial_list_captures" not in instructions
                 rpc("notifications/initialized", {}, 0)
                 tools = {item["name"] for item in rpc("tools/list", {}, 2)["tools"]}
                 assert tools == {"serial_get_capabilities", "serial_terminal_list", "serial_terminal_read", "serial_terminal_input"}

@@ -11,25 +11,11 @@ public sealed partial class SshSession
     // a second, different host key. Only one browser is opened per session.
     public async Task<SftpService> OpenFilesAsync(CancellationToken token)
     {
-        var client = new SftpClient(Connection(_profile, _auth))
+        var client = await ConnectSecondaryAsync(info => new SftpClient(info)
         {
             KeepAliveInterval = TimeSpan.FromSeconds(15), OperationTimeout = TimeSpan.FromSeconds(20)
-        };
-        client.HostKeyReceived += (_, e) =>
-        {
-            e.CanTrust = false;
-            e.CanTrust = Fingerprint(e) == _fingerprint;
-        };
-        try
-        {
-            await client.ConnectAsync(token).ConfigureAwait(false);
-            return new SftpService(client);
-        }
-        catch
-        {
-            client.Dispose();
-            throw;
-        }
+        }, token).ConfigureAwait(false);
+        return new SftpService(client);
     }
 }
 

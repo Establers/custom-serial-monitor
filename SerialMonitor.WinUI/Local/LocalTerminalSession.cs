@@ -6,15 +6,20 @@ namespace SerialMonitor.WinUI;
 // A session is single-use. Only the input worker writes to or resizes the console.
 internal sealed partial class LocalTerminalSession : ITerminalSession
 {
-    private const int MaxQueuedChars = 1024 * 1024 + 12; // One large paste plus bracketed-paste markers.
+    private const int PasteBudget = 1024 * 1024 + 12; // Include bracketed-paste markers.
+    private const int KeyReserve = 65536;
     private const int ChunkSize = 16 * 1024;
     private static readonly TimeSpan FinalFrameLimit = TimeSpan.FromSeconds(5);
-    private readonly Channel<Input> _input = Channel.CreateBounded<Input>(256);
+    private const int MaxPendingInputs = 256;
+    // Reserve a slot for the last viewport. Lost resizes otherwise leave a full-screen
+    // program permanently painting against an obsolete console size.
+    private readonly Channel<Input> _input = Channel.CreateBounded<Input>(MaxPendingInputs + 1);
     private readonly object _gate = new();
     private readonly TaskCompletionSource<int> _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _firstOutput = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Input? _lastResize;
     private int _queuedChars;
+    private volatile bool _paused;
     private int _running;
     private volatile bool _stopped;
     private CancellationToken _lifetime;
@@ -28,16 +33,40 @@ internal sealed partial class LocalTerminalSession : ITerminalSession
 
     internal Task<int> Started => _started.Task;
     public bool AcceptingInput => Started.IsCompletedSuccessfully && !_stopped && !_lifetime.IsCancellationRequested;
-    public bool TrySend(string data) => data.Length <= 65536 && TryPaste(data);
-    public bool TryPaste(string data)
+    internal bool InputPaused => _paused;
+    public bool TrySend(string data) => Enqueue(data, paste: false, reply: false);
+    public bool TryPaste(string data) => Enqueue(data, paste: true, reply: false);
+    internal bool TryReply(string data) => Enqueue(data, paste: false, reply: true);
+
+    private bool Enqueue(string data, bool paste, bool reply)
     {
         lock (_gate)
         {
-            if (!AcceptingInput || data.Length > MaxQueuedChars - _queuedChars ||
-                !_input.Writer.TryWrite(new(data))) return false;
+            if (!AcceptingInput || _paused && !reply || paste && data.Length > PasteBudget) return false;
+            var limit = paste ? PasteBudget : PasteBudget + KeyReserve;
+            if (_input.Reader.Count >= MaxPendingInputs || data.Length > limit - _queuedChars || !paste && data.Length > KeyReserve ||
+                !_input.Writer.TryWrite(new(data)))
+            {
+                // Do not deliver a later Enter after losing part of an edit. Keep output
+                // and the child alive while the user inspects the line before resuming.
+                if (!reply) _paused = true;
+                Changed();
+                return false;
+            }
             _queuedChars += data.Length;
             Changed();
             _lastResize = null;
+            return true;
+        }
+    }
+
+    internal bool ResumeInput()
+    {
+        lock (_gate)
+        {
+            if (!AcceptingInput || _queuedChars != 0 || _agentWrite is not null) return false;
+            _paused = false;
+            Changed();
             return true;
         }
     }

@@ -34,6 +34,7 @@ internal sealed partial class LocalTerminalTab
     {
         if (_closed) return;
         var label = Access.Mode is { } mode ? PermissionName(mode) : UiText.Get("TerminalAccess", "Plugin");
+        if (Access.SaveFailed) label = UiText.Get("TerminalSaveFailed", "Save failed");
         if (_remote is not null) label += " · SSH";
         if (_approval is not null) label = UiText.Get("TerminalPending", "Request pending");
         var tip = UiText.Get("TerminalAccessTitle", "Plugin permissions") + " · " + label;
@@ -59,7 +60,7 @@ internal sealed partial class LocalTerminalTab
         var grant = new TerminalGrant(session, _host.TerminalPolicy.Permissions, mode, TabLabel, Profile.Shell.Name,
             token => surface.ReadScreenAsync(session, token),
             (request, token) => AskAsync(dispatcher, session, remote, request, token),
-            () => remote?.Active ?? true);
+            () => remote?.Active ?? true, permissionCurrent: Access.CaptureValidation());
         return new(grant, remote, (endpoint, error) => dispatcher.TryEnqueue(() =>
         {
             if (_closed || endpoint != _local && endpoint != _remote) return;

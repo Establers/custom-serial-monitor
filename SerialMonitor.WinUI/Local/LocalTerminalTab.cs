@@ -22,6 +22,7 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
     };
     private readonly Button _find = SshTool.Create("LocalSearch", SshTool.Search, UiText.Get("SshSearch", "Find in terminal"));
     private readonly Button _action = SshUi.Button("", "LocalAction");
+    private readonly Button _resume = SshUi.Button(UiText.Get("TerminalResumeInput", "Resume input"), "ResumeTerminalInput");
     private TerminalSurface _terminal;
     private CancellationTokenSource? _lifetime;
     private Task _running = Task.CompletedTask;
@@ -49,12 +50,24 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
             catch (Exception ex) { ReportError(ex.Message); }
         };
         _action.Click += async (_, _) => await ToggleShellAsync();
+        AppToolTipService.SetToolTip(_resume, UiText.Get("TerminalResumeHint", "Check the incomplete command before resuming."));
+        _resume.Click += (_, _) =>
+        {
+            if (_live?.ResumeInput() != true)
+            {
+                ReportError(UiText.Get("TerminalInputWaiting", "Wait for pending input to finish, then try again."));
+                return;
+            }
+            _live.Resize(_terminal.Columns, _terminal.Rows);
+            Update(UiText.Get("LocalRunning", "Running"), "SerialTabConnectedStyle");
+            _terminal.FocusConsole();
+        };
         var layout = new Grid { Padding = new Thickness(4), RowSpacing = 4 };
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition());
         layout.Children.Add(new Border
         {
-            Style = SshUi.Style("CompactToolbarBorderStyle"), Child = WithActions(_status, NewTerminalTools(), _find, _action, ControlButton())
+            Style = SshUi.Style("CompactToolbarBorderStyle"), Child = WithActions(_status, NewTerminalTools(), _find, _resume, _action, ControlButton())
         });
         Grid.SetRow(_body, 1);
         _body.Children.Add(_terminal.View);
@@ -140,9 +153,11 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
         if (_closed) return;
         Indicator = indicator;
         var running = _lifetime is not null;
-        _status.Text = $"{Profile.Shell.Name} · {message}";
+        var paused = _live is { InputPaused: true, AcceptingInput: true };
+        _status.Text = paused ? message : $"{Profile.Shell.Name} · {message}";
         AppToolTipService.SetToolTip(_status, $"{Status}\n{Profile.Shell.Executable}\n{Profile.WorkingDirectory}");
         _find.IsEnabled = _hasOutput && _terminal.CanReuse;
+        _resume.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
         UpdateAccess();
         _action.IsEnabled = _lifetime?.IsCancellationRequested != true;
         var action = running ? StopLabel : UiText.Get("LocalStart", "Start terminal");

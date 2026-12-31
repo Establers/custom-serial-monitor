@@ -72,6 +72,11 @@ public static partial class StartupHook
         static string Prompt(string path) => $"{screen}.split('\\n').join('').includes({JsonSerializer.Serialize(Path.TrimEndingDirectorySeparator(path) + ">")})";
         await ExpectAsync($"session > 0 && {Prompt(project)}", "Command Prompt shows the selected working folder");
         await ExpectAsync("terminal.options.windowsPty.backend === 'conpty'", "Local grid uses the ConPTY layout");
+        if (Environment.GetEnvironmentVariable("SERIAL_TABS_PROGRAMS") == "1")
+        {
+            await CheckTerminalProgramsAsync(host, serial, tab, view, web);
+            return;
+        }
         var firstColumns = (int)Get(terminal, "Columns");
         await Js("terminal.input('set BOARD=STM32\\recho %BOARD% ready\\r',true)");
         await ExpectAsync($"{screen}.includes('STM32 ready')", "User input reaches the shell and returns expanded output");
@@ -91,6 +96,19 @@ public static partial class StartupHook
         Set(toolbar, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
         Set(toolbar, "Width", 540d);
         await CaptureElementAsync(toolbar, "terminal-toolbar.png");
+        var running = Field(tab, "_live");
+        var resume = Field(tab, "_resume");
+        await Js("post('input',{data:'x'.repeat(65537)})");
+        await Until(() => (bool)Get(running, "InputPaused") && Get(resume, "Visibility").ToString() == "Visible",
+            "Input overflow pauses the command line without killing the terminal");
+        await CaptureElementAsync(toolbar, "terminal-paused.png");
+        Check(!(bool)Get(Field(tab, "_status"), "IsTextTrimmed"), "Input warning fits the compact toolbar");
+        Press(resume);
+        await Until(() => !(bool)Get(running, "InputPaused") && Get(resume, "Visibility").ToString() == "Collapsed",
+            "Explicitly resumed after checking the incomplete command");
+        await Js("terminal.input('echo %BOARD% resumed\\r',true)");
+        await ExpectAsync($"{screen}.includes('STM32 resumed')", "Recovery keeps the existing shell and environment");
+        Check(Field(tab, "_live") == running, "No shell restart during overload recovery");
         if (Environment.GetEnvironmentVariable("SERIAL_TABS_CONTROL_CLI") is { Length: > 0 } client)
             await CheckTerminalControlAsync(host, serial, tab, toolbar, web, client);
         var choose = Named(toolbar, "TerminalChoose");
