@@ -29,17 +29,28 @@ public static partial class StartupHook
     {
         try
         {
-            for (var attempt = 0; attempt < 300; attempt++)
+            const int attempts = 300;
+            const int noInterface = unchecked((int)0x80004002);
+            for (var attempt = 0; attempt < attempts; attempt++)
             {
                 var type = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("Microsoft.UI.Xaml.Application")).FirstOrDefault(t => t is not null);
-                var app = type?.GetProperty("Current", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+                object? app;
+                try { app = type?.GetProperty("Current", BindingFlags.Public | BindingFlags.Static)?.GetValue(null); }
+                catch (TargetInvocationException ex) when (attempt + 1 < attempts &&
+                    ex.InnerException is InvalidCastException { HResult: noInterface })
+                {
+                    // The projection can load before WinUI exposes Application.Current.
+                    // Only this lookup may retry, within the existing startup deadline.
+                    app = null;
+                }
                 var window = app?.GetType().GetField("_window", Members)?.GetValue(app);
                 if (window is not null)
                 {
                     var queue = Get(window, "DispatcherQueue");
                     var enqueue = queue.GetType().GetMethods().Single(m => m.Name == "TryEnqueue" && m.GetParameters().Length == 1);
                     Action callback = () => _ = RunAsync(window);
-                    enqueue.Invoke(queue, [Delegate.CreateDelegate(enqueue.GetParameters()[0].ParameterType, callback.Target, callback.Method)]);
+                    if (enqueue.Invoke(queue, [Delegate.CreateDelegate(enqueue.GetParameters()[0].ParameterType, callback.Target, callback.Method)]) is not true)
+                        throw new InvalidOperationException("The window dispatcher rejected the test callback.");
                     return;
                 }
                 await Task.Delay(100);
