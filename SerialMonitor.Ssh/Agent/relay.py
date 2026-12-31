@@ -14,6 +14,7 @@ import tempfile
 # Only unmodified clients shipped with earlier builds can be upgraded in place.
 # Keep the v2 path stable for existing MCP registrations and editor prompts.
 PREVIOUS_CLIENTS = {
+    "5a068a20998cf4a21482f781ecd4dad3715ddb8ce71914df701f18073f3ed0dd",  # before independent terminal shares
     "0364d7779b865e7fa85fc9470d4ec13bbe2e84e1feb0b914231909ed664a5c88",  # before terminal scope notice
     "fa2e4521be1de305632348f43c168cd3727893a0f8134fab88ddcaea2d188ac1",  # before safe template listing
     "97af3ce792ef4c4387c7336f9d0f1c5ba1c46760db20bf2c3dd83dcf41234e47",  # before interactive quick command help
@@ -26,7 +27,7 @@ def private_directory():
     os.umask(0o077)
     cache = Path.home() / ".cache"
     cache.mkdir(mode=0o700, exist_ok=True)
-    folder = cache / "serial-monitor-ssh"
+    folder = cache / ("serial-monitor-terminal" if globals().get("TERMINAL_ONLY") else "serial-monitor-ssh")
     folder.mkdir(mode=0o700, exist_ok=True)
     entry = folder.lstat()
     if not stat.S_ISDIR(entry.st_mode) or entry.st_uid != os.getuid() or entry.st_mode & 0o077:

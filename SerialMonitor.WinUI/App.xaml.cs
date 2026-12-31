@@ -41,6 +41,8 @@ public partial class App : Application
                 RuntimeInstanceStorage.Current.AutomationInstancesDirectory, CancellationToken.None));
             await Task.Run(() => AutomationDiscovery.CleanupStale(
                 RuntimeInstanceStorage.Current.TerminalInstancesDirectory, CancellationToken.None));
+            await Task.Run(() => AutomationDiscovery.CleanupStale(
+                RuntimeInstanceStorage.Current.SshTerminalInstancesDirectory, CancellationToken.None));
         }
         catch (Exception ex) { RuntimeDiagnostics.RecordError("Automation.DiscoveryCleanup", ex); }
     }

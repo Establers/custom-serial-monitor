@@ -1,7 +1,7 @@
 # Local MCP supplied by the plugin
 
 Use [terminal control](terminal.md) for `serial_terminal_list`, `serial_terminal_read`
-and `serial_terminal_input`. These tools are local to Windows and never part of a serial share.
+and `serial_terminal_input`. Windows local access and an explicitly selected Linux terminal share have independent IDs. Serial shares never expose these tools.
 
 For Linux use `serial-monitor-ssh` and the shared server's own schema. Full
 tab control exposes all tools for that tab and requires explicit port and

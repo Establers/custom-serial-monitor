@@ -682,6 +682,18 @@
     <Style x:Key="CompactToolButtonStyle" TargetType="Button" BasedOn="{StaticResource CompactActionButtonStyle}">
         <Setter Property="Padding" Value="6,0" />
     </Style>
+    <Style x:Key="CompactChoiceRowStyle" TargetType="Button" BasedOn="{StaticResource CompactActionButtonStyle}">
+        <Setter Property="Height" Value="Auto" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="9,7" />
+        <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style x:Key="CompactSelectedChoiceRowStyle" TargetType="Button" BasedOn="{StaticResource CompactChoiceRowStyle}">
+        <Setter Property="Background" Value="{ThemeResource AppAccentTintBrush}" />
+    </Style>
     <Style x:Key="CompactActiveToolButtonStyle" TargetType="Button" BasedOn="{StaticResource CompactToolButtonStyle}">
         <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
         <Setter Property="Background" Value="{ThemeResource AppAccentTintBrush}" />
@@ -973,6 +985,12 @@
     <!-- Dropdowns share the menu typography and use the full row for the value. -->
     <x:Double x:Key="CompactMenuFontSize">13</x:Double>
     <CornerRadius x:Key="CompactMenuCornerRadius">8</CornerRadius>
+    <Style x:Key="CompactRequestCardStyle" TargetType="Border" BasedOn="{StaticResource CompactToolbarBorderStyle}">
+        <Setter Property="Background" Value="{ThemeResource CompactMenuSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource CompactMenuEdgeBrush}" />
+        <Setter Property="Padding" Value="12" />
+        <Setter Property="CornerRadius" Value="{StaticResource CompactMenuCornerRadius}" />
+    </Style>
     <CornerRadius x:Key="CompactMenuRowRadius">6</CornerRadius>
     <Thickness x:Key="CompactMenuRowMargin">4,0</Thickness>
     <Thickness x:Key="ComboBoxPadding">5,5,0,7</Thickness>
@@ -1707,6 +1725,10 @@
         <!-- Popup surfaces must hide underlying logs; layer fills are translucent. -->
         <Setter Property="Background" Value="{ThemeResource CompactMenuSurfaceBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource CompactMenuEdgeBrush}" />
+    </Style>
+    <Style x:Key="CompactCardFlyoutPresenterStyle" TargetType="FlyoutPresenter" BasedOn="{StaticResource CompactFlyoutPresenterStyle}">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="BorderThickness" Value="0" />
     </Style>
 
     <!-- Radio semantics keep one mode selected, with the same compact selected

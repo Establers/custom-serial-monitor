@@ -7,7 +7,7 @@ variants include the same instructions. No separate skill install is needed.
 Install the Serial Monitor application separately (1.6.0 or later for local control).
 Keep the GUI running while using its serial tools.
 
-For a CLI already running in a Windows terminal tab, grant **AI access** in that tab.
+For a running CLI, choose **Plugin permissions** at the terminal shield. Local access applies across tabs until changed. Linux requires separate sharing for the chosen tab and account.
 Check for `local-terminal-control` in `describe` and follow the [terminal workflow](skills/serial-monitor-control/references/terminal.md).
 
 For remote Linux agents, share a serial tab over SSH and follow the bundled

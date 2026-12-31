@@ -13,25 +13,41 @@ public static partial class StartupHook
         var policy = Get(host, "TerminalPolicy");
         await Until(() => (bool)Get(policy, "Ready"), "Window policy loaded");
         Check((int)Get(policy, "ScopeIndex") == 3, "Disposable profile can explicitly grant input");
-        async Task SelectAsync(string action)
+        var flyout = Field(tab, "_flyout");
+        async Task<object> OpenAccess()
         {
             Press(button);
-            var menu = await WaitForMenuAsync(button, "Terminal permissions menu");
-            Call(Activator.CreateInstance(Xaml("Automation.Peers.MenuFlyoutItemAutomationPeer"), Named(menu, action))!, "Invoke");
+            await Until(() => Get(flyout, "Content") is { } menu && (double)Get(menu, "ActualHeight") > 0, "Terminal permissions opened");
+            return Get(flyout, "Content");
         }
-        async Task GrantAsync(bool input, bool cancel = false)
+        async Task ChooseAsync(string action, bool cancel = false)
         {
-            await SelectAsync(input ? "TerminalAllowInput" : "TerminalAllowRead");
-            await Until(() => FindOpenDialog(serial) is not null, "Terminal permission requires confirmation");
-            await Task.Delay(400);
-            var dialog = Dialog(serial);
-            Check(Get(dialog, "DefaultButton").ToString() == "Close", "Permission defaults to cancel");
-            if (input) await CaptureElementAsync(Named(dialog, "BackgroundElement"), "terminal-consent.png");
-            if (cancel) Call(dialog, "Hide");
-            else Confirm(dialog);
-            await Until(() => !(bool)Field(tab, "_granting") && !(bool)Get(tab, "HasDialog"), "Permission dialog closed");
-            if (!cancel)
-                await Until(() => Field(tab, "_pipe") is { } pipe && (bool)Get(pipe, "IsListening"), "Grant registered");
+            var previous = Field(tab, "_local");
+            var panel = await OpenAccess();
+            Press(Named(panel, action));
+            if (action != "TerminalRevoke")
+            {
+                await Until(() => (bool)Get(Named(panel, "TerminalApply"), "IsEnabled"), "Choice requires explicit apply");
+                if (action == "TerminalAsk" || action == "TerminalAllowInput")
+                {
+                    await Task.Delay(360);
+                    await CaptureElementAsync(panel, action == "TerminalAsk" ? "permission-ask.png" : "permission-input.png");
+                }
+                if (cancel) Call(flyout, "Hide");
+                else Press(Named(panel, "TerminalApply"));
+            }
+            await Until(() => Get(flyout, "Content") is null, "Permission flyout closed");
+            if (!cancel && action != "TerminalRevoke")
+                await Until(() => Field(tab, "_local") is { } endpoint && endpoint != previous && (bool)Get(endpoint, "Ready"), "Grant registered");
+        }
+        async Task DecideAsync(bool allowed, string? file = null)
+        {
+            await Until(() => Field(tab, "_card") is { } card && (double)Get(card, "ActualHeight") > 0, "Request card visible");
+            var prompt = Field(tab, "_card");
+            Check(!(bool)Get(tab, "HasDialog") && FindOpenDialog(serial) == null, "Approval is not a modal dialog");
+            if (file != null) await CaptureElementAsync(prompt, file);
+            Press(Named(prompt, allowed ? "TerminalOnce" : "TerminalDeny"));
+            await Until(() => Field(tab, "_card") is null, "One request resolved");
         }
         static Process Start(string exe, params string[] args)
         {
@@ -74,11 +90,37 @@ public static partial class StartupHook
             await mcp.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
             var before = Data(await Tool("list", new { }));
             Check(before.GetProperty("terminals").GetArrayLength() == 0, "Unshared terminals are invisible");
-            await GrantAsync(false, cancel: true);
-            Check(Field(tab, "_grant") is null, "Dismissing consent never publishes the terminal");
+            await ChooseAsync("TerminalAllowRead", cancel: true);
+            Check(Field(tab, "_local") is null, "Dismissing consent never publishes the terminal");
             await (IAsyncOperation<string>)Call(web, "ExecuteScriptAsync",
                 """terminal.input('"%SERIAL_TABS_CONTROL_PROBE%" terminal-demo\r',true)""")!;
-            await GrantAsync(false);
+            await ChooseAsync("TerminalAsk");
+            var ask = Data(await Tool("list", new { })).GetProperty("terminals").EnumerateArray().Single();
+            Check(ask.GetProperty("requiresApproval").GetBoolean(), "List advertises approval mode");
+            var pinned = ask.GetProperty("terminalId").GetString()!;
+            var rejected = Tool("read", new { terminalId = pinned });
+            await Until(() => Field(tab, "_card") is not null, "Initial read awaiting consent");
+            Call(host, "Select", serial);
+            Check(Field(host, "_active") == serial, "Pending request leaves other tabs available");
+            Call(host, "Select", tab);
+            await DecideAsync(false, "request-read.png");
+            var rejectedResult = await rejected;
+            Check(rejectedResult.GetProperty("error").GetProperty("code").GetString() == "permission_denied" &&
+                rejectedResult.GetProperty("data").ValueKind == JsonValueKind.Null, "Denied read returned no content");
+            var allowedRead = Tool("read", new { terminalId = pinned });
+            await DecideAsync(true);
+            var current = Data(await allowedRead);
+            var rejectedInput = Tool("input", new { terminalId = pinned, revision = Revision(current), requestId = "ask-no", text = "version", enter = true });
+            await DecideAsync(false, "request-input.png");
+            Check((await rejectedInput).GetProperty("error").GetProperty("code").GetString() == "permission_denied",
+                "Denying input did not deliver it");
+            var approvedInput = Tool("input", new { terminalId = pinned, revision = Revision(current), requestId = "ask-yes", key = "Home" });
+            await DecideAsync(true);
+            Check(Data(await approvedInput).GetProperty("written").GetBoolean(), "One explicitly approved key was delivered");
+            var secondRead = Tool("read", new { terminalId = pinned });
+            await DecideAsync(false);
+            Check(!(await secondRead).GetProperty("success").GetBoolean(), "One approval does not cover the next operation");
+            await ChooseAsync("TerminalAllowRead");
             var row = Data(await Cli("terminal", "list")).GetProperty("terminals").EnumerateArray().Single();
             var terminalId = row.GetProperty("terminalId").GetString()!;
             Check(!row.GetProperty("allowInput").GetBoolean(), "CLI sees read-only access");
@@ -86,7 +128,7 @@ public static partial class StartupHook
             Check(Contains(first, "Type ? for help"), "Agent can discover help in the running program");
             var denied = await Tool("input", new { terminalId, revision = Revision(first), requestId = "blocked", text = "?", enter = true });
             Check(denied.GetProperty("error").GetProperty("code").GetString() == "permission_denied", "Reading alone cannot type");
-            await GrantAsync(true);
+            await ChooseAsync("TerminalAllowInput");
             await CaptureElementAsync(toolbar, "terminal-control.png");
             var old = terminalId;
             terminalId = Data(await Tool("list", new { })).GetProperty("terminals").EnumerateArray().Single().GetProperty("terminalId").GetString()!;
@@ -148,30 +190,29 @@ public static partial class StartupHook
             Check(Contains(label, "Firmware v7.42"), "Verified custom CLI result and Korean input");
             Data(await Tool("input", new { terminalId, revision = Revision(label), requestId = "done-1", key = "Escape" }));
             await ReadUntilAsync(d => Contains(d, "FieldBench finished"));
-            await SelectAsync("TerminalRevoke");
-            await Until(() => Field(tab, "_grant") is null, "Revoked access in toolbar");
+            if (Environment.GetEnvironmentVariable("SM_TEST_TERMINAL_PORT") is { Length: > 0 })
+                await CheckTerminalSshAsync(host, serial, tab, web, flyout, OpenAccess);
+            await ChooseAsync("TerminalRevoke");
+            await Until(() => Field(tab, "_local") is null, "Revoked access in toolbar");
             Check(!(await Tool("read", new { terminalId })).GetProperty("success").GetBoolean(), "Revoked access cannot read");
             await Until(() => OpenMenu(button) is null && (bool)Get(button, "IsEnabled"), "Permissions menu dismissed");
             await Task.Delay(300);
-            await GrantAsync(true);
+            await ChooseAsync("TerminalAllowInput");
             Set(policy, "ScopeIndex", 1);
-            Check(Field(tab, "_grant") is null, "Window permission reduction revoked access immediately");
+            Check(Field(tab, "_local") is null, "Window permission reduction revoked access immediately");
             await Until(() => (bool)Get(policy, "Ready"), "Test policy saved");
             Set(policy, "ScopeIndex", 3);
             await Until(() => (bool)Get(policy, "Ready"), "Test policy restored");
-            Check(Field(tab, "_grant") is null, "Increasing window permission does not restore the grant");
+            Check(Field(tab, "_local") is null, "Increasing window permission does not restore the grant");
+            await ChooseAsync("TerminalAllowRead");
             Press(Named(toolbar, "TerminalNew"));
             await Until(() => Field(host, "_active") != tab, "Distinct terminal for restart test");
             var second = Field(host, "_active");
             await Until(() => (bool)Field(second, "_hasOutput"), "Second command prompt started");
-            var allow = InvokeAsync(second, "AllowAsync", false);
-            await Until(() => FindOpenDialog(serial) != null, "Second tab requires its own consent");
-            await Task.Delay(400);
-            Confirm(Dialog(serial));
-            await allow;
-            await Until(() => Field(second, "_pipe") is { } p && (bool)Get(p, "IsListening"), "Second grant ready");
-            var previousId = Data(await Tool("list", new { })).GetProperty("terminals").EnumerateArray().Single()
-                .GetProperty("terminalId").GetString();
+            await Until(() => Field(second, "_local") is { } p && (bool)Get(p, "Ready"), "New terminal inherits read-only permission");
+            var previousId = (string)Get(Get(Field(second, "_local"), "Grant"), "Id");
+            Check(Data(await Tool("list", new { })).GetProperty("terminals").GetArrayLength() == 2,
+                "Both terminal sessions have separate grants");
             Press(Field(second, "_action"));
             await Task.Delay(450);
             Confirm(Dialog(serial));
@@ -179,14 +220,16 @@ public static partial class StartupHook
             Press(Field(second, "_action"));
             await Until(() => Field(second, "_lifetime") is not null && (bool)Field(second, "_hasOutput"),
                 "Restarted terminal with a new process");
+            await Until(() => Field(second, "_local") is { } p && (bool)Get(p, "Ready"), "Restart keeps the permission setting");
             Check(!(await Tool("read", new { terminalId = previousId })).GetProperty("success").GetBoolean() &&
-                Data(await Tool("list", new { })).GetProperty("terminals").GetArrayLength() == 0,
-                "Restart never restores the old grant");
+                Data(await Tool("list", new { })).GetProperty("terminals").GetArrayLength() == 2,
+                "Restart issues a new grant and rejects the old ID");
             var close = InvokeAsync(host, "CloseTabAsync", second);
             await Task.Delay(450);
             Confirm(Dialog(serial));
             await close;
             Check(Field(host, "_active") == tab, "Original session kept after restart test");
+            await ChooseAsync("TerminalRevoke");
         }
         finally
         {

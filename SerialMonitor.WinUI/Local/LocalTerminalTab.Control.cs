@@ -1,135 +1,123 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using SerialMonitor.Core.Automation;
+using SerialMonitor.Ssh;
 using SerialMonitor.WinUI.Infrastructure;
 
 namespace SerialMonitor.WinUI;
 
 internal sealed partial class LocalTerminalTab
 {
+    private const string Shield = "M8 1.5 L14 3.8 V7 C14 10.5 11.5 13.1 8 14.5 C4.5 13.1 2 10.5 2 7 V3.8 Z";
     private readonly Button _access = SshUi.Button("", "TerminalAccess");
     private LocalTerminalSession? _live;
-    private TerminalGrant? _grant;
-    private AutomationPipeHost? _pipe;
-    private bool _granting;
+    private TerminalEndpoint? _local, _remote;
     private Task _withdrawn = Task.CompletedTask;
+    private TerminalAccessSettings Access => _host.TerminalAccess;
+    private readonly Flyout _flyout = new() { FlyoutPresenterStyle = SshUi.Style("CompactCardFlyoutPresenterStyle") };
+    private bool _showingSsh;
 
     private Button ControlButton()
     {
-        var menu = new MenuFlyout();
-        _access.Flyout = menu;
-        menu.Opening += (_, _) =>
+        Access.Changed += AccessChanged;
+        _access.Flyout = _flyout;
+        _flyout.Opening += (_, _) =>
         {
-            menu.Items.Clear();
-            if (_grant is not null)
-            {
-                var off = new MenuFlyoutItem { Name = "TerminalRevoke", Text = UiText.Get("TerminalRevoke", "Stop sharing") };
-                off.Click += (_, _) => Revoke();
-                menu.Items.Add(off);
-                menu.Items.Add(new MenuFlyoutSeparator());
-            }
-            var policy = _host.TerminalPolicy;
-            if (!policy.Ready || policy.Permissions.Scope == AutomationScope.Blocked)
-            {
-                menu.Items.Add(new MenuFlyoutItem { IsEnabled = false, Text = UiText.Get("TerminalAccessBlocked", "Check Plugin permissions") });
-                return;
-            }
-            Add(false, "TerminalAllowRead", UiText.Get("TerminalAllowRead", "Allow screen reading"));
-            Add(true, "TerminalAllowInput", UiText.Get("TerminalAllowInput", "Allow screen reading and input"));
-            void Add(bool input, string id, string label)
-            {
-                var item = new MenuFlyoutItem { Name = id, Text = label,
-                    IsEnabled = _grant?.AllowsInput != input && (!input || policy.Permissions.Scope == AutomationScope.Full) };
-                if (input && policy.Permissions.Scope != AutomationScope.Full)
-                    item.Text += " · " + UiText.Get("TerminalAccessFull", "Full control required in Plugin");
-                item.Click += async (_, _) => await AllowAsync(input);
-                menu.Items.Add(item);
-            }
+            _showingSsh = false;
+            _flyout.Content = PermissionPanel();
         };
+        _flyout.Closed += (_, _) => { _showingSsh = false; _flyout.Content = null; };
         return _access;
     }
 
     private void UpdateAccess()
     {
         if (_closed) return;
-        var label = _grant is null ? UiText.Get("TerminalAccess", "AI access") :
-            _grant.AllowsInput ? UiText.Get("TerminalAccessWrite", "AI input") : UiText.Get("TerminalAccessRead", "AI read");
-        SshTool.Set(_access, SshTool.Share, _grant is null ? label :
-            $"{label} · {UiText.Get("TerminalRevoke", "Stop sharing")}", label, active: _grant is not null);
-        _access.IsEnabled = !_granting && _live is { AcceptingInput: true };
+        var label = Access.Mode is { } mode ? PermissionName(mode) : UiText.Get("TerminalAccess", "Plugin");
+        if (_remote is not null) label += " · SSH";
+        if (_approval is not null) label = UiText.Get("TerminalPending", "Request pending");
+        var tip = UiText.Get("TerminalAccessTitle", "Plugin permissions") + " · " + label;
+        if (_remote?.Remote is { } remote) tip += "\n" + remote.Address;
+        SshTool.Set(_access, Shield, tip, label, active: Access.Mode is not null);
+        _access.IsEnabled = Access.Loaded.IsCompleted && _host.TerminalPolicy.Ready;
     }
 
-    private async Task AllowAsync(bool input)
+    private void AccessChanged()
     {
-        if (_closed || _granting || HasDialog || !_terminal.Active || _live is not { AcceptingInput: true } session) return;
-        var policy = _host.TerminalPolicy;
-        var required = input ? AutomationScope.Full : AutomationScope.ReadOnly;
-        if (!policy.Ready || policy.Permissions.Scope < required) return;
-        _granting = true;
-        try
-        {
-            Revoke();
-            var title = input ? UiText.Get("TerminalConfirmInput", "Allow AI to read and type here?") :
-                UiText.Get("TerminalConfirmRead", "Allow AI to read this terminal?");
-            var target = TabLabel == Profile.Shell.Name ? TabLabel : $"{TabLabel} · {Profile.Shell.Name}";
-            var message = target + "\n\n" + UiText.Get("TerminalShareWarning",
-                "Local tools running as this Windows user can read the live screen, including sensitive text. Access ends when this terminal stops.");
-            if (input) message += "\n\n" + UiText.Get("TerminalInputWarning",
-                "Input can execute commands. After a CLI exits, input can reach the command prompt. Stop sharing before entering secrets.");
-            var dialog = SshUi.Dialog(this, title, message, UiText.Get("TerminalGrant", "Allow for this session"));
-            if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary || _closed || _live != session ||
-                !_terminal.Active || !policy.Ready || policy.Permissions.Scope < required || !session.AcceptingInput) return;
+        if (_closed) return;
+        Revoke();
+        if (Access.Mode is { } mode && Access.Permitted(mode) && _live is { AcceptingInput: true } session)
+            _local = CreateEndpoint(session, mode, null);
+        UpdateAccess();
+        if (_flyout.IsOpen) _flyout.Hide();
+    }
 
-            var surface = _terminal;
-            var grant = new TerminalGrant(session, policy.Permissions, input, TabLabel, Profile.Shell.Name,
-                token => surface.ReadScreenAsync(session, token));
-            _grant = grant;
-            policy.Restricted += Revoke;
-            var queue = _host.DispatcherQueue;
-            var pipe = await Task.Run(() => new AutomationPipeHost(grant.Id, grant.HandleAsync, ex =>
+    private TerminalEndpoint CreateEndpoint(LocalTerminalSession session, TerminalPermission mode, TerminalDestination? remote)
+    {
+        var surface = _terminal;
+        var dispatcher = _host.DispatcherQueue;
+        var grant = new TerminalGrant(session, _host.TerminalPolicy.Permissions, mode, TabLabel, Profile.Shell.Name,
+            token => surface.ReadScreenAsync(session, token),
+            (request, token) => AskAsync(dispatcher, session, remote, request, token),
+            () => remote?.Active ?? true);
+        return new(grant, remote, (endpoint, error) => dispatcher.TryEnqueue(() =>
+        {
+            if (_closed || endpoint != _local && endpoint != _remote) return;
+            if (!endpoint.Ready)
             {
-                RuntimeDiagnostics.RecordError("Terminal.Pipe", ex);
-                queue.TryEnqueue(() =>
+                if (endpoint == _local) _local = null;
+                else _remote = null;
+                if (error is not null)
                 {
-                    if (_grant != grant) return;
-                    Revoke();
-                    ReportError(UiText.Get("TerminalShareFailed", "Terminal sharing stopped. Try again."));
-                });
-            }, RuntimeInstanceStorage.Current.TerminalInstancesDirectory));
-            if (_grant != grant || !grant.Available || _closed)
-            {
-                await Task.Run(async () => await pipe.DisposeAsync());
-                return;
+                    RuntimeDiagnostics.RecordError("Terminal.Share", error);
+                    ReportError(endpoint.Remote is null ? UiText.Get("TerminalShareFailed", "Terminal sharing stopped. Try again.") :
+                        error is SerialAgentException { Error: SerialAgentError.Busy }
+                            ? UiText.Get("TerminalSshBusy", "This account is already sharing a terminal.")
+                            : SshUi.AgentError(error));
+                }
             }
-            _pipe = pipe;
-            pipe.Start();
-            _terminal.FocusConsole();
-        }
-        catch (Exception ex)
-        {
-            Revoke();
-            ReportError(ex.Message);
-        }
-        finally
-        {
-            _granting = false;
             UpdateAccess();
+            if (_flyout.IsOpen && _showingSsh) _flyout.Content = SshPanel();
+        }));
+    }
+
+    private void ShareWith(TerminalDestination destination, TerminalPermission mode)
+    {
+        if (_closed || !_terminal.Active || _remote is not null || !destination.Active || _live is not { AcceptingInput: true } session ||
+            mode != Access.Mode || !Access.Permitted(mode) || !_host.TerminalDestinations().Contains(destination))
+        {
+            _flyout.Hide();
+            return;
         }
+        _remote = CreateEndpoint(session, mode, destination);
+        UpdateAccess();
+        _flyout.Content = SshPanel();
+    }
+
+    private void StopEndpoint(ref TerminalEndpoint? endpoint)
+    {
+        if (endpoint is not { } old) return;
+        endpoint = null;
+        old.Stop();
+        _withdrawn = _withdrawn.IsCompleted ? old.Completion : Task.WhenAll(_withdrawn, old.Completion);
     }
 
     private void Revoke()
     {
-        _host.TerminalPolicy.Restricted -= Revoke;
-        _grant?.Revoke();
-        _grant = null;
-        if (_pipe is { } pipe)
-        {
-            _pipe = null;
-            _withdrawn = Task.Run(async () =>
-            {
-                try { await pipe.DisposeAsync(); }
-                catch (Exception ex) { RuntimeDiagnostics.RecordError("Terminal.Withdraw", ex); }
-            });
-        }
+        CancelApproval();
+        StopEndpoint(ref _remote);
+        StopEndpoint(ref _local);
+        UpdateAccess();
+    }
+
+    private void PolicyStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(_host.TerminalPolicy.Ready)) UpdateAccess();
+    }
+
+    private async Task RefreshAccessAfterLoadAsync()
+    {
+        await Access.Loaded;
         UpdateAccess();
     }
 }

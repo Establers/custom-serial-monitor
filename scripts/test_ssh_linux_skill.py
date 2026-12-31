@@ -90,6 +90,7 @@ class LinuxSkillTests(unittest.TestCase):
         self.assertIn("a9c4e59c373ed8b5f361b1e7d7eceeab7f1ab0929f8d4fdbe5f358a53ee8a3fe",
                       installer["PREVIOUS_UI"])
         self.assertTrue({
+            "97fcf81f7d660fe8d4f0d0c738d2033adcf34f693909323df31cc5d951de7fe1",
             "005b07b09305d3bf2673292bbdef8c90d20e55cd7006b2895beeaa7844aa4d45",
             "2dd3d47415d4faead5b7855e2825fc590dc25f21d91d1733682834361614ab7d",
             "46ce1ebe8651bc6e9161c22a008a923510a537c4d9300a6067e1925c773d1416",
@@ -290,10 +291,20 @@ class LinuxSkillTests(unittest.TestCase):
                 continue
             _, name, windows, command, _, scope, _ = [part.strip().strip("`") for part in line.split("|")]
             if name in {"serial_terminal_list", "serial_terminal_read", "serial_terminal_input"}:
-                self.assertEqual(("미지원", "공유 불가"), (command, scope))
+                self.assertEqual((windows, "터미널 전용"), (command, scope))
                 with patch.object(sys, "argv", ["client-v2.py", *shlex.split(windows)]), \
                         contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                     parse()
+                flags = [] if command.endswith("list") else ["--terminal", "instance-test"]
+                if command.endswith("input"):
+                    flags.extend(["--revision", "revision", "--request-id", "test", "--key", "Enter"])
+                with patch.object(sys, "argv", ["client-v2.py", *shlex.split(command), *flags]), \
+                        patch.dict(parse.__globals__, TERMINAL_ONLY=True):
+                    tool, _, target = parse()
+                    self.assertEqual(name, tool)
+                    self.assertIsNone(target)
+                    self.assertIn(name, self.data["skill"])
+                    covered.add(name)
                 continue
             with self.subTest(name=name), patch.object(sys, "argv", [
                     "client-v2.py", "--target", "instance-test:7", *shlex.split(command), *extra.get(command, [])]):

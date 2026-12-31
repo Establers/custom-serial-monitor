@@ -97,6 +97,15 @@ if ($TerminalControl) {
     $config | ConvertTo-Json -Depth 15 | Set-Content -LiteralPath $configPath -Encoding utf8
     $start.Environment['SERIAL_TABS_CONTROL_CLI'] = Join-Path $isolated 'serialctl.exe'
     $start.Environment['SERIAL_TABS_CONTROL_PROBE'] = (Resolve-Path (Join-Path $repo 'SerialMonitor.TestProcessProbe/bin/Release/net11.0/SerialMonitor.TestProcessProbe.exe')).Path
+    if ($env:SM_TEST_TERMINAL_PORT) {
+        # Worker discovery must see only the isolated GUI. Never edit a supplied build.
+        $copy = Join-Path $directory 'app'
+        Copy-Item -LiteralPath (Split-Path -Parent $app) -Destination $copy -Recurse
+        if (Test-Path (Join-Path $copy 'tools')) { throw 'Use a clean Release build for the terminal fixture.' }
+        Copy-Item -LiteralPath $isolated -Destination (Join-Path $copy 'tools') -Recurse
+        $start.FileName = Join-Path $copy 'SerialMonitor.WinUI.exe'
+        $start.WorkingDirectory = $copy
+    }
 }
 $start.Environment['SERIAL_TABS_LIVE'] = [int]$LiveChecks.IsPresent
 $start.Environment['SERIAL_TABS_COMMANDS'] = [int]$CommandChecks.IsPresent
@@ -136,6 +145,7 @@ try {
     }
     # The full SSH run also opens the editor, input, and file menus and renders their screenshots.
     $timeout = if ($SoakSeconds) { ($SoakSeconds + 240) * 1000 }
+        elseif ($TerminalControl -and $env:SM_TEST_TERMINAL_PORT) { 170000 }
         elseif ($GroupChecks -or $WorkbenchChecks -or $FocusChecks -or $SshCommands -in 'After','Retry') { 150000 }
         else { 90000 }
     if (!$process.WaitForExit($timeout)) { throw "Native tab test timed out: $result" }

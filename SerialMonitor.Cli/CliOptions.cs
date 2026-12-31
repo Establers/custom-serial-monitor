@@ -7,7 +7,7 @@ public static class CliOptions
         var fields = command switch
         {
             "help" or "--help" or "-h" or "describe" or "instances" => "",
-            "mcp" => "instance tool-content read-only share-port share-generation share-library share-full",
+            "mcp" => "instance tool-content read-only share-port share-generation share-library share-full share-terminal",
             "doctor" or "status" or "ports" or "disconnect" => "instance",
             "reserve" => "instance port generation ttl-seconds wait-ms also",
             "release" or "reservation" => "instance port generation",
@@ -42,7 +42,7 @@ public static class CliOptions
             if (!name.StartsWith("--") || !allowed.Contains(name[2..]))
                 throw new ArgumentException("Unsupported option for " + command + ": " + name);
             string value;
-            if (name is "--read-only" or "--dry-run" or "--share-library" or "--share-full" or "--enter" && equal < 0) value = "true";
+            if (name is "--read-only" or "--dry-run" or "--share-library" or "--share-full" or "--share-terminal" or "--enter" && equal < 0) value = "true";
             else if (equal >= 0) value = option[(equal + 1)..];
             else
             {

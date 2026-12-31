@@ -69,6 +69,8 @@ internal sealed partial class SerialTabWindow : Window
         _group = new SerialTabGroup(service, profile) { CaptureLayout = () => _workspace.Save(ProfileId) };
         _sshProfiles = new(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(service.DefaultProfilePath)!, "ssh"));
         Shells = new(System.IO.Path.GetDirectoryName(service.DefaultProfilePath)!);
+        TerminalAccess = new(TerminalPolicy, RuntimeInstanceStorage.Current.AutomationRoot);
+        TerminalAccess.Failed += ex => Report(ex);
         if (profile.SerialTabs is not { Count: > 0 } tabs)
         {
             var first = SerialTabSettings.Capture(profile);
@@ -507,6 +509,8 @@ internal sealed partial class SerialTabWindow : Window
             _layout.IsHitTestVisible = false;
             AppWindow.Hide();
             await Task.WhenAll(_items.Keys.Select(t => t.ShutdownTabAsync()));
+            try { await TerminalAccess.Pending.WaitAsync(TimeSpan.FromSeconds(5)); }
+            catch (TimeoutException ex) { RuntimeDiagnostics.RecordError("Terminal.SaveAccess", ex); }
             if (_group.ExitSaveError is not null)
             {
                 if (native) await ResolveStalledSaveAsync();

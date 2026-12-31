@@ -15,9 +15,9 @@ Linux에서는 먼저 `status`로 탭·포트·연결 번호를 확인한 후 �
 
 | MCP 도구 | Windows CLI | Linux CLI | 읽기 전용 | SSH 최소 권한 |
 |---|---|---|---|---|
-| `serial_terminal_list` | `terminal list` | 미지원 | O | 공유 불가 |
-| `serial_terminal_read` | `terminal read` | 미지원 | O | 공유 불가 |
-| `serial_terminal_input` | `terminal input` | 미지원 | X | 공유 불가 |
+| `serial_terminal_list` | `terminal list` | `terminal list` | O | 터미널 전용 |
+| `serial_terminal_read` | `terminal read` | `terminal read` | O | 터미널 전용 |
+| `serial_terminal_input` | `terminal input` | `terminal input` | X | 터미널 전용 |
 | `serial_get_capabilities` | `describe` | `describe` | O | 기본 |
 | `serial_doctor` | `doctor` | `doctor` | O | 기본 |
 | `serial_list_instances` | `instances` | `instances` | O | 기본 |
@@ -58,10 +58,13 @@ Linux에서는 먼저 `status`로 탭·포트·연결 번호를 확인한 후 �
 | `serial_modbus_read` | `modbus read` | `modbus read` | X | 전체 |
 | `serial_modbus_write` | `modbus write` | `modbus write` | X | 전체 |
 
-[터미널 제어](ai_control.md#실행-중인-터미널의-cli-제어)는 Windows 로컬 전용이다. 허용한 세션마다 별도의
-`terminalId`를 발급하며 COM의 `instanceId`나 SSH 전체 제어를 사용할 수 없다. 공유 MCP에서는 세 도구를
-열거하지 않고 직접 호출도 거부한다. `scripts/test_tabs_native.ps1 -AppPath <빌드한 EXE> -TerminalControl`로
-임시 터미널, 실제 콘솔 프로그램과 격리된 Windows CLI·MCP 사이의 권한과 입력을 검사한다.
+[터미널 제어](ai_control.md#실행-중인-터미널의-cli-제어)는 플러그인 권한을 직접 허용한 후 사용할 수 있다.
+**터미널 전용** 행은 별도로 선택한 SSH 계정에서 `python3 -I "$HOME/.cache/serial-monitor-terminal/client-v2.py"`
+뒤에 명령을 붙인다. 해당 터미널만 대상으로 하며 `--target` 대신 전용 목록의 `--terminal ID`를 사용한다.
+로컬과 SSH는 서로 다른 ID를 발급한다. 시리얼 공유 MCP는 전체 제어에서도 터미널 도구를 열거하거나 실행할 수 없다.
+터미널 전용 MCP는 터미널 도구와 기능 조회만 지원한다. 매번 묻기는 화면 읽기·입력 각각 승인이 필요하다.
+읽기 전용은 입력을 거부한다. `scripts/test_tabs_native.ps1 -AppPath <빌드한 EXE> -TerminalControl`로
+로컬 권한을 검사하고 `python -B scripts/test_ssh_terminal.py <빌드한 EXE>`로 임시 SSH 서버와 WSL에서 실제 CLI·MCP를 검사한다.
 
 룰 목록과 이벤트 통계 응답은 두 CLI와 MCP에서 같은 출처를 표시한다.
 `direction=rx`인 룰의 `rxSource`가 `device`이면 장치 전용, `external`이면 외부 프로그램 전용이다.

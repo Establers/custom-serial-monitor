@@ -13,7 +13,7 @@ The binaries are unsigned. Compare your download’s SHA-256 hash with the match
 
 ## First connection
 
-To let an agent operate a running CLI, open a Terminal tab and start the program yourself. Choose **AI access** on that tab to allow reading or reading and input for this session. This grants access to local tools running as your Windows user. Stop sharing before entering secrets or leaving the program. See [terminal control](skills/serial-monitor-control/references/terminal.md).
+Use the shield in the terminal toolbar to allow a plugin to operate a running CLI. **Ask every time**, **Read only** and **Read and type** apply to all terminals for this Windows account until changed. To share one tab with a connected Linux account, choose **Share via SSH** separately. Turn access off before entering secrets. See [terminal control](skills/serial-monitor-control/references/terminal.md).
 
 1. Select the COM port, set the baud rate, and choose **Terminal** or **HEX**.
 2. To capture the first byte, choose a folder in **Log** and start logging before connecting.

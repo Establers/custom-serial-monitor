@@ -2436,20 +2436,46 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshPasteLimit" xml:space="preserve"><value>Paste up to {0:N0} characters at a time.</value></data>
   <data name="TabSerial" xml:space="preserve"><value>Serial</value></data>
   <data name="TabLocal" xml:space="preserve"><value>Terminal</value></data>
-  <data name="TerminalAccess" xml:space="preserve"><value>AI access</value></data>
-  <data name="TerminalAccessRead" xml:space="preserve"><value>AI read</value></data>
-  <data name="TerminalAccessWrite" xml:space="preserve"><value>AI input</value></data>
-  <data name="TerminalAllowRead" xml:space="preserve"><value>Allow screen reading</value></data>
-  <data name="TerminalAllowInput" xml:space="preserve"><value>Allow screen reading and input</value></data>
-  <data name="TerminalRevoke" xml:space="preserve"><value>Stop sharing</value></data>
-  <data name="TerminalAccessBlocked" xml:space="preserve"><value>Check Plugin permissions</value></data>
-  <data name="TerminalAccessFull" xml:space="preserve"><value>Full control required in Plugin</value></data>
-  <data name="TerminalConfirmInput" xml:space="preserve"><value>Allow AI to read and type here?</value></data>
-  <data name="TerminalConfirmRead" xml:space="preserve"><value>Allow AI to read this terminal?</value></data>
-  <data name="TerminalShareWarning" xml:space="preserve"><value>Local tools running as this Windows user can read the live screen, including sensitive text. Access ends when this terminal stops.</value></data>
-  <data name="TerminalInputWarning" xml:space="preserve"><value>Input can execute commands. After a CLI exits, input can reach the command prompt. Stop sharing before entering secrets.</value></data>
-  <data name="TerminalGrant" xml:space="preserve"><value>Allow for this session</value></data>
+  <data name="TerminalAccess" xml:space="preserve"><value>Plugin</value></data>
+  <data name="TerminalAccessTitle" xml:space="preserve"><value>Plugin permissions</value></data>
+  <data name="TerminalScope" xml:space="preserve"><value>All terminals</value></data>
+  <data name="TerminalAsk" xml:space="preserve"><value>Ask every time</value></data>
+  <data name="TerminalAskHint" xml:space="preserve"><value>Confirm each read or input request.</value></data>
+  <data name="TerminalAccessRead" xml:space="preserve"><value>Read only</value></data>
+  <data name="TerminalAccessWrite" xml:space="preserve"><value>Read and type</value></data>
+  <data name="TerminalAllowRead" xml:space="preserve"><value>Read the current screen only.</value></data>
+  <data name="TerminalAllowInput" xml:space="preserve"><value>Read the screen and execute commands.</value></data>
+  <data name="TerminalRevoke" xml:space="preserve"><value>Turn off</value></data>
+  <data name="TerminalAccessBlocked" xml:space="preserve"><value>Check Plugin permissions.</value></data>
+  <data name="TerminalAccessFull" xml:space="preserve"><value>Input requires full control in Plugin.</value></data>
+  <data name="TerminalConfirmInput" xml:space="preserve"><value>Allow plugin input?</value></data>
+  <data name="TerminalConfirmRead" xml:space="preserve"><value>Allow the plugin to read this screen?</value></data>
+  <data name="TerminalShareWarning" xml:space="preserve"><value>For local tools on this account. Saved until changed.</value></data>
+  <data name="TerminalInputWarning" xml:space="preserve"><value>Commands can run after a CLI exits. Applies until changed.</value></data>
+  <data name="TerminalGrant" xml:space="preserve"><value>Allow</value></data>
   <data name="TerminalShareFailed" xml:space="preserve"><value>Terminal sharing stopped. Try again.</value></data>
+  <data name="TerminalSelected" xml:space="preserve"><value>Selected</value></data>
+  <data name="TerminalPending" xml:space="preserve"><value>Request pending</value></data>
+  <data name="TerminalDeny" xml:space="preserve"><value>Deny</value></data>
+  <data name="TerminalOnce" xml:space="preserve"><value>Allow once</value></data>
+  <data name="TerminalThisPc" xml:space="preserve"><value>This PC</value></data>
+  <data name="TerminalSendsEnter" xml:space="preserve"><value>Includes Enter</value></data>
+  <data name="TerminalApprovalTime" xml:space="preserve"><value>{0} s to respond</value></data>
+  <data name="TerminalKey" xml:space="preserve"><value>Key · {0}</value></data>
+  <data name="TerminalSsh" xml:space="preserve"><value>Share via SSH…</value></data>
+  <data name="TerminalSshManage" xml:space="preserve"><value>SSH sharing</value></data>
+  <data name="TerminalSshTitle" xml:space="preserve"><value>Share this tab via SSH</value></data>
+  <data name="TerminalBack" xml:space="preserve"><value>Back</value></data>
+  <data name="TerminalSshConnected" xml:space="preserve"><value>Shared until this SSH session ends.</value></data>
+  <data name="TerminalSshWaiting" xml:space="preserve"><value>Connecting…</value></data>
+  <data name="TerminalSshCopy" xml:space="preserve"><value>Copy Linux command</value></data>
+  <data name="TerminalCopied" xml:space="preserve"><value>Copied</value></data>
+  <data name="TerminalSshStop" xml:space="preserve"><value>Stop SSH sharing</value></data>
+  <data name="TerminalSshChoose" xml:space="preserve"><value>Select a Linux account</value></data>
+  <data name="TerminalSshEmpty" xml:space="preserve"><value>Connect a Linux account in an SSH tab first.</value></data>
+  <data name="TerminalSshNote" xml:space="preserve"><value>Install a Python 3 helper on this account. The shared screen includes paths.</value></data>
+  <data name="TerminalSshStart" xml:space="preserve"><value>Start sharing</value></data>
+  <data name="TerminalSshBusy" xml:space="preserve"><value>This account is already sharing a terminal.</value></data>
   <data name="TerminalCommandPrompt" xml:space="preserve"><value>Command Prompt</value></data>
   <data name="TerminalUseDefault" xml:space="preserve"><value>Use as default terminal</value></data>
   <data name="TerminalDetecting" xml:space="preserve"><value>Finding terminals…</value></data>

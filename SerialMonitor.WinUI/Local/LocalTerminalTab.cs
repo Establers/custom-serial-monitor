@@ -54,13 +54,15 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
         layout.RowDefinitions.Add(new RowDefinition());
         layout.Children.Add(new Border
         {
-            Style = SshUi.Style("CompactToolbarBorderStyle"), Child = WithActions(_status, NewTerminalTools(), _find, ControlButton(), _action)
+            Style = SshUi.Style("CompactToolbarBorderStyle"), Child = WithActions(_status, NewTerminalTools(), _find, _action, ControlButton())
         });
         Grid.SetRow(_body, 1);
         _body.Children.Add(_terminal.View);
         _body.Children.Add(_hint);
         layout.Children.Add(_body);
         Content = layout;
+        _host.TerminalPolicy.PropertyChanged += PolicyStateChanged;
+        _ = RefreshAccessAfterLoadAsync();
         ActualThemeChanged += (_, _) => ApplyAppearance();
         Update(UiText.Get("LocalReady", "Ready"));
     }
@@ -78,7 +80,8 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
     internal void Rename(string name)
     {
         Profile = Profile with { Name = name };
-        _grant?.Rename(TabLabel);
+        _local?.Grant.Rename(TabLabel);
+        _remote?.Grant.Rename(TabLabel);
         RefreshHeader();
     }
 
@@ -261,6 +264,7 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
                 // Do not enable xterm input before the native pipes accept it.
                 surface.Start(session);
                 _live = session;
+                AccessChanged();
                 attached.SetResult();
                 session.Resize(surface.Columns, surface.Rows);
                 _hasOutput = true;
@@ -298,6 +302,9 @@ internal sealed partial class LocalTerminalTab : UserControl, IConnectionTab
     public async Task ShutdownTabAsync()
     {
         _closed = true;
+        Access.Changed -= AccessChanged;
+        _host.TerminalPolicy.PropertyChanged -= PolicyStateChanged;
+        _flyout.Hide();
         Revoke();
         _lifetime?.Cancel();
         try { await Task.WhenAll(_running, _withdrawn).WaitAsync(TimeSpan.FromSeconds(5)); }

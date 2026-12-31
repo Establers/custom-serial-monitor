@@ -83,7 +83,7 @@ def call(sock, name, args, target):
     rpc("initialize", dict(protocolVersion="2025-06-18", capabilities={},
         clientInfo=dict(name="serial-monitor-linux", version="2")), 1)
     rpc("notifications/initialized", {})
-    if name in DISCOVERY_TOOLS and target is None:
+    if (name in DISCOVERY_TOOLS or name.startswith("serial_terminal_")) and target is None:
         result = rpc("tools/call", dict(name=name, arguments=args), 2)
         print(json.dumps(result["structuredContent"], ensure_ascii=False))
         return int(result.get("isError", False))
@@ -338,9 +338,46 @@ def full_control_options(sub):
             cmd.add_argument("--request-id", dest="requestId")
 
 
+def parse_terminal():
+    parser = Parser(description="Use the one Windows terminal explicitly shared with this Linux account.")
+    sub = parser.add_subparsers(dest="action")
+    sub.add_parser("mcp")
+    sub.add_parser("describe").set_defaults(tool="serial_get_capabilities")
+    terminal = sub.add_parser("terminal")
+    verbs = terminal.add_subparsers(dest="verb")
+    verbs.add_parser("list").set_defaults(tool="serial_terminal_list")
+    read = verbs.add_parser("read")
+    read.set_defaults(tool="serial_terminal_read")
+    read.add_argument("--terminal", dest="terminalId", required=True)
+    read.add_argument("--after")
+    read.add_argument("--wait-ms", dest="waitMs", type=int)
+    send = verbs.add_parser("input")
+    send.set_defaults(tool="serial_terminal_input")
+    send.add_argument("--terminal", dest="terminalId", required=True)
+    send.add_argument("--revision", required=True)
+    send.add_argument("--request-id", dest="requestId", required=True)
+    payload = send.add_mutually_exclusive_group(required=True)
+    payload.add_argument("--text")
+    payload.add_argument("--key")
+    send.add_argument("--enter", action="store_true")
+    flags = [a.split("=", 1)[0] for a in sys.argv[1:] if a.startswith("--")]
+    if len(flags) != len(set(flags)):
+        parser.error("Duplicate terminal option.")
+    args = vars(parser.parse_args())
+    action = args.pop("action", None)
+    args.pop("verb", None)
+    if action in (None, "mcp"):
+        return None, {}, None
+    if "tool" not in args or ("enter" in args and "text" not in args):
+        parser.error("Choose terminal list|read|input. Only --text accepts --enter.")
+    return args.pop("tool"), args, None
+
+
 def parse():
+    if globals().get("TERMINAL_ONLY"):
+        return parse_terminal()
     parser = Parser(description="Control the serial port shared with this Linux account. "
-                    "Windows terminal control is local only, including when full serial control is enabled.")
+                    "Windows terminal control requires a separate serial-monitor-terminal share.")
     parser.add_argument("--reservation-id", dest="reservationId", help="ID from reserve for changes, capture, TX, renewal or release.")
     parser.add_argument("--target", help="Pin data.target from status before the verb.")
     sub = parser.add_subparsers(dest="action")

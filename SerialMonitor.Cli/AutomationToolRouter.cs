@@ -11,7 +11,7 @@ public static class AutomationToolRouter
         AutomationArguments.Validate(operation, args, allowReadScope: share?.RequiresTarget(operation) == true);
         if (TerminalProtocol.IsTerminal(operation))
         {
-            if (share is not null)
+            if (share is { TerminalOnly: false })
                 throw new AutomationException("permission_denied", "A serial share cannot access Windows terminals.");
             if (readOnly && operation == "terminal_input")
                 throw new AutomationException("read_only", "Terminal input is disabled for this client.");
@@ -34,7 +34,7 @@ public static class AutomationToolRouter
             ? Path.Combine(Path.GetTempPath(), "SerialMonitor.WinUI.Tests", "automation", "instances")
             : null;
         if (TerminalProtocol.IsTerminal(operation))
-            return await CliTerminal.CallAsync(operation, args, directory, readOnly, cancellationToken).ConfigureAwait(false);
+            return await CliTerminal.CallAsync(operation, args, directory, readOnly, share?.InstanceId, cancellationToken).ConfigureAwait(false);
         var instances = AutomationDiscovery.List(directory, lookup);
         if (operation == "list_instances")
             return await AutomationTabDiscovery.ListAsync(instances, cancellationToken, share).ConfigureAwait(false);

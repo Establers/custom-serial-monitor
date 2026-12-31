@@ -7,7 +7,10 @@ using Renci.SshNet;
 namespace SerialMonitor.Ssh;
 
 public sealed record SerialAgentTarget(string InstanceId, string Port, long Generation, bool ReadOnly,
-    bool IncludeLibrary = false, bool FullControl = false);
+    bool IncludeLibrary = false, bool FullControl = false, bool TerminalOnly = false)
+{
+    public static SerialAgentTarget Terminal(string id, bool readOnly) => new(id, "", 0, readOnly, TerminalOnly: true);
+}
 public enum SerialAgentState { Waiting, Attached }
 public enum SerialAgentError { Busy, UnsafeDirectory, PythonUnavailable, WorkerFailed, Disconnected }
 
@@ -73,9 +76,11 @@ internal static class SerialAgent
 
     // Only shipped source enters the command. No label, terminal output, password,
     // device text or remote request is ever interpolated into a shell command.
-    internal static string Bootstrap()
+    internal static string Bootstrap(bool terminalOnly = false)
     {
-        var source = "CLIENT_SOURCE = " + JsonSerializer.Serialize(Resource("client.py")) + ".encode()\n" + Resource("relay.py");
+        // Fixed, separate Linux cache and listener. No target name enters the command.
+        var mode = terminalOnly ? "TERMINAL_ONLY = True\n" : "";
+        var source = "CLIENT_SOURCE = " + JsonSerializer.Serialize(mode + Resource("client.py")) + ".encode()\n" + mode + Resource("relay.py");
         return PythonCommand(source);
     }
 
@@ -93,6 +98,16 @@ internal static class SerialAgent
                 "mcp", "--instance", target.InstanceId
             }
         };
+        if (target.TerminalOnly)
+        {
+            if (target.FullControl || target.IncludeLibrary || target.Port != "" || target.Generation != 0 ||
+                !target.InstanceId.StartsWith("instance-", StringComparison.Ordinal) ||
+                !Guid.TryParseExact(target.InstanceId[9..], "N", out _))
+                throw new ArgumentException("A terminal share requires a dedicated terminal ID.");
+            info.ArgumentList.Add("--share-terminal");
+            if (target.ReadOnly) info.ArgumentList.Add("--read-only");
+            return info;
+        }
         if (target.FullControl)
         {
             if (target.ReadOnly) throw new ArgumentException("Full control cannot be read-only.");
@@ -111,7 +126,7 @@ internal static class SerialAgent
     internal static async Task RunAsync(SshClient client, string executable, SerialAgentTarget target,
         Action<SerialAgentState> changed, CancellationToken token)
     {
-        var bootstrap = Bootstrap();
+        var bootstrap = Bootstrap(target.TerminalOnly);
         // SSH.NET's command cancellation can wait for a signal acknowledgement.
         // Never invoke those callbacks inline on a WinUI cancel/close event.
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));

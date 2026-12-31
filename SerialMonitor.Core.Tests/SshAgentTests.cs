@@ -323,8 +323,8 @@ public sealed partial class AutomationCliMcpTests
             Assert.Contains(row[4], new[] { "O", "X" });
             if (row[1] is "serial_terminal_list" or "serial_terminal_read" or "serial_terminal_input")
             {
-                Assert.Equal("미지원", row[3]);
-                Assert.Equal("공유 불가", row[5]);
+                Assert.Equal(row[2], row[3]);
+                Assert.Equal("터미널 전용", row[5]);
             }
             else Assert.Contains(row[5], new[] { "기본", "송수신", "항목", "항목+송수신", "전체" });
             Assert.Contains(row[2].Split(" --")[0], cli.String("cliHelp"));
@@ -341,7 +341,7 @@ public sealed partial class AutomationCliMcpTests
             var response = await worker.CallAsync("serial_get_capabilities", new { });
             var tools = response.GetProperty("structuredContent").GetProperty("data").GetProperty("tools").EnumerateArray().ToArray();
             var expected = rows.Where(row => (!readOnly || row[4] == "O") &&
-                (share is null || share.FullControl && row[5] != "공유 불가" || row[5] is "기본" or "송수신" ||
+                (share is null || share.FullControl && row[5] != "터미널 전용" || row[5] is "기본" or "송수신" ||
                     share.IncludeLibrary && row[5] is "항목" or "항목+송수신")).Select(row => row[1]).Order();
             Assert.Equal(expected, tools.Select(t => t.String("name")).Order());
             if (share != full) continue;

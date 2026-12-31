@@ -78,11 +78,11 @@ public sealed class TerminalGrantTests
     {
         var policy = new AutomationScopeState { Scope = AutomationScope.ReadOnly };
         var screen = Grid;
-        var control = new TerminalGrant(session, policy, true, "A", "CMD", _ => Task.FromResult(screen));
+        var control = new TerminalGrant(session, policy, TerminalPermission.ReadWrite, "A", "CMD", _ => Task.FromResult(screen));
         var read = Call("terminal_read", new { terminalId = control.Id });
         Assert.Equal("permission_denied", (await control.HandleAsync(read, token)).Error?.Code);
         policy.Scope = AutomationScope.Full;
-        var other = new TerminalGrant(session, policy, false, "B", "CMD", _ => Task.FromResult(Grid));
+        var other = new TerminalGrant(session, policy, TerminalPermission.ReadOnly, "B", "CMD", _ => Task.FromResult(Grid));
         Assert.Equal("terminal_not_found", (await other.HandleAsync(read, token)).Error?.Code);
         var observed = await control.HandleAsync(read, token);
         Assert.True(observed.Data.GetProperty("canInput").GetBoolean());
@@ -104,7 +104,7 @@ public sealed class TerminalGrantTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var reads = 0;
-        var grant = new TerminalGrant(session, new(), true, "A", "CMD", async ct =>
+        var grant = new TerminalGrant(session, new(), TerminalPermission.ReadWrite, "A", "CMD", async ct =>
         {
             if (Interlocked.Increment(ref reads) == 2)
             {
@@ -129,7 +129,7 @@ public sealed class TerminalGrantTests
     [Fact]
     public Task WaitIsCancelledWhenPermissionIsRevoked() => InSession(async (session, token) =>
     {
-        var grant = new TerminalGrant(session, new(), false, "A", "CMD", _ => Task.FromResult(Grid));
+        var grant = new TerminalGrant(session, new(), TerminalPermission.ReadOnly, "A", "CMD", _ => Task.FromResult(Grid));
         var read = await grant.HandleAsync(Call("terminal_read", new { terminalId = grant.Id }), token);
         var after = read.Data.String("revision");
         var wait = grant.HandleAsync(Call("terminal_read", new { terminalId = grant.Id, after, waitMs = 15000 }), token);
@@ -137,6 +137,57 @@ public sealed class TerminalGrantTests
         var result = await wait.WaitAsync(TimeSpan.FromSeconds(2), token);
         Assert.False(result.Success);
         Assert.Equal(JsonValueKind.Null, result.Data.ValueKind);
+    });
+
+    [Fact]
+    public Task TerminalPermissionDenialTimeoutAndCancellationDoNotReadTheScreen() => InSession(async (session, token) =>
+    {
+        var snapshots = 0;
+        var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var grant = new TerminalGrant(session, new(), TerminalPermission.Ask, "A", "CMD",
+            _ => { snapshots++; return Task.FromResult(Grid); }, (_, _) => decision.Task, approvalLimit: TimeSpan.FromMilliseconds(120));
+        var read = Call("terminal_read", new { terminalId = grant.Id });
+        var pending = grant.HandleAsync(read, token);
+        Assert.Equal("busy", (await grant.HandleAsync(read, token)).Error?.Code);
+        Assert.Equal("approval_timeout", (await pending).Error?.Code);
+        decision.SetResult(false);
+        Assert.Equal("permission_denied", (await grant.HandleAsync(read, token)).Error?.Code);
+        decision = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var revoked = grant.HandleAsync(read, token);
+        grant.Revoke();
+        Assert.Equal("permission_denied", (await revoked).Error?.Code);
+        decision.TrySetResult(true);
+        Assert.Equal(0, snapshots);
+    });
+
+    [Fact]
+    public Task TerminalPermissionOnlyApprovesTheDisplayedActionOnTheCurrentScreen() => InSession(async (session, token) =>
+    {
+        var prompts = new List<TerminalApproval>();
+        var allow = true;
+        var connected = true;
+        var grant = new TerminalGrant(session, new(), TerminalPermission.Ask, "A", "CMD", _ => Task.FromResult(Grid),
+            (request, _) =>
+            {
+                prompts.Add(request);
+                if (request.IsInput && allow) session.ViewChanged();
+                return Task.FromResult(allow);
+            }, () => connected);
+        var read = Call("terminal_read", new { terminalId = grant.Id });
+        var revision = (await grant.HandleAsync(read, token)).Data.String("revision");
+        AutomationRequest Input(string requestId) => Call("terminal_input", new
+            { terminalId = grant.Id, revision, requestId, text = "sample", enter = true });
+        allow = false;
+        Assert.Equal("permission_denied", (await grant.HandleAsync(Input("no"), token)).Error?.Code);
+        Assert.Equal("duplicate_request", (await grant.HandleAsync(Input("no"), token)).Error?.Code);
+        Assert.Equal(2, prompts.Count);
+        Assert.Equal(new TerminalApproval("sample", null, true), prompts[1]);
+        allow = true;
+        Assert.Equal("terminal_changed", (await grant.HandleAsync(Input("late"), token)).Error?.Code);
+        connected = false;
+        Assert.Equal("permission_denied", (await grant.HandleAsync(read, token)).Error?.Code);
+        Assert.Equal(3, prompts.Count);
+        grant.Revoke();
     });
 
     [Fact]

@@ -1,11 +1,42 @@
 using System.Text.Json;
 using SerialMonitor.Cli;
 using SerialMonitor.Core.Automation;
+using SerialMonitor.Ssh;
 
 namespace SerialMonitor.Core.Tests;
 
 public sealed partial class AutomationCliMcpTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TerminalOnlySshWorkerCannotRetargetOrControlSerial(bool readOnly)
+    {
+        var id = "instance-" + Guid.NewGuid().ToString("N");
+        var target = SerialAgentTarget.Terminal(id, readOnly);
+        var worker = SerialAgent.Worker("serialctl.exe", target);
+        var flags = CliOptions.Parse("mcp", worker.ArgumentList.Skip(1).ToArray());
+        var share = SharedSerialSession.Parse(flags)!;
+        Assert.True(share.TerminalOnly);
+        Assert.Equal(id, share.InstanceId);
+        Assert.Equal(readOnly, flags.ContainsKey("read-only"));
+        foreach (var other in new[] { "share-port", "share-generation", "share-library", "share-full" })
+            Assert.Throws<ArgumentException>(() => SharedSerialSession.Parse(new Dictionary<string, string>(flags) { [other] = "true" }));
+        Assert.Throws<ArgumentException>(() => SerialAgent.Worker("serialctl.exe", target with { FullControl = true }));
+        Assert.Throws<ArgumentException>(() => SharedSerialSession.Parse(new Dictionary<string, string> { ["share-terminal"] = "true" }));
+        await using var server = await McpSession.StartAsync(id, readOnly: readOnly, share: share);
+        var caps = (await server.CallAsync("serial_get_capabilities", new { summary = true }))
+            .GetProperty("structuredContent").GetProperty("data");
+        var expected = new List<string> { "serial_get_capabilities", "serial_terminal_list", "serial_terminal_read" };
+        if (!readOnly) expected.Add("serial_terminal_input");
+        Assert.Equal(expected, caps.GetProperty("toolNames").EnumerateArray().Select(value => value.GetString()));
+        Assert.Contains("ssh-terminal-control", caps.GetProperty("features").EnumerateArray().Select(x => x.GetString()));
+        Assert.True((await server.CallAsync("serial_get_status", new { })).GetProperty("isError").GetBoolean());
+        Assert.True((await server.CallAsync("serial_list_instances", new { })).GetProperty("isError").GetBoolean());
+        var denied = await server.CallAsync("serial_terminal_read", new { terminalId = "instance-" + Guid.NewGuid().ToString("N") });
+        Assert.Equal("permission_denied", denied.GetProperty("structuredContent").GetProperty("error").String("code"));
+    }
+
     [Fact]
     public async Task TerminalToolsAreLocalAndRespectReadOnlyEvenWhenInvokedDirectly()
     {

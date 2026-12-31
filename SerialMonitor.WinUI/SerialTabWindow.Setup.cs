@@ -15,6 +15,7 @@ internal sealed partial class SerialTabWindow
     private SshProfileStore _sshProfiles = null!;
     internal TerminalShells Shells { get; private set; } = null!;
     internal WindowAutomationPolicy TerminalPolicy => _group.AutomationPolicy;
+    internal TerminalAccessSettings TerminalAccess { get; private set; } = null!;
     internal SshProfileStore SshProfiles => _sshProfiles;
     private readonly record struct ClosedTab(SerialTabSettings? Serial, SshProfile? Ssh, LocalProfile? Local);
 
@@ -223,7 +224,7 @@ internal sealed partial class SerialTabWindow
     private void OpenLocal(LocalProfile profile, bool start)
     {
         var view = new LocalTerminalTab(this, profile);
-        AttachTerminal(view, () => (view.Indicator, view.Profile.Caption, $"{view.TabLabel} · {view.Status}"),
+        AttachTerminal(view, () => (view.HeaderIndicator, view.HeaderCaption, $"{view.TabLabel} · {view.Status}"),
             () => view.Profile.Name, view.Rename, () => OpenLocal(view.Profile, false));
         Select(view);
         if (start) view.Start();
