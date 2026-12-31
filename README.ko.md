@@ -13,7 +13,8 @@
     <a href="#시작하기">시작하기</a> ·
     <a href="#시퀀스와-rx-check">시퀀스</a> ·
     <a href="#modbus-rtu">Modbus RTU</a> ·
-    <a href="#ai-plugin-install">AI 플러그인</a> ·
+    <a href="#ai-plugin-install">AI 플러그인과 스킬</a> ·
+    <a href="#cli-mcp">CLI와 MCP</a> ·
     <a href="#개발">개발</a> ·
     <a href="#문서">문서</a>
   </p>
@@ -160,22 +161,43 @@ Windows 10/11 **x64**에서 실행합니다. 터미널을 표시하려면 Micros
 <a id="ai-skill-install"></a>
 <a id="ai-plugin-install"></a>
 
-## AI 플러그인
+## AI 플러그인과 스킬
 
-**직접 만든 CLI를 플러그인으로 조작하려면** 터미널 오른쪽 위 방패에서 **매번 묻기**, **읽기 전용**, **읽기 및 입력**을 선택하고 허용하세요. 이 PC의 모든 터미널에 적용되며 바꿀 때까지 유지됩니다. Linux에서 접근할 탭은 **SSH 공유**로 따로 지정하세요. [터미널 권한과 명령 예제](docs/ai_control.md#실행-중인-터미널의-cli-제어)
+**Codex, Claude Code, GitHub Copilot**을 실행하는 곳에 맞춰 플러그인 하나를 설치하세요. 어느 쪽을 설치해도 아래 두 스킬과 작업별 안내서가 함께 제공됩니다.
 
-**Codex, Claude Code, GitHub Copilot** 중 사용할 도구와 Serial Monitor를 같은 PC에서 같은 Windows 계정으로 실행하세요.
-COM 포트는 앱이 열고, CLI와 MCP는 앱을 통해 명령을 보내거나 RX를 수집합니다.
+| AI 실행 위치 | 플러그인 | 사용할 스킬 |
+| --- | --- | --- |
+| Windows | `serial-monitor` | [`serial-monitor-control`](skills/serial-monitor-control/SKILL.md)로 로컬 COM 포트와 공유한 터미널 제어 |
+| Linux 또는 VS Code Remote-SSH | `serial-monitor-linux` | [`serial-monitor-ssh`](skills/serial-monitor-ssh/SKILL.md)로 Windows에서 공유한 장치 사용 |
 
-**리눅스나 VS Code Remote-SSH에서 AI를 실행한다면** Windows 앱의 **Plugin → 리눅스 플러그인**에서 Codex CLI, Claude Code, Copilot CLI 중 하나를 선택하세요. 해당 계정에 `serial-monitor-linux`를 한 번 설치하면 두 스킬이 함께 들어갑니다. **SSH로 시리얼 공유**를 켠 뒤 “Serial Monitor로 공유한 보드 버전 확인해 줘”라고 요청하세요. [설치와 보드 셸 사용법](docs/ssh-serial-agent.md)
+> **v1.10.0에서 Codex를 사용한다면** [Git 마켓플레이스](docs/agent_plugins.md)에서 최신 SSH 스킬을 설치하세요. v1.10.0에 포함된 SSH 스킬은 Codex 0.177.1에서 안내문 끝부분이 잘립니다.
+
+**터미널 제어는 기본적으로 꺼져 있습니다.** 터미널 오른쪽 위 방패에서 **매번 묻기**, **읽기 전용**, **읽기 및 입력** 중 하나를 선택하면 같은 Windows 계정의 모든 터미널에 적용됩니다. 권한은 바꿀 때까지 유지됩니다. Linux에서 접근할 탭은 **SSH 공유**로 따로 지정하세요. [터미널 권한과 명령 예제](docs/ai_control.md#실행-중인-터미널의-cli-제어)
+
+**Windows**에서는 앱과 AI 도구를 같은 계정으로 실행하세요. **Linux**에서는 Windows 앱의 **Plugin → 리눅스 플러그인**에서 설치 명령을 확인하고 [SSH로 시리얼 공유](docs/ssh-serial-agent.md)를 켜세요. 기본 권한으로 연결 상태와 저장된 캡처를 조회할 수 있습니다. 새 RX 수집과 명령 송신은 별도 허용이 필요합니다.
 
 1. 앱(v1.6.0 이상)의 **Plugin** 탭에서 사용할 도구의 [설치 명령](docs/agent_plugins.md)을 복사해 실행합니다. 앱과 플러그인은 각각 업데이트합니다.
 2. 새 AI 세션에서 먼저 연결 상태만 확인하세요. 탭이나 창이 여러 개라면 대상 탭의 인스턴스 ID와 포트를 확인합니다.
 
 > Serial Monitor에서 실행 중인 창과 연결된 포트를 보여 줘. 연결을 바꾸거나 장치에 데이터를 보내지 마.
 
-설치 폴더나 포터블 폴더에서 PowerShell을 열고 `.\tools\serialctl.exe describe --json`으로 CLI의 지원 기능을 확인하세요.
-`doctor`가 목록에 있으면 `.\tools\serialctl.exe doctor`로 실행 중인 앱과의 호환성도 확인할 수 있습니다.
+<a id="cli-mcp"></a>
+
+## CLI와 MCP
+
+COM 포트는 앱이 열고, CLI와 MCP는 해당 탭을 통해 명령을 보내거나 RX를 수집합니다.
+앱을 실행한 뒤 설치 폴더나 포터블 폴더에서 PowerShell로 아래 명령을 실행하세요. 장치에 송신하지 않고 지원 기능, 탭 목록, 앱 호환성을 확인합니다.
+
+```powershell
+.\tools\serialctl.exe describe --json
+.\tools\serialctl.exe instances
+.\tools\serialctl.exe doctor
+```
+
+탭이 여러 개라면 `instances` 결과에서 대상 ID를 골라 `doctor --instance <instanceId>`로 확인하세요. `compatible`과 `warnings`를 먼저 살펴보세요.
+
+읽기 전용 MCP는 클라이언트에서 `serialctl.exe mcp --read-only`를 stdio 방식으로 실행하도록 설정하세요. 현재 세션의 도구 목록은 `tools/list`로 확인합니다.
+[명령과 권한 비교](docs/automation-compatibility.md) · [검증 방법](docs/ai_control.md#검증-범위)
 
 [CLI·MCP 제어와 캡처 내보내기](docs/ai_control.md) · [Modbus 읽기·쓰기와 응답 검증](docs/automation-modbus.md) · [자동화용 RX Check 형식](docs/automation-rx-check.md) · [단독 스킬 설치](docs/agent_skills.md)
 

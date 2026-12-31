@@ -940,6 +940,22 @@ AI 요청 예:
 
 ## 검증 범위
 
+### CLI와 MCP 권한 비교
+
+Windows에서 [개발용 작업 폴더](https://github.com/Establers/custom-serial-monitor/blob/main/docs/development-workflow.md)를 준비한 뒤 아래 테스트를 실행하세요.
+실물 장치 없이 [지원표](automation-compatibility.md)의 명령과 권한이 CLI와 MCP의 실제 도구 목록에 맞는지 확인합니다.
+
+```powershell
+dotnet test SerialMonitor.Core.Tests -c Release --filter "FullyQualifiedName~SshPermissionMatrixMatchesCliAndEveryAdvertisedTool"
+```
+
+이 검사는 로컬, 읽기 전용, SSH 공유 범위별 도구를 비교합니다. Linux에서 실제 명령 예제를 확인하려면
+`python3 -IB scripts/test_ssh_linux_skill.py`를 실행하세요. Windows에 WSL Python 3와 Windows Python용
+`asyncssh`가 있다면 위 테스트로 Release 빌드를 마친 뒤 `python -B scripts/test_ssh_shared_library.py`로
+임시 SSH 서버, Linux CLI·MCP와 모의 장치를 연결해 검사할 수 있습니다.
+
+### 송수신과 GUI
+
 테스트는 즉시 응답, 섞인 출력, UTF-8 분할·페이지 경계, 대용량, 취소, 세션 변경, 과부하,
 실패 TX 무재시도, Named Pipe 왕복, MCP 초기화·호출·취소를 다룹니다. WinUI 테스트는
 Bridge 우선 모드 여부와 무관한 RX 수집과 기존 파서 채널 보존을 검증합니다. 실제 제품과
