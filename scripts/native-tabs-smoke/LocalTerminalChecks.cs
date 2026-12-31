@@ -5,6 +5,26 @@ using Windows.Storage.Streams;
 
 public static partial class StartupHook
 {
+    // Resize the disposable window, never the WebView. A fixed WebView would float
+    // in the center of the tab and hide regressions in the real stretch layout.
+    private static void ResizeTerminalWindow(object host, int width, int height)
+    {
+        var scale = (double)Get(Get(Field(host, "_layout"), "XamlRoot"), "RasterizationScale");
+        Call(Get(host, "AppWindow"), "Resize", new Windows.Graphics.SizeInt32(
+            (int)Math.Round(width * scale), (int)Math.Round(height * scale)));
+    }
+
+    private static void CheckTerminalFit(object tab, object view)
+    {
+        var origin = (Point)Call(Call(view, "TransformToVisual", tab)!, "TransformPoint", new Point())!;
+        var right = (double)Get(tab, "ActualWidth") - origin.X - (double)Get(view, "ActualWidth");
+        var bottom = (double)Get(tab, "ActualHeight") - origin.Y - (double)Get(view, "ActualHeight");
+        Check(double.IsNaN((double)Get(view, "Width")) && double.IsNaN((double)Get(view, "Height")) &&
+            Math.Abs(origin.X - 4) <= 1 && Math.Abs(right - 4) <= 1 && Math.Abs(bottom - 4) <= 1 &&
+            Math.Abs((double)Get(view, "ActualHeight") - (double)Get(Field(tab, "_body"), "ActualHeight")) <= 1,
+            "Terminal fills the tab below its toolbar with a small edge inset");
+    }
+
     private static async Task CheckLocalTerminalAsync(object host, object serial, object model)
     {
         // Use cmd.exe's default prompt in this disposable process, even if the test runner has a custom one.
@@ -72,10 +92,7 @@ public static partial class StartupHook
         static string Prompt(string path) => $"{screen}.split('\\n').join('').includes({JsonSerializer.Serialize(Path.TrimEndingDirectorySeparator(path) + ">")})";
         await ExpectAsync($"session > 0 && {Prompt(project)}", "Command Prompt shows the selected working folder");
         await ExpectAsync("terminal.options.windowsPty.backend === 'conpty'", "Local grid uses the ConPTY layout");
-        var origin = (Point)Call(Call(view, "TransformToVisual", tab)!, "TransformPoint", new Point())!;
-        Check(Math.Abs(origin.X) < 1 && Math.Abs((double)Get(view, "ActualWidth") - (double)Get(tab, "ActualWidth")) < 1 &&
-            Math.Abs(origin.Y + (double)Get(view, "ActualHeight") - (double)Get(tab, "ActualHeight")) < 1,
-            "Terminal fills the tab below its toolbar");
+        CheckTerminalFit(tab, view);
         if (Environment.GetEnvironmentVariable("SERIAL_TABS_PROGRAMS") == "1")
         {
             await CheckTerminalProgramsAsync(host, serial, tab, view, web);
@@ -84,11 +101,11 @@ public static partial class StartupHook
         var firstColumns = (int)Get(terminal, "Columns");
         await Js("terminal.input('set BOARD=STM32\\recho %BOARD% ready\\r',true)");
         await ExpectAsync($"{screen}.includes('STM32 ready')", "User input reaches the shell and returns expanded output");
-        Set(view, "Width", 720d);
-        Set(view, "Height", 190d);
+        ResizeTerminalWindow(host, 760, 480);
         await Until(() => (int)Get(terminal, "Columns") != firstColumns, "Terminal publishes resized grid");
-        await ExpectAsync("surface.offsetLeft === 0 && surface.offsetTop === 0 && surface.clientWidth === innerWidth && surface.clientHeight === innerHeight",
-            "Terminal grid uses the entire resized WebView");
+        CheckTerminalFit(tab, view);
+        await ExpectAsync("surface.offsetLeft === 10 && surface.offsetTop === 8 && surface.clientWidth === innerWidth - 14 && surface.clientHeight === innerHeight - 12",
+            "Text keeps its inset inside the resized terminal");
         await Task.Delay(250);
         await Js("terminal.input('cls\\rver\\recho %BOARD% ready\\recho 한글 입력 확인\\r',true)");
         await ExpectAsync($"{screen}.includes('STM32 ready') && {screen}.includes('한글 입력 확인')", "UTF-8 output after resize");
@@ -100,7 +117,9 @@ public static partial class StartupHook
         await WritePngAsync(stream, "local-cmd.png");
         var toolbar = Get(Get(Field(tab, "_status"), "Parent"), "Parent");
         Set(toolbar, "RequestedTheme", Enum.Parse(Xaml("ElementTheme"), "Dark"));
-        Set(toolbar, "Width", 540d);
+        ResizeTerminalWindow(host, 564, 460);
+        await Until(() => (double)Get(toolbar, "ActualWidth") <= 560, "Compact terminal toolbar in a narrow window");
+        CheckTerminalFit(tab, view);
         await CaptureElementAsync(toolbar, "terminal-toolbar.png");
         var running = Field(tab, "_live");
         var resume = Field(tab, "_resume");
@@ -115,6 +134,9 @@ public static partial class StartupHook
         await Js("terminal.input('echo %BOARD% resumed\\r',true)");
         await ExpectAsync($"{screen}.includes('STM32 resumed')", "Recovery keeps the existing shell and environment");
         Check(Field(tab, "_live") == running, "No shell restart during overload recovery");
+        ResizeTerminalWindow(host, 980, 660);
+        await Until(() => (double)Get(view, "ActualWidth") > 900, "Terminal expands with the window");
+        CheckTerminalFit(tab, view);
         if (Environment.GetEnvironmentVariable("SERIAL_TABS_CONTROL_CLI") is { Length: > 0 } client)
             await CheckTerminalControlAsync(host, serial, tab, toolbar, web, client);
         var choose = Named(toolbar, "TerminalChoose");

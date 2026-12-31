@@ -1,10 +1,22 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Windows.Foundation;
+using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 
 public static partial class StartupHook
 {
+    private static async Task CaptureTerminalWindowAsync(string file)
+    {
+        using var process = Process.GetCurrentProcess();
+        var handle = process.MainWindowHandle;
+        GetWindowThreadProcessId(handle, out var pid);
+        if (handle == 0 || pid != Environment.ProcessId || !GetClientRect(handle, out var client))
+            throw new InvalidOperationException("Cannot capture the disposable terminal window.");
+        var pixels = await Task.Run(() => CaptureTerminalPixels(handle, client));
+        await WritePixelsAsync(file, pixels, client.Width, client.Height, BitmapAlphaMode.Ignore);
+    }
+
     private static async Task CheckTerminalProgramsAsync(object host, object serial, object tab, object view, object web)
     {
         // Drive the real xterm onData path inside the disposable app. Never send desktop keystrokes.
@@ -39,9 +51,8 @@ public static partial class StartupHook
             await Expect("!s.alternate && /^[a-z]:.*Firmware>$/i.test(s.lines[s.cursor.y])", "Child exited to the original CMD prompt");
         }
 
-        Set(view, "Width", 840d);
-        Set(view, "Height", 492d);
-        await Task.Delay(450);
+        var app = Get(host, "AppWindow");
+        var originalSize = (Windows.Graphics.SizeInt32)Get(app, "Size");
         await Input("cls\r\"%SM_CODEX%\" --no-daemon\r");
         await Expect("lines.includes('OpenAI Codex') && lines.includes('shortcuts')", "Real Codex CLI reached interactive input");
         await CaptureProgram("codex-start");
@@ -51,13 +62,19 @@ public static partial class StartupHook
         await Input("\r");
         await Expect("lines.includes('LOCAL-RESPONSE') && lines.includes('한글 확인')", "Codex rendered the local fixture response");
         await Task.Delay(500);
+        CheckTerminalFit(tab, view);
         await CaptureProgram("codex-response");
+        await CaptureTerminalWindowAsync("codex-window.png");
+        var originalColumns = int.Parse(await Js("terminal.cols"));
         Call(host, "Select", serial);
         await Task.Delay(500);
         Call(host, "Select", tab);
-        Set(view, "Width", 650d);
-        Set(view, "Height", 410d);
-        await Expect("s.cols < 92 && lines.includes('LOCAL-RESPONSE')", "Codex repainted after tab switch and resize");
+        ResizeTerminalWindow(host, 820, 560);
+        await Expect($"s.cols !== {originalColumns} && lines.includes('LOCAL-RESPONSE')", "Codex repainted after tab switch and resize");
+        CheckTerminalFit(tab, view);
+        Call(app, "Resize", originalSize);
+        await Expect($"s.cols === {originalColumns} && lines.includes('LOCAL-RESPONSE')", "Codex refitted the restored window");
+        CheckTerminalFit(tab, view);
         await Input("/status");
         await Expect("lines.includes('/status')", "Codex command palette remains interactive");
         await Task.Delay(300);
@@ -71,9 +88,6 @@ public static partial class StartupHook
         await Input("\r");
         await Prompt();
 
-        Set(view, "Width", 840d);
-        Set(view, "Height", 492d);
-        await Task.Delay(300);
         await Input("\"%SM_GIT%\" --version\r");
         await Expect("lines.includes('git version')", "Git CLI completed");
         await Input("\"%SM_PYTHON%\" -I -S -q\r");
@@ -91,7 +105,7 @@ public static partial class StartupHook
         long longest = 0;
         for (var i = 0; i < 12; i++)
         {
-            Set(view, "Width", i % 2 == 0 ? 720d : 840d);
+            ResizeTerminalWindow(host, i % 2 == 0 ? 840 : 980, 620);
             if (i == 2) Call(host, "Select", serial);
             if (i == 7) Call(host, "Select", tab);
             await Task.Delay(50);
@@ -101,6 +115,7 @@ public static partial class StartupHook
         Check(longest < 2000 && Field(host, "_active") == tab && !(bool)Get(Get(host, "Responsiveness"), "DispatchStalled"),
             $"24,000 output lines with tab switches and resizes, longest 50 ms UI probe {longest} ms");
         await Expect("lines.includes('STREAM-END')", "Final line survived the output burst");
+        CheckTerminalFit(tab, view);
         await Prompt();
 
         await Input("\"%SM_NODE%\" -i\r");

@@ -10,9 +10,8 @@
     @font-face { font-family: "JetBrains Mono Bundled"; src: url("fonts/JetBrainsMono-Regular.woff2"); }
     @font-face { font-family: "JetBrains Mono Bundled"; src: url("fonts/JetBrainsMono-Bold.woff2"); font-weight: 700; }
     html, body { height: 100%; margin: 0; overflow: hidden; background: #0c0d0e; }
-    /* FitAddon measures #terminal. Only the SSH split pane needs an inset. */
+    /* FitAddon measures #terminal, so keep the margins outside its grid. */
     #terminal { position: absolute; inset: 8px 4px 4px 10px; }
-    #terminal.local { inset: 0; }
     #find {
       --field: #5a5a5a;
       --field-hover: #606060;
