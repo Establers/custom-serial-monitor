@@ -47,7 +47,7 @@ internal sealed class AnalysisScrollList
     private int _visible = 1;
     private double _rowHeight, _wheel, _touch;
     private readonly PointerEventHandler _wheelHandler;
-    private bool _changing, _suspended, _measurePending, _renderPending, _attached, _paused, _closed, _deferKeys;
+    private bool _changing, _suspended, _measurePending, _renderPending, _attached, _readPaused, _closed, _deferKeys;
     private Task _read = Task.CompletedTask;
     private CancellationTokenSource? _reading;
     private Task _cancellation = Task.CompletedTask;
@@ -118,7 +118,7 @@ internal sealed class AnalysisScrollList
         _changing = true;
         try
         {
-            _paused = false;
+            _readPaused = false;
             _reader = reader;
             _total = total;
             _start = start;
@@ -175,7 +175,7 @@ internal sealed class AnalysisScrollList
     // implicitly issue a new read as progress controls collapse or resize.
     internal void Freeze(long total)
     {
-        _paused = true;
+        _readPaused = true;
         _total = total;
         _frame.Stop();
         _renderPending = false;
@@ -300,7 +300,7 @@ internal sealed class AnalysisScrollList
     internal void Move(long top, long selection = -1)
     {
         if (!Active || _suspended) return;
-        _paused = false;
+        _readPaused = false;
         _wanted = View.Clamp(top);
         _pendingSelection = selection;
         SyncBar();
@@ -313,7 +313,7 @@ internal sealed class AnalysisScrollList
     private void Schedule()
     {
         _renderPending = true;
-        if (Active && !_paused && !_suspended && !_frame.IsRunning) _frame.Start();
+        if (Active && !_suspended && !_frame.IsRunning) _frame.Start();
     }
 
     private void Render(long top)
@@ -361,14 +361,16 @@ internal sealed class AnalysisScrollList
 
     private void Paint()
     {
-        if (_suspended || _paused || !Active) return;
+        if (_suspended || !Active) return;
         _renderPending = false;
         try
         {
             _wanted = View.Clamp(_wanted);
             bool hit = View.Covers(_wanted, _start, _cache.Length);
             if (hit) Present(_wanted);
-            if (_suspended) return;
+            // Hiding progress can add another row. Repaint from cache, but
+            // don't let layout restart a stopped or failed read at the edge.
+            if (_suspended || _readPaused) return;
             if (_reading != null)
             {
                 _renderPending |= !hit;
@@ -437,10 +439,8 @@ internal sealed class AnalysisScrollList
 
     private void Fail(Exception error)
     {
-        _wanted = View.Clamp(Top);
-        _pendingSelection = -1;
-        _renderPending = false;
-        SyncBar();
+        _readPaused = true;
+        ResetTarget();
         _error(error.Message);
     }
 
@@ -451,11 +451,17 @@ internal sealed class AnalysisScrollList
 
     internal void CancelScroll()
     {
+        _readPaused = true;
+        ResetTarget();
+        CancelRead();
+    }
+
+    private void ResetTarget()
+    {
         _frame.Stop();
         _renderPending = false;
         _wanted = View.Clamp(Top);
         _pendingSelection = -1;
-        CancelRead();
         SyncBar();
     }
 
@@ -463,7 +469,7 @@ internal sealed class AnalysisScrollList
     {
         if (!_deferKeys) return;
         _deferKeys = false;
-        CancelScroll();
+        ResetTarget();
     }
 
     internal Task Suspend(bool deferKeys = false)
@@ -471,7 +477,8 @@ internal sealed class AnalysisScrollList
         _deferKeys = deferKeys;
         _suspended = true;
         _bar.IsEnabled = false;
-        CancelScroll();
+        ResetTarget();
+        CancelRead();
         return _read;
     }
 

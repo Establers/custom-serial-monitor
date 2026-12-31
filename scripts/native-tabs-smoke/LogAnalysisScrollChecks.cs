@@ -116,6 +116,7 @@ public static partial class StartupHook
         var afterScroll = await Task.Run(Memory);
         long indexBytes = (long)Get(run, "IndexSize");
         int buffered = view == null ? ((IList)Get(control, "ItemsSource")).Count : ((Array)Field(view, "_cache")).Length;
+        if (view != null && wide) await CheckScrollStopAsync(tab, view, count);
         if (view != null && !wide)
         {
             var results = Field(tab, "Results");
@@ -144,6 +145,55 @@ public static partial class StartupHook
             jumpAllocated, jumps = ScrollSummary(jumps), afterRound, phases };
         File.WriteAllText(Path.ChangeExtension(Output, ".metrics.json"),
             JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    private static async Task CheckScrollStopAsync(object tab, object view, long count)
+    {
+        var bar = Field(tab, "RawScroll");
+        var stop = Field(tab, "Stop");
+        var progress = Field(tab, "Progress");
+        double minHeight = (double)Get(progress, "MinHeight");
+        var reader = view.GetType().GetField("_reader", Members)!;
+        var original = reader.GetValue(view);
+        // Force the same row boundary at every scaling factor. The real
+        // progress control can normally cost a row at some window heights.
+        Set(progress, "MinHeight", 64d);
+        try
+        {
+            foreach (bool fail in new[] { false, true })
+            {
+                long top = (long)Get(view, "Top");
+                int visible = (int)Field(view, "_visible");
+                int attempts = 0;
+                var pending = new TaskCompletionSource<object[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+                Func<long, int, CancellationToken, Task<object[]>> delay = (_, _, token) =>
+                {
+                    Interlocked.Increment(ref attempts);
+                    return pending.Task.WaitAsync(token);
+                };
+                reader.SetValue(view, delay.Method.CreateDelegate(reader.FieldType, delay.Target));
+                long destination = fail ? count / 4 : count / 2;
+                Set(bar, "Value", (double)destination);
+                await Until(() => Get(stop, "Visibility").ToString() == "Visible" &&
+                    (int)Field(view, "_visible") < visible, "Progress reduces the visible row count");
+                if (fail) pending.SetException(new IOException("Simulated scroll failure"));
+                else Press(stop);
+                await Until(() => (int)Field(view, "_visible") == visible, "Original viewport height restored");
+                await Task.Delay(400);
+                Check(attempts == 1 && Field(view, "_reading") == null && (long)Get(view, "Top") == top &&
+                    Get(stop, "Visibility").ToString() == "Collapsed",
+                    fail ? "Layout does not retry a failed read" : "Layout does not restart canceled scrolling");
+                reader.SetValue(view, original);
+                Set(bar, "Value", (double)destination);
+                await Until(() => (long)Get(view, "Top") == destination && Field(view, "_reading") == null,
+                    "Manual jump retries scrolling");
+            }
+        }
+        finally
+        {
+            reader.SetValue(view, original);
+            Set(progress, "MinHeight", minHeight);
+        }
     }
 
     private static object ScrollSummary(IEnumerable<double> data)
