@@ -58,6 +58,12 @@ foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'plugins\ser
     Assert-SameFile $file.FullName.Substring($repoRoot.TrimEnd('\', '/').Length + 1)
 }
 
+foreach ($obsolete in 'mcp.json', '.mcp.json', 'mcp.codex.json', 'scripts\start_mcp.py') {
+    if (Test-Path -LiteralPath (Join-Path $payloadRoot "agent-plugin\plugins\serial-monitor\$obsolete")) {
+        throw "The release includes an obsolete automatic MCP launcher: $obsolete"
+    }
+}
+
 $launcher = Join-Path $payloadRoot 'agent-plugin\plugins\serial-monitor\scripts\Start-SerialMonitorMcp.ps1'
 $powershell = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $description = & $powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $launcher `

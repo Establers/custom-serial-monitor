@@ -14,7 +14,7 @@ function Assert-True([bool]$Condition, [string]$Message) {
     if (-not $Condition) { throw $Message }
 }
 function Read-Json([string]$Path) { return [IO.File]::ReadAllText($Path) | ConvertFrom-Json }
-function Run-Launcher([string]$Root, [string]$Executable, [string]$Mode, [string]$InputText = '', [hashtable]$Environment = @{}, [switch]$ViaPlugin) {
+function Run-Launcher([string]$Root, [string]$Executable, [string]$Mode, [string]$InputText = '', [hashtable]$Environment = @{}) {
     $launcher = Join-Path $Root 'scripts\Start-SerialMonitorMcp.ps1'
     foreach ($value in @($launcher, $Executable)) {
         if ($value.Contains('"')) { throw 'Test paths must not contain double quotes.' }
@@ -24,13 +24,7 @@ function Run-Launcher([string]$Root, [string]$Executable, [string]$Mode, [string
     if (!$Executable) {
         $arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $launcher + '" -Mode ' + $Mode
     }
-    if ($ViaPlugin) {
-        $server = (Read-Json (Join-Path $Root 'mcp.json')).mcpServers.'serial-monitor'
-        $scriptPath = $server.args[1].Replace('${PLUGIN_ROOT}', $Root)
-        $start = [Diagnostics.ProcessStartInfo]::new($server.command, ($server.args[0] + ' "' + $scriptPath + '"'))
-    } else {
-        $start = [Diagnostics.ProcessStartInfo]::new($powershell, $arguments)
-    }
+    $start = [Diagnostics.ProcessStartInfo]::new($powershell, $arguments)
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $start.RedirectStandardInput = $true
@@ -81,14 +75,13 @@ Assert-True ($codexMarketplace.name -eq $marketplace.name -and
     $codexMarketplace.plugins[0].source.path -eq './plugins/serial-monitor') 'Native Codex marketplace cannot resolve the plugin.'
 Assert-True ($manifest.'$schema' -eq 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json') 'Portable plugin schema is missing.'
 Assert-True ($marketplace.plugins[0].source -eq './plugins/serial-monitor') 'Marketplace does not reference the packaged plugin.'
-foreach ($relative in @('mcp.json', 'mcp.codex.json', '.mcp.json')) {
-    $config = Read-Json (Join-Path $pluginRoot $relative)
-    $server = $config.mcpServers.'serial-monitor'
-    Assert-True ($server.type -eq 'stdio' -and $server.command -eq 'python3') 'MCP launch transport is not local stdio.'
-    $expectedVariable = if ($relative -eq '.mcp.json') { '${CLAUDE_PLUGIN_ROOT}' } else { '${PLUGIN_ROOT}' }
-    Assert-True ($server.args[-1] -eq ($expectedVariable + '/scripts/start_mcp.py')) 'Wrong client root expansion in MCP launch arguments.'
-    Assert-True ($server.args.Count -eq 2 -and $server.args[0] -ceq '-IB') 'Expected isolated Python without bytecode writes.'
+foreach ($automatic in @('mcp.json','mcp.codex.json','.mcp.json','scripts\start_mcp.py')) {
+    Assert-True (!(Test-Path -LiteralPath (Join-Path $pluginRoot $automatic))) "Unexpected automatic launcher: $automatic"
 }
+$server = (Read-Json (Join-Path $pluginRoot 'mcp.windows.json')).mcpServers.'serial-monitor'
+Assert-True ($server.type -eq 'stdio' -and $server.command -eq 'powershell.exe') 'Optional MCP must use Windows PowerShell.'
+Assert-True ($server.args[-1] -eq '${PLUGIN_ROOT}/scripts/Start-SerialMonitorMcp.ps1') 'Wrong optional launcher.'
+Assert-True ($server.args -contains '-NoProfile' -and $server.args -contains '-NonInteractive') 'Interactive MCP launcher.'
 $passed++
 
 $package = & $packager -OutputDirectory (Join-Path $scratch 'package')
@@ -97,12 +90,12 @@ $archive = [IO.Compression.ZipFile]::OpenRead($package.ZipPath)
 try {
     $entries = @($archive.Entries | ForEach-Object FullName)
     foreach ($required in @('.agents/plugins/marketplace.json', '.claude-plugin/marketplace.json', 'README.md', 'LICENSE', 'docs/agent_plugins.md', 'docs/ai_control.md', 'docs/automation-compatibility.md', 'docs/automation-modbus.md', 'docs/automation-rx-check.md', 'docs/ssh-serial-agent.md',
-        'plugins/serial-monitor/plugin.json', 'plugins/serial-monitor/mcp.json', 'plugins/serial-monitor/.mcp.json',
+        'plugins/serial-monitor/plugin.json', 'plugins/serial-monitor/mcp.windows.json',
         'plugins/serial-monitor/.claude-plugin/plugin.json', 'plugins/serial-monitor/.codex-plugin/plugin.json',
         'plugins/serial-monitor/scripts/Start-SerialMonitorMcp.ps1',
         'plugins/serial-monitor/skills/serial-monitor-control/SKILL.md',
         'plugins/serial-monitor/skills/serial-monitor-ssh/SKILL.md',
-        'plugins/serial-monitor/scripts/start_mcp.py',
+        'plugins/serial-monitor/scripts/Invoke-SerialCtl.ps1', 'plugins/serial-monitor/scripts/linux-python.sh',
         'plugins/serial-monitor/skills/serial-monitor-control/references/cli.md',
         'plugins/serial-monitor/skills/serial-monitor-control/references/mcp.md',
         'plugins/serial-monitor/skills/serial-monitor-ssh/references/terminal.md')) {
@@ -365,6 +358,22 @@ New-Item -ItemType Directory -Force -Path $automationDir | Out-Null
 $configFile = Join-Path $automationDir 'plugin-settings.json'
 [IO.File]::WriteAllText($configFile, (@{ cliPath = $CliPath; readOnly = $true } | ConvertTo-Json))
 $settingsEnv = @{ LOCALAPPDATA = $localSettings }
+$previousLocal = $env:LOCALAPPDATA
+$previousCli = $env:SERIAL_MONITOR_CLI
+try {
+    $env:LOCALAPPDATA = $localSettings
+    $env:SERIAL_MONITOR_CLI = $null
+    $entry = Join-Path $pluginRoot 'scripts\Invoke-SerialCtl.ps1'
+    $metadata = & $entry describe --json | ConvertFrom-Json
+    Assert-True ($metadata.success -and $metadata.data.readOnly -and 'serial_send' -notin $metadata.data.tools.name) 'CLI ignored plugin read-only settings.'
+    $denied = & $entry request --text status --instance instance-missing | ConvertFrom-Json
+    Assert-True (!$denied.success -and $denied.error.code -eq 'read_only') 'CLI did not reject TX before discovery.'
+    $passed++
+}
+finally {
+    $env:LOCALAPPDATA = $previousLocal
+    $env:SERIAL_MONITOR_CLI = $previousCli
+}
 $result = Run-Launcher $pluginRoot '' 'doctor' '' $settingsEnv
 Assert-True ($result.ExitCode -eq 0) ('Pinned CLI diagnosis failed: ' + $result.Error)
 $diagnosis = ($result.Output | ConvertFrom-Json).data
@@ -372,7 +381,7 @@ Assert-True ($diagnosis.resolution -eq 'plugin-settings' -and $diagnosis.cliPath
     $diagnosis.cliToolCount -eq $tools.Count -and $diagnosis.missingFeatures.Count -eq 0 -and
     $diagnosis.skillVersion -eq $manifest.version -and $diagnosis.readOnly -and !$diagnosis.updateRecommended) 'Incorrect plugin diagnosis.'
 $passed++
-$result = Run-Launcher $pluginRoot '' 'mcp' $inputText $settingsEnv -ViaPlugin
+$result = Run-Launcher $pluginRoot '' 'mcp' $inputText $settingsEnv
 Assert-True ($result.ExitCode -eq 0 -and !$result.Error) ('Inspection launch failed: ' + $result.Error)
 $restricted = @($result.Output -split '\r?\n' | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object id -eq 3)[0].result.tools
 Assert-True ('serial_modbus_build' -in $restricted.name -and 'serial_modbus_read' -notin $restricted.name -and
@@ -462,7 +471,7 @@ Assert-True ($checked.Checked -and $checked.Version -eq $appVersion) 'Valid rele
 $passed++
 foreach ($relative in @('tools\serialctl.exe', 'agent-plugin\plugins\serial-monitor\skills\serial-monitor-control\SKILL.md',
     'agent-plugin\plugins\serial-monitor\skills\serial-monitor-ssh\SKILL.md',
-    'agent-plugin\plugins\serial-monitor\scripts\start_mcp.py',
+    'agent-plugin\plugins\serial-monitor\scripts\Invoke-SerialCtl.ps1',
     'agent-plugin\.agents\plugins\marketplace.json', 'docs\ssh-serial-agent.md', 'docs\rule_batch_example.json', 'docs\quick_commands_example.json')) {
     $path = Join-Path $payload $relative
     $backup = $path + '.original'

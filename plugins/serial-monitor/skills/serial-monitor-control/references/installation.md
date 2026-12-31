@@ -1,7 +1,7 @@
 # Plugin and standalone skill installation
 
 Install `serial-monitor@serial-monitor-tools` once on each agent host. The
-launcher needs `python3` on PATH and detects the host OS. Both skills and their
+default is the CLI. Windows requires no Python. Both skills and their
 task guides are bundled. Installing on Windows does not register a plugin on Linux.
 
 ## Linux, WSL and VS Code Remote-SSH
@@ -13,13 +13,14 @@ of each skill enabled. Without plugins, use **Install SSH skill only**.
 
 In the Windows app, use **Share serial over SSH** for the same Linux account.
 Follow `serial-monitor-ssh` using the shared Python CLI or an explicitly
-connected SSH MCP. The plugin itself serves a local guide and exposes no
-Windows tools on Linux. It never occupies the share during startup.
+connected SSH MCP. When Python is missing, the updated Windows app prepares
+a user-local Linux interpreter on first share. The plugin never occupies a
+share during startup.
 
 ## Windows local control
 
 Install the `serial-monitor` plugin from the `serial-monitor-tools` marketplace
-to receive this skill and a local MCP launcher together. Use Serial Monitor 1.6.0
+to receive this skill and the CLI wrapper. MCP is optional. Use Serial Monitor 1.6.0
 or later. The launcher checks the CLI's `describe --json` result before starting
 MCP. The local plugin requires CLI >=1.6.0 and control API 1.x. The GUI still needs to
 be running for device operations.

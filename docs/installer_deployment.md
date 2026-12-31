@@ -96,6 +96,11 @@ Setup installs the GUI, `tools\serialctl.exe` and a local plugin marketplace at
 with the program. It does not silently install a plugin in an AI client, overwrite
 client configuration/caches, or replace legacy standalone skills.
 
+The default plugin uses the CLI. Setup retires the three automatic MCP manifests
+only when they match the original or unified v1.10.0 package inside the app's
+own marketplace. Customized files and manually registered servers are preserved.
+Extract portable updates into a fresh directory to avoid reusing old manifests.
+
 Use the app's **Plugin** tab to copy the selected client's installation and update
 commands. Codex desktop/CLI, Claude Code and Copilot CLI/VS Code use client-specific
 registration and reload behavior. A local source needs a host reload/restart after

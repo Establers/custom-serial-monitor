@@ -247,7 +247,7 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
             throw new ArgumentException("_meta must be an object.");
         var name = args.String("name");
         if (name is null || !Operations.TryGetValue(name, out var operation)) throw new ArgumentException("Unknown tool.");
-        if (readOnly && !IsReadOnly(operation))
+        if (readOnly && !AutomationToolRouter.IsReadOnly(operation))
             throw new AutomationException("read_only", "This MCP session only permits inspection and offline decoding.");
         var arguments = args.TryGetProperty("arguments", out var supplied) ? supplied : JsonSerializer.SerializeToElement(new { });
         if (arguments.ValueKind != JsonValueKind.Object) throw new ArgumentException("arguments must be an object.");
@@ -338,15 +338,8 @@ public sealed class StdioMcpServer(string? defaultInstance = null, bool fullTool
         CancellationToken? outputCancellationToken = null) =>
         WriteAsync(output, new { jsonrpc = "2.0", id, error = new { code, message } }, outputCancellationToken ?? lifetime.Token, lifetime);
 
-    // Explicit allowlist: new tools cannot accidentally transmit in inspection mode.
-    private static bool IsReadOnly(string operation) => operation is "capabilities" or "doctor" or
-        "terminal_list" or "terminal_read" or
-        "reservation_status" or "list_instances" or "status" or "ports" or "list_commands" or "get_control_lines" or
-        "sequence_list" or "sequence_get" or "sequence_status" or "read_capture" or "read_live" or
-        "list_captures" or "report" or "modbus_build" or "modbus_decode" or "rule_list" or "event_stats";
-
     private static IEnumerable<KeyValuePair<string, string>> AvailableTools(bool readOnly, SharedSerialSession? share) =>
-        Operations.Where(pair => (!readOnly || IsReadOnly(pair.Value)) && (share is null || share.Allowed(pair.Value)));
+        Operations.Where(pair => (!readOnly || AutomationToolRouter.IsReadOnly(pair.Value)) && (share is null || share.Allowed(pair.Value)));
 
     internal static string[] ToolNames(bool readOnly, SharedSerialSession? share = null) => AvailableTools(readOnly, share).Select(pair => pair.Key).ToArray();
 

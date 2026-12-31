@@ -9,6 +9,7 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
     <InternalsVisibleTo Include="SerialMonitor.Core.Tests" />
     <EmbeddedResource Include="Agent/*.py" />
+    <EmbeddedResource Include="..\plugins\serial-monitor\scripts\linux-python.sh" LogicalName="SerialMonitor.Ssh.Agent.linux-python.sh" />
     <EmbeddedResource Include="..\skills\serial-monitor-ssh\SKILL.md" LogicalName="SerialMonitor.Ssh.Agent.SKILL.md" />
     <EmbeddedResource Include="..\skills\serial-monitor-ssh\references\*.md" LogicalName="SerialMonitor.Ssh.Agent.references.%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\skills\serial-monitor-ssh\agents\openai.yaml" LogicalName="SerialMonitor.Ssh.Agent.openai.yaml" />

@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "serial-monitor",
-      "description": "Serial Monitor for Windows and Linux. Use local MCP on Windows or SSH sharing from Linux.",
+      "description": "Serial Monitor for Windows and Linux. Use the Windows CLI or Linux SSH sharing. MCP is optional.",
       "version": "1.4.0",
       "source": "./plugins/serial-monitor",
       "policy": {

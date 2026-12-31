@@ -2482,7 +2482,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="TerminalSshStop" xml:space="preserve"><value>Stop SSH sharing</value></data>
   <data name="TerminalSshChoose" xml:space="preserve"><value>Select a Linux account</value></data>
   <data name="TerminalSshEmpty" xml:space="preserve"><value>Connect a Linux account in an SSH tab first.</value></data>
-  <data name="TerminalSshNote" xml:space="preserve"><value>Install a Python 3 helper on this account. The shared screen includes paths.</value></data>
+  <data name="TerminalSshNote" xml:space="preserve"><value>Sharing includes screen contents and paths. Missing Python 3 is downloaded for this account.</value></data>
   <data name="TerminalSshStart" xml:space="preserve"><value>Start sharing</value></data>
   <data name="TerminalSshBusy" xml:space="preserve"><value>This account is already sharing a terminal.</value></data>
   <data name="TerminalCommandPrompt" xml:space="preserve"><value>Command Prompt</value></data>
@@ -2794,7 +2794,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshAgentScope" xml:space="preserve"><value>This Linux account can read the current connection’s status and captures.</value></data>
   <data name="SshAgentLimited" xml:space="preserve"><value>Current connection status and captures only. Sending requires Full control in Plugin.</value></data>
   <data name="SshAgentTarget" xml:space="preserve"><value>Serial tab</value></data>
-  <data name="SshAgentConsent" xml:space="preserve"><value>Creates a Python 3 helper in ~/.cache/serial-monitor-ssh on this server. Share only with a trusted account. Disconnecting SSH stops sharing.</value></data>
+  <data name="SshAgentConsent" xml:space="preserve"><value>Share only with a trusted account. Saves a helper under ~/.cache and downloads Python 3 there if missing. Disconnecting SSH stops sharing.</value></data>
   <data name="SshAgentFull" xml:space="preserve"><value>Allow full control of this serial tab</value></data>
   <data name="SshAgentFullAccess" xml:space="preserve"><value>Full tab control</value></data>
   <data name="SshAgentNoPort" xml:space="preserve"><value>Disconnected</value></data>
@@ -2819,7 +2819,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="SshAgentMissing" xml:space="preserve"><value>Check tools/serialctl.exe in the installation folder.</value></data>
   <data name="SshAgentBusy" xml:space="preserve"><value>This Linux account already has an active share.</value></data>
   <data name="SshAgentDirectory" xml:space="preserve"><value>Check ~/.cache/serial-monitor-ssh permissions and files.</value></data>
-  <data name="SshAgentPython" xml:space="preserve"><value>Check Linux Python 3 and SSH command access.</value></data>
+  <data name="SshAgentPython" xml:space="preserve"><value>Could not start Python 3. Check GitHub access, curl or wget, and SSH command permissions.</value></data>
   <data name="SshAgentFailed" xml:space="preserve"><value>Sharing failed. Check SSH and the serialctl version.</value></data>
   <data name="EditorShareHint" xml:space="preserve"><value>Use this port from Linux or VS Code Remote-SSH.</value></data>
   <data name="EditorShareName" xml:space="preserve"><value>Profile name</value></data>
@@ -2827,7 +2827,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="EditorShareStart" xml:space="preserve"><value>Share serial over SSH</value></data>
   <data name="EditorShareNeedPort" xml:space="preserve"><value>Connect this port and enable read access under External control.</value></data>
   <data name="EditorShareServer" xml:space="preserve"><value>Use the same Linux host and account as your terminal.</value></data>
-  <data name="EditorShareConsent" xml:space="preserve"><value>Share only with a trusted account. Python 3 helper location&#10;~/.cache/serial-monitor-ssh</value></data>
+  <data name="EditorShareConsent" xml:space="preserve"><value>Share only with a trusted account. Saves a helper under ~/.cache and downloads Python 3 if missing.</value></data>
   <data name="EditorAgentPage" xml:space="preserve"><value>Read RX with {0} read --capture-id "$CAPTURE_ID" --offset 0. While data.page.hasMore, follow nextOffset in the same format. Do not resend.</value></data>
   <data name="EditorShareChanged" xml:space="preserve"><value>Connection or permission changed. Start sharing again.</value></data>
   <data name="EditorShareStarting" xml:space="preserve"><value>Connecting to {0}…</value></data>
@@ -2849,7 +2849,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="LinuxSkillPage" xml:space="preserve"><value>Linux plugin</value></data>
   <data name="LinuxSkillIntro" xml:space="preserve"><value>Includes serial control and SSH skills</value></data>
   <data name="LinuxSkillGuideInstall" xml:space="preserve"><value>1. Install in the Linux terminal</value></data>
-  <data name="LinuxSkillGuideAccount" xml:space="preserve"><value>Run in the agent account with python3 on PATH. If the marketplace is registered, update it and run line 2.</value></data>
+  <data name="LinuxSkillGuideAccount" xml:space="preserve"><value>Use the agent account. If Python 3 is missing, the app downloads it at first sharing.</value></data>
   <data name="LinuxSkillGuideShare" xml:space="preserve"><value>2. Share over SSH and open a new chat</value></data>
   <data name="LinuxSkillGuideTest" xml:space="preserve"><value>Share to the same account. Sending commands requires permission.</value></data>
   <data name="LinuxRule" xml:space="preserve"><value>Use serial-monitor-ssh for board versions, UART RX and board shell requests. Do not send for source checks or builds alone.</value></data>
@@ -2864,7 +2864,7 @@ Long names, commands and errors are shown as short previews (…). TX OK means t
   <data name="LinuxSkillInstall" xml:space="preserve"><value>Install SSH skill only</value></data>
   <data name="LinuxSkillLogin" xml:space="preserve"><value>Linux account running the agent</value></data>
   <data name="LinuxSkillReuse" xml:space="preserve"><value>Connected account  {0}</value></data>
-  <data name="LinuxSkillConsent" xml:space="preserve"><value>Custom files are preserved. Sharing and TX permissions stay unchanged.</value></data>
+  <data name="LinuxSkillConsent" xml:space="preserve"><value>Custom files and permissions are preserved. Missing Python 3 is downloaded for this account.</value></data>
   <data name="LinuxSkillTitle" xml:space="preserve"><value>SSH skill</value></data>
   <data name="LinuxSkillApply" xml:space="preserve"><value>Install or update</value></data>
   <data name="LinuxSkillChanged" xml:space="preserve"><value>SSH connection changed. Check the account and try again.</value></data>

@@ -50,9 +50,9 @@ The binaries are unsigned. Verify the [SHA-256 checksum](https://github.com/Esta
 
 ## AI plugin and skills
 
-Install **`serial-monitor`** on the machine running the agent. The same Git commands work in Windows PowerShell and Linux shells, including WSL and VS Code Remote-SSH. Check that `python3 --version` works there. The plugin needs Python 3 on both platforms. The Windows app and direct CLI work without it.
+Install **`serial-monitor`** where the agent runs. Windows PowerShell and Linux shells use the same Git commands. The plugin uses the CLI by default. **Windows needs no Python.** MCP is optional.
 
-Use Git or the [updated plugin ZIP](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorPlugin.zip). The v1.10.0 installer and portable app still bundle the earlier plugins.
+On Linux, the updated Windows app reuses Python 3 or [downloads a private copy](docs/ssh-serial-agent.md#python-자동-준비) when you first share a tab. Installing the plugin alone does not change the system. The v1.10.0 release predates this automatic setup.
 
 **Install for Codex**
 
@@ -68,11 +68,11 @@ codex plugin marketplace upgrade serial-monitor-tools
 codex plugin list
 ```
 
-Restart Codex Desktop or start a new CLI session. The plugin detects the host OS and includes both skills.
+Restart Codex Desktop or start a new CLI session. Both skills are included.
 
 | Agent host | Active workflow |
 | --- | --- |
-| Windows | [`serial-monitor-control`](skills/serial-monitor-control/SKILL.md) uses the local MCP server. Run Serial Monitor under the same Windows account. |
+| Windows | [`serial-monitor-control`](skills/serial-monitor-control/SKILL.md) runs `serialctl.exe` through PowerShell. Run Serial Monitor under the same Windows account. |
 | Linux or WSL | [`serial-monitor-ssh`](skills/serial-monitor-ssh/SKILL.md) uses the shared CLI or an explicitly connected SSH MCP server. Enable [Share serial over SSH](docs/ssh-serial-agent.md) in the Windows app. |
 
 <details>
@@ -106,7 +106,7 @@ The Windows app owns the COM port. Scripts and AI clients can capture RX, run se
 
 With multiple tabs, pass `--instance <instanceId>` to `doctor` using the ID from `instances`. Check `compatible` and `warnings` before sending.
 
-For a read-only MCP connection, configure your client to launch `serialctl.exe mcp --read-only` over stdio. Check `tools/list` for the tools available in that session.
+Use `serialctl.exe --read-only status` for inspection. For optional MCP, [register the server](docs/agent_plugins.md#선택-사항-mcp) with your client. Check `tools/list` for the tools available in that session.
 
 [CLI and MCP guide](docs/ai_control.md) · [Commands and permissions](docs/automation-compatibility.md) · [Verification](docs/ai_control.md#검증-범위)
 

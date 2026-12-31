@@ -8,7 +8,7 @@ if (args.Length != 3 || args[2] != "--allow-mode-switch")
 var pluginRoot = Path.GetFullPath(args[0]);
 var evidenceDirectory = Path.GetFullPath(args[1]);
 Directory.CreateDirectory(evidenceDirectory);
-using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(pluginRoot, "mcp.json")));
+using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(pluginRoot, "mcp.windows.json")));
 var server = manifest.RootElement.GetProperty("mcpServers").GetProperty("serial-monitor");
 if (server.GetProperty("type").GetString() != "stdio") throw new Exception("Expected plugin stdio manifest.");
 var command = server.GetProperty("command").GetString()!;
@@ -25,7 +25,7 @@ string? activeRun = null;
 int initialTimeout = 40;
 
 File.WriteAllText(Path.Combine(evidenceDirectory, "transport.json"), JsonSerializer.Serialize(new {
-    pluginRoot, manifest = Path.Combine(pluginRoot, "mcp.json"), command, arguments = serverArguments,
+    pluginRoot, manifest = Path.Combine(pluginRoot, "mcp.windows.json"), command, arguments = serverArguments,
     client = "Official ModelContextProtocol.Core 2.4.1 SDK; no custom JSON-RPC; no direct serialctl/device transport"
 }, serializerOptions));
 var transport = new StdioClientTransport(new StdioClientTransportOptions {
@@ -234,7 +234,7 @@ finally
         catch (Exception cleanup) { failure ??= cleanup.ToString(); Console.Error.WriteLine("Restore failed: " + cleanup.Message); }
     }
     File.WriteAllText(Path.Combine(evidenceDirectory, "report.json"), JsonSerializer.Serialize(new {
-        path = "mcp.json -> actual plugin launcher -> discovered CLI MCP -> GUI -> COM3",
+        path = "mcp.windows.json -> actual plugin launcher -> discovered CLI MCP -> GUI -> COM3",
         hostIntegratedToolExposure = false, pluginInstalledInCodex = false,
         instanceId = instance, passed, failure, calls, captures, restoredMode = initialMode, restoredByteTimeoutMs = initialTimeout
     }, serializerOptions));

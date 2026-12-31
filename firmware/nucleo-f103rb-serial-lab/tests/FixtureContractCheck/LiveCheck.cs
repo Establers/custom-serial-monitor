@@ -21,7 +21,7 @@ internal static class LiveCheck
         try
         {
             pluginRoot = Path.GetFullPath(pluginRoot);
-            using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(pluginRoot,"mcp.json")));
+            using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(pluginRoot,"mcp.windows.json")));
             var server = manifest.RootElement.GetProperty("mcpServers").GetProperty("serial-monitor");
             if (server.GetProperty("type").GetString() != "stdio") throw new Exception("Plugin must provide stdio transport.");
             string command = server.GetProperty("command").GetString()!;

@@ -1,5 +1,7 @@
 # Windows와 Linux 자동화 지원표
 
+기본은 CLI입니다. Windows의 `serialctl --read-only`와 `serialctl mcp --read-only`는 아래 읽기 전용 열의 같은 작업만 허용합니다.
+Linux에 시스템 Python이 없으면 [자동 준비](ssh-serial-agent.md#python-자동-준비)된 `$HOME/.cache/serial-monitor-runtime/python/bin`을 해당 셸의 PATH 끝에 추가합니다.
 Windows에서는 `serialctl` 뒤에, Linux에서는 `python3 -I "$HOME/.cache/serial-monitor-ssh/client-v2.py"` 뒤에
 아래 명령을 붙입니다. 명령 열에는 대표 문법을 표시했습니다. 실제 인자는 `--help`와 MCP 입력 스키마를 확인하세요.
 Linux에서는 먼저 `status`로 탭·포트·연결 번호를 확인한 후 명령 앞에 `--target "$TARGET"`을 붙입니다.
@@ -149,7 +151,7 @@ Windows 앱에서 값을 입력하고 미리보기를 확인해야 한다. `quic
 4. 두 스킬의 `SKILL.md`에는 작업 선택과 필수 주의사항을 두고, 상세 절차와 예제는 `references/`에서 관리합니다.
    Codex 0.177.1에서 안내문이 잘리지 않도록 패키징 시 머리말과 CRLF를 포함한 UTF-8 크기를 8,000바이트까지 허용합니다.
    `scripts/package_agent_plugin.ps1 -SyncOnly`로 통합 플러그인에 두 스킬의 원본을 동기화합니다.
-   같은 `serial-monitor`를 양쪽에 설치해 Windows에서는 로컬 MCP 도구를, Linux에서는 SSH 스킬과 안내 자료를 확인합니다.
+   Windows와 Linux에 같은 `serial-monitor`를 설치해 MCP 자동 실행 없이 CLI를 사용하는지 확인합니다. 별도 등록한 Windows MCP도 검사합니다.
    Linux에서 플러그인 시작만으로 시리얼·터미널 공유 소켓을 점유하면 안 됩니다.
    Linux 도우미, 스킬이나 참고 문서를 교체하면 기존 배포본의 LF 기준 해시를 먼저 등록합니다.
    SSH 단독 설치의 문서 목록과 파일별 해시는 `SerialMonitor.Ssh/Agent/install_skill.py`에서 관리합니다. 사용자 수정본은 보존합니다.

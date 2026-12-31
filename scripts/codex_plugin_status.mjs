@@ -19,7 +19,7 @@ export async function waitForPluginServer(list, pluginId) {
       clearTimeout(timer);
     }
     if (performance.now() >= deadline) throw timeout();
-    const server = status.data.find(s => s.name === 'serial-monitor' && s.pluginId === pluginId);
+    const server = status.data.find(s => s.name === 'serial-monitor' && (s.pluginId ?? null) === pluginId);
     state = server ? server.runtimeStatus : 'not registered';
     if (state === 'connected') return server;
     if (server && state !== 'starting') {

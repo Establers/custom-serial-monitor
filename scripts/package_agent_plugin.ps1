@@ -184,11 +184,11 @@ requires a Windows app and bundled CLI that both support the feature.
 
 Local marketplace name: serial-monitor-tools
 Install serial-monitor@serial-monitor-tools on the agent host. Both skills are included.
-The launcher requires python3 on PATH. Windows starts local MCP. Linux uses the
-shared CLI or an explicitly connected SSH MCP without occupying a share at startup.
+Windows runs serialctl through PowerShell without Python. Linux uses the shared
+Python CLI. Missing Python is provisioned privately on first use. MCP is optional.
 Marketplace root: this directory (the parent of .agents, .claude-plugin and plugins).
 
-The application installer carries the same source under its agent-plugin folder.
+See docs/agent_plugins.md for the supported app version and optional MCP setup.
 No plugin is automatically installed or registered in an AI client by app setup.
 No program binaries, device commands, credentials or machine-specific settings
 are included in this plugin package.

@@ -374,7 +374,8 @@ public sealed partial class AutomationCliMcpTests
             copy.Remove(key);
             Assert.Throws<ArgumentException>(() => SharedSerialSession.Parse(copy));
         }
-        Assert.StartsWith("python3 -I -u -c '", SerialAgent.Bootstrap());
+        Assert.StartsWith("sh -c '", SerialAgent.Bootstrap());
+        Assert.Contains(" serial-monitor-relay -I -u -c 'CLIENT_SOURCE = ", SerialAgent.Bootstrap());
         Assert.Null(SharedSerialSession.Parse(new Dictionary<string, string> { ["instance"] = "optional" }));
         var extended = SerialAgent.Worker(start.FileName, new("instance-1", "COM7", 42, false, true));
         var flags = CliOptions.Parse("mcp", extended.ArgumentList.Skip(1).ToArray());

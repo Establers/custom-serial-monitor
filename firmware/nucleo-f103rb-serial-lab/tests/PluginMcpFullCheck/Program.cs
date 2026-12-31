@@ -36,12 +36,12 @@ sealed class Suite : IAsyncDisposable
         if (phase is not ("discover" or "safe" or "state" or "cancel" or "remaining" or "quick" or "user-setup" or "user-monitor" or "user-observe" or "user-status")) throw new ArgumentException("Invalid phase");
         if (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any()) throw new Exception("Use a new evidence directory");
         Directory.CreateDirectory(directory);
-        using var manifest=JsonDocument.Parse(File.ReadAllText(Path.Combine(root,"mcp.json")));
+        using var manifest=JsonDocument.Parse(File.ReadAllText(Path.Combine(root,"mcp.windows.json")));
         var server=manifest.RootElement.GetProperty("mcpServers").GetProperty("serial-monitor");
         var command=server.GetProperty("command").GetString()!;
         var arguments=server.GetProperty("args").EnumerateArray().Select(a=>a.GetString()!.Replace("${PLUGIN_ROOT}",root,StringComparison.Ordinal)).ToArray();
         File.WriteAllText(Path.Combine(directory,"transport.json"),JsonSerializer.Serialize(new {
-            pluginRoot=root, manifest=Path.Combine(root,"mcp.json"), command, arguments,
+            pluginRoot=root, manifest=Path.Combine(root,"mcp.windows.json"), command, arguments,
             cliOverride=Environment.GetEnvironmentVariable("SERIAL_MONITOR_CLI"),
             client="Official ModelContextProtocol.Core 2.4.1 SDK; all device operations use plugin MCP tools"
         },new JsonSerializerOptions{WriteIndented=true}));

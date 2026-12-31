@@ -2,24 +2,36 @@
 
 Windows와 Linux 모두 [마켓플레이스](https://github.com/Establers/custom-serial-monitor)에서
 `serial-monitor@serial-monitor-tools` 하나를 설치하세요. 두 스킬과 CLI·MCP 참고 문서를 함께 제공합니다.
-AI를 실행하는 계정에서 `python3 --version`으로 Python 3을 확인하세요. 별도 Python 패키지는 필요 없습니다.
-통합 플러그인은 Windows에서도 `python3`로 로컬 MCP를 시작합니다. 명령을 찾지 못하면 Python 3을 설치하거나
-기존 Python 3을 `python3`로 실행할 수 있도록 PATH를 확인하고 AI 도구를 다시 시작하세요.
-Windows 앱과 `serialctl.exe`는 Python 없이도 실행할 수 있습니다. [직접 MCP 등록](ai_control.md#수동-mcp-등록-호환-경로)도 가능합니다.
+기본은 CLI입니다. 플러그인은 설치 또는 시작할 때 MCP 서버를 등록하거나 실행하지 않습니다.
 
 | 에이전트 실행 위치 | 스킬 | 연결 방식 |
 | --- | --- | --- |
-| Windows 로컬 | `serial-monitor-control` | Windows PowerShell로 로컬 MCP를 시작합니다. 앱과 같은 Windows 계정을 사용하세요. |
-| Linux, WSL, Remote-SSH | `serial-monitor-ssh` | [Windows 앱에서 공유한 포트](ssh-serial-agent.md#리눅스-플러그인-설치)에 Linux CLI 또는 명시적으로 연결한 공유 MCP를 사용합니다. |
+| Windows 로컬 | `serial-monitor-control` | PowerShell로 앱의 `serialctl.exe`를 호출합니다. 같은 Windows 계정을 사용하세요. Python은 필요 없습니다. |
+| Linux, WSL, Remote-SSH | `serial-monitor-ssh` | [시리얼 공유](ssh-serial-agent.md#리눅스-플러그인-설치) 시 Linux CLI를 사용합니다. 공유 MCP가 이미 연결된 경우 그 연결을 유지하세요. |
 
-실행 환경은 플러그인을 시작한 프로세스의 운영체제로 결정됩니다. Linux에서 플러그인의 기본 MCP는
-`serial-monitor://linux/ssh` 안내 자료만 제공하며 장치 도구가 0개로 표시됩니다.
-한 번에 한 클라이언트만 연결할 수 있어 앱의 공유 소켓을 자동으로 열지 않습니다.
-공유 MCP를 별도로 등록했다면 그 연결을 사용하고 같은 공유에 CLI를 동시에 실행하지 마세요.
+Windows 플러그인의 진입점은 `scripts/Invoke-SerialCtl.ps1`입니다. 매번 기존 실행 경로와
+`plugin-settings.json`의 읽기 전용 설정을 확인합니다. CLI 직접 실행은 별도 경로입니다.
+읽기 전용이 필요하면 `serialctl --read-only status`처럼 명령 앞에 `--read-only`를 붙이세요.
+새 읽기 전용 CLI를 지원하지 않는 구버전에서는 권한을 낮추지 않고 중단합니다. 앱을 업데이트하거나
+아래 읽기 전용 MCP를 사용하세요. GUI의 창별 권한과 터미널 별도 승인은 그대로 적용됩니다.
 
-v1.10.0 설치형·포터블의 내장 플러그인은 통합 전 구성입니다. 통합본은 Git 또는 별도로 갱신된
-[`SerialMonitorPlugin.zip`](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorPlugin.zip)으로 설치하세요.
+Linux에서 [Python 자동 준비](ssh-serial-agent.md#python-자동-준비)는 이 소스로 빌드한 앱에서 지원합니다.
+v1.10.0 앱과 릴리즈 ZIP은 이전 구성입니다. Git 플러그인만 업데이트해도 설치된 앱의 SSH 동작은 바뀌지 않습니다.
 이전 Linux 전용 플러그인을 사용한다면 [전환 절차](ssh-serial-agent.md#기존-linux-전용-플러그인에서-전환)를 먼저 따르세요.
+
+## 선택 사항 MCP
+
+기존에 직접 등록한 연결은 유지됩니다. CLI와 MCP가 같은 권한을 사용하도록 하려면
+플러그인 폴더의 `scripts/Start-SerialMonitorMcp.ps1`을 사용하세요. 다음은 고정된 플러그인 폴더에서
+실행하는 Codex 예시입니다. 동일한 이름의 등록이 이미 있다면 먼저 확인하세요.
+
+```powershell
+$launcher = (Resolve-Path .\scripts\Start-SerialMonitorMcp.ps1).Path
+codex mcp add serial-monitor -- powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $launcher
+```
+
+읽기 전용 연결은 마지막에 `-ReadOnly`를 붙이세요. 다른 호스트에서는 [직접 MCP 등록](ai_control.md#수동-mcp-등록-호환-경로)을 확인하세요.
+한 Linux 공유에는 클라이언트 하나만 연결할 수 있습니다. 공유 MCP와 CLI를 동시에 실행하지 마세요.
 
 ## Windows와 Linux 빠른 설치
 

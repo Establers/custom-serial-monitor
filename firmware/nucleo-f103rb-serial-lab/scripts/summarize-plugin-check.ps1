@@ -29,7 +29,7 @@ if (-not $finalState.connected -or $finalState.busy -or $finalState.port -ne 'CO
 $requestFiles = @($directories | ForEach-Object { Get-ChildItem -LiteralPath $_ -Recurse -Filter '*-request.json' -File })
 $observations = @($reports | ForEach-Object { $_.observations } | Select-Object -Unique)
 $summary = [ordered]@{
-    path='actual plugin mcp.json -> Start-SerialMonitorMcp.ps1 -> CLI MCP -> GUI -> COM3'
+    path='actual plugin mcp.windows.json -> Start-SerialMonitorMcp.ps1 -> CLI MCP -> GUI -> COM3'
     testedTools=$coverage.Count
     toolCallAttempts=$requestFiles.Count
     passedCaseGroups=($reports | ForEach-Object { $_.cases } | Sort-Object -Unique).Count

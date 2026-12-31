@@ -1,5 +1,22 @@
 # CLI contract
 
+In a plugin install set `$SkillRoot` to this skill's directory. In the examples
+below, replace the leading `serialctl` with `& $cli` in PowerShell.
+
+```powershell
+$pluginRoot = Split-Path -Parent (Split-Path -Parent $SkillRoot)
+$cli = Join-Path $pluginRoot 'scripts\Invoke-SerialCtl.ps1'
+& $cli describe --json
+& $cli instances
+```
+
+The wrapper applies the plugin's path and read-only settings to each call.
+If the CLI lacks `read-only-cli` and read-only is required, stop and use the
+supported read-only MCP launcher for a new task or update the CLI.
+Never fall back to an unrestricted binary. Standalone skill installations
+resolve their own executable with [Find-SerialCtl.ps1](../scripts/Find-SerialCtl.ps1).
+Use `serialctl --read-only COMMAND` for explicit CLI inspection on supported builds.
+
 For a running Windows terminal use [terminal list, read and input](terminal.md).
 The serial port verbs below apply to separate serial tabs.
 

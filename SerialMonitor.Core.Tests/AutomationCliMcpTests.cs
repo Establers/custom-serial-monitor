@@ -9,6 +9,41 @@ namespace SerialMonitor.Core.Tests;
 
 public sealed partial class AutomationCliMcpTests
 {
+    [Fact]
+    public async Task InspectionCliUsesTheReadOnlyMcpToolSet()
+    {
+        var (code, result) = await RunCliAsync("--read-only", "describe", "--json");
+        Assert.Equal(0, code);
+        var data = result.GetProperty("data");
+        Assert.True(data.GetProperty("readOnly").GetBoolean());
+        Assert.Contains("read-only-cli", data.GetProperty("features").EnumerateArray().Select(item => item.GetString()));
+        await using var mcp = await McpSession.StartAsync("not-a-running-gui", readOnly: true);
+        var summary = await mcp.CallAsync("serial_get_capabilities", new { summary = true });
+        Assert.Equal(summary.GetProperty("structuredContent").GetProperty("data").GetProperty("toolNames")
+            .EnumerateArray().Select(item => item.GetString()),
+            data.GetProperty("tools").EnumerateArray().Select(item => item.GetProperty("name").GetString()));
+        var (offline, frame) = await RunCliAsync("--read-only", "modbus", "build", "--unit", "1",
+            "--function", "3", "--address", "0", "--quantity", "1");
+        Assert.Equal(0, offline);
+        Assert.Equal("010300000001840A", frame.GetProperty("data").GetProperty("request").GetProperty("hex").GetString());
+    }
+
+    [Theory]
+    [InlineData("send", "--text", "status")]
+    [InlineData("request", "--hex", "01")]
+    [InlineData("capture", "--duration-ms", "50")]
+    [InlineData("mode", "--set", "hex")]
+    [InlineData("sequence", "run", "--name", "test")]
+    [InlineData("lines", "--dtr", "on")]
+    [InlineData("modbus", "read", "--unit", "1", "--function", "3", "--address", "0", "--quantity", "1",
+        "--port", "MOCK", "--generation", "1", "--duration-ms", "200", "--request-id", "blocked")]
+    public async Task InspectionCliRejectsMutationsBeforeDiscovery(params string[] arguments)
+    {
+        var (code, result) = await RunCliAsync(["--read-only", .. arguments, "--instance", "not-a-running-gui"]);
+        Assert.NotEqual(0, code);
+        Assert.Equal("read_only", result.GetProperty("error").GetProperty("code").GetString());
+    }
+
     [Theory]
     [InlineData("2024-11-05")]
     [InlineData("2025-03-26")]

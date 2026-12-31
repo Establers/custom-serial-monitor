@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "serial-monitor",
   "version": "1.4.0",
-  "description": "Serial Monitor for Windows and Linux. Use local MCP on Windows or SSH sharing from Linux.",
+  "description": "Serial Monitor for Windows and Linux. Use the Windows CLI or Linux SSH sharing. MCP is optional.",
   "author": {
     "name": "Serial Monitor"
   },

@@ -80,10 +80,15 @@ internal static class SerialAgent
         // Fixed, separate Linux cache and listener. No target name enters the command.
         var mode = terminalOnly ? "TERMINAL_ONLY = True\n" : "";
         var source = "CLIENT_SOURCE = " + JsonSerializer.Serialize(mode + Resource("client.py")) + ".encode()\n" + mode + Resource("relay.py");
-        return PythonCommand(source);
+        return PythonCommand(source, relay: true);
     }
 
-    internal static string PythonCommand(string source) => "python3 -I -u -c '" + source.Replace("'", "'\"'\"'") + "'";
+    internal static string PythonCommand(string source, bool relay = false)
+    {
+        static string Quote(string text) => "'" + text.Replace("'", "'\"'\"'") + "'";
+        var name = relay ? "serial-monitor-relay" : "serial-monitor-install";
+        return $"sh -c {Quote(Resource("linux-python.sh"))} {name} -I -u -c {Quote(source)}";
+    }
 
     internal static ProcessStartInfo Worker(string executable, SerialAgentTarget target)
     {
@@ -146,7 +151,13 @@ internal static class SerialAgent
             var output = command.OutputStream;
             Observe(command.ExtendedOutputStream.CopyToAsync(Stream.Null, stop.Token));
             var signal = new byte[1];
-            if (await output.ReadAsync(signal, stop.Token).ConfigureAwait(false) != 1 || signal[0] != 'R')
+            var count = await output.ReadAsync(signal, stop.Token).ConfigureAwait(false);
+            if (count == 1 && signal[0] == 'D')
+            {
+                stop.CancelAfter(TimeSpan.FromMinutes(3));
+                count = await output.ReadAsync(signal, stop.Token).ConfigureAwait(false);
+            }
+            if (count != 1 || signal[0] != 'R')
                 throw new SerialAgentException(signal[0] switch
                 {
                     (byte)'B' => SerialAgentError.Busy,

@@ -20,7 +20,8 @@ def linux_peer():
     relay = "CLIENT_SOURCE = " + repr(source) + "\n" + (AGENT / "relay.py").read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory() as home:
         env = dict(os.environ, HOME=home)
-        listener = subprocess.Popen([sys.executable, "-I", "-u", "-c", relay], env=env)
+        launcher = ROOT / "plugins/serial-monitor/scripts/linux-python.sh"
+        listener = subprocess.Popen(["sh", str(launcher), "-I", "-u", "-c", relay], env=env)
         folder = Path(home) / ".cache/serial-monitor-ssh"
         cli = [sys.executable, "-I", str(folder / "client-v2.py")]
 
@@ -175,8 +176,9 @@ async def windows_host():
     async def serve(process):
         # Compare the embedded files to source, then run the fixed local fixture.
         args = shlex.split(process.command or "")
-        assert args[:4] == ["python3", "-I", "-u", "-c"] and len(args) == 5
-        header, relay = args[4].split(".encode()\n", 1)
+        launcher = (ROOT / "plugins/serial-monitor/scripts/linux-python.sh").read_text(encoding="utf-8")
+        assert args[:7] == ["sh", "-c", launcher, "serial-monitor-relay", "-I", "-u", "-c"] and len(args) == 8
+        header, relay = args[7].split(".encode()\n", 1)
         assert json.loads(header.removeprefix("CLIENT_SOURCE = ")) == (AGENT / "client.py").read_text(encoding="utf-8")
         assert relay == (AGENT / "relay.py").read_text(encoding="utf-8")
         runner = sys.argv[1:] or ["wsl.exe", "--exec"]

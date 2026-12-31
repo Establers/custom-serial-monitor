@@ -1,14 +1,15 @@
 # Serial Monitor plugin
 
 Install `serial-monitor@serial-monitor-tools` on the machine running the agent.
-The launcher uses `python3` on PATH to detect Windows or Linux. It needs only
-the standard library. Both skills are included.
+The plugin uses the CLI by default and includes both skills. It starts no MCP server.
 
-- **Windows** starts the PowerShell MCP launcher. Use `serial-monitor-control`
-  with the running Windows app (1.6.0 or later).
-- **Linux, WSL and Remote-SSH** use `serial-monitor-ssh`. The plugin provides
-  the SSH guide as a resource. Device tools come from the shared Linux CLI
-  or an explicitly connected SSH MCP. Startup leaves both shares available.
+- **Windows** needs no Python. Use `serial-monitor-control` with the running Windows
+  app and `scripts/Invoke-SerialCtl.ps1`. The wrapper honors the CLI pin and
+  read-only policy. An older CLI without read-only support fails closed when restricted.
+- **Linux, WSL and Remote-SSH** use `serial-monitor-ssh`. The updated Windows
+  app prepares a private CPython 3.15.3 on first share if Linux lacks Python.
+  The original v1.10.0 app still requires an existing python3 in the SSH session.
+  An explicitly connected SSH MCP owns its share. Never launch a second client.
 
 For a running CLI, choose **Plugin permissions** at the terminal shield. Local access applies across tabs until changed. Linux requires separate sharing for the chosen tab and account.
 Check for `local-terminal-control` in `describe` and follow the [terminal workflow](skills/serial-monitor-control/references/terminal.md).
@@ -66,15 +67,9 @@ The launcher performs a bounded, read-only `serialctl describe --json` compatibi
 check before starting MCP. It never opens a port, starts the GUI or sends device
 commands during discovery.
 
-The root portable manifest and `mcp.json` serve Codex and Copilot; the
-`.claude-plugin` manifest and `.mcp.json` serve Claude Code. No install hook changes
-global instructions, permissions, environment variables or client configuration.
-The marketplace root supplies the native `.agents/plugins/marketplace.json` for
-Codex alongside `.claude-plugin/marketplace.json` for Claude Code and Copilot.
-
-`mcp.codex.json` is only for the legacy Codex manifest fallback. Its 90-second
-timeout does not configure modern portable-plugin clients. Keep collection windows
-within the active AI host's timeout, or change that host's supported timeout setting.
+Optional Windows MCP uses `scripts/Start-SerialMonitorMcp.ps1` and the
+`mcp.windows.json` example. Register it explicitly with a stable absolute path.
+Keep the same read-only policy. Existing manual registrations are not modified.
 
 The canonical skills live under `skills/` in the source repository. Run
 `scripts/package_agent_plugin.ps1 -SyncOnly` after editing them and commit the

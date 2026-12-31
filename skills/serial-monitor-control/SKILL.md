@@ -2,7 +2,7 @@
 name: serial-monitor-control
 metadata:
   version: "1.4.0"
-description: "Use on Windows for Serial Monitor UART and HEX checks, shared interactive terminals, firmware project setup and board verification with MCP or serialctl. Covers 프로젝트 초기 설정, 펌웨어 퓨징, 부팅 로그, 룰, 빠른 명령 and 터미널 제어. For Linux or Remote-SSH use serial-monitor-ssh."
+description: "Use on Windows for Serial Monitor UART and HEX checks, shared interactive terminals, firmware project setup and board verification with serialctl or optional MCP. Covers 프로젝트 초기 설정, 펌웨어 퓨징, 부팅 로그, 룰, 빠른 명령 and 터미널 제어. For Linux or Remote-SSH use serial-monitor-ssh."
 ---
 
 # Serial Monitor on Windows
@@ -36,17 +36,19 @@ Read only the relevant guides, relative to this skill folder.
 
 ## Serial operations
 
-1. Prefer [local MCP](references/mcp.md). Start with `serial_doctor` and
-   `serial_get_capabilities`. Check GUI support and respect read-only access.
-   If MCP is unavailable or the user wants CLI, use [Find-SerialCtl.ps1](scripts/Find-SerialCtl.ps1)
-   and the [CLI reference](references/cli.md). Keep the absolute executable path
-   and check `describe` or legacy `help`.
-2. Match `serial_list_instances` to `serial_get_status`. Pin `instanceId`, `port`
-   and `sessionGeneration` on scoped calls. Verify framing and identity after
-   errors or reconnects. Resolve any ambiguity before proceeding.
-3. Use a unique `requestId` before each TX. Prefer `serial_send_and_capture` once
-   with documented bytes, ending and response window. Never retry uncertain TX.
-   Recover with `serial_list_captures` by original request ID on the same connection.
-   An empty list cannot rule out TX. Read all pages with `serial_read_capture`.
+1. Default to the [Windows CLI](references/cli.md). In the installed plugin,
+   use `scripts/Invoke-SerialCtl.ps1` under the plugin root (two directories
+   above this skill folder) for every call. It checks the CLI, path pin and
+   read-only policy. Never bypass a denial by invoking the underlying EXE.
+   For a standalone skill use [Find-SerialCtl.ps1](scripts/Find-SerialCtl.ps1).
+   If the user selected [MCP](references/mcp.md), respect its permissions.
+   Do not auto-register servers or retry a failed operation over another transport.
+2. Check `describe --json`, `instances`, then `doctor --instance ID` and
+   `status --instance ID`. Verify GUI support. Pin the tab, port and generation
+   on scoped calls. Recheck after errors or reconnects. Resolve ambiguity first.
+3. Use a unique `--request-id` before each TX. Prefer `request` once with
+   documented bytes, ending and response window. Never retry uncertain TX.
+   Recover using `captures --request-id ID` on the same connection.
+   An empty list cannot rule out TX. Read every page using `read --capture ID`.
 4. Report actual RX, gaps, uncertainty and cleanup. Never attribute new-session
    RX to an earlier command.

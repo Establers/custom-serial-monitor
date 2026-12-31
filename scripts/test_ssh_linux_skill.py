@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 import runpy
 import shlex
-import socket
 import subprocess
 import sys
 import tempfile
@@ -65,48 +64,13 @@ class LinuxSkillTests(unittest.TestCase):
         self.assertEqual(original.st_ino, (self.folder / "SKILL.md").stat().st_ino)
         self.assertEqual(original.st_mtime_ns, (self.folder / "SKILL.md").stat().st_mtime_ns)
 
-    def test_unified_plugin_provides_the_ssh_guide_without_claiming_a_share(self):
+    def test_default_plugin_never_launches_a_server_or_claims_a_share(self):
         plugin = ROOT / "plugins/serial-monitor"
-        # A listener on each single-client endpoint makes even a brief attempt
-        # to take a share observable after the launcher exits.
-        listeners = []
-        for folder in ("serial-monitor-ssh", "serial-monitor-terminal"):
-            directory = self.home / ".cache" / folder
-            directory.mkdir(parents=True, mode=0o700)
-            listener = socket.socket(socket.AF_UNIX)
-            self.addCleanup(listener.close)
-            listener.bind(str(directory / "control.sock"))
-            listener.listen()
-            listener.setblocking(False)
-            listeners.append(listener)
-
-        def message(seq, method, **params):
-            return json.dumps(dict(jsonrpc="2.0", id=seq, method=method, params=params)) + "\n"
-
-        uri = "serial-monitor://linux/ssh"
-        request = (message(1, "initialize", protocolVersion="2025-06-18") +
-                   '{"jsonrpc":"2.0","method":"notifications/initialized"}\n' +
-                   message(2, "tools/list") + message(3, "resources/list") +
-                   message(4, "resources/read", uri=uri) + message(5, "tools/call", name="serial_send") +
-                   message(6, "resources/read", uri="file:///unrelated"))
-        for name in ("mcp.json", "mcp.codex.json", ".mcp.json"):
-            config = json.loads((plugin / name).read_text(encoding="utf-8"))["mcpServers"]["serial-monitor"]
-            variable = "${CLAUDE_PLUGIN_ROOT}" if name == ".mcp.json" else "${PLUGIN_ROOT}"
-            argv = [config["command"]] + [arg.replace(variable, str(plugin)) for arg in config["args"]]
-            result = subprocess.run(argv, cwd=self.home, env=dict(os.environ, HOME=str(self.home)),
-                                    input=request, capture_output=True, text=True, timeout=5, check=True)
-            self.assertEqual(result.stderr, "")
-            replies = [json.loads(line) for line in result.stdout.splitlines()]
-            self.assertEqual([r["id"] for r in replies], list(range(1, 7)))
-            self.assertEqual(replies[0]["result"]["capabilities"], {"resources": {}})
-            self.assertEqual(replies[1]["result"]["tools"], [])
-            self.assertEqual(replies[2]["result"]["resources"][0]["uri"], uri)
-            self.assertEqual(replies[3]["result"]["contents"][0]["text"], self.data["skill"])
-            for reply in replies[4:]:
-                self.assertIn("error", reply)
-            for listener in listeners:
-                with self.assertRaises(BlockingIOError):
-                    listener.accept()
+        for name in ("mcp.json", "mcp.codex.json", ".mcp.json", "scripts/start_mcp.py"):
+            self.assertFalse((plugin / name).exists(), name)
+        for name in ("plugin.json", ".codex-plugin/plugin.json", ".claude-plugin/plugin.json"):
+            self.assertNotIn("mcpServers", json.loads((plugin / name).read_text(encoding="utf-8")))
+        self.assertTrue((plugin / "scripts/linux-python.sh").is_file())
 
     def test_unknown_skill_and_extra_files_are_preserved(self):
         self.install("installed")
@@ -146,6 +110,7 @@ class LinuxSkillTests(unittest.TestCase):
         self.assertIn("a9c4e59c373ed8b5f361b1e7d7eceeab7f1ab0929f8d4fdbe5f358a53ee8a3fe",
                       installer["PREVIOUS_UI"])
         self.assertTrue({
+            "e2435f84cefe1b4d78ea3a55bed2f228e4bd7b487ecf6b90dcc48ec5b26bf9d6",
             "55bbf918c933581d8bd4fa15cc120b2acef8dc77bd739b7fc6bbc24568b1f363",
             "97fcf81f7d660fe8d4f0d0c738d2033adcf34f693909323df31cc5d951de7fe1",
             "005b07b09305d3bf2673292bbdef8c90d20e55cd7006b2895beeaa7844aa4d45",

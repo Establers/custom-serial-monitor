@@ -1,6 +1,18 @@
 # SSH로 시리얼 공유
 
-빌드 서버에서 실행 중인 Codex, Claude Code, GitHub Copilot CLI 또는 셸 스크립트로 Windows에 연결한 보드를 시험할 수 있습니다. Windows에는 Serial Monitor와 함께 제공되는 `tools\serialctl.exe`가 필요합니다. 리눅스에는 Python 3가 필요합니다. Windows OpenSSH Server 설치, 관리자 권한, 인바운드 방화벽 설정은 필요 없습니다.
+빌드 서버에서 실행 중인 Codex, Claude Code, GitHub Copilot CLI 또는 셸 스크립트로 Windows에 연결한 보드를 시험할 수 있습니다. Windows에는 Serial Monitor와 함께 제공되는 `tools\serialctl.exe`가 필요합니다. Linux Python 3은 처음 공유할 때 자동으로 확인합니다. Windows OpenSSH Server 설치, 관리자 권한, 인바운드 방화벽 설정은 필요 없습니다.
+
+## Python 자동 준비
+
+플러그인 설치 단계에서는 컴퓨터를 변경하지 않습니다. 이 소스로 빌드한 Windows 앱에서 시리얼·터미널 공유를 시작하거나
+SSH 스킬만 설치할 때 Linux 계정의 `python3`를 먼저 사용합니다. 없으면 계정 전용 디렉터리
+`~/.cache/serial-monitor-runtime/python`에 [CPython 3.15.3](https://www.python.org/downloads/release/python-3153/)을 준비합니다.
+[Astral 배포본](https://github.com/astral-sh/python-build-standalone/releases/tag/20261215)의 SHA-256을 내장 값으로 확인한 뒤
+설치합니다. 이후에는 네트워크 없이 재사용합니다. 시스템 Python, 셸 시작 파일, 패키지 관리자 설정은 변경하지 않습니다.
+
+자동 다운로드는 Linux x86_64·aarch64의 glibc·musl 환경에서 지원합니다. GitHub HTTPS 접속, 홈 디렉터리 쓰기와 실행 권한,
+일반 셸 도구, `curl` 또는 `wget`, `tar`, `gzip`, `sha256sum`이 필요합니다. 다운로드나 검증에 실패하면 공유를 시작하지 않습니다.
+필요하면 관리자에게 해당 계정의 `python3` 제공을 요청하세요. v1.10.0 앱에서는 공유 전에 이미 `python3`가 있어야 합니다.
 
 ## 연결 원리
 
@@ -45,7 +57,7 @@ SSH가 끊겨도 만료 전까지 예약이 유지됩니다. 공유를 재시작
 
 ## 리눅스 플러그인 설치
 
-Windows와 같은 `serial-monitor` 플러그인을 사용합니다. Linux, WSL, VS Code Remote-SSH에서는 에이전트를 실행할 계정의 Linux 터미널에서 아래 한 쌍만 실행하세요. Git과 `python3`가 필요합니다. 두 스킬이 포함되므로 따로 설치할 필요가 없습니다.
+Windows와 같은 `serial-monitor` 플러그인을 사용합니다. Linux, WSL, VS Code Remote-SSH에서는 에이전트를 실행할 계정의 Linux 터미널에서 아래 한 쌍만 실행하세요. Git이 필요합니다. 두 스킬이 포함되므로 따로 설치할 필요가 없습니다.
 기존 `serial-monitor-linux` 사용자는 [전환 절차](#기존-linux-전용-플러그인에서-전환)를 따르세요.
 
 ```bash
@@ -65,7 +77,7 @@ copilot plugin install serial-monitor@serial-monitor-tools
 이미 마켓플레이스가 있으면 우선 갱신하고 설치 명령만 실행하세요. 오프라인 패키지는 첫 줄의
 Git URL 대신 압축을 푼 `SerialMonitorPlugin` 폴더의 절대 경로를 씁니다. 일부 클라이언트는
 원본을 직접 읽으므로 그 폴더를 유지하세요. 새 세션에서 각 도구의 `plugin list`로 설치와 활성 상태를 확인합니다.
-Linux에서는 플러그인 시작 시 SSH 안내 자료만 제공하고 Windows 도구나 공유 소켓을 열지 않습니다.
+Linux에서는 플러그인 시작 시 Windows 도구나 공유 소켓을 열지 않습니다.
 실제 장치 제어에는 필요할 때 Linux CLI를 실행합니다. 공유 MCP가 이미 연결됐다면 그 도구를 사용합니다.
 한 공유에 한 클라이언트만 연결할 수 있습니다.
 
@@ -176,6 +188,7 @@ Windows 앱에서 SSH 탭을 열지 않아도 됩니다. 기존 VS Code 창과 �
 ## 리눅스 터미널 예시
 
 ```bash
+export PATH="$PATH:$HOME/.cache/serial-monitor-runtime/python/bin"
 agent="$HOME/.cache/serial-monitor-ssh/client-v2.py"
 python3 -I "$agent" status
 ```

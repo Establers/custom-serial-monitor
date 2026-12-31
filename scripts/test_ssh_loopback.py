@@ -195,15 +195,17 @@ async def main(project, serial_rounds, native_commands, app, explorer, editor_sa
         async def echo(process):
             # Never execute commands from a test client.
             if process.command:
-                if not process.term_type and process.command.startswith("python3 -I -u -c ") and "CLIENT_SOURCE = " not in process.command:
-                    repo = Path(__file__).resolve().parents[1]
+                repo = Path(__file__).resolve().parents[1]
+                launcher = (repo / "plugins/serial-monitor/scripts/linux-python.sh").read_text(encoding="utf-8")
+                args = shlex.split(process.command) if process.command.startswith("sh -c ") else []
+                if not process.term_type and args[:4] == ["sh", "-c", launcher, "serial-monitor-install"]:
                     script = (repo / "SerialMonitor.Ssh/Agent/install_skill.py").read_text(encoding="utf-8")
                     skill = repo / "skills/serial-monitor-ssh"
                     expected = {"destination": "agents", "skill": (skill / "SKILL.md").read_text(encoding="utf-8"),
                                 "ui": (skill / "agents/openai.yaml").read_text(encoding="utf-8"),
                                 "references": {p.name: p.read_text(encoding="utf-8")
                                                for p in (skill / "references").glob("*.md")}}
-                    if (shlex.split(process.command) != ["python3", "-I", "-u", "-c", script]
+                    if (args[4:] != ["-I", "-u", "-c", script]
                             or json.loads(await process.stdin.readline()) != expected):
                         process.exit(126)
                         return
@@ -212,11 +214,13 @@ async def main(project, serial_rounds, native_commands, app, explorer, editor_sa
                     marker.touch()
                     process.exit(0)
                     return
-                if process.term_type or not process.command.startswith("python3 -I -u -c 'CLIENT_SOURCE = "):
+                if (process.term_type or len(args) != 8 or
+                        args[:7] != ["sh", "-c", launcher, "serial-monitor-relay", "-I", "-u", "-c"] or
+                        not args[7].startswith("CLIENT_SOURCE = ")):
                     process.exit(126)
                     return
                 # Simulate a standalone share waiting for the editor to attach.
-                process.stdout.write(b'R')
+                process.stdout.write(b'DR')
                 try:
                     await process.stdin.read(1)
                 except (asyncssh.SignalReceived, asyncssh.Error, ConnectionError):

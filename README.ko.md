@@ -165,9 +165,8 @@ Windows 10/11 **x64**에서 실행합니다. 터미널을 표시하려면 Micros
 
 AI가 실행되는 컴퓨터에 **`serial-monitor`** 하나를 설치하세요. Windows PowerShell과 Linux 터미널에서 같은 Git 명령을 사용합니다. WSL 또는 VS Code Remote-SSH라면 해당 Linux 터미널에서 실행하세요.
 
-통합 플러그인은 두 환경 모두 `python3 --version`이 동작해야 합니다. Windows 앱과 CLI 직접 실행에는 Python이 필요 없습니다.
-
-아래 Git 명령이나 [갱신된 플러그인 ZIP](https://github.com/Establers/custom-serial-monitor/releases/download/v1.10.0/SerialMonitorPlugin.zip)을 사용하세요. v1.10.0 설치형과 포터블에 내장된 플러그인은 통합 전 구성입니다.
+**기본은 CLI이며 Windows에는 Python이 필요 없습니다.** MCP는 필요할 때만 등록하세요.
+Linux에서는 이 소스로 빌드한 앱이 처음 공유할 때 기존 Python 3을 사용하거나 [계정 전용 Python을 자동으로 준비](docs/ssh-serial-agent.md#python-자동-준비)합니다. 플러그인 설치만으로 시스템을 변경하지 않습니다. v1.10.0 배포본에는 자동 준비 기능이 없습니다.
 
 **Codex 설치**
 
@@ -183,11 +182,11 @@ codex plugin marketplace upgrade serial-monitor-tools
 codex plugin list
 ```
 
-Codex 데스크톱을 다시 실행하거나 CLI에서 새 세션을 시작하세요. 두 스킬이 함께 설치되고 플러그인이 실행 환경을 자동으로 구분합니다.
+Codex 데스크톱을 다시 실행하거나 CLI에서 새 세션을 시작하세요. 두 스킬이 함께 설치됩니다.
 
 | AI 실행 위치 | 동작 방식 |
 | --- | --- |
-| Windows | [`serial-monitor-control`](skills/serial-monitor-control/SKILL.md)로 같은 Windows 계정에서 실행 중인 앱의 로컬 MCP를 사용합니다. |
+| Windows | [`serial-monitor-control`](skills/serial-monitor-control/SKILL.md)로 PowerShell에서 `serialctl.exe`를 실행합니다. 앱과 같은 계정을 사용하세요. |
 | Linux 또는 WSL | Windows 앱에서 [SSH로 시리얼 공유](docs/ssh-serial-agent.md)를 켜세요. [`serial-monitor-ssh`](skills/serial-monitor-ssh/SKILL.md)로 Linux CLI 또는 직접 연결한 공유 MCP를 사용합니다. |
 
 <details>
@@ -225,7 +224,7 @@ COM 포트는 앱이 열고, CLI와 MCP는 해당 탭을 통해 명령을 보내
 
 탭이 여러 개라면 `instances` 결과에서 대상 ID를 골라 `doctor --instance <instanceId>`로 확인하세요. `compatible`과 `warnings`를 먼저 살펴보세요.
 
-읽기 전용 MCP는 클라이언트에서 `serialctl.exe mcp --read-only`를 stdio 방식으로 실행하도록 설정하세요. 현재 세션의 도구 목록은 `tools/list`로 확인합니다.
+읽기 전용 조회는 `serialctl.exe --read-only status`로 실행합니다. [선택 사항인 MCP](docs/agent_plugins.md#선택-사항-mcp)는 `serialctl.exe mcp --read-only`로 조회만 허용할 수 있습니다. 현재 세션의 도구 목록은 `tools/list`로 확인합니다.
 [명령과 권한 비교](docs/automation-compatibility.md) · [검증 방법](docs/ai_control.md#검증-범위)
 
 [CLI·MCP 제어와 캡처 내보내기](docs/ai_control.md) · [Modbus 읽기·쓰기와 응답 검증](docs/automation-modbus.md) · [자동화용 RX Check 형식](docs/automation-rx-check.md) · [단독 스킬 설치](docs/agent_skills.md)

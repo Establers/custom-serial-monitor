@@ -9,6 +9,9 @@ using var stop = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
 try
 {
+    // A prefix cannot be confused with a command payload or a grouped option.
+    var inspection = args.FirstOrDefault() == "--read-only";
+    if (inspection) args = args[1..];
     var command = args.FirstOrDefault() ?? "help";
     // Parse once for all verbs, including grouped sequence/Modbus/library commands.
     string? reservationId = null;
@@ -52,11 +55,12 @@ try
     {
         if (flags.Count != 0)
             throw new ArgumentException("describe takes no options except --json and does not select or control a GUI.");
-        await CliOutput.WriteLineAsync(JsonSerializer.Serialize(AutomationResponse.Ok(ControlCapabilities.Describe()), AutomationJson.Options), stop.Token);
+        await CliOutput.WriteLineAsync(JsonSerializer.Serialize(AutomationResponse.Ok(ControlCapabilities.Describe(inspection)), AutomationJson.Options), stop.Token);
         return 0;
     }
     if (command == "mcp")
     {
+        if (inspection) throw new ArgumentException("Use serialctl mcp --read-only for an inspection server.");
         try
         {
             // Console.Out's synchronized writer can block synchronously on a full
@@ -134,7 +138,7 @@ try
         request = request with { Arguments = JsonSerializer.SerializeToElement(withId, AutomationJson.Options) };
     }
     stop.CancelAfter(TimeSpan.FromSeconds(90));
-    var response = await AutomationToolRouter.CallAsync(request.Operation, request.Arguments, null, stop.Token);
+    var response = await AutomationToolRouter.CallAsync(request.Operation, request.Arguments, null, stop.Token, inspection);
     if (response.Success && command == "export" && flags.TryGetValue("out", out var outputPath))
         response = await CliReportWriter.SaveAsync(response.Data, outputPath, stop.Token);
     await CliOutput.WriteLineAsync(JsonSerializer.Serialize(response, AutomationJson.Options), stop.Token);

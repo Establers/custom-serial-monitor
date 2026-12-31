@@ -102,7 +102,24 @@ public sealed class PluginGuideViewModel : ViewModelBase
         _ => "연결 확인 중에는 Serial Monitor를 켜 두세요."
     };
     public string PathStatus { get; private set; } = "";
-    public IReadOnlyList<PluginGuideSection> Sections { get; private set; } = [];
+    // Path discovery can finish after navigation. Like SetupSteps, always
+    // derive the instructions from the currently selected client and page.
+    public IReadOnlyList<PluginGuideSection> Sections
+    {
+        get
+        {
+            var client = (PluginClient)SelectedClientIndex;
+            var path = McpClientConfiguration.TryNormalizePath(ToolPath, out var normalized) ? normalized : null;
+            return SelectedPageIndex switch
+            {
+                0 when !PluginClientConfiguration.SupportsPlugin(client) => CodexIdeFallback(path),
+                1 => Updates(client, path),
+                2 => Examples(),
+                3 => Troubleshooting(path),
+                _ => []
+            };
+        }
+    }
     public Uri SourceUri => new(SelectedClientIndex switch
     {
         0 or 3 => "https://code.claude.com/docs/en/discover-plugins",
@@ -204,12 +221,6 @@ public sealed class PluginGuideViewModel : ViewModelBase
         PathStatus = !valid ? "Windows .exe 절대 경로를 따옴표 없이 입력하세요. 설치 안내는 계속 표시됩니다."
             : "실행 파일 위치 확인 중…";
         if (valid) _ = CheckPathAsync(path);
-        Sections = SelectedPageIndex switch
-        {
-            0 when !PluginClientConfiguration.SupportsPlugin((PluginClient)SelectedClientIndex) => CodexIdeFallback(valid ? path : null),
-            1 => Updates((PluginClient)SelectedClientIndex, valid ? path : null),
-            2 => Examples(), 3 => Troubleshooting(valid ? path : null), _ => []
-        };
         ActionStatus = "";
         // Tool discovery can finish after a Linux share changes. Neither
         // installation instructions nor share permissions depend on that path.
@@ -230,7 +241,7 @@ public sealed class PluginGuideViewModel : ViewModelBase
     [
         new(UiText.Get("LinuxSkillGuideInstall", "1. Install in the Linux terminal"),
             PluginClientConfiguration.InstallCommands(LinuxClient),
-            UiText.Get("LinuxSkillGuideAccount", "Run in the agent account with python3 on PATH. If the marketplace is registered, update it and run line 2."),
+            UiText.Get("LinuxSkillGuideAccount", "Use the agent account. If Python 3 is missing, the app downloads it at first sharing."),
             UiText.Get("SshAgentCopy", "Copy command")),
         new(SharedPortReadOnly is null
                 ? UiText.Get("LinuxSkillGuideShare", "2. Share over SSH and open a new chat")
@@ -263,12 +274,12 @@ public sealed class PluginGuideViewModel : ViewModelBase
         {
             PluginClient.CopilotVsCode => "chat.plugins.enabled를 켜고 Copilot 대화에서 한 줄씩 실행하세요.",
             PluginClient.ClaudeVsCode => "Claude Code 확장 대화에서 한 줄씩 실행하세요.",
-            _ => "python3를 사용할 수 있는 PowerShell에서 두 줄을 차례로 실행하세요."
+            _ => "PowerShell에서 실행하세요. 기본 CLI에는 Python이 필요 없습니다."
         };
         return
         [
             new("1. GitHub에서 설치", PluginClientConfiguration.InstallCommands(client), body, "명령 복사"),
-            new("2. 연결 확인", "Serial Monitor의 serial_get_capabilities로 지원 기능과 열린 탭별 연결 상태를 확인해 줘. 저장 명령도 알려 줘. 송신하거나 연결을 바꾸지 마.",
+            new("2. 연결 확인", "Serial Monitor의 serialctl CLI로 지원 기능과 탭별 연결 상태를 확인해 줘. 송신하거나 연결을 바꾸지 마.",
                 "새 대화에 아래 요청을 붙여넣으세요.", "예시 복사")
         ];
     }

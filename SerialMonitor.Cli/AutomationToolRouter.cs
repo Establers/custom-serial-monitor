@@ -5,16 +5,24 @@ namespace SerialMonitor.Cli;
 
 public static class AutomationToolRouter
 {
+    // Shared by one-shot CLI calls, MCP discovery and MCP calls. New operations
+    // are unavailable to inspection clients unless explicitly listed here.
+    internal static bool IsReadOnly(string operation) => operation is "capabilities" or "doctor" or
+        "terminal_list" or "terminal_read" or
+        "reservation_status" or "list_instances" or "status" or "ports" or "list_commands" or "get_control_lines" or
+        "sequence_list" or "sequence_get" or "sequence_status" or "read_capture" or "read_live" or
+        "list_captures" or "report" or "modbus_build" or "modbus_decode" or "rule_list" or "event_stats";
+
     public static async Task<AutomationResponse> CallAsync(string operation, JsonElement args, string? defaultInstance,
         CancellationToken cancellationToken, bool readOnly = false, SharedSerialSession? share = null)
     {
+        if (readOnly && !IsReadOnly(operation))
+            throw new AutomationException("read_only", "Only inspection and offline decoding are permitted.");
         AutomationArguments.Validate(operation, args, allowReadScope: share?.RequiresTarget(operation) == true);
         if (TerminalProtocol.IsTerminal(operation))
         {
             if (share is { TerminalOnly: false })
                 throw new AutomationException("permission_denied", "A serial share cannot access Windows terminals.");
-            if (readOnly && operation == "terminal_input")
-                throw new AutomationException("read_only", "Terminal input is disabled for this client.");
         }
         if (share is not null)
         {

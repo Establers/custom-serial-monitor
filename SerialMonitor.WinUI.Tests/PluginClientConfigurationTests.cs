@@ -88,7 +88,7 @@ public sealed class PluginClientConfigurationTests
     {
         var target = new SerialAgentTarget("instance-example", "COM52", 17, readOnly);
         var prompt = EditorAgentPrompt.Create(target);
-        const string tool = "python3 -I \"$HOME/.cache/serial-monitor-ssh/client-v2.py\" --target instance-example:17";
+        const string tool = "env PATH=\"$PATH:$HOME/.cache/serial-monitor-runtime/python/bin\" python3 -I \"$HOME/.cache/serial-monitor-ssh/client-v2.py\" --target instance-example:17";
         Assert.Contains(tool + " status", prompt);
         Assert.Contains(tool + " read --capture-id", prompt);
         Assert.Contains("nextOffset", prompt);
@@ -173,7 +173,7 @@ public sealed class PluginClientConfigurationTests
         var steps = model.SetupSteps;
         Assert.Equal(2, steps.Count);
         Assert.Contains(PluginClientConfiguration.GitRepositoryUrl, steps[0].Text);
-        Assert.Contains("serial_get_capabilities", steps[1].Text);
+        Assert.Contains("serialctl", steps[1].Text);
         Assert.NotEqual(steps[0].CopyLabel, steps[1].CopyLabel);
         model.SelectedPageIndex = 1;
         Assert.Empty(model.SetupSteps);

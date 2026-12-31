@@ -39,7 +39,8 @@ internal static class LinuxSkillInstaller
         token.ThrowIfCancellationRequested();
         var payload = Payload(destination);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(20));
+        // An account without Python may need a one-time runtime download.
+        deadline.CancelAfter(TimeSpan.FromMinutes(3));
         // The active relay, if any, keeps its own exec channel on this connection.
         using var command = client.CreateCommand(SerialAgent.PythonCommand(SerialAgent.Resource("install_skill.py")));
         var run = command.ExecuteAsync(deadline.Token);

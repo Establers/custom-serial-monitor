@@ -3,7 +3,7 @@
 Linux 또는 Remote-SSH에서는 [SSH 공유 권한과 사용법](ssh-serial-agent.md)과
 [Windows·Linux 명령 대응표](automation-compatibility.md)를 확인하세요.
 
-새 설치는 Windows와 Linux 실행 환경을 자동으로 구분하는
+새 설치는 CLI를 기본으로 사용하는
 [Serial Monitor Plugin](https://github.com/Establers/custom-serial-monitor/blob/main/docs/agent_plugins.md)을 사용합니다. GUI의 **Plugin** 탭에서
 Codex·Claude Code·Copilot별 설치·업데이트 명령을 복사할 수 있습니다.
 플러그인 지원이 없는 환경에서는 [단독 skill](https://github.com/Establers/custom-serial-monitor/blob/main/docs/agent_skills.md)이나 아래 직접 CLI/MCP
@@ -42,9 +42,10 @@ PowerShell이나 명령 프롬프트로 입력이 전달될 수 있습니다. �
 
 먼저 **+ → SSH**에서 신뢰하는 Linux 계정에 연결하세요. Windows에서 공유할 터미널로 돌아가 방패를 열고
 권한을 허용한 뒤 **SSH 공유…**에서 계정과 표시된 권한을 확인하고 **공유 시작**을 누르세요.
-선택한 계정에 Python 3 도우미가 설치됩니다. 같은 계정의 도구에 해당 탭의 현재 화면이 Windows 경로와 함께 보일 수 있습니다.
+선택한 계정에 Python 3 도우미가 설치됩니다. Python이 없으면 [자동으로 준비](ssh-serial-agent.md#python-자동-준비)합니다. 같은 계정의 도구에 해당 탭의 현재 화면이 Windows 경로와 함께 보일 수 있습니다.
 
 ```sh
+export PATH="$PATH:$HOME/.cache/serial-monitor-runtime/python/bin"
 tool="$HOME/.cache/serial-monitor-terminal/client-v2.py"
 python3 -I "$tool" terminal list
 python3 -I "$tool" terminal read --terminal ID
@@ -814,8 +815,7 @@ CP949 다중 바이트 문자 내부를 ASCII로 오인하지 않습니다. 잘�
 ## 수동 MCP 등록 (호환 경로)
 
 기본 설치 안내는 앱의 **Plugin** 탭과 [플러그인 가이드](https://github.com/Establers/custom-serial-monitor/blob/main/docs/agent_plugins.md)에 있습니다.
-다음은 플러그인 지원이 없는 환경이나 직접 MCP 등록이 필요한 기존 설치를 위한
-방법입니다. 플러그인 launcher와 같은 기능을 직접 등록하면 도구가 중복될 수 있으므로
+기본 CLI를 쓰면 별도 등록이 필요 없습니다. 직접 등록한 MCP는 플러그인 설정과 별개이므로 읽기 전용으로 쓰려면 `mcp --read-only`를 지정하세요. 플러그인 launcher와 같은 기능을 직접 등록하면 도구가 중복될 수 있으므로
 사용할 등록 하나를 정하고, 대체한 기존 항목만 의도적으로 정리하세요.
 연결 테스트는 COM 포트가 미연결이어도 가능하며 실제 RX 수집은 연결 후 수행합니다.
 

@@ -3,6 +3,8 @@ namespace SerialMonitor.Cli;
 internal static class CliUsage
 {
     public const string Text = """
+    serialctl --read-only COMMAND [options]    Restrict one CLI invocation to inspection and offline decoding.
+    For the optional stdio server use serialctl mcp --read-only.
     serialctl describe [--json]
     serialctl doctor [--instance INSTANCE_ID]
     serialctl instances

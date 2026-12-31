@@ -126,9 +126,9 @@ async function checkAgentPrompt(expected, plugin, skillName) {
     const { stdout, stderr } = await runClient;
     assert.ok(observed, 'No request reached the local fixture');
     const namespace = observed.tools.find(t => t.name === 'mcp__serial_monitor');
-    if (linux) {
+    if (!expected.tools.length) {
       assert.ok(!observed.tools.some(t => t.name?.startsWith('mcp__serial_monitor')),
-        'The Linux plugin must not register a Windows MCP server');
+        'CLI mode must not register MCP tools');
     }
     const actual = namespace?.tools.map(t => t.name) ?? [];
     const missing = expected.tools.map(t => t.name).filter(name => !actual.includes(name));
@@ -185,9 +185,14 @@ async function checkHost(expected) {
         s.name === 'serial-monitor:' + skill), 'Codex did not load ' + skill);
     }
     const threadId = thread.id;
-    const server = await waitForPluginServer(
-      () => request('mcpServerStatus/list', { threadId, detail: 'toolsAndAuthOnly' }), pluginId);
-    assert.equal(server.serverInfo.version, linux ? expected.pluginVersion : expected.cliVersion);
+    const list = () => request('mcpServerStatus/list', { threadId, detail: 'toolsAndAuthOnly' });
+    if (!expected.tools.length) {
+      const { data } = await list();
+      assert.ok(!data.some(s => s.pluginId === pluginId || s.name === 'serial-monitor'));
+      return;
+    }
+    const server = await waitForPluginServer(list, null);
+    assert.equal(server.serverInfo.version, expected.cliVersion);
     assert.deepEqual(Object.keys(server.tools).sort(), expected.tools.map(t => t.name).sort());
 
     async function call(tool, args = {}) {
@@ -195,11 +200,6 @@ async function checkHost(expected) {
       assert.equal(result.isError, false, tool);
       assert.equal(result.structuredContent?.success, true, tool);
       return result.structuredContent.data;
-    }
-    if (linux) {
-      // Only the explicitly connected SSH session can advertise device tools.
-      assert.equal(server.serverInfo.name, 'serial-monitor');
-      return;
     }
     assert.deepEqual(await call('serial_get_capabilities'), expected);
     const summary = await call('serial_get_capabilities', { summary: true });
@@ -238,15 +238,30 @@ try {
   const plugin = installed.find(p => p.pluginId === pluginId);
   assert.ok(plugin?.enabled && plugin.installed, 'Codex did not enable the local plugin');
   assert.equal(plugin.version, pluginVersion);
-  let expected = { tools: [], pluginVersion };
+  const defaults = { tools: [] };
+  await checkHost(defaults);
+  await checkAgentPrompt(defaults, 'serial-monitor', linux ? 'serial-monitor-ssh' : 'serial-monitor-control');
   if (!linux) {
+    const root = join(marketplace, 'plugins', 'serial-monitor');
     const description = JSON.parse(run(join(tools, 'serialctl.exe'), 'describe', '--json'));
     assert.equal(description.success, true);
-    expected = description.data;
+    const cli = JSON.parse(run('powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', join(root, 'scripts/Invoke-SerialCtl.ps1'), 'describe', '--json'));
+    assert.deepEqual(cli, description);
+    const config = JSON.parse(readFileSync(join(root, 'mcp.windows.json'), 'utf8')).mcpServers['serial-monitor'];
+    run(codex, 'mcp', 'add', 'serial-monitor', '--', config.command,
+      ...config.args.map(arg => arg.replace('${PLUGIN_ROOT}', root)));
+    // Only this isolated optional-MCP test needs the server on its first turn.
+    // Otherwise exec can send the request before a manual server has started.
+    const configPath = join(home, 'config.toml');
+    const section = '[mcp_servers.serial-monitor]';
+    const settings = readFileSync(configPath, 'utf8');
+    assert.ok(settings.includes(section));
+    writeFileSync(configPath, settings.replace(section, section + '\nrequired = true\nstartup_timeout_sec = 45'));
+    await checkHost(description.data);
+    await checkAgentPrompt(description.data, 'serial-monitor', 'serial-monitor-control');
   }
-  await checkHost(expected);
-  await checkAgentPrompt(expected, 'serial-monitor', linux ? 'serial-monitor-ssh' : 'serial-monitor-control');
-  console.log('Verified %s on %s with %d local tools.', pluginId, process.platform, expected.tools.length);
+  console.log('Verified %s on %s, CLI by default.', pluginId, process.platform);
 } finally {
   assert.equal(dirname(realpathSync(scratch)), artifacts);
   rmSync(scratch, { recursive: true, maxRetries: 5 });

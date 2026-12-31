@@ -2,7 +2,8 @@
 param(
     [string]$CliPath,
     [switch]$ReadOnly,
-    [ValidateSet('mcp', 'describe', 'doctor')][string]$Mode = 'mcp'
+    [ValidateSet('mcp', 'describe', 'doctor', 'cli')][string]$Mode = 'mcp',
+    [string[]]$CliArguments
 )
 
 $ErrorActionPreference = 'Stop'
@@ -202,6 +203,19 @@ namespace SerialMonitor.Plugin {
     }
     if (-not $data.minimumPluginVersion -or [version]$data.minimumPluginVersion -gt [version]$compatibility.pluginVersion) {
         throw 'The program requires a newer Serial Monitor plugin. Update the plugin before reconnecting.'
+    }
+    if ($Mode -eq 'cli') {
+        if ($CliArguments -and $CliArguments[0] -eq 'mcp') {
+            throw 'Use the optional MCP launcher to start a server.'
+        }
+        if ($ReadOnly) {
+            if ('read-only-cli' -notin $data.features) {
+                throw 'This CLI lacks read-only CLI support. Update the app or use the read-only MCP launcher.'
+            }
+            $CliArguments = @('--read-only') + $CliArguments
+        }
+        & $executable @CliArguments
+        exit $LASTEXITCODE
     }
     if ($Mode -eq 'doctor') {
         $features = @('terminal-and-hex','live-serial-configuration','bounded-rx-capture','saved-sequences',

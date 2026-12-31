@@ -140,7 +140,7 @@ internal sealed partial class LocalTerminalTab
             {
                 try
                 {
-                    await ClipboardTextCopy.CopyAsync("python3 -I \"$HOME/.cache/serial-monitor-terminal/client-v2.py\" terminal list", CancellationToken.None);
+                    await ClipboardTextCopy.CopyAsync(EditorAgentPrompt.TerminalClient + " terminal list", CancellationToken.None);
                     copy.Content = UiText.Get("TerminalCopied", "Copied");
                 }
                 catch (Exception ex) { ReportError(ex.Message); }

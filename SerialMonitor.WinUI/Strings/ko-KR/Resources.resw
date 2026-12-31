@@ -2485,7 +2485,7 @@
   <data name="TerminalSshStop" xml:space="preserve"><value>SSH 공유 중지</value></data>
   <data name="TerminalSshChoose" xml:space="preserve"><value>Linux 계정 선택</value></data>
   <data name="TerminalSshEmpty" xml:space="preserve"><value>먼저 SSH 탭에서 Linux 계정에 연결하세요.</value></data>
-  <data name="TerminalSshNote" xml:space="preserve"><value>Python 3 도우미를 설치합니다.&#10;연결 중에는 화면과 경로가 공유됩니다.</value></data>
+  <data name="TerminalSshNote" xml:space="preserve"><value>화면과 경로가 공유됩니다. Python 3이 없으면 이 계정에 자동으로 내려받습니다.</value></data>
   <data name="TerminalSshStart" xml:space="preserve"><value>공유 시작</value></data>
   <data name="TerminalSshBusy" xml:space="preserve"><value>이 계정은 이미 다른 터미널을 공유 중입니다.</value></data>
   <data name="TerminalCommandPrompt" xml:space="preserve"><value>명령 프롬프트</value></data>
@@ -2797,7 +2797,7 @@
   <data name="SshAgentScope" xml:space="preserve"><value>이 계정에서 현재 연결의 상태와 저장된 캡처를 볼 수 있습니다.</value></data>
   <data name="SshAgentLimited" xml:space="preserve"><value>현재 연결의 상태와 캡처만 조회할 수 있습니다. 송수신하려면 Plugin에서 전체 제어를 허용하세요.</value></data>
   <data name="SshAgentTarget" xml:space="preserve"><value>시리얼 탭</value></data>
-  <data name="SshAgentConsent" xml:space="preserve"><value>신뢰하는 계정에만 공유하세요. SSH를 끊으면 공유가 중지됩니다.&#10;서버에 Python 3 도우미를 저장합니다.&#10;~/.cache/serial-monitor-ssh</value></data>
+  <data name="SshAgentConsent" xml:space="preserve"><value>신뢰하는 계정에만 공유하세요. SSH를 끊으면 공유가 중지됩니다.&#10;~/.cache에 도우미를 저장하고 Python 3이 없으면 자동으로 내려받습니다.</value></data>
   <data name="SshAgentFull" xml:space="preserve"><value>이 탭 전체 제어 허용</value></data>
   <data name="SshAgentFullAccess" xml:space="preserve"><value>탭 전체 제어</value></data>
   <data name="SshAgentNoPort" xml:space="preserve"><value>연결 안 됨</value></data>
@@ -2822,7 +2822,7 @@
   <data name="SshAgentMissing" xml:space="preserve"><value>설치 폴더의 tools/serialctl.exe를 확인하세요.</value></data>
   <data name="SshAgentBusy" xml:space="preserve"><value>이 리눅스 계정에서 이미 다른 탭을 공유 중입니다.</value></data>
   <data name="SshAgentDirectory" xml:space="preserve"><value>~/.cache/serial-monitor-ssh의 권한과 파일을 확인하세요.</value></data>
-  <data name="SshAgentPython" xml:space="preserve"><value>리눅스의 Python 3 설치와 SSH 명령 실행 권한을 확인하세요.</value></data>
+  <data name="SshAgentPython" xml:space="preserve"><value>Python 3 준비 실패. 서버의 GitHub 연결, curl 또는 wget, SSH 명령 권한을 확인하세요.</value></data>
   <data name="SshAgentFailed" xml:space="preserve"><value>공유 실패. SSH 연결과 serialctl 버전을 확인하세요.</value></data>
   <data name="EditorShareHint" xml:space="preserve"><value>리눅스 터미널과 VS Code Remote-SSH에서 사용합니다.</value></data>
   <data name="EditorShareName" xml:space="preserve"><value>연결 이름</value></data>
@@ -2830,7 +2830,7 @@
   <data name="EditorShareStart" xml:space="preserve"><value>SSH로 시리얼 공유</value></data>
   <data name="EditorShareNeedPort" xml:space="preserve"><value>포트를 연결하고 ‘연결 상태와 외부 제어’에서 읽기 이상을 허용하세요.</value></data>
   <data name="EditorShareServer" xml:space="preserve"><value>기존 터미널과 같은 리눅스 서버·계정으로 연결하세요.</value></data>
-  <data name="EditorShareConsent" xml:space="preserve"><value>신뢰하는 계정에만 공유하세요. Python 3 도우미 저장 위치&#10;~/.cache/serial-monitor-ssh</value></data>
+  <data name="EditorShareConsent" xml:space="preserve"><value>신뢰하는 계정에만 공유하세요. ~/.cache에 도우미를 저장하고 Python 3이 없으면 자동으로 내려받습니다.</value></data>
   <data name="EditorAgentPage" xml:space="preserve"><value>RX 본문은 {0} read --capture-id "$CAPTURE_ID" --offset 0 으로 읽어 줘. data.page.hasMore가 참이면 같은 형식으로 nextOffset부터 이어서 읽고 재전송하지 마.</value></data>
   <data name="EditorShareChanged" xml:space="preserve"><value>연결이나 권한이 바뀌었습니다. 공유를 다시 시작하세요.</value></data>
   <data name="EditorShareStarting" xml:space="preserve"><value>{0}에 연결 중…</value></data>
@@ -2852,7 +2852,7 @@
   <data name="LinuxSkillPage" xml:space="preserve"><value>리눅스 플러그인</value></data>
   <data name="LinuxSkillIntro" xml:space="preserve"><value>시리얼 제어·SSH 스킬 포함</value></data>
   <data name="LinuxSkillGuideInstall" xml:space="preserve"><value>1. 리눅스 터미널에서 설치</value></data>
-  <data name="LinuxSkillGuideAccount" xml:space="preserve"><value>AI를 쓰는 계정에서 python3를 확인하세요. 마켓플레이스 갱신 후엔 둘째 줄만 실행하세요.</value></data>
+  <data name="LinuxSkillGuideAccount" xml:space="preserve"><value>AI를 쓰는 계정에서 실행하세요. 처음 공유할 때 Python 3이 없으면 자동으로 내려받습니다.</value></data>
   <data name="LinuxSkillGuideShare" xml:space="preserve"><value>2. SSH로 공유하고 새 대화에서 요청</value></data>
   <data name="LinuxSkillGuideTest" xml:space="preserve"><value>같은 계정으로 공유하세요. 보드에 명령을 보내려면 송신을 허용하세요.</value></data>
   <data name="LinuxRule" xml:space="preserve"><value>실제 보드 버전·UART 응답·보드 셸 요청에는 serial-monitor-ssh 스킬을 먼저 사용한다. 소스 확인이나 빌드만 요청하면 송신하지 않는다.</value></data>
@@ -2867,7 +2867,7 @@
   <data name="LinuxSkillInstall" xml:space="preserve"><value>SSH 스킬만 설치</value></data>
   <data name="LinuxSkillLogin" xml:space="preserve"><value>AI를 실행하는 리눅스 계정</value></data>
   <data name="LinuxSkillReuse" xml:space="preserve"><value>공유 중인 계정  {0}</value></data>
-  <data name="LinuxSkillConsent" xml:space="preserve"><value>수정한 파일은 유지합니다. 포트 공유와 송신 권한은 바뀌지 않습니다.</value></data>
+  <data name="LinuxSkillConsent" xml:space="preserve"><value>사용자 파일과 권한은 유지됩니다. Python 3이 없으면 이 계정에 자동으로 내려받습니다.</value></data>
   <data name="LinuxSkillTitle" xml:space="preserve"><value>SSH 스킬</value></data>
   <data name="LinuxSkillApply" xml:space="preserve"><value>설치 · 업데이트</value></data>
   <data name="LinuxSkillChanged" xml:space="preserve"><value>SSH 연결이 바뀌었습니다. 계정을 다시 확인하세요.</value></data>

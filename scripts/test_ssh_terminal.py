@@ -23,7 +23,8 @@ def linux_peer():
         env = dict(os.environ, HOME=home)
         folder = Path(home) / ".cache/serial-monitor-terminal"
         cli = [sys.executable, "-IB", str(folder / "client-v2.py")]
-        listener = subprocess.Popen([sys.executable, "-I", "-u", "-c", relay], env=env)
+        launcher = ROOT / "plugins/serial-monitor/scripts/linux-python.sh"
+        listener = subprocess.Popen(["sh", str(launcher), "-I", "-u", "-c", relay], env=env)
         try:
             for _ in range(400):
                 if (folder / "control.sock").is_socket():
@@ -121,8 +122,9 @@ async def windows_host(app):
             return
         # Reject any command except the exact embedded terminal-only bootstrap.
         args = shlex.split(process.command)
-        assert args[:4] == ["python3", "-I", "-u", "-c"] and len(args) == 5
-        header, body = args[4].split(".encode()\n", 1)
+        launcher = (ROOT / "plugins/serial-monitor/scripts/linux-python.sh").read_text(encoding="utf-8")
+        assert args[:7] == ["sh", "-c", launcher, "serial-monitor-relay", "-I", "-u", "-c"] and len(args) == 8
+        header, body = args[7].split(".encode()\n", 1)
         for file, actual in [("client.py", json.loads(header.removeprefix("CLIENT_SOURCE = "))), ("relay.py", body)]:
             assert actual == MODE + (AGENT / file).read_text(encoding="utf-8")
         peer = await asyncio.create_subprocess_exec("wsl.exe", "--exec", "python3", "-IB",

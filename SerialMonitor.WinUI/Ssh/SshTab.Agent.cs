@@ -25,7 +25,7 @@ internal sealed partial class SshTab
     private ContentDialog? _agentDialog;
     private SerialAgentTarget? _sharedTarget;
     private SerialAgentState? _agentState;
-    private const string Launcher = "python3 -I \"$HOME/.cache/serial-monitor-ssh/client-v2.py\"";
+    private const string Launcher = EditorAgentPrompt.SerialClient;
 
     private static TextBlock AgentNote(string text) => new()
     {

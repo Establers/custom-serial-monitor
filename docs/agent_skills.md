@@ -1,6 +1,6 @@
 # 기존 단독 Agent Skill 설치 (호환 경로)
 
-새 설치는 Windows와 Linux 실행 환경을 자동으로 구분하는 **Serial Monitor Plugin**을 사용하세요.
+새 설치는 CLI를 기본으로 사용하는 **Serial Monitor Plugin**을 사용하세요.
 [플러그인 설치·업데이트 가이드](https://github.com/Establers/custom-serial-monitor/blob/main/docs/agent_plugins.md)와
 GUI의 **Plugin** 탭에서 Codex·Claude Code·Copilot별 설치 명령을 확인할 수 있습니다.
 아래 내용은 플러그인 지원이 없는 환경이나 CLI만 사용하는 기존 설치를 위한 안내입니다.
@@ -241,7 +241,7 @@ CLI/MCP에서 시퀀스를 등록하거나 삭제하면 같은 창의 모든 탭
 ## MCP와 앱
 
 이 단독 skill 호환 설치에서는 CLI를 사용할 수 있으며 연결된 MCP도 지원합니다.
-플러그인 설치는 MCP 연결을 함께 제공하는 별도의 기본 경로입니다.
+플러그인도 CLI를 기본으로 사용하며, MCP는 필요한 클라이언트에서 별도로 등록합니다.
 [AI 제어 가이드](ai_control.md)에서 MCP 등록법·도구와 자세한 동작을 확인할 수 있습니다.
 MCP 설정은 설치 스크립트에서 자동 변경하지 않습니다.
 
