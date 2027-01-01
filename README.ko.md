@@ -168,7 +168,7 @@ AI가 실행되는 컴퓨터에 **`serial-monitor`** 하나를 설치하세요. 
 **기본은 CLI이며 Windows에는 Python이 필요 없습니다.** MCP는 필요할 때만 등록하세요.
 Linux에서는 처음 SSH 공유를 시작할 때 기존 Python 3을 사용하거나 [계정 전용 Python을 자동으로 준비](docs/ssh-serial-agent.md#python-자동-준비)합니다.
 
-**기존 v1.10.0 사용자**는 읽기 전용 CLI와 Python 자동 준비를 사용하려면 [설치형 또는 포터블](https://github.com/Establers/custom-serial-monitor/releases/tag/v1.10.0)을 다시 받으세요. 버전 번호는 동일합니다. Git으로 설치한 플러그인은 별도로 업데이트하세요.
+**기존 v1.10.0 사용자**는 Plugin 탭에 **메모리 열기**가 보이면 [설치형 또는 포터블](https://github.com/Establers/custom-serial-monitor/releases/tag/v1.10.0)을 다시 받으세요. 갱신본에는 **프로젝트 노트 열기**와 플러그인 v1.5.0이 포함됩니다. 앱 버전은 그대로입니다. Git으로 설치한 플러그인은 별도로 업데이트하세요.
 
 **Codex 설치**
 

@@ -54,7 +54,7 @@ Install **`serial-monitor`** where the agent runs. Windows PowerShell and Linux 
 
 On the first SSH share, the Windows app reuses Python 3 on Linux or [downloads a private copy](docs/ssh-serial-agent.md#python-자동-준비) for that account.
 
-**Already on v1.10.0?** Download the [refreshed installer or portable ZIP](https://github.com/Establers/custom-serial-monitor/releases/tag/v1.10.0) for CLI inspection mode and automatic Python setup. The version number is unchanged. Update Git-installed plugins separately.
+**Already on v1.10.0?** If the Plugin tab still shows **Open memory**, download the [refreshed installer or portable ZIP](https://github.com/Establers/custom-serial-monitor/releases/tag/v1.10.0) for **Open project notes** and plugin v1.5.0. The app version stays the same. Update Git-installed plugins separately.
 
 **Install for Codex**
 
