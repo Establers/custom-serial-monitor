@@ -22,6 +22,7 @@ Read only the relevant guides, relative to this skill folder.
 - **Firmware, protocol or test history** — Start with [project notes](references/firmware-notes.md).
   Read the matching private Windows note before source or device work, including
   follow-ups and target changes. Keep protocol and test evidence in that file.
+  Default to English for new notes. Preserve the language of existing notes.
   Setup alone stops after discovery and private notes, with no project writes,
   project scripts or device access.
 - **Build and verify on hardware** — Follow [reservation, programming and cleanup](references/firmware.md).

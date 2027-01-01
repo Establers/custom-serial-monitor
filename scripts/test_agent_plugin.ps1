@@ -121,6 +121,8 @@ foreach ($name in @('serial-monitor-control', 'serial-monitor-ssh')) {
         Assert-True ($text.Contains('(firmware-notes.md)')) "Missing note workflow: $name/$guide"
     }
     $notes = [IO.File]::ReadAllText((Join-Path $skill 'references\firmware-notes.md'))
+    Assert-True ($prompt.Contains('English for new notes') -and $notes.Contains('new notes in English') -and
+        $notes.Contains("existing note's language") -and $prompt.Contains("Reply in the user's language")) "Wrong note or chat language policy: $name"
     foreach ($term in @('aliases', 'checksums/CRC', 'test packets', 'observed RX', 'capture evidence')) {
         Assert-True ($notes.Contains($term)) "Missing protocol or test guidance in $name for $term"
     }

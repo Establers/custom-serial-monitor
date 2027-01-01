@@ -79,6 +79,7 @@ Restart Codex Desktop or start a new CLI session. Both skills are included.
 
 Plugin v1.5.0 keeps build and flash instructions, protocol details and test results in
 [one private note per firmware project](docs/agent_plugins.md#프로젝트별-전용-노트).
+New notes default to English. Existing notes keep their language, and the agent replies in yours.
 **Plugin → Windows quick start → Open project notes** opens `%USERPROFILE%\.serial-monitor\skills\docs\` in the updated app.
 Linux and Remote-SSH agents use `~/.serial-monitor/skills/docs/` on their own host.
 Read-only checks create no files. Earlier notes stay in place without automatic import or deletion.

@@ -42,6 +42,8 @@ uses `%USERPROFILE%\.serial-monitor\skills\docs\`. **Plugin → Open project not
 in the updated Windows app opens this folder, creating only the directory if missing.
 The [Linux and Remote-SSH skill](skills/serial-monitor-ssh/references/firmware-notes.md)
 uses `~/.serial-monitor/skills/docs/` on the agent host. Notes stay on that host.
+The default for new notes is English. Keep the language of existing notes unless
+the user requests a change. Preserve literal commands and RX, and reply in the user's language.
 
 The skills use the absolute project path to distinguish checkouts. Keep build and
 flash instructions, model codes and aliases, protocol details, reusable test packets

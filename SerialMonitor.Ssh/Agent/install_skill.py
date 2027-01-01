@@ -12,6 +12,7 @@ import tempfile
 # SHA-256 of distributed SKILL.md files, normalized to LF. Accept only
 # known predecessors, never user edits or an unknown newer installation.
 PREVIOUS = {
+    "110610df3459da7ff2795bd9abe746790dc44fe9003a7e24f8c2c422211b6e2f",  # initial project note bundle
     "5bed938f1c31a74cbfb7d16749465a6f6f34266a8b5427953c7196d3d303e746",  # plugin 1.4.0
     "e2435f84cefe1b4d78ea3a55bed2f228e4bd7b487ecf6b90dcc48ec5b26bf9d6",  # before CLI-first workflows
     "55bbf918c933581d8bd4fa15cc120b2acef8dc77bd739b7fc6bbc24568b1f363",  # v1.10.0 before task guides
@@ -36,7 +37,10 @@ PREVIOUS_UI = {"a9c4e59c373ed8b5f361b1e7d7eceeab7f1ab0929f8d4fdbe5f358a53ee8a3fe
 # when changing a guide, just as for the main skill.
 PREVIOUS_GUIDES = {
     "automation.md": set(),
-    "firmware-notes.md": {"c2a1e24f118868e0bc46b05c52846c187de1fa57e63a33c1967a0c997f206faf"},
+    "firmware-notes.md": {
+        "dcc4f7a2649a1062b69ae571586c7948b5c9bf9543d5e1f4eb60d7f404299016",
+        "c2a1e24f118868e0bc46b05c52846c187de1fa57e63a33c1967a0c997f206faf",
+    },
     "firmware.md": set(),
     "serial.md": {"cf3e3f60d2c43018f2398e8bfd6aa578a60f462a487c4ed9cd790dccff5fbde4"},
     "terminal.md": set(),

@@ -67,6 +67,20 @@ try {
     Assert-True ((& $lookup -ProjectRoot $firstBoard) -ceq $firstNote) 'The note path changed on repeat lookup.'
     Assert-True ((Split-Path -Parent $firstNote) -eq (Join-Path $profileRoot '.serial-monitor\skills\docs')) 'Wrong note home.'
     Assert-True ((Split-Path -Leaf $firstNote) -cmatch '^board-test-[0-9a-f]{16}\.md$') 'Unexpected note name.'
+    foreach ($path in @("$firstBoard\", "$firstBoard/")) {
+        Assert-True ((& $lookup -ProjectRoot $path) -ceq $firstNote) 'Trailing separator changed the note key.'
+    }
+    $aliasDir = Join-Path $scratch 'alias'
+    New-Item -ItemType Junction -Path $aliasDir -Target (Split-Path -Parent $firstBoard) | Out-Null
+    $aliasRoot = Join-Path $aliasDir (Split-Path -Leaf $firstBoard)
+    Assert-True ((& $lookup -ProjectRoot $aliasRoot) -ceq $firstNote) 'A parent junction created a second project key.'
+    Push-Location $scratch
+    try {
+        Expect-Failure { & $lookup -ProjectRoot 'first lab\board [test]' }
+        $env:USERPROFILE = 'private profile'
+        Expect-Failure { & $lookup -ProjectRoot $firstBoard }
+    }
+    finally { Pop-Location }
     $env:USERPROFILE = $firstBoard
     Expect-Failure { & $lookup -ProjectRoot $firstBoard }
     foreach ($directory in @($profileRoot, $firstBoard, $secondBoard)) {
@@ -78,12 +92,26 @@ try {
     [IO.File]::WriteAllText((Join-Path $legacy 'INDEX.md'), 'Existing user notes')
     $notes = Split-Path -Parent $firstNote
     [IO.Directory]::CreateDirectory($notes) | Out-Null
+    # Old Windows lookups included a final separator in the digest when supplied.
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $bytes = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(("$firstBoard\").ToLowerInvariant())) }
+    finally { $sha.Dispose() }
+    $oldId = [BitConverter]::ToString($bytes, 0, 8).Replace('-', '').ToLowerInvariant()
+    $prior = Join-Path $notes "board-test-$oldId.md"
+    Assert-True ($prior -ne $firstNote) 'Regression fixture must differ from the canonical name.'
+    [IO.File]::WriteAllText($prior, 'Keep existing project notes')
+    Assert-True ((& $lookup -ProjectRoot $firstBoard) -ceq $prior) 'Existing project note was orphaned.'
     [IO.File]::WriteAllText($firstNote, "User text`r`nProtocol and test evidence")
     $original = (Get-FileHash -LiteralPath $firstNote).Hash
     Assert-True ((& $lookup -ProjectRoot $firstBoard.ToUpperInvariant()) -eq $firstNote) 'Case changed the Windows project key.'
+    Assert-True ((& $lookup -ProjectRoot "$firstBoard\") -ceq $firstNote) 'Canonical file should win without merging.'
+    Assert-True ([IO.File]::ReadAllText($prior) -eq 'Keep existing project notes') 'Prior file was modified.'
     Assert-True ((Get-FileHash -LiteralPath $firstNote).Hash -eq $original) 'Lookup rewrote the project note.'
-    Assert-True (@(Get-ChildItem -LiteralPath $notes -Force).Count -eq 1) 'Lookup seeded extra files.'
+    Assert-True (@(Get-ChildItem -LiteralPath $notes -Force).Count -eq 2) 'Lookup seeded extra files.'
     Assert-True ([IO.File]::ReadAllText((Join-Path $legacy 'INDEX.md')) -eq 'Existing user notes') 'Legacy index changed.'
+    New-Item -ItemType HardLink -Path $secondNote -Target $firstNote | Out-Null
+    Expect-Failure { & $lookup -ProjectRoot $secondBoard }
+    [IO.File]::Delete($secondNote)
     [IO.Directory]::CreateDirectory($secondNote) | Out-Null
     Expect-Failure { & $lookup -ProjectRoot $secondBoard }
     $env:USERPROFILE = Join-Path $scratch 'linked profile'

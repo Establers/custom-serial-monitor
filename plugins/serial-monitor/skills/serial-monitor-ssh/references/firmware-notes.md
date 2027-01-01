@@ -24,24 +24,37 @@ snippet via stdin with `python3 -IB - "$PROJECT_ROOT"`. Supply the absolute
 firmware root as the argument. No share connection is needed.
 
 ```python
-import hashlib, re, sys
+import hashlib, os, re, stat, sys
 from pathlib import Path
 
-root = Path(sys.argv[1]).resolve(strict=True)
+root = Path(sys.argv[1])
+home = Path.home()
+if not root.is_absolute() or not home.is_absolute():
+    raise SystemExit("Use absolute project and home paths")
+root = root.resolve(strict=True)
 if not root.is_dir():
     raise SystemExit("Not a project directory")
+if not home.is_dir() or home.resolve(strict=True) != home:
+    raise SystemExit("Invalid or linked home")
 key = hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:16]
 name = re.sub(r"[^\w-]+", "-", root.name.lower()).strip("-")[:40] or "project"
-note = Path.home().resolve(strict=True)
-filename = f"{name}-{key}.md"
-for part in (".serial-monitor", "skills", "docs", filename):
-    note = note / part
-    if note.is_symlink():
-        raise SystemExit("Linked note path")
-    if note.exists() and not (note.is_file() if part == filename else note.is_dir()):
-        raise SystemExit("Unexpected note path type")
+docs = home / ".serial-monitor" / "skills" / "docs"
+note = docs / f"{name}-{key}.md"
 if root == note or root in note.parents:
     raise SystemExit("Note would be in the project")
+for path in (home, docs.parent.parent, docs.parent, docs, note):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        break
+    forbidden = 0o077 if path in (docs, note) else 0o022
+    if info.st_uid != os.getuid() or info.st_mode & forbidden:
+        raise SystemExit("Unsafe note owner or permissions")
+    if path == note:
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise SystemExit("Expected an unlinked project note file")
+    elif not stat.S_ISDIR(info.st_mode):
+        raise SystemExit("Invalid note directory")
 print(note)
 ```
 
@@ -66,7 +79,10 @@ Use ordinary file tools. No serial CLI or MCP call is needed to maintain notes.
    wrappers to the build and flash scripts. Check target presets, flags and
    host requirements. Trace UART parsing, command registration and handlers
    to replies, including compile-time switches. Keep board variants separate.
-2. **Record relevant evidence in the same file.** Use the project's language.
+2. **Record relevant evidence in the same file.** Write new notes in English
+   by default. Keep an existing note's language unless the user requests a
+   change. Never translate literal commands, source symbols, protocol fields
+   or captured RX. Reply in the user's language.
    - **Identity** — Product, model/code, aliases, hardware and firmware variants,
      connected devices and distinguishing details. Never merge by similar
      names alone. Resolve ambiguous identity before attributing results.
@@ -87,7 +103,8 @@ Use ordinary file tools. No serial CLI or MCP call is needed to maintain notes.
    Verify effective access before saving content. If the filesystem cannot
    enforce privacy, report only in chat. Do not change mounts or permissions
    on existing shared folders to make this work.
-   Re-read before editing, merge only missing or confirmed changed facts,
+   Recheck the path and re-read before editing. Stop if the path changed.
+   Merge only missing or confirmed changed facts,
    preserve user notes and leave unchanged files byte-for-byte intact.
    Report the saved location or why nothing was saved.
 

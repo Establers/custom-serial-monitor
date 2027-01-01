@@ -107,6 +107,8 @@ class LinuxSkillTests(unittest.TestCase):
 
     def test_released_skill_digests_remain_upgradable(self):
         installer = runpy.run_path(str(INSTALLER))
+        self.assertIn("dcc4f7a2649a1062b69ae571586c7948b5c9bf9543d5e1f4eb60d7f404299016",
+                      installer["PREVIOUS_GUIDES"]["firmware-notes.md"])
         for name, digest in {
             "firmware-notes.md": "c2a1e24f118868e0bc46b05c52846c187de1fa57e63a33c1967a0c997f206faf",
             "serial.md": "cf3e3f60d2c43018f2398e8bfd6aa578a60f462a487c4ed9cd790dccff5fbde4",
@@ -115,6 +117,7 @@ class LinuxSkillTests(unittest.TestCase):
         self.assertIn("a9c4e59c373ed8b5f361b1e7d7eceeab7f1ab0929f8d4fdbe5f358a53ee8a3fe",
                       installer["PREVIOUS_UI"])
         self.assertTrue({
+            "110610df3459da7ff2795bd9abe746790dc44fe9003a7e24f8c2c422211b6e2f",
             "5bed938f1c31a74cbfb7d16749465a6f6f34266a8b5427953c7196d3d303e746",
             "e2435f84cefe1b4d78ea3a55bed2f228e4bd7b487ecf6b90dcc48ec5b26bf9d6",
             "55bbf918c933581d8bd4fa15cc120b2acef8dc77bd739b7fc6bbc24568b1f363",
@@ -267,19 +270,64 @@ class LinuxSkillTests(unittest.TestCase):
             self.assertEqual(skill.read_bytes(), args[0])
         self.install("current")
 
-    def test_installed_note_lookup_is_stable_private_and_has_no_side_effects(self):
-        self.install("installed")
+    def resolve_note(self, project, home=None):
         body = (self.folder / "references/firmware-notes.md").read_text(encoding="utf-8")
         lookup = body.split("```python\n", 1)[1].split("\n```", 1)[0]
+        return subprocess.run([sys.executable, "-IB", "-", str(project)], input=lookup,
+                              env=dict(os.environ, HOME=str(home or self.home)), cwd=self.home,
+                              capture_output=True, text=True, timeout=5)
+
+    def create_note_directory(self, path):
+        # mkdir(parents=True) leaves intermediate permissions up to the host umask.
+        folder = self.home
+        for part in (".serial-monitor", "skills", "docs"):
+            folder = folder / part
+            folder.mkdir(mode=0o700)
+        self.assertEqual(path.parent, folder)
+
+    def test_note_lookup_requires_absolute_paths_and_a_private_destination(self):
+        self.install("installed")
+        project = self.home / "board"
+        project.mkdir()
+        alias = self.home / "board-link"
+        alias.symlink_to(project, target_is_directory=True)
+        result = self.resolve_note(project)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.resolve_note(alias).stdout, result.stdout)
+        self.assertNotEqual(self.resolve_note("board").returncode, 0)
+        self.assertNotEqual(self.resolve_note(project, ".").returncode, 0)
+        linked_home = self.home / "home-link"
+        linked_home.symlink_to(self.home, target_is_directory=True)
+        self.assertNotEqual(self.resolve_note(project, linked_home).returncode, 0)
+        path = Path(result.stdout.strip())
+        self.create_note_directory(path)
+        other = project / "user.md"
+        other.write_bytes(b"original")
+        other.chmod(0o600)
+        os.link(other, path)
+        self.assertNotEqual(self.resolve_note(project).returncode, 0)
+        self.assertEqual(other.read_bytes(), b"original")
+        path.unlink()
+        path.write_bytes(b"private")
+        path.chmod(0o644)
+        self.assertNotEqual(self.resolve_note(project).returncode, 0)
+        path.chmod(0o600)
+        path.parent.chmod(0o777)
+        self.assertNotEqual(self.resolve_note(project).returncode, 0)
+        self.assertEqual(path.parent.stat().st_mode & 0o777, 0o777)
+        path.parent.chmod(0o700)
+        path.parents[1].chmod(0o770)
+        self.assertNotEqual(self.resolve_note(project).returncode, 0)
+        path.parents[1].chmod(0o700)
+        self.assertEqual(self.resolve_note(project).stdout, result.stdout)
+
+    def test_installed_note_lookup_is_stable_private_and_has_no_side_effects(self):
+        self.install("installed")
+        resolve = self.resolve_note
         root = self.home / "projects"
         first, second = [root / name / "board [test]" for name in ("A", "B")]
         first.mkdir(parents=True)
         second.mkdir(parents=True)
-
-        def resolve(project, home=self.home):
-            return subprocess.run([sys.executable, "-IB", "-", str(project)], input=lookup,
-                                  env=dict(os.environ, HOME=str(home)), cwd=project,
-                                  capture_output=True, text=True, timeout=5)
 
         before = set(self.home.rglob("*"))
         a = resolve(first)
@@ -303,8 +351,10 @@ class LinuxSkillTests(unittest.TestCase):
         # Windows-style index in the same account should trigger a migration.
         old = first / "docs/serial-monitor.md"
         index = self.home / "AppData/Local/SerialMonitor/Notes/INDEX.md"
+        self.create_note_directory(path)
+        for file in (old, index):
+            file.parent.mkdir(parents=True)
         for file in (old, index, path):
-            file.parent.mkdir(mode=0o700, parents=True)
             file.write_bytes(b"User notes\r\nProtocol and test evidence: " + file.name.encode())
             file.chmod(0o600)
         original = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in (old, index, path)}

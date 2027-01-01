@@ -192,6 +192,7 @@ Codex 데스크톱을 다시 실행하거나 CLI에서 새 세션을 시작하�
 | Linux·WSL·Remote-SSH | Windows 앱에서 [SSH로 시리얼 공유](docs/ssh-serial-agent.md)를 켜세요. [`serial-monitor-ssh`](skills/serial-monitor-ssh/SKILL.md)로 Linux CLI 또는 직접 연결한 공유 MCP를 사용합니다. |
 
 플러그인 v1.5.0부터 빌드·퓨징 방법과 프로토콜·테스트 기록은 [프로젝트별 전용 노트](docs/agent_plugins.md#프로젝트별-전용-노트) 한 파일에 모읍니다.
+새 노트는 기본적으로 영어로 작성합니다. 기존 노트의 언어는 유지하고 대화에는 사용자의 언어로 답합니다.
 업데이트한 앱의 **Plugin → Windows 빠른 시작 → 프로젝트 노트 열기**에서 `%USERPROFILE%\.serial-monitor\skills\docs\`를 엽니다.
 Linux·Remote-SSH에서는 해당 계정의 `~/.serial-monitor/skills/docs/`를 사용합니다.
 조회만 하면 파일을 만들지 않습니다. 기존 노트는 자동으로 가져오거나 삭제하지 않습니다.

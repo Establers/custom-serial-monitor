@@ -15,6 +15,7 @@ RX를 읽은 AI가 수행합니다.
 단독 스킬도 플러그인과 같은 [프로젝트별 전용 노트](https://github.com/Establers/custom-serial-monitor/blob/main/docs/agent_plugins.md#프로젝트별-전용-노트)를 사용합니다.
 Windows에서는 `%USERPROFILE%\.serial-monitor\skills\docs\` 아래의 프로젝트별 Markdown 한 파일에
 빌드·퓨징 방법, 모델과 별칭, 프로토콜 분석, 테스트 패킷과 실제 RX 결과를 정리합니다.
+새 노트는 영어로 시작하고, 기존 노트는 별도 요청이 없으면 원래 언어로 이어 씁니다. 답변은 사용자의 언어로 받습니다.
 조회만 할 때는 폴더나 파일을 만들지 않습니다. 이전 노트는 자동으로 읽거나 옮기거나 삭제하지 않습니다.
 자세한 조회·기록 절차는 [Windows 노트 가이드](../skills/serial-monitor-control/references/firmware-notes.md)를 참고하세요.
 
