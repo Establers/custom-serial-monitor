@@ -1,5 +1,8 @@
 # Windows serial sessions and RX
 
+Before device work or switching targets, follow [project notes](firmware-notes.md)
+for lookup and for recording protocol analysis and test results when authorized.
+
 ## Discover the server and select a target
 
 - Start with `serial_doctor` when available. Check the CLI path, versions, warnings,
@@ -17,15 +20,6 @@
   without direction. `serial_configure` changes host settings on the open port.
   `byteTimeoutMs` groups HEX display bytes independently of capture duration.
   Changing GUI mode clears visible logs. DTR/RTS changes may reset hardware.
-
-## Shared product memory
-
-Before device work or changing targets, read `%LOCALAPPDATA%\SerialMonitor\Notes\INDEX.md`
-on the Windows host, then only relevant product notes. Seed missing files only
-from [the index](../assets/memory/INDEX.md) and [template](../assets/memory/PRODUCT_TEMPLATE.md).
-Reuse matching product/model/code entries, record aliases and distinguish similar
-devices. Ask if identity is unclear. Edit Markdown directly. Keep reusable packets
-and findings with brief evidence. Separate verified results from guesses.
 
 ## Send and inspect real RX
 

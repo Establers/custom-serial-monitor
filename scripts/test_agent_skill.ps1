@@ -57,8 +57,10 @@ foreach ($directory in @($profileRoot, $firstBoard, $secondBoard)) {
     [IO.Directory]::CreateDirectory($directory) | Out-Null
 }
 $originalProfile = $env:USERPROFILE
+$originalLocal = $env:LOCALAPPDATA
 try {
     $env:USERPROFILE = $profileRoot
+    $env:LOCALAPPDATA = Join-Path $profileRoot 'AppData\Local'
     $firstNote = & $lookup -ProjectRoot $firstBoard
     $secondNote = & $lookup -ProjectRoot $secondBoard
     Assert-True ($firstNote -ne $secondNote) 'Same-name projects shared a note.'
@@ -70,8 +72,30 @@ try {
     foreach ($directory in @($profileRoot, $firstBoard, $secondBoard)) {
         Assert-True (@(Get-ChildItem -LiteralPath $directory -Force).Count -eq 0) 'Note lookup left files behind.'
     }
+    $env:USERPROFILE = $profileRoot
+    $legacy = Join-Path $env:LOCALAPPDATA 'SerialMonitor\Notes'
+    [IO.Directory]::CreateDirectory($legacy) | Out-Null
+    [IO.File]::WriteAllText((Join-Path $legacy 'INDEX.md'), 'Existing user notes')
+    $notes = Split-Path -Parent $firstNote
+    [IO.Directory]::CreateDirectory($notes) | Out-Null
+    [IO.File]::WriteAllText($firstNote, "User text`r`nProtocol and test evidence")
+    $original = (Get-FileHash -LiteralPath $firstNote).Hash
+    Assert-True ((& $lookup -ProjectRoot $firstBoard.ToUpperInvariant()) -eq $firstNote) 'Case changed the Windows project key.'
+    Assert-True ((Get-FileHash -LiteralPath $firstNote).Hash -eq $original) 'Lookup rewrote the project note.'
+    Assert-True (@(Get-ChildItem -LiteralPath $notes -Force).Count -eq 1) 'Lookup seeded extra files.'
+    Assert-True ([IO.File]::ReadAllText((Join-Path $legacy 'INDEX.md')) -eq 'Existing user notes') 'Legacy index changed.'
+    [IO.Directory]::CreateDirectory($secondNote) | Out-Null
+    Expect-Failure { & $lookup -ProjectRoot $secondBoard }
+    $env:USERPROFILE = Join-Path $scratch 'linked profile'
+    [IO.Directory]::CreateDirectory($env:USERPROFILE) | Out-Null
+    New-Item -ItemType Junction -Path (Join-Path $env:USERPROFILE '.serial-monitor') -Target $legacy | Out-Null
+    Expect-Failure { & $lookup -ProjectRoot $firstBoard }
+    Assert-True (@(Get-ChildItem -LiteralPath $legacy -Force).Count -eq 1) 'Lookup wrote through a junction.'
 }
-finally { $env:USERPROFILE = $originalProfile }
+finally {
+    $env:USERPROFILE = $originalProfile
+    $env:LOCALAPPDATA = $originalLocal
+}
 $passed++
 $before = (Get-Item -LiteralPath $codexSkill).LastWriteTimeUtc
 Add-Content -LiteralPath (Join-Path $claude 'SKILL.md') -Value 'local user modification'
@@ -115,9 +139,11 @@ try {
     foreach ($required in @('README.md', 'LICENSE', 'skills/Install-Skill.ps1', 'skills/SkillInstall.Common.ps1', 'docs/agent_skills.md',
         'docs/ai_control.md', 'docs/automation-modbus.md', 'docs/automation-rx-check.md', 'skills/serial-monitor-control/SKILL.md',
         'skills/serial-monitor-control/references/mcp.md', 'skills/serial-monitor-control/scripts/Find-SerialCtl.ps1',
+        'skills/serial-monitor-control/references/firmware-notes.md',
         'skills/serial-monitor-control/scripts/Get-ProjectNotePath.ps1')) {
         Assert-True ($entries -contains ('SerialMonitorSkills/' + $required)) "Missing ZIP entry: $required"
     }
+    Assert-True (-not ($entries -like '*/assets/memory/*')) 'Standalone skill contains retired product memory templates.'
     Assert-True (@($entries | Where-Object { $_ -match '\.(exe|dll|bin|pdb)$|serial-monitor\.local\.json|\.serial-monitor-skill\.json' }).Count -eq 0) 'Package contains binaries or machine-specific settings.'
     $zipPaths = @{}
     foreach ($entryName in $entries) { $zipPaths[[IO.Path]::GetFullPath((Join-Path $scratch $entryName))] = $true }

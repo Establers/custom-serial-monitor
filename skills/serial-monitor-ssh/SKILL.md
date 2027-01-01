@@ -1,6 +1,8 @@
 ---
 name: serial-monitor-ssh
-description: "Use on Linux or VS Code Remote-SSH for a board or interactive terminal shared by Windows Serial Monitor. Covers firmware project setup, authorized flash and UART verification, rules, sequences and Modbus. Includes 프로젝트 초기 설정, 보드 실기 검증, 부팅 로그 and 터미널 공유."
+metadata:
+  version: "1.5.0"
+description: "Use on Linux or VS Code Remote-SSH for a board or interactive terminal shared by Windows Serial Monitor. Covers firmware project setup, protocol and test notes, authorized flash and UART verification, rules, sequences and Modbus. Includes 프로젝트 초기 설정, 프로토콜·테스트 기록, 보드 실기 검증, 부팅 로그 and 터미널 공유."
 ---
 
 # Serial Monitor from Linux
@@ -31,8 +33,9 @@ Read only the relevant guides, relative to this skill folder.
   and [terminal guide](references/terminal.md). Even full serial control
   excludes terminals. Check the current screen, permission and revision
   before input. Never enter secrets or repeat uncertain input.
-- **Firmware project** — Start with [project notes](references/firmware-notes.md),
-  including follow-ups. Read the matching private Linux note before source.
+- **Firmware, protocol or test history** — Start with [project notes](references/firmware-notes.md).
+  Read the matching private Linux note before source or device work, including
+  follow-ups and target changes. Keep protocol and test evidence in that file.
   Setup alone stops after discovery and private notes. Keep reviews, builds
   and offline tests offline.
 - **Build and verify on hardware** — Follow [reservation, programming and cleanup](references/firmware.md).

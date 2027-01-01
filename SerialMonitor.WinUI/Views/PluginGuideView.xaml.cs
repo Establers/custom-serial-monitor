@@ -2,9 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Dispatching;
 using SerialMonitor.WinUI.Infrastructure;
-using SerialMonitor.WinUI.Services;
 using SerialMonitor.WinUI.ViewModels;
-using System.Diagnostics;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace SerialMonitor.WinUI.Views;
@@ -105,21 +103,22 @@ public sealed partial class PluginGuideView : UserControl
         ShowFeedback();
     }
 
-    private async void OpenMemory_Click(object sender, RoutedEventArgs args)
+    private async void OpenProjectNotes_Click(object sender, RoutedEventArgs args)
     {
         if (sender is not Button button) return;
         button.IsEnabled = false;
         try
         {
-            var memory = new AgentMemoryStore();
-            await memory.InitializeAsync();
-            Process.Start(new ProcessStartInfo { FileName = memory.DirectoryPath, UseShellExecute = true });
-            _model.ActionStatus = UiText.Get("AgentMemoryOpened", "메모리 폴더를 열었습니다.");
+            var path = await _model.PrepareProjectNotesAsync();
+            if (_shuttingDown || !IsLoaded) return;
+            if (!await Windows.System.Launcher.LaunchFolderPathAsync(path))
+                throw new IOException("Explorer could not open the project notes folder.");
+            _model.ActionStatus = UiText.Get("ProjectNotesOpened", "프로젝트 노트 폴더를 열었습니다.");
         }
         catch (Exception ex)
         {
-            RuntimeDiagnostics.RecordError("PluginGuide.OpenMemory", ex);
-            _model.ActionStatus = UiText.Get("AgentMemoryOpenFailed", "메모리 폴더를 열지 못했습니다. 표시된 경로와 폴더 권한을 확인하세요.");
+            RuntimeDiagnostics.RecordError("PluginGuide.OpenProjectNotes", ex);
+            _model.ActionStatus = UiText.Get("ProjectNotesOpenFailed", "프로젝트 노트 폴더를 열지 못했습니다. 경로와 폴더 권한을 확인하세요.");
         }
         finally { button.IsEnabled = true; }
         ShowFeedback();

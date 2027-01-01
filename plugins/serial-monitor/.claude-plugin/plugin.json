@@ -1,6 +1,6 @@
 {
   "name": "serial-monitor",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Serial Monitor for Windows and Linux. Use the Windows CLI or Linux SSH sharing. MCP is optional.",
   "author": {
     "name": "Serial Monitor"

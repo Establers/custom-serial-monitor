@@ -12,10 +12,11 @@ GUI의 **Plugin** 탭에서 Codex·Claude Code·Copilot별 설치 명령을 확�
 안내합니다. GUI의 Terminal/HEX 모드 조회·변경도 지원합니다. 제품의 성공/실패 판단은 실제
 RX를 읽은 AI가 수행합니다.
 
-공용 제품 메모리는 `%LOCALAPPDATA%\SerialMonitor\Notes`의 Markdown 파일입니다.
-skill이 이 위치를 안내하며, AI가 관련 노트를 직접 읽고 프로토콜·테스트 지식을 갱신합니다.
-제품명만 비슷하다는 이유로 합치지 않고 모델/제품 코드와 구분 정보를 확인합니다.
-노트용 MCP는 필요하지 않으며 자세한 사용법은 [공용 제품 메모리](https://github.com/Establers/custom-serial-monitor/blob/main/docs/agent_plugins.md#공용-제품-메모리)를 참고하세요.
+단독 스킬도 플러그인과 같은 [프로젝트별 전용 노트](https://github.com/Establers/custom-serial-monitor/blob/main/docs/agent_plugins.md#프로젝트별-전용-노트)를 사용합니다.
+Windows에서는 `%USERPROFILE%\.serial-monitor\skills\docs\` 아래의 프로젝트별 Markdown 한 파일에
+빌드·퓨징 방법, 모델과 별칭, 프로토콜 분석, 테스트 패킷과 실제 RX 결과를 정리합니다.
+조회만 할 때는 폴더나 파일을 만들지 않습니다. 이전 노트는 자동으로 읽거나 옮기거나 삭제하지 않습니다.
+자세한 조회·기록 절차는 [Windows 노트 가이드](../skills/serial-monitor-control/references/firmware-notes.md)를 참고하세요.
 
 ## 스킬 ZIP만 다운로드하고 설치하기
 

@@ -75,7 +75,13 @@ Restart Codex Desktop or start a new CLI session. Both skills are included.
 | Agent host | Active workflow |
 | --- | --- |
 | Windows | [`serial-monitor-control`](skills/serial-monitor-control/SKILL.md) runs `serialctl.exe` through PowerShell. Run Serial Monitor under the same Windows account. |
-| Linux or WSL | [`serial-monitor-ssh`](skills/serial-monitor-ssh/SKILL.md) uses the shared CLI or an explicitly connected SSH MCP server. Enable [Share serial over SSH](docs/ssh-serial-agent.md) in the Windows app. |
+| Linux, WSL or Remote-SSH | [`serial-monitor-ssh`](skills/serial-monitor-ssh/SKILL.md) uses the shared CLI or an explicitly connected SSH MCP server. Enable [Share serial over SSH](docs/ssh-serial-agent.md) in the Windows app. |
+
+Plugin v1.5.0 keeps build and flash instructions, protocol details and test results in
+[one private note per firmware project](docs/agent_plugins.md#프로젝트별-전용-노트).
+**Plugin → Windows quick start → Open project notes** opens `%USERPROFILE%\.serial-monitor\skills\docs\` in the updated app.
+Linux and Remote-SSH agents use `~/.serial-monitor/skills/docs/` on their own host.
+Read-only checks create no files. Earlier notes stay in place without automatic import or deletion.
 
 <details>
 <summary>Switch from the old Linux plugin (once)</summary>

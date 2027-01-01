@@ -11,6 +11,7 @@ public sealed class PluginGuideViewModel : ViewModelBase
     private int _selectedPageIndex;
     private int _selectedClientIndex;
     private readonly BackgroundPathChecks _checks = new();
+    private readonly ProjectNotesFolder _projectNotes = new(Environment.GetEnvironmentVariable("USERPROFILE"));
     private CancellationTokenSource? _discovery, _validation;
     private string _toolPath = Path.Combine(AppContext.BaseDirectory, "tools", "serialctl.exe");
     private string _actionStatus = "";
@@ -83,7 +84,9 @@ public sealed class PluginGuideViewModel : ViewModelBase
     }
 
     public string ActionStatus { get => _actionStatus; set => SetProperty(ref _actionStatus, value); }
-    public string MemoryPath => AgentMemoryStore.DefaultDirectory;
+    public string ProjectNotesPath => _projectNotes.DirectoryPath;
+    internal Task<string> PrepareProjectNotesAsync() => _checks.RunAsync(_projectNotes.EnsureDirectory, CancellationToken.None);
+
     public Visibility ControlVisibility => SelectedPageIndex == 4 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility LinuxSkillVisibility => SelectedPageIndex == LinuxSkillPage ? Visibility.Visible : Visibility.Collapsed;
     public Visibility LinuxShortcutVisibility => SelectedPageIndex == LinuxSkillPage ? Visibility.Collapsed : Visibility.Visible;

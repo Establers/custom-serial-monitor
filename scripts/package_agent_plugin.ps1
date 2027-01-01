@@ -188,6 +188,9 @@ Windows runs serialctl through PowerShell without Python. Linux uses the shared
 Python CLI. Missing Python is provisioned privately on first use. MCP is optional.
 Marketplace root: this directory (the parent of .agents, .claude-plugin and plugins).
 
+Each firmware project has one private note for setup, protocols and test evidence
+on the agent host. See docs/agent_plugins.md for paths and existing notes.
+
 See docs/agent_plugins.md for the supported app version and optional MCP setup.
 No plugin is automatically installed or registered in an AI client by app setup.
 No program binaries, device commands, credentials or machine-specific settings

@@ -96,16 +96,40 @@ try {
         'plugins/serial-monitor/skills/serial-monitor-control/SKILL.md',
         'plugins/serial-monitor/skills/serial-monitor-ssh/SKILL.md',
         'plugins/serial-monitor/scripts/Invoke-SerialCtl.ps1', 'plugins/serial-monitor/scripts/linux-python.sh',
+        'plugins/serial-monitor/skills/serial-monitor-control/scripts/Get-ProjectNotePath.ps1',
+        'plugins/serial-monitor/skills/serial-monitor-control/references/firmware-notes.md',
+        'plugins/serial-monitor/skills/serial-monitor-ssh/references/firmware-notes.md',
         'plugins/serial-monitor/skills/serial-monitor-control/references/cli.md',
         'plugins/serial-monitor/skills/serial-monitor-control/references/mcp.md',
         'plugins/serial-monitor/skills/serial-monitor-ssh/references/terminal.md')) {
         Assert-True ($entries -contains ('SerialMonitorPlugin/' + $required)) "ZIP is missing a required/hidden file: $required"
     }
     Assert-True (-not ($entries -like 'SerialMonitorPlugin/plugins/serial-monitor-linux/*')) 'ZIP contains the retired Linux plugin.'
+    Assert-True (-not ($entries -like '*/assets/memory/*')) 'ZIP contains retired product memory templates.'
     Assert-True (@($entries | Where-Object { $_ -match '\.(exe|dll|pdb|bin)$|serial-monitor\.local\.json|\.serial-monitor-skill\.json' }).Count -eq 0) 'Plugin ZIP contains app binaries or machine-specific settings.'
     Assert-True (@($entries | Where-Object { $_ -match '(^|/)\.\./|^[A-Za-z]:|^/' }).Count -eq 0) 'ZIP contains an escaping path.'
 }
 finally { $archive.Dispose() }
+# The serial and firmware workflows must share the same per-host lookup.
+foreach ($name in @('serial-monitor-control', 'serial-monitor-ssh')) {
+    $skill = Join-Path $package.StageDirectory "plugins\serial-monitor\skills\$name"
+    $prompt = [IO.File]::ReadAllText((Join-Path $skill 'SKILL.md'))
+    Assert-True ($prompt.Contains('version: "' + $compatibility.pluginVersion + '"')) "Skill version mismatch: $name"
+    Assert-True ($prompt.Contains('(references/firmware-notes.md)')) "Missing project note guide: $name"
+    foreach ($guide in @('firmware.md', 'serial.md')) {
+        $text = [IO.File]::ReadAllText((Join-Path $skill "references\$guide"))
+        Assert-True ($text.Contains('(firmware-notes.md)')) "Missing note workflow: $name/$guide"
+    }
+    $notes = [IO.File]::ReadAllText((Join-Path $skill 'references\firmware-notes.md'))
+    foreach ($term in @('aliases', 'checksums/CRC', 'test packets', 'observed RX', 'capture evidence')) {
+        Assert-True ($notes.Contains($term)) "Missing protocol or test guidance in $name for $term"
+    }
+    foreach ($file in Get-ChildItem -LiteralPath $skill -File -Force -Recurse) {
+        $text = [IO.File]::ReadAllText($file.FullName)
+        Assert-True ($text -notmatch 'SerialMonitor[\\/]Notes|assets[\\/]memory|PRODUCT_TEMPLATE\.md|INDEX\.md') "Retired note workflow in $file"
+    }
+}
+$passed++
 foreach ($markdownFile in @(Get-ChildItem -LiteralPath $package.StageDirectory -Recurse -Force -Filter '*.md' -File)) {
     $markdown = [IO.File]::ReadAllText($markdownFile.FullName, [Text.Encoding]::UTF8)
     foreach ($match in [regex]::Matches($markdown, '\[[^\]]*\]\(([^\)]+)\)')) {

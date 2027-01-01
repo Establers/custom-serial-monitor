@@ -1,5 +1,8 @@
 # Linux serial sessions and RX
 
+Before device work or switching targets, follow [project notes](firmware-notes.md)
+for lookup and for recording protocol analysis and test results when authorized.
+
 ## Discover the shared tab
 
 ```bash

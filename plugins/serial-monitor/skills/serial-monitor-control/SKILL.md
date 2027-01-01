@@ -1,8 +1,8 @@
 ---
 name: serial-monitor-control
 metadata:
-  version: "1.4.0"
-description: "Use on Windows for Serial Monitor UART and HEX checks, shared interactive terminals, firmware project setup and board verification with serialctl or optional MCP. Covers 프로젝트 초기 설정, 펌웨어 퓨징, 부팅 로그, 룰, 빠른 명령 and 터미널 제어. For Linux or Remote-SSH use serial-monitor-ssh."
+  version: "1.5.0"
+description: "Use on Windows for Serial Monitor UART and HEX checks, shared interactive terminals, firmware project setup, protocol and test notes, and board verification with serialctl or optional MCP. Covers 프로젝트 초기 설정, 프로토콜·테스트 기록, 펌웨어 퓨징, 부팅 로그, 룰, 빠른 명령 and 터미널 제어. For Linux or Remote-SSH use serial-monitor-ssh."
 ---
 
 # Serial Monitor on Windows
@@ -19,8 +19,9 @@ Read only the relevant guides, relative to this skill folder.
   before serial discovery. Pin the shared `terminalId`, read the current screen and
   check `canInput`. Use a fresh revision and request ID for each authorized input.
   Never enter secrets, repeat uncertain input or substitute serial TX.
-- **Firmware project** — Start with [project notes](references/firmware-notes.md),
-  including follow-up questions. Read the matching private note before source.
+- **Firmware, protocol or test history** — Start with [project notes](references/firmware-notes.md).
+  Read the matching private Windows note before source or device work, including
+  follow-ups and target changes. Keep protocol and test evidence in that file.
   Setup alone stops after discovery and private notes, with no project writes,
   project scripts or device access.
 - **Build and verify on hardware** — Follow [reservation, programming and cleanup](references/firmware.md).
@@ -28,7 +29,7 @@ Read only the relevant guides, relative to this skill folder.
   hardware work, pass `reservationId` on changes and release in finally.
   Only flash when authorized. Never reflash to identify running firmware.
 - **Board status, boot logs, Terminal or HEX** — Use [serial sessions and RX](references/serial.md)
-  for target selection, product notes, capture, paging and recovery.
+  for target selection, capture, paging and recovery.
 - **Rules, quick commands, events, sequences or Modbus** — Check
   [automation](references/automation.md) before changes or execution.
   Inspect all steps and preview writes. Never send interactive templates as raw TX.

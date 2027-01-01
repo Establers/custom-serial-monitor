@@ -220,11 +220,11 @@
 
                     <Border Style="{StaticResource GuideCard}" Margin="0,0,0,6" Visibility="{Binding PluginIntroVisibility}">
                         <StackPanel Spacing="4">
-                            <Button x:Uid="AgentMemoryOpenButton" Content="메모리 열기" Click="OpenMemory_Click"
-                                    FontSize="11" MinHeight="26" Padding="8,2" HorizontalAlignment="Left" />
-                            <TextBlock x:Uid="AgentMemoryDescription" Style="{StaticResource GuideBody}"
-                                       Text="AI가 읽고 정리하는 제품별 프로토콜·테스트 노트입니다." />
-                            <TextBlock Text="{Binding MemoryPath}" Style="{StaticResource GuideBody}"
+                            <Button x:Uid="ProjectNotesOpenButton" Content="프로젝트 노트 열기" Click="OpenProjectNotes_Click"
+                                    Style="{StaticResource CompactDialogButtonStyle}" HorizontalAlignment="Left" />
+                            <TextBlock x:Uid="ProjectNotesDescription" Style="{StaticResource GuideBody}"
+                                       Text="이 PC에 저장한 프로젝트별 빌드·퓨징 방법과 프로토콜·테스트 기록입니다. Linux·Remote-SSH 노트는 해당 호스트에 저장됩니다." />
+                            <TextBlock Text="{Binding ProjectNotesPath}" Style="{StaticResource GuideBody}"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                     </Border>

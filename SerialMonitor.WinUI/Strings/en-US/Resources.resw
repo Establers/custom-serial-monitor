@@ -1406,10 +1406,10 @@ Review commands and Terminal/HEX mode before running.</value></data>
   <data name="BackgroundAnchorCenter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Keep center</value></data>
   <data name="BackgroundAnchorRight.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Keep right</value></data>
   <data name="BackgroundAnchorBottom.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Keep bottom</value></data>
-  <data name="AgentMemoryOpenButton.Content" xml:space="preserve"><value>Open memory</value></data>
-  <data name="AgentMemoryDescription.Text" xml:space="preserve"><value>Product protocol and test notes maintained by your AI agent.</value></data>
-  <data name="AgentMemoryOpened" xml:space="preserve"><value>Opened the memory folder.</value></data>
-  <data name="AgentMemoryOpenFailed" xml:space="preserve"><value>Could not open the memory folder. Check the displayed path and folder permissions.</value></data>
+  <data name="ProjectNotesOpenButton.Content" xml:space="preserve"><value>Open project notes</value></data>
+  <data name="ProjectNotesDescription.Text" xml:space="preserve"><value>Build and flash instructions, protocols and test results for each project on this PC. Linux and Remote-SSH notes stay on the agent host.</value></data>
+  <data name="ProjectNotesOpened" xml:space="preserve"><value>Opened the project notes folder.</value></data>
+  <data name="ProjectNotesOpenFailed" xml:space="preserve"><value>Could not open the project notes folder. Check the path and folder permissions.</value></data>
   <data name="ModbusBuilderButton" xml:space="preserve"><value>Build packet</value></data>
   <data name="ModbusBuilderButtonHelp" xml:space="preserve"><value>Build a Modbus RTU request with automatic CRC and copy its HEX.</value></data>
   <data name="ModbusValuesTitle" xml:space="preserve"><value>Value interpretation</value></data>

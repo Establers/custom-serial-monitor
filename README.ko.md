@@ -189,7 +189,12 @@ Codex 데스크톱을 다시 실행하거나 CLI에서 새 세션을 시작하�
 | AI 실행 위치 | 동작 방식 |
 | --- | --- |
 | Windows | [`serial-monitor-control`](skills/serial-monitor-control/SKILL.md)로 PowerShell에서 `serialctl.exe`를 실행합니다. 앱과 같은 계정을 사용하세요. |
-| Linux 또는 WSL | Windows 앱에서 [SSH로 시리얼 공유](docs/ssh-serial-agent.md)를 켜세요. [`serial-monitor-ssh`](skills/serial-monitor-ssh/SKILL.md)로 Linux CLI 또는 직접 연결한 공유 MCP를 사용합니다. |
+| Linux·WSL·Remote-SSH | Windows 앱에서 [SSH로 시리얼 공유](docs/ssh-serial-agent.md)를 켜세요. [`serial-monitor-ssh`](skills/serial-monitor-ssh/SKILL.md)로 Linux CLI 또는 직접 연결한 공유 MCP를 사용합니다. |
+
+플러그인 v1.5.0부터 빌드·퓨징 방법과 프로토콜·테스트 기록은 [프로젝트별 전용 노트](docs/agent_plugins.md#프로젝트별-전용-노트) 한 파일에 모읍니다.
+업데이트한 앱의 **Plugin → Windows 빠른 시작 → 프로젝트 노트 열기**에서 `%USERPROFILE%\.serial-monitor\skills\docs\`를 엽니다.
+Linux·Remote-SSH에서는 해당 계정의 `~/.serial-monitor/skills/docs/`를 사용합니다.
+조회만 하면 파일을 만들지 않습니다. 기존 노트는 자동으로 가져오거나 삭제하지 않습니다.
 
 <details>
 <summary>기존 Linux 전용 플러그인에서 전환하기 (최초 1회)</summary>

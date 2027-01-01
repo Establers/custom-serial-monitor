@@ -36,13 +36,17 @@ Plugin 1.1.1 and later support launcher diagnostics with `-Mode doctor`, a per-u
 provide Modbus RTU, scoped capture cancellation, live pages, RX checks and JSON reports.
 See [installation](skills/serial-monitor-control/references/installation.md).
 
-Plugin 1.0.3 added shared Markdown product memory at
-`%LOCALAPPDATA%\SerialMonitor\Notes`. The skill directs the agent to read relevant
-notes before device work and maintain protocol/test knowledge with ordinary file
-tools. The GUI Plugin tab's **Open memory** button creates missing starter files
-and opens the folder. Existing notes and customized templates are preserved.
-Products are identified by model/code, aliases and distinguishing details;
-similar names alone never justify merging entries.
+Plugin 1.5.0 uses one private Markdown note per firmware root. The
+[Windows skill](skills/serial-monitor-control/references/firmware-notes.md)
+uses `%USERPROFILE%\.serial-monitor\skills\docs\`. **Plugin → Open project notes**
+in the updated Windows app opens this folder, creating only the directory if missing.
+The [Linux and Remote-SSH skill](skills/serial-monitor-ssh/references/firmware-notes.md)
+uses `~/.serial-monitor/skills/docs/` on the agent host. Notes stay on that host.
+
+The skills use the absolute project path to distinguish checkouts. Keep build and
+flash instructions, model codes and aliases, protocol details, reusable test packets
+and actual RX evidence together. Read-only lookups create nothing. Old shared and
+checkout notes stay in place without automatic lookup, import or deletion.
 
 Earlier updates include validation, cancellation under load, serial session binding,
 capture paging and multibyte sequence expectation guidance. Automation with `sequence-rx-check`

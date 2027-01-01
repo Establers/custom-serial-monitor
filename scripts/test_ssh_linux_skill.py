@@ -107,9 +107,15 @@ class LinuxSkillTests(unittest.TestCase):
 
     def test_released_skill_digests_remain_upgradable(self):
         installer = runpy.run_path(str(INSTALLER))
+        for name, digest in {
+            "firmware-notes.md": "c2a1e24f118868e0bc46b05c52846c187de1fa57e63a33c1967a0c997f206faf",
+            "serial.md": "cf3e3f60d2c43018f2398e8bfd6aa578a60f462a487c4ed9cd790dccff5fbde4",
+        }.items():
+            self.assertIn(digest, installer["PREVIOUS_GUIDES"][name])
         self.assertIn("a9c4e59c373ed8b5f361b1e7d7eceeab7f1ab0929f8d4fdbe5f358a53ee8a3fe",
                       installer["PREVIOUS_UI"])
         self.assertTrue({
+            "5bed938f1c31a74cbfb7d16749465a6f6f34266a8b5427953c7196d3d303e746",
             "e2435f84cefe1b4d78ea3a55bed2f228e4bd7b487ecf6b90dcc48ec5b26bf9d6",
             "55bbf918c933581d8bd4fa15cc120b2acef8dc77bd739b7fc6bbc24568b1f363",
             "97fcf81f7d660fe8d4f0d0c738d2033adcf34f693909323df31cc5d951de7fe1",
@@ -280,7 +286,8 @@ class LinuxSkillTests(unittest.TestCase):
         self.assertEqual(a.returncode, 0, a.stderr)
         path = Path(a.stdout.strip())
         self.assertEqual(path.parent, self.home / ".serial-monitor/skills/docs")
-        self.assertRegex(path.name, r"^board-test-[0-9a-f]{16}\.md$")
+        key = hashlib.sha256(str(first.resolve()).encode()).hexdigest()[:16]
+        self.assertEqual(path.name, f"board-test-{key}.md")
         self.assertEqual(resolve(first).stdout, a.stdout)
         b = resolve(second)
         self.assertEqual(b.returncode, 0, b.stderr)
@@ -290,6 +297,31 @@ class LinuxSkillTests(unittest.TestCase):
         (self.home / ".serial-monitor").symlink_to(first, target_is_directory=True)
         self.assertNotEqual(resolve(first).returncode, 0)
         self.assertEqual(list(first.iterdir()), [])
+        (self.home / ".serial-monitor").unlink()
+
+        # Reuse the exact note across sessions. Neither a checkout note nor a
+        # Windows-style index in the same account should trigger a migration.
+        old = first / "docs/serial-monitor.md"
+        index = self.home / "AppData/Local/SerialMonitor/Notes/INDEX.md"
+        for file in (old, index, path):
+            file.parent.mkdir(mode=0o700, parents=True)
+            file.write_bytes(b"User notes\r\nProtocol and test evidence: " + file.name.encode())
+            file.chmod(0o600)
+        original = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in (old, index, path)}
+        before = set(self.home.rglob("*"))
+        self.assertEqual(resolve(first).stdout, a.stdout)
+        self.assertEqual(resolve(second).stdout, b.stdout)
+        self.install("current")
+        self.assertEqual(before, set(self.home.rglob("*")))
+        for file, evidence in original.items():
+            self.assertEqual((file.read_bytes(), file.stat().st_mtime_ns), evidence)
+        invalid = Path(b.stdout.strip())
+        invalid.mkdir()
+        self.assertNotEqual(resolve(second).returncode, 0)
+        invalid.rmdir()
+        invalid.symlink_to(old)
+        self.assertNotEqual(resolve(second).returncode, 0)
+        self.assertEqual(old.read_bytes(), original[old][0])
 
     def test_instructions_parse_and_preserve_shell_command_bytes(self):
         # Parse the actual examples with the actual CLI, without opening a socket.
